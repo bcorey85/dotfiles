@@ -6,9 +6,9 @@ a package's lint and type-check scripts, ruff, and the repo's own test command (
 package.json `test` script). Only a repo that names no test command gets a guessed runner: its vitest or jest
 dependency, Django's `manage.py test` or pytest. The steps of one part join with `&&`. With changed paths, only the
 part whose path kind a changed path has runs (the package part owns JS/TS/CSS paths and package.json, the Python part
-.py and Python config paths; an HTML or JSON file counts as both); a Markdown path under docs/ is skipped; any
-other changed path of neither kind (a Markdown path outside docs/, a non-Markdown file under docs/), no changed
-paths, or Markdown paths under docs/ only runs every part.
+.py and Python config paths; an HTML or JSON file counts as both), and a kind with no part runs none; a notes path
+(Markdown under docs/ or at a path in the repo's `.claude/notes-paths`) is skipped; any other changed path of neither
+kind (other Markdown, a non-Markdown file under docs/), no changed paths, or notes paths only runs every part.
 Several parts run each on its own (lib/check_parts.py) and the run fails when any failed.
 None when the repo's files give no command."""
 import json
@@ -163,11 +163,12 @@ def python_part_commands(repo_dir, guesses_tests, env=None):
     return commands
 
 
-def parts_to_run(parts, changed_paths):
+def parts_to_run(parts, changed_paths, declared_notes=()):
     """The CheckParts a change touches. A shared path (a template or a JSON file, read by both kinds of code) counts as
-    both kinds. A Markdown path under docs/ is skipped. A path of neither kind (root config, lock file, CI, a
-    Markdown path outside docs/, a non-Markdown file under docs/), no changed path, a change of Markdown paths under
-    docs/ only, or a change that touches no existing part runs every part."""
+    both kinds. A notes path (Markdown under docs/ or at a path in `declared_notes`) is skipped. A path of neither
+    kind (root config, lock file, CI, any other Markdown path, a non-Markdown file under docs/), no changed path, or a
+    change of notes paths only runs every part. A change of source kinds that match no existing part runs none of
+    them."""
     if not changed_paths:
         return parts
 
@@ -179,24 +180,26 @@ def parts_to_run(parts, changed_paths):
             kinds.add(PACKAGE_PART)
         elif source_paths.is_python_path(path):
             kinds.add(PYTHON_PART)
-        elif notes_paths.is_notes_path(path, ()):
+        elif notes_paths.is_notes_path(path, declared_notes):
             continue
         else:
             return parts
 
-    selected = [part for part in parts if part.name in kinds]
-    return selected or parts
+    if not kinds:
+        return parts
+    return [part for part in parts if part.name in kinds]
 
 
 def discovered_parts(repo_dir, changed_paths=None):
     """The CheckParts for the parts `changed_paths` touch (every part when None or empty). The repo's own test command
-    is a part of its own, run after the others."""
+    is a part of its own, run after the others, even when no guessed part is touched."""
     own_tests = own_test_command(repo_dir)
     guesses_tests = own_tests is None
     parts = [CheckPart(PACKAGE_PART, package_part_commands(repo_dir, guesses_tests)),
              CheckPart(PYTHON_PART, python_part_commands(repo_dir, guesses_tests))]
     parts = [part for part in parts if part.commands]
-    parts = parts_to_run(parts, changed_paths)
+    declared_notes = notes_paths.reported_notes_list(repo_dir, "check-discovery") if changed_paths else ()
+    parts = parts_to_run(parts, changed_paths, declared_notes)
     if own_tests:
         parts.append(CheckPart(TESTS_PART, [own_tests]))
     return parts

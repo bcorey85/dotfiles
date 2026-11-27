@@ -1,6 +1,9 @@
 """Checks for code/check_discovery.py: the full check found from a repo's own files."""
+import contextlib
+import io
 import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -189,10 +192,10 @@ class ChangedPathPartsTest(unittest.TestCase):
     def test_frontend_and_backend_changes_run_both_parts(self):
         self.assert_runs_each_part_alone(self.discovered_for(["src/a.ts", "app/b.py"]))
 
-    def test_a_change_that_touches_no_existing_part_runs_the_parts_there_are(self):
+    def test_a_change_that_touches_no_existing_part_runs_no_guessed_part(self):
         pathlib.Path(self.repo / "package.json").unlink()
 
-        self.assertEqual("python3 -m pytest", self.discovered_for(["src/App.tsx"]))
+        self.assertIsNone(self.discovered_for(["src/App.tsx"]))
 
     def test_the_repos_own_test_command_is_a_part_of_its_own(self):
         self.write("Makefile", "test:\n\t@echo ok\n")
@@ -200,6 +203,65 @@ class ChangedPathPartsTest(unittest.TestCase):
         command = self.discovered_for(["src/App.tsx"])
 
         assert_lint_and_make_test_are_separate_parts(self, command)
+
+    def test_the_repos_own_test_command_runs_when_no_guessed_part_is_touched(self):
+        pathlib.Path(self.repo / "package.json").unlink()
+        self.write("Makefile", "test:\n\t@echo ok\n")
+
+        self.assertEqual("make test", self.discovered_for(["src/App.tsx"]))
+
+
+class FrontendInSubfolderTest(unittest.TestCase):
+    # A Django repo whose only package.json sits in frontend/, so it has a Python part and no package part.
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.repo = pathlib.Path(scratch.name)
+        (self.repo / "manage.py").write_text("#!/usr/bin/env python\nimport sys\n")
+        (self.repo / "frontend" / "src").mkdir(parents=True)
+        (self.repo / "frontend" / "package.json").write_text(json.dumps({"scripts": {"lint": "eslint ."}}))
+        (self.repo / "frontend" / "src" / "App.tsx").write_text("export const App = () => null\n")
+
+    def discovered_for(self, changed_paths):
+        return check_discovery.discovered_check_command(self.repo, changed_paths)
+
+    def commit_notes_paths(self, text):
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude" / "notes-paths").write_text(text)
+        git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", ".claude/notes-paths"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "notes paths"], check=True)
+
+    def test_a_frontend_file_with_a_plan_doc_discovers_no_backend_command(self):
+        paths = ["frontend/src/App.tsx", "docs/plans/x/plan.md"]
+        self.assertIsNone(self.discovered_for(paths))
+
+    def test_the_own_test_command_runs_when_the_change_touches_no_python_part(self):
+        (self.repo / "Makefile").write_text("test:\n\t@echo ok\n")
+        paths = ["frontend/src/App.tsx", "docs/plans/x/plan.md"]
+
+        self.assertEqual("make test", self.discovered_for(paths))
+
+    def test_a_declared_notes_path_beside_a_frontend_file_does_not_widen_the_check(self):
+        paths = ["frontend/src/App.tsx", "planning/x/plan.md"]
+        self.assertIn("manage.py test", self.discovered_for(paths))
+
+        self.commit_notes_paths("planning/\n")
+
+        self.assertIsNone(self.discovered_for(paths))
+
+    def test_a_bad_notes_list_prints_its_errors_and_declares_no_entries(self):
+        self.commit_notes_paths("../outside/\n")
+        paths = ["frontend/src/App.tsx", "planning/x/plan.md"]
+
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            command = check_discovery.discovered_check_command(self.repo, paths)
+
+        self.assertIn("[check-discovery] ", stderr.getvalue())
+        self.assertIn(".claude/notes-paths", stderr.getvalue())
+        self.assertIn("manage.py test", command)
 
 
 if __name__ == "__main__":

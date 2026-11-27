@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-858 fix notes
+859 fix notes
 
 Recent: the 7 days up to 2026-11-27, the newest note.
 
@@ -55,11 +55,11 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/phase-start | 8 | 6 |
 | script/review-fix-asks | 8 | 1 |
 | script/reviewer-dispatch | 8 | 3 |
+| script/check-discovery | 7 | 4 |
 | script/herdr-phase-change | 7 | 3 |
 | script/log-review-metrics | 7 | 0 |
 | skill/refactor | 7 | 1 |
 | script/adr-flow | 6 | 3 |
-| script/check-discovery | 6 | 3 |
 | script/full-check-gate | 6 | 2 |
 | script/handback-store | 6 | 0 |
 | script/ledger-write | 6 | 0 |

@@ -6,7 +6,8 @@
         [--dry-run | --detach]
 
 `--skip-gate full-check` turns the loop's full check off: the prompt gets a `skip-gates:` line, the packet's full
-check reads `not run (skipped by the caller)`, and a detached run keeps the option for its child.
+check reads `not run (skipped by the caller)` unless a `--ci-gate` is also given, which wins, and a detached run
+keeps the option for its child.
 `--coder-model` runs the loop's fix coder on that model: the prompt gets a `coder-model:` line, and a detached run
 keeps the option for its child. `--ci-gate` names the CI run the caller ruled to be the test gate: the prompt gets a
 `ci-gate:` line, the loop runs no local full check, and a detached run keeps the option for its child.

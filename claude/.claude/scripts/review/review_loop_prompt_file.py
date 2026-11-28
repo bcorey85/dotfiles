@@ -26,7 +26,7 @@ The prompt file is header lines (`key: value`), a blank line, then the handoff b
   coder-model: <model>      the model the fix coder runs on; with no line the coder runs on its agent's own model
   ci-gate: <CI run>         the caller's ruling that this CI run is the test gate: no local full check runs
   skip-gates: <gate>, <gate>  gates the caller turned off (full-check): the loop runs none of them and the packet
-                            reads each as skipped by the caller
+                            reads each as skipped by the caller, unless a ci-gate: line is given, which wins
   iter: <n>                 review rounds an earlier run of the same review already used
   fix_rounds: <n>           fix rounds an earlier run of the same review already reported
   post_cap_passes: <kind>, <kind>

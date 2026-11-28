@@ -22,7 +22,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 A caller-skipped full check now writes `skipped: true` on its receipt row. `valid_receipt`, `receipt_problem` and `verify_common.full_check_state` read it as not checked, with the reason "the caller skipped the full check". Only `loop_transcript.missing_receipt_reason`, the hand-back gate, accepts it.
 
-`code_review_start.py` reads every `--skip-gate` flag and checks each one through `review_loop_prompt_file.skippable_gate_problem`. A bad notes-paths list prints each error once per process.
+`code_review_start.py` reads every `--skip-gate` flag and checks each one through `review_loop_prompt_file.skippable_gate_problem`. A bad notes-paths list prints each error once per process. The help text of `--skip-gate` and the `skip-gates:` header say a `--ci-gate` wins over it, and `parts_to_run` tests a package folder through `script_utils.path_is_under`.
 
 ## Evidence
 

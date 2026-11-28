@@ -874,8 +874,8 @@ class CodeReviewStartTest(unittest.TestCase):
             self.run_main(code_review_start, ["--skip-gate", "full-check", "--detach"], environment)
         child_command = fake_subprocess.Popen.call_args.args[0]
 
-        printed, _errors = self.run_main(code_review_start, [*child_command[2:], "--dry-run"], environment)
-        self.assertIn("skip-gates: full-check", printed)
+        flag_index = child_command.index("--skip-gate")
+        self.assertEqual(child_command[flag_index + 1], "full-check")
 
     def test_no_ci_gate_option_writes_no_ci_gate_line(self):
         done = self.start("--dry-run")

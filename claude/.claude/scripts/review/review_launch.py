@@ -142,7 +142,8 @@ def launch_parser():
     parser.add_argument("--skip-gate", action="append", default=[], dest="skip_gates", choices=SKIPPABLE_GATES,
                         metavar="GATE",
                         help=f"turn a gate off (repeatable; one of {', '.join(SKIPPABLE_GATES)}): the loop runs no "
-                             "full check and the packet reads it as skipped by the caller")
+                             "full check and the packet reads it as skipped by the caller, unless a "
+                             "--ci-gate is given, which wins")
     models = parser.add_mutually_exclusive_group()
     models.add_argument("--fast", action="store_true", help=f"run the reviewers and the fix coder on {FAST_MODEL}")
     models.add_argument("--deep", action="store_true", help="run the reviewers on their agents' own model")
@@ -391,7 +392,8 @@ def header_pairs(options, base, paths, findings_file, ruled_out=(), adopted=None
     if options.ci_gate:
         pairs.append((CI_GATE_KEY, options.ci_gate))
     if options.skip_gates:
-        pairs.append((SKIP_GATES_KEY, LIST_SEPARATOR.join(dict.fromkeys(options.skip_gates))))
+        skip_gates = LIST_SEPARATOR.join(dict.fromkeys(options.skip_gates))
+        pairs.append((SKIP_GATES_KEY, skip_gates))
     if options.iter:
         pairs.append((ITER_KEY, str(options.iter)))
     if options.fix_rounds:

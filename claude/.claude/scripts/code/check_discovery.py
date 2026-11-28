@@ -26,6 +26,7 @@ import gate_commands
 import makefile_text
 import notes_paths
 import pytest_config
+import script_utils
 import source_paths
 from check_parts import join_parts
 
@@ -165,11 +166,6 @@ def python_part_commands(repo_dir, guesses_tests, env=None):
     return commands
 
 
-def in_package_folder(path, package_folders):
-    """Whether the path sits under one of the folders (`frontend/`, ending in `/`) that hold a package.json."""
-    return any(path.startswith(folder) for folder in package_folders)
-
-
 def nested_package_folders(repo_dir, changed_paths):
     """The nearest folder, ending in `/`, above each changed path that holds a package.json. Not the repo root."""
     folders = set()
@@ -195,7 +191,8 @@ def parts_to_run(parts, changed_paths, declared_notes=(), package_folders=()):
     for path in changed_paths:
         if notes_paths.is_notes_path(path, declared_notes):
             continue
-        elif in_package_folder(path, package_folders) and not source_paths.is_python_path(path):
+        in_package_folder = any(script_utils.path_is_under(path, folder) for folder in package_folders)
+        if in_package_folder and not source_paths.is_python_path(path):
             kinds.add(PACKAGE_PART)
         elif source_paths.is_shared_path(path):
             kinds.update((PACKAGE_PART, PYTHON_PART))

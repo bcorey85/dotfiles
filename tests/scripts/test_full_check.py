@@ -20,6 +20,7 @@ import full_check  # noqa: E402
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.CODE_DIR))
 import check_parts  # noqa: E402
+import expected_red  # noqa: E402
 import full_check_receipt  # noqa: E402
 import linked_installs  # noqa: E402
 import memory_cap_scope  # noqa: E402
@@ -628,6 +629,36 @@ class FullCheckTest(unittest.TestCase):
         _started, rows = full_check_receipt.latest_run(self.repo)
         finished = [row for row in rows if row.get("kind") == full_check_receipt.FINISHED]
         self.assertTrue(finished[0]["satisfied"])
+
+    def test_no_base_never_reads_as_narrowed_away(self):
+        self.commit_python_part_and_touch_a_frontend_subfolder_file()
+
+        self.assertFalse(full_check.discovered_check_narrowed_away(self.repo, None), "no base")
+        self.assertTrue(full_check.discovered_check_narrowed_away(self.repo, "HEAD"), "base given")
+
+    def test_no_command_result_prefers_left_out_and_ci_over_no_part(self):
+        left_out = [{"command": "npm run lint", "until": "2"}]
+
+        self.assertEqual(full_check.no_command_result(True, [], narrowed_away=True), full_check.NOT_RUN_CI)
+        self.assertEqual(full_check.no_command_result(False, left_out, narrowed_away=True),
+                         expected_red.not_run_result(left_out))
+        self.assertEqual(full_check.no_command_result(False, [], narrowed_away=False), full_check.NOT_RUN_NO_CHECK)
+
+    def test_run_gives_not_run_ci_for_a_change_that_touches_no_part_when_the_suite_runs_in_ci(self):
+        self.commit_python_part_and_touch_a_frontend_subfolder_file()
+        (self.repo / "CLAUDE.md").write_text("# Repo\n\n- Full suite: CI\n")
+
+        result, _tail, _details = full_check.run(self.repo, None, self.log, 60, base="HEAD")
+
+        self.assertEqual(result, full_check.NOT_RUN_CI)
+
+    def test_run_gives_the_expected_red_result_for_a_change_that_touches_no_part_with_entries_left_out(self):
+        self.commit_python_part_and_touch_a_frontend_subfolder_file()
+        left_out = [{"command": "npm run lint", "until": "2"}]
+
+        result, _tail, _details = full_check.run(self.repo, None, self.log, 60, base="HEAD", left_out=left_out)
+
+        self.assertEqual(result, expected_red.not_run_result(left_out))
 
     def test_the_cli_prints_no_add_a_quality_check_note_for_a_change_that_touches_no_part(self):
         self.commit_python_part_and_touch_a_frontend_subfolder_file()

@@ -9,6 +9,9 @@
 #   2. Non-Agent tools pass immediately.
 #   2a. subagent_type "fork" passes immediately. A fork has no agent file and
 #      always runs on the parent model; the harness ignores a model on it.
+#   2b. subagent_type with a character outside [A-Za-z0-9_-] is denied.
+#   2c. subagent_type "code-fork" is denied; the reason names the Skill call
+#      (code, review or fix) to make instead.
 #   3. Call-site model containing "opus" (case-insensitive) on a non-fork agent is blocked.
 #      Opus subagents must be opted into via the agent file's own frontmatter,
 #      never overridden from the call site.
@@ -33,6 +36,11 @@ set -euo pipefail
 
 [[ -n "${CLAUDE_SKIP_HOOKS:-}" ]] && exit 0
 
+deny() {
+  jq -cn --arg r "[agent-model-guard] $1" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
+  exit 0
+}
+
 input="$(cat)"
 
 tool_name=$(printf '%s' "$input" | jq -r '.tool_name // ""')
@@ -48,9 +56,13 @@ if [[ "$subagent" == "fork" ]]; then
 fi
 
 if [[ -n "$subagent" ]] && [[ ! "$subagent" =~ ^[A-Za-z0-9_-]+$ ]]; then
-  reason="[agent-model-guard] Agent call to subagent_type='${subagent}' is invalid. subagent_type must contain only alphanumeric characters, hyphens, and underscores."
-  jq -cn --arg r "$reason" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
-  exit 0
+  reason="Agent call to subagent_type='${subagent}' is invalid. subagent_type must contain only alphanumeric characters, hyphens, and underscores."
+  deny "$reason"
+fi
+
+if [[ "$subagent" == "code-fork" ]]; then
+  reason="code-fork starts only through its skill. Call the Skill tool with skill code, review or fix, the word after the slash in your prompt, and pass the rest of the prompt as args."
+  deny "$reason"
 fi
 
 shopt -s nocasematch
@@ -62,9 +74,8 @@ if [[ "$model" == *opus* ]]; then
     echo "is a 'model: opus' line in the agent file's own frontmatter."
     echo "Use 'haiku' (read-only/lookup) or 'sonnet' (fan-out implementation) at the call site."
   } >&2
-  reason="[agent-model-guard] Agent call sets model containing 'opus' at the call site. Call-site Opus is forbidden — add a 'model: opus' pin in the agent file frontmatter instead."
-  jq -cn --arg r "$reason" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
-  exit 0
+  reason="Agent call sets model containing 'opus' at the call site. Call-site Opus is forbidden — add a 'model: opus' pin in the agent file frontmatter instead."
+  deny "$reason"
 fi
 if [[ "$model" == *inherit* ]]; then
   shopt -u nocasematch
@@ -74,9 +85,8 @@ if [[ "$model" == *inherit* ]]; then
     echo "When the orchestrator is on Opus this silently fans out Opus subagents."
     echo "Use 'haiku' (read-only/lookup) or 'sonnet' (fan-out implementation) at the call site."
   } >&2
-  reason="[agent-model-guard] Agent call sets model containing 'inherit' at the call site. 'inherit' resolves to the orchestrator model at runtime, silently fanning out Opus subagents."
-  jq -cn --arg r "$reason" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
-  exit 0
+  reason="Agent call sets model containing 'inherit' at the call site. 'inherit' resolves to the orchestrator model at runtime, silently fanning out Opus subagents."
+  deny "$reason"
 fi
 shopt -u nocasematch
 
@@ -119,6 +129,5 @@ fi
   echo "      model: \"haiku\"  - read-only / lookup work"
   echo "      model: \"sonnet\" - fan-out implementation or analysis"
 } >&2
-reason="[agent-model-guard] Agent call to subagent_type='${subagent}' has no model pin. No 'model:' frontmatter found in the agent file (or the file does not exist). Add a 'model:' line to the agent frontmatter or pass an explicit model at the call site."
-jq -cn --arg r "$reason" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
-exit 0
+reason="Agent call to subagent_type='${subagent}' has no model pin. No 'model:' frontmatter found in the agent file (or the file does not exist). Add a 'model:' line to the agent frontmatter or pass an explicit model at the call site."
+deny "$reason"

@@ -19,6 +19,8 @@ from agent_names import FORK_AGENT_TYPE, REVIEW_LOOP_AGENT_TYPE
 from harness_limits import BACKGROUND_AFTER_SECONDS
 from wait_loop_gate import BACKGROUND_REASON, CODE_FORK_BACKGROUND_REASON, LOOP_REASON
 
+TAG = "[wait-loop-gate] "
+
 
 def run_hook(stdin):
     return subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True)
@@ -122,7 +124,7 @@ class WaitLoopGateTest(unittest.TestCase):
         finished = run_command("make test", agent_type=REVIEW_LOOP_AGENT_TYPE, in_background=True)
         decision = json.loads(finished.stdout)["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
-        self.assertEqual(decision["permissionDecisionReason"], BACKGROUND_REASON)
+        self.assertEqual(decision["permissionDecisionReason"], TAG + BACKGROUND_REASON)
         self.assertNotIn("600000", decision["permissionDecisionReason"])
         self.assertIn(str(BACKGROUND_AFTER_SECONDS), decision["permissionDecisionReason"])
         self.assertIn("in the foreground", decision["permissionDecisionReason"])
@@ -132,7 +134,7 @@ class WaitLoopGateTest(unittest.TestCase):
                    "tool_input": {"command": "make test", "run_in_background": "true"}}
         decision = json.loads(run_hook(json.dumps(payload)).stdout)["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
-        self.assertEqual(decision["permissionDecisionReason"], BACKGROUND_REASON)
+        self.assertEqual(decision["permissionDecisionReason"], TAG + BACKGROUND_REASON)
 
     def test_review_loop_shell_background_denied(self):
         for command in ("make test > test.log 2>&1 &", "npm run dev & sleep 5; curl localhost:3000",
@@ -155,7 +157,7 @@ class WaitLoopGateTest(unittest.TestCase):
         decision = json.loads(finished.stdout)["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
         reason = decision["permissionDecisionReason"]
-        self.assertEqual(reason, CODE_FORK_BACKGROUND_REASON)
+        self.assertEqual(reason, TAG + CODE_FORK_BACKGROUND_REASON)
         self.assertIn(str(BACKGROUND_AFTER_SECONDS), reason)
         self.assertIn("foreground", reason)
         self.assertNotIn("600000", reason)
@@ -164,25 +166,25 @@ class WaitLoopGateTest(unittest.TestCase):
         finished = run_command("make test &", agent_type=FORK_AGENT_TYPE)
         decision = json.loads(finished.stdout)["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
-        self.assertEqual(decision["permissionDecisionReason"], CODE_FORK_BACKGROUND_REASON)
+        self.assertEqual(decision["permissionDecisionReason"], TAG + CODE_FORK_BACKGROUND_REASON)
 
     def test_code_fork_detach_words_denied(self):
         for command in ("nohup make test", "setsid pytest -q", "detach pytest -q", "make test & disown"):
             with self.subTest(command=command):
                 finished = run_command(command, agent_type=FORK_AGENT_TYPE)
                 reason = json.loads(finished.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-                self.assertEqual(reason, CODE_FORK_BACKGROUND_REASON)
+                self.assertEqual(reason, TAG + CODE_FORK_BACKGROUND_REASON)
 
     def test_review_loop_background_call_gets_its_own_reason_not_the_forks(self):
         finished = run_command("make test", agent_type=REVIEW_LOOP_AGENT_TYPE, in_background=True)
         reason = json.loads(finished.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-        self.assertEqual(reason, BACKGROUND_REASON)
+        self.assertEqual(reason, TAG + BACKGROUND_REASON)
         self.assertNotEqual(BACKGROUND_REASON, CODE_FORK_BACKGROUND_REASON)
 
     def test_a_foreground_code_fork_unbounded_loop_still_gets_the_loop_reason(self):
         finished = run_command("until make ready; do sleep 5; done", agent_type=FORK_AGENT_TYPE)
         reason = json.loads(finished.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-        self.assertEqual(reason, LOOP_REASON)
+        self.assertEqual(reason, TAG + LOOP_REASON)
 
     def test_code_fork_seat_without_an_agent_id_passes(self):
         payload = {"agent_type": FORK_AGENT_TYPE, "tool_input": {"command": "make test &"}}

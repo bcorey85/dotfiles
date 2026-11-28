@@ -1,11 +1,11 @@
 """Checks for lib/notes_paths.py: the notes-paths list read at a commit other than HEAD."""
 import pathlib
-import subprocess
 import sys
 import tempfile
 import unittest
 
 import toolkit_paths
+from merge_fixtures import git
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 
@@ -17,18 +17,15 @@ class CommittedNotesListAtCommitTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.repo = pathlib.Path(temporary.name)
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        git(self.repo, "init", "-q")
 
     def commit_list(self, text):
         target = self.repo / notes_paths.NOTES_PATHS_FILE
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
-        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
-        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit",
-                        "-q", "-m", "list"], check=True)
-        found = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], check=True, capture_output=True,
-                               text=True)
-        return found.stdout.strip()
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "list")
+        return git(self.repo, "rev-parse", "HEAD").stdout.strip()
 
     def test_the_list_is_read_at_the_named_commit_and_head_by_default(self):
         first = self.commit_list("notes/\n")

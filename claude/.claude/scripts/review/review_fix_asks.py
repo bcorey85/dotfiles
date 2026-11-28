@@ -26,7 +26,15 @@ from approval_asks_store import (
 )
 from ask_outcome_words import HELD, USER_ONLY_KEY
 from handback import PLAN_IMPACT_STATUS, is_plan_impact_ask
-from held_asks import refuse_misplaced_held, split_held
+from held_asks import (
+    held_packet_id,
+    held_summary_lines,
+    keep_held_packet,
+    kept_held_packet,
+    refuse_misplaced_held,
+    repeats_all_held_call,
+    split_held,
+)
 from human_turn_lookup import HumanTurnRefusedError
 from review_asks import (
     ACCEPT_MEANS,
@@ -42,7 +50,7 @@ from review_asks import (
     USER_RULED_KEY,
     rejected_ask_text,
 )
-from review_fix_names import PACKET_IDENTITY_KEYS, RUN_FOLDER_FINDINGS_NAME
+from review_fix_names import RUN_FOLDER_FINDINGS_NAME
 from review_fix_state import (
     ADD_DEVIATIONS_LINE,
     ASK_FINDINGS_NAME,
@@ -428,8 +436,10 @@ def record_ruled_asks_once(target, asks, outcomes, repo):
 def summary_line(target, asks, ask_counts, decided_by, failures, held=False, retryable=True):
     rows_logged = sum(1 for index in target["asks_logged"] if not is_plan_impact_ask(asks[index]))
     summary = f"Logged {rows_logged} of {len(asks)} ask outcome row(s)."
-    if decided_by == plan_format.SESSION_RULING:
+    if decided_by == plan_format.SESSION_RULING and asks:
         summary += " The session ruled, not the user."
+    elif not asks and held:
+        summary += " Nothing was ruled."
     if ask_counts[PLAN_IMPACT_STATUS]:
         summary += f" {ask_counts[PLAN_IMPACT_STATUS]} plan-impact ask(s) are not logged as findings."
     if ask_counts[NEW_FINDING_ID]:
@@ -585,15 +595,18 @@ def write_unprinted_fix_run(state, target, finding_lines, decided_by):
 
 
 def print_done_again(state):
-    """A repeat asks-done with every ask logged. A stored fix run is printed again: the first call may have been
-    cut off before its launch line was run. The held line is printed again too, as it gives the held packet's id
-    and the user's call."""
+    """A repeat asks-done of a finished call: every ask logged, or, after a call that held every ask, none. A
+    stored fix run is printed again: the first call may have been cut off before its launch line was run. The held
+    line is printed again too, as it gives the held packet's id and the user's call."""
+    last_outcomes = state.get("last_ask_outcomes")
     done_line = "The ask outcomes were already logged."
-    held_id = held_packet_id(state.get("packet_id", ""))
+    if last_outcomes == []:
+        done_line = "The call held every ask; nothing was ruled."
     held_lines = []
-    for packet in state.get("waiting_packets") or []:
-        if packet["packet_id"] == held_id:
-            held_lines = held_summary_lines(packet, state["packet_id"], retryable=True)
+    held_packet = kept_held_packet(state)
+    if held_packet is not None:
+        held_lines = held_summary_lines(held_packet, state["packet_id"], retryable=True,
+                                        parent_has_plain_asks=bool(last_outcomes))
     launch_line = state.get("last_asks_launch_line")
     if not launch_line:
         return print_action("done", done_line, "Run nothing more.", *held_lines)
@@ -737,8 +750,8 @@ def refuse_unless_correctable(state, packet_id):
 
 def refuse_session_on_user_only(asks, decided_by, user_command, outcomes, holdable=False):
     """Refuses (nothing is logged) a `--by session` answer to an ask marked `user_only`. `user_command` is the
-    call the refusal tells the session to use for the user's ruling; `outcomes` (one per ask) lets a `rejected` on
-    a wanted-change ask pass; `holdable` makes it name `held` too."""
+    call the refusal tells the session to use for the user's ruling; `outcomes` (one per ask) decides which asks
+    `review_asks.session_may_rule` lets pass; `holdable` makes it name `held` too."""
     refusal = review_asks.user_only_refusal(asks, decided_by, user_command, outcomes, holdable)
     if refusal:
         raise UsageError(refusal)
@@ -798,13 +811,7 @@ class Answers(NamedTuple):
 
 
 # The keys of a packet's state that its held asks keep: the kept packet relaunches the same review run.
-HELD_PACKET_KEYS = (*PACKET_IDENTITY_KEYS, "relaunch_args")
-HELD_PACKET_SUFFIX = "-held"
-
-
-def held_packet_id(packet_id):
-    """The id of the kept packet that holds the held asks of the packet `packet_id`."""
-    return packet_id + HELD_PACKET_SUFFIX
+NO_ASKS_WAITING_TEXT = "no asks are waiting. `asks-done` follows a packet that carried ask[] entries."
 
 
 def held_approval_changes(target, held_asks):
@@ -818,17 +825,6 @@ def held_approval_changes(target, held_asks):
     return HeldChanges(packet_repo_path, user_only_changes(held_asks))
 
 
-def keep_held_packet(state, target, held_asks):
-    """Moves held_asks into a new kept packet of `state` (its own packet id, the parent's relaunch args) that waits
-    for the user's `--by user --packet <id>` call, and returns it. Writes nothing to disk: the held approval
-    changes are written by `command_asks_done` after the state is saved."""
-    held_id = held_packet_id(target["packet_id"])
-    held_packet = {key: target[key] for key in HELD_PACKET_KEYS if key in target}
-    held_packet.update({"packet_id": held_id, "stage": "asks", "asks": held_asks})
-    state.setdefault("waiting_packets", []).append(held_packet)
-    return held_packet
-
-
 def read_answers(state, options, waiting):
     """The Answers of an asks-done call. Refuses a bad answer before anything is logged, and a retry that answers
     differently from the outcomes already logged. Those answers stay on the packet, as the logged rows and the
@@ -837,7 +833,7 @@ def read_answers(state, options, waiting):
     target = choose_asks_packet(waiting, options.packet_id)
     asks = target["asks"]
     outcomes, notes = read_outcomes(options.outcome_words, asks, allow_held=True)
-    refuse_misplaced_held(target, outcomes, options.decided_by)
+    refuse_misplaced_held(state, target, outcomes, options.decided_by)
     split = split_held(asks, outcomes, notes)
     # The held asks are not ruled: blank them, keeping their places, so the refusals skip them and name the
     # asks by their numbers in the stop's order.
@@ -857,20 +853,6 @@ def read_answers(state, options, waiting):
     target.setdefault("ask_outcomes", split.plain_outcomes)
     target.setdefault("ask_notes", split.plain_notes)
     return Answers(target, split.plain_outcomes, split.plain_notes, options.decided_by, held_packet, held_changes)
-
-
-def held_summary_lines(held_packet, parent_id, retryable):
-    """The summary lines that say where the held asks wait and how the user rules them. When the call that held the
-    asks can be retried (its packet is the current one, or a row failed to log), they also say how to retry it."""
-    if held_packet is None:
-        return []
-    held_id = held_packet["packet_id"]
-    line = (f"{len(held_packet['asks'])} user_only ask(s) are {HELD}, unruled, in packet {held_id}. The user rules "
-            f"them with `asks-done --by {plan_format.USER_RULING} --packet {held_id} <outcome>...`.")
-    if retryable:
-        line += (f" A retry of this call is `asks-done --by {plan_format.SESSION_RULING} --packet {parent_id} "
-                 "<plain outcomes>`, the outcomes of the plain asks only.")
-    return [line]
 
 
 def refuse_changed_retry(state, target, outcomes, notes, correctable):
@@ -898,10 +880,21 @@ def refuse_changed_retry(state, target, outcomes, notes, correctable):
 def repeat_done_asks(state, options):
     """An asks-done call with no packet waiting, or a retry of a finished call that held asks
     (`is_retry_of_done_packet`): a retry of the finished call prints its result again, with the same
-    outcomes as the ones already logged. Anything else is refused."""
+    outcomes as the ones already logged, or, after a call that held every ask and logged none, one `held` per
+    ask of the kept held packet (`repeats_all_held_call`), or no outcome words. Anything else is refused."""
     last_outcomes = state.get("last_ask_outcomes")
-    if state.get("stage") != "done" or not last_outcomes:
-        raise UsageError("no asks are waiting. `asks-done` follows a packet that carried ask[] entries.")
+    if state.get("stage") != "done" or last_outcomes is None:
+        raise UsageError(NO_ASKS_WAITING_TEXT)
+    if not last_outcomes:
+        if not options.outcome_words or repeats_all_held_call(state, options):
+            return print_done_again(state)
+        held_packet = kept_held_packet(state)
+        if held_packet is None:
+            raise UsageError(NO_ASKS_WAITING_TEXT)
+        held_line = held_summary_lines(held_packet, state["packet_id"], retryable=False,
+                                       parent_has_plain_asks=False)[0]
+        raise UsageError("asks-done is a retry: the finished call held every ask and logged no outcome. " + held_line
+                         + f" Or repeat the call with one `{HELD}` per ask.")
     if len(options.outcome_words) != len(last_outcomes):
         raise UsageError(f"asks-done is a retry: give the {len(last_outcomes)} outcome(s) already logged, "
                          f"not {len(options.outcome_words)}.")
@@ -952,7 +945,7 @@ def command_asks_done(argv):
     retryable = target is state or bool(failures)
     summary_lines = [summary_line(target, asks, ask_counts, decided_by, failures, held_packet is not None, retryable),
                      *["- " + failure for failure in failures],
-                     *held_summary_lines(held_packet, target["packet_id"], retryable)]
+                     *held_summary_lines(held_packet, target["packet_id"], retryable, bool(asks))]
     deviation_lines = unprinted_deviation_lines(target, asks, outcomes, notes, decided_by)
     record_ruled_asks_once(target, asks, outcomes, repo)
     record_unrecorded_relay(target, relayed, repo, logged_now.new_indexes)

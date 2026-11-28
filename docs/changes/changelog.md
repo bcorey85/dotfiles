@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1318 changes
+1319 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -94,6 +94,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 * [Frontend package folders and caller-skipped receipts](notes/2026-11-27-frontend-package-folders-and-caller-skipped.md) [script/check-discovery, script/full-check, script/review-loop] Every non-notes, non-Python file under a nested package folder counts for the package part only, and a caller-skipped full check counts as checked only for the review loop's hand-back gate.
 * [Every toolkit gate refusal opens with its [gate] tag](notes/2026-11-27-every-toolkit-gate-refusal-opens-with-its-gate-tag.md) [script/hook-input, script/rg-path-gate, script/coder-gate, script/wait-loop-gate, script/handback, script/quality-check-cap, script/inline-interpreter-hint, script/spec-budget-gate, script/fork-write-scope, script/open-child-gate, script/fork-children, script/agent-model-guard, script/resume-review-gate] Every PreToolUse deny of a toolkit gate now opens with [<script name with hyphens>], so the work intake credits each refusal to the gate that made it instead of printing it as other <tool> hook.
+* [asks-done takes a session ruling on a held-only packet](notes/2026-11-27-asks-done-and-phase-asks-take-a-session-ruling-on.md) [script/review-fix, script/phase-asks, skill/review] A --by session asks-done call that holds every ask keeps the held packet instead of refusing; an ask quoting text gone from its file is reported stale when filed.
 * [Review finding parser keeps the case list under a colon-ended finding](notes/2026-11-27-review-finding-parser-keeps-the-case-list-under-a.md) [script/review-loop-findings] A reviewer finding that ends in a colon keeps the case bullets under it, so the fix pass sees every case and no case is filed as an unlocated finding
 * [pyright resolves the toolkit's bare-name imports](notes/2026-11-27-pyright-resolves-the-toolkit-s-bare-name-imports.md) [script/pyrightconfig] A root pyrightconfig.json lists the toolkit script folders as extraPaths, so an editor's pyright resolves a script's bare-name sibling imports instead of flagging them.
 * [lane-status viewer tests run their fake viewer on runners whose sleep is a multicall binary](notes/2026-11-27-lane-status-viewer-tests-run-their-fake-viewer-on.md) [script/lane-status] Dotfiles master CI goes green: the lane-status viewer tests copy perl, not sleep, as their fake hunk process, so a multicall coreutils binary no longer refuses to run.

@@ -2,15 +2,14 @@
 """phase_asks.py: the ruling on the finding asks of a /code phase review's packet.
 
     python3 phase_asks.py list
-    python3 phase_asks.py rule [--by user [{relay_usage}]]
+    python3 phase_asks.py rule [--by session | --by user [{relay_usage}]]
         <accepted|rejected>:<one-line reason> ...
 
 An ask marked `user_only` (a coder's edit to CLAUDE.md, CLAUDE.local.md or AGENTS.md, except the scripts
-CLAUDE.md, which the session rules, or an ask that names a criterion of a plan whose criteria the user owns)
-is refused (exit 2, nothing logged)
-unless the call carries `--by user`, which the session uses only to record the user's own ruling. The one
-exception: a session `rejected` on a user-only ask for a wanted change to such a file passes. A user
-ruling the user gave to another live session is recorded with
+CLAUDE.md, which the session rules, or an ask that names a criterion of a plan whose criteria the user owns) is
+refused (exit 2, nothing logged) unless the call carries `--by user`, which the session uses only to record the
+user's own ruling. One exception: a session `rejected` on a user-only ask for a wanted change to such a file
+passes. A user ruling the user gave to another live session is recorded with
 `--by user {relay_usage}`
 The script needs a real user turn of that session's transcript typed after the newest open row of the batch (it
 comes after every ask it holds, carried ones included), and refuses (exit 2) when any lookup fails. The relay is
@@ -257,13 +256,14 @@ class RuledCall(NamedTuple):
 
 
 def split_ruler(words):
-    """(RuledCall, None), or (None, the refusal text). `--by user` marks the ruling as the user's; no `--by` is the
-    session's. `--relayed-by` goes with `--by user`."""
+    """(RuledCall, None), or (None, the refusal text). `--by user` marks the ruling as the user's; no `--by`, or
+    `--by session`, is the session's. `--relayed-by` goes with `--by user`."""
     outcome_words, ruler = script_utils.pop_option(words, "--by")
     if ruler is None:
         ruler = plan_format.SESSION_RULING
-    elif ruler != plan_format.USER_RULING:
-        return None, f"--by takes only `{plan_format.USER_RULING}`, not {ruler!r}"
+    elif not plan_format.is_ruling_by(ruler):
+        return None, (f"--by takes only `{plan_format.USER_RULING}` or `{plan_format.SESSION_RULING}`, "
+                      f"not {ruler!r}")
     try:
         outcome_words, relay = ruling_relay.pop_relay_options(outcome_words)
         ruling_relay.refuse_relay_without_user(relay, ruler)

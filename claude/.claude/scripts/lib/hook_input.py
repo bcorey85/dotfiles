@@ -29,7 +29,10 @@ class JqError(Exception):
 
 
 def hook_name():
-    """The name stderr messages open with. Scripts are snake_case files; the name stays the kebab-case hook id."""
+    """The name stderr messages open with; it also supplies the deny reason's [name] tag.
+
+    Scripts are snake_case files; the name stays the kebab-case hook id.
+    """
     script_stem = os.path.splitext(os.path.basename(sys.argv[0] or "hook"))[0]
     return script_stem.replace("_", "-")
 
@@ -51,8 +54,21 @@ def emit_stderr(text):
     sys.stderr.buffer.flush()
 
 
+# A gate tag: lowercase letters, digits, hyphens and underscores (`[git_force_push]`), then a space.
+GATE_TAG = re.compile(r"\[[a-z0-9_-]+\] ")
+
+
+def refusal_reason(reason):
+    """A deny reason that opens with the gate's `[name]` tag, so a refusal names the gate that made it."""
+    if GATE_TAG.match(reason):
+        return reason
+    return f"[{hook_name()}] {reason}"
+
+
 def decision_line(decision, reason):
-    """The one-line PreToolUse permission decision JSON, as `jq -nc` prints it."""
+    """The one-line PreToolUse permission decision JSON, as `jq -nc` prints it. A deny reason opens with its tag."""
+    if decision == "deny":
+        reason = refusal_reason(reason)
     encoded = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
                                                  "permissionDecisionReason": reason}},
                          ensure_ascii=False, separators=(",", ":"))
@@ -61,6 +77,14 @@ def decision_line(decision, reason):
 
 def emit_decision(decision, reason):
     sys.stdout.buffer.write(decision_line(decision, reason).encode("utf-8", "replace"))
+    sys.stdout.buffer.flush()
+
+
+def emit_added_context(event_name, text):
+    """Hand `text` to the model as the hook's additionalContext for `event_name`, without blocking the call."""
+    encoded = json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}},
+                         ensure_ascii=False)
+    sys.stdout.buffer.write(encode_out(encoded + "\n"))
     sys.stdout.buffer.flush()
 
 

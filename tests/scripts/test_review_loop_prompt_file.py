@@ -57,6 +57,27 @@ class RuledOutHeaderTest(unittest.TestCase):
         self.assertEqual(review_loop_prompt_file.header_list({"lane": "code"}, "ruled-out files"), [])
 
 
+class HeaderSkippedGatesTest(unittest.TestCase):
+    def test_a_header_with_no_line_skips_no_gate(self):
+        self.assertEqual(review_loop_prompt_file.header_skipped_gates({"lane": "code"}), [])
+
+    def test_the_full_check_gate_is_read(self):
+        header = {"skip-gates": "full-check"}
+
+        self.assertEqual(review_loop_prompt_file.header_skipped_gates(header), ["full-check"])
+        self.assertEqual(review_loop_prompt_file.FULL_CHECK_GATE, "full-check")
+        self.assertIn("full-check", review_loop_prompt_file.SKIPPABLE_GATES)
+
+    def test_an_unknown_gate_stops_the_run_naming_it_and_the_known_gates(self):
+        header = {"skip-gates": "full-check, lint"}
+
+        with self.assertRaises(review_loop_prompt_file.PromptFileError) as caught:
+            review_loop_prompt_file.header_skipped_gates(header)
+
+        self.assertIn("'lint'", str(caught.exception))
+        self.assertIn("full-check", str(caught.exception))
+
+
 class HeaderPostCapPassesTest(unittest.TestCase):
     def test_a_header_with_no_line_has_no_passes(self):
         self.assertEqual(review_loop_prompt_file.header_post_cap_passes({"lane": "code"}), [])

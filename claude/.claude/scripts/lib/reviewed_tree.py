@@ -32,7 +32,6 @@ import hashlib
 import json
 import os
 import pathlib
-import sys
 
 import git_raw_diff
 import notes_paths
@@ -261,9 +260,7 @@ def reviewed_fingerprint(repo_dir, base="HEAD"):
     if top is None:
         return None
 
-    entries, errors = notes_paths.committed_notes_list(top, timeout=GIT_TIMEOUT_SECONDS)
-    for error in errors:
-        print("[reviewed-tree] " + error, file=sys.stderr)
+    entries = notes_paths.reported_notes_list(top, "reviewed-tree", timeout=GIT_TIMEOUT_SECONDS)
     try:
         tree_hash = tree_fingerprint(top, base=base, timeout=GIT_TIMEOUT_SECONDS, notes_entries=entries)
     except TreeFingerprintError:
@@ -351,9 +348,7 @@ def push_review_state(repo_dir):
     if not entries:
         return PUSH_NO_RECORD
 
-    notes_entries, errors = notes_paths.committed_notes_list(top, timeout=GIT_TIMEOUT_SECONDS)
-    for error in errors:
-        print("[reviewed-tree] " + error, file=sys.stderr)
+    notes_entries = notes_paths.reported_notes_list(top, "reviewed-tree", timeout=GIT_TIMEOUT_SECONDS)
     # Fails closed: a base git no longer holds, or a fingerprint that fails, matches nothing.
     for entry in reversed(entries):
         base = entry.get("base")

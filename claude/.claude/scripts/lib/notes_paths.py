@@ -6,6 +6,8 @@ repo's `.claude/notes-paths` (one entry per line: a `/` ending is a folder prefi
 `#` lines are skipped). The list is read from HEAD, so an edit that is only staged or in the working tree grants
 nothing. An entry must be a normalized repo-root-relative literal.
 """
+import sys
+
 import script_utils
 
 DOCS_FOLDER = "docs/"
@@ -57,6 +59,24 @@ def committed_notes_list(top, timeout=None):
     if errors:
         return [], errors
     return [entry for _, entry in notes_entries(listed)], []
+
+
+# The (repo, `[label] error` line) pairs already printed in this process, so a caller that reads one repo's list many
+# times reports each error once.
+_REPORTED_ERRORS = set()
+
+
+def reported_notes_list(top, label, timeout=None):
+    """The entries of the committed list. A bad list prints each distinct error of a repo once per process on stderr as
+    `[label] error` and gives no entries."""
+    entries, errors = committed_notes_list(top, timeout=timeout)
+    for error in errors:
+        line = f"[{label}] {error}"
+        if (str(top), line) in _REPORTED_ERRORS:
+            continue
+        _REPORTED_ERRORS.add((str(top), line))
+        print(line, file=sys.stderr)
+    return entries
 
 
 def matches_notes_entry(path, entry):

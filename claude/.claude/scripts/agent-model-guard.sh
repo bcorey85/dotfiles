@@ -37,7 +37,7 @@ set -euo pipefail
 [[ -n "${CLAUDE_SKIP_HOOKS:-}" ]] && exit 0
 
 deny() {
-  jq -cn --arg r "$1" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
+  jq -cn --arg r "[agent-model-guard] $1" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$r}}'
   exit 0
 }
 
@@ -61,7 +61,7 @@ if [[ -n "$subagent" ]] && [[ ! "$subagent" =~ ^[A-Za-z0-9_-]+$ ]]; then
 fi
 
 if [[ "$subagent" == "code-fork" ]]; then
-  reason="[agent-model-guard] code-fork starts only through its skill. Call the Skill tool with skill code, review or fix, the word after the slash in your prompt, and pass the rest of the prompt as args."
+  reason="code-fork starts only through its skill. Call the Skill tool with skill code, review or fix, the word after the slash in your prompt, and pass the rest of the prompt as args."
   deny "$reason"
 fi
 

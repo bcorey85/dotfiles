@@ -25,6 +25,8 @@ The prompt file is header lines (`key: value`), a blank line, then the handoff b
   reviewer-model: <model>   the model every reviewer runs on
   coder-model: <model>      the model the fix coder runs on; with no line the coder runs on its agent's own model
   ci-gate: <CI run>         the caller's ruling that this CI run is the test gate: no local full check runs
+  skip-gates: <gate>, <gate>  gates the caller turned off (full-check): the loop runs none of them and the packet
+                            reads each as skipped by the caller, unless a ci-gate: line is given, which wins
   iter: <n>                 review rounds an earlier run of the same review already used
   fix_rounds: <n>           fix rounds an earlier run of the same review already reported
   post_cap_passes: <kind>, <kind>
@@ -64,6 +66,10 @@ NO_REVIEW_KEY = "no-review"
 REVIEWER_MODEL_KEY = "reviewer-model"
 CODER_MODEL_KEY = "coder-model"
 CI_GATE_KEY = "ci-gate"
+SKIP_GATES_KEY = "skip-gates"
+# The gate names a caller may turn off with --skip-gate.
+FULL_CHECK_GATE = "full-check"
+SKIPPABLE_GATES = (FULL_CHECK_GATE,)
 ITER_KEY = "iter"
 FIX_ROUNDS_KEY = "fix_rounds"
 POST_CAP_PASSES_KEY = "post_cap_passes"
@@ -116,6 +122,23 @@ def header_post_cap_passes(header):
         return post_cap_kinds(header.get(POST_CAP_PASSES_KEY, ""), LIST_SEPARATOR)
     except ValueError as error:
         raise PromptFileError(f"the prompt file's {POST_CAP_PASSES_KEY} line {error}") from error
+
+
+def skippable_gate_problem(gate):
+    """"" when `gate` is in SKIPPABLE_GATES, else the sentence that names it and the gates a caller may skip."""
+    if gate in SKIPPABLE_GATES:
+        return ""
+    return f"{gate!r} is not a gate; expected one of {LIST_SEPARATOR.join(SKIPPABLE_GATES)}"
+
+
+def header_skipped_gates(header):
+    """The gate names of the skip-gates line, [] when it is absent. A name outside SKIPPABLE_GATES stops the run."""
+    gates = header_list(header, SKIP_GATES_KEY)
+    for gate in gates:
+        problem = skippable_gate_problem(gate)
+        if problem:
+            raise PromptFileError(f"the prompt file's {SKIP_GATES_KEY} line: {problem}")
+    return gates
 
 
 def header_json_rows(header, key, expected):

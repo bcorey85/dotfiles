@@ -20,6 +20,8 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 New `claude/.claude/scripts/lib/gate_refusal.py` owns `GATE_TAG`, `hook_name`, `refusal_reason`, `decision_line` and `emit_decision`, with stdlib imports only. `hook_input.py` re-exports them, so its callers are unchanged. `wait_loop_gate.py` and `rg_path_gate.py` import `gate_refusal` directly. `land_lane_calls.py` treats the `hook-python` launcher as a Python interpreter, run bare or through `sh`, `bash`, `zsh`, `dash` or `ksh`.
 
+The branch-end structure pass then replaced two local copies in `land_lane_calls.py` with `memory_cap_scope.program_words` (renamed from `test_program_words`) and `shell_command.skip_options`, and `land_lane.dirty_files` returns only the status codes, since its one caller dropped the rename map.
+
 ## Evidence
 
 The branch-wide review of weekend-toolkit-fixes-v3 found that both gates pulled in `hook_input` and its `script_utils` chain on every Bash call, about 50 ms each; with `gate_refusal` they start in about 35 ms. It also found that `sh ~/.claude/scripts/tools/hook-python .../land_lane.py <lane>` passed the land-lane deny. The touched test files give 54 tests OK, and ruff is clean.

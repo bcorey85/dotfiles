@@ -19,13 +19,6 @@ MODULE_NAME = "land_lane"
 EXEC_WORDS = ("-exec", "-execdir")
 
 
-def program_words(words):
-    """The words of the program a step finally runs, past its wrappers and a systemd-run in front of it."""
-    after_wrappers = shell_command.command_after_wrappers(words)
-    after_systemd = memory_cap_scope.program_after_systemd_run(after_wrappers)
-    return shell_command.command_after_wrappers(after_systemd)
-
-
 def names_script(word):
     return os.path.basename(word) == SCRIPT_NAME
 
@@ -75,20 +68,16 @@ def launched_command_starts(program):
     Only these may be the script itself, so `xargs rg land_lane.py` names the script as an argument and runs nothing."""
     if not shell_command.runs_through_launcher(program):
         return []
+    first_plain_index = shell_command.skip_options(program, 1, set())
     starts = []
     for index in range(1, len(program)):
         word = program[index]
         follows_exec = program[index - 1] in EXEC_WORDS
-        first_plain = not word.startswith("-") and not starts_before(program, index)
+        first_plain = index == first_plain_index
         is_python = shell_command.interpreter_family(word) == "python"
         if follows_exec or first_plain or is_python:
             starts.append(index)
     return starts
-
-
-def starts_before(program, index):
-    """True when a word before index in program (past the launcher word) is no option."""
-    return any(not word.startswith("-") for word in program[1:index])
 
 
 def launched_runs_land_lane(program):
@@ -105,7 +94,7 @@ def launched_runs_land_lane(program):
 def step_runs_land_lane(words):
     """True when the step's program is land_lane.py, run directly, as the script of a Python interpreter, through a
     launcher, or in the command text of a shell `-c` or an eval."""
-    program = program_words(words)
+    program = memory_cap_scope.program_words(words)
     if not program:
         return False
     if program_runs_script(program):

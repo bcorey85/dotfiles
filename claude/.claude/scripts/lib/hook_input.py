@@ -46,8 +46,6 @@ def emit_stderr(text):
     sys.stderr.buffer.flush()
 
 
-
-
 def emit_added_context(event_name, text):
     """Hand `text` to the model as the hook's additionalContext for `event_name`, without blocking the call."""
     encoded = json.dumps({"hookSpecificOutput": {"hookEventName": event_name, "additionalContext": text}},

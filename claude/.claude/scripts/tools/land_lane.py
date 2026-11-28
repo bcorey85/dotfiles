@@ -78,11 +78,12 @@ def land_git_text(repo, *arguments):
 
 
 def dirty_files(repo):
-    """({path: status code}, {new path: old path} for each rename) of every dirty file in repo."""
+    """{path: status code} of every dirty file in repo."""
     try:
-        return worktree_snapshot.status_entries(pathlib.Path(repo), strict=True)
+        codes, _origins = worktree_snapshot.status_entries(pathlib.Path(repo), strict=True)
     except script_utils.GitCallError as error:
         raise GitStepError(str(error)) from error
+    return codes
 
 
 def preflight(main, *incoming):
@@ -182,7 +183,7 @@ def checked_out_branch(repo):
 def stop_on_dirty_lane(lane):
     """The suite runs on the lane's work tree but the push sends a commit, so tracked changes and new files that are
     not ignored would go unvouched."""
-    codes, _origins = dirty_files(lane)
+    codes = dirty_files(lane)
     if codes:
         raise LandError(f"{lane} has uncommitted changes; commit or set them aside in {lane}")
 

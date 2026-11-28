@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import unittest
 import unittest.mock
@@ -128,6 +129,19 @@ class ExpandEnvNamesTest(unittest.TestCase):
                              hook_input.expand_env_names("$TMPDIR/a ${HOME}/b ${OTHER}/c $TMPDIRX",
                                                          ("TMPDIR", "HOME")))
             self.assertEqual("$GONE/x", hook_input.expand_env_names("$GONE/x", ("GONE",)))
+
+
+class GateRefusalImportTest(unittest.TestCase):
+    def test_the_deny_helpers_load_without_script_utils(self):
+        script = ("import sys; sys.path.insert(0, sys.argv[1]); import gate_refusal; "
+                  "sys.exit(1 if 'script_utils' in sys.modules else 0)")
+        done = subprocess.run([sys.executable, "-c", script, str(toolkit_paths.LIB_DIR)])
+        self.assertEqual(0, done.returncode, "gate_refusal pulled in script_utils on import")
+
+    def test_hook_input_reexports_the_same_helpers(self):
+        import gate_refusal
+        self.assertIs(gate_refusal.refusal_reason, hook_input.refusal_reason)
+        self.assertIs(gate_refusal.GATE_TAG, hook_input.GATE_TAG)
 
 
 if __name__ == "__main__":

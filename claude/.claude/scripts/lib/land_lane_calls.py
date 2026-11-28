@@ -30,12 +30,34 @@ def names_script(word):
     return os.path.basename(word) == SCRIPT_NAME
 
 
+def is_python_launcher(word):
+    """True when the word is a toolkit launcher that runs `python3` on its arguments (hook-python)."""
+    return os.path.basename(word) in shell_statements.INTERPRETER_LAUNCHER_SCRIPTS
+
+
+def shell_runs_launched_script(program):
+    """True when the program is a shell given a launcher file (`sh .../hook-python .../land_lane.py`) and the
+    launcher runs land_lane.py."""
+    if os.path.basename(program[0]) not in shell_command.SHELL_INTERPRETERS:
+        return False
+    file_index = shell_command.skip_options(program, 1, set())
+    if file_index >= len(program):
+        return False
+    if not is_python_launcher(program[file_index]):
+        return False
+    return program_runs_script(program[file_index:])
+
+
 def program_runs_script(program):
-    """True when the program is land_lane.py, or a Python interpreter whose first non-option word is that script or
-    is the module name after `-m`."""
+    """True when the program is land_lane.py, or a Python interpreter (or the launcher of one, also run through a
+    shell) whose first non-option word is that script or is the module name after `-m`."""
     if names_script(program[0]):
         return True
+    if shell_runs_launched_script(program):
+        return True
     family = shell_command.interpreter_family(program[0])
+    if is_python_launcher(program[0]):
+        family = "python"
     if family != "python":
         return False
     value_options = shell_command.INTERPRETER_FAMILIES[family]["value_options"]

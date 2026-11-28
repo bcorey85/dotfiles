@@ -12,6 +12,7 @@ import time
 
 import import_guard
 import script_utils
+from gate_refusal import GATE_TAG, decision_line, emit_decision, hook_name, refusal_reason  # noqa: F401  (re-exported)
 
 JQ_WHITESPACE = " \t\r\n"
 # The parsed payload of an empty stdin: jq prints nothing for it, so every field of it is empty.
@@ -26,15 +27,6 @@ class JqError(Exception):
         Exception.__init__(self, detail)
         self.detail = detail
         self.rc = detail if isinstance(detail, int) else 5
-
-
-def hook_name():
-    """The name stderr messages open with; it also supplies the deny reason's [name] tag.
-
-    Scripts are snake_case files; the name stays the kebab-case hook id.
-    """
-    script_stem = os.path.splitext(os.path.basename(sys.argv[0] or "hook"))[0]
-    return script_stem.replace("_", "-")
 
 
 def encode_out(text, errors="surrogateescape"):
@@ -54,30 +46,6 @@ def emit_stderr(text):
     sys.stderr.buffer.flush()
 
 
-# A gate tag: lowercase letters, digits, hyphens and underscores (`[git_force_push]`), then a space.
-GATE_TAG = re.compile(r"\[[a-z0-9_-]+\] ")
-
-
-def refusal_reason(reason):
-    """A deny reason that opens with the gate's `[name]` tag, so a refusal names the gate that made it."""
-    if GATE_TAG.match(reason):
-        return reason
-    return f"[{hook_name()}] {reason}"
-
-
-def decision_line(decision, reason):
-    """The one-line PreToolUse permission decision JSON, as `jq -nc` prints it. A deny reason opens with its tag."""
-    if decision == "deny":
-        reason = refusal_reason(reason)
-    encoded = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
-                                                 "permissionDecisionReason": reason}},
-                         ensure_ascii=False, separators=(",", ":"))
-    return encoded.replace("\x7f", "\\u007f") + "\n"
-
-
-def emit_decision(decision, reason):
-    sys.stdout.buffer.write(decision_line(decision, reason).encode("utf-8", "replace"))
-    sys.stdout.buffer.flush()
 
 
 def emit_added_context(event_name, text):

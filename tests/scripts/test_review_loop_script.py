@@ -3263,6 +3263,27 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["full_check"], "not run (CI gate: run-42)")
         self.assertEqual(packet["full_check_command"], "")
 
+    def test_a_skip_gates_header_runs_no_check_command_and_the_packet_reads_skipped(self):
+        marker = self.repo / "ran"
+
+        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
+                                    header_extra="skip-gates: full-check\n", quality_check=f"touch {marker}")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        _, packet = self.stored_packet()
+        self.assertFalse(marker.exists(), "the Quality check command must not run under a skip-gates header")
+        self.assertEqual(packet["full_check"], "not run (skipped by the caller)")
+        self.assertEqual(packet["full_check_command"], "")
+        self.assertEqual(packet["status"], "converged")
+
+    def test_an_unknown_skip_gates_name_stops_with_the_header_error(self):
+        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
+                                    header_extra="skip-gates: lint\n")
+
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("skip-gates", completed.stderr + completed.stdout)
+        self.assertIn("'lint'", completed.stderr + completed.stdout)
+
     def test_a_stale_prose_hit_report_over_the_tail_limit_reaches_the_coder_whole_in_its_issues_file(self):
         script = self.scratch / "stale_prose.py"
         script.write_text("import sys\nprint('HEADER-OF-THE-REPORT')\nprint('x' * 13000)\nprint('LAST-HIT-LINE')\n"

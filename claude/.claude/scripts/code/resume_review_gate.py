@@ -79,9 +79,7 @@ def read_resume(resume_file):
 
 def changed_source_paths(repo, head):
     """The paths changed against `head` that are not notes paths."""
-    entries, errors = notes_paths.committed_notes_list(repo)
-    for error in errors:
-        print("[resume-review-gate] " + error, file=sys.stderr)
+    entries = notes_paths.reported_notes_list(repo, "resume-review-gate")
     changed = script_utils.changed_files(repo, head, with_deleted=True)
     return [path for path in changed if not notes_paths.is_notes_path(path, entries)]
 

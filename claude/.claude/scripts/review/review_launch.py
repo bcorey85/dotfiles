@@ -70,6 +70,8 @@ from review_loop_prompt_file import (
     REVIEWERS_MAIN,
     RULED_OUT_FILES_KEY,
     SESSION_RULED_HEADER_KEY,
+    SKIP_GATES_KEY,
+    SKIPPABLE_GATES,
     USER_RULED_AT_KEY,
     USER_RULED_HEADER_KEY,
     YES,
@@ -137,6 +139,11 @@ def launch_parser():
     parser.add_argument("--ci-gate", default="", metavar="RUN",
                         help="the caller ruled that this CI run is the test gate: the loop runs no local full check "
                              "and the packet names the run")
+    parser.add_argument("--skip-gate", action="append", default=[], dest="skip_gates", choices=SKIPPABLE_GATES,
+                        metavar="GATE",
+                        help=f"turn a gate off (repeatable; one of {', '.join(SKIPPABLE_GATES)}): the loop runs no "
+                             "full check and the packet reads it as skipped by the caller, unless a "
+                             "--ci-gate is given, which wins")
     models = parser.add_mutually_exclusive_group()
     models.add_argument("--fast", action="store_true", help=f"run the reviewers and the fix coder on {FAST_MODEL}")
     models.add_argument("--deep", action="store_true", help="run the reviewers on their agents' own model")
@@ -384,6 +391,9 @@ def header_pairs(options, base, paths, findings_file, ruled_out=(), adopted=None
         pairs.append((CODER_MODEL_KEY, FAST_MODEL))
     if options.ci_gate:
         pairs.append((CI_GATE_KEY, options.ci_gate))
+    if options.skip_gates:
+        skip_gates = LIST_SEPARATOR.join(dict.fromkeys(options.skip_gates))
+        pairs.append((SKIP_GATES_KEY, skip_gates))
     if options.iter:
         pairs.append((ITER_KEY, str(options.iter)))
     if options.fix_rounds:
@@ -451,6 +461,8 @@ def relaunch_args(options, repo, paths, handoff_file, ruled_out=(), plan=""):
         args.append("--deep")
     if options.ci_gate:
         args += ["--ci-gate", options.ci_gate]
+    for gate in options.skip_gates:
+        args += ["--skip-gate", gate]
     for test_command in options.tests:
         args += ["--test", test_command]
     return [*args, "--lane", options.lane, "--handoff", str(handoff_file)]

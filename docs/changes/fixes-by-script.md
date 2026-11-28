@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-868 fix notes
+871 fix notes
 
 Recent: the 7 days up to 2026-11-27, the newest note.
 
@@ -18,11 +18,11 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/review-fix | 79 | 7 |
 | script/handback | 60 | 4 |
 | script/review-commit-gate | 46 | 2 |
+| script/full-check | 36 | 8 |
 | script/review-loop-gate | 35 | 0 |
-| script/full-check | 34 | 6 |
+| script/review-loop | 34 | 17 |
 | script/coder-gate | 33 | 6 |
 | script/script-utils | 33 | 10 |
-| script/review-loop | 32 | 15 |
 | script/plan-format | 31 | 7 |
 | script/quality-check-cap | 25 | 5 |
 | script/shell-write-gate | 24 | 0 |
@@ -49,6 +49,7 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/review-asks | 10 | 1 |
 | script/comment-bloat-gate | 9 | 1 |
 | script/lane-status | 9 | 9 |
+| script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
 | script/memory-cap-scope | 8 | 8 |
 | script/phase-asks | 8 | 3 |
@@ -60,7 +61,6 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/open-child-gate | 7 | 2 |
 | skill/refactor | 7 | 1 |
 | script/adr-flow | 6 | 3 |
-| script/check-discovery | 6 | 3 |
 | script/full-check-gate | 6 | 2 |
 | script/handback-store | 6 | 0 |
 | script/herdr-lane-resume | 6 | 6 |

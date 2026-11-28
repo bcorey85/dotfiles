@@ -612,6 +612,14 @@ class CallerSkippedReceiptTest(ReceiptTestCase):
 
         self.assertIsNone(reason)
 
+    def test_the_hand_back_gate_rejects_a_skipped_run_when_the_tree_changed_after_it(self):
+        self.run_skipped()
+        self.edit("x = 3\n")
+
+        reason = loop_transcript.missing_receipt_reason(self.ReviewedRepo(self.repo), self.repo)
+
+        self.assertEqual(reason, "the work tree changed after the latest full check run")
+
     def test_the_hand_back_gate_still_asks_for_a_receipt_when_none_exists(self):
         reason = loop_transcript.missing_receipt_reason(self.ReviewedRepo(self.repo), self.repo)
 

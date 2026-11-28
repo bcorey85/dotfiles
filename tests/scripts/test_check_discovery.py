@@ -249,6 +249,33 @@ class FrontendInSubfolderTest(unittest.TestCase):
         self.assertIn("manage.py test", self.discovered_for(["templates/data.json"]))
         self.assertIn("manage.py test", self.discovered_for(["frontend/src/App.tsx", "app/b.py"]))
 
+    def test_a_python_file_under_the_frontend_folder_still_counts_for_the_python_part(self):
+        self.assertIn("manage.py test", self.discovered_for(["frontend/scripts/gen.py"]))
+
+    def test_a_declared_notes_path_inside_the_frontend_folder_is_a_notes_path_not_a_package_path(self):
+        self.commit_notes_paths("frontend/notes/\n")
+
+        command = self.discovered_for(["frontend/notes/x.md"])
+
+        self.assertIsNotNone(command)
+        self.assertIn("manage.py test", command)
+        self.assertIsNone(self.discovered_for(["frontend/src/App.tsx", "frontend/notes/x.md"]))
+
+    def test_a_deeper_package_folder_counts_for_the_package_part_alone(self):
+        (self.repo / "apps" / "web").mkdir(parents=True)
+        (self.repo / "apps" / "web" / "package.json").write_text("{}")
+
+        self.assertIsNone(self.discovered_for(["apps/web/en.json"]))
+
+    def test_a_python_change_beside_a_root_package_json_runs_only_the_python_part(self):
+        (self.repo / "package.json").write_text(json.dumps({"scripts": {"lint": "eslint ."}}))
+        (self.repo / "app").mkdir()
+
+        command = self.discovered_for(["app/b.py"])
+
+        self.assertIn("manage.py test", command)
+        self.assertNotIn("eslint", command)
+
     def test_the_own_test_command_runs_when_the_change_touches_no_python_part(self):
         (self.repo / "Makefile").write_text("test:\n\t@echo ok\n")
         paths = ["frontend/src/App.tsx", "docs/plans/x/plan.md"]

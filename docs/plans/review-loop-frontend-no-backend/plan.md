@@ -57,3 +57,4 @@ part.
 - ruling, session (lane session), 2026-11-27: /verify-branch ask accepted: a frontend path under a folder with a non-root package.json (JSON, HTML, lock and config files too) counts as the package kind only; serves Ticket #1.
 - ruling, session (lane session), 2026-11-27: /verify-branch ask accepted: a caller-skipped receipt counts only for the review loop's hand-back gate; every other reader treats the tree as not checked.
 - ruling, session (lane session), 2026-11-27: /verify-branch PLAN-IMPACT that close-branch/SKILL.md's fallback does not fire on `not run (the change touches no part of the discovered check)` stays unapplied (skill text is out of Scope); reported to the orchestrating session as an open item.
+- ruling, session (agent-evals-6b), 2026-11-27: AC3's 2 failures in tests/scripts/test_review_fixes.py do not count against this branch: origin/master 3196c9811 fails the same 2 and the branch touches neither file.

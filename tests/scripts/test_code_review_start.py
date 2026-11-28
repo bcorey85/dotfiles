@@ -843,6 +843,15 @@ class CodeReviewStartTest(unittest.TestCase):
         self.assertIn("'lint'", done.stderr)
         self.assertIn("full-check", done.stderr)
 
+    def test_a_skip_gate_option_with_no_value_or_a_flag_as_value_prints_usage(self):
+        for args in (("--skip-gate",), ("--skip-gate", "--dry-run")):
+            with self.subTest(args=args):
+                done = self.start(*args)
+
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("code_review_start.py", done.stderr)
+                self.assertNotIn("is not a gate", done.stderr)
+
     def test_a_repeated_skip_gate_option_is_written_once_and_an_unknown_second_name_stops(self):
         done = self.start("--skip-gate", "full-check", "--skip-gate", "full-check", "--dry-run")
 

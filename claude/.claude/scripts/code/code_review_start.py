@@ -2,7 +2,7 @@
 """Run the live review loop script for /code.
 
     python3 ~/.claude/scripts/code/code_review_start.py <lane> <plan> <phase> <handoff file>
-        --base <phase start sha> [--coder-model <model>] [--ci-gate <CI run>] [--skip-gate full-check]
+        --base <phase start sha> [--coder-model <model>] [--ci-gate <CI run>] [--skip-gate full-check]...
         [--dry-run | --detach]
 
 `--skip-gate full-check` turns the loop's full check off: the prompt gets a `skip-gates:` line, the packet's full

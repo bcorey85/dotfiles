@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "fixed"
 title: "Frontend package folders and caller-skipped receipts"
-description: "Every file under a nested package folder counts for the package part only, and a caller-skipped full check counts as checked only for the review loop's hand-back gate."
+description: "Every non-notes, non-Python file under a nested package folder counts for the package part only, and a caller-skipped full check counts as checked only for the review loop's hand-back gate."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-27T18:34:19-06:00"}
 seq: 7
 kind: "fix"
@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`check_discovery.parts_to_run` counts every non-notes path under a folder that holds its own `package.json` as the package kind only. That covers locale JSON, `index.html`, lock files, `tsconfig.json` and `.eslintrc`. Before this, those files pulled in the Python part or every part.
+`check_discovery.parts_to_run` counts every non-notes, non-Python path under a folder that holds its own `package.json` as the package kind only. That covers locale JSON, `index.html`, lock files, `tsconfig.json` and `.eslintrc`. Before this, those files pulled in the Python part or every part.
 
 A caller-skipped full check now writes `skipped: true` on its receipt row. `valid_receipt`, `receipt_problem` and `verify_common.full_check_state` read it as not checked, with the reason "the caller skipped the full check". Only `loop_transcript.missing_receipt_reason`, the hand-back gate, accepts it.
 

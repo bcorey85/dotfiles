@@ -831,6 +831,14 @@ class CodeReviewStartTest(unittest.TestCase):
         header = done.stdout.partition("\n\n")[0]
         self.assertIn("skip-gates: full-check", header.splitlines())
 
+    def test_a_skip_gate_option_with_a_ci_gate_option_writes_both_header_lines(self):
+        done = self.start("--skip-gate", "full-check", "--ci-gate", "run-42", "--dry-run")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        header_lines = done.stdout.partition("\n\n")[0].splitlines()
+        self.assertIn("skip-gates: full-check", header_lines)
+        self.assertIn("ci-gate: run-42", header_lines)
+
     def test_no_skip_gate_option_writes_no_skip_gates_line(self):
         done = self.start("--dry-run")
 

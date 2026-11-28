@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1320 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1321 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
 Latest change: 2026-11-28, [A refused lane worktree remove names the plan files it already deleted](notes/2026-11-28-a-refused-lane-worktree-remove-names-the-plan.md).
 

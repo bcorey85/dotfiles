@@ -12,7 +12,7 @@ Scripts live in `claude/.claude/scripts/`; tests in `tests/scripts/`, paths from
 ## Phase Status
 
 - [x] Phase 1: a frontend diff with plan docs runs no backend part (risk: low)
-- [ ] Phase 2: `--skip-gate full-check` turns the loop's full check off and records it as skipped (risk: medium)
+- [x] Phase 2: `--skip-gate full-check` turns the loop's full check off and records it as skipped (risk: medium)
 
 ## Phase 1: a frontend diff with plan docs runs no backend part
 
@@ -49,3 +49,8 @@ part.
 
 - A loop run with a `skip-gates: full-check` header runs no check command, its packet's full check reads
   `not run (skipped by the caller)`, and it returns its packet; an unknown gate name stops with the header error.
+
+## Plan Deviations
+
+- Phase 2 also carries the two rejected Phase 1 asks (own named result `NOT_RUN_NO_PART` in full_check.py for a discovered check narrowed to no part, no "add a Quality check line" note, satisfied receipt; check_discovery.py docs): user instruction on resume of /code, 2026-11-27. Serves Phase 1 AC1; full_check.py is in Phase 2 scope.
+- ruling, session (orchestrating /code session), 2026-11-27: PLAN-IMPACT that skills (review/SKILL.md, code/SKILL.md) do not pass `--skip-gate` stays unapplied; the plan's Scope puts skill text out, and AC2 names only the two launch scripts.

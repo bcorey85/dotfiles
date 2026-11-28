@@ -588,6 +588,69 @@ class FullCheckTest(unittest.TestCase):
         self.assertTrue(finished[0]["ci"])
         self.assertEqual(finished[0]["result"], full_check.caller_ci_result("run-7"))
 
+    def test_a_caller_skip_runs_no_command_and_writes_a_satisfied_receipt(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.declare_check(f"touch {self.repo}/ran")
+
+        result, _tail, _details = full_check.run(self.repo, f"touch {self.repo}/ran", self.log, 120, skipped=True)
+
+        self.assertEqual(result, full_check.NOT_RUN_CALLER_SKIPPED)
+        self.assertEqual(result, "not run (skipped by the caller)")
+        self.assertFalse((self.repo / "ran").exists())
+        self.assertFalse(full_check.is_failure(result))
+        started, rows = full_check_receipt.latest_run(self.repo)
+        self.assertIsNone(started["command"])
+        finished = [row for row in rows if row.get("kind") == full_check_receipt.FINISHED]
+        self.assertEqual(len(finished), 1)
+        self.assertTrue(finished[0]["satisfied"])
+        self.assertEqual(finished[0]["result"], full_check.NOT_RUN_CALLER_SKIPPED)
+
+    def commit_python_part_and_touch_a_frontend_subfolder_file(self):
+        # A repo whose only discovered part is the python one, and a change in a frontend folder with no package.json
+        # at the root: the change touches no part.
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        (self.repo / "pytest.ini").write_text("[pytest]\naddopts = -q\n")
+        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                        "-m", "python part"], check=True)
+        (self.repo / "frontend" / "src").mkdir(parents=True)
+        (self.repo / "frontend" / "src" / "App.tsx").write_text("export const App = () => null\n")
+
+    def test_a_change_that_touches_no_part_of_the_discovered_check_has_its_own_result(self):
+        self.commit_python_part_and_touch_a_frontend_subfolder_file()
+        self.assertIsNone(full_check.configured_check_command(self.repo, "HEAD"))
+
+        result, _tail, _details = full_check.run(self.repo, None, self.log, 60, base="HEAD")
+
+        self.assertEqual(result, full_check.NOT_RUN_NO_PART)
+        self.assertEqual(result, "not run (the change touches no part of the discovered check)")
+        self.assertEqual(full_check.fault_note(result), "")
+        _started, rows = full_check_receipt.latest_run(self.repo)
+        finished = [row for row in rows if row.get("kind") == full_check_receipt.FINISHED]
+        self.assertTrue(finished[0]["satisfied"])
+
+    def test_the_cli_prints_no_add_a_quality_check_note_for_a_change_that_touches_no_part(self):
+        self.commit_python_part_and_touch_a_frontend_subfolder_file()
+        argv = [sys.executable, "-B", str(SCRIPT), str(self.repo), "--log", str(self.log), "--base", "HEAD"]
+
+        completed = subprocess.run(argv, capture_output=True, text=True, timeout=60, env=self.env_with_home())
+
+        self.assertEqual(completed.returncode, 0, completed.stdout)
+        self.assertEqual(completed.stdout.splitlines()[0], f"full check: {full_check.NOT_RUN_NO_PART}")
+        self.assertNotIn("Quality check", completed.stdout)
+
+    def test_a_repo_with_no_discovered_check_still_reads_as_no_check_found_with_a_base(self):
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        (self.repo / "README.md").write_text("x\n")
+        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                        "-m", "init"], check=True)
+        (self.repo / "app.js").write_text("1\n")
+
+        result, _tail, _details = full_check.run(self.repo, None, self.log, 60, base="HEAD")
+
+        self.assertEqual(result, full_check.NOT_RUN_NO_CHECK)
+
     def test_a_repo_that_declares_no_check_runs_nothing(self):
         completed = self.check(None, claude_md="# Repo\n")
 

@@ -33,6 +33,8 @@ the command stops on a path that does not exist and did not exist at the diff ba
 default for the missing-path test; a path the diff removed or moved is a failure),
 `not run (timeout)` when the command runs past the limit,
 `not run (CI)` when the repo's CLAUDE.md holds the line `Full suite: CI` and names no `Quality check:` command,
+`not run (the change touches no part of the discovered check)` when `--base` is given and the paths changed against it
+touch none of the discovered check's parts (no `note:` line follows),
 `passed (check only; CI runs the full suite)` when that repo's check exits 0 with no runner summary or ran no test.
 A `passed` or `unverified` result is followed by `summary: <the runner summary lines joined with " | ">`
 or `summary: not found`. With no check resolved the result is `not run (no check found; ...)`, followed by a
@@ -137,6 +139,10 @@ NOT_RUN_CALLER_CI_PREFIX = "not run (CI gate: "
 # package-manager or engine version mismatch.
 SETUP_FAULT = "setup fault"
 NOT_RUN_NO_CHECK = "not run (no check found; the coder's scoped tests stand)"
+# The caller turned the full check off (--skip-gate full-check): no command runs.
+NOT_RUN_CALLER_SKIPPED = "not run (skipped by the caller)"
+# The repo's files give a check, but the changed paths touch none of its parts: nothing to run, nothing missing.
+NOT_RUN_NO_PART = "not run (the change touches no part of the discovered check)"
 NO_CHECK_NOTE = ("no full check ran: no local entry, no CLAUDE.md `Quality check:` line and no Makefile or package "
                  "check was found. Add the line `Quality check (<repo name>): `<command>`` "
                  "to your machine-local CLAUDE.local.md.")
@@ -447,9 +453,10 @@ def record_changes(details, before, log):
 
 
 def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
-        source=None, ci_run=""):
+        source=None, ci_run="", skipped=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
-    the receipt rows are written as a satisfied CI run and the result is caller_ci_result(ci_run).
+    the receipt rows are written as a satisfied CI run and the result is caller_ci_result(ci_run). With `skipped` (the
+    caller turned the check off) no command runs either: a satisfied receipt and the result NOT_RUN_CALLER_SKIPPED.
 
     Returns (result, the log's last lines, details). The details hold `summaries` (the
     runner's own summary lines), `changed` (tracked files the command rewrote) and `created` (files it created), all
@@ -471,8 +478,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     if receipt:
         # Only the receipt rows read the resolution; a bare run needs no discovery.
         whole = resolved_check(repo, base)
-        # A CI-gated run starts no command, so the started row names none.
-        started_command = None if ci_run else check_command
+        # A CI-gated or caller-skipped run starts no command, so the started row names none.
+        started_command = None if ci_run or skipped else check_command
         run_id = full_check_receipt.write_started_row(repo, whole.command, started_command, left_out,
                                                       source=source or whole.source)
 
@@ -486,8 +493,12 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     if ci_run:
         return finish(caller_ci_result(ci_run), "", satisfied=True)
 
+    if skipped:
+        return finish(NOT_RUN_CALLER_SKIPPED, "", satisfied=True)
+
     if check_command is None:
-        return finish(no_command_result(in_ci, left_out), "", satisfied=True)
+        narrowed_away = not in_ci and not left_out and discovered_check_narrowed_away(repo, base)
+        return finish(no_command_result(in_ci, left_out, narrowed_away), "", satisfied=True)
 
     if run_id:
         write_step_rows(repo, run_id, check_command)
@@ -524,12 +535,25 @@ def clean_exit_result(verdict, output, tail, has_summaries, in_ci):
     return (CHECK_ONLY_PASSED if in_ci else UNVERIFIED), tail
 
 
-def no_command_result(in_ci, left_out):
+def discovered_check_narrowed_away(repo, base):
+    """Called by run() when check_command is None, nothing is left out and the run is not in CI: True when the repo
+    gives a whole-repo check (no base) but the paths changed against `base` touch none of its parts. False with no
+    base."""
+    if not base:
+        return False
+
+    return resolved_check(repo).command is not None
+
+
+def no_command_result(in_ci, left_out, narrowed_away=False):
     """The result of a run with no command: the Expected red entries left out all of it, CI runs the suite and the repo
-    names no check, or the repo names no check at all."""
+    names no check, the change touches no part of the discovered check (`narrowed_away`), or the repo names no check at
+    all."""
     if left_out:
         return expected_red.not_run_result(left_out)
-    return NOT_RUN_CI if in_ci else NOT_RUN_NO_CHECK
+    if in_ci:
+        return NOT_RUN_CI
+    return NOT_RUN_NO_PART if narrowed_away else NOT_RUN_NO_CHECK
 
 
 def write_step_rows(repo, run_id, check_command):

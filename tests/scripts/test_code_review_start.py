@@ -824,6 +824,38 @@ class CodeReviewStartTest(unittest.TestCase):
         header = done.stdout.partition("\n\n")[0]
         self.assertIn("ci-gate: run-42", header.splitlines())
 
+    def test_a_skip_gate_option_writes_the_skip_gates_header_line(self):
+        done = self.start("--skip-gate", "full-check", "--dry-run")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        header = done.stdout.partition("\n\n")[0]
+        self.assertIn("skip-gates: full-check", header.splitlines())
+
+    def test_no_skip_gate_option_writes_no_skip_gates_line(self):
+        done = self.start("--dry-run")
+
+        self.assertNotIn("skip-gates:", done.stdout.partition("\n\n")[0])
+
+    def test_an_unknown_skip_gate_name_stops_naming_the_known_gates(self):
+        done = self.start("--skip-gate", "lint", "--dry-run")
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("'lint'", done.stderr)
+        self.assertIn("full-check", done.stderr)
+
+    def test_a_detached_run_keeps_the_skip_gate_option_for_its_child(self):
+        self.commit_empty()
+        code_review_start = self.load_module()
+        environment = {**os.environ, "CLAUDE_CODE_SESSION_ID": "test-session"}
+
+        with mock.patch.object(code_review_start, "subprocess") as fake_subprocess:
+            fake_subprocess.Popen.return_value = mock.Mock(pid=4242)
+            self.run_main(code_review_start, ["--skip-gate", "full-check", "--detach"], environment)
+        child_command = fake_subprocess.Popen.call_args.args[0]
+
+        printed, _errors = self.run_main(code_review_start, [*child_command[2:], "--dry-run"], environment)
+        self.assertIn("skip-gates: full-check", printed)
+
     def test_no_ci_gate_option_writes_no_ci_gate_line(self):
         done = self.start("--dry-run")
 

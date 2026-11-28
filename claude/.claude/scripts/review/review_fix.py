@@ -27,7 +27,7 @@ still judges.
   review_fix.py launch [--repo <abs path>] [--fix <findings file> [--no-review] [--also-fix <findings file>]
                        [--user-ruled <N>]... [--session-ruled <N>]...] [--base <ref>] [--plan <path>] [--file <path>]...
                        [--ruled-out <path>]... [--handoff <file>] [--test <cmd>]... [--ci-gate <run>] [--fast|--deep]
-                       [--iter N] [--fix-rounds N] [--post-cap-passes <kinds>] [--lane <lane>]
+                       [--skip-gate <gate>]... [--iter N] [--fix-rounds N] [--post-cap-passes <kinds>] [--lane <lane>]
                        [--detach]
                                          start the scripted review loop as a detached process (review_launch.py; `launch
                                          --help` lists the flags). It returns when the loop asks for reviewers

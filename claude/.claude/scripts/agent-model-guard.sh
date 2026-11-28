@@ -9,8 +9,9 @@
 #   2. Non-Agent tools pass immediately.
 #   2a. subagent_type "fork" passes immediately. A fork has no agent file and
 #      always runs on the parent model; the harness ignores a model on it.
-#   2b. subagent_type "code-fork" is denied; the reason names the Skill call (code, review or fix) to make instead.
-#   2c. subagent_type with a character outside [A-Za-z0-9_-] is denied.
+#   2b. subagent_type with a character outside [A-Za-z0-9_-] is denied.
+#   2c. subagent_type "code-fork" is denied; the reason names the Skill call
+#      (code, review or fix) to make instead.
 #   3. Call-site model containing "opus" (case-insensitive) on a non-fork agent is blocked.
 #      Opus subagents must be opted into via the agent file's own frontmatter,
 #      never overridden from the call site.

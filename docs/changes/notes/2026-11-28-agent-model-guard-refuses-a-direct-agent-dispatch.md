@@ -30,7 +30,7 @@ The new test passes on the fix and fails 4 subtests on the base script.
 
 ## Watch
 
-None.
+The work machine's CB Security Hooks package supplies its own agent-model-guard.sh, so it needs the same code-fork deny.
 
 ## Back-out
 

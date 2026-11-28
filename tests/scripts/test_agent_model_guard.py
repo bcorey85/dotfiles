@@ -162,6 +162,19 @@ class AgentModelGuardTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("inherit", denial_reason(reply) or "")
 
+    def test_direct_code_fork_dispatch_is_denied_even_with_a_model(self):
+        for model in ("", "sonnet", "opus", "inherit"):
+            with self.subTest(model=model):
+                code, reply = run_guard({"subagent_type": "code-fork", "model": model,
+                                         "prompt": "/review resume go on"},
+                                        home_agents={"code-fork": "---\nmodel: sonnet\n---\n"})
+                self.assertEqual(code, 0)
+                reason = denial_reason(reply)
+                self.assertIsNotNone(reason)
+                assert reason is not None
+                self.assertTrue(reason.startswith("[agent-model-guard] code-fork starts only through its skill."))
+                self.assertIn("Skill tool", reason)
+
     def test_unpinned_general_purpose_is_still_denied(self):
         code, reply = run_guard({"subagent_type": "general-purpose", "prompt": "x"})
         self.assertEqual(code, 0)

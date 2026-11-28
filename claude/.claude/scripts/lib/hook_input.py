@@ -29,7 +29,10 @@ class JqError(Exception):
 
 
 def hook_name():
-    """The name stderr messages open with. Scripts are snake_case files; the name stays the kebab-case hook id."""
+    """The name stderr messages open with; it also supplies the deny reason's [name] tag.
+
+    Scripts are snake_case files; the name stays the kebab-case hook id.
+    """
     script_stem = os.path.splitext(os.path.basename(sys.argv[0] or "hook"))[0]
     return script_stem.replace("_", "-")
 
@@ -51,8 +54,17 @@ def emit_stderr(text):
     sys.stderr.buffer.flush()
 
 
+def refusal_reason(reason):
+    """A deny reason that opens with the gate's `[name]` tag, so a refusal names the gate that made it."""
+    if reason.startswith("["):
+        return reason
+    return f"[{hook_name()}] {reason}"
+
+
 def decision_line(decision, reason):
-    """The one-line PreToolUse permission decision JSON, as `jq -nc` prints it."""
+    """The one-line PreToolUse permission decision JSON, as `jq -nc` prints it. A deny reason opens with its tag."""
+    if decision == "deny":
+        reason = refusal_reason(reason)
     encoded = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
                                                  "permissionDecisionReason": reason}},
                          ensure_ascii=False, separators=(",", ":"))

@@ -33,6 +33,8 @@ CODE_FORK_AGENT_FILE = CLAUDE_DIR / "agents" / "code-fork.md"
 # test_agent_model_guard.py, that the package must carry too.
 WORK_HOOKS = ("scripts/bash-safety-gate.sh", "scripts/block-credential-read.sh", "scripts/write-edit-safety-gate.sh",
               "scripts/agent-model-guard.sh", "scripts/warn-skip-hooks.sh")
+# The lib modules a copied hook_input.py imports.
+HOOK_INPUT_LIB_MODULES = ("hook_input.py", "script_utils.py", "import_guard.py", "gate_refusal.py")
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = ("criteria_verdict.py", "shell_command.py", "shell_directory.py", "shell_quoting.py",
                           "makefile_text.py",

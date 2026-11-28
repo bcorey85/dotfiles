@@ -26,12 +26,12 @@ import toolkit_paths
 REAL_CLAUDE = toolkit_paths.CLAUDE_DIR
 DRAFT_DIR = os.environ.get("TELEMETRY_SWITCH_DRAFT_DIR")
 
-SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "telemetry", "hook_input.py": "lib",
-                  "gate_refusal.py": "lib",
+SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "telemetry",
                   "repo-name": "tools", "log_agent_usage.py": "telemetry",
                   "log-escape": "telemetry", "log-scan": "telemetry",
-                  "log-spec-run": "telemetry", "coder_gate.py": "code", "script_utils.py": "lib", "_kv.sh": "lib",
+                  "log-spec-run": "telemetry", "coder_gate.py": "code", "_kv.sh": "lib",
                   "_ledger.sh": "lib", "ledger-write": "telemetry",
+                  **dict.fromkeys(toolkit_paths.HOOK_INPUT_LIB_MODULES, "lib"),
                   **dict.fromkeys(toolkit_paths.CODER_GATE_LIB_MODULES, "lib")}
 SCRIPTS = list(SCRIPT_FOLDERS)
 REVIEW = ["log-review-metrics", "log-perf-finding", "log-review-finding", "review-scope"]

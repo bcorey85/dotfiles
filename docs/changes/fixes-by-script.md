@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-878 fix notes
+879 fix notes
 
 Recent: the 7 days up to 2026-11-28, the newest note.
 
@@ -107,6 +107,7 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/review-loop-comment-removal | 3 | 3 |
 | script/review-loop-findings | 3 | 1 |
 | script/review-scope | 3 | 0 |
+| script/settings-hook | 3 | 3 |
 | script/shell-command-words | 3 | 3 |
 | script/shell-quoting | 3 | 1 |
 | script/worktree-snapshot | 3 | 0 |
@@ -141,7 +142,6 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/rule-anchors | 2 | 1 |
 | script/ruled-change-text | 2 | 1 |
 | script/session-registry | 2 | 2 |
-| script/settings-hook | 2 | 2 |
 | script/shell-steps | 2 | 1 |
 | script/signoff-lines | 2 | 2 |
 | script/source-text | 2 | 1 |

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1325 changes
+1326 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -93,9 +93,10 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [settings_hook refuses a CRLF settings file unchanged](notes/2026-11-28-settings-hook-refuses-a-crlf-settings-file.md) [script/settings-hook] settings_hook.py reads the settings file as bytes, so a CRLF file fails the exact-form check and is left unchanged.
 * [The push check passes a push whose commits change only notes paths](notes/2026-11-28-the-push-check-passes-a-push-whose-commits-change.md) [script/git-discipline-gate] The push check passes a lone git push whose every commit changes only notes paths, and a denial of a push whose folder the gate could not read names the folder it judged.
 * [Gates import one small refusal module and land-lane reads the hook-python launcher as Python](notes/2026-11-28-gates-import-one-small-refusal-module-and-land.md) [script/wait-loop-gate, script/rg-path-gate, script/git-discipline-gate] wait_loop_gate and rg_path_gate import a stdlib-only gate_refusal module in place of hook_input, so each gate starts in about 35 ms in place of 50 ms, and the land-lane deny catches land_lane.py run through the hook-python launcher.
-* [plan check fails a closing phase with no section; eng-spec names the format files by full path](notes/2026-11-28-plan-check-fails-a-closing-phase-with-no-section.md) [script/plan-format, skill/eng-spec] plan_check.py check now fails a Phase Status entry with no ## Phase N section for closing phases too, and eng-spec's spec-writing step names plan-format.md and closing-phases.md by full path.
+* [plan check fails a closing phase with no section](notes/2026-11-28-plan-check-fails-a-closing-phase-with-no-section.md) [script/plan-format] plan_check.py check now fails a Phase Status entry with no ## Phase N section for closing phases too.
 * [A refused lane worktree remove names the plan files it already deleted](notes/2026-11-28-a-refused-lane-worktree-remove-names-the-plan.md) [script/herdr-worktree-prune, script/hook-input, script/settings-hook] herdr-worktree-prune deletes a lane's untracked plan files before git worktree remove; when the remove then refuses, its failed line now lists those files, so a kept tree is not reported as untouched.
 * [Frontend package folders and caller-skipped receipts](notes/2026-11-27-frontend-package-folders-and-caller-skipped.md) [script/check-discovery, script/full-check, script/review-loop] Every non-notes, non-Python file under a nested package folder counts for the package part only, and a caller-skipped full check counts as checked only for the review loop's hand-back gate.
 * [Every toolkit gate refusal opens with its [gate] tag](notes/2026-11-27-every-toolkit-gate-refusal-opens-with-its-gate-tag.md) [script/hook-input, script/rg-path-gate, script/coder-gate, script/wait-loop-gate, script/handback, script/quality-check-cap, script/inline-interpreter-hint, script/spec-budget-gate, script/fork-write-scope, script/open-child-gate, script/fork-children, script/agent-model-guard, script/resume-review-gate] Every PreToolUse deny of a toolkit gate now opens with [<script name with hyphens>], so the work intake credits each refusal to the gate that made it instead of printing it as other <tool> hook.

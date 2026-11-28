@@ -52,7 +52,8 @@ def fail(settings_file, reason) -> NoReturn:
 def load_settings(settings_file):
     """Return the parsed settings; stop unless re-rendering gives the file's exact text."""
     try:
-        raw_text = pathlib.Path(settings_file).read_text(encoding="utf-8")
+        # read_text would turn CRLF into LF and hide the file's line endings from the exact-form check.
+        raw_text = pathlib.Path(settings_file).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as error:
         fail(settings_file, f"cannot read the file: {error}")
     try:

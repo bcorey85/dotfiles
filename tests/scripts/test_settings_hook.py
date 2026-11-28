@@ -55,6 +55,16 @@ class SettingsHookTest(unittest.TestCase):
     def read_hooks(self):
         return json.loads(self.settings.read_text(encoding="utf-8"))["hooks"]
 
+    def test_crlf_file_is_refused_unchanged(self):
+        crlf_bytes = render(SETTINGS).replace("\n", "\r\n").encode("utf-8")
+        self.settings.write_bytes(crlf_bytes)
+        for verb in ("add", "remove"):
+            with self.subTest(verb=verb):
+                result = self.run_script(verb, "PreToolUse", "Bash", "sh a.sh" if verb == "remove" else "sh new.sh")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(str(self.settings), result.stderr)
+                self.assertEqual(self.settings.read_bytes(), crlf_bytes)
+
     def test_add_twice_writes_once(self):
         first = self.run_script("add")
         self.assertEqual(first.returncode, 0, first.stderr)

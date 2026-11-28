@@ -144,7 +144,7 @@ Ask outcome: accepted, and the change is already made.
 
 _noun_ · `claude/.claude/scripts/review/phase_asks.py`, `claude/.claude/scripts/review/review_loop_ruled.py`
 
-A file a coder edits only after the user's own ruling, such as a CLAUDE.md. An owner-line edit to the scripts CLAUDE.md stands under a standing ruling that covers owner lines.
+A file a coder edits only after the user's own ruling, such as a CLAUDE.md. An edit to the scripts CLAUDE.md stands under a standing ruling that covers the whole file.
 
 ### ask
 

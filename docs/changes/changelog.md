@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1302 changes
+1303 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -43,6 +43,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [The go-ahead covers any edit to the scripts CLAUDE.md, not only owner lines](notes/2026-11-28-the-go-ahead-covers-any-edit-to-the-scripts-claude.md) [rule/global-claude-md] The global exception for the scripts CLAUDE.md widens from owner lines to the whole file: the orchestrating session's go-ahead covers any edit to it.
 * [The comment gate passes a three-line comment block with a nudge to recheck it](notes/2026-11-27-the-comment-gate-passes-three-comment-lines-with-a.md) [script/comment-bloat-gate, script/hook-input] comment-bloat-gate now passes a run of up to three added non-kept comment lines; a run of exactly three passes with additionalContext that asks the coder to reread the block and delete, cut or rename it unless a busy engineer new to the code needs it; a run of four or more is blocked.
 * [The comment gate reads HEAD once and counts every comment line of a new file](notes/2026-11-27-the-comment-gate-reads-new-lines-through-one.md) [script/comment-bloat-gate] comment-bloat-gate reads HEAD once per edit, counts every comment line of a file HEAD lacks so a new file cannot be built two comment lines per edit, and counting_texts reuses stripped_added.
 * [The comment gate passes a short comment block of at most two lines](notes/2026-11-27-the-comment-gate-passes-a-short-comment-block-of.md) [script/comment-bloat-gate] comment-bloat-gate still keeps its four kinds, and also passes a run of at most two added comment lines that are no kept kind; a run of three or more is blocked with a message that sends architecture prose to the repo's architecture docs and names coder-core.

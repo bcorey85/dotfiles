@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1304 changes, 25 with a measured gain, 281 behavior changes that no intake metric reads.
+1305 changes, 25 with a measured gain, 281 behavior changes that no intake metric reads.
 
 Latest change: 2026-11-27, [Frontend package folders and caller-skipped receipts](notes/2026-11-27-frontend-package-folders-and-caller-skipped.md).
 

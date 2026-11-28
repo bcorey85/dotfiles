@@ -54,3 +54,6 @@ part.
 
 - Phase 2 also carries the two rejected Phase 1 asks (own named result `NOT_RUN_NO_PART` in full_check.py for a discovered check narrowed to no part, no "add a Quality check line" note, satisfied receipt; check_discovery.py docs): user instruction on resume of /code, 2026-11-27. Serves Phase 1 AC1; full_check.py is in Phase 2 scope.
 - ruling, session (orchestrating /code session), 2026-11-27: PLAN-IMPACT that skills (review/SKILL.md, code/SKILL.md) do not pass `--skip-gate` stays unapplied; the plan's Scope puts skill text out, and AC2 names only the two launch scripts.
+- ruling, session (lane session), 2026-11-27: /verify-branch ask accepted: a frontend path under a folder with a non-root package.json (JSON, HTML, lock and config files too) counts as the package kind only; serves Ticket #1.
+- ruling, session (lane session), 2026-11-27: /verify-branch ask accepted: a caller-skipped receipt counts only for the review loop's hand-back gate; every other reader treats the tree as not checked.
+- ruling, session (lane session), 2026-11-27: /verify-branch PLAN-IMPACT that close-branch/SKILL.md's fallback does not fire on `not run (the change touches no part of the discovered check)` stays unapplied (skill text is out of Scope); reported to the orchestrating session as an open item.

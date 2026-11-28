@@ -61,12 +61,21 @@ def committed_notes_list(top, timeout=None):
     return [entry for _, entry in notes_entries(listed)], []
 
 
+# The (repo, `[label] error` line) pairs already printed in this process, so a caller that reads one repo's list many
+# times reports each error once.
+_REPORTED_ERRORS = set()
+
+
 def reported_notes_list(top, label, timeout=None):
-    """The entries of the committed list. A bad list prints each error on stderr as `[label] error` and gives no
-    entries."""
+    """The entries of the committed list. A bad list prints each distinct error of a repo once per process on stderr as
+    `[label] error` and gives no entries."""
     entries, errors = committed_notes_list(top, timeout=timeout)
     for error in errors:
-        print(f"[{label}] {error}", file=sys.stderr)
+        line = f"[{label}] {error}"
+        if (str(top), line) in _REPORTED_ERRORS:
+            continue
+        _REPORTED_ERRORS.add((str(top), line))
+        print(line, file=sys.stderr)
     return entries
 
 

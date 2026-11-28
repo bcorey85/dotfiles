@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-860 fix notes
+861 fix notes
 
 Recent: the 7 days up to 2026-11-27, the newest note.
 
@@ -18,9 +18,9 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/review-fix | 79 | 7 |
 | script/handback | 59 | 3 |
 | script/review-commit-gate | 46 | 2 |
-| script/full-check | 35 | 7 |
+| script/full-check | 36 | 8 |
 | script/review-loop-gate | 35 | 0 |
-| script/review-loop | 33 | 16 |
+| script/review-loop | 34 | 17 |
 | script/script-utils | 33 | 10 |
 | script/coder-gate | 32 | 5 |
 | script/plan-format | 31 | 7 |
@@ -48,6 +48,7 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/log-escape | 11 | 1 |
 | script/review-asks | 10 | 1 |
 | script/comment-bloat-gate | 9 | 1 |
+| script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
 | script/lane-status | 8 | 8 |
 | script/memory-cap-scope | 8 | 8 |
@@ -55,7 +56,6 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/phase-start | 8 | 6 |
 | script/review-fix-asks | 8 | 1 |
 | script/reviewer-dispatch | 8 | 3 |
-| script/check-discovery | 7 | 4 |
 | script/herdr-phase-change | 7 | 3 |
 | script/log-review-metrics | 7 | 0 |
 | skill/refactor | 7 | 1 |

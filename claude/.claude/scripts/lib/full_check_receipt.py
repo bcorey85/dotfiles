@@ -16,6 +16,8 @@ Every row carries the `run_id` of one run and a `kind`:
             phase owes: the command exited 0, there was no command to run, or a caller ruled a CI run the test gate
             (`not run (CI gate: <run>)`), or a caller turned the check off
             (`not run (skipped by the caller)`); a runner summary that reports failures voids an exit 0),
+            skipped (present, true, only on a run the caller turned off; the review loop's hand-back gate alone accepts
+            such a receipt, so every other reader treats it as not run: SKIPPED_PROBLEM),
             tree (the tree fingerprint after the check and its rewrites: the `tree:` line full_check prints), head (the
             commit HEAD named then; the fingerprint does not cover it), log (the check's log file as an absolute path,
             left out of the fingerprint), notes_base (the commit or empty tree `notes_tree` is taken against),
@@ -43,6 +45,7 @@ STARTED, STEP, FINISHED = "started", "step", "finished"
 # the default check, or an environment gap in it, or an earlier overridden run: its test steps are targeted by design,
 # so they do not void the receipt.
 SOURCE_OVERRIDDEN = "overridden"
+SKIPPED_PROBLEM = "the caller skipped the full check"
 
 
 def receipts_path(repo):
@@ -119,16 +122,20 @@ def write_step_row(repo, run_id, index, step, runs_tests, scope):
                   "scope": scope})
 
 
-def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied, tree, log):
+def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied, tree, log, skipped=False):
     """Write the finished row. `tree` is the fingerprint of the work tree after the check and its rewrites; `head` is
-    the commit HEAD names when the row is written, which the fingerprint does not cover; `notes_tree` is the same tree
+    the commit HEAD names when the row is written, which the fingerprint does not cover; `skipped` marks a run the
+    caller turned off; `notes_tree` is the same tree
     against `notes_base` with the notes paths left out, which a later commit of notes alone leaves as it is."""
     log_file = str(pathlib.Path(log).resolve()) if log else ""
     base = notes_base(repo)
     notes_tree = notes_free_tree(repo, base, log_file) if tree else None
-    append(repo, {"kind": FINISHED, "run_id": run_id, "result": result, "exit": exit_code,
-                  "timed_out": timed_out, "ci": ci, "satisfied": satisfied, "tree": tree,
-                  "head": current_head(repo), "log": log_file, "notes_base": base, "notes_tree": notes_tree})
+    row = {"kind": FINISHED, "run_id": run_id, "result": result, "exit": exit_code,
+           "timed_out": timed_out, "ci": ci, "satisfied": satisfied, "tree": tree,
+           "head": current_head(repo), "log": log_file, "notes_base": base, "notes_tree": notes_tree}
+    if skipped:
+        row["skipped"] = True
+    append(repo, row)
 
 
 def latest_run(repo):
@@ -143,9 +150,10 @@ def latest_run(repo):
     return started, [row for row in rows[starts[-1] + 1:] if row.get("run_id") == started.get("run_id")]
 
 
-def latest_receipt(repo):
+def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the
-    latest run, or None when it never finished). Reads the receipts file once."""
+    latest run, or None when it never finished). Reads the receipts file once. A run the caller skipped is valid only
+    with `accepts_skipped`; else SKIPPED_PROBLEM."""
     started, rows = latest_run(repo)
     if started is None:
         return "no full check has run in this work tree", None
@@ -153,6 +161,8 @@ def latest_receipt(repo):
     finished = next((row for row in reversed(rows) if row.get("kind") == FINISHED), None)
     if finished is None:
         return "the latest full check run never finished (it was killed or is still running)", None
+    if finished.get("skipped") and not accepts_skipped:
+        return SKIPPED_PROBLEM, finished
     if not finished.get("satisfied"):
         return f"the latest full check run did not verify the tree: {finished.get('result')}", finished
 
@@ -185,9 +195,9 @@ def tree_change_problem(repo, finished):
     return None
 
 
-def receipt_problem(repo):
+def receipt_problem(repo, accepts_skipped=False):
     """Why no receipt is valid for the work tree of `repo` as it stands, or None when one is."""
-    problem, _finished = latest_receipt(repo)
+    problem, _finished = latest_receipt(repo, accepts_skipped)
     return problem
 
 

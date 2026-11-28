@@ -124,13 +124,20 @@ def header_post_cap_passes(header):
         raise PromptFileError(f"the prompt file's {POST_CAP_PASSES_KEY} line {error}") from error
 
 
+def skippable_gate_problem(gate):
+    """"" when `gate` is in SKIPPABLE_GATES, else the sentence that names it and the gates a caller may skip."""
+    if gate in SKIPPABLE_GATES:
+        return ""
+    return f"{gate!r} is not a gate; expected one of {LIST_SEPARATOR.join(SKIPPABLE_GATES)}"
+
+
 def header_skipped_gates(header):
     """The gate names of the skip-gates line, [] when it is absent. A name outside SKIPPABLE_GATES stops the run."""
     gates = header_list(header, SKIP_GATES_KEY)
     for gate in gates:
-        if gate not in SKIPPABLE_GATES:
-            raise PromptFileError(f"the prompt file's {SKIP_GATES_KEY} line holds {gate!r}; expected one of "
-                                  f"{LIST_SEPARATOR.join(SKIPPABLE_GATES)}")
+        problem = skippable_gate_problem(gate)
+        if problem:
+            raise PromptFileError(f"the prompt file's {SKIP_GATES_KEY} line: {problem}")
     return gates
 
 

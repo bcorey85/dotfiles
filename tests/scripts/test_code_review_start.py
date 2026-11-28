@@ -843,6 +843,18 @@ class CodeReviewStartTest(unittest.TestCase):
         self.assertIn("'lint'", done.stderr)
         self.assertIn("full-check", done.stderr)
 
+    def test_a_repeated_skip_gate_option_is_written_once_and_an_unknown_second_name_stops(self):
+        done = self.start("--skip-gate", "full-check", "--skip-gate", "full-check", "--dry-run")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.partition("\n\n")[0].count("skip-gates:"), 1)
+        self.assertIn("skip-gates: full-check", done.stdout.partition("\n\n")[0].splitlines())
+
+        done = self.start("--skip-gate", "full-check", "--skip-gate", "lint", "--dry-run")
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("'lint'", done.stderr)
+
     def test_a_detached_run_keeps_the_skip_gate_option_for_its_child(self):
         self.commit_empty()
         code_review_start = self.load_module()

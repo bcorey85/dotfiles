@@ -9,6 +9,8 @@ part whose path kind a changed path has runs (the package part owns JS/TS/CSS pa
 .py and Python config paths; an HTML or JSON file counts as both), and a kind with no part runs none; a notes path
 (Markdown under docs/ or at a path in the repo's `.claude/notes-paths`) is skipped; any other changed path of neither
 kind (other Markdown, a non-Markdown file under docs/), no changed paths, or notes paths only runs every part.
+Any other changed path under a folder that holds its own package.json (a `frontend/` package: its locale JSON, lock
+file, tsconfig or HTML) belongs to the package part alone, whatever its kind.
 Several parts run each on its own (lib/check_parts.py) and the run fails when any failed.
 None when the repo's files give no command."""
 import json
@@ -163,8 +165,26 @@ def python_part_commands(repo_dir, guesses_tests, env=None):
     return commands
 
 
-def parts_to_run(parts, changed_paths, declared_notes=()):
-    """The CheckParts a change touches. A shared path (a template or a JSON file, read by both kinds of code) counts as
+def in_package_folder(path, package_folders):
+    """Whether the path sits under one of the folders (`frontend/`, ending in `/`) that hold a package.json."""
+    return any(path.startswith(folder) for folder in package_folders)
+
+
+def nested_package_folders(repo_dir, changed_paths):
+    """The folders, each ending in `/`, above a changed path that hold a package.json. The repo root is not one."""
+    folders = set()
+    for path in changed_paths:
+        for parent in pathlib.PurePosixPath(path).parents:
+            if str(parent) == ".":
+                continue
+            if (repo_dir / parent / "package.json").is_file():
+                folders.add(f"{parent}/")
+    return folders
+
+
+def parts_to_run(parts, changed_paths, declared_notes=(), package_folders=()):
+    """The CheckParts a change touches. A path under one of `package_folders` that is not a notes path counts as the
+    package part alone. A shared path (a template or a JSON file, read by both kinds of code) counts as
     both kinds. A notes path (Markdown under docs/ or at a path in `declared_notes`) is skipped. A path of neither
     kind (root config, lock file, CI, any other Markdown path, a non-Markdown file under docs/), no changed path, or a
     change of notes paths only runs every part. A change of source kinds that match no existing part runs none of
@@ -174,14 +194,16 @@ def parts_to_run(parts, changed_paths, declared_notes=()):
 
     kinds = set()
     for path in changed_paths:
-        if source_paths.is_shared_path(path):
+        if notes_paths.is_notes_path(path, declared_notes):
+            continue
+        elif in_package_folder(path, package_folders):
+            kinds.add(PACKAGE_PART)
+        elif source_paths.is_shared_path(path):
             kinds.update((PACKAGE_PART, PYTHON_PART))
         elif source_paths.is_package_path(path):
             kinds.add(PACKAGE_PART)
         elif source_paths.is_python_path(path):
             kinds.add(PYTHON_PART)
-        elif notes_paths.is_notes_path(path, declared_notes):
-            continue
         else:
             return parts
 
@@ -199,7 +221,8 @@ def discovered_parts(repo_dir, changed_paths=None):
              CheckPart(PYTHON_PART, python_part_commands(repo_dir, guesses_tests))]
     parts = [part for part in parts if part.commands]
     declared_notes = notes_paths.reported_notes_list(repo_dir, "check-discovery") if changed_paths else ()
-    parts = parts_to_run(parts, changed_paths, declared_notes)
+    package_folders = nested_package_folders(repo_dir, changed_paths or ())
+    parts = parts_to_run(parts, changed_paths, declared_notes, package_folders)
     if own_tests:
         parts.append(CheckPart(TESTS_PART, [own_tests]))
     return parts

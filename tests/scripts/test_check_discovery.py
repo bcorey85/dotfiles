@@ -237,6 +237,18 @@ class FrontendInSubfolderTest(unittest.TestCase):
         paths = ["frontend/src/App.tsx", "docs/plans/x/plan.md"]
         self.assertIsNone(self.discovered_for(paths))
 
+    def test_other_files_of_the_frontend_folder_beside_a_plan_doc_discover_no_backend_command(self):
+        paths = ["frontend/src/locales/en.json", "frontend/package-lock.json", "frontend/pnpm-lock.yaml",
+                 "frontend/tsconfig.json", "frontend/index.html", "frontend/.eslintrc", "docs/plans/x/plan.md"]
+        for path in paths[:-1]:
+            with self.subTest(path=path):
+                self.assertIsNone(self.discovered_for([path]))
+        self.assertIsNone(self.discovered_for(paths))
+
+    def test_a_json_file_outside_the_frontend_folder_still_counts_for_the_python_part(self):
+        self.assertIn("manage.py test", self.discovered_for(["templates/data.json"]))
+        self.assertIn("manage.py test", self.discovered_for(["frontend/src/App.tsx", "app/b.py"]))
+
     def test_the_own_test_command_runs_when_the_change_touches_no_python_part(self):
         (self.repo / "Makefile").write_text("test:\n\t@echo ok\n")
         paths = ["frontend/src/App.tsx", "docs/plans/x/plan.md"]
@@ -270,6 +282,20 @@ class FrontendInSubfolderTest(unittest.TestCase):
         self.assertIn("[check-discovery] ", stderr.getvalue())
         self.assertIn(".claude/notes-paths", stderr.getvalue())
         self.assertIn("manage.py test", command)
+
+    def test_a_bad_notes_list_prints_each_error_once_however_often_the_parts_are_discovered(self):
+        self.commit_notes_paths("../outside/\n")
+        paths = ["frontend/src/App.tsx", "planning/x/plan.md"]
+
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            first = check_discovery.discovered_check_command(self.repo, paths)
+            second = check_discovery.discovered_check_command(self.repo, paths)
+
+        printed = [line for line in stderr.getvalue().splitlines() if line.startswith("[check-discovery] ")]
+        self.assertEqual(len(printed), len(set(printed)))
+        self.assertTrue(printed)
+        self.assertEqual(first, second)
 
 
 if __name__ == "__main__":

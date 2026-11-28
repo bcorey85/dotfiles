@@ -456,7 +456,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         source=None, ci_run="", skipped=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
     the receipt rows are written as a satisfied CI run and the result is caller_ci_result(ci_run). With `skipped` (the
-    caller turned the check off) no command runs either: a satisfied receipt and the result NOT_RUN_CALLER_SKIPPED.
+    caller turned the check off) no command runs either: a satisfied receipt marked `skipped` (only the review loop's
+    hand-back gate accepts it) and the result NOT_RUN_CALLER_SKIPPED.
 
     Returns (result, the log's last lines, details). The details hold `summaries` (the
     runner's own summary lines), `changed` (tracked files the command rewrote) and `created` (files it created), all
@@ -484,18 +485,18 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         run_id = full_check_receipt.write_started_row(repo, whole.command, started_command, left_out,
                                                       source=source or whole.source)
 
-    def finish(result, tail, exit_code=0, satisfied=False):
+    def finish(result, tail, exit_code=0, satisfied=False, caller_skipped=False):
         if run_id:
             details["tree"] = checked_tree_fingerprint(repo, log)
             full_check_receipt.write_finished_row(repo, run_id, result, exit_code, result == NOT_RUN_TIMEOUT, in_ci,
-                                                  satisfied, details["tree"], log)
+                                                  satisfied, details["tree"], log, caller_skipped)
         return result, tail, details
 
     if ci_run:
         return finish(caller_ci_result(ci_run), "", satisfied=True)
 
     if skipped:
-        return finish(NOT_RUN_CALLER_SKIPPED, "", satisfied=True)
+        return finish(NOT_RUN_CALLER_SKIPPED, "", satisfied=True, caller_skipped=True)
 
     if check_command is None:
         narrowed_away = not in_ci and not left_out and discovered_check_narrowed_away(repo, base)

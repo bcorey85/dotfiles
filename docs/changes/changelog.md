@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1301 changes
+1302 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -82,6 +82,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Frontend package folders and caller-skipped receipts](notes/2026-11-27-frontend-package-folders-and-caller-skipped.md) [script/check-discovery, script/full-check, script/review-loop] Every file under a nested package folder counts for the package part only, and a caller-skipped full check counts as checked only for the review loop's hand-back gate.
 * [Frontend-only diff with plan docs runs no backend check part](notes/2026-11-27-frontend-only-diff-with-plan-docs-runs-no-backend.md) [script/check-discovery] A frontend change whose kind has no part in the repo (a package.json in a subfolder) runs no guessed part, so no backend suite; a plan doc at a declared notes path no longer widens the check to every part.
 * [the announced-step check passes a step gated on a date, later events or another party](notes/2026-11-27-the-announced-step-check-passes-a-step-gated-on-a.md) [script/announced-step, script/staged-claim-gate] A step that waits on a date or clock, on later events or on another party's notice no longer blocks a Stop, and a Then or Next step after a gated sentence passes with it.
 * [git commit readers read stored-heredoc-cut text](notes/2026-11-26-git-commit-readers-read-stored-heredoc-cut-text.md) [script/git-commit-calls, script/git-discipline-gate] A git commit line inside a heredoc body that is data (cat > f <<EOF, python3 s.py <<EOF) is no longer read as a commit by the git discipline gate; bodies a shell runs (bash <<EOF, | bash) stay read.

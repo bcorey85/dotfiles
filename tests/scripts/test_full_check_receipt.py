@@ -17,6 +17,7 @@ sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import check_scope
 import full_check
 import full_check_receipt
+import loop_transcript
 import reviewed_tree
 import script_utils
 import verify_common
@@ -575,6 +576,46 @@ class ExpectedRedRowsTest(ReceiptTestCase):
         self.assertEqual(finished["result"], "not run (expected red until Phase 2)")
         self.assertEqual(self.rows_of("step"), [])
         self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+
+
+class CallerSkippedReceiptTest(ReceiptTestCase):
+    class ReviewedRepo:
+        def __init__(self, repo):
+            self.repo = repo
+
+        def reviewed_repo(self, _cwd):
+            return self.repo
+
+    def run_skipped(self):
+        full_check.run(pathlib.Path(self.repo), "true", self.log, 60, skipped=True)
+
+    def test_the_finished_row_of_a_skipped_run_is_marked_skipped_and_other_rows_are_not(self):
+        self.run_skipped()
+        self.finish_satisfied_run(PASSING_SUITE)
+
+        skipped_rows = [row.get("skipped", False) for row in self.rows_of("finished")]
+
+        self.assertEqual(skipped_rows, [True, False])
+
+    def test_every_reader_but_the_hand_back_gate_treats_a_skipped_run_as_not_run(self):
+        self.run_skipped()
+
+        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertEqual(full_check_receipt.receipt_problem(self.repo), "the caller skipped the full check")
+        self.assertEqual(verify_common.full_check_state(self.repo),
+                         {"valid": False, "reason": "the caller skipped the full check"})
+
+    def test_the_hand_back_gate_accepts_a_skipped_run(self):
+        self.run_skipped()
+
+        reason = loop_transcript.missing_receipt_reason(self.ReviewedRepo(self.repo), self.repo)
+
+        self.assertIsNone(reason)
+
+    def test_the_hand_back_gate_still_asks_for_a_receipt_when_none_exists(self):
+        reason = loop_transcript.missing_receipt_reason(self.ReviewedRepo(self.repo), self.repo)
+
+        self.assertEqual(reason, "no full check has run in this work tree")
 
 
 class ReaderTest(ReceiptTestCase):

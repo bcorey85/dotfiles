@@ -89,9 +89,9 @@ from review_loop_prompt_file import (
     REPO_KEY,
     REVIEWERS_MAIN,
     SKIP_GATES_KEY,
-    SKIPPABLE_GATES,
     holder_row,
     loop_script_command,
+    skippable_gate_problem,
     write_script_prompt,
 )
 
@@ -628,12 +628,19 @@ def option_value(argv, flag):
 
 
 def skip_gate_option(argv):
-    """The gate `--skip-gate` names, or "" when the flag is absent. A name outside SKIPPABLE_GATES exits."""
-    skip_gate = option_value(argv, SKIP_GATE_FLAG)
-    if skip_gate and skip_gate not in SKIPPABLE_GATES:
-        sys.exit(f"code_review_start: {SKIP_GATE_FLAG} {skip_gate!r} is not a gate; expected one of "
-                 f"{LIST_SEPARATOR.join(SKIPPABLE_GATES)}")
-    return skip_gate
+    """The gates every `--skip-gate` names, unique and joined for the `skip-gates:` line, or "" when the flag is
+    absent. A name outside SKIPPABLE_GATES exits."""
+    gates = []
+    rest = list(argv)
+    while SKIP_GATE_FLAG in rest:
+        rest, value = script_utils.pop_option(rest, SKIP_GATE_FLAG)
+        if not value or value.startswith("-"):
+            sys.exit(__doc__)
+        problem = skippable_gate_problem(value)
+        if problem:
+            sys.exit(f"code_review_start: {SKIP_GATE_FLAG} {problem}")
+        gates.append(value)
+    return LIST_SEPARATOR.join(dict.fromkeys(gates))
 
 
 def run_scope(argv, repo, base, coder_handoff, plan, phase):

@@ -5,7 +5,7 @@ import re
 import sys
 from typing import NamedTuple
 
-from shell_command import command_after_wrappers, split_command_steps, split_simple_commands
+from shell_command import command_after_wrappers, parse_simple_commands, split_command_steps, split_simple_commands
 from shell_directory import CD_WORD, DIRECTORY_MOVE_WORDS, ShellDirectory
 from shell_quoting import quoted_positions
 
@@ -140,6 +140,12 @@ class PlacedCommand(NamedTuple):
     simple_command: list
     words: list
     directory: str | None
+
+
+def has_wordless_command(command):
+    """True when a simple command of `command` names no command after its wrappers: an assignment-only or
+    redirect-only step, which placed_commands leaves out. Raises ValueError as parse_simple_commands does."""
+    return any(not command_after_wrappers(words) for words, _redirections in parse_simple_commands(command))
 
 
 def placed_commands(command, start_dir, peel_containers=True, skip_unread=False):

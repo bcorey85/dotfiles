@@ -3,8 +3,9 @@ out, so a plan ticked after the review keeps the review credit.
 
 A notes path is a Markdown file under the repo's top-level docs/ folder, or a Markdown file at a path listed in the
 repo's `.claude/notes-paths` (one entry per line: a `/` ending is a folder prefix, else an exact file; blank lines and
-`#` lines are skipped). The list is read from HEAD, so an edit that is only staged or in the working tree grants
-nothing. An entry must be a normalized repo-root-relative literal.
+`#` lines are skipped). The list is read from a commit (HEAD, or for notes_only_push.py the commit the push updates), so
+an edit that is only staged or in the working tree grants nothing. An entry must be a normalized repo-root-relative
+literal.
 """
 import sys
 
@@ -13,16 +14,10 @@ import script_utils
 DOCS_FOLDER = "docs/"
 NOTES_SUFFIX = ".md"
 NOTES_PATHS_FILE = ".claude/notes-paths"
-COMMITTED_LIST = "HEAD:" + NOTES_PATHS_FILE
 # Characters a shell or git would expand in a pathspec, and a newline.
 EXPANDING_CHARS = set("*?[]{}$`~\\\n")
 NOTES_ENTRY_FORM = ("a normalized repo-root-relative literal: no leading `/` or `./`, no glob, no `..`; "
                     "a folder ends in `/`")
-
-
-def committed_list(top, timeout=None):
-    """The text of the repo's `.claude/notes-paths` at HEAD, or None with no file, no HEAD or a git failure."""
-    return script_utils.git_output(top, "show", COMMITTED_LIST, timeout=timeout)
 
 
 def notes_entries(text):
@@ -49,13 +44,29 @@ def notes_list_errors(text, name):
     return errors
 
 
-def committed_notes_list(top, timeout=None):
-    """(entries, errors) of the repo's committed list. No list or a git failure gives ([], []). Any bad entry gives
-    ([], errors): the caller decides how to report them."""
-    listed = committed_list(top, timeout=timeout)
-    if listed is None:
+def committed_notes_list(top, timeout=None, commit="HEAD"):
+    """(entries, errors) of the repo's list as committed at `commit` (HEAD by default). No list or a git failure gives
+    ([], []). Any bad entry gives ([], errors), each named by `<commit>:.claude/notes-paths`: the caller decides how
+    to report them."""
+    read = read_notes_list(top, commit, timeout)
+    if read is None:
         return [], []
-    errors = notes_list_errors(listed, COMMITTED_LIST)
+    return read
+
+
+def read_notes_list(top, commit, timeout=None):
+    """(entries, errors) of the list committed at `commit`, each error named by `<commit>:.claude/notes-paths`; None
+    when `git show` fails."""
+    spec = f"{commit}:{NOTES_PATHS_FILE}"
+    listed = script_utils.git_output(top, "show", spec, timeout=timeout)
+    if listed is None:
+        return None
+    return parsed_notes_list(listed, spec)
+
+
+def parsed_notes_list(listed, name):
+    """(entries, errors) of list text already read, each error named by `name`. Any bad entry gives ([], errors)."""
+    errors = notes_list_errors(listed, name)
     if errors:
         return [], errors
     return [entry for _, entry in notes_entries(listed)], []
@@ -66,16 +77,38 @@ def committed_notes_list(top, timeout=None):
 _REPORTED_ERRORS = set()
 
 
-def reported_notes_list(top, label, timeout=None):
-    """The entries of the committed list. A bad list prints each distinct error of a repo once per process on stderr as
-    `[label] error` and gives no entries."""
-    entries, errors = committed_notes_list(top, timeout=timeout)
+def report_list_errors(top, label, errors):
+    """Print each distinct error of a repo once per process on stderr as `[label] error`."""
     for error in errors:
         line = f"[{label}] {error}"
         if (str(top), line) in _REPORTED_ERRORS:
             continue
         _REPORTED_ERRORS.add((str(top), line))
         print(line, file=sys.stderr)
+
+
+def reported_notes_list(top, label, timeout=None):
+    """The entries of the committed list. A bad list prints each distinct error of a repo once per process on stderr
+    as `[label] error` and gives no entries."""
+    entries, errors = committed_notes_list(top, timeout=timeout)
+    report_list_errors(top, label, errors)
+    return entries
+
+
+def target_notes_entries(top, label, commit, timeout=None):
+    """The entries of the list committed at `commit`, with the list read once. None when git fails; no list file gives
+    []. A bad list is reported on stderr and gives no entries."""
+    listing = script_utils.git_output(top, "ls-tree", "--full-tree", "--name-only", commit, "--", NOTES_PATHS_FILE,
+                                      timeout=timeout)
+    if listing is None:
+        return None
+    if not listing:
+        return []
+    read = read_notes_list(top, commit, timeout)
+    if read is None:
+        return None
+    entries, errors = read
+    report_list_errors(top, label, errors)
     return entries
 
 

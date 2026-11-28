@@ -369,6 +369,12 @@ def git_output(cwd, *args, timeout=None):
     return os.fsdecode(finished.stdout).rstrip("\n")
 
 
+def configured_value(directory, name, timeout=None):
+    """The value of the git config key `name` in `directory`: "" when it is unset, None when the read itself failed or
+    timed out. `--default ""` makes an unset key exit 0, so None never means unset."""
+    return git_output(directory, "config", "--default", "", "--get", name, timeout=timeout)
+
+
 def committed_text(file_path, timeout=None):
     """The text of the file at HEAD, without trailing newlines, or "" when HEAD does not hold it: the file is
     outside a git work tree, is untracked, or the repo has no commit yet. None when git failed, so the file may be

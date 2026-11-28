@@ -727,7 +727,10 @@ class LinkedIntegrationMergeTest(PruneTestCase):
 
         applied = self.lab.prune("--apply")
 
-        expected = f"failed  {lane}: git worktree remove refused; plan files already deleted: docs/plans/lane-a/00-ticket.md"
+        expected = (
+            f"failed  {lane}: git worktree remove refused; "
+            "plan files already deleted: docs/plans/lane-a/00-ticket.md"
+        )
         self.assertIn(expected, applied.stdout)
         self.assertFalse(plan_file.exists())
 

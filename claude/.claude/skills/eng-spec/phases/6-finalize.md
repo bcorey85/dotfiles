@@ -10,8 +10,9 @@
     status codes). Then finalize `frontend-architect` _with_ that contract, so it
     designs against it, not around it.
 
-16. **Synthesize and save `<task dir>/spec.md`** (`<task dir>` = the task directory phase 1 step 3 opened). Read
-    `~/.claude/skills/eng-spec/templates/spec-template.md` and use its format.
+16. **Synthesize and save `<task dir>/spec.md`** (`<task dir>` = the task directory phase 1 step 3 opened). Use the format of
+    `~/.claude/skills/eng-spec/templates/spec-template.md`, `~/.claude/skills/_shared/plan-format.md`
+    and `~/.claude/skills/_shared/closing-phases.md`.
 
     - **`DESIGN GAPS` returned by an architect**: resolve each with the user in
       prose (step 14's rule holds), append it to `03-decisions.md` as a decision
@@ -21,7 +22,7 @@
     - **Testability lint**, one question per Success Criterion: could a reader of
       ONLY the plan decide it pass/fail (named command, output, or test)? A
       failure is UNDERSPECIFIED — resolve with the user like a `DESIGN GAP`, never
-      left to the coder's reading. (Falsifiability is checked in step 16b.)
+      left to the coder's reading.
     - **Carry the counter-priming into `## Approaches Considered and Not Taken`**
       — the ruled-out approaches the architect actually named, each with its
       failure mode, and its own count where it named fewer than three. Never top

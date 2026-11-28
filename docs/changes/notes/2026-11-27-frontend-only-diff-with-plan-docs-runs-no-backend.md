@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "fixed"
 title: "Frontend-only diff with plan docs runs no backend check part"
-description: "A frontend change that carries a plan or docs Markdown path now runs only the package check part, and a change that matches no existing part runs no guessed part."
+description: "A frontend change whose kind has no part in the repo (a package.json in a subfolder) runs no guessed part, so no backend suite; a plan doc at a declared notes path no longer widens the check to every part."
 generated: {"by": "claude-code/claude-sonnet-5-5", "at": "2026-11-27T17:37:50-06:00"}
 seq: 5
 kind: "fix"
@@ -26,7 +26,7 @@ The test above covers a frontend file beside a plan doc. The neighbouring tests 
 
 ## Result
 
-A frontend-only diff with plan docs runs the package part and no Python part.
+A frontend-only diff with plan docs runs only the parts its source kinds match, and none when no part matches (the repo's own test command still runs).
 
 ## Watch
 

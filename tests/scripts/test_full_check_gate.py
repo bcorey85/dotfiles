@@ -119,6 +119,17 @@ class CallerCiRunTest(unittest.TestCase):
         self.assertNotIn("skipped", calls[0])
         self.assertTrue(calls[1]["skipped"])
 
+    def test_a_ci_run_wins_over_a_skipped_full_check_gate(self):
+        folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
+        host = RealRunHost(folder)
+        host.ci_run = "run-42"
+        host.skipped_gates = ("full-check",)
+
+        host.run_check("true")
+
+        self.assertEqual(host.full_check, full_check.caller_ci_result("run-42"))
+        self.assertEqual(host.full_check_command, "")
+
     def test_a_loop_step_that_skips_the_full_check_gate_runs_no_check_and_reads_skipped(self):
         folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
         host = RealRunHost(folder)

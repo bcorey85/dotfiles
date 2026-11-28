@@ -251,6 +251,14 @@ class FrontendInSubfolderTest(unittest.TestCase):
 
         self.assertIsNone(self.discovered_for(paths))
 
+    def test_a_change_of_declared_notes_paths_only_runs_every_part(self):
+        self.commit_notes_paths("planning/\n")
+
+        command = self.discovered_for(["planning/x/plan.md"])
+
+        self.assertIsNotNone(command)
+        self.assertIn("manage.py test", command)
+
     def test_a_bad_notes_list_prints_its_errors_and_declares_no_entries(self):
         self.commit_notes_paths("../outside/\n")
         paths = ["frontend/src/App.tsx", "planning/x/plan.md"]

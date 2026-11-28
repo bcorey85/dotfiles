@@ -465,7 +465,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     the pid of the process group the check leads.
 
     `check_command` is the declared `Quality check:` command, or it with the Expected red steps in `left_out` taken out
-    (phase_check); None when there is none or the entries leave out all of it. The command is run as given: the
+    (phase_check); None when there is none, the entries leave out all of it, or the diff against `base` touches
+    none of the discovered check's parts (NOT_RUN_NO_PART). The command is run as given: the
     caller takes it from configured_check_command(repo, base), so a discovered check is already narrowed to the parts
     the diff against `base` touches. `source` names where a command the
     caller overrode came from (the started row records it; default the resolved check's source). It runs in one

@@ -398,12 +398,13 @@ class PhaseSectionsTest(unittest.TestCase):
         for i in ids:
             self.assertEqual(f"## Phase {i}: Title {i}\nbody {i}", plan_format.phase_text(plan_lines, i))
 
-    def test_parse_plan_fails_a_status_entry_with_no_section_unless_it_is_a_closing_phase(self):
+    def test_parse_plan_fails_a_status_entry_with_no_section_closing_phases_included(self):
         lines = ["## Phase Status", f"- [ ] Phase {self.ONE}: build", f"- [ ] Phase {self.TWO}: Recap", ""]
         def closing(title):
             return "/branch-recap" if title.startswith("Recap") else None
         plan = plan_format.parse_plan(lines, closing)
-        self.assertEqual([(1, "missing-section")], [(f["line"] - 1, f["kind"]) for f in plan["failures"]])
+        self.assertEqual([(1, "missing-section"), (2, "missing-section")],
+                         [(f["line"] - 1, f["kind"]) for f in plan["failures"]])
         self.assertEqual([None, "/branch-recap"], [e["closing"] for e in plan["entries"]])
 
     def test_parse_plan_fails_a_section_the_status_list_does_not_name(self):
@@ -1421,6 +1422,14 @@ build text
 
 gated text
 
+## Phase 3: Refactor pass
+
+refactor text
+
+## Phase 4: Verify pass
+
+verify text
+
 ## Phase 5: Later work
 
 later text
@@ -1446,22 +1455,26 @@ class ClosingPhaseHelpersTest(unittest.TestCase):
         self.assertIsNone(plan_format.closing_skill("Close pass for the orders API"))
         self.assertIsNone(plan_format.closing_skill("Build it"))
 
-    def test_the_closing_phases_are_recognised_and_need_no_section(self):
+    def test_the_closing_phases_are_recognised_by_their_titles(self):
         closing = [(entry["number"], entry["closing"]) for entry in self.entries()]
         self.assertEqual([("1", None), ("2", None), ("3", "/refactor +deep"), ("4", "/verify-branch"), ("5", None)],
                          closing)
 
+    def test_closing_phases_with_sections_have_no_failures(self):
+        plan = plan_format.parse_plan(CLOSING_PLAN.split("\n"), plan_format.closing_skill)
+        self.assertEqual([], plan["failures"])
+
     def test_phase_text_is_the_section_or_none(self):
         lines = CLOSING_PLAN.split("\n")
         self.assertEqual("## Phase 1: Build\n\nbuild text\n", plan_format.phase_text(lines, "1"))
-        self.assertIsNone(plan_format.phase_text(lines, "4"))
+        self.assertIsNone(plan_format.phase_text(lines, "9"))
 
     def test_the_phase_line_range_counts_from_1_and_matches_the_phase_text(self):
         lines = CLOSING_PLAN.split("\n")
         first, last = plan_format.phase_line_range(lines, "1")
         self.assertEqual("## Phase 1: Build", lines[first - 1])
         self.assertEqual(plan_format.phase_text(lines, "1"), "\n".join(lines[first - 1:last]))
-        self.assertIsNone(plan_format.phase_line_range(lines, "4"))
+        self.assertIsNone(plan_format.phase_line_range(lines, "9"))
 
     def test_the_plan_folder_is_the_plans_own_folder_and_no_folder_for_a_plan_with_none(self):
         self.assertEqual("docs/plans/p/", plan_format.plan_folder("docs/plans/p/spec.md"))

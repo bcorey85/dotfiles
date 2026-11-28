@@ -340,9 +340,9 @@ def moved_deviation_failure(lines, entry):
 
 def parse_plan(lines, closing_skill=lambda title: None):
     """The plan's Phase Status entries and phase sections, with every failure sorted by line: {"entries", "sections"
-    (id to the first section of that id), "failures"}. A Phase Status entry with no section is a failure unless it is
-    a closing phase or a moved phase, and a section with no Phase Status entry is a failure when the plan lists any
-    phase."""
+    (id to the first section of that id), "failures"}. A Phase Status entry with no section is a failure, closing
+    phases included, unless it is a moved phase; a section with no Phase Status entry is a failure when the plan lists
+    any phase."""
     entries, failures = phase_status_entries(lines, closing_skill)
     spans, section_failures = phase_spans(lines)
     failures += section_failures
@@ -356,9 +356,7 @@ def parse_plan(lines, closing_skill=lambda title: None):
         if deviation_failure:
             failures.append(deviation_failure)
 
-        # A closing phase is defined by its skill, so its Phase Status line needs no section of its own. A moved phase
-        # may take its section to the new ticket.
-        if entry["number"] not in sections and not entry["closing"] and not entry["moved"]:
+        if entry["number"] not in sections and not entry["moved"]:
             failures.append({"line": entry["line"] + 1, "kind": "missing-section", "detail": f"Phase "
                              f"{entry['number']} is in Phase Status but the plan has no '## Phase {entry['number']}' "
                              "section."})

@@ -1103,6 +1103,34 @@ class PushReviewedTreeTest(GateCaseBase):
         self.assert_denied("git push -u origin HEAD", "[git-discipline-gate] code changed since the last review",
                            cwd=self.repo)
 
+    def test_push_passes_after_a_merge_commit_and_a_converged_review_whose_fix_is_committed_unchanged(self):
+        sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
+        import handback
+        import handback_store
+
+        store_patch = unittest.mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": str(self.tmp / "store")})
+        store_patch.start()
+        self.addCleanup(store_patch.stop)
+        self.write("app.py", "print('branch')\n")
+        self.commit("branch work")
+        self.assertTrue(self.reviewed_tree.record_reviewed("verify-branch", self.repo))
+        self.git("checkout", "-q", "-b", "upstream", "HEAD~1")
+        self.write("other.py", "y = 2\n")
+        self.commit("upstream work")
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-edit", "upstream")
+
+        self.write("app.py", "print('fixed by the review')\n")
+        converged = {"status": "converged", "iter": 2, "fixed": []}
+        handback_store.record("review-session", "dispatch", repo=self.repo_top())
+        handback_store.record_handback("review-session", status="converged", message=json.dumps(converged),
+                                       no_reviewer=False)
+        refusal, _repo = handback.record_clean_review("review-session")
+        self.assertIsNone(refusal)
+        self.commit("the reviewed fix")
+        self.assertEqual(self.reviewed_tree.push_review_state(self.repo), self.reviewed_tree.PUSH_REVIEWED)
+        self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
+
     def test_push_passes_when_only_notes_changed_after_the_review(self):
         self.review_then_commit()
         self.write("docs/plan.md", "# plan\n")
@@ -1198,6 +1226,58 @@ class UnnamedDockerRunGateTest(GateCaseBase):
     def test_compose_and_exec_pass(self):
         self.assert_allowed("docker compose run web pytest")
         self.assert_allowed("docker exec c cmd")
+
+
+class LandLaneGateTest(GateCaseBase):
+    """Rule 12: a step that runs land_lane.py is denied; a mention that runs nothing passes."""
+
+    DENIED = "[git-discipline-gate] land_lane.py pushes to master"
+
+    def test_every_form_that_runs_the_script_is_denied(self):
+        forms = (
+            "python3 claude/.claude/scripts/tools/land_lane.py my-lane",
+            "python3 -u ~/.claude/scripts/tools/land_lane.py my-lane",
+            "~/.claude/scripts/tools/land_lane.py my-lane",
+            "cd /tmp && python3 tools/land_lane.py my-lane",
+            "echo hi; python3 tools/land_lane.py my-lane",
+            "env FOO=1 python3 tools/land_lane.py my-lane",
+            "systemd-run --user --scope --quiet -p MemoryMax=8G python3 tools/land_lane.py my-lane",
+            "timeout 600 python3 tools/land_lane.py my-lane",
+            "(cd /x && python3 tools/land_lane.py my-lane)",
+            'bash -c "python3 tools/land_lane.py x"',
+            "sh -c 'python3 ~/.claude/scripts/tools/land_lane.py x'",
+            'eval "python3 tools/land_lane.py x"',
+            "python3 -X dev tools/land_lane.py x",
+            "python3 -W ignore tools/land_lane.py x",
+            "xargs python3 tools/land_lane.py",
+            r"find . -name x -exec python3 tools/land_lane.py {} \;",
+            "watch python3 tools/land_lane.py x",
+            "parallel python3 tools/land_lane.py ::: a",
+            "cd claude/.claude/scripts/tools && python3 -m land_lane ~/lane",
+        )
+        for form in forms:
+            with self.subTest(form=form):
+                reason = self.assert_denied(form, self.DENIED)
+                self.assertIn("only the user runs it, as a `!` line", reason)
+
+    def test_a_mention_that_runs_nothing_passes(self):
+        mentions = (
+            'echo "python3 tools/land_lane.py my-lane"',
+            "rg land_lane.py claude",
+            "grep -n 'land_lane.py' notes.md",
+            "cat claude/.claude/scripts/tools/land_lane.py",
+            "python3 tests/parallel_tests.py test_land_lane.py",
+            "python3 -m unittest test_land_lane",
+            "python3 tools/other.py land_lane.py",
+            "git status",
+            "cat <<'EOF'\npython3 tools/land_lane.py my-lane\nEOF",
+            'git log --grep "python3 tools/land_lane.py"',
+            "xargs rg land_lane.py",
+            "bash -c 'echo land_lane.py'",
+        )
+        for mention in mentions:
+            with self.subTest(mention=mention):
+                self.assert_allowed(mention)
 
 
 class SharedCloneCommitTest(GateCaseBase):

@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-858 fix notes
+863 fix notes
 
 Recent: the 7 days up to 2026-11-27, the newest note.
 
@@ -48,8 +48,8 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/log-escape | 11 | 1 |
 | script/review-asks | 10 | 1 |
 | script/comment-bloat-gate | 9 | 1 |
+| script/lane-status | 9 | 9 |
 | script/check-scope | 8 | 1 |
-| script/lane-status | 8 | 8 |
 | script/memory-cap-scope | 8 | 8 |
 | script/phase-asks | 8 | 3 |
 | script/phase-start | 8 | 6 |
@@ -194,6 +194,8 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/human-turn-lookup | 1 | 1 |
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
+| script/land-lane | 1 | 1 |
+| script/lane-env | 1 | 1 |
 | script/ledger-hook | 1 | 0 |
 | script/lint | 1 | 1 |
 | script/log-agent-usage | 1 | 0 |
@@ -209,6 +211,7 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/post-merge | 1 | 1 |
 | script/process-group | 1 | 1 |
 | script/process-table | 1 | 1 |
+| script/pyrightconfig | 1 | 1 |
 | script/pytest-config | 1 | 0 |
 | script/questions-check | 1 | 0 |
 | script/refactor-log-input | 1 | 1 |
@@ -226,6 +229,7 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/review-loop-stray-files | 1 | 1 |
 | script/review-loop-untracked | 1 | 1 |
 | script/ruling-relay | 1 | 0 |
+| script/settings-hook | 1 | 1 |
 | script/shape-clones | 1 | 0 |
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |

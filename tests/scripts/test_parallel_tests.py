@@ -87,6 +87,7 @@ class WorkerStdinTest(unittest.TestCase):
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(runner.stdout.close)
         self.addCleanup(runner.stdin.close)
+        self.addCleanup(runner.wait)
         self.addCleanup(runner.kill)
 
         try:

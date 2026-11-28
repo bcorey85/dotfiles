@@ -810,7 +810,6 @@ class Answers(NamedTuple):
     held_changes: HeldChanges | None
 
 
-# The keys of a packet's state that its held asks keep: the kept packet relaunches the same review run.
 NO_ASKS_WAITING_TEXT = "no asks are waiting. `asks-done` follows a packet that carried ask[] entries."
 
 

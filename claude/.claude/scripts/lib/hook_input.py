@@ -54,9 +54,13 @@ def emit_stderr(text):
     sys.stderr.buffer.flush()
 
 
+# A gate tag: lowercase letters, digits, hyphens and underscores (`[git_force_push]`), then a space.
+GATE_TAG = re.compile(r"\[[a-z0-9_-]+\] ")
+
+
 def refusal_reason(reason):
     """A deny reason that opens with the gate's `[name]` tag, so a refusal names the gate that made it."""
-    if reason.startswith("["):
+    if GATE_TAG.match(reason):
         return reason
     return f"[{hook_name()}] {reason}"
 

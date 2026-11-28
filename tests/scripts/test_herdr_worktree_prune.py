@@ -711,10 +711,25 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         listed = ["docs/plans/lane-a/00-ticket.md", "docs/plans/lane-a/sub/"]
 
         with mock.patch.object(module, "untracked_plan_files", return_value=listed):
-            failure = module.delete_plan_files(tree)
+            result = module.delete_plan_files(tree)
 
-        self.assertIn("nested repository", failure)
+        self.assertIn("nested repository", result.failure)
+        self.assertEqual([], result.deleted)
         self.assertTrue(plan_file.exists())
+
+    def test_a_refused_worktree_remove_names_the_plan_files_already_deleted(self):
+        integration = self.integration_lab()
+        lane = self.lab.lane("lane-a")
+        self.merge_into_integration(integration, "feature/lane-a")
+        plan_file = self.add_plan_file(lane, "lane-a")
+        write_stub(self.lab.bin_dir / "git", STUB_GIT_FAILING_ONE_REMOVAL)
+        self.lab.env.update({"FAIL_PATH": str(lane), "REAL_GIT": REAL_GIT})
+
+        applied = self.lab.prune("--apply")
+
+        expected = f"failed  {lane}: git worktree remove refused; plan files already deleted: docs/plans/lane-a/00-ticket.md"
+        self.assertIn(expected, applied.stdout)
+        self.assertFalse(plan_file.exists())
 
     def test_untracked_plan_files_of_a_merged_branch_are_deleted_and_the_tree_removed(self):
         integration = self.integration_lab()

@@ -7,9 +7,9 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-872 fix notes
+873 fix notes
 
-Recent: the 7 days up to 2026-11-27, the newest note.
+Recent: the 7 days up to 2026-11-28, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
@@ -17,21 +17,21 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/review-loop-script | 82 | 13 |
 | script/review-fix | 80 | 8 |
 | script/handback | 60 | 4 |
-| script/review-commit-gate | 46 | 2 |
+| script/review-commit-gate | 46 | 0 |
 | script/full-check | 36 | 8 |
 | script/review-loop-gate | 35 | 0 |
 | script/review-loop | 34 | 17 |
-| script/coder-gate | 33 | 6 |
-| script/script-utils | 33 | 10 |
+| script/coder-gate | 33 | 5 |
+| script/script-utils | 33 | 8 |
 | script/plan-format | 31 | 7 |
-| script/quality-check-cap | 25 | 5 |
+| script/quality-check-cap | 25 | 4 |
 | script/shell-write-gate | 24 | 0 |
-| script/git-discipline-gate | 23 | 10 |
+| script/git-discipline-gate | 23 | 9 |
 | script/pull-keep-index | 22 | 10 |
 | script/staged-claim-gate | 21 | 8 |
 | skill/code | 21 | 3 |
 | agent/review-loop | 20 | 0 |
-| script/shell-command | 19 | 5 |
+| script/shell-command | 19 | 4 |
 | script/verify-prep | 19 | 4 |
 | skill/review | 18 | 1 |
 | script/code-review-start | 17 | 9 |
@@ -43,7 +43,7 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/refactor-flow | 13 | 2 |
 | script/log-review-finding | 12 | 0 |
 | script/verify-common | 12 | 2 |
-| script/check-output | 11 | 3 |
+| script/check-output | 11 | 2 |
 | script/herdr-worktree | 11 | 4 |
 | script/log-escape | 11 | 1 |
 | script/review-asks | 10 | 1 |
@@ -53,36 +53,37 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
 | script/memory-cap-scope | 8 | 8 |
-| script/phase-start | 8 | 6 |
+| script/phase-start | 8 | 5 |
 | script/review-fix-asks | 8 | 1 |
 | script/reviewer-dispatch | 8 | 3 |
 | script/herdr-phase-change | 7 | 3 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
-| skill/refactor | 7 | 1 |
+| skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 3 |
 | script/full-check-gate | 6 | 2 |
 | script/handback-store | 6 | 0 |
 | script/herdr-lane-resume | 6 | 6 |
+| script/herdr-worktree-prune | 6 | 5 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 3 |
 | script/parallel-tests | 6 | 1 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 6 |
 | script/review-loop-ruled | 6 | 5 |
-| script/reviewed-tree | 6 | 4 |
-| script/shell-statements | 6 | 2 |
+| script/reviewed-tree | 6 | 3 |
+| script/shell-statements | 6 | 1 |
 | script/wait-loop-gate | 6 | 3 |
 | skill/eng-spec | 6 | 2 |
 | script/agent-model-guard | 5 | 2 |
-| script/code-relay | 5 | 3 |
+| script/code-relay | 5 | 2 |
 | script/deferred-push-check | 5 | 0 |
 | script/fork-children | 5 | 5 |
 | script/format-changed | 5 | 1 |
 | script/format-files | 5 | 1 |
 | script/herdr-dev | 5 | 3 |
-| script/herdr-worktree-prune | 5 | 4 |
 | script/herdr-worktree-watch | 5 | 4 |
+| script/hook-input | 5 | 3 |
 | script/rg-path-gate | 5 | 2 |
 | script/run-sh | 5 | 1 |
 | script/session-pane | 5 | 5 |
@@ -90,7 +91,6 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | (no component) | 4 | 0 |
 | script/bash-safety-gate | 4 | 0 |
 | script/fork-write-scope | 4 | 2 |
-| script/hook-input | 4 | 3 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 1 |
 | script/source-paths | 4 | 0 |
@@ -118,7 +118,7 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/agent-cost | 2 | 0 |
 | script/calibration-lock | 2 | 2 |
 | script/coder-packet | 2 | 0 |
-| script/commit-gate-dirty | 2 | 2 |
+| script/commit-gate-dirty | 2 | 0 |
 | script/concentration | 2 | 1 |
 | script/diff-ranges | 2 | 1 |
 | script/directory-emptying-deletes | 2 | 2 |
@@ -141,6 +141,7 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/rule-anchors | 2 | 1 |
 | script/ruled-change-text | 2 | 1 |
 | script/session-registry | 2 | 2 |
+| script/settings-hook | 2 | 2 |
 | script/shell-steps | 2 | 1 |
 | script/signoff-lines | 2 | 2 |
 | script/source-text | 2 | 1 |
@@ -176,7 +177,7 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/code-phase-start | 1 | 1 |
 | script/code-run-names | 1 | 1 |
 | script/code-step-gates | 1 | 0 |
-| script/code-stop-record | 1 | 1 |
+| script/code-stop-record | 1 | 0 |
 | script/commit-pathspec | 1 | 1 |
 | script/detach | 1 | 0 |
 | script/dirty-writers | 1 | 1 |
@@ -230,7 +231,6 @@ Recent: the 7 days up to 2026-11-27, the newest note.
 | script/review-loop-stray-files | 1 | 1 |
 | script/review-loop-untracked | 1 | 1 |
 | script/ruling-relay | 1 | 0 |
-| script/settings-hook | 1 | 1 |
 | script/shape-clones | 1 | 0 |
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |

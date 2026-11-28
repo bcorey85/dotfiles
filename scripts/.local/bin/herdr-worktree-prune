@@ -565,21 +565,29 @@ def untracked_plan_files(tree):
     return [name for name in listed.stdout.split("\0") if name]
 
 
+@dataclasses.dataclass
+class PlanFileDeletion:
+    deleted: list
+    failure: str | None
+
+
 def delete_plan_files(tree):
-    """Delete the untracked files under the tree's plan folder. None when done, else why it could not be."""
+    """Delete the untracked files under the tree's plan folder. Names the files removed and why it stopped, if so."""
     names = untracked_plan_files(tree)
     if isinstance(names, str):
-        return names
+        return PlanFileDeletion([], names)
     directories = [name for name in names if name.endswith("/")]
     if directories:
-        return f"it holds a nested repository: {directories[0]}"
+        return PlanFileDeletion([], f"it holds a nested repository: {directories[0]}")
     tree_root = pathlib.Path(tree.path)
+    deleted = []
     for name in names:
         try:
             (tree_root / name).unlink()
         except OSError as error:
-            return f"cannot delete {name}: {error}"
-    return None
+            return PlanFileDeletion(deleted, f"cannot delete {name}: {error}")
+        deleted.append(name)
+    return PlanFileDeletion(deleted, None)
 
 
 def find_nested_repo(tree_path, ignored):
@@ -754,14 +762,17 @@ def remove_one(repo, tree, tally, state):
         tally.kept += 1
         return
     size = tree_size(current.path)
-    not_deleted = delete_plan_files(current)
-    if not_deleted is not None:
-        print(f"failed  {show(current.path)}: plan files stay: {not_deleted}", flush=True)
+    plan_files = delete_plan_files(current)
+    if plan_files.failure is not None:
+        print(f"failed  {show(current.path)}: plan files stay: {plan_files.failure}", flush=True)
         tally.failed += 1
         return
     removal = git(repo.main_path, "worktree", "remove", current.path)
     if removal.returncode != 0:
-        print(f"failed  {show(current.path)}: git worktree remove refused", flush=True)
+        refused = f"failed  {show(current.path)}: git worktree remove refused"
+        if plan_files.deleted:
+            refused += f"; plan files already deleted: {', '.join(plan_files.deleted)}"
+        print(refused, flush=True)
         print(removal.stderr.strip(), file=sys.stderr)
         tally.failed += 1
         return

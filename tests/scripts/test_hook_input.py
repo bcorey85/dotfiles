@@ -40,6 +40,10 @@ class RefusalReasonTest(unittest.TestCase):
     def test_a_reason_that_already_opens_with_a_tag_is_kept(self):
         self.assertEqual("[git_force_push] no", hook_input.refusal_reason("[git_force_push] no"))
 
+    def test_a_reason_that_opens_with_a_bracket_but_no_gate_tag_gets_the_tag(self):
+        self.assertEqual("[rg-path-gate] [two words] first", hook_input.refusal_reason("[two words] first"))
+        self.assertEqual("[rg-path-gate] [Note] x", hook_input.refusal_reason("[Note] x"))
+
     def test_an_allow_reason_gets_no_tag(self):
         line = json.loads(hook_input.decision_line("allow", "Added the cap."))
 

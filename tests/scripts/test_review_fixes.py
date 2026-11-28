@@ -209,6 +209,7 @@ class RunGateTest(HookRunTest):
         shutil.copy(str(SCRIPTS_DIR / "lib" / "hook_input.py"), str(pathlib.Path(self.tmp.name) / "hook_input.py"))
         shutil.copy(str(SCRIPTS_DIR / "lib" / "script_utils.py"), str(pathlib.Path(self.tmp.name) / "script_utils.py"))
         shutil.copy(str(SCRIPTS_DIR / "lib" / "import_guard.py"), str(pathlib.Path(self.tmp.name) / "import_guard.py"))
+        shutil.copy(str(SCRIPTS_DIR / "lib" / "gate_refusal.py"), str(pathlib.Path(self.tmp.name) / "gate_refusal.py"))
         driver.write_text("import hook_input\n\n\ndef main():\n    raise RuntimeError('boom')\n\n\n"
                           "hook_input.run_gate(main)\n")
         finished = subprocess.run([sys.executable, str(driver)], input=b"{}", capture_output=True)
@@ -226,6 +227,7 @@ class RunGateTest(HookRunTest):
         shutil.copy(str(SCRIPTS_DIR / "lib" / "hook_input.py"), str(pathlib.Path(self.tmp.name) / "hook_input.py"))
         shutil.copy(str(SCRIPTS_DIR / "lib" / "script_utils.py"), str(pathlib.Path(self.tmp.name) / "script_utils.py"))
         shutil.copy(str(SCRIPTS_DIR / "lib" / "import_guard.py"), str(pathlib.Path(self.tmp.name) / "import_guard.py"))
+        shutil.copy(str(SCRIPTS_DIR / "lib" / "gate_refusal.py"), str(pathlib.Path(self.tmp.name) / "gate_refusal.py"))
         driver.write_text("import hook_input\nhook_input.run_gate(lambda: 3)\n")
         self.assertEqual(subprocess.run([sys.executable, str(driver)]).returncode, 3)
 

@@ -27,6 +27,7 @@ REAL_CLAUDE = toolkit_paths.CLAUDE_DIR
 DRAFT_DIR = os.environ.get("TELEMETRY_SWITCH_DRAFT_DIR")
 
 SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "telemetry", "hook_input.py": "lib",
+                  "gate_refusal.py": "lib",
                   "repo-name": "tools", "log_agent_usage.py": "telemetry",
                   "log-escape": "telemetry", "log-scan": "telemetry",
                   "log-spec-run": "telemetry", "coder_gate.py": "code", "script_utils.py": "lib", "_kv.sh": "lib",
@@ -34,8 +35,8 @@ SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "
                   **dict.fromkeys(toolkit_paths.CODER_GATE_LIB_MODULES, "lib")}
 SCRIPTS = list(SCRIPT_FOLDERS)
 REVIEW = ["log-review-metrics", "log-perf-finding", "log-review-finding", "review-scope"]
-# hook_input.py and repo-name are not part of this change: they always come from the tree's copy.
-INSTALLED_ONLY = {"hook_input.py", "repo-name"}
+# hook_input.py, gate_refusal.py and repo-name are not part of this change: they always come from the tree's copy.
+INSTALLED_ONLY = {"hook_input.py", "gate_refusal.py", "repo-name"}
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}

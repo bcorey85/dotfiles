@@ -44,32 +44,26 @@ def notes_list_errors(text, name):
     return errors
 
 
-def committed_notes_list(top, timeout=None, commit="HEAD"):
-    """(entries, errors) of the repo's list as committed at `commit` (HEAD by default). No list or a git failure gives
-    ([], []). Any bad entry gives ([], errors), each named by `<commit>:.claude/notes-paths`: the caller decides how
-    to report them."""
-    read = read_notes_list(top, commit, timeout)
-    if read is None:
-        return [], []
-    return read
-
-
 def read_notes_list(top, commit, timeout=None):
     """(entries, errors) of the list committed at `commit`, each error named by `<commit>:.claude/notes-paths`; None
-    when `git show` fails."""
+    when `git show` fails. Any bad entry gives ([], errors)."""
     spec = f"{commit}:{NOTES_PATHS_FILE}"
     listed = script_utils.git_output(top, "show", spec, timeout=timeout)
     if listed is None:
         return None
-    return parsed_notes_list(listed, spec)
-
-
-def parsed_notes_list(listed, name):
-    """(entries, errors) of list text already read, each error named by `name`. Any bad entry gives ([], errors)."""
-    errors = notes_list_errors(listed, name)
+    errors = notes_list_errors(listed, spec)
     if errors:
         return [], errors
     return [entry for _, entry in notes_entries(listed)], []
+
+
+def committed_notes_list(top, timeout=None):
+    """(entries, errors) of the repo's list as committed at HEAD. No list or a git failure gives ([], []). Any bad
+    entry gives ([], errors), each named by `HEAD:.claude/notes-paths`: the caller decides how to report them."""
+    read = read_notes_list(top, "HEAD", timeout)
+    if read is None:
+        return [], []
+    return read
 
 
 # The (repo, `[label] error` line) pairs already printed in this process, so a caller that reads one repo's list many

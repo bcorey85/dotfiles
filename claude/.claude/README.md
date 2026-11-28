@@ -116,7 +116,7 @@ Then the phase boundary:
 `/commit` drafts the message from the staged diff, scans for secrets, commits,
 and pushes. It never stages. `git-discipline-gate` denies a `git push` or
 `gh pr create` whose HEAD changed code after the last converged review of
-that repo.
+that repo; a lone plain `git push` of one branch whose commits, none a merge, each change only notes paths passes.
 
 ### 4. Closing phase — after the last `/code` phase
 

@@ -89,3 +89,6 @@ named. Each runs the real gate on real repos with a bare remote.
   allowed under its memory cap, since no other full suite ran.
 - Scope note, 2026-11-28: the review loop also added `script_utils.configured_value` (used by `git_commit_calls.py`)
   and `shell_steps.has_wordless_command`. Neither changes an existing caller's behavior.
+- Ruling by session (lane fix/push-gate-notes-only), 2026-11-28: the branch review showed that no production caller
+  passes `commit` to `committed_notes_list`, so the parameter in step 1 is dropped. The list at a commit is read by
+  `read_notes_list`, which the push check uses through `target_notes_entries`. No criterion changes.

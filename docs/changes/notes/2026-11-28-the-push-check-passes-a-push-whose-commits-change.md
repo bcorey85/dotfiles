@@ -22,7 +22,7 @@ census
 
 ## Result
 
-A push of notes-only commits passes in a worktree whose upstream holds unreviewed code. A code commit, a code commit and its revert beside a notes commit, a moved code file, a merge commit, a widened notes list and any push that is not one plain branch push keep the whole-tree check.
+A push of notes-only commits passes in a worktree whose upstream holds unreviewed code. `notes_paths.read_notes_list` is the one read of the list, at HEAD or at the target commit, and the README names the push that passes. A code commit, a code commit and its revert beside a notes commit, a moved code file, a merge commit, a widened notes list and any push that is not one plain branch push keep the whole-tree check.
 
 ## Watch
 

@@ -145,6 +145,15 @@ class PathCharsTest(unittest.TestCase):
                 self.assertEqual([(location[0], location[1]) for location in locations], [expected])
 
 
+class ReadCollapsedTextTest(unittest.TestCase):
+    def test_a_file_reads_with_each_run_of_whitespace_as_one_space(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file_path = pathlib.Path(folder) / "a.txt"
+            file_path.write_text("one  two\n\n  three\t four\n")
+
+            self.assertEqual(script_utils.read_collapsed_text(file_path), "one two three four")
+
+
 class PathPatternsTest(unittest.TestCase):
     def test_bare_dot_slash_and_alone_patterns_read_a_dollar_or_plus_path_whole(self):
         bare = script_utils.BARE_PATH.findall("see src/routes/$id.tsx and src/routes/+page.svelte here")

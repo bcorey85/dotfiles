@@ -747,11 +747,16 @@ def fill_packet_ask_ids(packet, state):
     """Give every ask without a valid finding_id the id of the ask row the loop logged for it, matched on file and
     line, or of an ask row logged here when the loop logged none. A valid id the loop wrote stays. A plan-impact ask
     is not a finding and gets none. An ask whose row cannot be logged gets none, and asks-done reports it. A repeat of
-    the same packet keeps the asks saved the first time, so no ask row is logged twice."""
+    the same packet keeps the asks saved the first time, so no ask row is logged twice. A first fill also prints, to
+    stderr, one line per quoted span in none of the files the ask names, plus one per ask with a file it cannot read."""
     if state.get("asks"):
         packet["ask"] = state["asks"]
         return
 
+    repo = packet_repo(state.get("relaunch_args") or [])
+    if repo is not None:
+        for line in review_asks.stale_quote_lines(packet["ask"], repo):
+            print(line, file=sys.stderr)
     review_asks.supply_finding_ask_ids(packet["ask"], os.environ.get("CLAUDE_CODE_SESSION_ID", ""), ASK_LOGGER, state)
 
 

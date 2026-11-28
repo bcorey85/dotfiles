@@ -3276,6 +3276,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["full_check_command"], "")
         self.assertEqual(packet["status"], "converged")
 
+    def test_a_ci_gate_header_wins_over_a_skip_gates_header_in_the_packet(self):
+        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
+                                    header_extra="skip-gates: full-check\nci-gate: run-42\n")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        _, packet = self.stored_packet()
+        self.assertEqual(packet["full_check"], "not run (CI gate: run-42)")
+
     def test_an_unknown_skip_gates_name_stops_with_the_header_error(self):
         completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
                                     header_extra="skip-gates: lint\n")

@@ -226,9 +226,10 @@ def discovered_parts(repo_dir, changed_paths=None):
 
 def part_commands_check(repo_dir, changed_paths=None, left_out_steps=()):
     """The discovered parts' commands, joined by join_parts, with each part's steps in `left_out_steps` taken out of
-    that part first. A part left with no step is dropped; None when no part is left. A change that touches no part
-    of the repo gives None too: full_check.py reads that as `not run (the change touches no part of the discovered
-    check)`, not as a repo with no check."""
+    that part first. A part left with no step is dropped; None when no part is left. A change that touches no guessed
+    part, in a repo that names no test command of its own, gives None too. When the repo's suite does not run in CI
+    and no Expected red step is left out, full_check.py reads that as `not run (the change touches no part of the
+    discovered check)`, not as a repo with no check."""
     kept = []
     for part in discovered_parts(repo_dir, changed_paths):
         commands = [command for command in part.commands if command not in left_out_steps]

@@ -68,6 +68,14 @@ class HeaderSkippedGatesTest(unittest.TestCase):
         self.assertEqual(review_loop_prompt_file.FULL_CHECK_GATE, "full-check")
         self.assertIn("full-check", review_loop_prompt_file.SKIPPABLE_GATES)
 
+    def test_an_empty_skip_gates_value_skips_no_gate(self):
+        self.assertEqual(review_loop_prompt_file.header_skipped_gates({"skip-gates": ""}), [])
+
+    def test_a_repeated_gate_is_read_once(self):
+        header = {"skip-gates": "full-check, full-check"}
+
+        self.assertEqual(review_loop_prompt_file.header_skipped_gates(header), ["full-check"])
+
     def test_an_unknown_gate_stops_the_run_naming_it_and_the_known_gates(self):
         header = {"skip-gates": "full-check, lint"}
 

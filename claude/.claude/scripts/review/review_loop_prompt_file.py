@@ -67,7 +67,6 @@ REVIEWER_MODEL_KEY = "reviewer-model"
 CODER_MODEL_KEY = "coder-model"
 CI_GATE_KEY = "ci-gate"
 SKIP_GATES_KEY = "skip-gates"
-# The gate names a caller may turn off with --skip-gate.
 FULL_CHECK_GATE = "full-check"
 SKIPPABLE_GATES = (FULL_CHECK_GATE,)
 ITER_KEY = "iter"
@@ -133,7 +132,7 @@ def skippable_gate_problem(gate):
 
 def header_skipped_gates(header):
     """The gate names of the skip-gates line, [] when it is absent. A name outside SKIPPABLE_GATES stops the run."""
-    gates = header_list(header, SKIP_GATES_KEY)
+    gates = list(dict.fromkeys(header_list(header, SKIP_GATES_KEY)))
     for gate in gates:
         problem = skippable_gate_problem(gate)
         if problem:

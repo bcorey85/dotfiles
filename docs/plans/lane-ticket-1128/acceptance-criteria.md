@@ -19,5 +19,5 @@
 ## Manual only
 
 - **AC12** — The eng-spec ticket step tells a lane to create a ticket from queue items with the command instead of writing it by hand. Prompt text: an `rg` check and the metered runs cover it.
-- **AC13** — The verify-branch exit table for the ticket-only case says to do what the message says, not a Jira-only step. Prompt text: an `rg` check and the metered runs cover it.
+- **AC13** — Retired on the QT02 counts (`03-decisions.md`, decision 10). The verify-branch exit table for the ticket-only case says to do what the message says, not a Jira-only step. Prompt text: an `rg` check and the metered runs cover it.
 - **AC15** — The eng-spec and verify-branch wording changes make lanes actually use the command (metered runs, 9 on and 9 off per scenario); no automated test can show a model's behavior change.

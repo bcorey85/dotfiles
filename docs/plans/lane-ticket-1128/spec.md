@@ -15,7 +15,7 @@ A new script, `queue_ticket.py`, writes a lane ticket from one or more agent-eva
 
 - [x] Phase 1: The queue-ticket script and the exit 4 message — contracts folded in, single slice (risk: low)
 - [x] Phase 2: eng-spec phase 1 names the script (risk: low)
-- [ ] Phase 3: verify-branch exit row defers to the message (risk: low)
+- [x] Phase 3: verify-branch exit row defers to the message (risk: low)
 - [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
@@ -216,9 +216,9 @@ The exit table no longer restates a Jira-only step that contradicts the message.
 
 #### Automated Verification:
 
-- [ ] **Prose-verified**: the row defers to the message, present — `rg 'ticket-only: do what the message says' claude/.claude/skills/verify-branch/SKILL.md`
-- [ ] **Test-verified**: the verify-branch prose and script tests pass — `python3 tests/parallel_tests.py test_verify_branch_script.py test_toolkit_prose_facts.py`
-- [ ] **Agent-run**: QT02 runs 9 on and 9 off; the counts are in the change note. Not MOVES: the edit is reverted, the two boxes for it are closed as reverted, and the criterion is retired (decision 10).
+- [x] ~~**Prose-verified**: the row defers to the message, present — `rg 'ticket-only: do what the message says' claude/.claude/skills/verify-branch/SKILL.md`~~ closed as reverted: QT02 is ALREADY, the edit is not made (decision 10)
+- [x] **Test-verified**: the verify-branch prose and script tests pass — `python3 tests/parallel_tests.py test_verify_branch_script.py test_toolkit_prose_facts.py`
+- [x] **Agent-run**: QT02 runs 9 on and 9 off; the counts are in the change note. Not MOVES: the edit is reverted, the two boxes for it are closed as reverted, and the criterion is retired (decision 10).
 
 #### Manual Verification:
 

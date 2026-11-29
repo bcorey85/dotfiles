@@ -7,7 +7,7 @@ description: "Ideas that were tried and dropped or put on hold, and what would r
 
 # Ruled out
 
-132 ideas that were tried and set aside. Rejected means removed or not adopted; on hold means kept as it is until new evidence comes.
+133 ideas that were tried and set aside. Rejected means removed or not adopted; on hold means kept as it is until new evidence comes.
 
 156 further findings are left out of this page.
 
@@ -62,6 +62,8 @@ description: "Ideas that were tried and dropped or put on hold, and what would r
 
 ## On hold
 
+* 2026-11-28 [The eng-spec queue-ticket sentence makes a lane run the script; the verify-branch exit 4 row needs no edit](../../../agent-evals/findings/2026-11-28-the-eng-spec-queue-ticket-sentence-makes-a-lane.md) - HOLD: QT01: opus runs queue_ticket.py for both items 9/9 with the eng-spec sentence, 0/9 without any queue sentence; QT02: 9/9 in both arms, so the verify-branch exit 4 row needs no edit. [watch: no watch]
+  What would reopen it: none recorded
 * 2026-11-27 [The code phase-end block's check-yourself lines draw two or three file-line questions in 8 of 8 runs against 0 of 8](../../../agent-evals/findings/2026-11-27-the-code-phase-end-block-s-check-yourself-lines.md) - HOLD: With the check-yourself lines in skills/code/phase-end-block.md, Opus printed two or more questions ending on a path:line of a changed file at the phase stop in 8 of 8 runs; with them removed, 0 of 8 (PQ01, neutral prompt). [watch: no watch]
   What would reopen it: none recorded
 * 2026-11-26 [Cutting the research stage from planning keeps every trap caught but costs 27% more Opus output](../../../agent-evals/findings/2026-11-26-cutting-the-research-stage-from-planning-keeps.md) - HOLD: 8 runs per arm on the bidvault-recovery plan trap: with no research stage, all 8 plans still avoid every trap (8 of 8 both arms), but Opus output rises 27%, cost 12% and plan-review blockers and gaps 39%, so the research stage stays. [watch: no watch]

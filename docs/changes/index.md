@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1331 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1351 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [A user-level setting moves the full suite to CI and lets a lane push its own branch](notes/2026-11-28-a-user-level-setting-moves-the-full-suite-to-ci.md).
+Latest change: 2026-11-29, [A lane close removes only its own clean, pushed worktree](notes/2026-11-29-a-lane-close-removes-only-its-own-clean-pushed.md).
 
 ## Top gains
 

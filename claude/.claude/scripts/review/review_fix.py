@@ -5,9 +5,9 @@ handback.py, routes on status, renders the packet, logs the rows, posts the Aiki
 still judges.
 
   review_fix.py packet --skill review|fix [options] [< packet]
-      --scope branch-exit|standalone   scope of the ask rows (review passes branch-exit when it dispatched with base=)
-      --lane <lane>  lane of the ask and escape rows (default none for review, code for fix); `ledger registry` lists
-                     the allowed values
+      --scope branch-exit|standalone   scope of the rows of an ask with no row_identity (review: branch-exit with base=)
+      --lane <lane>  lane of those rows and the escape rows (default none for review, code for fix); `ledger registry`
+                     lists the allowed values
       --source conversation|cc|handoff (fix) where the findings came from; escapes log only for conversation
       --escape "file=<p>|class=<c>|severity=<s>|gate_missed=<g>|guard=<r>|desc=<one line>"   (fix, repeatable)
       --aikido "<path>:<line>=<comment_id>"                                                 (fix, repeatable)
@@ -131,6 +131,7 @@ import handoff_files
 import plan_format
 import review_asks
 import review_launch
+import review_scope_names
 import review_user_ruled
 import script_utils
 import uncommitted_hunks
@@ -226,7 +227,8 @@ def parse_aikido(spec):
 def packet_arguments(argv):
     parser = argument_parser("packet")
     parser.add_argument("--skill", required=True, choices=["review", "fix"])
-    parser.add_argument("--scope", default="standalone", choices=["branch-exit", "standalone"])
+    parser.add_argument("--scope", default=review_scope_names.SCOPE_STANDALONE,
+                        choices=[review_scope_names.SCOPE_BRANCH_EXIT, review_scope_names.SCOPE_STANDALONE])
     parser.add_argument("--lane")
     parser.add_argument("--source", default="handoff", choices=SOURCES)
     parser.add_argument("--escape", action="append", default=[])

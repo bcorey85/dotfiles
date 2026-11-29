@@ -13,7 +13,6 @@ import approval_asks_store
 import handback
 import handback_store
 import lane_entries
-import message_text
 import plan_format
 import script_utils
 from ask_outcome_words import (
@@ -416,9 +415,8 @@ def quoted_current_spans(item):
     repeats is read as the proposal and left out. A backtick span names code, not quoted text, and is left out."""
     change = str(item.get("change", ""))
     proposed = plan_format.ac_quotes(change)
-    question = item.get("question", "")
-    code_spans = {match.group()[1:-1] for match in message_text.BACKTICK_SPAN.finditer(question)}
-    return [span for span in plan_format.ac_quotes(question) if span not in proposed and span not in code_spans]
+    question_spans = plan_format.ac_quotes(item.get("question", ""), backticks=False)
+    return [span for span in question_spans if span not in proposed]
 
 
 def read_collapsed_files(repo, file_names, finding_id, lines):
@@ -455,7 +453,7 @@ def stale_quote_lines(asks, repo):
         if not texts:
             continue
         for span in quoted_current_spans(item):
-            collapsed = " ".join(span.split())
+            collapsed = script_utils.one_line(span, None)
             if any(collapsed in text for text in texts):
                 continue
             lines.append(f"quoted text \"{span}\" not found in {', '.join(names)}")

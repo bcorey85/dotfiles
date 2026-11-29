@@ -11,7 +11,9 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
+import approval_asks_store
 import lane_entries
+import owner_lines
 import plan_format
 import review_asks
 import review_fix_asks
@@ -76,6 +78,117 @@ class ReadCollapsedFilesTest(unittest.TestCase):
         self.assertEqual((names, texts), (["bad.txt"], None))
         self.assertEqual(len(lines), 1)
         self.assertIn("could not read bad.txt for ask f1", lines[0])
+
+
+class StaleQuoteLinesTest(unittest.TestCase):
+    """`review_asks.stale_quote_lines` over a repo folder."""
+
+    def setUp(self):
+        repo_folder = tempfile.TemporaryDirectory()
+        self.addCleanup(repo_folder.cleanup)
+        self.repo = repo_folder.name
+        (pathlib.Path(self.repo) / "notes.md").write_text("the current wording\n")
+
+    def ask(self, **fields):
+        base = {"finding_id": "a1b2c3d4e5f60081", "file_line": "notes.md:1", "gate": "quote", "class": "other",
+                "question": 'Should the line "the old wording" stay?', "change": "keep it"}
+        return {**base, **fields}
+
+    def test_each_branch_of_the_check_reports_or_stays_silent_as_stated(self):
+        approval_change = approval_asks_store.approval_change(owner_lines.SCRIPTS_CLAUDE_MD)
+        cases = (
+            ("a stale span", self.ask(), 1),
+            ("a plan-impact ask", self.ask(question='plan impact: the plan says "the old wording"'), 0),
+            ("a loop-filed approval ask quoting a finding title", self.ask(change=approval_change), 0),
+            ("a loop-filed wanted-change ask", self.ask(change="add it to the file (edit to `CLAUDE.md`)"), 0),
+            ("a file that does not exist", self.ask(file_line="gone.md:1"), 0),
+            ("an ask with no file", self.ask(file_line=""), 0),
+            ("a question with no quoted span", self.ask(question="Should it stay?"), 0),
+        )
+        for label, item, expected_count in cases:
+            with self.subTest(label):
+                self.assertEqual(len(review_asks.stale_quote_lines([item], self.repo)), expected_count, label)
+
+    def test_a_code_span_inside_a_double_quoted_span_is_checked_as_part_of_the_quote(self):
+        (pathlib.Path(self.repo) / "notes.md").write_text("Run `make test` before you push.\n")
+        item = self.ask(question='Should the line "Run `make test` before you push." stay?')
+
+        self.assertEqual(review_asks.stale_quote_lines([item], self.repo), [])
+
+    def test_a_span_the_change_text_repeats_is_a_proposed_wording_and_is_not_checked(self):
+        item = self.ask(question='Should "the current wording" become "the new wording"?',
+                        change='Replace it with "the new wording"')
+
+        self.assertEqual(review_asks.stale_quote_lines([item], self.repo), [])
+
+    def test_a_current_span_is_still_checked_when_the_change_quotes_a_proposal(self):
+        item = self.ask(question='Should "the old wording" become "the new wording"?',
+                        change='Replace it with "the new wording"')
+
+        lines = review_asks.stale_quote_lines([item], self.repo)
+
+        self.assertEqual(len(lines), 1)
+        self.assertIn('"the old wording"', lines[0])
+
+    def test_a_multi_file_location_flags_a_span_only_when_it_is_in_none_of_the_files(self):
+        (pathlib.Path(self.repo) / "other.md").write_text("the old wording\n")
+        cases = (
+            ("in the second file", "notes.md:1, other.md:2", 0),
+            ("in neither file", "notes.md:1, missing.md:2", 1),
+        )
+        for label, file_line, expected_count in cases:
+            with self.subTest(label):
+                lines = review_asks.stale_quote_lines([self.ask(file_line=file_line)], self.repo)
+
+                self.assertEqual(len(lines), expected_count, label)
+
+    def test_the_line_says_the_quoted_text_is_not_found_in_every_named_file(self):
+        (pathlib.Path(self.repo) / "other.md").write_text("something else\n")
+
+        lines = review_asks.stale_quote_lines([self.ask(file_line="notes.md:1, other.md:2")], self.repo)
+
+        self.assertEqual(lines, ['quoted text "the old wording" not found in notes.md, other.md'])
+
+    def test_a_backtick_span_names_code_and_is_not_checked(self):
+        item = self.ask(question="Should the call `old call name` stay?")
+
+        self.assertEqual(review_asks.stale_quote_lines([item], self.repo), [])
+
+    def test_a_backtick_span_beside_a_stale_quote_leaves_only_the_quote_checked(self):
+        item = self.ask(question='Should the call `old call name` keep "the old wording"?')
+
+        lines = review_asks.stale_quote_lines([item], self.repo)
+
+        self.assertEqual(len(lines), 1)
+        self.assertIn('"the old wording"', lines[0])
+
+    def test_an_unreadable_file_is_named_in_a_line_instead_of_raising(self):
+        (pathlib.Path(self.repo) / "binary.md").write_bytes(b"\xff\xfe\x00bad")
+
+        lines = review_asks.stale_quote_lines([self.ask(file_line="binary.md:1")], self.repo)
+
+        self.assertEqual(len(lines), 1)
+        self.assertIn("could not read binary.md", lines[0])
+
+    def test_the_check_stops_at_the_first_unreadable_file(self):
+        (pathlib.Path(self.repo) / "binary.md").write_bytes(b"\xff\xfe\x00bad")
+
+        lines = review_asks.stale_quote_lines([self.ask(file_line="binary.md:1, notes.md:1")], self.repo)
+
+        self.assertEqual(len(lines), 1)
+        self.assertIn("could not read binary.md", lines[0])
+
+    def test_the_same_words_in_backticks_do_not_hide_a_stale_quote(self):
+        item = self.ask(question='The line says "held" but the enum `held` differs')
+
+        self.assertEqual(review_asks.stale_quote_lines([item], self.repo),
+                         ['quoted text "held" not found in notes.md'])
+
+    def test_a_lone_backtick_inside_a_quote_does_not_turn_a_code_span_into_a_quote(self):
+        item = self.ask(question='Does "the current wording" or "a ` mark" fit the call `c d`?',
+                        change='Use "a ` mark"')
+
+        self.assertEqual(review_asks.stale_quote_lines([item], self.repo), [])
 
 
 class AsksDoneGuidanceTest(unittest.TestCase):

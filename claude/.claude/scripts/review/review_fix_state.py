@@ -54,6 +54,7 @@ SAME_RUN_STATE_KEYS = (
     "ask_notes",
     CORRECT_OPEN_KEY,
     RESTORED_INDEXES_KEY,
+    "last_asks_packet_id",
     "last_asks_launch_line",
     "last_ask_outcomes",
     "last_ask_notes",
@@ -170,6 +171,12 @@ def has_unanswered_asks(packet_state):
     asks = packet_state.get("asks") or []
     logged = packet_state.get("asks_logged", [])
     return any(index not in logged for index in range(len(asks)))
+
+
+def current_packet_ruled_last(state):
+    """Whether the last finished asks-done call ruled the current packet. A state saved by an older script has no
+    key and cannot say which packet was ruled last, so it reads as the current packet, even after a carried ruling."""
+    return state.get("last_asks_packet_id", state["packet_id"]) == state["packet_id"]
 
 
 def record_packet_asks_logged(packet_id):

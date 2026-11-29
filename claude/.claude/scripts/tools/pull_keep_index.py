@@ -61,7 +61,13 @@ that could not be read, the refusal says the owner is unknown and lists the live
 (those whose transcript was not read are listed apart), never picking one.
 When every tracked change is a built page and the built-page driver is configured, the run
 takes the solo route even beside another session: a built page is build output, so setting it aside, pulling and
-putting it back through the driver rebuilds it in place of a refusal. Every run, `--put-back` included, holds
+putting it back through the driver rebuilds it in place of a refusal. After a pull that did not exit 1, and after the
+lock is released, it prints one `pull_keep_index: ` line for each workflow among the last 20 runs of the checked-out
+branch and then of the default branch: the newest run that was not skipped and, when that run has no verdict, the
+newest listed run that has one (`lib/branch_ci.py`), or `CI state not read: <reason>` when a read of the origin URL,
+the checked-out branch or origin/HEAD fails, or gh or the reader fails. The lines are advice and never change the exit
+code.
+`--put-back` prints none; neither does a repo with no network origin or no gh. Every run, `--put-back` included, holds
 `<git common dir>/pull-keep-index.lock`; it waits PULL_KEEP_INDEX_LOCK_SECONDS (a positive integer, default 300) and
 then exits 1."""
 import datetime
@@ -76,6 +82,7 @@ import tempfile
 from typing import NamedTuple
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
+import branch_ci
 import dirty_writers
 import file_lock
 import script_utils
@@ -321,7 +328,8 @@ def paths_differing_from_commit(repo, commit, blocking):
         # The paths go on stdin, so a long list cannot overflow the argument limit. With no stat data `diff-files`
         # lists every unrefreshed path without hashing it, so only the refresh reads the blocking files; a differing
         # file exits 0. `diff-files` takes no pathspec file, so its whole listing is cut down to `blocking`.
-        pathspecs = "".join(f"{name}\0" for name in blocking).encode("utf-8", "surrogateescape")
+        listing = "".join(f"{name}\0" for name in blocking)
+        pathspecs = os.fsencode(listing)
         refreshed = run_in_repo(repo, "--literal-pathspecs", "add", "--refresh", "--pathspec-from-file=-",
                                 "--pathspec-file-nul", env=env, stdin=pathspecs)
         if refreshed.returncode != 0:
@@ -869,6 +877,19 @@ def main(arguments):
                 run_put_back(repo, saved_argument)
     except file_lock.LockTimeoutError:
         sys.exit(f"pull_keep_index: another run holds {lock}; nothing pulled or set aside")
+    if saved_argument is None:
+        print_ci_state(repo)
+
+
+def print_ci_state(repo):
+    """Print the CI lines of the checked-out branch and the default branch, after the pull's own output. The lines are
+    advice: this fails open on purpose, so a reader that raises prints one not-read line and the exit code stays 0."""
+    try:
+        lines = branch_ci.ci_state_lines(repo)
+    except Exception as error:
+        lines = [branch_ci.not_read_line(f"{type(error).__name__}: {error}")]
+    for line in lines:
+        print(f"pull_keep_index: {line}")
 
 
 def run_pull(repo):

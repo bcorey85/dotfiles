@@ -1,7 +1,7 @@
 """Where the toolkit files under test live: the claude/.claude folder of the tree these tests sit in, or the folder
 TOOLKIT_CLAUDE_DIR names.
 
-Importing it also guards the real ledger: see guard_real_ledger."""
+Importing it also guards the real ledger (see guard_real_ledger) and sets MISE_OFFLINE (see set_mise_offline)."""
 import os
 import pathlib
 import shutil
@@ -133,6 +133,13 @@ def absolutize_import_paths():
             os.path.abspath(entry) if entry else entry for entry in entries.split(os.pathsep))
 
 
+def set_mise_offline():
+    """Tell mise not to reach the network, so a mise shim that a test script runs never waits on one. A value the
+    caller set stays."""
+    os.environ.setdefault("MISE_OFFLINE", "1")
+
+
 guard_real_ledger()
 force_suites_setting_off()
 absolutize_import_paths()
+set_mise_offline()

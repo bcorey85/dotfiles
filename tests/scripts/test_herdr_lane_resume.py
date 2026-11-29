@@ -6,13 +6,14 @@ Each stub appends what it was called with to one events file, so a test can chec
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 
 import toolkit_paths
-from stubs import copy_sourced_libs, run_through_stow_symlink, write_stub
+from stubs import add_submodule, copy_sourced_libs, run_through_stow_symlink, write_stub
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HERDR_LANE_RESUME = pathlib.Path(os.environ.get("HERDR_LANE_RESUME", BIN_DIR / "herdr-lane-resume"))
@@ -25,10 +26,11 @@ BRIEF = "build the thing"
 NAME = "repo-fork"
 NEW_WORKSPACE = '{"result":{"workspace":{"workspace_id":"wNew"}}}'
 
-# A close stub that exits 1 when told to; otherwise it writes the `closed` marker file and
-# empties the agent list unless the agents stay.
+# A close stub that exits 1 when told to; otherwise it writes the `closed` marker file, empties
+# the workspace list and empties the agent list unless the agents stay.
 CLOSE_BODY = """if [ -e "$STATE_DIR/close-fails" ]; then exit 1; fi
 touch "$STATE_DIR/closed"
+echo '{"result":{"workspaces":[]}}' > "$STATE_DIR/workspaces.json"
 if [ ! -e "$STATE_DIR/agents-stay" ]; then echo '{"result":{"agents":[]}}' > "$STATE_DIR/agents.json"; fi"""
 
 HERDR_BODY = f"""printf 'herdr %s\\n' "$*" >> "$EVENTS"
@@ -54,8 +56,26 @@ exit 0"""
 HERDR_DEV_BODY = """printf 'herdr-dev %s\\n' "$*" >> "$EVENTS"
 exit 0"""
 
-# --check goes to the real prune script and records no event; every other call is recorded and succeeds.
-PRUNE_BODY = """if [ "$1" = "--check" ]; then exec "$REAL_PRUNE" "$@"; fi
+# With $STATE_DIR/real-prune, --check and --remove go to the real prune script and record no event.
+# Otherwise --check prints check-verdict.json (default: remove), and --remove is recorded, then removes
+# the folder or, with remove-keeps, prints a reason and exits 1. --apply is recorded; prune-fails exits 3.
+PRUNE_BODY = """if [ -e "$STATE_DIR/real-prune" ] && { [ "$1" = "--check" ] || [ "$1" = "--remove" ]; }; then
+    exec "$REAL_PRUNE" "$@"
+fi
+if [ "$1" = "--check" ]; then
+    if [ -e "$STATE_DIR/check-sets-agents" ]; then cp "$STATE_DIR/check-sets-agents" "$STATE_DIR/agents.json"; fi
+    if [ -e "$STATE_DIR/check-sets-workspaces" ]; then
+        cp "$STATE_DIR/check-sets-workspaces" "$STATE_DIR/workspaces.json"
+    fi
+    cat "$STATE_DIR/check-verdict.json" 2>/dev/null || echo '{"verdict":"remove","code":null,"reason":null}'
+    exit 0
+fi
+if [ "$1" = "--remove" ]; then
+    printf 'prune %s %s entry=%s\\n' "$PWD" "$*" "$(python3 "$HERDR_LANES_CLI" list | grep -c '"name"')" >> "$EVENTS"
+    if [ -e "$STATE_DIR/remove-keeps" ]; then echo "kept $2 (process): the stub keeps it" >&2; exit 1; fi
+    rm -rf "$2"
+    exit 0
+fi
 printf 'prune %s %s lanes=%s\\n' "$PWD" "$*" "$(python3 "$HERDR_LANES_CLI" list)" >> "$EVENTS"
 if [ -e "$STATE_DIR/prune-fails" ]; then exit 3; fi
 exit 0"""
@@ -160,6 +180,10 @@ class HerdrLaneResumeTest(unittest.TestCase):
 
     def prune_event(self, lane_names):
         return f"prune {self.main_checkout} --apply lanes={json.dumps({'lanes': lane_names})}"
+
+    def remove_event(self, wait="0"):
+        """The stub's record of `--remove` for a lane whose entry is still there."""
+        return f"prune {self.main_checkout} --remove {self.worktree} --wait {wait} --lane {NAME} entry=1"
 
 
 class ResumeTest(HerdrLaneResumeTest):
@@ -328,13 +352,14 @@ class CloseTest(HerdrLaneResumeTest):
         self.set_agents([agent("p1", self.worktree, status)])
         self.set_workspaces([workspace("wX", self.worktree)])
 
-    def test_close_closes_the_workspace_then_removes_the_entry_then_prunes(self):
+    def test_close_closes_the_workspace_then_removes_the_worktree_then_the_entry(self):
         self.arrange_open_lane()
 
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.remove_event()])
+        self.assertIn(f"removed lane entry {NAME}", result.stdout)
         self.assertEqual(self.lane_names(), [])
 
     def test_close_under_tuios_closes_through_herdr_api(self):
@@ -343,7 +368,7 @@ class CloseTest(HerdrLaneResumeTest):
         result = self.run_script("--close", NAME, tuios=True)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr-api workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr-api workspace close wX", self.remove_event()])
 
     def test_label_only_workspace_is_closed_under_tuios_only(self):
         self.add_lane()
@@ -351,13 +376,19 @@ class CloseTest(HerdrLaneResumeTest):
 
         tuios_result = self.run_script("--close", NAME, tuios=True)
         self.assertEqual(tuios_result.returncode, 0, tuios_result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr-api workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr-api workspace close wX", self.remove_event()])
 
         self.events.unlink()
+        self.worktree.mkdir()
         self.add_lane()
+        self.set_workspaces([{"workspace_id": "wX", "label": NAME}])
+        keep = {"verdict": "keep", "code": "herdr", "reason": "herdr workspace carries this folder's name"}
+        self.write_state_file("check-verdict.json", json.dumps(keep))
         plain_result = self.run_script("--close", NAME)
-        self.assertEqual(plain_result.returncode, 0, plain_result.stderr)
-        self.assertEqual(self.recorded_events(), [self.prune_event([])])
+        self.assertEqual(plain_result.returncode, 1)
+        self.assertIn("carries this folder's name", plain_result.stderr)
+        self.assertEqual(self.recorded_events(), [])
+        self.assertEqual(self.lane_names(), [NAME])
 
     def test_failed_agent_list_stops_close_and_changes_nothing(self):
         self.arrange_open_lane()
@@ -370,6 +401,45 @@ class CloseTest(HerdrLaneResumeTest):
         self.assertEqual(self.recorded_events(), [])
         self.assertEqual(self.lane_names(), [NAME])
 
+    def test_a_failed_agent_list_that_prints_only_to_stdout_gives_that_text_in_the_stop(self):
+        self.arrange_open_lane()
+        real_python = shutil.which("python3")
+        write_stub(self.bin_dir / "python3", f'if [ "$2" = agents-in ]; then echo "list text on stdout"; exit 1; fi\n'
+                                             f'exec {real_python} "$@"')
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("list text on stdout; nothing changed", result.stderr)
+        self.assertEqual(self.recorded_events(), [])
+
+    def test_stderr_noise_from_a_successful_agent_list_does_not_break_a_close(self):
+        self.arrange_open_lane()
+        real_python = shutil.which("python3")
+        write_stub(self.bin_dir / "python3", f'''if [ "$2" = agents-in ]; then echo 'WARN mise is not reachable' >&2; fi
+exec {real_python} "$@"''')
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.remove_event()])
+
+    def test_a_failed_agent_list_still_prints_its_stderr_reason(self):
+        self.arrange_open_lane()
+        real_python = shutil.which("python3")
+        write_stub(self.bin_dir / "python3", f'''if [ "$2" = agents-in ]; then
+  echo '[]'; echo 'herdr server unreachable' >&2; exit 2
+fi
+exec {real_python} "$@"''')
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "herdr-lane-resume: herdr server unreachable; nothing changed\n")
+        self.assertEqual(self.recorded_events(), [])
+        self.assertEqual(self.lane_names(), [NAME])
+
     def test_workspace_with_a_null_label_is_still_closed(self):
         self.add_lane()
         self.set_workspaces([{"workspace_id": "wX", "label": None,
@@ -378,7 +448,7 @@ class CloseTest(HerdrLaneResumeTest):
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.remove_event()])
 
     def test_unexpected_list_shapes_stop_the_close_before_anything_changes(self):
         shapes = [{"result": {}}, {"result": {"agents": None, "workspaces": None}}]
@@ -436,7 +506,8 @@ class CloseTest(HerdrLaneResumeTest):
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"an agent still runs in {self.worktree}; the prune will keep it", result.stderr)
+        self.assertIn(f"an agent still runs in {self.worktree}", result.stderr)
+        self.assertNotIn("the prune will keep it", result.stderr)
 
     def test_a_bad_wait_value_stops_the_close_before_anything_changes(self):
         self.arrange_open_lane()
@@ -448,6 +519,42 @@ class CloseTest(HerdrLaneResumeTest):
         self.assertEqual(self.recorded_events(), [])
         self.assertEqual(self.lane_names(), [NAME])
 
+    def test_a_wait_value_of_more_than_six_digits_stops_the_close_before_anything_changes(self):
+        self.arrange_open_lane()
+
+        for value in ("1000000", "0000010"):
+            with self.subTest(value):
+                result = self.run_script("--close", NAME, extra_env={"HERDR_LANE_CLOSE_WAIT": value})
+
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("at most 6 digits", result.stderr)
+                self.assertEqual(self.recorded_events(), [])
+                self.assertEqual(self.lane_names(), [NAME])
+
+    def test_an_agent_that_starts_working_during_the_check_refuses_the_close(self):
+        self.arrange_open_lane()
+        working = {"result": {"agents": [agent("p1", self.worktree, "working")]}}
+        self.write_state_file("check-sets-agents", json.dumps(working))
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"lane {NAME} has a working agent in pane p1", result.stderr)
+        self.assertEqual(self.recorded_events(), [])
+        self.assertEqual(self.lane_names(), [NAME])
+
+    def test_gone_worktree_with_prune_runs_the_prune(self):
+        self.add_lane()
+        self.worktree.rmdir()
+
+        result = self.run_script("--close", "--prune", NAME)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        events = self.recorded_events()
+        self.assertTrue(any("--apply" in event for event in events))
+        self.assertEqual([event for event in events if "--remove" in event], [])
+        self.assertEqual(self.lane_names(), [])
+
     def test_working_agent_in_a_sibling_folder_with_a_shared_prefix_does_not_refuse(self):
         self.arrange_open_lane()
         sibling = self.root / f"{NAME}-2"
@@ -457,7 +564,7 @@ class CloseTest(HerdrLaneResumeTest):
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.remove_event()])
 
     def test_workspace_checkout_through_a_symlink_is_closed(self):
         self.add_lane()
@@ -468,7 +575,7 @@ class CloseTest(HerdrLaneResumeTest):
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.remove_event()])
 
     def test_a_leading_zero_wait_is_read_as_decimal(self):
         # Bash reads "09" as bad octal and ends the poll loop at once with a warning; the agents
@@ -479,27 +586,53 @@ class CloseTest(HerdrLaneResumeTest):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.remove_event(wait="09")])
 
     def test_prune_exit_code_is_the_script_exit_code(self):
         self.arrange_open_lane()
         (self.state_dir / "prune-fails").write_text("")
 
-        result = self.run_script("--close", NAME)
+        result = self.run_script("--close", "--prune", NAME)
 
         self.assertEqual(result.returncode, 3)
         self.assertEqual(self.lane_names(), [])
 
-    def test_gone_main_checkout_removes_the_entry_and_runs_no_prune(self):
+    def test_gone_main_checkout_with_a_folder_present_refuses_and_changes_nothing(self):
         self.add_lane()
         self.main_checkout.rmdir()
 
         result = self.run_script("--close", NAME)
 
+        self.assertEqual(result.returncode, 1)
+        message = f"main checkout {self.main_checkout} is gone, so {self.worktree} cannot be judged; nothing changed"
+        self.assertIn(message, result.stderr)
+        self.assertEqual(self.recorded_events(), [])
+        self.assertEqual(self.lane_names(), [NAME])
+
+    def test_gone_main_checkout_and_gone_worktree_removes_the_entry(self):
+        self.add_lane()
+        self.main_checkout.rmdir()
+        self.worktree.rmdir()
+
+        result = self.run_script("--close", "--prune", NAME)
+
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"main checkout {self.main_checkout} is gone", result.stdout)
+        self.assertIn(f"main checkout {self.main_checkout} is gone; nothing to prune", result.stderr)
+        self.assertIn(f"removed lane entry {NAME}", result.stdout)
         self.assertEqual(self.recorded_events(), [])
         self.assertEqual(self.lane_names(), [])
+
+    def test_a_gone_folder_with_a_working_agent_refuses_and_changes_nothing(self):
+        self.add_lane()
+        self.worktree.rmdir()
+        self.set_agents([agent("p1", self.worktree, "working")])
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"lane {NAME} has a working agent in pane p1", result.stderr)
+        self.assertEqual(self.lane_names(), [NAME])
+        self.assertEqual(self.recorded_events(), [])
 
     def test_working_agent_refuses_and_changes_nothing(self):
         self.arrange_open_lane(status="working")
@@ -523,16 +656,19 @@ class CloseTest(HerdrLaneResumeTest):
         self.assertEqual(self.recorded_events(), ["herdr workspace close wX"])
         self.assertEqual(self.lane_names(), [NAME])
 
-    def test_agent_that_never_leaves_warns_then_removes_and_prunes(self):
+    def test_agent_that_never_leaves_warns_and_the_removal_keeps_tree_and_entry(self):
         self.arrange_open_lane()
         (self.state_dir / "agents-stay").write_text("")
+        (self.state_dir / "remove-keeps").write_text("")
 
         result = self.run_script("--close", NAME)
 
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"an agent still runs in {self.worktree}; the prune will keep it", result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
-        self.assertEqual(self.lane_names(), [])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"an agent still runs in {self.worktree}", result.stderr)
+        self.assertIn(f"the lane entry is kept; rerun herdr-lane-resume --close {NAME}", result.stderr)
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.remove_event()])
+        self.assertTrue(self.worktree.is_dir())
+        self.assertEqual(self.lane_names(), [NAME])
 
     def test_no_entry_exits_1_and_prunes_nothing(self):
         result = self.run_script("--close", NAME)
@@ -541,16 +677,34 @@ class CloseTest(HerdrLaneResumeTest):
         self.assertIn(f"no lane named {NAME}", result.stderr)
         self.assertEqual(self.recorded_events(), [])
 
-    def test_gone_worktree_still_removes_the_entry_and_prunes(self):
+    def test_gone_worktree_still_closes_its_workspace_removes_the_entry_and_runs_no_prune(self):
         self.add_lane()
+        self.set_workspaces([workspace("wX", self.worktree)])
         self.worktree.rmdir()
 
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("already gone", result.stderr)
-        self.assertEqual(self.recorded_events(), [self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX"])
         self.assertEqual(self.lane_names(), [])
+
+    def test_a_failed_entry_removal_after_the_tree_went_exits_nonzero_and_keeps_the_entry(self):
+        self.add_lane()
+        lanes_stub = self.root / "lanes-remove-fails.py"
+        lanes_stub.write_text("import subprocess, sys\n"
+                              "if sys.argv[1] == 'remove':\n"
+                              "    sys.exit(1)\n"
+                              f"real = [sys.executable, {str(LANES_CLI)!r}, *sys.argv[1:]]\n"
+                              "sys.exit(subprocess.run(real).returncode)\n")
+
+        result = self.run_script("--close", NAME, extra_env={"HERDR_LANES_CLI": str(lanes_stub)})
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("removed lane entry", result.stdout)
+        self.assertEqual(self.lane_names(), [NAME])
+        self.assertFalse(self.worktree.exists())
+        self.assertEqual(self.recorded_events(), [self.remove_event()])
 
     def test_gone_worktree_is_closed_through_a_dot_dot_path(self):
         self.add_lane()
@@ -580,11 +734,15 @@ GIT_ENV = {
 }
 
 
-class EntrylessCloseTest(HerdrLaneResumeTest):
-    """A real bare origin, a main checkout on master and a linked worktree on `fork`, one commit ahead."""
+class RealRepoCase(HerdrLaneResumeTest):
+    """A real bare origin, a main checkout on master and a linked worktree on `fork`, one commit ahead.
+
+    The prune stub hands --check and --remove to the real prune script.
+    """
 
     def setUp(self):
         super().setUp()
+        self.write_state_file("real-prune", "")
         shutil.rmtree(self.main_checkout)
         shutil.rmtree(self.worktree)
         self.fake_workspaces = []
@@ -636,28 +794,38 @@ class EntrylessCloseTest(HerdrLaneResumeTest):
         registered = self.git(self.main_checkout, "worktree", "list", "--porcelain").stdout
         self.assertIn(f"worktree {self.worktree}", registered)
 
-    def test_entryless_close_by_name_closes_the_merged_workspace_and_prunes(self):
+    def add_pushed_fork(self, name):
+        """A linked worktree on a new branch `name` with one commit pushed to origin, and a workspace on it."""
+        tree = self.root / name
+        self.git(self.main_checkout, "worktree", "add", str(tree), "-b", name)
+        (tree / name).write_text("work\n")
+        self.git(tree, "add", name)
+        self.git(tree, "commit", "-m", name)
+        self.git(tree, "push", "origin", name)
+        self.workspace_on(tree, f"w-{name}")
+        return tree
+
+
+class EntrylessCloseTest(RealRepoCase):
+    def test_entryless_close_by_name_closes_the_merged_workspace_and_removes_the_tree(self):
         self.merge_fork()
         self.workspace_on(self.worktree)
 
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX"])
+        self.assertFalse(self.worktree.exists())
 
     def test_close_removes_a_lane_merged_into_a_linked_integration_worktree_with_its_plan_files(self):
         integration = self.root / "integration"
         self.git(self.main_checkout, "worktree", "add", str(integration), "-b", "integration")
         self.git(integration, "merge", "--no-ff", "--no-edit", "fork")
+        self.git(integration, "push", "origin", "integration")
         plan_folder = self.worktree / "docs" / "plans" / "fork"
         plan_folder.mkdir(parents=True)
         (plan_folder / "00-ticket.md").write_text("ticket\n")
         self.workspace_on(self.worktree)
-        # The herdr stub keeps listing a closed workspace; the real prune must see it gone, as herdr would show it.
-        no_workspaces = '{"result":{"workspaces":[]}}'
-        write_stub(self.bin_dir / "herdr-worktree-prune",
-                   f"""if [ "$1" = "--apply" ]; then echo '{no_workspaces}' > "$STATE_DIR/workspaces.json"; fi
-exec "$REAL_PRUNE" "$@\"""")
 
         result = self.run_script("--close", NAME)
 
@@ -667,21 +835,22 @@ exec "$REAL_PRUNE" "$@\"""")
         self.assertNotIn("fork", branches.split())
         self.assertTrue(integration.is_dir())
 
-    def test_entryless_close_by_path_closes_the_merged_workspace_and_prunes(self):
+    def test_entryless_close_by_path_closes_the_merged_workspace_and_removes_the_tree(self):
         self.merge_fork()
         self.workspace_on(self.worktree)
 
         result = self.run_script("--close", str(self.worktree))
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX"])
+        self.assertFalse(self.worktree.exists())
 
     def test_entryless_close_of_an_unmerged_branch_refuses_before_closing(self):
         self.workspace_on(self.worktree)
 
         result = self.run_script("--close", NAME)
 
-        self.assert_refused_changing_nothing(result, "1 commits not on origin/master")
+        self.assert_refused_changing_nothing(result, "(not pushed): 1 commits not on any branch of origin")
 
     def test_entryless_close_of_a_squash_merged_branch_refuses_before_closing(self):
         self.git(self.main_checkout, "merge", "--squash", "fork")
@@ -691,7 +860,7 @@ exec "$REAL_PRUNE" "$@\"""")
 
         result = self.run_script("--close", NAME)
 
-        self.assert_refused_changing_nothing(result, "1 commits not on origin/master")
+        self.assert_refused_changing_nothing(result, "(not pushed): 1 commits not on any branch of origin")
 
     def test_entryless_close_of_a_merged_branch_with_a_stash_refuses_before_closing(self):
         self.merge_fork()
@@ -703,6 +872,14 @@ exec "$REAL_PRUNE" "$@\"""")
 
         self.assert_refused_changing_nothing(result, "a stash entry was made on branch fork")
 
+    def test_entryless_close_refuses_a_caller_inside_the_worktree(self):
+        self.merge_fork()
+        self.workspace_on(self.worktree)
+
+        result = self.run_script("--close", NAME, cwd=self.worktree)
+
+        self.assert_refused_changing_nothing(result, "is inside")
+
     def test_entryless_close_refuses_a_working_agent(self):
         self.merge_fork()
         self.workspace_on(self.worktree)
@@ -711,6 +888,43 @@ exec "$REAL_PRUNE" "$@\"""")
         result = self.run_script("--close", NAME)
 
         self.assert_refused_changing_nothing(result, "has a working agent in pane p1")
+
+    def test_entryless_close_refuses_an_agent_that_starts_working_during_the_check(self):
+        self.merge_fork()
+        self.workspace_on(self.worktree)
+        (self.state_dir / "real-prune").unlink()
+        working = {"result": {"agents": [agent("p1", self.worktree, "working")]}}
+        self.write_state_file("check-sets-agents", json.dumps(working))
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_refused_changing_nothing(result, "has a working agent in pane p1")
+
+    def test_entryless_close_closes_a_workspace_opened_during_the_check(self):
+        self.merge_fork()
+        self.workspace_on(self.worktree, "wX")
+        (self.state_dir / "real-prune").unlink()
+        workspaces = [workspace("wX", self.worktree), workspace("wY", self.worktree)]
+        self.write_state_file("check-sets-workspaces", json.dumps({"result": {"workspaces": workspaces}}))
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.recorded_events()[:2], ["herdr workspace close wX", "herdr workspace close wY"])
+
+    def test_entryless_close_with_a_failed_removal_names_the_rerun_and_prunes_nothing(self):
+        self.merge_fork()
+        self.workspace_on(self.worktree)
+        (self.state_dir / "real-prune").unlink()
+        (self.state_dir / "remove-keeps").write_text("")
+
+        result = self.run_script("--close", "--prune", NAME)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"the workspaces are closed; rerun herdr-worktree-prune --remove {self.worktree} in "
+                      f"{self.main_checkout}", result.stderr)
+        self.assertTrue(self.worktree.is_dir())
+        self.assertFalse(any("--apply" in event for event in self.recorded_events()))
 
     def test_entryless_close_refuses_the_main_checkout(self):
         self.merge_fork()
@@ -794,7 +1008,7 @@ exec "$REAL_PRUNE" "$@\"""")
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn("could not close workspace wX; nothing was pruned", result.stderr)
+        self.assertIn("could not close workspace wX; nothing was removed", result.stderr)
         self.assertEqual(self.recorded_events(), ["herdr workspace close wX"])
 
     def test_entryless_close_of_a_merged_lane_with_an_uncommitted_file_refuses_before_closing(self):
@@ -811,28 +1025,25 @@ exec "$REAL_PRUNE" "$@\"""")
         self.workspace_on(self.worktree)
         (self.state_dir / "prune-fails").write_text("")
 
-        result = self.run_script("--close", NAME)
+        result = self.run_script("--close", "--prune", NAME)
 
         self.assertEqual(result.returncode, 3)
         self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
 
     def test_entryless_close_ignores_an_idle_claude_and_a_working_other_agent(self):
-        self.merge_fork()
         cases = [
-            ("idle claude", agent("p1", self.worktree, "idle")),
-            ("working other agent", agent("p1", self.worktree, "working", kind="other")),
+            ("idle-claude", "idle", "claude"),
+            ("working-other-agent", "working", "other"),
         ]
-        for label, listed_agent in cases:
+        for label, status, kind in cases:
             with self.subTest(label):
-                self.workspace_on(self.worktree)
-                self.set_agents([listed_agent])
+                tree = self.add_pushed_fork(label)
+                self.set_agents([agent("p1", tree, status, kind=kind)])
 
-                result = self.run_script("--close", NAME)
+                result = self.run_script("--close", label)
 
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
-                self.events.unlink()
-                self.fake_workspaces.clear()
+                self.assertFalse(tree.exists())
 
     def test_entryless_close_by_path_with_no_workspace_refuses(self):
         self.merge_fork()
@@ -840,7 +1051,7 @@ exec "$REAL_PRUNE" "$@\"""")
         result = self.run_script("--close", str(self.worktree))
 
         self.assert_refused_changing_nothing(result, f"no herdr workspace is open on {self.worktree}")
-        self.assertIn(f"herdr-worktree-prune --apply in {self.main_checkout}", result.stderr)
+        self.assertIn(f"herdr-worktree-prune --remove {self.worktree} in {self.main_checkout}", result.stderr)
 
     def test_entryless_close_with_a_failed_poll_after_the_close_does_not_name_an_entry(self):
         self.merge_fork()
@@ -850,7 +1061,7 @@ exec "$REAL_PRUNE" "$@\"""")
         result = self.run_script("--close", str(self.worktree))
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn("the workspaces are already closed and nothing was pruned", result.stderr)
+        self.assertIn("the workspaces are already closed and nothing was removed", result.stderr)
         self.assertNotIn("lane entry", result.stderr)
 
     def test_entryless_close_of_a_detached_head_refuses(self):
@@ -870,8 +1081,8 @@ exec "$REAL_PRUNE" "$@\"""")
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(),
-                         ["herdr workspace close wA", "herdr workspace close wB", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wA", "herdr workspace close wB"])
+        self.assertFalse(self.worktree.exists())
 
     def test_one_linked_match_and_one_plain_match_close_only_the_linked_workspace(self):
         self.merge_fork()
@@ -881,7 +1092,7 @@ exec "$REAL_PRUNE" "$@\"""")
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wA", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wA"])
 
     def test_a_stale_origin_ref_is_fetched_before_the_merge_check(self):
         # Pushing to the URL, not the remote name, leaves the main checkout's origin/master stale.
@@ -891,7 +1102,7 @@ exec "$REAL_PRUNE" "$@\"""")
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX"])
 
     def test_prune_check_refusals_change_nothing(self):
         self.merge_fork()
@@ -915,13 +1126,13 @@ exec "$REAL_PRUNE" "$@\"""")
 
     def test_a_merge_check_that_cannot_run_refuses_and_changes_nothing(self):
         self.workspace_on(self.worktree)
-        # A merge-base that exits 128 is neither "merged" (0) nor "not merged" (1).
+        # An ls-remote that exits 128 says nothing about whether the branch is on origin.
         real_git = shutil.which("git")
-        write_stub(self.bin_dir / "git", f'[ "$3" = merge-base ] && exit 128\nexec {real_git} "$@"')
+        write_stub(self.bin_dir / "git", f'[ "$3" = ls-remote ] && exit 128\nexec {real_git} "$@"')
 
         result = self.run_script("--close", str(self.worktree))
 
-        self.assert_refused_changing_nothing(result, "git merge-base failed")
+        self.assert_refused_changing_nothing(result, "(cannot check): cannot tell whether the branch is on origin")
 
     def test_a_path_that_is_not_a_folder_refuses(self):
         result = self.run_script("--close", str(self.root / "missing" / "x"))
@@ -945,15 +1156,261 @@ exec "$REAL_PRUNE" "$@\"""")
         self.assertEqual(self.lane_names(), [NAME])
 
     def test_close_by_path_with_an_entry_uses_the_entry(self):
-        # `fork` stays unmerged: the entry-less path would refuse, so a close proves the entry path.
+        # `fork` is pushed but unmerged: only the entry path (--lane) waives its own entry.
         self.add_lane()
+        self.git(self.worktree, "push", "origin", "fork")
         self.workspace_on(self.worktree)
 
         result = self.run_script("--close", str(self.worktree))
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX"])
+        self.assertFalse(self.worktree.exists())
         self.assertEqual(self.lane_names(), [])
+
+
+class CloseRemovalTest(RealRepoCase):
+    """`--close <name>` of a lane entry, through the real prune, on a real bare origin."""
+
+    def setUp(self):
+        super().setUp()
+        self.add_lane()
+        self.workspace_on(self.worktree)
+
+    def push_fork(self):
+        self.git(self.worktree, "push", "origin", "fork")
+
+    def assert_kept(self, result, message):
+        self.assert_refused_changing_nothing(result, message)
+        self.assertEqual(self.lane_names(), [NAME])
+
+    def hold_the_tree(self, seconds):
+        holder = subprocess.Popen(["sleep", str(seconds)], cwd=self.worktree)
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        return holder
+
+    def test_close_removes_a_dropped_pushed_lane_and_prints_path_branch_and_entry(self):
+        self.push_fork()
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"removed {self.worktree}", result.stdout)
+        self.assertIn("[fork]", result.stdout)
+        self.assertIn("branch fork kept (not merged)", result.stdout)
+        self.assertIn(f"removed lane entry {NAME}", result.stdout)
+        self.assertFalse(self.worktree.exists())
+        self.git(self.main_checkout, "rev-parse", "--verify", "fork")
+        self.assertEqual(self.lane_names(), [])
+
+    def test_close_removes_a_lane_merged_into_an_integration_branch(self):
+        integration = self.root / "integration"
+        self.git(self.main_checkout, "worktree", "add", str(integration), "-b", "integration")
+        self.git(integration, "merge", "--no-ff", "--no-edit", "fork")
+        self.git(integration, "push", "origin", "integration")
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.worktree.exists())
+        self.assertTrue(integration.is_dir())
+        self.assertEqual(self.lane_names(), [])
+
+    def test_a_dirty_lane_is_kept_and_nothing_changes(self):
+        self.push_fork()
+        (self.worktree / "scratch").write_text("not committed\n")
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "uncommitted changes")
+
+    def test_an_unpushed_lane_is_kept_and_nothing_changes(self):
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "(not pushed)")
+
+    def test_a_lane_merged_only_into_a_local_integration_branch_is_kept_as_not_pushed(self):
+        integration = self.root / "integration"
+        self.git(self.main_checkout, "worktree", "add", str(integration), "-b", "integration")
+        self.git(integration, "merge", "--no-ff", "--no-edit", "fork")
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "(not pushed)")
+
+    def test_a_detached_lane_is_kept_and_nothing_changes(self):
+        self.push_fork()
+        self.git(self.worktree, "checkout", "-q", "--detach")
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "detached HEAD")
+
+    def test_a_lane_with_a_submodule_is_kept_and_nothing_changes(self):
+        add_submodule(self.git, self.worktree, self.root / "sub")
+        self.push_fork()
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "holds a submodule")
+
+    def test_a_lane_with_an_ignored_nested_repository_is_kept_and_nothing_changes(self):
+        (self.worktree / ".gitignore").write_text("vendor/\n")
+        self.git(self.worktree, "add", ".gitignore")
+        self.git(self.worktree, "commit", "-m", "ignore vendor")
+        self.push_fork()
+        self.git(self.root, "init", "-q", str(self.worktree / "vendor"))
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "holds an ignored nested repository")
+
+    def test_a_lane_with_an_untracked_nested_repository_is_kept_and_nothing_changes(self):
+        self.push_fork()
+        self.git(self.root, "init", "-q", str(self.worktree / "nested"))
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "uncommitted changes")
+
+    def test_a_lane_whose_remote_branch_was_deleted_is_kept(self):
+        self.push_fork()
+        self.git(self.main_checkout, "push", "origin", "--delete", "fork")
+        self.git(self.main_checkout, "fetch", "--prune", "origin")
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "(not pushed)")
+
+    def test_another_merged_lane_is_left_alone(self):
+        self.push_fork()
+        other = self.add_pushed_fork("other")
+        self.git(self.main_checkout, "merge", "--ff-only", "other")
+        self.git(self.main_checkout, "push", "origin", "master")
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.worktree.exists())
+        self.assertTrue(other.is_dir())
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX"])
+        self.git(self.main_checkout, "rev-parse", "--verify", "other")
+
+    def test_prune_flag_also_removes_the_other_merged_lane(self):
+        self.push_fork()
+        other = self.add_pushed_fork("other")
+        self.git(self.main_checkout, "merge", "--ff-only", "other")
+        self.git(self.main_checkout, "push", "origin", "master")
+        write_stub(self.bin_dir / "herdr-worktree-prune", 'exec "$REAL_PRUNE" "$@"')
+
+        result = self.run_script("--close", "--prune", NAME)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.worktree.exists())
+        self.assertFalse(other.exists())
+
+    def test_a_caller_inside_the_worktree_is_refused(self):
+        self.push_fork()
+
+        result = self.run_script("--close", NAME, cwd=self.worktree)
+
+        self.assert_kept(result, "is inside")
+
+    def test_a_caller_below_the_worktree_is_refused_and_one_in_a_sibling_with_its_name_as_prefix_is_not(self):
+        self.push_fork()
+        (self.worktree / "deep").mkdir()
+        sibling = self.root / f"{NAME}-2"
+        sibling.mkdir()
+
+        below = self.run_script("--close", NAME, cwd=self.worktree / "deep")
+        self.assert_kept(below, "is inside")
+        beside = self.run_script("--close", NAME, cwd=sibling)
+
+        self.assertEqual(beside.returncode, 0, beside.stderr)
+        self.assertFalse(self.worktree.exists())
+
+    def test_a_pane_process_that_exits_after_the_close_does_not_keep_the_tree(self):
+        self.push_fork()
+        self.hold_the_tree(2)
+
+        result = self.run_script("--close", NAME, extra_env={"HERDR_LANE_CLOSE_WAIT": "10"})
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.worktree.exists())
+
+    def test_a_process_that_stays_keeps_tree_and_entry_exits_1_and_a_rerun_closes(self):
+        self.push_fork()
+        holder = self.hold_the_tree(60)
+
+        kept = self.run_script("--close", NAME, extra_env={"HERDR_LANE_CLOSE_WAIT": "1"})
+
+        self.assertEqual(kept.returncode, 1)
+        self.assertIn("has its working directory inside", kept.stderr)
+        self.assertIn(f"rerun herdr-lane-resume --close {NAME}", kept.stderr)
+        self.assertTrue(self.worktree.is_dir())
+        self.assertEqual(self.lane_names(), [NAME])
+
+        holder.kill()
+        holder.wait()
+        rerun = self.run_script("--close", NAME)
+        self.assertEqual(rerun.returncode, 0, rerun.stderr)
+        self.assertFalse(self.worktree.exists())
+
+    def test_a_second_lane_entry_on_the_path_refuses_before_any_workspace_closes(self):
+        self.push_fork()
+        self.lanes("add", "--name", "twin", "--worktree", str(self.worktree),
+                   "--main-checkout", str(self.main_checkout), "--branch", "fork", stdin=BRIEF)
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_refused_changing_nothing(
+            result, "lane twin also names this worktree; remove its entry (lanes.py remove twin) first")
+        self.assertEqual(sorted(self.lane_names()), [NAME, "twin"])
+
+    def test_a_stashed_or_locked_lane_refuses_with_its_reason(self):
+        self.push_fork()
+        (self.worktree / "scratch").write_text("stashed\n")
+        self.git(self.worktree, "stash", "push", "--include-untracked")
+        stashed = self.run_script("--close", NAME)
+        self.assert_kept(stashed, "a stash entry")
+
+        self.git(self.worktree, "stash", "drop")
+        self.git(self.main_checkout, "worktree", "lock", str(self.worktree))
+        locked = self.run_script("--close", NAME)
+        self.assert_kept(locked, "locked")
+
+    def test_prune_after_the_name_or_twice_is_a_usage_error(self):
+        self.push_fork()
+        for label, args in [("after the name", [NAME, "--prune"]), ("twice", ["--prune", "--prune", NAME])]:
+            with self.subTest(label):
+                result = self.run_script("--close", *args)
+
+                self.assert_kept(result, "usage: herdr-lane-resume --close [--prune]")
+
+    def test_a_label_only_workspace_under_plain_herdr_refuses_and_closes_nothing(self):
+        self.push_fork()
+        self.set_workspaces([*self.fake_workspaces, {"workspace_id": "wLabel", "label": NAME}])
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "carries this folder's name")
+
+    def test_a_caller_in_a_removed_directory_still_closes(self):
+        self.push_fork()
+        gone = self.root / "gone"
+        gone.mkdir()
+
+        result = subprocess.run(
+            ["bash", "-c", 'cd "$1" && rmdir "$1" && exec bash "$2" --close "$3"', "bash", str(gone),
+             str(self.script), NAME],
+            env=self.env(), capture_output=True, text=True, timeout=60)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.worktree.exists())
+        script_errors = [line for line in result.stderr.splitlines()
+                         if re.search(r"herdr-lane-resume: line [0-9]", line)]
+        self.assertEqual(script_errors, [])
 
 
 if __name__ == "__main__":

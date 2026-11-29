@@ -105,6 +105,16 @@ class CheckForPhaseTest(unittest.TestCase):
         self.assertEqual(["pytest -q", "ruff check ."], [entry["command"] for entry in left_out])
         self.assertEqual("not run (expected red until Phase 2)", expected_red.not_run_result(left_out))
 
+    def test_a_step_that_is_a_subshell_with_an_and_inside_is_left_out_whole(self):
+        subshell = "(cd frontend && npm exec -- vitest run)"
+        check = f"npm --prefix frontend run lint && {subshell}"
+        text = PLAN.replace("Expected red: `pytest -q` until Phase 2\n",
+                            "Expected red: `npm --prefix frontend run lint` until Phase 2\n"
+                            f"Expected red: `{subshell}` until Phase 2\n")
+        command, left_out = expected_red.check_for_phase(check, plan_lines(text), "1")
+        self.assertIsNone(command)
+        self.assertEqual(["npm --prefix frontend run lint", subshell], [entry["command"] for entry in left_out])
+
     def test_once_the_named_phase_is_done_the_check_runs_whole_again(self):
         text = PLAN.replace("- [ ] Phase 2:", "- [x] Phase 2:")
         self.assertEqual((QUALITY_CHECK, []), expected_red.check_for_phase(QUALITY_CHECK, plan_lines(text), "1"))

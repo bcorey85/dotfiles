@@ -1,4 +1,4 @@
-"""Git runner and worktree list shared by herdr-worktree-prune and its branch module."""
+"""Git runner and worktree list shared by herdr-worktree-prune and its worktree_* modules."""
 from __future__ import annotations
 
 import dataclasses
@@ -8,6 +8,7 @@ import subprocess
 from quiet_git import run_quiet_git
 
 HEADS_PREFIX = "refs/heads/"
+FETCH_TIMEOUT_SECONDS = 120
 UNBORN_HEAD = "0" * 40  # what `git worktree list` prints as HEAD for a branch with no commit
 
 

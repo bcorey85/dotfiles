@@ -1234,6 +1234,12 @@ class PushUnruledAsksTest(GateCaseBase):
         self.assertNotIn("1 (", note)
         self.assertNotIn("--by user", note)
 
+    def test_a_push_with_a_note_followed_by_a_masked_commit_is_denied_in_one_object(self):
+        open_phase_asks(self.repo, [PLAIN_ASK, USER_ONLY_ASK], "feature")
+        command = "git push -u origin HEAD; a | tail && git commit -m x"
+        reason = self.reason_of(self.run_command(command, cwd=self.repo))
+        self.assertTrue(reason.startswith(MASKED_COMMIT_DENIED), reason)
+
     WANTED_ASK = wanted_ask("claude/.claude/settings.json", "3aa295856f1a9eee", 7)
 
     def push_note_for(self, asks):
@@ -1259,8 +1265,7 @@ class PushUnruledAsksTest(GateCaseBase):
         self.assertIn("--name", reason)
 
     def assert_silent_pass(self, command="git push -u origin HEAD"):
-        finished = self.run_command(command, cwd=self.repo)
-        self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
+        self.assert_allowed(command, cwd=self.repo)
 
     def test_asks_of_another_branch_pass_silently(self):
         open_phase_asks(self.repo, [PLAIN_ASK], "other-branch")
@@ -1316,7 +1321,12 @@ class PushUnruledAsksTest(GateCaseBase):
         open_phase_asks(self.repo, [PLAIN_ASK], "feature")
         commands = ("git switch other && git push origin HEAD", "git checkout other && git push",
                     "git checkout -b new && git push -u origin HEAD", "git -C . switch other; git push",
-                    f"git -C {self.repo} checkout other && git -C {self.repo} push")
+                    f"git -C {self.repo} checkout other && git -C {self.repo} push",
+                    "git checkout -bnew && git push", "git checkout -Bnew && git push",
+                    "git checkout --orphan=new && git push", "git checkout --detach && git push",
+                    "git checkout --det && git push", "git checkout -d && git push",
+                    "git checkout --detach HEAD && git push", "git checkout -d HEAD && git push",
+                    "git checkout - && git push", "git checkout -q other && git push")
         for command in commands:
             with self.subTest(command=command):
                 self.assert_silent_pass(command)
@@ -1328,9 +1338,15 @@ class PushUnruledAsksTest(GateCaseBase):
     def test_a_push_after_a_path_checkout_or_before_a_switch_or_in_another_folder_is_denied(self):
         open_phase_asks(self.repo, [PLAIN_ASK], "feature")
         elsewhere = self.repo_on("feature")
+        (self.repo / "docs").mkdir()
+        write_and_commit(self.repo, "docs/a.md", "a\n", "docs")
         commands = ("git checkout -- f && git push", "git checkout other -- f && git push",
                     "git checkout -p other && git push", "git push && git switch other",
-                    f"git -C {elsewhere} switch other && git push", "git checkout app.py && git push")
+                    f"git -C {elsewhere} switch other && git push", "git checkout app.py && git push",
+                    "git checkout -q app.py && git push", "git checkout --ours app.py && git push",
+                    "git checkout --theirs app.py && git push", "git checkout ':/app.py' && git push",
+                    "git checkout 'docs/*.md' && git push", "git checkout HEAD && git push",
+                    "git checkout @ && git push")
         for command in commands:
             with self.subTest(command=command):
                 self.assert_denied(command, self.DENIED, cwd=self.repo)
@@ -1339,7 +1355,10 @@ class PushUnruledAsksTest(GateCaseBase):
         linked = self.tmp / "linked"
         git(self.repo, "worktree", "add", "-q", "-b", "lane2", str(linked))
         open_phase_asks(linked, [PLAIN_ASK], "lane2")
-        self.assert_denied("git checkout . && git push", self.DENIED, cwd=linked)
+        for command in ("git checkout . && git push", "git checkout -q . && git push",
+                        "git checkout -f app.py && git push"):
+            with self.subTest(command=command):
+                self.assert_denied(command, self.DENIED, cwd=linked)
 
     def test_a_push_after_a_checkout_of_a_deleted_tracked_file_is_denied(self):
         open_phase_asks(self.repo, [PLAIN_ASK], "feature")
@@ -2041,6 +2060,10 @@ class DirectoryEmptyingGateTest(GateCaseBase):
         reason = self.assert_denied("rm 's p/a'", self.DENIED, cwd=self.root)
         self.assertIn(f"rm -r '{spaced}'", reason)
 
+    def test_a_delete_keeps_its_text_before_a_masked_commit_rule(self):
+        reason = self.assert_denied("rm d/a d/b && a | tail && git commit -m x", self.DENIED, cwd=self.root)
+        self.assertIn(f"{self.DENIED} {self.folder} empties it:", reason)
+
     def test_the_last_delete_after_an_earlier_call_is_denied(self):
         self.assert_allowed("rm d/a", cwd=self.root)
         (self.folder / "a").unlink()
@@ -2066,6 +2089,9 @@ class UnnamedDockerRunGateTest(GateCaseBase):
 
     def test_a_named_run_passes(self):
         self.assert_allowed("docker run --name x image")
+
+    def test_a_run_keeps_its_text_before_a_masked_commit_rule(self):
+        self.assert_denied("docker run image && a | tail && git commit -m x", self.DENIED)
 
     def test_compose_and_exec_pass(self):
         self.assert_allowed("docker compose run web pytest")
@@ -2119,12 +2145,102 @@ class LandLaneGateTest(GateCaseBase):
             "cat <<'EOF'\npython3 tools/land_lane.py my-lane\nEOF",
             'git log --grep "python3 tools/land_lane.py"',
             "xargs rg land_lane.py",
+            "flock /tmp/l xargs rg land_lane.py",
             "bash -c 'echo land_lane.py'",
             "sh ~/.claude/scripts/tools/hook-python claude/.claude/scripts/tools/other.py land_lane.py",
         )
         for mention in mentions:
             with self.subTest(mention=mention):
                 self.assert_allowed(mention)
+
+    def assert_forms_denied(self, forms):
+        """Each form, with X standing for the script name, is denied with the land_lane reason."""
+        for form in forms:
+            command = form.replace("X", "land_lane.py")
+            with self.subTest(form=form):
+                reason = self.assert_denied(command, self.DENIED)
+                self.assertIn("only the user runs it, as a `!` line", reason)
+
+    def test_a_script_behind_launcher_options_is_denied(self):
+        self.assert_forms_denied((
+            "xargs -n 1 X my-lane", "watch -n 1 X my-lane", "xargs -n1 X", "xargs -0n 1 X", "xargs -rn1 X",
+            "xargs -I {} X {}", "xargs -I{} X {}", "xargs -i X {}", "xargs -in X", "xargs -e X", "xargs -l X",
+            "xargs --max-args 1 X", "xargs --max-args=1 X", "xargs --max-lines X", "xargs --replace X",
+            "xargs -a list X", "xargs -n 1 -- X", "xargs -P2 -n 1 X", "/usr/bin/xargs -n 1 tools/X",
+            "echo a | xargs -n 1 X", "timeout 5 xargs -n 1 X", "watch --interval 1 X", "watch --interval=1 X",
+            "watch -d X", "watch -dn X", "watch -d -n 1 X", "watch -x X", "parallel -j 4 X ::: a"))
+
+    def test_a_script_behind_flock_is_denied(self):
+        self.assert_forms_denied((
+            "flock /tmp/l X x", "flock -n /tmp/l X x", "flock -w 5 /tmp/l X", "flock -w5 /tmp/l X",
+            "flock -nE 7 /tmp/l X", "flock --timeout=5 /tmp/l X", "flock -- /tmp/l X", "flock /tmp/l -c 'X x'",
+            "flock /tmp/l --command 'python3 X x'", "flock /tmp/ssh X x", "flock eval X x"))
+
+    def test_a_launched_command_is_read_through_its_wrappers_and_text(self):
+        self.assert_forms_denied((
+            "xargs env X", "xargs timeout 5 X", "xargs watch -n 1 X", "xargs -n 1 bash -c 'X x'",
+            "xargs -n 1 hook-python X", "xargs -n 1 sh hook-python X", r"find . -exec env X {} \;",
+            "find . -execdir X {} +", "watch -n 1 'X x'", "watch 'python3 X x'", "watch -n 1 'bash -c \"X x\"'",
+            "watch -nx 'X x'", "watch -dx 'X x'", "watch rg 'a|X' docs", "parallel 'X {}' ::: a",
+            "bash -c 'xargs -n 1 X x'", 'eval "watch -n 1 X"', "parallel --unlisted v python3 X"))
+
+    def test_a_shell_text_behind_watch_or_parallel_is_denied(self):
+        self.assert_forms_denied((
+            "watch bash -c 'X x'", "watch -n 1 bash -c 'python3 X x'", "watch eval 'X x'", "watch -x eval 'X x'",
+            "watch -x bash -c 'python3 X x'", "watch --exec sh -c 'env X x'", "watch -tx bash -c 'timeout 5 X'",
+            "watch -xn 1 X", "watch -xn 1 bash -c 'X x'", "watch -n 1 -x bash -c 'X x'",
+            "parallel bash -c 'X {}' ::: a", "parallel -q bash -c 'X {}' ::: a",
+            "parallel --quote sh -c 'env X {}' ::: a", "parallel -kq bash -c 'X {}' ::: a",
+            "parallel -j 4 -q X ::: a", "parallel -q X :::: list"))
+
+    def test_a_launcher_that_only_names_the_script_passes(self):
+        mentions = (
+            'echo "xargs -n 1 X x"', "rg 'watch -n 1 X' docs", "xargs rg X", "xargs -n 1 rg X",
+            'xargs -n 1 echo "X x"', "watch -n 1 rg X", "watch -n 1 'rg X'", "watch 'echo \"python3 X\"'",
+            "watch bash -c 'rg X docs'", "watch -x bash -c 'rg X docs'", "watch -x rg 'a|X' docs",
+            "watch -x rg '(X)' docs", "watch --exec rg 'a;X' docs", "watch -tx rg 'a|X' docs",
+            "watch -xn 1 rg 'a|X' docs", "flock /tmp/l rg X", "flock /tmp/l -c 'rg X'",
+            "parallel -j 4 'rg X' ::: a", "parallel -q rg 'a|X' {} ::: docs", "parallel rg {} docs ::: 'a;X'",
+            "parallel rg {} docs :::+ 'a;X'", "parallel rg {} docs :::: 'a;X'", "parallel rg {} docs ::::+ 'a;X'")
+        for mention in mentions:
+            with self.subTest(mention=mention):
+                self.assert_allowed(mention.replace("X", "land_lane.py"))
+
+    def test_over_denials_of_bare_and_nested_launchers_are_denied(self):
+        self.assert_forms_denied((
+            "flock X rg x", "watch 'cat tools/X'", "xargs rg -e python3 X", "flock /tmp/l xargs -a X cat",
+            "flock /tmp/l -c 'flock X rg x'", "xargs -a X cat"))
+
+    def test_launcher_forms_that_run_something_else_pass(self):
+        forms = ("watch -n 1 'cat tools/X'", "xargs -r rg X", "xargs -0 rg X", "xargs -in rg X",
+                 "watch --differences rg X", "flock /tmp/l -- X")
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form.replace("X", "land_lane.py"))
+
+    def test_cut_off_launcher_commands_that_run_nothing_pass(self):
+        forms = ("xargs -n", "flock f -c", "watch -n", "parallel -q")
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form)
+
+    def test_a_script_behind_each_listed_value_option_is_denied(self):
+        xargs_options = [
+            "-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s", "-J", "-R", "-S", "--arg-file", "--delimiter",
+            "--max-args", "--max-procs", "--max-chars", "--process-slot-var"]
+        watch_options = ["-n", "-q", "-s", "--interval", "--equexit", "--shotsdir"]
+        flock_options = ["-w", "-E", "--timeout", "--wait", "--conflict-exit-code", "--start", "--length"]
+        parallel_options = [
+            "-j", "-P", "-N", "-n", "-L", "-I", "-a", "-S", "-d", "-C", "-E", "-s", "-U", "--jobs", "--max-procs",
+            "--max-replace-args", "--max-args", "--arg-file", "--sshlogin", "--sshloginfile", "--delimiter",
+            "--colsep", "--max-chars", "--delay", "--timeout", "--joblog", "--results", "--workdir", "--wd",
+            "--tmpdir", "--load", "--memfree", "--retries", "--halt", "--tagstring", "--block", "--nice", "--env",
+            "--header", "--recstart", "--recend"]
+        forms = [f"xargs {option} 4 X" for option in xargs_options]
+        forms += [f"watch {option} 4 X" for option in watch_options]
+        forms += [f"flock {option} 5 /tmp/l X" for option in flock_options]
+        forms += [f"parallel {option} 4 X ::: a" for option in parallel_options]
+        self.assert_forms_denied(forms)
 
 
 class SharedCloneCommitTest(GateCaseBase):
@@ -2564,6 +2680,50 @@ class SharedCloneCommitTest(GateCaseBase):
                 finished = self.run_in(command, shared, shared)
                 reason = self.reason_of(finished)
                 self.assertTrue(reason.startswith(AMEND_DENIED_PREFIX), reason)
+
+
+MASKED_COMMIT_DENIED = "[git-discipline-gate] git commit after a pipeline into tail or head is blocked"
+MASKED_COMMIT_APPROVED_FORM = "`cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit`"
+
+
+class MaskedCommitGateTest(GateCaseBase):
+    """Rule 13: the case table is in test_masked_commit_pipelines.py; these tests wire the rule into the gate."""
+
+    def test_a_commit_after_a_pipeline_into_tail_is_denied(self):
+        for command in ("a | tail -2 && git commit -m x",
+                        "python3 build_changes.py | tail -2 && python3 merge_built_page.py --check . "
+                        "&& git commit -m x",
+                        "(a | tail) && git commit -m x", "{ a | tail; } && git commit -m x",
+                        "a | head -3 && git commit -m x"):
+            with self.subTest(command=command):
+                reason = self.assert_denied(command, MASKED_COMMIT_DENIED)
+                self.assertIn(MASKED_COMMIT_APPROVED_FORM, reason)
+
+    def test_the_deny_text_names_the_exit_code_and_the_pipefail_cost(self):
+        reason = self.assert_denied("a | tail && git commit -m x", MASKED_COMMIT_DENIED)
+        self.assertIn("the pipeline takes tail's or head's exit code", reason)
+        self.assertIn("can exit 141 and stop a good commit", reason)
+        self.assertLess(reason.index("rc=$?"), reason.index("set -o pipefail"))
+
+    def test_the_approved_form_and_pipefail_pass(self):
+        for command in ("a > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit -m x",
+                        "set -o pipefail; a | tail -2 && git commit -m x",
+                        "setopt pipefail; a | tail -2 && git commit -m x",
+                        "a | tail; git commit -m x",
+                        "bash -o pipefail -c 'a | tail && git commit -m x'",
+                        "echo 'a | tail && git commit -m x'"):
+            with self.subTest(command=command):
+                self.assert_allowed(command)
+
+    def test_turning_pipefail_off_again_is_denied(self):
+        for command in ("set -o pipefail; set +o pipefail; a | tail && git commit -m x",
+                        "setopt pipefail; unsetopt pipefail; a | tail && git commit -m x"):
+            with self.subTest(command=command):
+                self.assert_denied(command, MASKED_COMMIT_DENIED)
+
+    def test_an_earlier_rule_keeps_its_own_text(self):
+        self.assert_denied("git stash | tail && git commit -m x", "[git-discipline-gate] git stash is blocked")
+        self.assert_denied("a | tail && git commit -m x", COMMIT_ON_MAIN, branch="main")
 
 
 if __name__ == "__main__":

@@ -49,12 +49,40 @@
      its staged paths all belong to the merge (merge_in_progress.py)
  12. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
      rule sees it; only the user runs it, as a `!` line
+ 13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
+     pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until`, `select` or `if`
+     command is read as a group, so one between the pipeline and the commit, a commit inside one, and a pipeline
+     that ends one with the `&&` after it are refused too. Merge, cherry-pick and rebase pass, and so does a
+     pipeline inside `$(...)`, backticks, `<(...)` or `>(...)`, a chain with `||` after the pipeline, an `if`,
+     `while` or `until` whose condition is the pipeline, a commit in a shell-heredoc body opened after the `&&`,
+     and a `case` command in the chain (unless
+     `&&` steps join the pipeline to a commit inside one of its arms). Fails open on text its readers cannot
+     split, except that a `git commit` whose own arguments hold an unclosed quote is still refused; the shell
+     rejects it. A shell-heredoc body is read with the outer shell's pipefail state, so
+     `bash -o pipefail <<EOF` is refused and `set -o pipefail` before a `bash <<EOF` passes. A compound command is
+     read by what each step starts with, so these read wrongly: `if x; then a | tail; else b; fi && C`, the `elif`
+     form, a keyword after `!`, `time` or `|&`, a second end word in one step, and a zsh short form
+     (`for f (a b) cmd`); so does a `${...}` redirect target after an end word that holds a `;` or a blank right
+     before its `}`, such as `done > ${a:-b }`. Pipefail is read wrongly in three shapes: set
+     inside `eval '...'` it is not seen, and after a `case` arm's `)` inside a `( )` group it is lost, so both
+     are refused; `bash -c 'a | tail && git commit' -o pipefail` is a false pass, because words after the `-c`
+     code are read as options. Also refused wrongly: an unquoted `|tail` or `|head` in a `[[ =~ ]]`,
+     in a case pattern (`case $x in a|tail) y && git commit;; esac`) or in a glob (`ls *|head`), and
+     `a | tail && { x; } > log; git commit` and `a | tail && y |& { z; } > log; git commit` (a `}` with a
+     redirection is not seen as a group end). Also passed:
+     `bash -c "a | tail" && git commit` (the commit is not in the quoted code), a tail, a commit or a
+     `bash -c '...'` behind `systemd-run`, `flock`, `xargs`, `parallel`, `watch`, `npx`, `mise exec`, `direnv exec`,
+     `script -c` or `su -c`, pipefail set where the shell does not run it, behind a failed `&&`, after `true ||` or in
+     a function that is not called (`false && set -o pipefail; a | tail && git commit`: the `set` is read as run),
+     a `||` inside `[[ ]]` ends the chain (`a | tail && [[ p || q ]] && git commit` passes), and a commit
+     inside `$(...)`, backticks or `<(...)` after the pipeline (substitution text is not read for commits)
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.
 
 Denies with PreToolUse decision JSON. Fails closed on internal error.
 """
+import functools
 import itertools
 import json
 import os
@@ -74,6 +102,7 @@ import git_destructive_calls
 import hook_input
 import land_lane_calls
 import lane_push
+import masked_commit_pipelines
 import merge_in_progress
 import notes_only_push
 import reviewed_tree
@@ -148,6 +177,11 @@ UNPLACED_PUSH_NOTE = ("The gate could not read the folder this push runs in, or 
                       "folder it is sure of. To have it judge the repo you push from, run "
                       "`git -C <literal path> push <remote> <refspec>`, with an unquoted literal path, no variable "
                       "and no other step.")
+MASKED_COMMIT_DENIED = ("[git-discipline-gate] git commit after a pipeline into tail or head is blocked: the pipeline "
+                        "takes tail's or head's exit code, so the commit runs even when the command before the pipe "
+                        "failed. Run `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` instead. "
+                        "`set -o pipefail` before the pipeline passes too, but under it a command cut short by head "
+                        "can exit 141 and stop a good commit.")
 
 
 class DenyError(Exception):
@@ -454,6 +488,7 @@ def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
     push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
+    check_masked_commit(command)
     if push_notes:
         # Every rule has passed, so no denial follows this JSON line.
         hook_input.emit_added_context("PreToolUse", "\n".join(push_notes))
@@ -466,6 +501,15 @@ def check_land_lane(command):
         return
     raise DenyError("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
                     "Do not run it. Hand the user the `!` line that runs it instead.")
+
+
+def check_masked_commit(command):
+    """Rule 13: a `git commit` that runs only after the success of a pipeline into tail or head, with pipefail off.
+    Fails open on text its readers cannot split, except that a `git commit` whose own arguments hold an unclosed
+    quote is still refused; the shell rejects such a command. The catch-all in main() stays."""
+    if not masked_commit_pipelines.has_masked_commit(command):
+        return
+    raise DenyError(MASKED_COMMIT_DENIED)
 
 
 def repo_folder_of_call(call, directory):
@@ -687,16 +731,10 @@ def moved_head_before(call, calls, folder):
         earlier_folder = repo_folder_of_call(earlier, earlier.directory)
         if os.path.realpath(earlier_folder) != os.path.realpath(folder):
             continue
-        if git_destructive_calls.moves_head(earlier, lambda word, where=earlier_folder: tracks_path(where, word)):
+        names_tracked_path = functools.partial(script_utils.tracks_path, earlier_folder)
+        if git_destructive_calls.moves_head(earlier, names_tracked_path):
             return True
     return False
-
-
-def tracks_path(folder, word):
-    """True when `git ls-files` lists a tracked path for `word` (literal pathspec) in `folder`, a deleted file too. A
-    git failure reads as no."""
-    listed = script_utils.git_output(folder, "--literal-pathspecs", "ls-files", "--", word)
-    return bool(listed)
 
 
 def check_push_asks(command, calls, judged_pushes, payload_cwd):

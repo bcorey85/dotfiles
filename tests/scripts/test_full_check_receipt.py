@@ -220,6 +220,16 @@ class ReceiptValidityTest(ReceiptTestCase):
             with self.subTest(step=step):
                 self.assertEqual(expected, check_scope.step_check_scope(step, pathlib.Path(self.repo)))
 
+    def test_a_subshell_step_with_an_and_inside_gets_one_step_row_with_the_scope_of_its_real_part(self):
+        pathlib.Path(self.repo, "frontend").mkdir()
+        subshell = "(cd frontend && npm exec -- vitest run)"
+        run_id = full_check_receipt.write_started_row(self.repo, subshell, subshell)
+
+        full_check.write_step_rows(self.repo, run_id, subshell)
+
+        [row] = self.rows_of("step")
+        self.assertEqual((subshell, "whole"), (row["step"], row["scope"]))
+
     def test_a_declared_whole_check_of_any_stack_is_a_valid_receipt(self):
         pathlib.Path(self.repo, "Cargo.toml").write_text("[package]\nname = 'x'\n")
         pathlib.Path(self.repo, "go.mod").write_text("module x\n")

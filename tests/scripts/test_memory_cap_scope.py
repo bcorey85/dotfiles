@@ -4,6 +4,8 @@ permission decision), every other uncapped test run denied with the capped form,
 with the background text, and a child that allocates past the cap killed while the calling shell survives."""
 import json
 import os
+import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,7 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import check_scope
 import memory_cap_scope
+from stubs import write_stub
 from systemd_scope import systemd_scope_works
 
 sys.path.insert(0, str(toolkit_paths.GATES_DIR))
@@ -100,6 +103,13 @@ STOWED_UNIT = toolkit_paths.REPO_ROOT / "systemd" / ".config" / "systemd" / "use
 
 
 class MatcherTest(unittest.TestCase):
+    def test_is_systemd_run_reads_the_program_word_by_name_or_path_and_is_false_for_no_words(self):
+        cases = [(["systemd-run", "--scope"], True), (["/usr/bin/systemd-run"], True),
+                 (["systemd-run-extra"], False), (["pytest", "systemd-run"], False), ([], False)]
+        for words, expected in cases:
+            with self.subTest(words):
+                self.assertIs(memory_cap_scope.is_systemd_run(words), expected)
+
     def test_each_shared_slice_form_counts_as_capped(self):
         for form in SHARED_SLICE_FORMS:
             with self.subTest(form):
@@ -469,6 +479,85 @@ class BackgroundDenyTextTest(unittest.TestCase):
         self.assertNotIn("systemd-run", reason)
 
 
+STUB_RUNNER = "exit 3"
+# Stands in for tail: reads its input and exits 0, as the real one does after a failing runner.
+STUB_TAIL = "while read -r _; do :; done\nexit 0"
+OLD_PIPED_EXAMPLE = f"{memory_cap_scope.CAPPED_PREFIX} python3 -m unittest discover | tail -20"
+# Stands in for systemd-run: skips its options (`-p` takes a value) and runs the program that follows.
+STUB_SYSTEMD_RUN = ('while [ $# -gt 0 ]; do\n  case "$1" in -p) shift 2;; -*) shift;; *) break;; esac\n'
+                    'done\nexec "$@"')
+BACKTICKED = re.compile(r"`([^`]+)`")
+
+
+def example_commands_in(text):
+    """The backticked commands of a deny text that start with the capped prefix followed by a space."""
+    program_start = memory_cap_scope.CAPPED_PREFIX + " "
+    commands = BACKTICKED.findall(text)
+    return [command for command in commands if command.startswith(program_start)]
+
+
+class DenyTextExamplesTest(unittest.TestCase):
+    def test_every_example_command_is_in_the_text_and_none_other_is_taught(self):
+        for command in memory_cap_scope.EXAMPLE_COMMANDS:
+            self.assertIn(f"`{command}`", memory_cap_scope.DENY_TEXT)
+        self.assertEqual(example_commands_in(memory_cap_scope.DENY_TEXT), list(memory_cap_scope.EXAMPLE_COMMANDS))
+        self.assertIn("run_in_background set to true", memory_cap_scope.DENY_TEXT)
+
+    def test_no_example_holds_a_pipe_or_a_later_step(self):
+        for command in memory_cap_scope.EXAMPLE_COMMANDS:
+            with self.subTest(command):
+                self.assertNotIn("|", command)
+                self.assertNotIn(";", command)
+                self.assertNotIn("&&", command)
+
+    def test_every_example_exits_with_the_exit_code_of_a_failing_runner(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stubs = pathlib.Path(folder, "stubs")
+            stubs.mkdir()
+            stub_bodies = (("python3", STUB_RUNNER), ("bash", STUB_RUNNER), ("systemd-run", STUB_SYSTEMD_RUN),
+                           ("tail", STUB_TAIL))
+            for name, body in stub_bodies:
+                write_stub(stubs / name, body)
+            piped = subprocess.run(["/bin/sh", "-c", OLD_PIPED_EXAMPLE], env={"PATH": str(stubs)},
+                                   capture_output=True, text=True, timeout=30)
+            self.assertEqual(piped.returncode, 0, f"the old piped form must hide the failure: {piped.stderr}")
+            log_file = pathlib.Path(folder, "check.log")
+            commands = example_commands_in(memory_cap_scope.DENY_TEXT)
+            self.assertEqual(len(commands), len(memory_cap_scope.EXAMPLE_COMMANDS))
+            for command in commands:
+                with self.subTest(command):
+                    runnable = command.replace(memory_cap_scope.CHECK_LOG, str(log_file))
+                    result = subprocess.run(["/bin/sh", "-c", runnable], env={"PATH": str(stubs)},
+                                            capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 3, f"{runnable!r}: {result.stderr}")
+
+    def test_the_hook_passes_the_named_module_in_the_foreground_and_the_full_suite_in_the_background(self):
+        named_module, full_suite = memory_cap_scope.EXAMPLE_COMMANDS
+        for command, background in ((named_module, None), (named_module, False), (full_suite, True)):
+            with self.subTest(command, background=background):
+                result = run_hook_payload(hook_input(command, background))
+                self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+
+class ExitCodeClauseTest(unittest.TestCase):
+    def test_both_deny_texts_hold_the_clause_and_the_background_text_names_no_scope_where_none_runs(self):
+        self.assertIn(memory_cap_scope.EXIT_CODE_CLAUSE, memory_cap_scope.DENY_TEXT)
+        for available in (True, False):
+            with self.subTest(cap_available=available):
+                with unittest.mock.patch.object(memory_cap_scope, "cap_available", return_value=available):
+                    text = memory_cap_scope.background_deny_text()
+                self.assertIn(memory_cap_scope.EXIT_CODE_CLAUSE, text)
+                self.assertEqual("systemd-run" in text, available)
+
+    def test_the_clause_says_to_read_the_log_in_a_later_call(self):
+        clause = memory_cap_scope.EXIT_CODE_CLAUSE
+        self.assertIn(f"> {memory_cap_scope.CHECK_LOG} 2>&1", clause)
+        self.assertIn("later call", clause)
+        self.assertIn("tail", clause)
+        self.assertIn("later step", clause)
+        self.assertIn("can hide a failing exit", clause)
+
+
 class ForegroundFullSuiteTest(unittest.TestCase):
     def test_a_full_suite_in_the_foreground_is_denied_with_the_background_fix(self):
         for name, command in FULL_SUITES.items():
@@ -511,6 +600,155 @@ class ForegroundFullSuiteTest(unittest.TestCase):
                 result = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True,
                                         timeout=30)
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+
+START_DIR = "/work/repo"
+ELSEWHERE = "/elsewhere"
+# Each full-suite form and the one place it runs in; npm test names no toolkit suite, so it has none.
+SUITE_PLACES = {
+    "run_sh": f"{START_DIR}/tests/run.sh",
+    "run_sh_piped": f"{START_DIR}/tests/run.sh",
+    "unittest_discover": f"{START_DIR}/bin",
+    "bare_pytest": START_DIR,
+    "run_sh_under_timeout": f"{START_DIR}/tests/run.sh",
+    "run_sh_under_env": f"{START_DIR}/tests/run.sh",
+}
+# Forms full_suite_places gives no place: a word that may move the folder, a program that is not the
+# toolkit suite, a narrowed run, an option spelling it does not list, or a substitution anywhere in the command.
+NO_PLACE = {
+    "uv_run_directory": f"uv run --directory {ELSEWHERE} bash tests/run.sh",
+    "uv_run": "uv run bash tests/run.sh",
+    "poetry_run": "poetry run pytest",
+    "docker_exec": "docker exec c bash tests/run.sh",
+    "docker_exec_workdir": f"docker exec -w {ELSEWHERE} c bash tests/run.sh",
+    "docker_run": "docker run i bash tests/run.sh",
+    "podman_exec": "podman exec c bash tests/run.sh",
+    "docker_compose_exec": "docker compose exec web bash tests/run.sh",
+    "systemd_run_machine": "systemd-run --user --scope -M h bash tests/run.sh",
+    "systemd_run_root_directory": f"systemd-run --user --scope --root-directory {ELSEWHERE} bash tests/run.sh",
+    "systemd_run_property_workdir": f"systemd-run --user --scope -p WorkingDirectory={ELSEWHERE} bash tests/run.sh",
+    "systemd_run_joined_property_workdir": (f"systemd-run --user --scope -pWorkingDirectory={ELSEWHERE} "
+                                            "bash tests/run.sh"),
+    "systemd_run_long_property_workdir": (f"systemd-run --user --scope --property WorkingDirectory={ELSEWHERE} "
+                                          "bash tests/run.sh"),
+    "systemd_run_long_property_equals_workdir": (f"systemd-run --user --scope --property=WorkingDirectory={ELSEWHERE} "
+                                                 "bash tests/run.sh"),
+    "systemd_run_working_directory": f"systemd-run --user --scope --working-directory {ELSEWHERE} bash tests/run.sh",
+    "systemd_run_working_directory_equals": (f"systemd-run --user --scope --working-directory={ELSEWHERE} "
+                                             "bash tests/run.sh"),
+    "systemd_run_working_directory_under_timeout": (f"timeout 60 systemd-run --user --scope "
+                                                    f"--working-directory={ELSEWHERE} bash tests/run.sh"),
+    "systemd_run_without_scope": "systemd-run --user bash tests/run.sh",
+    "systemd_run_then_docker": "systemd-run --user --scope docker exec c bash tests/run.sh",
+    "env_split_string": f"env -S '-C {ELSEWHERE}' bash tests/run.sh",
+    "env_chdir": f"env --chdir={ELSEWHERE} bash tests/run.sh",
+    "nohup_env_chdir": f"nohup env -C {ELSEWHERE} bash tests/run.sh",
+    "sudo_login": "sudo -i bash tests/run.sh",
+    "sudo": "sudo bash tests/run.sh",
+    "npm_prefix": f"npm --prefix {ELSEWHERE} test",
+    "pnpm_dir": f"pnpm -C {ELSEWHERE} test",
+    "yarn_cwd": f"yarn --cwd {ELSEWHERE} test",
+    "npm_test": "npm test",
+    "pytest_rootdir": f"pytest --rootdir {ELSEWHERE}",
+    "unittest_discover_positional": f"python3 -m unittest discover {ELSEWHERE}",
+    "unittest_discover_top_level": f"python3 -m unittest discover -t {ELSEWHERE} -s x",
+    "unittest_discover_joined_start": f"python3 -m unittest discover -s{ELSEWHERE}",
+    "unittest_discover_start_equals": f"python3 -m unittest discover --start-directory={ELSEWHERE}",
+    "unittest_discover_pattern_of_one_script": "python3 -m unittest discover -s tests/scripts -p test_foo_bar.py",
+    "unittest_discover_name_filter": ("python3 -m unittest discover -s tests/scripts -p test_foo_bar.py "
+                                      "-k test_one"),
+    "unittest_discover_wide_pattern": "python3 -m unittest discover -s tests/scripts -p 'test_foo*.py'",
+    "systemd_run_short_quiet": "systemd-run --user --scope -q bash tests/run.sh",
+    "systemd_run_joined_memory_property": "systemd-run --user --scope -pMemoryMax=8G bash tests/run.sh",
+    "systemd_run_non_memory_property": "systemd-run --user --scope -p Foo=1 bash tests/run.sh",
+    "substitution_in_program_word": "bash $(git rev-parse --show-toplevel)/tests/run.sh",
+    "backtick_in_program_word": "bash `git rev-parse --show-toplevel`/tests/run.sh",
+    "cd_to_substitution": "cd $(git rev-parse --show-toplevel) && bash tests/run.sh",
+    "unittest_discover_name_filter_without_pattern": "python3 -m unittest discover -s tests/scripts -k test_one",
+    "substitution_in_earlier_step": "echo $(date) && bash tests/run.sh",
+    "substitution_in_redirect_target": "bash tests/run.sh > $(mktemp)",
+    "yarn_test": "yarn test",
+    "pnpm_test": "pnpm test",
+    "joined_short_pattern": "python3 -m unittest discover -s tests/scripts -p'test*.py'",
+    "joined_long_pattern": "python3 -m unittest discover -s tests/scripts --pattern='test*.py'",
+}
+WRAPPERS = ("nice", "time", "command", "exec", "builtin", "stdbuf -oL", "setsid", "detach", "ionice", "unbuffer",
+            "taskset 1", "nocorrect", "noglob", "-")
+
+
+class FullSuitePlacesTest(unittest.TestCase):
+    def test_each_full_suite_form_has_its_place(self):
+        for name, expected in SUITE_PLACES.items():
+            with self.subTest(name):
+                places = memory_cap_scope.full_suite_places(FULL_SUITES[name], START_DIR)
+                self.assertEqual(places, [expected], FULL_SUITES[name])
+                self.assertTrue(memory_cap_scope.foreground_full_suite(FULL_SUITES[name]))
+
+    def test_a_memory_scope_keeps_the_place_of_the_suite(self):
+        scopes = ("systemd-run --user --scope -p MemoryMax=8G bash tests/run.sh",
+                  "systemd-run --user --scope --property=MemoryMax=8G bash tests/run.sh",
+                  "systemd-run --user --scope --property MemoryMax=8G bash tests/run.sh")
+        for command in scopes:
+            with self.subTest(command):
+                places = memory_cap_scope.full_suite_places(command, START_DIR)
+                self.assertEqual(places, [f"{START_DIR}/tests/run.sh"], command)
+
+    def test_a_wrapper_in_front_of_the_suite_keeps_its_place(self):
+        for wrapper in WRAPPERS:
+            command = f"{wrapper} bash tests/run.sh"
+            with self.subTest(wrapper):
+                places = memory_cap_scope.full_suite_places(command, START_DIR)
+                self.assertEqual(places, [f"{START_DIR}/tests/run.sh"], command)
+
+    def test_a_python_module_runner_has_the_start_folder_as_its_place(self):
+        for command in ("python3 -m pytest", "python3 -m unittest"):
+            with self.subTest(command):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [START_DIR], command)
+
+    def test_a_separate_word_option_keeps_the_place(self):
+        cases = {
+            "slice": ("systemd-run --user --scope --slice tests.slice bash tests/run.sh",
+                      f"{START_DIR}/tests/run.sh"),
+            "start_directory": ("python3 -m unittest discover --start-directory tests/scripts -p 'test*.py'",
+                                f"{START_DIR}/tests/scripts"),
+        }
+        for name, (command, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [expected], command)
+
+    def test_a_unittest_pattern_of_the_whole_folder_keeps_its_place(self):
+        cases = {
+            "pattern_test_star": ("python3 -m unittest discover -s tests/scripts -p 'test*.py'",
+                                  f"{START_DIR}/tests/scripts"),
+            "last_start_wins": ("python3 -m unittest discover -s tests/a -s tests/b", f"{START_DIR}/tests/b"),
+        }
+        for name, (command, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [expected], command)
+
+    def test_the_form_without_a_toolkit_suite_has_no_place(self):
+        self.assertEqual(memory_cap_scope.full_suite_places(FULL_SUITES["npm_test"], START_DIR), [])
+        self.assertEqual(set(FULL_SUITES) - set(SUITE_PLACES), {"npm_test"})
+
+    def test_a_targeted_run_has_no_place(self):
+        for name, command in TARGETED_RUNS.items():
+            with self.subTest(name):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [], command)
+
+    def test_a_form_in_doubt_has_no_place(self):
+        for name, command in NO_PLACE.items():
+            with self.subTest(name):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [], command)
+
+    def test_a_cd_moves_the_place_and_each_suite_step_has_its_own(self):
+        command = f"bash tests/run.sh && cd {ELSEWHERE} && python3 -m unittest discover"
+        self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR),
+                         [f"{START_DIR}/tests/run.sh", ELSEWHERE])
+
+    def test_an_unread_folder_or_a_command_that_cannot_be_split_has_no_place(self):
+        for command in ("cd $X && bash tests/run.sh", "bash $X/tests/run.sh", "bash tests/run.sh 'unterminated"):
+            with self.subTest(command):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [], command)
 
 
 @unittest.skipUnless(systemd_scope_works(), "systemd-run --user --scope is not available on this machine")

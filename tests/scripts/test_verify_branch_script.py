@@ -59,6 +59,9 @@ if [ "$check" = 1 ]; then exec bash REAL --check "$@"; fi
 exec bash REAL "$@"
 """
 
+QUEUE_RULE = ("when the ticket is one or more ~/agent-evals/queue items, run "
+              "`python3 ~/.claude/scripts/tools/queue_ticket.py ")
+
 TICKET = """# LED-9: Thing
 
 ## Work
@@ -885,7 +888,15 @@ class PrepTest(VerifyBranchBase):
         self.assertIn("--ticket-file", done.stderr)
         git_ticket_path = f"{self.repo.resolve() / '.git'}/claude-plans/<KEY>/00-ticket.md"
         self.assertIn(git_ticket_path, done.stderr)
+        self.assertIn(f"queue_ticket.py {git_ticket_path} <slug>...", done.stderr)
+        self.assertIn(f"{QUEUE_RULE}{git_ticket_path} <slug>...`", done.stderr)
+        self.assertIn(f"Then rerun with --ticket-file {git_ticket_path}.", done.stderr)
+        self.assertIn(f"fetch it per _shared/jira-ticket.md and write its raw fields to {git_ticket_path}",
+                      done.stderr)
+        self.assertIn("(<KEY>: the ticket key, or the area plus the date when there is none)", done.stderr)
         self.assertIn("survives a reboot", done.stderr)
+        self.assertIn("_shared/jira-ticket.md", done.stderr)
+        self.assertEqual(done.stderr.count("(<KEY>: the ticket key"), 1)
         self.assertNotIn("<scratchpad>", done.stderr)
         ticket = self.temp_root / "NOPE-1-ticket.md"
         ticket.write_text(TICKET)
@@ -903,7 +914,31 @@ class PrepTest(VerifyBranchBase):
         self.assertEqual(done.returncode, 4)
         docs_ticket_path = f"{self.repo.resolve()}/docs/plans/<KEY>/00-ticket.md"
         self.assertIn(docs_ticket_path, done.stderr)
+        self.assertIn(f"queue_ticket.py {docs_ticket_path} <slug>...", done.stderr)
+        self.assertIn(f"{QUEUE_RULE}{docs_ticket_path} <slug>...`", done.stderr)
+        self.assertIn(f"Then rerun with --ticket-file {docs_ticket_path}.", done.stderr)
+        self.assertIn(f"fetch it per _shared/jira-ticket.md and write its raw fields to {docs_ticket_path}",
+                      done.stderr)
         self.assertNotIn("survives a reboot", done.stderr)
+        self.assertIn("_shared/jira-ticket.md", done.stderr)
+        self.assertEqual(done.stderr.count("(<KEY>: the ticket key"), 1)
+
+    def test_exit_4_names_a_ticket_file_placeholder_when_the_resolver_cannot_name_a_folder(self):
+        self.git("checkout", "-q", "-b", "NOPE-1-x")
+        resolver = self.temp_root / "stub-resolver"
+        resolver.write_text('#!/usr/bin/env bash\nif [ "$1" = "--home" ]; then echo "no home here" >&2; exit 7; fi\n'
+                            "exit 4\n")
+
+        done = self.prep(extra_env={"RESOLVE_TASK_DIR_SCRIPT": str(resolver)})
+
+        self.assertEqual(done.returncode, 4)
+        self.assertIn("queue_ticket.py <ticket file> <slug>...", done.stderr)
+        self.assertIn(f"{QUEUE_RULE}<ticket file> <slug>...`", done.stderr)
+        self.assertIn("write its raw fields to <ticket file>. Then rerun", done.stderr)
+        self.assertIn("with --ticket-file <ticket file>.", done.stderr)
+        self.assertIn("(exit 7): no home here", done.stderr)
+        self.assertIn("_shared/jira-ticket.md", done.stderr)
+        self.assertNotIn("<KEY>:", done.stderr)
 
     def git_dir_plan_folder(self, name):
         folder = self.repo / ".git" / "claude-plans" / name
@@ -947,8 +982,8 @@ class PrepTest(VerifyBranchBase):
 
         self.assertEqual(done.returncode, 0, done.stderr)
         payload = done.stdout.split("subagent_type=plan-verifier", 1)[1]
-        self.assertIn("  Ticket #1: Requirement alpha\n  Ticket #2: Requirement beta\n", payload)
-        self.assertNotIn("Criterion gamma", payload)
+        self.assertIn("  Ticket #1: Requirement alpha\n  Ticket #2: Requirement beta\n  Ticket #3: Criterion gamma\n",
+                      payload)
 
     def test_the_verifier_payload_carries_the_run_rules(self):
         self.task_dir()
@@ -976,6 +1011,7 @@ class PrepTest(VerifyBranchBase):
         self.assertEqual(done.returncode, 0, done.stderr)
         payload = done.stdout.split("subagent_type=plan-verifier", 1)[1]
         self.assertIn("  Ticket #1: Requirement alpha\n  Ticket #2: Requirement beta\n", payload)
+        self.assertIn("  Ticket #3: Criterion gamma\n", payload)
 
     def test_task_dir_without_spec_is_ticket_only(self):
         self.task_dir(spec=None, criteria=None)
@@ -1182,6 +1218,33 @@ class TicketOnlyLogTest(VerifyBranchBase):
         done = self.log("--rows", "-", stdin=json.dumps(ticket_rows([])))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("CLEAN", done.stdout)
+
+
+class TwoSectionTicketTest(VerifyBranchBase):
+    """A ticket with two criteria sections owes a verdict row for the items of both."""
+
+    def test_the_dispatch_lists_the_second_sections_item(self):
+        self.task_dir(ticket=REQUIREMENTS_TICKET, spec=None, criteria=None)
+
+        done = self.prep()
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        payload = done.stdout.split("subagent_type=plan-verifier", 1)[1]
+        self.assertIn("  Ticket #3: Criterion gamma\n", payload)
+
+    def test_rows_for_the_first_section_only_exit_2_naming_the_second_sections_label(self):
+        self.task_dir(ticket=REQUIREMENTS_TICKET, spec=None, criteria=None)
+        self.assertEqual(self.prep().returncode, 0)
+        self.assertEqual(self.log_review().returncode, 0)
+        self.assertEqual(self.prep().returncode, 0)
+        rows = [{"item": "Ticket #1: Requirement alpha", "verdict": "done"},
+                {"item": "Ticket #2: Requirement beta", "verdict": "done"}]
+
+        done = self.log("--rows", "-", stdin=json.dumps(rows))
+
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("no verdict row for Ticket #3", done.stderr)
+        self.assertEqual(self.verifier_rows(), [])
 
 
 class PlanOnlyTest(VerifyBranchBase):

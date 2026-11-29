@@ -624,6 +624,13 @@ def commits_since(repo, commit):
     return listing.splitlines()
 
 
+def tracks_path(folder, word):
+    """True when `git ls-files` lists a tracked path for `word` in `folder`, a deleted file too. `word` is read as
+    `git checkout` reads it: a magic pathspec (`:/f`) or a glob (`docs/*.md`) counts. A git failure reads as no."""
+    listed = git_output(folder, "ls-files", "--", word)
+    return bool(listed)
+
+
 def untracked_paths(directory):
     """Sorted untracked paths that .gitignore does not hide, relative to directory, or None when git fails."""
     listing = git_output(directory, "ls-files", "--others", "--exclude-standard", "-z")
@@ -1491,7 +1498,7 @@ def locations_named(text):
 def read_collapsed_text(file_path):
     """The text of the file with every run of whitespace collapsed to one space."""
     text = pathlib.Path(file_path).read_text()
-    return " ".join(text.split())
+    return one_line(text, None)
 
 
 # A backtick span that holds only a path or a location is a pointer, not a quotation.

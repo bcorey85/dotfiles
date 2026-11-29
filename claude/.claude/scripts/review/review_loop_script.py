@@ -29,7 +29,8 @@ full_check_gate.CHECK_TIMEOUT_SECONDS is killed with its process
 group, and a check whose step stops on a missing path is a check-command error. A check that fails on a missing
 module the repo declares as a dependency, or that exits 127 on a shell line that names a missing program, is an
 environment gap. None is a failure: the packet's `full_check` says
-`not run (CI)`, `not run (CI gate: <run>)`, `not run (no check found; ...)`, `not run (skipped by the caller)`,
+`not run (CI)`, `not run (CI gate: <run>)`, `not run (CI gate: <run>); not verified: <reason>`,
+`not run (no check found; ...)`, `not run (skipped by the caller)`,
 `not run (the change touches no part of the discovered check)`, `not run (timeout)`,
 `not run (check-command error: ...)`, `not run (environment gap: ...)` or, when the phase's Expected red lines
 leave out the whole check, `not run (expected red until Phase <id>[, <id>...])`. An exit 0 with no runner summary, or
@@ -314,7 +315,7 @@ def write_telemetry(repo, run):
     for row in run.run_rows:
         log_call(repo, [logger, "kind=run", f"lane={run.lane}", *run.scope_fields, f"iter={row['iter']}",
                         f"gate={row['gate']}", f"n_findings={len(row['findings'])}", f"diff_loc={row['loc']}",
-                        f"result={row['result']}"])
+                        f"result={row['result']}", f"source={row['source']}"])
         fix_ranges = previous_fix_ranges(run.out, row["iter"]) if run.out and row["iter"] > 1 else {}
         row_ask_ids, row_ask_rows = log_row_findings(repo, run, row, fix_ranges)
         for ask, finding_id in row_ask_ids.items():
@@ -910,6 +911,7 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
             "asks": self.asks,
             "ask_gates": self.ask_gates,
             "user_only_asks": self.user_only_asks,
+            "ask_identities": self.ask_identities,
             "dropped_asks": self.dropped_asks,
             "ask_ids": ask_ids,
             "ask_rows": ask_rows,

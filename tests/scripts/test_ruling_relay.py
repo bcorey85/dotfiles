@@ -559,7 +559,7 @@ class PhaseRuleRelayTest(RelayTranscriptMixin, phase_fixture.ScriptRunCase):
 
         self.assertEqual(code, 2)
         self.assertEqual(self.outcome_rows(), self.rows_before)
-        self.assertIn("--by takes only", error)
+        self.assertIn("needs `--by user`", error)
 
 
 class DecideRelayTest(RelayTranscriptMixin, unittest.TestCase):

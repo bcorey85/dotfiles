@@ -105,6 +105,59 @@ class CallerCiRunTest(unittest.TestCase):
         self.assertNotIn("ci_run", calls[0])
         self.assertEqual(calls[1]["ci_run"], "run-42")
 
+    def test_a_skipped_check_goes_to_the_runner_only_when_set(self):
+        out = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
+        calls = []
+
+        def runner(repo, check_command, log, timeout, **options):
+            calls.append(options)
+            return "ok", "", {}
+
+        full_check_gate.run_full_check(out, out, "true", runner=runner)
+        full_check_gate.run_full_check(out, out, "true", runner=runner, skipped=True)
+
+        self.assertNotIn("skipped", calls[0])
+        self.assertTrue(calls[1]["skipped"])
+
+    def test_a_ci_run_wins_over_a_skipped_full_check_gate(self):
+        folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
+        host = RealRunHost(folder)
+        host.ci_run = "run-42"
+        host.skipped_gates = ("full-check",)
+
+        host.run_check("true")
+
+        self.assertEqual(host.full_check, full_check.caller_ci_result("run-42"))
+        self.assertEqual(host.full_check_command, "")
+
+    def test_a_loop_step_that_skips_the_full_check_gate_runs_no_check_and_reads_skipped(self):
+        folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
+        host = RealRunHost(folder)
+        host.skipped_gates = ("full-check",)
+        marker = host.repo / "ran"
+
+        host.run_check(f"touch {marker}")
+
+        self.assertEqual(host.full_check, full_check.NOT_RUN_CALLER_SKIPPED)
+        self.assertEqual(host.full_check_command, "")
+        self.assertFalse(marker.exists(), "a skipped full-check gate must not start a local check")
+
+    def test_a_skipped_check_pass_still_lints_and_neither_repairs_nor_stops(self):
+        folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
+        host = RealRunHost(folder)
+        host.skipped_gates = ("full-check",)
+        linted = []
+        host.lint_pass = lambda check_command: linted.append(check_command) or True
+        host.repair = mock.Mock()
+        host.stop = mock.Mock()
+
+        host.full_check_pass("exit 1")
+
+        self.assertEqual(linted, ["exit 1"], "lint runs when the full check is skipped")
+        self.assertEqual(host.full_check, full_check.NOT_RUN_CALLER_SKIPPED)
+        host.repair.assert_not_called()
+        host.stop.assert_not_called()
+
     def test_a_loop_step_with_a_ci_run_reports_the_ci_gate_result_and_runs_no_check(self):
         folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
         host = RealRunHost(folder)

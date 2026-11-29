@@ -44,8 +44,6 @@ BACKTICKED = re.compile(r"`([^`]+)`")
 # Subagent types: the agents that change code, and the agents that review it (code-reviewer, perf-reviewer-deep, ...).
 CODERS = re.compile(r"^(backend-|frontend-)?coder(-deep)?$")
 REVIEWERS = re.compile(r"^([a-z]+-)*reviewer(-deep)?$")
-# The agent the /code skill forks into (its `agent:` line). It has no Edit or Write tool.
-FORK_AGENT_TYPE = "code-fork"
 # A markdown file's opening `---` frontmatter block, and one `- name` line of a block list in it.
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
 FRONTMATTER_LIST_ITEM = re.compile(r"^\s+-\s+(.+?)\s*$")
@@ -369,6 +367,12 @@ def git_output(cwd, *args, timeout=None):
     if finished.returncode != 0:
         return None
     return os.fsdecode(finished.stdout).rstrip("\n")
+
+
+def configured_value(directory, name, timeout=None):
+    """The value of the git config key `name` in `directory`: "" when it is unset, None when the read itself failed or
+    timed out. `--default ""` makes an unset key exit 0, so None never means unset."""
+    return git_output(directory, "config", "--default", "", "--get", name, timeout=timeout)
 
 
 def committed_text(file_path, timeout=None):
@@ -1138,12 +1142,6 @@ def without_backticked_spans(line):
     return BACKTICKED.sub("", line)
 
 
-def pre_tool_use_deny(reason):
-    """Print the PreToolUse hook output that denies the tool call and shows `reason` to the model."""
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                             "permissionDecisionReason": reason}}))
-
-
 def subagent_transcript_path(session_transcript, agent_id):
     """Where Claude Code keeps the transcript of a subagent of the session: `<session transcript without
     .jsonl>/subagents/agent-<id>.jsonl`."""
@@ -1480,6 +1478,12 @@ def split_location(text):
 def locations_named(text):
     """Every (path, line) of the `path:line` tokens inside the text, in order."""
     return [split_location(hit) for hit in PATH_LINE.findall(text)]
+
+
+def read_collapsed_text(file_path):
+    """The text of the file with every run of whitespace collapsed to one space."""
+    text = pathlib.Path(file_path).read_text()
+    return " ".join(text.split())
 
 
 # A backtick span that holds only a path or a location is a pointer, not a quotation.

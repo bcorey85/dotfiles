@@ -47,3 +47,4 @@ None.
 
 - 2026-11-28: the `/code` review loop was ended by SIGTERM (exit 143) with no packet, after three rounds. It had started a local full suite, and the user ruled that day that the full suite runs on GitHub, not on this machine (relayed by agent-evals-6b and land-orphaned-asks-done-lane). The round 3 docs Fix was applied by hand, so a later `/review` covers the whole branch.
 - 2026-11-28: change 2's "Leave `claude/.claude/scripts/CLAUDE.md` alone" was replaced by land-orphaned-asks-done-lane's go-ahead to drop `correct_open` from its owner line.
+- 2026-11-28: 9045a811f (origin/weekend-toolkit-fixes-v3, in master) was merged on land-orphaned-asks-done-lane's ruling, which ends the plan's "never merge v3" line. The base lacked 2cf6d8e60, so CI was expected to fail the fake-viewer tests in `test_lane_status.py`.

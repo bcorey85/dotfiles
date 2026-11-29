@@ -1036,14 +1036,105 @@ class HeldAskTest(unittest.TestCase):
         self.assert_refused_with_nothing_logged(
             ["--by", "session", "accepted", "accepted", "accepted"], "A session call gives `held`")
 
-    def test_held_on_every_ask_is_refused(self):
+    def test_held_on_every_ask_keeps_the_held_packet_and_prints_the_users_line_with_nothing_ruled(self):
         self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[USER_ONLY_SECOND_ASK]))
-        state_before = self.state_file().read_bytes()
         code, output = self.run_script(["asks-done", "--by", "session", "held"])
-        self.assertEqual(code, 2, output)
-        self.assertIn("every ask is held", output)
+        self.assertEqual(code, 0, output)
         self.assertEqual(self.logged_outcomes(), [])
+        [kept] = json.loads(self.state_file().read_text())["waiting_packets"]
+        self.assertEqual([item["finding_id"] for item in kept["asks"]], [USER_ONLY_SECOND_ASK["finding_id"]])
+        self.assertIn(f"asks-done --by user --packet {kept['packet_id']}", output)
+        self.assertNotIn("The session ruled", output)
+        self.assertIn("Nothing was ruled", output)
+        self.assertNotIn("A retry of this call", output)
+
+    def test_a_retry_of_an_all_held_call_exits_zero_and_prints_the_users_line_again(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[USER_ONLY_SECOND_ASK]))
+        self.run_script(["asks-done", "--by", "session", "held"])
+        [kept] = self.stored_state()["waiting_packets"]
+
+        code, output = self.run_script(["asks-done", "--by", "session"])
+
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"asks-done --by user --packet {kept['packet_id']}", output)
+        self.assertNotIn("A retry of this call", output)
+        self.assertNotIn("already logged", output)
+        self.assertIn("nothing was ruled", output)
+        self.assertEqual(self.logged_outcomes(), [])
+
+    def test_the_same_all_held_call_repeated_exits_zero_and_prints_the_users_line_again(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[USER_ONLY_SECOND_ASK]))
+        self.run_script(["asks-done", "--by", "session", "held"])
+        [kept] = self.stored_state()["waiting_packets"]
+
+        code, output = self.run_script(["asks-done", "--by", "session", "held"])
+
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"asks-done --by user --packet {kept['packet_id']}", output)
+        self.assertNotIn("already logged", output)
+        self.assertIn("nothing was ruled", output)
+        self.assertEqual(self.logged_outcomes(), [])
+
+    def test_an_all_held_call_on_the_kept_held_packet_is_refused_and_changes_nothing(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[USER_ONLY_SECOND_ASK]))
+        self.run_script(["asks-done", "--by", "session", "held"])
+        [kept] = self.stored_state()["waiting_packets"]
+        state_before = self.state_file().read_bytes()
+
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", kept["packet_id"], "held"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("is a carried waiting packet", output)
         self.assertEqual(self.state_file().read_bytes(), state_before)
+        self.assertEqual([packet["packet_id"] for packet in self.stored_state()["waiting_packets"]],
+                         [kept["packet_id"]])
+        self.assertEqual(self.logged_outcomes(), [])
+
+    def test_held_on_the_plain_asks_of_a_carried_packet_hits_the_per_ask_problem_not_the_all_held_refusal(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[USER_ONLY_SECOND_ASK]))
+        self.run_script(["asks-done", "--by", "session", "held"])
+        state = self.stored_state()
+        [kept] = state["waiting_packets"]
+        kept["asks"] = [FIRST_ASK]
+        self.state_file().write_text(json.dumps(state))
+
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", kept["packet_id"], "held"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("held is only for a user_only ask", output)
+        self.assertNotIn("carried waiting packet", output)
+        self.assertEqual(self.logged_outcomes(), [])
+
+    def test_an_outcome_after_an_all_held_call_whose_held_packet_is_gone_is_refused_as_no_asks_waiting(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[USER_ONLY_SECOND_ASK]))
+        self.run_script(["asks-done", "--by", "session", "held"])
+        state = self.stored_state()
+        state["waiting_packets"] = []
+        self.state_file().write_text(json.dumps(state))
+
+        code, output = self.run_script(["asks-done", "--by", "session", "accepted"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("no asks are waiting", output)
+        self.assertEqual(self.logged_outcomes(), [])
+
+    def test_an_outcome_after_an_all_held_call_is_refused_naming_the_held_packet(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[USER_ONLY_SECOND_ASK]))
+        self.run_script(["asks-done", "--by", "session", "held"])
+        before = self.stored_state()["waiting_packets"]
+        [kept] = before
+
+        for words in (["accepted"], ["held", "held"]):
+            with self.subTest(words=words):
+                code, output = self.run_script(["asks-done", "--by", "session", *words])
+
+                self.assertEqual(code, 2, output)
+                self.assertIn(f"--packet {kept['packet_id']}", output)
+                self.assertIn("--by user --packet", output)
+                self.assertNotIn("--by session --packet", output)
+                self.assertNotIn("0 outcome(s)", output)
+                self.assertEqual(self.logged_outcomes(), [])
+                self.assertEqual(self.stored_state()["waiting_packets"], before)
 
     def test_a_refusal_names_the_ask_by_its_place_in_the_stop_when_an_earlier_ask_is_held(self):
         user_only_first = {**FIRST_ASK, "user_only": True}
@@ -1066,6 +1157,20 @@ class HeldAskTest(unittest.TestCase):
         self.asks_done("--by", "user", "accepted")
 
         self.assertEqual(self.logged_outcomes(), ["accepted", "accepted", "accepted"])
+        self.assertEqual(self.stored_state()["waiting_packets"], [])
+
+    def test_a_session_call_repeating_the_users_ruling_of_the_held_packet_prints_it_again_and_logs_nothing(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[USER_ONLY_SECOND_ASK]))
+        self.asks_done("--by", "session", "held")
+        [kept] = self.stored_state()["waiting_packets"]
+        self.asks_done("--by", "user", "--packet", kept["packet_id"], "accepted")
+        logged_before = self.logged_outcomes()
+
+        code, output = self.run_script(["asks-done", "--by", "session", "accepted"])
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("already logged", output)
+        self.assertEqual(self.logged_outcomes(), logged_before)
         self.assertEqual(self.stored_state()["waiting_packets"], [])
 
     def test_a_hold_on_a_kept_packet_prints_no_retry_sentence(self):
@@ -1286,6 +1391,195 @@ class ScriptsClaudeMdSessionRulingTest(unittest.TestCase):
         self.assertIn("already put the file back", output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
         self.assertEqual(self.scripts_text(), self.PRE_PASS_TEXT)
+
+
+class UserOnlyScriptsClaudeMdSessionRulingTest(unittest.TestCase):
+    """A user-only scripts CLAUDE.md ask that the user ruled is never replaced by a session correction."""
+    setUp = fixture.ReviewFixScriptTest.setUp
+    stop_launched_loops = fixture.ReviewFixScriptTest.stop_launched_loops
+    fake_command = fixture.ReviewFixScriptTest.fake_command
+    environment = fixture.ReviewFixScriptTest.environment
+    git = fixture.ReviewFixScriptTest.git
+    run_script = fixture.ReviewFixScriptTest.run_script
+    packet = fixture.ReviewFixScriptTest.packet
+    ledger_writes = fixture.ReviewFixScriptTest.ledger_writes
+    PRE_PASS_TEXT = ScriptsClaudeMdSessionRulingTest.PRE_PASS_TEXT
+    EDITED_TEXT = ScriptsClaudeMdSessionRulingTest.EDITED_TEXT
+    approval_entry = ScriptsClaudeMdSessionRulingTest.approval_entry
+    edited_file = ScriptsClaudeMdSessionRulingTest.edited_file
+    scripts_text = ScriptsClaudeMdSessionRulingTest.scripts_text
+
+    def packet_with_user_only_scripts_ask(self):
+        scripts_blob = self.edited_file(owner_lines.SCRIPTS_CLAUDE_MD)
+        approval_asks_store.write_saved_asks(self.repo, {owner_lines.SCRIPTS_CLAUDE_MD: scripts_blob}, [])
+        entry = self.approval_entry(owner_lines.SCRIPTS_CLAUDE_MD, user_only=True)
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[entry, SECOND_ASK]))
+
+    def test_a_session_correction_never_replaces_the_users_ruling_on_a_scripts_claude_md_ask(self):
+        self.packet_with_user_only_scripts_ask()
+        code, output = self.run_script(["asks-done", "--by", "user", "rejected:keep it", "accepted"])
+        self.assertEqual(code, 0, output)
+        rows_before = len(self.ledger_writes())
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "session", "modified:keep it in "
+                                        f"`{owner_lines.SCRIPTS_CLAUDE_MD}`", "accepted"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("ask(s) 1 are user_only", output)
+        self.assertEqual(len(self.ledger_writes()), rows_before)
+
+    def test_no_outcome_marks_a_ruled_ask_and_a_session_may_not_rule_it(self):
+        entry = self.approval_entry(owner_lines.SCRIPTS_CLAUDE_MD, user_only=True)
+
+        self.assertFalse(review_asks.session_may_rule(entry, None))
+
+
+class StaleQuoteLinesTest(unittest.TestCase):
+    """`review_asks.stale_quote_lines` over a repo folder."""
+
+    def setUp(self):
+        repo_folder = tempfile.TemporaryDirectory()
+        self.addCleanup(repo_folder.cleanup)
+        self.repo = repo_folder.name
+        (pathlib.Path(self.repo) / "notes.md").write_text("the current wording\n")
+
+    def ask(self, **fields):
+        base = {"finding_id": "a1b2c3d4e5f60081", "file_line": "notes.md:1", "gate": "quote", "class": "other",
+                "question": 'Should the line "the old wording" stay?', "change": "keep it"}
+        return {**base, **fields}
+
+    def test_each_branch_of_the_check_reports_or_stays_silent_as_stated(self):
+        approval_change = approval_asks_store.approval_change(owner_lines.SCRIPTS_CLAUDE_MD)
+        cases = (
+            ("a stale span", self.ask(), 1),
+            ("a plan-impact ask", self.ask(question='plan impact: the plan says "the old wording"'), 0),
+            ("a loop-filed approval ask quoting a finding title", self.ask(change=approval_change), 0),
+            ("a loop-filed wanted-change ask", self.ask(change="add it to the file (edit to `CLAUDE.md`)"), 0),
+            ("a file that does not exist", self.ask(file_line="gone.md:1"), 0),
+            ("an ask with no file", self.ask(file_line=""), 0),
+            ("a question with no quoted span", self.ask(question="Should it stay?"), 0),
+        )
+        for label, item, expected_count in cases:
+            with self.subTest(label):
+                self.assertEqual(len(review_asks.stale_quote_lines([item], self.repo)), expected_count, label)
+
+    def test_a_code_span_inside_a_double_quoted_span_is_checked_as_part_of_the_quote(self):
+        (pathlib.Path(self.repo) / "notes.md").write_text("Run `make test` before you push.\n")
+        item = self.ask(question='Should the line "Run `make test` before you push." stay?')
+
+        self.assertEqual(review_asks.stale_quote_lines([item], self.repo), [])
+
+    def test_a_span_the_change_text_repeats_is_a_proposed_wording_and_is_not_checked(self):
+        item = self.ask(question='Should "the current wording" become "the new wording"?',
+                        change='Replace it with "the new wording"')
+
+        self.assertEqual(review_asks.stale_quote_lines([item], self.repo), [])
+
+    def test_a_current_span_is_still_checked_when_the_change_quotes_a_proposal(self):
+        item = self.ask(question='Should "the old wording" become "the new wording"?',
+                        change='Replace it with "the new wording"')
+
+        lines = review_asks.stale_quote_lines([item], self.repo)
+
+        self.assertEqual(len(lines), 1)
+        self.assertIn('"the old wording"', lines[0])
+
+    def test_a_multi_file_location_flags_a_span_only_when_it_is_in_none_of_the_files(self):
+        (pathlib.Path(self.repo) / "other.md").write_text("the old wording\n")
+        cases = (
+            ("in the second file", "notes.md:1, other.md:2", 0),
+            ("in neither file", "notes.md:1, missing.md:2", 1),
+        )
+        for label, file_line, expected_count in cases:
+            with self.subTest(label):
+                lines = review_asks.stale_quote_lines([self.ask(file_line=file_line)], self.repo)
+
+                self.assertEqual(len(lines), expected_count, label)
+
+    def test_the_line_says_the_quoted_text_is_not_found_in_every_named_file(self):
+        (pathlib.Path(self.repo) / "other.md").write_text("something else\n")
+
+        lines = review_asks.stale_quote_lines([self.ask(file_line="notes.md:1, other.md:2")], self.repo)
+
+        self.assertEqual(lines, ['quoted text "the old wording" not found in notes.md, other.md'])
+
+    def test_a_backtick_span_names_code_and_is_not_checked(self):
+        item = self.ask(question="Should the call `old call name` stay?")
+
+        self.assertEqual(review_asks.stale_quote_lines([item], self.repo), [])
+
+    def test_a_backtick_span_beside_a_stale_quote_leaves_only_the_quote_checked(self):
+        item = self.ask(question='Should the call `old call name` keep "the old wording"?')
+
+        lines = review_asks.stale_quote_lines([item], self.repo)
+
+        self.assertEqual(len(lines), 1)
+        self.assertIn('"the old wording"', lines[0])
+
+    def test_an_unreadable_file_is_named_in_a_line_instead_of_raising(self):
+        (pathlib.Path(self.repo) / "binary.md").write_bytes(b"\xff\xfe\x00bad")
+
+        lines = review_asks.stale_quote_lines([self.ask(file_line="binary.md:1")], self.repo)
+
+        self.assertEqual(len(lines), 1)
+        self.assertIn("could not read binary.md", lines[0])
+
+    def test_the_check_stops_at_the_first_unreadable_file(self):
+        (pathlib.Path(self.repo) / "binary.md").write_bytes(b"\xff\xfe\x00bad")
+
+        lines = review_asks.stale_quote_lines([self.ask(file_line="binary.md:1, notes.md:1")], self.repo)
+
+        self.assertEqual(len(lines), 1)
+        self.assertIn("could not read binary.md", lines[0])
+
+
+class StaleQuoteAskTest(unittest.TestCase):
+    setUp = fixture.ReviewFixScriptTest.setUp
+    stop_launched_loops = fixture.ReviewFixScriptTest.stop_launched_loops
+    fake_command = fixture.ReviewFixScriptTest.fake_command
+    environment = fixture.ReviewFixScriptTest.environment
+    git = fixture.ReviewFixScriptTest.git
+    run_script = fixture.ReviewFixScriptTest.run_script
+    packet = fixture.ReviewFixScriptTest.packet
+    ledger_writes = fixture.ReviewFixScriptTest.ledger_writes
+
+    def packet_asking_about(self, quoted):
+        (pathlib.Path(self.repo) / "notes.md").write_text("the current wording\n")
+        question = f'Should the line "{quoted}" stay?'
+        entry = ask_entry("quote", "notes.md:1", finding_id="a1b2c3d4e5f60071", question=question, change="keep it")
+        return self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[entry]))
+
+    def test_an_ask_quoting_text_no_longer_in_its_file_is_reported_naming_the_file(self):
+        code, output = self.packet_asking_about("the old wording")
+
+        self.assertEqual(code, 0, output)
+        self.assertIn('quoted text "the old wording" not found in notes.md', output)
+
+    def test_a_repeat_of_the_same_packet_reports_no_stale_ask_again(self):
+        self.packet_asking_about("the old wording")
+
+        code, output = self.packet_asking_about("the old wording")
+
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("not found in", output)
+
+    def test_a_packet_whose_repo_is_unknown_reports_no_stale_ask(self):
+        question = 'Should the line "the old wording" stay?'
+        asks = [ask_entry("quote", "notes.md:1", finding_id="a1b2c3d4e5f60071", question=question, change="keep")]
+        packet = {"ask": asks}
+
+        with unittest.mock.patch.object(review_fix, "packet_repo", return_value=None), \
+                unittest.mock.patch.object(review_fix.review_asks, "supply_finding_ask_ids"), \
+                unittest.mock.patch.object(review_fix.review_asks, "stale_quote_lines") as stale_lines:
+            review_fix.fill_packet_ask_ids(packet, {})
+
+        stale_lines.assert_not_called()
+
+    def test_an_ask_quoting_text_still_in_its_file_is_not_reported(self):
+        code, output = self.packet_asking_about("the current  wording")
+
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("not found in", output)
 
 
 if __name__ == "__main__":

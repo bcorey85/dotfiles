@@ -157,7 +157,7 @@ class ReportTest(DenyRuleFixture):
         (self.live / "settings.json").write_text(json.dumps({"permissions": {"deny": [*RULES, 1]}}))
         report = self.report()
         self.assertNotIn("lacks them", report)
-        self.assertNotIn("holds no rules", report)
+        self.assertIn("counted none of its rules", report)
 
     def test_a_rule_dropped_by_a_local_commit_that_origin_master_holds_is_reported(self):
         published = self.commit_rules(RULES)

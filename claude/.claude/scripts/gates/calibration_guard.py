@@ -8,11 +8,13 @@ is verified, so a lock that survives into a new session means the restore never 
 still going: the lock also records worktree (absolute path) and owner_pid. A lock younger than the run timeout
 whose owner process still exists (or that names no owner) only gets a note with no restore instruction.
 Otherwise this hook prints the absolute paths needed to fix it. A lock with no parseable ts is stale. No lock:
-no output. Exits 0, except with `--live`, which prints nothing and exits 0 only when the lock is live (no lock
+no seed output. Exits 0, except with `--live`, which prints nothing and exits 0 only when the lock is live (no lock
 or a stale one: 1).
 `--session-pid <pid>`, with or without `--live`, also calls a lock stale when its `writer` is "calibrate" and its
 owner_pid is that pid: the caller's session wrote it and, being single-threaded, is no longer inside that /calibrate
 step.
+Second job, outside `--live`: before the lock is read it prints deny_rule_check.print_report(), the deny rules the
+tracked settings hold and the live settings file lacks. Fails open: a failed import of it leaves the seed guard running.
 """
 import os
 import sys
@@ -20,6 +22,16 @@ import time
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
 import calibration_lock
+
+
+def print_deny_rule_report():
+    """Print the deny rule report. Fails open: the seed guard must run even when the deny rule check cannot load."""
+    try:
+        from deny_rule_check import print_report
+    except Exception as import_error:
+        print(f"calibration_guard: deny_rule_check did not load ({type(import_error).__name__})", file=sys.stderr)
+        return
+    print_report()
 
 
 def session_pid_argument(arguments):
@@ -35,6 +47,8 @@ def session_pid_argument(arguments):
 def main():
     live_only = sys.argv[1:2] == ["--live"]
     session_pid = session_pid_argument(sys.argv[1:])
+    if not live_only:
+        print_deny_rule_report()
     lock = calibration_lock.find_lock()
     if lock is None:
         return 1 if live_only else 0

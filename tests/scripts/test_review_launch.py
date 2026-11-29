@@ -1238,7 +1238,7 @@ class UserRuledHeaderTest(unittest.TestCase):
     def test_the_user_ruled_time_is_the_plan_ruling_form_the_deviation_entry_takes(self):
         options = argparse.Namespace(fix="findings.md", skill="code", lane="code", no_review=False, fast=False,
                                      iter=None, fix_rounds=0, post_cap_passes="", user_ruled=[1],
-                                     session_ruled=[], ci_gate="")
+                                     session_ruled=[], ci_gate="", skip_gates=[])
 
         pairs = dict(review_launch.header_pairs(options, "", [], pathlib.Path("findings.md")))
 
@@ -1248,7 +1248,7 @@ class UserRuledHeaderTest(unittest.TestCase):
     def test_session_ruled_numbers_are_written_as_a_header_pair_with_no_ruling_time(self):
         options = argparse.Namespace(fix="findings.md", skill="code", lane="code", no_review=False, fast=False,
                                      iter=None, fix_rounds=0, post_cap_passes="", user_ruled=[],
-                                     session_ruled=[2, 3], ci_gate="")
+                                     session_ruled=[2, 3], ci_gate="", skip_gates=[])
 
         pairs = dict(review_launch.header_pairs(options, "", [], pathlib.Path("findings.md")))
 
@@ -1258,7 +1258,7 @@ class UserRuledHeaderTest(unittest.TestCase):
     def test_a_launch_with_no_fix_flag_but_findings_to_apply_writes_the_fix_first_mode(self):
         options = argparse.Namespace(fix=None, skill="code", lane="code", no_review=False, fast=False,
                                      iter=None, fix_rounds=0, post_cap_passes="", user_ruled=[],
-                                     session_ruled=[], ci_gate="")
+                                     session_ruled=[], ci_gate="", skip_gates=[])
 
         with_findings = dict(review_launch.header_pairs(options, "", [], pathlib.Path("findings.json")))
         without_findings = dict(review_launch.header_pairs(options, "", [], None))
@@ -1269,7 +1269,7 @@ class UserRuledHeaderTest(unittest.TestCase):
     def test_a_ci_gate_option_is_written_as_a_header_pair(self):
         options = argparse.Namespace(fix="findings.md", skill="code", lane="code", no_review=False, fast=False,
                                      iter=None, fix_rounds=0, post_cap_passes="", user_ruled=[],
-                                     session_ruled=[], ci_gate="run-42")
+                                     session_ruled=[], ci_gate="run-42", skip_gates=[])
 
         pairs = dict(review_launch.header_pairs(options, "", [], pathlib.Path("findings.md")))
 
@@ -1284,15 +1284,45 @@ class UserRuledHeaderTest(unittest.TestCase):
         self.assertEqual(pairs["ci-gate"], "run-42")
 
     def test_a_relaunch_keeps_the_ci_gate_when_one_is_set(self):
-        options = argparse.Namespace(base="", fast=False, deep=False, tests=[], lane="code", ci_gate="run-42")
+        options = argparse.Namespace(base="", fast=False, deep=False, tests=[], lane="code", ci_gate="run-42",
+                                     skip_gates=[])
 
         args = review_launch.relaunch_args(options, pathlib.Path("repo"), [], pathlib.Path("handoff.md"))
 
         position = args.index("--ci-gate")
         self.assertEqual(args[position:position + 2], ["--ci-gate", "run-42"])
 
+    def test_the_skip_gate_argument_is_written_as_a_skip_gates_header_pair(self):
+        options = review_launch.launch_arguments(["--skip-gate", "full-check"])
+
+        pairs = dict(review_launch.header_pairs(options, "", [], None))
+
+        self.assertEqual(pairs["skip-gates"], "full-check")
+
+    def test_an_unknown_skip_gate_argument_is_refused(self):
+        with self.assertRaises(review_launch.LaunchError) as caught:
+            review_launch.launch_arguments(["--skip-gate", "lint"])
+
+        self.assertIn("--skip-gate", str(caught.exception))
+        self.assertIn("full-check", str(caught.exception))
+
+    def test_no_skip_gate_argument_writes_no_skip_gates_pair(self):
+        options = review_launch.launch_arguments([])
+
+        self.assertNotIn("skip-gates", dict(review_launch.header_pairs(options, "", [], None)))
+
+    def test_a_relaunch_keeps_the_skip_gate_when_one_is_set(self):
+        options = argparse.Namespace(base="", fast=False, deep=False, tests=[], lane="code", ci_gate="",
+                                     skip_gates=["full-check"])
+
+        args = review_launch.relaunch_args(options, pathlib.Path("repo"), [], pathlib.Path("handoff.md"))
+
+        position = args.index("--skip-gate")
+        self.assertEqual(args[position:position + 2], ["--skip-gate", "full-check"])
+
     def test_a_relaunch_adds_no_ci_gate_flag_when_none_is_set(self):
-        options = argparse.Namespace(base="", fast=False, deep=False, tests=[], lane="code", ci_gate="")
+        options = argparse.Namespace(base="", fast=False, deep=False, tests=[], lane="code", ci_gate="",
+                                     skip_gates=[])
 
         args = review_launch.relaunch_args(options, pathlib.Path("repo"), [], pathlib.Path("handoff.md"))
 
@@ -1301,7 +1331,7 @@ class UserRuledHeaderTest(unittest.TestCase):
     def test_no_ci_gate_option_writes_no_ci_gate_pair(self):
         options = argparse.Namespace(fix="findings.md", skill="code", lane="code", no_review=False, fast=False,
                                      iter=None, fix_rounds=0, post_cap_passes="", user_ruled=[],
-                                     session_ruled=[], ci_gate="")
+                                     session_ruled=[], ci_gate="", skip_gates=[])
 
         pairs = dict(review_launch.header_pairs(options, "", [], pathlib.Path("findings.md")))
 
@@ -1310,7 +1340,7 @@ class UserRuledHeaderTest(unittest.TestCase):
     def test_no_user_ruled_pair_is_written_without_user_ruled_numbers(self):
         options = argparse.Namespace(fix="findings.md", skill="code", lane="code", no_review=False, fast=False,
                                      iter=None, fix_rounds=0, post_cap_passes="", user_ruled=[],
-                                     session_ruled=[], ci_gate="")
+                                     session_ruled=[], ci_gate="", skip_gates=[])
 
         pairs = dict(review_launch.header_pairs(options, "", [], pathlib.Path("findings.md")))
 

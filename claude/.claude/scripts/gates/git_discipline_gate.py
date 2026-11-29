@@ -25,7 +25,10 @@
      plain spellings (`git push --force`, `git reset --hard`, ...) everywhere, linked worktrees included
   8. git push, and gh pr create in the hook's cwd, when the repo's HEAD tree differs, notes paths left out, from
      every tree a converged review recorded for that repo (reviewed_tree.push_review_state); a repo with no review
-     record passes
+     record passes, and so does a lone, placed `git push` of one plain branch (`<remote> <refspec>`), the command's
+     only step besides a `cd` the gate follows, whose commits, none a merge, each change only notes paths
+     (notes_only_push.py, the list read at the commit the push updates). A
+     denied push the gate could not place says which folder it judged
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -36,6 +39,8 @@
      shared clone (shared_clones.py); --amend passes (rule 2 judges it), and so does a commit without -a/-i that
      ends an open merge as the command's only step besides `cd`/`pushd`/`popd` in a folder the gate read, when
      its staged paths all belong to the merge (merge_in_progress.py)
+ 12. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
+     rule sees it; only the user runs it, as a `!` line
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.
@@ -58,12 +63,15 @@ import directory_emptying_deletes
 import docker_run_names
 import git_commit_calls
 import hook_input
+import land_lane_calls
 import merge_in_progress
+import notes_only_push
 import reviewed_tree
 import script_utils
 import shared_clones
 import shell_command
 import shell_statements
+import shell_steps
 import user_prompts
 from git_calls import REPO_ENVIRONMENT_NAMES, git_call, git_calls, git_dir_holder, is_linked_worktree
 from git_destructive_calls import config_trigger_note, destructive_reason, is_force_push
@@ -123,6 +131,11 @@ PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last rev
                           "then push")
 PUSH_UNREVIEWED_DENIED_WITH_BASE = ("[git-discipline-gate] code changed since the last review: run /review "
                                     "base={base} on this branch, then push")
+UNPLACED_PUSH_NOTE = ("The gate could not read the folder this push runs in, or the command around it (a code runner, "
+                      "an assignment, a `--config-env`) can change the repo, so it judged {directory} instead of a "
+                      "folder it is sure of. To have it judge the repo you push from, run "
+                      "`git -C <literal path> push <remote> <refspec>`, with an unquoted literal path, no variable "
+                      "and no other step.")
 
 
 class DenyError(Exception):
@@ -423,9 +436,19 @@ def run(raw):
         check_branch(call)
 
     check_shared_clone_commit(command, calls, payload_cwd)
+    check_land_lane(command)
     check_push_reviewed(command, calls, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
+
+
+def check_land_lane(command):
+    """Rule 12: a step that runs tools/land_lane.py, which pushes to master inside Python, where no git-push rule sees
+    the push. Fails closed like the rest of the gate: a step the parser cannot read is still cut on its operators."""
+    if not land_lane_calls.runs_land_lane(command):
+        return
+    raise DenyError("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
+                    "Do not run it. Hand the user the `!` line that runs it instead.")
 
 
 def bare_commit_in_shared_clone(call, directory, sole_step=None):
@@ -480,12 +503,13 @@ def is_sole_git_command(command, payload_cwd):
     """True when `command` runs exactly one command besides `cd`/`pushd`/`popd` steps, and that command is a plain
     `git` call: no env assignment or wrapper before it (`GIT_DIR=`, `GIT_INDEX_FILE=`, `env`) and no command or
     process substitution, so nothing can change the index or the target clone between the hook's read and the
-    commit. A `cd` the gate cannot read is not a sole step: the commit lands in a folder the hook's cwd does not
-    name.
+    commit or push. A `cd` the gate cannot read is not a sole step: the commit or push lands in a folder the hook's
+    cwd does not name.
     Reads the same strip_stored_heredocs text as git_commit_dirs, so the lines of a body that cat or tee writes to a
     file, or that a script run reads, are not read as steps; a command that stores one, such as `cat > f <<EOF`, is
     still a step, and so is a `git commit -F - <<EOF` body line.
-    Called only after git_commit_dirs has read the command, so it parses."""
+    Raises ValueError on a command the step reader cannot parse: check_shared_clone_commit calls it only after
+    git_commit_dirs has parsed the command, and push_is_notes_only catches the error."""
     placed = git_commit_calls.commit_read_steps(command, payload_cwd)
     if len(placed) != 1:
         return False
@@ -571,19 +595,50 @@ def opens_pull_request(command):
     return False
 
 
+def push_is_notes_only(command, call, payload_cwd):
+    """True when the `git push` call is the command's only step besides a `cd` the gate follows and sends only notes
+    paths (notes_only_push.py). An earlier step can commit after the hook reads HEAD, so a longer command, a command
+    or process substitution anywhere in the command or a command the step reader cannot parse answers False and
+    keeps the whole-tree check."""
+    code = shell_statements.shell_code(command)
+    if shell_statements.code_spans(code):
+        return False
+    try:
+        is_sole = is_sole_git_command(code, payload_cwd)
+        has_wordless_step = shell_steps.has_wordless_command(code)
+    except ValueError as error:
+        # Fails closed: a command the step reader rejects keeps the whole-tree check.
+        print(f"[git-discipline-gate] push step not read: {error}", file=sys.stderr)
+        return False
+    if not is_sole or has_wordless_step:
+        return False
+    return notes_only_push.pushes_only_notes(call)
+
+
+def push_denial(directory, call):
+    """The rule 8 denial text for the folder judged. A push the gate could not place also says why, which folder it
+    judged, and the form the gate can place."""
+    base = reviewed_tree.newest_reviewable_base(directory)
+    text = PUSH_UNREVIEWED_DENIED_WITH_BASE.format(base=base) if base else PUSH_UNREVIEWED_DENIED
+    if call is None or call.placed:
+        return text
+    return f"{text}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"
+
+
 def check_push_reviewed(command, calls, payload_cwd):
     """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
-    A repo with no review record passes."""
-    push_dirs = [call.directory for call in calls if call.subcommand == "push"]
+    A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
+    is judged at the hook's cwd, with no call."""
+    judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
     if opens_pull_request(command):
-        push_dirs.append(payload_cwd)
-    for directory in push_dirs:
+        judged.append((payload_cwd, None))
+    for directory, call in judged:
         state = reviewed_tree.push_review_state(directory)
-        if state == reviewed_tree.PUSH_CHANGED:
-            base = reviewed_tree.newest_reviewable_base(directory)
-            if base:
-                raise DenyError(PUSH_UNREVIEWED_DENIED_WITH_BASE.format(base=base))
-            raise DenyError(PUSH_UNREVIEWED_DENIED)
+        if state != reviewed_tree.PUSH_CHANGED:
+            continue
+        if call is not None and push_is_notes_only(command, call, payload_cwd):
+            continue
+        raise DenyError(push_denial(directory, call))
 
 
 def check_destructive(call):

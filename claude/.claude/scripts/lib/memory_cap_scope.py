@@ -128,17 +128,17 @@ def step_is_uncapped_test_run(words):
     names_systemd_run = bool(wrapped_words) and os.path.basename(wrapped_words[0]) == "systemd-run"
     if names_systemd_run and systemd_run_slice(wrapped_words) in SHARED_SLICE_NAMES:
         return False
-    return runs_tests_in(test_program_words(words))
+    return runs_tests_in(program_words(words))
 
 
-def test_program_words(words):
+def program_words(words):
     """The words of the program a step runs, with wrappers and a `systemd-run` front peeled off."""
     wrapped_words = shell_command.command_after_wrappers(words)
     if not wrapped_words:
         return wrapped_words
 
-    program_words = program_after_systemd_run(wrapped_words)
-    return shell_command.command_after_wrappers(program_words)
+    after_systemd = program_after_systemd_run(wrapped_words)
+    return shell_command.command_after_wrappers(after_systemd)
 
 
 def runs_tests_in(words):
@@ -287,7 +287,7 @@ def step_is_full_suite(words):
     if not words or HELP_FLAGS.intersection(words):
         return False
 
-    final_words = test_program_words(words)
+    final_words = program_words(words)
     if not final_words:
         return False
 

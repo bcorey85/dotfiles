@@ -44,8 +44,6 @@ BACKTICKED = re.compile(r"`([^`]+)`")
 # Subagent types: the agents that change code, and the agents that review it (code-reviewer, perf-reviewer-deep, ...).
 CODERS = re.compile(r"^(backend-|frontend-)?coder(-deep)?$")
 REVIEWERS = re.compile(r"^([a-z]+-)*reviewer(-deep)?$")
-# The agent the /code skill forks into (its `agent:` line). It has no Edit or Write tool.
-FORK_AGENT_TYPE = "code-fork"
 # A markdown file's opening `---` frontmatter block, and one `- name` line of a block list in it.
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
 FRONTMATTER_LIST_ITEM = re.compile(r"^\s+-\s+(.+?)\s*$")
@@ -369,6 +367,12 @@ def git_output(cwd, *args, timeout=None):
     if finished.returncode != 0:
         return None
     return os.fsdecode(finished.stdout).rstrip("\n")
+
+
+def configured_value(directory, name, timeout=None):
+    """The value of the git config key `name` in `directory`: "" when it is unset, None when the read itself failed or
+    timed out. `--default ""` makes an unset key exit 0, so None never means unset."""
+    return git_output(directory, "config", "--default", "", "--get", name, timeout=timeout)
 
 
 def committed_text(file_path, timeout=None):
@@ -1136,12 +1140,6 @@ def backticked_spans(line):
 def without_backticked_spans(line):
     """The line with every backticked span taken out."""
     return BACKTICKED.sub("", line)
-
-
-def pre_tool_use_deny(reason):
-    """Print the PreToolUse hook output that denies the tool call and shows `reason` to the model."""
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                             "permissionDecisionReason": reason}}))
 
 
 def subagent_transcript_path(session_transcript, agent_id):

@@ -31,7 +31,7 @@ class ResumeRecordError(ValueError):
 RESUME_FILE = "resume.json"
 RESUME_KEYS = ("repo", "head", "tree", "at", "denied")
 SHOWN_PATHS = 5
-DENY_TEXT = ("fork-write-scope: this /code resume changed source since phase_start.py --resume ({count} path(s): "
+DENY_TEXT = ("[fork-write-scope] this /code resume changed source since phase_start.py --resume ({count} path(s): "
              "{shown}), and no review loop ran on it. Run step 5 (code_review_start.py ... --base <phase base>, "
              "the sha phase_start.py printed) before the stop; write the stop again only when the run ends before "
              "review.")
@@ -79,9 +79,7 @@ def read_resume(resume_file):
 
 def changed_source_paths(repo, head):
     """The paths changed against `head` that are not notes paths."""
-    entries, errors = notes_paths.committed_notes_list(repo)
-    for error in errors:
-        print("[resume-review-gate] " + error, file=sys.stderr)
+    entries = notes_paths.reported_notes_list(repo, "resume-review-gate")
     changed = script_utils.changed_files(repo, head, with_deleted=True)
     return [path for path in changed if not notes_paths.is_notes_path(path, entries)]
 

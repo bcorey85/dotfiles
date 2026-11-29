@@ -103,3 +103,6 @@ N/A (telemetry rows only)
   test_lane_status.py, a file this branch does not touch. Decision: merge 9045a811f (origin/weekend-toolkit-fixes-v3, fully
   in master, CI green), which holds the fix 2cf6d8e60. Run 46217148579 does not count; a new run on the merged tree does.
   Every bare `SCOPE_PHASE` in `phase_asks.py` reads `handback.SCOPE_PHASE` after the merge.
+- Phase 1, 2026-11-28, branch review with ci-gate 46218562141 (no criterion changes): assumed `code_wait.py` needs no edit
+  → found its `write_phase_run` docstring says the ask rows read lane and phase from the run record, which holds now only
+  for an ask with no `row_identity`. Decision: the review corrects that docstring; no other line of the file changes.

@@ -22,7 +22,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
   `handback.ask_row_fields` uses it for the ask row and the outcome row. An ask with no identity reads the run's context
   as before. No old row is rewritten.
 - `phase_asks.py` now reads `handback.SCOPE_PHASE` (its own copy is removed), and the `review_fix.py` header and
-  `ask_context` docstring describe asks with no `row_identity`.
+  `ask_context` docstring, with `write_phase_run` in `code_wait.py`, describe asks with no `row_identity`.
 - Each review-loop run row carries `source=round`, `last-pass` (the final read) or `fix-diff` (the scoped re-review).
 
 ## Evidence

@@ -345,7 +345,7 @@ N/A: the live command is not run on this machine by the orchestrating session's 
 #### Automated Verification:
 
 - [x] **Test-verified**: the touched test files pass — `python3 tests/parallel_tests.py test_lane_entries.py test_session_registry.py test_lanes.py test_session_pane.py test_herdr_worktree.py test_herdr_lane_resume.py test_lane_status.py test_cut_off_turn.py test_herdr_lane_continue.py test_script_utils.py test_api_error_stop.py test_user_prompts.py test_herdr_agents.py test_claude_pane_screen.py test_herdr_wake_limited.py`
-- [x] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
+- [x] **CI-verified**: the GitHub script-tests run 46286445493 on e44904e03 is green; later commits change spec.md only.
 - [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or, for the manual-only one, to the live check the report defers; concentration counts are stated; the recap is delivered.
 
 #### Manual Verification:
@@ -375,3 +375,5 @@ Real scripts run by subprocess on scratch repos, a stub `herdr-api`, and temp st
 2026-11-29, simplify pass (ruled by the lane session, no acceptance criterion changed): `cut_off_turn.pending_calls` takes the newest-first records from the decided one on, with no `decided` parameter.
 
 2026-11-29, `relaying_row` (ruled by the lane session, kept by agent-evals-c3-owner, a session; no acceptance criterion changed): `human_turn_lookup.relaying_row` keeps its own lookup and does not reuse `session_registry.live_row`. The review asks on it are rejected.
+
+2026-11-29, decision-26 line (ruled by the user on 2026-11-29 in the pane of agent-evals-c3-owner, relayed by that session): the owner-check line above, whose first write the permission classifier denied, stays as it is.

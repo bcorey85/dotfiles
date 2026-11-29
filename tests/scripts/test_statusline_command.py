@@ -295,7 +295,7 @@ class StatuslineWeeklyTest(unittest.TestCase):
                 self.assertFalse(marker.exists())
 
         saved = {"rate_limits": {"seven_day": {"used_percentage": 5, "resets_at": self.now + DAY}},
-                 "reading_at": ["1", "touch", str(marker)]}
+                 "reading_at": array_value}
         self.write_saved(json.dumps(saved))
         weekly = self.run_script("--weekly")
         self.assertFalse(marker.exists())

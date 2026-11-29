@@ -63,6 +63,7 @@ from review_fix_state import (
     REVIEW_FIX_COMMAND,
     UsageError,
     has_unanswered_asks,
+    last_ruled_packet_id,
     load_fix_state,
     print_action,
     record_packet_asks_logged,
@@ -609,9 +610,7 @@ def print_done_again(state, all_held_call, launch_line, retryable):
                                         parent_has_plain_asks=has_logged_outcomes)
     if all_held_call or not launch_line:
         return print_action("done", done_line, "Run nothing more.", *held_lines)
-    # A state saved by an older script has no key: no later ruling is on record.
-    last_packet_id = state.get("last_asks_packet_id", state["packet_id"])
-    ruled_since = retryable and last_packet_id != state["packet_id"]
+    ruled_since = retryable and last_ruled_packet_id(state) != state["packet_id"]
     if ruled_since and (state.get("last_asks_launch_line") or launch_line != state.get(PENDING_LAUNCH_KEY)):
         return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
     finding_lines = stored_finding_lines(state) if ruled_since else []
@@ -902,7 +901,7 @@ def repeat_done_asks(state, options):
         last_outcomes = state["last_ask_outcomes"]
         last_notes = state["last_ask_notes"]
         launch_line = state.get("last_asks_launch_line")
-    retryable = names_current or state.get("last_asks_packet_id") == state["packet_id"]
+    retryable = names_current or last_ruled_packet_id(state) == state["packet_id"]
     no_words_repeat = not options.outcome_words and (names_current or last_outcomes == [])
     repeats_held = no_words_repeat or repeats_all_held_call(state, options)
     if repeats_held and held_every_ask(state):

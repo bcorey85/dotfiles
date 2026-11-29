@@ -1177,6 +1177,19 @@ class HeldAskTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn(state["asks_launch_line"], output)
 
+    def test_an_unnamed_retry_from_a_state_saved_with_no_last_packet_id_names_the_retry_call(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[FIRST_ASK, USER_ONLY_SECOND_ASK]))
+        packet_id = self.stored_state()["packet_id"]
+        self.asks_done("--by", "session", "--packet", packet_id, "accepted", "held")
+        state = self.stored_state()
+        del state["last_asks_packet_id"]
+        self.state_file().write_text(json.dumps(state))
+
+        code, output = self.run_script(["asks-done", "--by", "session", "accepted"])
+
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"A retry of this call is `asks-done --by session --packet {packet_id}", output)
+
     def test_a_retry_prints_no_fix_run_once_a_carried_ruling_replaced_the_findings_file(self):
         packet_id = self.accept_the_current_packet_then_rule_the_carried_one("accepted")
 

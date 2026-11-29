@@ -173,6 +173,12 @@ def has_unanswered_asks(packet_state):
     return any(index not in logged for index in range(len(asks)))
 
 
+def last_ruled_packet_id(state):
+    """The id of the packet the last finished asks-done call ruled. A state saved by an older script has no key: no
+    later ruling is on record, so it is the current packet."""
+    return state.get("last_asks_packet_id", state["packet_id"])
+
+
 def record_packet_asks_logged(packet_id):
     session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if not session_id:

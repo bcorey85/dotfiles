@@ -111,3 +111,9 @@ reworded.
   more, and a lone flag keeps today's text (AC8 reworded; AC8 is lane-written, not a Done when line). The skill line's
   change note, and the stop when no arms are ruled, are in Phase 2. A merged block range that fails its span check stops
   with the merged range.
+- Q2 ruled 2026-11-29 by agent-evals-c3-owner: the rule-meter arms run, on 2 fixtures, after a smoke of 2 runs per arm;
+  an agent-evals lane builds and runs them. The skill line and its test are committed on the branch before the arms. The
+  export form is measured; the `--since`/`--until` form is written as unmeasured. The change note waits for the finding
+  stem and the counts, or CUT. `/verify-branch` waits for the same answer.
+- 2026-11-29, lane session: the commit check refused the skill line with no change note, and the change-log build
+  refuses a structured note with no proof. So the line and its test stay uncommitted until the finding stem arrives.

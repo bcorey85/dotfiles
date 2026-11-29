@@ -178,8 +178,8 @@ A launcher whose options take a value is read past them, and the script behind i
 
 ### Success Criteria
 
-- [ ] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
-  - Scoped checks green; CI on pushed hash pending. Scoped runs on the final tree: test_git_discipline_gate.py 228 pass, test_launched_command.py 16 pass, lint clean on the four .py files. The GitHub script-tests run on the pushed hash is NOT yet run; it is read after the push and reported to agent-evals-c3-owner.
+- [x] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
+  - Scoped checks green. Scoped runs on the final tree: test_git_discipline_gate.py 228 pass, test_launched_command.py 16 pass, lint clean on the four .py files. GitHub script-tests run 46232909693 on 48c2a0052 succeeded: 8279 tests in 252 files, 0 failed. Later commits change docs only.
 - [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
   - code-reviewer 2 fix + 1 plan-impact (the held-denials reword, ruled by session agent-evals-c3-owner 2026-11-28, applied); smell-reviewer 1 nit fixed; test-intent 2 culls + 11 weak all fixed; plan-verifier clean.
 - [x] The fix-diff gate passed

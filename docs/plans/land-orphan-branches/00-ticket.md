@@ -1,5 +1,10 @@
 # Land orphan branches
 
+Source: ~/agent-evals/queue/herdr-restore-resumes-a-lane-claude-without-the.md
+Source: ~/agent-evals/queue/lanes-hand-settings-json-lines-as-prose-and-the.md
+Source: ~/agent-evals/queue/make-the-nvim-comment-skill-cc-user-invoked-only.md
+Source: ~/agent-evals/queue/pyright-reports-unresolved-toolkit-imports-after.md
+
 Four finished lane branches whose orchestrator is gone, landed onto fix/land-orphan-branches. Criteria are each
 queue item's Done when, verbatim.
 
@@ -23,3 +28,4 @@ queue item's Done when, verbatim.
 - 2026-11-27, agent-evals-c3-owner (session; criteria owner session): AC3's orchestration half is met by the lane-brief line alone; no orchestration.md bullet. LB02 measures the lane line at 6/6 on, 0/6 off.
 - 2026-11-27, fix/land-orphan-branches lane: the tools/settings_hook.py owner line in claude/.claude/scripts/CLAUDE.md is dropped, per the user's earlier ruling against new Owners lines in that file; the line goes back only on the user's yes.
 - 2026-11-27, agent-evals-c3-owner (session; criteria owner session): AC8 reworded from the CLI check on the two named files to the editor and absolute-path-config check, since the pyright CLI skips dot-folders by default and the defect was editor diagnostics.
+- 2026-11-28, agent-evals-c3-owner (orchestrating session; the user delegated the ruling to it the same day and signed off on neither criterion's text): AC3 is met by the lane-brief line alone, with no orchestration.md bullet. AC8 stands as reworded on 2026-11-27; its original CLI text is not met, because the pyright CLI skips the `.claude` file.

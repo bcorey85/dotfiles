@@ -20,17 +20,17 @@ def config_dir_override():
     return pathlib.Path(config_dir)
 
 
-def config_dir():
-    """The config folder: `$CLAUDE_CONFIG_DIR` when it is set, else the home `.claude` folder."""
+def sessions_dir():
+    """The live-session registry folder: `$CLAUDE_CONFIG_DIR/sessions`, else the home config's sessions folder."""
     override = config_dir_override()
     if override is not None:
-        return override
-    return pathlib.Path.home() / ".claude"
+        return override / "sessions"
+    return pathlib.Path.home() / ".claude" / "sessions"
 
 
-def sessions_dir():
-    """The live-session registry folder: `sessions` in the config folder."""
-    return config_dir() / "sessions"
+def config_dir():
+    """The config folder: the one that holds the sessions folder."""
+    return sessions_dir().parent
 
 
 def projects_dir():

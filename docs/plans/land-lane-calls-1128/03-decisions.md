@@ -1,7 +1,7 @@
 # Design Decisions — land-lane-calls-1128
 
 > Research: ./02-research.md
-> Status: 10/10 resolved
+> Status: 11/11 resolved
 
 Ruled by the fix/land-lane-launcher-options lane on 2026-11-28, under the lane brief's permission to rule on its own
 recommended choices inside the Done when.
@@ -54,7 +54,7 @@ recommended choices inside the Done when.
 - **Alternatives rejected:** changing the index only (`xargs env land_lane.py` and `xargs -n 1 timeout 5 land_lane.py` still land a lane).
 - **Trade-off accepted:** none.
 
-### 6. First plain word (DP6)
+### 6. First plain word (DP6) (reversed by 11)
 
 - **Choice:** replace it with the exact start; for find, only the words after `-exec` and `-execdir`.
 - **Reasoning:** a lock file, an xargs argument file or a find path named land_lane.py runs nothing.
@@ -68,14 +68,14 @@ recommended choices inside the Done when.
 - **Alternatives rejected:** ruling the lost denials away (AC9 holds them).
 - **Trade-off accepted:** plain `watch bash -c 'python3 land_lane.py x'` stays denied, though watch does not reach the script there.
 
-### 8. AC9 wording (plan review GAP)
+### 8. AC9 wording (plan review GAP) (replaced by 11)
 
 - **Choice:** AC9's last sentence: "The only exceptions run nothing: the AC8 forms, an option value that is land_lane.py or a shell name, a quoted watch or parallel text whose command is another program (`watch 'cat tools/land_lane.py'`), and `flock -c 'land_lane.py' /tmp/l`, which flock rejects." Ruled by this lane on 2026-11-28.
 - **Reasoning:** AC8 and AC9 contradicted each other. AC9 is this lane's own derived criterion, not the ticket's Done when.
 - **Alternatives rejected:** dropping AC8 (DP6 settles it).
 - **Trade-off accepted:** none.
 
-### 9. AC9 exception for a flock lock file named for ssh or eval (review finding)
+### 9. AC9 exception for a flock lock file named for ssh or eval (review finding) (allowed half replaced by 11)
 
 - **Choice:** AC9's exception list gains "a flock lock file named for ssh or eval, when the command after it is not land_lane.py". Ruled by session agent-evals-c3-owner on 2026-11-28. Condition: `flock /tmp/ssh land_lane.py x` and `flock eval land_lane.py x` stay denied; `flock /tmp/ssh rg 'land_lane.py x'`, `flock ssh echo 'land_lane.py x'` and `flock eval echo 'land_lane.py x'` pass. A test in `LandLaneGateTest` pins all five.
 - **Reasoning:** such a lock file runs nothing, and the command after it decides.
@@ -92,6 +92,7 @@ recommended choices inside the Done when.
 ### 11. Strictly additive detector (second review cap)
 
 - **Choice:** the launched-command candidates of base stay as they are, beside the new reader, so no denial is lost. DP6 is reversed and AC8 is withdrawn. AC9 reads "Every land_lane.py denial and allowance that held before this change still holds, except that AC2-AC6 forms become denied." The denied-to-allowed list is empty. This replaces block 8 and the allowed half of block 9; `flock /tmp/ssh land_lane.py x` and `flock eval land_lane.py x` stay pinned as denied. `shell_command.py` and its test go back to base and the process-substitution code goes. Ruled by session agent-evals-c3-owner on 2026-11-28.
+- **Rework of AC9:** AC9 gains "and a launcher inside another launcher or its text is judged as the bare launcher is, over-denials included"; "its text" means only text the launcher itself runs (AC4, AC6), so a land_lane.py name in a quoted data string (`xargs rg 'land_lane.py'`, AC7) stays allowed. Ruled by session agent-evals-c3-owner, 2026-11-28; owner check prints session, no Done when line changes.
 - **Reasoning:** the fix rounds grew into a shared parser and lost denials there.
 - **Alternatives rejected:** fixing the seven findings in `shell_command.py` with a third AC9 reword.
 - **Trade-off accepted:** forms such as `flock land_lane.py rg x` and `watch 'cat tools/land_lane.py'` stay denied as today, and redirect forms that pass today (`xargs -n 1 < list land_lane.py`, `timeout 5 < l land_lane.py`) keep passing, named in the Known limits.

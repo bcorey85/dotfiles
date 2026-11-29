@@ -9,7 +9,12 @@ launched command then hides it behind xargs, flock, or watch and parallel told t
 `xargs -n 1 < list X`, `flock 9 < l X` and `xargs -d ';' < list X`; plain watch and parallel still find it in their
 joined text. `timeout 5 < l X` is no launcher call, reaches no entry here and is allowed.
 A process substitution that holds a blank (`xargs -a <(printf a) X`) splits into words, so its tail reads as the
-launched command; `ssh host X` as separate words is not read."""
+launched command; `ssh host X` as separate words is not read. step_words cuts an unquoted `$(...)` or `$((...))`
+in an option value into steps of its own, so `xargs -P$(nproc) -n 1 X` and `flock -w $((1+1)) /tmp/l X` are allowed;
+the quoted form is read.
+A launcher nested in another launcher, or in text a launcher runs, is judged as the bare form is. So one whose
+first non-option word is land_lane.py, such as an argument file or lock file (`flock /tmp/l xargs -a land_lane.py cat`),
+is denied."""
 import posixpath
 from typing import NamedTuple
 

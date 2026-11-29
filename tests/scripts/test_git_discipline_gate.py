@@ -1920,6 +1920,7 @@ class LandLaneGateTest(GateCaseBase):
             "cat <<'EOF'\npython3 tools/land_lane.py my-lane\nEOF",
             'git log --grep "python3 tools/land_lane.py"',
             "xargs rg land_lane.py",
+            "flock /tmp/l xargs rg land_lane.py",
             "bash -c 'echo land_lane.py'",
             "sh ~/.claude/scripts/tools/hook-python claude/.claude/scripts/tools/other.py land_lane.py",
         )
@@ -1979,6 +1980,42 @@ class LandLaneGateTest(GateCaseBase):
         for mention in mentions:
             with self.subTest(mention=mention):
                 self.assert_allowed(mention.replace("X", "land_lane.py"))
+
+    def test_over_denials_of_bare_and_nested_launchers_are_denied(self):
+        self.assert_forms_denied((
+            "flock X rg x", "watch 'cat tools/X'", "xargs rg -e python3 X", "flock /tmp/l xargs -a X cat",
+            "flock /tmp/l -c 'flock X rg x'", "xargs -a X cat"))
+
+    def test_launcher_forms_that_run_something_else_pass(self):
+        forms = ("watch -n 1 'cat tools/X'", "xargs -r rg X", "xargs -0 rg X", "xargs -in rg X",
+                 "watch --differences rg X", "flock /tmp/l -- X")
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form.replace("X", "land_lane.py"))
+
+    def test_cut_off_launcher_commands_that_run_nothing_pass(self):
+        forms = ("xargs -n", "flock f -c", "watch -n", "parallel -q")
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form)
+
+    def test_a_script_behind_each_listed_value_option_is_denied(self):
+        xargs_options = [
+            "-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s", "-J", "-R", "-S", "--arg-file", "--delimiter",
+            "--max-args", "--max-procs", "--max-chars", "--process-slot-var"]
+        watch_options = ["-n", "-q", "-s", "--interval", "--equexit", "--shotsdir"]
+        flock_options = ["-w", "-E", "--timeout", "--wait", "--conflict-exit-code", "--start", "--length"]
+        parallel_options = [
+            "-j", "-P", "-N", "-n", "-L", "-I", "-a", "-S", "-d", "-C", "-E", "-s", "-U", "--jobs", "--max-procs",
+            "--max-replace-args", "--max-args", "--arg-file", "--sshlogin", "--sshloginfile", "--delimiter",
+            "--colsep", "--max-chars", "--delay", "--timeout", "--joblog", "--results", "--workdir", "--wd",
+            "--tmpdir", "--load", "--memfree", "--retries", "--halt", "--tagstring", "--block", "--nice", "--env",
+            "--header", "--recstart", "--recend"]
+        forms = [f"xargs {option} 4 X" for option in xargs_options]
+        forms += [f"watch {option} 4 X" for option in watch_options]
+        forms += [f"flock {option} 5 /tmp/l X" for option in flock_options]
+        forms += [f"parallel {option} 4 X ::: a" for option in parallel_options]
+        self.assert_forms_denied(forms)
 
 
 class SharedCloneCommitTest(GateCaseBase):

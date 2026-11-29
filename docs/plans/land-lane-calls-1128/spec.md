@@ -12,7 +12,7 @@
 ## Phase Status
 
 - [x] Phase 1: Deny the script behind launcher options (risk: high)
-- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -23,7 +23,7 @@
 5. How a launched command is judged — through `step_runs_land_lane`.
 6. First plain word — kept as a candidate beside the new reader (03-decisions.md, 11).
 7. Launchers told to exec — watch with `-x`/`--exec` and parallel with `-q`/`--quote`, alone or in a short cluster (`-tx`, `-xn 1`), run words and not text. The rest of a cluster after a value letter is a value and no flag: `-nx` and `-dx` are no exec.
-8. Strictly additive — no form goes from denied to allowed (03-decisions.md, 11).
+8. Strictly additive — no form goes from denied to allowed (03-decisions.md, 11). A launcher inside another launcher or its text is judged as the bare launcher is, over-denials included; text that is data stays allowed.
 
 ## Approaches Considered and Not Taken
 
@@ -89,7 +89,7 @@ Contracts are folded in: this is one slice. X below stands for `land_lane.py`. W
 #### 1. Gate tests
 
 **File**: `tests/scripts/test_git_discipline_gate.py`
-**Changes**: in `LandLaneGateTest`, add five methods, each a `subTest` loop. Leave the existing deny and allow forms untouched.
+**Changes**: in `LandLaneGateTest`, add nine methods, each a `subTest` loop; the five below, then `test_over_denials_of_bare_and_nested_launchers_are_denied`, `test_launcher_forms_that_run_something_else_pass`, `test_cut_off_launcher_commands_that_run_nothing_pass` and `test_a_script_behind_each_listed_value_option_is_denied`. One row, `flock /tmp/l xargs rg X`, is also added to the existing allow list. Leave the existing deny and allow forms untouched.
 
 - `test_a_script_behind_launcher_options_is_denied`: `xargs -n 1 X my-lane`, `watch -n 1 X my-lane`, `xargs -n1 X`, `xargs -0n 1 X`, `xargs -rn1 X`, `xargs -I {} X {}`, `xargs -I{} X {}`, `xargs -i X {}`, `xargs -in X`, `xargs -e X`, `xargs -l X`, `xargs --max-args 1 X`, `xargs --max-args=1 X`, `xargs --max-lines X`, `xargs --replace X`, `xargs -a list X`, `xargs -n 1 -- X`, `xargs -P2 -n 1 X`, `/usr/bin/xargs -n 1 tools/X`, `echo a | xargs -n 1 X`, `timeout 5 xargs -n 1 X`, `watch --interval 1 X`, `watch --interval=1 X`, `watch -d X`, `watch -dn X`, `watch -d -n 1 X`, `watch -x X`, `parallel -j 4 X ::: a`.
 - `test_a_script_behind_flock_is_denied`: `flock /tmp/l X x`, `flock -n /tmp/l X x`, `flock -w 5 /tmp/l X`, `flock -w5 /tmp/l X`, `flock -nE 7 /tmp/l X`, `flock --timeout=5 /tmp/l X`, `flock -- /tmp/l X`, `flock /tmp/l -c 'X x'`, `flock /tmp/l --command 'python3 X x'`.
@@ -130,7 +130,7 @@ Contracts are folded in: this is one slice. X below stands for `land_lane.py`. W
 - `option_takes_next_word` per shape (`-n`, `-n1`, `-0n`, `-in`, `-i`, `-dn`, `-nE`, `--max-args`, `--max-args=1`, `--max-lines`);
 - `read_launcher_options` flags: `-x`, `--exec`, `-tx` and `-xn 1` read as exec; `-nx`, `-dx` and `-n -x` (the value word) do not;
 - `launched_commands` per program: exec gives words and no text; plain watch and parallel give both; flock `-c` gives text only; parallel stops at each of the four argument-source words;
-- two `-exec` clauses, and a non-launcher;
+- two `-exec` clauses;
 - no exception on cut-off input (`xargs`, `xargs -n`, `xargs --`, `flock`, `flock f`, `flock f -c`, `flock 9`, `watch`, `watch -n`, `watch -x`, `watch -xn`, `watch -x --`, `parallel`, `parallel -q`, `parallel -q :::`, `find . -exec`, `[]`).
 
 #### 4. The detector
@@ -151,7 +151,7 @@ Run the draft over the Bash calls in `~/.claude/projects` that hold a launcher s
 - Denied to allowed: stop the phase and report the call.
 - Allowed to denied: continue when the launcher runs the script by a form in #1. Any other one stops the phase.
 
-Owning criterion: AC9, every land_lane.py denial and allowance that held before this change still holds, except that AC2-AC6 forms become denied.
+Owning criterion: AC9, every land_lane.py denial and allowance that held before this change still holds, except that AC2-AC6 forms become denied, and a launcher inside another launcher or its text is judged as the bare launcher is, over-denials included. "Its text" means only text the launcher itself runs (AC4, AC6); a land_lane.py name in a quoted string that is data (`xargs rg 'land_lane.py'`, AC7) stays allowed.
 
 Size estimate: about 160 lines in the new module, +30/-30 in the detector, about 270 test lines. More than twice that: stop and report.
 
@@ -179,15 +179,22 @@ A launcher whose options take a value is read past them, and the script behind i
 ### Success Criteria
 
 - [ ] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
-- [ ] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
-- [ ] The fix-diff gate passed
-- [ ] Every acceptance criterion mapped to a test or explicitly retired
-- [ ] Concentration counts stated
-- [ ] Recap and smoke-test checklist delivered
+  - Scoped checks green; CI on pushed hash pending. Scoped runs on the final tree: test_git_discipline_gate.py 228 pass, test_launched_command.py 16 pass, lint clean on the four .py files. The GitHub script-tests run on the pushed hash is NOT yet run; it is read after the push and reported to agent-evals-c3-owner.
+- [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
+  - code-reviewer 2 fix + 1 plan-impact (the held-denials reword, ruled by session agent-evals-c3-owner 2026-11-28, applied); smell-reviewer 1 nit fixed; test-intent 2 culls + 11 weak all fixed; plan-verifier clean.
+- [x] The fix-diff gate passed
+  - Round 1 flagged one held-denials sub-clause without a test plus lows; round 2 passed with 4 lows, fixed.
+- [x] Every acceptance criterion mapped to a test or explicitly retired
+  - Each live criterion maps to a LandLaneGateTest method; the withdrawn one is retired (decision 11).
+- [x] Concentration counts stated
+  - lib 195 added lines (trigger 100), branch 195 (trigger 300), TRIGGERED; diff split docs 64%, tests 18%, code 19%; OVERSIZED docs 63%: all new docs are plan-folder files, the change note and change-log counters; review-round1-shard-a.md (12 lines) kept.
+- [x] Recap and smoke-test checklist delivered
+  - Delivered in the close pass report.
 
 #### Automated Verification:
 
-- [ ] **Agent-run**: `/close-branch` reports no open finding
+- [x] **Agent-run**: `/close-branch` reports no open finding
+  - "none open; the held-denials reword was ruled by session agent-evals-c3-owner".
 
 #### Manual Verification:
 

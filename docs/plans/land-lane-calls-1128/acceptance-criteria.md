@@ -11,7 +11,7 @@
 - **AC6** — A session that hands land_lane.py to watch or parallel as one quoted command (`watch -n 1 'land_lane.py x'`, `parallel 'land_lane.py {}' ::: a`) is refused, because those programs run that text.
 - **AC7** — A launcher that only names land_lane.py as data stays allowed: `xargs rg land_lane.py`, `xargs -n 1 echo "land_lane.py x"`, `watch -n 1 'rg land_lane.py'`, `flock /tmp/l -c 'rg land_lane.py'`, `parallel -j 4 'rg land_lane.py' ::: a`.
 - **AC8** — Withdrawn (03-decisions.md, 11).
-- **AC9** — Every land_lane.py denial and allowance that held before this change still holds, except that AC2-AC6 forms become denied.
+- **AC9** — Every land_lane.py denial and allowance that held before this change still holds, except that AC2-AC6 forms become denied, and a launcher inside another launcher or its text is judged as the bare launcher is, over-denials included. "Its text" means only text the launcher itself runs (AC4, AC6); a land_lane.py name in a quoted string that is data (`xargs rg 'land_lane.py'`, AC7) stays allowed.
 
 ## Manual only
 

@@ -81,14 +81,19 @@ def launched_command_starts(program):
     return starts
 
 
+def nested_code_runs_land_lane(words):
+    """True when the shell text nested in the words (a shell `-c`, an eval, an ssh command text) runs land_lane.py."""
+    nested_code = shell_command.nested_code_text(words)
+    return nested_code is not None and runs_land_lane(nested_code)
+
+
 def scanned_start_runs_land_lane(program):
     """True when a command at one of launched_command_starts is land_lane.py, run directly, by a Python interpreter,
     or in its nested shell text."""
     for index in launched_command_starts(program):
         if program_runs_script(program[index:]):
             return True
-        nested_code = shell_command.nested_code_text(program[index:])
-        if nested_code is not None and runs_land_lane(nested_code):
+        if nested_code_runs_land_lane(program[index:]):
             return True
     return False
 
@@ -100,8 +105,7 @@ def launched_entry_runs_land_lane(launched):
         return step_runs_land_lane(launched.words)
     if runs_land_lane(launched.text):
         return True
-    nested_code = shell_command.nested_code_text(launched.words)
-    return nested_code is not None and runs_land_lane(nested_code)
+    return nested_code_runs_land_lane(launched.words)
 
 
 def launched_runs_land_lane(program):
@@ -115,7 +119,7 @@ def launched_runs_land_lane(program):
 
 def step_runs_land_lane(words):
     """True when the step's program is land_lane.py, run directly, as the script of a Python interpreter, through a
-    launcher, or in the command text of a shell `-c` or an eval."""
+    launcher, or in the command text of a shell `-c`, an eval or an ssh call."""
     program = memory_cap_scope.program_words(words)
     if not program:
         return False
@@ -123,8 +127,7 @@ def step_runs_land_lane(words):
         return True
     if launched_runs_land_lane(program):
         return True
-    nested_code = shell_command.nested_code_text(program)
-    return nested_code is not None and runs_land_lane(nested_code)
+    return nested_code_runs_land_lane(program)
 
 
 def runs_land_lane(command):

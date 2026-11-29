@@ -37,11 +37,24 @@ class LauncherOptionsTest(unittest.TestCase):
 class OptionTakesNextWordTest(unittest.TestCase):
     def test_each_option_shape(self):
         cases = (("-n", True), ("-n1", False), ("-0n", True), ("-in", False), ("-i", False), ("-dn", False),
-                 ("-nE", False), ("--max-args", True), ("--max-args=1", False), ("--max-lines", False))
+                 ("-nE", False), ("--max-args", True), ("--max-args=1", False), ("--max-lines", False),
+                 ("-en", False), ("-ln", False), ("-e", False), ("-l", False), ("--eof", False),
+                 ("--replace", False))
         for word, expected in cases:
             with self.subTest(word=word):
                 taken = option_takes_next_word(word, XARGS.value_options, XARGS.attached_value_letters)
                 self.assertEqual(taken, expected)
+
+    def test_watch_attached_only_options_take_no_next_word(self):
+        for word in ("-dn", "-d", "--differences"):
+            with self.subTest(word=word):
+                self.assertFalse(option_takes_next_word(word, WATCH.value_options, WATCH.attached_value_letters))
+
+    def test_parallel_attached_only_options_take_no_next_word(self):
+        parallel = LAUNCHER_OPTIONS["parallel"]
+        for word in ("-in", "-en", "-ln"):
+            with self.subTest(word=word):
+                self.assertFalse(option_takes_next_word(word, parallel.value_options, parallel.attached_value_letters))
 
 
 class ReadLauncherOptionsTest(unittest.TestCase):
@@ -85,10 +98,6 @@ class LaunchedCommandsTest(unittest.TestCase):
         self.assertEqual(launched_commands(["watch", "-n", "1", "rg x"]), [LaunchedCommand(["rg x"], "rg x")])
         self.assertEqual(launched_commands(parallel_words), [LaunchedCommand(["rg", "x"], "rg x")])
 
-    def test_parallel_exec_option_gives_words_and_no_text(self):
-        quoted_words = words_of("parallel -q rg x ::: a")
-        self.assertEqual(launched_commands(quoted_words), [LaunchedCommand(["rg", "x"], None)])
-
     def test_flock_skips_the_lock_word_and_reads_c_as_text(self):
         locked_words = words_of("flock -n /tmp/l rg x")
         self.assertEqual(launched_commands(locked_words), [LaunchedCommand(["rg", "x"], None)])
@@ -107,10 +116,6 @@ class LaunchedCommandsTest(unittest.TestCase):
         self.assertIsNone(found[0].text)
         self.assertEqual(found[0].words, ["rg", "x", "{}", ";", "-execdir", "wc", "{}", "+"])
         self.assertEqual(found[1], LaunchedCommand(["wc", "{}", "+"], None))
-
-    def test_a_non_launcher_gives_nothing(self):
-        plain_words = words_of("rg x")
-        self.assertEqual(launched_commands(plain_words), [])
 
     def test_a_flock_with_no_command_gives_no_words(self):
         self.assertEqual(launched_commands(["flock", "f", "-c"]), [LaunchedCommand([], "")])

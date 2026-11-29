@@ -20,6 +20,8 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 A new reader, `launched_command.py`, holds the xargs, watch and flock options and parallel's common ones, and gives the words or shell text each launcher runs. `land_lane_calls.py` keeps its old scan unchanged and also judges each entry the reader gives, so the gate only ever denies more: a command denied before is still denied.
 
+The close pass added the nested-launcher judgment (AC9 reworded by session agent-evals-c3-owner 2026-11-28), the extracted helper `nested_code_runs_land_lane`, and more option and form tests.
+
 ## Evidence
 
 Judgment: the gate tests run the real gate on each form.

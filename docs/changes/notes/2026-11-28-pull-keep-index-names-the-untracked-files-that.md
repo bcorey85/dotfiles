@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-A failed pull ended on "git pull failed" with no path. The stop now adds one line per untracked, not ignored file that the incoming commit adds, each saying whether it matches or differs from the upstream copy. The shared route does the same after a failed fast-forward. Nothing is moved or deleted.
+A failed pull ended on "git pull failed" with no path. The stop now adds one line per untracked, not ignored file that the incoming commit adds, each saying whether it matches or differs from the upstream copy. The shared route does the same after a failed fast-forward. Nothing is moved or deleted. File names go to git in the bytes git gave them.
 
 ## Evidence
 

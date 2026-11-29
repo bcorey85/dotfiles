@@ -321,7 +321,8 @@ def paths_differing_from_commit(repo, commit, blocking):
         # The paths go on stdin, so a long list cannot overflow the argument limit. With no stat data `diff-files`
         # lists every unrefreshed path without hashing it, so only the refresh reads the blocking files; a differing
         # file exits 0. `diff-files` takes no pathspec file, so its whole listing is cut down to `blocking`.
-        pathspecs = "".join(f"{name}\0" for name in blocking).encode("utf-8", "surrogateescape")
+        listing = "".join(f"{name}\0" for name in blocking)
+        pathspecs = os.fsencode(listing)
         refreshed = run_in_repo(repo, "--literal-pathspecs", "add", "--refresh", "--pathspec-from-file=-",
                                 "--pathspec-file-nul", env=env, stdin=pathspecs)
         if refreshed.returncode != 0:

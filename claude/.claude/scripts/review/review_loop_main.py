@@ -208,6 +208,7 @@ def run_loop(request):
     structure_pass_skipped = header.get("structure-pass") == "skip"
     run_scope = telemetry_scope_fields(header, header.get("caller", "code"))
     scope_fields = [f"{key}={value}" for key, value in run_scope.items()]
+    run_identity = {"lane": header["lane"], **run_scope}
     loop, check_command = build_loop(request)
     RUNNING.update(loop=loop, repo=request.repo)
     try:
@@ -222,6 +223,7 @@ def run_loop(request):
         loop.user_ruled_at = header.get(USER_RULED_AT_KEY, "")
         loop.adopted = adopted_rulings(header_adopted(header, header_findings))
         loop.session_id = request.session
+        loop.row_identity = run_identity
         loop.session_ruled = header_ruled(header, header_findings, SESSION_RULED_HEADER_KEY)
         loop.resume_approval_asks([parse_finding(text) for text in findings])
         first_pass(loop, findings, header.get(NO_REVIEW_KEY) == YES, structure_pass_skipped)
@@ -249,7 +251,7 @@ def run_loop(request):
                        request.out)
     ask_ids, ask_rows = write_telemetry(request.repo, run)
     outcome = loop.outcome(ask_ids, ask_rows)
-    outcome["row_identity"] = {"lane": header["lane"], **run_scope}
+    outcome["row_identity"] = run_identity
     return outcome
 
 

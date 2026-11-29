@@ -8557,6 +8557,22 @@ class RowIdentityLoopTest(ReviewLoopHarness, unittest.TestCase):
                    if row.get("disposition") == "fix"]
         self.assertEqual(sources, ["round", "last-pass"])
 
+    def test_a_round_fix_the_final_read_reports_again_keeps_the_round_source(self):
+        completed = self.run_script({
+            "code-reviewer": [{"result": FIX_REVIEW}, {"result": LATE_FIX}, {"result": LATE_FIX},
+                              {"result": CLEAN_REVIEW}],
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}}],
+            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+        })
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(self.run_sources(), ["round", "round", "last-pass", "fix-diff"])
+        fix_rows = [row for row in fake_ledger.recorded_rows(self.env, "review_finding")
+                    if row.get("disposition") == "fix"]
+        self.assertEqual([(row["iter"], row["source"]) for row in fix_rows], [("1", "round"), ("2", "round")])
+
 
 if __name__ == "__main__":
     unittest.main()

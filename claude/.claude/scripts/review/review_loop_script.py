@@ -910,6 +910,7 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
             "asks": self.asks,
             "ask_gates": self.ask_gates,
             "user_only_asks": self.user_only_asks,
+            "ask_identities": self.ask_identities,
             "dropped_asks": self.dropped_asks,
             "ask_ids": ask_ids,
             "ask_rows": ask_rows,

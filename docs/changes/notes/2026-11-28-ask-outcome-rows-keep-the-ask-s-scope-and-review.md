@@ -27,8 +27,14 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
   and each `fix` finding row of the run carries the same word.
 - A `/review` run with a base logs its run, finding, ask and outcome rows at scope `branch-exit`, as the launch passes
   to the ask commands; a run with no base stays `standalone`.
-- `lib/review_scope_names.py` owns the branch-exit and standalone scope words, and every script that writes or reads one
-  imports it.
+- `lib/review_scope_names.py` owns the branch-exit and standalone scope words. The Python scripts `refactor_flow.py`,
+  `review_launch.py`, `review_fix.py`, `review_loop_main.py` and `verify-log` import it; the bash scripts
+  `log-review-finding` and `log-review-check` hold the words as literals.
+- A fix a round found and the final read or the scoped re-review reports again keeps the source word of the pass that
+  first filed it, so its finding row says `round` and matches its run row.
+- An approval or wanted-change ask saved for a later loop is saved with its `row_identity` in `approval-asks.json`, and
+  a later loop that puts it back keeps the first run's lane, scope and phase on the packet entry and the outcome row,
+  also across two resumes. An entry saved by an older version has no identity and takes the resuming run's.
 
 ## Evidence
 

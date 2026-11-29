@@ -59,10 +59,13 @@ def ask_entry(ask, gate, finding_id, user_only=False, row_identity=None):
 
 
 def ask_entries(outcome):
-    """The packet's ask entries: each kept ask, then each dropped one with its drop reason."""
-    asks = [ask_entry(ask, outcome["ask_gates"].get(ask, handback.DEFAULT_GATE), outcome["ask_ids"].get(ask),
-                      ask in outcome["user_only_asks"], outcome["row_identity"])
-            for ask in outcome["asks"]]
+    """The packet's ask entries: each kept ask, then each dropped one with its drop reason. An ask the loop put back
+    from an earlier run carries that run's row identity (`ask_identities`); every other ask carries the run's."""
+    asks = []
+    for ask in outcome["asks"]:
+        identity = outcome["ask_identities"].get(ask) or outcome["row_identity"]
+        gate = outcome["ask_gates"].get(ask, handback.DEFAULT_GATE)
+        asks.append(ask_entry(ask, gate, outcome["ask_ids"].get(ask), ask in outcome["user_only_asks"], identity))
     dropped = outcome["dropped_asks"]
     return asks + [{"text": ask.text, "file_line": located(ask), "drop_reason": reason} for ask, reason in dropped]
 
@@ -120,7 +123,7 @@ EMPTY_OUTCOME = {
     "fix_rounds": 0, "post_cap_passes": [], "fixed": [], "skipped_fp": [], "held_unfixed": [], "blockers": [],
     "base_used": "", "given_base": "",
     "open_fixes": [], "asks": [], "ask_gates": {}, "user_only_asks": [], "dropped_asks": [], "ask_ids": {},
-    "ask_rows": [], "row_identity": {},
+    "ask_rows": [], "row_identity": {}, "ask_identities": {},
     "class_closure": "", "open_classes": [], "left_alone": [], "full_check": "", "full_check_command": "",
     "full_check_summaries": [],
     "check_changed": [], "check_rewrote_edited": [], "check_created": [], "files_touched": [], "nits": [],

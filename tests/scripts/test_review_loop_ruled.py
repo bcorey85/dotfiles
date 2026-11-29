@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import types
+import typing
 import unittest
 from unittest import mock
 
@@ -498,6 +499,96 @@ class ApprovalAskResumeTest(unittest.TestCase):
         later = self.host()
         later.resume_approval_asks([])
         self.assertEqual(later.asks, [])
+
+    PHASE_IDENTITY: typing.ClassVar[dict] = {"lane": "code", "scope": "phase", "phase": "3"}
+    STANDALONE_IDENTITY: typing.ClassVar[dict] = {"lane": "review", "scope": "standalone"}
+
+    def host_with_identity(self, identity):
+        host = self.host(reverts=True)
+        host.row_identity = identity
+        return host
+
+    def packet_identities(self, host):
+        """The row_identity of each ask entry the packet of `host`'s run holds, the run itself being standalone."""
+        outcome = {**review_loop_packet.EMPTY_OUTCOME, "asks": host.asks, "ask_identities": host.ask_identities,
+                   "row_identity": self.STANDALONE_IDENTITY}
+        return [entry["row_identity"] for entry in review_loop_packet.ask_entries(outcome)]
+
+    def test_a_phase_approval_ask_a_standalone_run_resumes_keeps_its_phase_identity(self):
+        self.edit_claude_md()
+        phase_run = self.host_with_identity(self.PHASE_IDENTITY)
+        phase_run.revert_approval_edit = lambda path: False
+        phase_run.ask_for_approval_only_edits(["CLAUDE.md"], [])
+
+        resumed = self.host_with_identity(self.STANDALONE_IDENTITY)
+        resumed.resume_approval_asks([])
+
+        self.assertEqual(self.packet_identities(resumed), [self.PHASE_IDENTITY])
+
+    def test_a_phase_wanted_change_ask_a_standalone_run_resumes_keeps_its_phase_identity(self):
+        finding = parse_finding("`CLAUDE.md:2` [bug] Proposed change: add the new rule to the list.")
+        self.edit_claude_md()
+        self.host_with_identity(self.PHASE_IDENTITY).ask_for_approval_only_edits(["CLAUDE.md"], [finding])
+
+        resumed = self.host_with_identity(self.STANDALONE_IDENTITY)
+        resumed.resume_approval_asks([])
+
+        self.assertEqual(self.packet_identities(resumed), [self.PHASE_IDENTITY])
+
+    def test_an_ask_carried_through_two_resumes_keeps_the_first_runs_identity(self):
+        finding = parse_finding("`CLAUDE.md:2` [bug] Proposed change: add the new rule to the list.")
+        self.edit_claude_md()
+        self.host_with_identity(self.PHASE_IDENTITY).ask_for_approval_only_edits(["CLAUDE.md"], [finding])
+        first_resume = self.host_with_identity(self.STANDALONE_IDENTITY)
+        first_resume.resume_approval_asks([])
+
+        second_resume = self.host_with_identity({"lane": "review", "scope": "branch-exit"})
+        second_resume.resume_approval_asks([])
+
+        self.assertEqual(self.packet_identities(second_resume), [self.PHASE_IDENTITY])
+
+    def test_an_approval_ask_carried_through_two_resumes_keeps_the_first_runs_identity(self):
+        self.edit_claude_md()
+        phase_run = self.host_with_identity(self.PHASE_IDENTITY)
+        phase_run.revert_approval_edit = lambda path: False
+        phase_run.ask_for_approval_only_edits(["CLAUDE.md"], [])
+        first_resume = self.host_with_identity(self.STANDALONE_IDENTITY)
+        first_resume.resume_approval_asks([])
+
+        second_resume = self.host_with_identity({"lane": "review", "scope": "branch-exit"})
+        second_resume.resume_approval_asks([])
+
+        self.assertEqual(self.packet_identities(second_resume), [self.PHASE_IDENTITY])
+
+    def test_entries_saved_with_no_identity_take_the_resuming_runs_identity_without_a_crash(self):
+        self.edit_claude_md()
+        old_run = self.host()
+        old_run.revert_approval_edit = lambda path: False
+        old_run.ask_for_approval_only_edits(["CLAUDE.md"], [])
+        old_wanted = approval_asks_store.wanted_entry(
+            "`AGENTS.md:1` [bug] Wants a change. Change: add it (edit to `AGENTS.md`)",
+            "add it (edit to `AGENTS.md`)", "AGENTS.md", 1, "Wants a change")
+        paths, _wanted = approval_asks_store.read_saved_asks(self.repo)
+        approval_asks_store.write_saved_asks(self.repo, paths, [old_wanted])
+
+        resumed = self.host_with_identity(self.STANDALONE_IDENTITY)
+        resumed.resume_approval_asks([])
+
+        self.assertEqual(len(resumed.asks), 2)
+        self.assertEqual(self.packet_identities(resumed), [self.STANDALONE_IDENTITY, self.STANDALONE_IDENTITY])
+
+    def test_a_ruled_approval_ask_leaves_the_saved_identities_of_the_others(self):
+        self.edit_claude_md()
+        (pathlib.Path(self.repo) / "AGENTS.md").write_text("agents\n")
+        phase_run = self.host_with_identity(self.PHASE_IDENTITY)
+        phase_run.revert_approval_edit = lambda path: False
+        phase_run.ask_for_approval_only_edits(["CLAUDE.md", "AGENTS.md"], [])
+        ruled = {"question": "q", "file_line": "CLAUDE.md:1", "user_only": True,
+                 "change": approval_asks_store.approval_change("CLAUDE.md")}
+
+        approval_asks_store.forget_ruled_approval_paths(self.repo, [ruled])
+
+        self.assertEqual(approval_asks_store.read_saved_identities(self.repo), {"AGENTS.md": self.PHASE_IDENTITY})
 
     def test_a_ruled_unmarked_wanted_change_ask_leaves_the_saved_wanted_entry(self):
         target = approval_asks_store.wanted_edit_target(SCRIPTS_CLAUDE_MD)

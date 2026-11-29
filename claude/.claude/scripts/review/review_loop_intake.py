@@ -135,8 +135,12 @@ class ReviewIntake:
 
     def refile(self, earlier, finding):
         """Updates an earlier round's entry from the same finding filed again, keeping its spot. The label is set
-        again from this round's diff, class and line."""
+        again from this round's diff, class and line. The entry keeps the source word of the pass that first filed it,
+        so a fix a round found and the final read reports again stays `round`; an entry with no source takes this
+        pass's."""
         finding["spot"] = earlier["spot"]
+        if "source" in earlier:
+            finding["source"] = earlier["source"]
         if finding["disposition"] == "ask":
             finding["finding"] = earlier["finding"]
         finding["docs_kind"] = docs_kind(self.repo, self.docs_added, finding["finding"])

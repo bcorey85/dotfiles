@@ -596,9 +596,13 @@ def print_done_again(state, all_held_call, launch_line, retryable):
     (`all_held_call`). For a call that logged outcomes, its `launch_line` is printed again: the first call may
     have been cut off before its launch line was run. A call that held every ask has no fix run and prints
     none. The held line is printed again too, as it gives the held packet's id and the user's call; it names a
-    retry only when the repeated call is `retryable`, the current packet's own. The launch line is withheld when
-    another packet was ruled after this one and its run was printed or this run is no longer pending. The call
-    is refused when the run still looks pending but the findings file holds another packet's asks."""
+    retry only when the repeated call is `retryable`, the current packet's own. For a `retryable` call, when
+    another packet was ruled last, the launch line is withheld if this run is no longer pending, or if the
+    findings file no longer holds this packet's asks and the last ruling printed a run. Any other `retryable`
+    call whose findings file does not hold this packet's asks is refused. A `retryable` call whose launch line was
+    dropped (a later ruling replaced its findings file) prints the replaced-run line while its accepted asks are
+    in no findings file. For any other call the launch line is withheld when the findings file holds the kept
+    held packet's asks."""
     done_line = "The ask outcomes were already logged."
     if all_held_call:
         done_line = "The call held every ask; nothing was ruled."
@@ -608,15 +612,41 @@ def print_done_again(state, all_held_call, launch_line, retryable):
         has_logged_outcomes = bool(state.get("ask_outcomes"))
         held_lines = held_summary_lines(held_packet, state["packet_id"], retryable=retryable,
                                         parent_has_plain_asks=has_logged_outcomes)
+    if retryable and not all_held_call and not launch_line and holds_accepted_asks(state):
+        return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
     if all_held_call or not launch_line:
         return print_action("done", done_line, "Run nothing more.", *held_lines)
-    ruled_since = retryable and last_ruled_packet_id(state) != state["packet_id"]
-    if ruled_since and (state.get("last_asks_launch_line") or launch_line != state.get(PENDING_LAUNCH_KEY)):
+    if retryable:
+        ruled_since = last_ruled_packet_id(state) != state["packet_id"]
+        replaced = not findings_file_holds(stored_finding_lines(state))
+        not_pending = launch_line != state.get(PENDING_LAUNCH_KEY)
+        later_run_printed = replaced and bool(state.get("last_asks_launch_line"))
+        if ruled_since and (not_pending or later_run_printed):
+            return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
+        if replaced:
+            raise UsageError("asks-done is a retry, and " + OTHER_FINDINGS_TEXT)
+    if not retryable and held_run_in_file(held_packet):
         return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
-    finding_lines = stored_finding_lines(state) if ruled_since else []
-    if ruled_since and not findings_file_holds(finding_lines):
-        raise UsageError("asks-done is a retry, and " + OTHER_FINDINGS_TEXT)
     return print_action("done", done_line, PRINTED_RUN_LINE, launch_line, *held_lines)
+
+
+def holds_stored_answers(packet):
+    """Whether packet has the logged outcomes and notes its findings-file lines are built from."""
+    return bool(packet.get("ask_outcomes")) and packet.get("ask_notes") is not None
+
+
+def holds_accepted_asks(packet):
+    """Whether the stored answers of packet put at least one ask in a findings file."""
+    return holds_stored_answers(packet) and bool(stored_finding_lines(packet))
+
+
+def held_run_in_file(held_packet):
+    """Whether the findings file holds the asks of the kept held packet's printed run."""
+    if held_packet is None or not held_packet.get("asks_launch_line"):
+        return False
+    if not holds_stored_answers(held_packet):
+        return False
+    return findings_file_holds(stored_finding_lines(held_packet))
 
 
 def mark_packet_answered(state, target):
@@ -741,12 +771,24 @@ def correct_blocker(state):
     if state.get("stage") != "done":
         return ("the first asks-done still has unlogged asks. Finish it with the same plain asks-done call, "
                 "then run --correct.")
+    findings_file = review_fix_dir() / ASK_FINDINGS_NAME
+    ruled_last = last_ruled_packet_id(state) == state["packet_id"]
+    has_stored_answers = state.get("ask_outcomes") is not None and state.get("ask_notes") is not None
+    other_asks_in_file = (findings_file.exists() and has_stored_answers
+                          and not findings_file_holds(stored_finding_lines(state)))
+    # A kept packet with a launch line is a ruling that logged only partly: the last finished ruling can still be
+    # this packet's while that packet's run replaced the file.
+    partly_logged = any(kept.get("asks_launch_line") for kept in state.get("waiting_packets") or [])
+    if pending_line and (partly_logged or not ruled_last) and other_asks_in_file:
+        return ("the findings file belongs to another packet, whose accepted asks --correct would overwrite or "
+                "delete. Make the changed answer by hand.")
     return None
 
 
 def refuse_unless_correctable(state, packet_id):
     """Refuses --correct with no pending printed run, with a pending run of an earlier packet, while the first
-    asks-done still has unlogged asks, and for a packet other than the current one."""
+    asks-done still has unlogged asks, while the findings file holds another packet's asks, and for a packet other
+    than the current one."""
     blocker = correct_blocker(state)
     if blocker:
         raise UsageError(blocker)
@@ -957,6 +999,9 @@ def command_asks_done(argv):
     finding_lines = ask_finding_lines(asks, finding_outcomes, notes, uniform_deciders(asks, decided_by))
     findings_file = write_unprinted_fix_run(state, target, finding_lines, decided_by)
 
+    run_replaced = (not findings_file and bool(target.get("asks_launch_line"))
+                    and not findings_file_holds(stored_finding_lines(target)))
+
     logged_now = log_fix_ask_outcomes(target, asks, outcomes, decided_by)
     ask_counts, failures = logged_now.ask_counts, logged_now.failures
     # A kept parent has left the waiting packets, so its call is retryable only while a row failed to log.
@@ -980,6 +1025,9 @@ def command_asks_done(argv):
             summary_lines += [STALE_RUN_FOLDER_FINDINGS_REMOVED]
 
     if not failures:
+        # The launch line goes only once every row logged: a retry that fails again prints the notice again.
+        if run_replaced:
+            del target["asks_launch_line"]
         mark_packet_answered(state, target)
     save_fix_state(state)
     # After the save: a crash before it leaves no held record that no saved kept packet holds, which a later loop
@@ -989,6 +1037,8 @@ def command_asks_done(argv):
 
     if findings_file:
         print_fix_run(target, findings_file, summary_lines)
+    elif run_replaced:
+        print_action("done", *summary_lines, REPLACED_RUN_LINE)
     elif target.get("asks_launch_line"):
         print_action("done", *summary_lines,
                      PRINTED_RUN_LINE, target["asks_launch_line"])

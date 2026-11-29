@@ -568,9 +568,7 @@ class FullCheckTest(unittest.TestCase):
 
     def test_a_caller_ci_run_replaces_the_declared_check_and_runs_no_command(self):
         head = self.committed_repo()
-        patcher = fake_gh.patch_path(stdout=fake_gh.run_json(head_sha=head))
-        self.addCleanup(patcher.stop)
-        self.declare_check(f"touch {self.repo}/ran")
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
         text = "https://ci.example/actions/runs/42"
 
         result, _tail, _details = full_check.run(self.repo, f"touch {self.repo}/ran", self.log, 120, receipt=False,
@@ -583,7 +581,6 @@ class FullCheckTest(unittest.TestCase):
         self.assertFalse(full_check.is_failure(result))
 
     def finished_row_of_ci_run(self, text):
-        self.declare_check(f"touch {self.repo}/ran")
         result, _tail, _details = full_check.run(self.repo, f"touch {self.repo}/ran", self.log, 120, ci_run=text)
         self.assertFalse((self.repo / "ran").exists())
         started, rows = full_check_receipt.latest_run(self.repo)
@@ -597,8 +594,7 @@ class FullCheckTest(unittest.TestCase):
 
     def test_a_caller_ci_run_writes_a_satisfied_finished_receipt_row(self):
         head = self.committed_repo()
-        patcher = fake_gh.patch_path(stdout=fake_gh.run_json(head_sha=head))
-        self.addCleanup(patcher.stop)
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
 
         finished = self.finished_row_of_ci_run("run 7")
 
@@ -616,8 +612,7 @@ class FullCheckTest(unittest.TestCase):
         }
         for name, (stdout, expected) in cases.items():
             with self.subTest(name):
-                patcher = fake_gh.patch_path(stdout=stdout)
-                self.addCleanup(patcher.stop)
+                patcher = fake_gh.patch_path(self, stdout=stdout)
 
                 finished = self.finished_row_of_ci_run("run 7")
 
@@ -628,8 +623,7 @@ class FullCheckTest(unittest.TestCase):
 
     def test_a_ci_run_text_with_no_id_is_unsatisfied(self):
         head = self.committed_repo()
-        patcher = fake_gh.patch_path(stdout=fake_gh.run_json(head_sha=head))
-        self.addCleanup(patcher.stop)
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
         finished = self.finished_row_of_ci_run("run-42")
         self.assertFalse(finished["satisfied"])
         self.assertIn("names no CI run id", finished["result"])
@@ -637,8 +631,7 @@ class FullCheckTest(unittest.TestCase):
     def test_no_ci_run_makes_no_gh_call(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
         calls = self.repo / "gh-calls"
-        patcher = fake_gh.patch_path(calls_file=calls)
-        self.addCleanup(patcher.stop)
+        fake_gh.patch_path(self, calls_file=calls)
         self.declare_check(PASSING_SUITE)
 
         full_check.run(self.repo, PASSING_SUITE, self.log, 120)

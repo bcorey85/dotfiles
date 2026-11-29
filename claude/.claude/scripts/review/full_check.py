@@ -461,7 +461,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         source=None, ci_run="", skipped=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
     lib/ci_run.py asks GitHub about the named run, the receipt row is satisfied only when the run is green on the
-    reviewed head, and the result is caller_ci_result(ci_run) with `; not verified: <reason>` otherwise. With
+    reviewed head and the work tree equals HEAD apart from the log and the notes paths, and the result is
+    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise. With
     `skipped` (the caller turned the check off) no command runs either: a satisfied receipt marked `skipped`
     (only the review loop's hand-back gate accepts it) and the result NOT_RUN_CALLER_SKIPPED.
 
@@ -499,7 +500,7 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         return result, tail, details
 
     if ci_run:
-        # Fail closed: the receipt is satisfied only when GitHub reports the named run green on the reviewed head.
+        # Fail closed: the receipt is satisfied only when lib/ci_run.py finds that the run verifies the tree.
         not_verified = unverified_reason(repo, ci_run, log)
         return finish(caller_ci_result(ci_run, not_verified), "", satisfied=not not_verified)
 

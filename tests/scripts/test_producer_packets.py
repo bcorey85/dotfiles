@@ -131,9 +131,9 @@ class FullCheckResultTest(unittest.TestCase):
         repo = pathlib.Path(scratch.name)
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         head = fake_gh.commit_in(repo)
-        patcher = fake_gh.patch_path(stdout=fake_gh.run_json(head_sha=head))
-        self.addCleanup(patcher.stop)
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
         result, _tail, _details = full_check.run(repo, None, repo / "gate.log", 60, receipt=False, ci_run="run 42")
+        self.assertEqual(result, full_check.caller_ci_result("run 42"))
         packet["full_check"] = result
         self.assertIn("Full check: not run (CI gate: run 42)", handback.full_check_lines(packet))
 

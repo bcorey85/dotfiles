@@ -5,10 +5,11 @@ import json
 import os
 import pathlib
 import shutil
-import stat
 import subprocess
 import tempfile
 from unittest import mock
+
+import stubs
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -30,29 +31,31 @@ def run_json(status="completed", conclusion="success", head_sha=""):
     return json.dumps({"status": status, "conclusion": conclusion, "headSha": head_sha})
 
 
-def patch_path(stdout="", stderr="", code=0, sleep=0, calls_file=None):
-    """Start a patch that puts a fake `gh` first on PATH: it touches `calls_file` when given, prints `stdout` and
-    `stderr`, sleeps, and exits `code`. Returns the patcher (already started; the caller adds
-    `addCleanup(patcher.stop)`)."""
+def patch_path(test, stdout="", stderr="", code=0, sleep=0, calls_file=None, body_prefix=""):
+    """Start a patch that puts a fake `gh` first on PATH: it runs the shell lines in `body_prefix`,
+    touches `calls_file` when given, prints `stdout` and `stderr`, sleeps, and exits `code`.
+    Returns the started patcher; `test` stops it and removes the folder at cleanup."""
     folder = pathlib.Path(tempfile.mkdtemp(prefix="fake-gh-"))
-    script = folder / "gh"
+    test.addCleanup(shutil.rmtree, folder, ignore_errors=True)
     record = f"touch '{calls_file}'\n" if calls_file else ""
-    script.write_text("#!/bin/sh\n"
-                      f"{record}"
-                      f"sleep {sleep}\n"
-                      f"printf '%s' '{stdout}'\n"
-                      f"printf '%s' '{stderr}' >&2\n"
-                      f"exit {code}\n")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    body = (f"{body_prefix}{record}"
+            f"sleep {sleep}\n"
+            f"printf '%s' '{stdout}'\n"
+            f"printf '%s' '{stderr}' >&2\n"
+            f"exit {code}")
+    stubs.write_stub(folder / "gh", body)
     patcher = mock.patch.dict(os.environ, {"PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"})
     patcher.start()
+    test.addCleanup(patcher.stop)
     return patcher
 
 
-def patch_path_without_gh():
-    """Start a patch whose PATH holds only git, so `gh` cannot start."""
+def patch_path_without_gh(test):
+    """Start a patch whose PATH holds only git, so `gh` cannot start; `test` stops it at cleanup."""
     folder = tempfile.mkdtemp(prefix="no-gh-")
+    test.addCleanup(shutil.rmtree, folder, ignore_errors=True)
     os.symlink(shutil.which("git"), os.path.join(folder, "git"))
     patcher = mock.patch.dict(os.environ, {"PATH": folder})
     patcher.start()
+    test.addCleanup(patcher.stop)
     return patcher

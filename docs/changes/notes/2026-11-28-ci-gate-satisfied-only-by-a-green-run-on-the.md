@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "fixed"
 title: "ci-gate: satisfied only by a green run on the reviewed head"
-description: "full_check.run with a named CI run writes a satisfied receipt only when GitHub reports that run completed, successful and on HEAD, with a clean work tree."
+description: "full_check.run with a named CI run writes a satisfied receipt only when GitHub reports that run completed, successful and on HEAD, with a work tree equal to HEAD apart from the log and the notes paths."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-28T21:18:17-06:00"}
 seq: 6
 kind: "fix"
@@ -20,8 +20,8 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 The CI gate wrote a satisfied full-check receipt for any text, so a red, pending or unknown run counted as a verified
 tree. `lib/ci_run.py` now reads the named run with `gh run view` and the receipt is satisfied only for a completed,
-successful run on HEAD's sha with the work tree equal to HEAD. Any other state writes an unsatisfied row whose result
-says why.
+successful run on HEAD's sha with the work tree equal to HEAD apart from the log and the notes paths. Any other state
+writes an unsatisfied row whose result says why.
 
 ## Evidence
 
@@ -40,7 +40,9 @@ Each of the five states writes the finished row with the right satisfied value a
 
 ## Watch
 
-A CI run text that names no id now fails the gate; callers must put `run <id>` or the run URL in it.
+A CI run text that names no id leaves the receipt unsatisfied, and the review loop still converges; callers must put `run <id>`, the run URL or the id alone in it.
+A /code resume after an unverified result can drop `--ci-gate`, since its skill step reads the result without the
+suffix; agent-evals-6b queues that follow-up.
 
 ## Back-out
 

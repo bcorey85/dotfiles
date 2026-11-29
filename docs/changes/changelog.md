@@ -93,7 +93,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
-* [ci-gate: satisfied only by a green run on the reviewed head](notes/2026-11-28-ci-gate-satisfied-only-by-a-green-run-on-the.md) [shared/ci-run, script/full-check] full_check.run with a named CI run writes a satisfied receipt only when GitHub reports that run completed, successful and on HEAD, with a clean work tree.
+* [ci-gate: satisfied only by a green run on the reviewed head](notes/2026-11-28-ci-gate-satisfied-only-by-a-green-run-on-the.md) [shared/ci-run, script/full-check] full_check.run with a named CI run writes a satisfied receipt only when GitHub reports that run completed, successful and on HEAD, with a work tree equal to HEAD apart from the log and the notes paths.
 * [Push check refuses a push while the branch holds an unruled phase ask](notes/2026-11-28-push-check-refuses-a-push-while-the-branch-holds.md) [script/git-discipline-gate, script/push-asks] git push is denied while the checked-out branch, when it is what is pushed, holds a phase reviewer ask with no ruling, unless the open batch holds a user-only ask, which passes with a note.
 * [pull_keep_index names the untracked files that block a failed pull](notes/2026-11-28-pull-keep-index-names-the-untracked-files-that.md) [script/pull-keep-index] A failed pull or failed shared fast-forward now lists each untracked, not ignored file the incoming commit adds, with whether it matches the upstream copy.
 * [parallel_tests gives each test process an empty stdin](notes/2026-11-28-parallel-tests-gives-each-test-process-an-empty.md) [script/parallel-tests] parallel_tests starts each test process with a null stdin, so a test that reads stdin no longer waits on the runner's open stdin.

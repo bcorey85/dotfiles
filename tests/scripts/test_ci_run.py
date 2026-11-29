@@ -23,8 +23,7 @@ class CiRunTestCase(unittest.TestCase):
         self.log = self.repo / "review-gate.log"
 
     def use_gh(self, **options):
-        patcher = fake_gh.patch_path(**options)
-        self.addCleanup(patcher.stop)
+        fake_gh.patch_path(self, **options)
 
     def reason(self, text="run 46218310372"):
         return ci_run.unverified_reason(self.repo, text, self.log)
@@ -43,6 +42,30 @@ class RunStateTest(CiRunTestCase):
         self.use_gh(stdout=fake_gh.run_json(status="in_progress", conclusion="", head_sha=self.head))
         self.assertIn("in_progress", self.reason())
 
+    def test_a_completed_run_with_no_conclusion_is_a_reason(self):
+        self.use_gh(stdout=fake_gh.run_json(conclusion="", head_sha=self.head))
+        self.assertIn("no conclusion", self.reason())
+
+    def test_a_commit_that_lands_during_the_gh_call_is_a_reason(self):
+        prefix = (f"echo next > '{self.repo}/seed.txt'\n"
+                  f"GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null "
+                  f"git -C '{self.repo}' -c user.name=t -c user.email=t@example.com commit -q -a -m next\n")
+        self.use_gh(stdout=fake_gh.run_json(head_sha=self.head), body_prefix=prefix)
+        self.assertIn("work tree differs", self.reason())
+        self.assertNotEqual(ci_run.full_check_receipt.current_head(self.repo), self.head)
+
+    def test_a_folder_outside_git_cannot_read_head(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        outside = pathlib.Path(scratch.name)
+        self.assertEqual(ci_run.unverified_reason(outside, "run 1", outside / "review-gate.log"),
+                         "HEAD cannot be read")
+
+    def test_an_unreadable_work_tree_is_a_reason(self):
+        self.use_gh(stdout=fake_gh.run_json(head_sha=self.head))
+        with mock.patch.object(ci_run.full_check_receipt, "notes_free_tree", return_value=None):
+            self.assertEqual(self.reason(), "the work tree cannot be read")
+
     def test_a_red_run_is_a_reason(self):
         self.use_gh(stdout=fake_gh.run_json(conclusion="failure", head_sha=self.head))
         self.assertIn("failure", self.reason())
@@ -60,14 +83,12 @@ class UnreadableRunTest(CiRunTestCase):
         }
         for name, (options, expected) in cases.items():
             with self.subTest(name):
-                patcher = fake_gh.patch_path(**options)
-                self.addCleanup(patcher.stop)
+                patcher = fake_gh.patch_path(self, **options)
                 self.assertIn(expected, self.reason())
                 patcher.stop()
 
     def test_a_missing_gh_is_a_reason(self):
-        patcher = fake_gh.patch_path_without_gh()
-        self.addCleanup(patcher.stop)
+        fake_gh.patch_path_without_gh(self)
         self.assertIn("gh could not start", self.reason())
 
     def test_a_timeout_is_a_reason(self):
@@ -87,10 +108,10 @@ class RunIdTest(CiRunTestCase):
                 self.assertEqual(self.reason(text), "")
 
     def test_a_text_with_no_id_or_two_ids_is_a_reason_and_makes_no_gh_call(self):
-        patcher = fake_gh.patch_path_without_gh()
-        self.addCleanup(patcher.stop)
+        fake_gh.patch_path_without_gh(self)
         cases = {"run-42": "no CI run id", "<run>": "no CI run id",
                  "script-tests on the pushed hash, not yet run": "no CI run id",
+                 "run 2b911de22": "no CI run id", "run 2026-11-28": "no CI run id", "²": "no CI run id",
                  "run 1 and run 2": "more than one"}
         for text, expected in cases.items():
             with self.subTest(text):

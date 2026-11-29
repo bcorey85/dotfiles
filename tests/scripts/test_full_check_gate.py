@@ -95,8 +95,7 @@ def green_ci_host(test, folder):
     """A RealRunHost whose repo holds a commit, with a fake gh that reports every run green on that commit."""
     host = RealRunHost(folder)
     head = fake_gh.commit_in(host.repo)
-    patcher = fake_gh.patch_path(stdout=fake_gh.run_json(head_sha=head))
-    test.addCleanup(patcher.stop)
+    fake_gh.patch_path(test, stdout=fake_gh.run_json(head_sha=head))
     return host
 
 

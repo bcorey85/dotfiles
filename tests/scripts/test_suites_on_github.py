@@ -213,6 +213,9 @@ class TestEnvironmentTest(unittest.TestCase):
         self.assertEqual(toolkit_paths.SETTING_OFF_ENV.items() & os.environ.items(),
                          toolkit_paths.SETTING_OFF_ENV.items())
 
+    def test_the_forced_off_variable_is_the_one_the_owner_reads(self):
+        self.assertEqual(toolkit_paths.SETTING_OFF_ENV, {suites_on_github.SUITES_ON_GITHUB_OFF: "1"})
+
 
 class MayRunLocallyTest(unittest.TestCase):
     """A step runs only on the named conditions; everything else is left out."""

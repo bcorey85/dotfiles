@@ -22,6 +22,7 @@ import review_loop_scoped_tests
 import review_loop_script
 import review_loop_stray_files
 import script_utils
+import suites_on_github
 import suites_setting_file
 import test_review_loop_script as loop_tests
 
@@ -1139,7 +1140,7 @@ class ScopeGuardTest(unittest.TestCase):
 
 class StubLoop(review_loop_scoped_tests.ScopedTestRuns, review_loop_stray_files.StrayFiles):
     """The host of the stray-file gate: the attributes it reads, and a canned scoped run."""
-    suites_source = suites_setting_file.suites_on_github.Source("/nonexistent/suites-on-github", 0, "/nonexistent")
+    suites_source = suites_on_github.Source("/nonexistent/suites-on-github", 0, "/nonexistent")
 
     def __init__(self, gate_commands, run):
         self.gate_commands = gate_commands
@@ -1182,7 +1183,7 @@ class StrayGateTest(unittest.TestCase):
                 loop.pre_existing = pre_existing
                 self.assertEqual(loop.stray_gate_passes(), expected, label)
 
-    @mock.patch.dict("os.environ", {"SUITES_ON_GITHUB_OFF": ""})
+    @mock.patch.dict("os.environ", {suites_on_github.SUITES_ON_GITHUB_OFF: ""})
     def test_a_gate_command_the_setting_left_out_never_reads_as_passed(self):
         red = {"tails": ["tail"], "real_failures": [("cmd", "exit 1", "out")]}
         for fields, pre_existing, expected in (({}, False, None), (red, True, None), (red, False, False)):

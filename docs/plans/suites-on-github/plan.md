@@ -163,6 +163,10 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   with its finding is on bench-base. LB15 and LB16, a lane session ruling, stand.
 - Ruling (session agent-evals-c3, 2026-11-29, no criterion changed): the bench branch landed as bench-base 3949862b, so the
   commit goes ahead. The detector and test cleanups left out of 5062dfa2 get no follow-up. The UQ01 finding keeps its text.
+- Ruling (this lane session, 2026-11-29, no criterion changed): the branch-end review's two asks are rejected in this branch.
+  The `## Final report` text of `lane-brief.md` says to push once the suite passes, in a chained command the lane push
+  exemption does not cover; a reword needs its own rule-meter runs, so it is reported to agent-evals-c3. AC3 gets no wording
+  test, since its text is measured by the rule meter.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

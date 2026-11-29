@@ -61,8 +61,9 @@ def check_no_text_before_first_item(item_path, body, first_line):
         if starts_item:
             return
         if line.strip():
-            raise plan_format.PlanFormatError(f"{item_path}:{first_line + offset}: text stands before the first "
-                                  f"top-level criterion and would be dropped: {line.strip()[:80]}")
+            raise plan_format.PlanFormatError(
+                f"{item_path}:{first_line + offset}: text stands before the first "
+                f"top-level criterion and would be dropped: {line.strip()[:80]}")
 
 
 def item_context(item_path, item_text):
@@ -79,8 +80,9 @@ def item_context(item_path, item_text):
             continue
         where = f"{item_path}:{index + 1}:"
         if plan_format.AC_HEADING.match(line):
-            raise plan_format.PlanFormatError(f"{where} second criteria heading `{line.strip()}`; the ticket holds one "
-                                  "criteria section, so fix the item")
+            raise plan_format.PlanFormatError(
+                f"{where} second criteria heading `{line.strip()}`; the ticket holds one "
+                "criteria section, so fix the item")
         if plan_format.COMMENTS_HEADING.match(line):
             raise plan_format.PlanFormatError(
                 f"{where} comments heading `{line.strip()}`; the ticket holds its own comments section, "
@@ -95,8 +97,9 @@ def read_queue_item(ticket_path, line_number, slug):
     form."""
     file_name = f"{slug}.md"
     if not re.fullmatch(plan_format.QUEUE_SLUG_FORM, file_name):
-        raise plan_format.PlanFormatError(f"{ticket_path}:{line_number}: slug `{slug}` is not the queue form "
-                              f"`{plan_format.QUEUE_SLUG_FORM}` once `.md` is added")
+        raise plan_format.PlanFormatError(
+            f"{ticket_path}:{line_number}: slug `{slug}` is not the queue form "
+            f"`{plan_format.QUEUE_SLUG_FORM}` once `.md` is added")
 
     source = f"{plan_format.QUEUE_SOURCE_PREFIX}{file_name}"
     plan_format.queue_item_author(ticket_path, line_number, source)
@@ -139,13 +142,14 @@ def check_criteria(ticket_path, text, items):
         if found != wanted:
             raise plan_format.PlanFormatError(
                 f"{ticket_path}: criterion {position} reads back as `{found}`, not the item's `{wanted}`")
-    raise plan_format.PlanFormatError(f"{ticket_path}: the ticket reads {len(read_back)} criteria, the items hold "
-                          f"{len(expected)}")
+    raise plan_format.PlanFormatError(
+        f"{ticket_path}: the ticket reads {len(read_back)} criteria, the items hold "
+        f"{len(expected)}")
 
 
 def check_sources(ticket_path, text, items):
-    """Raises PlanFormatError naming each queue path that queue_source_lines or queue_path_mentions finds in the
-    ticket text and no item given owns, and each item's path that neither finds."""
+    """Raises PlanFormatError naming each queue path that plan_format.named_queue_items finds in the
+    ticket text and no item given owns, and each item's path that it does not find."""
     lines = text.splitlines()
     named_items = plan_format.named_queue_items(lines)
     found = {plan_format.queue_source_path(value) for _number, value in named_items}

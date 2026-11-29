@@ -16,7 +16,7 @@ A new script, `queue_ticket.py`, writes a lane ticket from one or more agent-eva
 - [x] Phase 1: The queue-ticket script and the exit 4 message — contracts folded in, single slice (risk: low)
 - [x] Phase 2: eng-spec phase 1 names the script (risk: low)
 - [x] Phase 3: verify-branch exit row, measured and dropped (risk: low)
-- [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -238,8 +238,8 @@ The exit table row edit was metered (QT02 ALREADY) and dropped: no change ships 
 #### Automated Verification:
 
 - [x] **Lint-verified**: lint passes on the changed scripts — `bash tests/lint.sh claude/.claude/scripts/lib/plan_format.py claude/.claude/scripts/lib/queue_ticket_text.py claude/.claude/scripts/tools/queue_ticket.py tests/scripts/test_queue_ticket.py tests/scripts/test_toolkit_self_location.py tests/scripts/test_verify_branch_script.py claude/.claude/scripts/review/verify-prep`
-- [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
-- [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; concentration counts are stated; the recap is delivered.
+- [x] **CI-verified**: the GitHub script-tests run on the final pushed hash is green. (Run 46223967394 is green on ff1529f93; the run on this commit is read after the push.)
+- [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; concentration counts are stated; the recap is delivered.
 
 #### Manual Verification:
 

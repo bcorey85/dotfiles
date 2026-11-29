@@ -101,6 +101,7 @@ Lane run: the D items are ruled by this lane session on 2026-11-28 from the arch
 - **Trade-off accepted:** none.
 
 ### 10. Suite receipt skip (D10)
+- **Replaced by decision 26 (agent-evals-15, 2026-11-28).**
 - **Choice:** keep land_lane's skip on a green receipt for the merged tree.
 - **Reasoning:** the repo rule (CLAUDE.md suite_receipt line) already trusts it for merges.
 - **Alternatives rejected:** always rerun the suite. Adds a full suite run to every landing.
@@ -204,6 +205,7 @@ Ruled by orchestrator agent-evals-15 (AC owner: session) on 2026-11-28:
 - AC6 and AC7 (the class limit), AC26 (three push attempts), and a crashed kind-fields checker counting as a failed check: approved.
 - A failed run after the base merge keeps the merge commit on the lane: approved.
 - Uncommitted edits in the main checkout to files neither trusted nor incoming do not stop the gate: approved.
+- AC24 reworded: the existing land_lane tests pass with the local-suite switch on, bodies unchanged; with it off, the default, land_lane starts no local suite and lands only on a green script-tests run for the exact merged sha. Only shared setup may set TEST_SOURCE; no test is dropped or skipped. The constant with no environment variable or argument is accepted. The session's ruling, not the user's (`plan_check.py owner`: session).
 - AC27: a failed pull of main after a good push exits 4, never 1 or 3, and prints `master pushed <hash>; main checkout pull failed: <cmd>`. Changed from the lane's proposal (pull_keep_index's own exit code), because a lane that reads 1 reruns and pushes again.
 
 ## Plan review round 1 (2026-11-28)
@@ -221,3 +223,44 @@ Report: ./review-round1-shard-a.md. 4 GAP, 0 BLOCKER, 6 NIT.
 - **Reasoning:** each is a test or ordering fix with no design choice.
 - **Alternatives rejected:** an env override of `PULL_SCRIPT` (a new trusted-input bypass); a credit-ahead fixture.
 - **Trade-off accepted:** none.
+
+## GitHub runs the tests (2026-11-28)
+
+As agent-evals-15 reported it, the user ruled on 2026-11-28 that no test suite or CI runs on this machine for now and GitHub runs them. Orchestrator agent-evals-15 ruled on 2026-11-28 how the plan meets that (decisions 26 to 28). No AC changes wording.
+
+### 26. GitHub run in place of the suite (A; replaces D10) — agent-evals-15, 2026-11-28
+- **Choice:** the gate needs a successful script-tests run on the exact merged sha, matched on head_sha. Missing, pending past a timeout, cancelled and failed all stop. It polls every 30 seconds or slower, pushes only the lane branch before the run is green, and pushes master after it. When master moves during the wait, it retries from the merge with a new run. merge_gate.py reads GitHub itself and never trusts a ci-gate receipt.
+- **Reasoning:** the user's ruling. A ci-gate run that has not run is reported to be recorded as a passed check. "For now" can be undone, so the test source sits behind one function. (First ruled with land_lane.py keeping its local path; decision 29 replaced that part.)
+- **Alternatives rejected:** the local suite or its receipt (D10).
+- **Trade-off accepted:** each attempt waits for a GitHub run.
+- **Lane's own calls:** `lib/github_run.py` joins `EXCLUDED_FILES`; only `push` and `workflow_dispatch` runs count, since a `pull_request` run tests a merge ref; 45 minutes to finish, 2 minutes to appear.
+
+### 27. No run for the sha (B) — agent-evals-15, 2026-11-28
+- **Choice:** add `workflow_dispatch` to script-tests.yml; the gate starts the run when none appears. It starts only once the file is on master, so until then a path-filtered lane stops and goes to the user. No run never counts as green.
+- **Reasoning:** the workflow's path filters leave some pushes with no run.
+- **Alternatives rejected:** counting no run as green.
+- **Trade-off accepted:** path-filtered lanes wait on the user until master holds the trigger.
+
+### 28. Plan checks (C) — agent-evals-15, 2026-11-28
+- **Choice:** the Phase 2 and Phase 3 suite items read the GitHub run. One local test file at a time stays allowed.
+- **Reasoning:** the user's ruling.
+- **Alternatives rejected:** `bash tests/run.sh` on this machine.
+- **Trade-off accepted:** a phase's full result comes only after its push.
+
+### 29. land_lane's test source — agent-evals-15, 2026-11-28
+- **Choice:** land_lane.py gets its test result from the same one function as the gate, so no line handed to the user starts a suite here. A ci-gate or skipped receipt never counts as tests passed. One switch restores the local run. Both sources are tested.
+- **Reasoning:** the user's ruling covers the by-hand landing line too.
+- **Alternatives rejected:** land_lane.py keeping its local path; an environment switch (lane's own call: a session could set it).
+- **Trade-off accepted:** land_lane.py pushes the lane branch and waits for a run. A merge left on the lane by a pending timeout needs /verify-branch again (accepted).
+- **Landing this branch:** master's land_lane.py still runs the suite, so the lane gives no landing line; agent-evals-15 asks the user at branch end.
+
+### 30. Phase review — agent-evals-15, 2026-11-28
+- **Choice:** the /code order stays. Each phase is reviewed with `--skip-gate full-check`, recorded as skipped, never passed; the phase's own test files run one at a time. The user's commit-and-push starts script-tests; that run is read for the pushed sha before the next phase, and a red one is fixed first. No run because of the path filter is reported. Branch end needs one green run on the final sha. ci-gate is passed only with a green run on the exact reviewed sha.
+- **Reasoning:** a review runs before its commit, so no run exists on that sha.
+- **Alternatives rejected:** commit and push before each review (changes the /code order).
+- **Trade-off accepted:** a red phase shows only after its push.
+
+## Phase 0 test waiver (2026-11-28)
+
+Ruled by orchestrator agent-evals-15 (owner session) on 2026-11-28:
+- The 2 comment-bloat failures in tests/scripts/test_review_fixes.py (`IdeographicSpaceTest.test_comment_bloat_gate_reads_an_ideographic_space_as_indent` and `InvalidUtf8StdinTest.test_comment_bloat_gate_blocks_an_added_comment_next_to_invalid_utf8`) are waived for Phase 0. They fail the same at base 2661a823e and the comment-gate lanes own them. Not fixed here.

@@ -25,7 +25,7 @@
 - **AC21** — Running land_lane.py from a session is still denied, and the denial points to the gate command.
 - **AC22** — A direct push of master from a session is still denied.
 - **AC23** — A lane that holds nothing master lacks reports "nothing to land", pushes nothing and exits success; a lane that is the main checkout itself stops.
-- **AC24** — The existing land_lane tests and every consumer of the notes-path list behave exactly as before.
+- **AC24** — With the local-suite switch on, the existing land_lane tests pass with their bodies unchanged. With it off, the default, land_lane starts no local suite and lands only on a green script-tests run for the exact merged sha; every other check land_lane makes behaves as before. Every consumer of the notes-path list behaves exactly as before.
 - **AC26** — When the push is rejected because master moved, the gate retries at most three times in all, then stops with nothing landed and says master moved during every attempt.
 - **AC27** — When the push succeeds but the pull of the main checkout fails, the gate exits 4 (never 1 or 3, so a caller does not rerun), prints `master pushed <hash>; main checkout pull failed: <cmd>`, and master keeps the pushed commit.
 

@@ -23,6 +23,8 @@ LIB_DIR = SCRIPTS_DIR / "lib"
 TOOLS_DIR = SCRIPTS_DIR / "tools"
 GATES_DIR = SCRIPTS_DIR / "gates"
 LAND_LANE_SCRIPT = pathlib.Path(os.environ.get("LAND_LANE_SCRIPT") or TOOLS_DIR / "land_lane.py")
+MERGE_GATE_PATHS_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_PATHS_SCRIPT") or LIB_DIR / "merge_gate_paths.py")
+MERGE_GATE_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_SCRIPT") or TOOLS_DIR / "merge_gate.py")
 FIX_DIFF_SCRIPT = pathlib.Path(os.environ.get("FIX_DIFF_PATH")
                                or CLAUDE_DIR / "skills" / "close-branch" / "scripts" / "fix_diff.py")
 CODE_SKILL_FILE = CLAUDE_DIR / "skills" / "code" / "SKILL.md"
@@ -39,7 +41,7 @@ CODER_GATE_LIB_MODULES = ("criteria_verdict.py", "shell_command.py", "shell_dire
                           "test_run_output.py", "check_output.py", "check_scope.py", "numstat.py", "source_paths.py",
                           "linked_installs.py", "worktree_snapshot.py", "expected_red.py", "full_check_receipt.py",
                           "reviewed_tree.py", "git_raw_diff.py", "pytest_config.py", "notes_paths.py", "ansi_text.py",
-                          "code_text.py",
+                          "path_list.py", "code_text.py",
                           "gate_env.py", "plan_format.py", "source_text.py", "collision_retry.py",
                           "ask_outcome_words.py", "import_guard.py", "shell_command_words.py", "code_run_names.py",
                           "fork_review.py", "loop_transcript.py", "transcript_time.py", "iso_time.py",

@@ -9,11 +9,11 @@
 
 ## Summary
 
-One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, lands a dotfiles lane branch on master with no user step. It runs from the main checkout's committed copy and builds on `land_lane.py`. It pulls the lane, reads /verify-branch credit, merges the remote base, and runs every static check on the exact commit it would push: paths, excluded files, verify-branch, change file, kind fields, rule meter and rule anchors. It prints every failure, runs the suite only when all of them pass, then pushes. A branch that holds a path outside the class or an excluded file exits 3 and goes to the user. git-discipline-gate rule 12 lets through only the bare form of that command, run by a session that is not a coder; every `land_lane.py` run stays denied.
+One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, lands a dotfiles lane branch on master with no user step. It runs from the main checkout's committed copy and builds on `land_lane.py`. It pulls the lane, reads /verify-branch credit, merges the remote base, and runs every static check on the exact commit it would push: paths, excluded files, verify-branch, change file, kind fields, rule meter and rule anchors. It prints every failure. When all of them pass it pushes the lane branch, waits for a green script-tests run on that exact commit, then pushes master. A branch that holds a path outside the class or an excluded file exits 3 and goes to the user. git-discipline-gate rule 12 lets through only the bare form of that command, run by a session that is not a coder; every `land_lane.py` run stays denied.
 
 ## Phase Status
 
-- [ ] Phase 0: Contracts — the path owner and its config, frozen at plan approval (risk: high)
+- [x] Phase 0: Contracts — the path owner and its config, frozen at plan approval (risk: high)
 - [ ] Phase 1: Walking skeleton — merge_gate.py with every check, the pull before the push and the retry recompute (risk: high)
 - [ ] Phase 2: Rule 12 allows the gate's own form and denies coders (risk: high)
 - [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
@@ -22,14 +22,14 @@ One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, la
 
 1. Gate form — a new `tools/merge_gate.py` imports land_lane's steps; land_lane.py stays the user's manual tool.
 2. Gate identity — rule 12 allows only the realpath of `~/.claude/scripts/tools/merge_gate.py`; the gate refuses to run when a trusted file differs from the main checkout's HEAD. Trade-off: a main checkout with uncommitted edits to a trusted file cannot run the gate.
-3. Failure report — every static check runs and prints; the suite runs only when all pass, else `suite: not run (N checks failed)`.
+3. Failure report — every static check runs and prints; the test source is asked only when all pass, else `suite: not run (N checks failed)`.
 4. ~/agent-evals missing — `kind-fields` fails as "not checked"; no merge.
 5. Pull before push — `pull_keep_index.py <lane>` runs before the fetch and merge; the pull of main after the push stays.
 6. Rule meter — `rule-meter` fails when the diff holds a rule-prose file, passes otherwise; no Result grammar.
 7. Classified diff — `git diff --raw -z --no-abbrev --no-renames <remote_base> <push commit>`, recomputed on every retry.
 8. Class config — `.claude/merge-gate-paths`, a notes-paths line list read from `<remote>/<base>`, owned by `lib/merge_gate_paths.py` with a `check` verb.
 9. Coder callers — rule 12 denies the gate to `script_utils.CODERS`.
-10. Suite receipt — keep land_lane's skip on a green receipt for the merged tree.
+10. Test source — the gate needs a successful script-tests run on GitHub for the exact merged sha; it runs no suite and reads no suite receipt or ci-gate receipt. land_lane.py gets its result from the same function; one switch restores the local suite (decisions 26, 29).
 11. Class — `claude/.claude/scripts/`, `tests/scripts/`, `docs/changes/`.
 12. Owner lines — a scripts/CLAUDE.md `M` passes only when `owner_lines.owner_lines_only` is True.
 13. Trust chain — the `EXCLUDED_FILES` list in Phase 0 is excluded, including every file the gate trusts outside lib/ (decision 24); shared lib/ stays in the class.
@@ -45,6 +45,11 @@ One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, la
 23. Rule-prose pattern — copied from `.githooks/pre-commit` `drift_pattern`, pinned equal by a test.
 24. Trusted tools excluded — `tools/hook-python`, `tools/pull_keep_index.py`, `tools/rule-anchors.sh`, `tools/repo-name` and `review/verify_common.py` join the excluded list (agent-evals-15, 2026-11-28); the pinning test derives the trusted set from what the gate runs, imports and launches, settings.json launchers included.
 25. Review fixes — the change file moves to Phase 0; the pull-failure test uses a real conflict; the pulled-commit case asserts a `verify-branch` failure.
+26. GitHub run — decision 10 replaced; every state but a green run on the merged sha stops (agent-evals-15, 2026-11-28).
+27. No run — script-tests.yml gains `workflow_dispatch`; a lane whose run cannot be started goes to the user (agent-evals-15, 2026-11-28).
+28. Plan checks — the Phase 2 and Phase 3 suite items read the GitHub run; one local test file at a time (agent-evals-15, 2026-11-28).
+29. land_lane's test source — land_lane.py reads the GitHub run too; `TEST_SOURCE` restores the local suite (agent-evals-15, 2026-11-28).
+30. Phase review — `--skip-gate full-check`, recorded as skipped; the GitHub run on the pushed sha is read before the next phase (agent-evals-15, 2026-11-28).
 
 ## Approaches Considered and Not Taken
 
@@ -56,7 +61,7 @@ One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, la
 
 - Python 3.10; standard library plus the toolkit's own modules. `exercised` (repo rule; scripts run on 3.10).
 - `land_lane.py` (287 lines), `lib/land_lane_calls.py` (101), `gates/git_discipline_gate.py` (653) and `lib/notes_paths.py` (86) are under the 1000-line cap. `exercised` (`wc -l`).
-- `tests/scripts/test_land_lane.py` holds 35 tests; they must pass unchanged. `exercised` (`grep -c "def test_"`).
+- `tests/scripts/test_land_lane.py` holds 35 tests; their bodies must pass unchanged with `TEST_SOURCE` set to `LOCAL_SUITE` by shared setup only (AC24). `exercised` (`grep -c "def test_"`).
 - Rule 12 is `check_land_lane(command)` at `gates/git_discipline_gate.py:435`, called at `:429`; it is fail-closed. `exercised`.
 - `.githooks/pre-commit:19` holds `drift_pattern='^claude/\.claude/(agents|skills|rules)/|^claude/\.claude/[^/]+\.md$'`. `exercised`.
 - `tools/rule-anchors.sh` reads `${RULE_ANCHORS:-$CLAUDE_DIR/../../docs/rule-anchors.md}`; the gate removes `RULE_ANCHORS` from its environment. `exercised`.
@@ -78,7 +83,7 @@ One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, la
 ## Approach
 
 - **Path owner** (`lib/merge_gate_paths.py`): which paths may land with no user step, which never may, and the rule-prose pattern. The class list is config read from the remote base; the excluded lists are code constants, so a config edit cannot shrink them. The line-list grammar moves from `notes_paths` to a generic `lib/path_list.py`; `notes_paths` delegates.
-- **Gate** (`tools/merge_gate.py`): a thin driver over `land_lane.land(..., check_pass=fn)`. land_lane gains one hook point between the merge and the suite, and a `pull_main` helper. The gate adds the trusted-main check, the lane pull, the credit read and the checks closure.
+- **Gate** (`tools/merge_gate.py`): a thin driver over `land_lane.land(..., check_pass=fn)`. land_lane gains one hook point between the merge and the suite, one `tests_pass` function that both scripts take the test result from, and a `pull_main` helper. The gate adds the trusted-main check, the lane pull, the credit read and the checks closure.
 - **Rule 12**: `land_lane_calls` gains a second script name and a step reader that reports the form; the gate rule denies land_lane as today, then denies a coder or any non-plain or untrusted merge_gate step.
 - Command contract and exit codes: Phase 1, step 2.
 
@@ -210,6 +215,8 @@ The gate end to end: trusted main, lane pull, credit read, land_lane's merge, ev
 **Changes**:
 - `land_once(lane, main, remote, base, check_pass=None)`: right after `vouched = read_lane_state(lane)`, call `check_pass(lane, remote_base, vouched)` when given. It stops the run by raising a `LandError` subclass.
 - `land(..., check_pass=None)` passes it on and returns the `LandedPass`; `land_lane.main` prints the same `land_lane: ...` line as today.
+- New `tests_pass(lane, remote, remote_base, vouched)`, called where `test_or_skip` is called today, for land_lane and the gate alike: the one function that gives the test result. It returns the summary phrase or raises a `LandError`. The module constant `TEST_SOURCE` picks the source: `GITHUB_RUN` (the value for now) calls `github_run.require_green_run` and reads no receipt; `LOCAL_SUITE` calls `test_or_skip` as today. Changing that one line restores the local run. No environment variable or argument sets it.
+- Docstring step 4 and the stop text name the GitHub run.
 - New `pull_main(main_checkout) -> int`: the `subprocess.run` of `PULL_SCRIPT`, used by both mains.
 - Docstring: one line saying a caller may add checks between the merge and the suite.
 
@@ -245,23 +252,41 @@ The gate end to end: trusted main, lane pull, credit read, land_lane's merge, ev
 - land_lane's retry loop calls the closure on every pass, so the path list and the diff are read again after a rejected push. The credit is not re-read.
 - Exception mapping in `main`: `NothingToLand` prints its line, exit 0. `GateFailed` prints `user:` when `to_user`, then `rerun:`, exit 3 or 1. Any other `LandError` prints as land_lane does, then `rerun:`, exit 1.
 - Module docstring: usage, steps and exit codes, in land_lane's style.
+- The gate gets its test result from `land_lane.tests_pass`, through `land`. A test stop prints `suite: <reason>`, then `rerun:`. It exits `EXIT_USER` with the `user:` line when the run cannot be started, else `EXIT_FAILED`.
+
+#### 2a. The GitHub run
+
+**Files**: `claude/.claude/scripts/lib/github_run.py` (new), `claude/.claude/scripts/lib/merge_gate_paths.py`, `.github/workflows/script-tests.yml`
+**Changes**:
+- `require_green_run(lane, remote, branch, sha)` is the one reader of GitHub; the gate reaches GitHub through nothing else. It reads no suite receipt, full-check receipt or ci-gate record.
+- Stop on a detached lane or when `branch` is the base. Push `<sha>:refs/heads/<branch>` to the remote, never forced; a rejected lane push is a stop, not a retry.
+- Read `gh run list --workflow script-tests.yml --commit <sha> --json databaseId,headSha,event,status,conclusion,url` with cwd the lane. Keep only runs whose `headSha` equals `sha` and whose `event` is `push` or `workflow_dispatch` (a `pull_request` run tests a merge ref). The newest kept run decides; never the newest run on the branch.
+- Green is `status` `completed` with `conclusion` `success`, nothing else. A completed run with any other conclusion stops and names the conclusion and the url.
+- A run not completed polls every 30 seconds (`POLL_SECONDS = 30`) until `RUN_TIMEOUT_SECONDS = 2700`, then stops as pending. The last 25 runs took up to 15 minutes.
+- No kept run after `APPEAR_TIMEOUT_SECONDS = 120`: `gh workflow run script-tests.yml --ref <branch>`. When that is refused (the workflow on master has no `workflow_dispatch` yet), stop as "goes to the user". When it starts, wait again; still no run stops as missing. No run never counts as green.
+- `gh` missing, a `gh` failure or output that is not the expected JSON stops.
+- `MERGE_GATE_RUN_TIMEOUT` (seconds) can only lower both timeouts, so a test needs no real wait and no value turns a stop into a pass.
+- `merge_gate_paths.EXCLUDED_FILES` gains `claude/.claude/scripts/lib/github_run.py`. `.github/` is outside the class already.
+- `script-tests.yml` gains `workflow_dispatch:` under `on:`; its path filters stay.
+- When master moves during the wait, the master push is rejected and land_lane's loop starts over from the merge; the new merge commit needs its own run. At most 3 attempts (AC26).
 
 Edge cases this phase handles:
 - A previous gate run's merge commit on the lane makes `verify-branch` fail with the rerun-/verify-branch detail.
 - The pull of the lane bringing in commits is read before the credit, so an unreviewed commit fails `verify-branch`.
 - No upstream: pull_keep_index exits 0 and the run goes on.
 - `.claude/merge-gate-paths` absent at `<remote>/<base>`: `paths` fails, exit 3.
-- Merge conflict, dirty lane, main on another branch, main with local changes to incoming files, suite failure: land_lane's existing stops and exit codes.
+- Merge conflict, dirty lane, main on another branch, main with local changes to incoming files: land_lane's existing stops and exit codes.
 - A rejected push three times: land_lane's "moved during all 3 attempts" stop, exit 1.
 
 #### 3. Tests
 
 **Files**: `tests/scripts/test_merge_gate.py` (new), `tests/scripts/test_land_lane.py`
 **Changes**:
-- Fixture: `setUpClass` copies the scripts folder of the script under test (`Path(MERGE_GATE_SCRIPT).resolve().parents[1]`, no `__pycache__`) and `.githooks/change-file-check` into a seed repo, plus `.claude/merge-gate-paths`, a `docs/rule-anchors.md` sidecar holding only the table header, `docs/changes/notes/`, and a `tests/run.sh` that runs `bash "$GATE_TEST_SUITE"` when set and passes otherwise. `setUp` bare-clones the seed as origin, clones main, adds the lane worktree, and sets `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_SESSION_ID`, `VERIFY_STATE_DIR`, `AGENT_EVALS_DIR` (a stub `bin/build_changes.py` exiting with a code the test writes) and the git env, as `test_land_lane.py` does. The gate runs as `<main>/claude/.claude/scripts/tools/merge_gate.py`.
+- Fixture: `setUpClass` copies the scripts folder of the script under test (`Path(MERGE_GATE_SCRIPT).resolve().parents[1]`, no `__pycache__`) and `.githooks/change-file-check` into a seed repo, plus `.claude/merge-gate-paths`, a `docs/rule-anchors.md` sidecar holding only the table header, `docs/changes/notes/`, and a `tests/run.sh` that touches a marker. A stub `gh` first on `PATH` answers from a JSON file the test writes and logs its calls; `MERGE_GATE_RUN_TIMEOUT=0`. `setUp` bare-clones the seed as origin, clones main, adds the lane worktree, and sets `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_SESSION_ID`, `VERIFY_STATE_DIR`, `AGENT_EVALS_DIR` (a stub `bin/build_changes.py` exiting with a code the test writes) and the git env, as `test_land_lane.py` does. The gate runs as `<main>/claude/.claude/scripts/tools/merge_gate.py`.
 - Helpers: `credit_lane()` writes a verify context through `verify_common.context_path`, `context_fingerprint` and `repo_name`; `lane_change(path, text, change_file=True)` commits the path plus a `docs/changes/notes/2026-11-28-x.md`.
-- Cases: pass (exit 0, `pushed`, origin/master equals the lane HEAD, main holds the file); moved base merged and pushed; rejected push whose mover drops `tests/scripts/` from the config fails `paths` on pass 2, exit 3; `paths` with a lane `README.md`, exit 3; `excluded` one subTest per rule (nested `settings.json`, `git_discipline_gate.py`, `merge_gate.py`, `.claude/merge-gate-paths`, scripts CLAUDE.md prose edit), exit 3, and an owner-lines-only scripts CLAUDE.md edit lands; `verify-branch` with no context and with an open ask; `change-file` with no note; `kind-fields` stub exit 1, and the stub missing gives "not checked"; `rule-meter` on `claude/.claude/skills/x/SKILL.md` fails `rule-meter` and `paths`; `rule-anchors` on an anchored file the lane edits; two failures print both and `suite: not run (2 checks failed)` with no suite marker; suite failure, no push; a failing pull of main after the push (a local commit in main that conflicts with the landed file, as `test_exit_code_comes_from_the_pull_into_main` in `test_land_lane.py` sets it up; no stub, no env override of `PULL_SCRIPT`) gives exit 4, the `master pushed` line, no `rerun:` line, and origin/master at the lane HEAD; three rejected pushes stop with exit 1; dirty trusted file in main, exit 1 naming it; the lane's own copy stops with "linked worktree"; an unreviewed lane commit pushed to `origin/<lane>` from another clone is pulled into the lane (the lane HEAD holds it) and `verify-branch` fails, exit 1; a merge commit left on the lane by an earlier failed run fails `verify-branch` with the rerun-/verify-branch detail, exit 1; every file the gate runs, imports or launches outside `lib/` (its `sys.modules` files under `claude/.claude/scripts/`, the scripts it calls through subprocess, and the settings.json launchers of its hook) is in `merge_gate_paths.EXCLUDED_FILES`, so a new dependency fails the test until it is listed; nothing to land, exit 0, origin unchanged; lane equal to main stops; `--help` exit 0; bad arguments exit 2. Every failure case asserts origin/master unchanged (the mover case: unchanged since the mover's push).
-- `test_land_lane.py`: one new test that `land(..., check_pass=fn)` calls `fn` once per pass with `(lane, "origin/master", LaneState)`, and a `LandError` from it stops before the suite marker. The 35 existing tests are unchanged.
+- Cases: pass (exit 0, `pushed`, origin/master equals the lane HEAD, main holds the file); moved base merged and pushed; rejected push whose mover drops `tests/scripts/` from the config fails `paths` on pass 2, exit 3; `paths` with a lane `README.md`, exit 3; `excluded` one subTest per rule (nested `settings.json`, `git_discipline_gate.py`, `merge_gate.py`, `.claude/merge-gate-paths`, scripts CLAUDE.md prose edit), exit 3, and an owner-lines-only scripts CLAUDE.md edit lands; `verify-branch` with no context and with an open ask; `change-file` with no note; `kind-fields` stub exit 1, and the stub missing gives "not checked"; `rule-meter` on `claude/.claude/skills/x/SKILL.md` fails `rule-meter` and `paths`; `rule-anchors` on an anchored file the lane edits; two failures print both and `suite: not run (2 checks failed)` with no suite marker, no lane push and no `gh` call; the GitHub run stops, one subTest each: failed, cancelled, pending past the timeout, missing after a started dispatch, a green run on another sha, a green `pull_request` run only, a green run followed by a newer failed run on the same sha, `gh` failing, and unreadable `gh` output, each exit 1; a refused dispatch, exit 3 with the `user:` line; a green suite receipt for the tree with no GitHub run still stops; a green run lands with no suite marker, and the lane branch on origin was at the merged sha before master moved; master moved during the wait merges again and needs a run on the new sha (the old sha's green run does not land it); a failing pull of main after the push (a local commit in main that conflicts with the landed file, as `test_exit_code_comes_from_the_pull_into_main` in `test_land_lane.py` sets it up; no stub, no env override of `PULL_SCRIPT`) gives exit 4, the `master pushed` line, no `rerun:` line, and origin/master at the lane HEAD; three rejected pushes stop with exit 1; dirty trusted file in main, exit 1 naming it; the lane's own copy stops with "linked worktree"; an unreviewed lane commit pushed to `origin/<lane>` from another clone is pulled into the lane (the lane HEAD holds it) and `verify-branch` fails, exit 1; a merge commit left on the lane by an earlier failed run fails `verify-branch` with the rerun-/verify-branch detail, exit 1; every file the gate runs, imports or launches outside `lib/` (its `sys.modules` files under `claude/.claude/scripts/`, the scripts it calls through subprocess, and the settings.json launchers of its hook) is in `merge_gate_paths.EXCLUDED_FILES`, so a new dependency fails the test until it is listed; nothing to land, exit 0, origin unchanged; lane equal to main stops; `--help` exit 0; bad arguments exit 2. Every failure case asserts origin/master unchanged (the mover case: unchanged since the mover's push).
+- `test_land_lane.py`: one new test that `land(..., check_pass=fn)` calls `fn` once per pass with `(lane, "origin/master", LaneState)`, and a `LandError` from it stops before the suite marker; GitHub source: a green run lands with no suite marker, a red run stops, and neither a green suite receipt nor a ci-gate or skipped full-check record lands it; local source: the suite runs, and a green receipt skips it, as today. The 35 existing tests run from a copied scripts folder whose `TEST_SOURCE` is `LOCAL_SUITE`; only shared setup sets it, their bodies are unchanged, and none is dropped or skipped. With the GitHub source, the dirty lane, main branch, preflight, merge conflict, lane-moved and rejected-push stops behave as before.
+- `test_github_run.py` (new): the poll loop with an injected sleep — 30-second waits, the timeout, the dispatch after the appear timeout, and that `MERGE_GATE_RUN_TIMEOUT` never raises a timeout.
 
 ### Success Criteria
 
@@ -271,8 +296,10 @@ A lane inside the class with every check green lands; each failed check is print
 
 - [ ] **Test-verified**: every gate case passes — `python3 tests/parallel_tests.py test_merge_gate.py`
 - [ ] **Test-verified**: land_lane's 35 tests and the hook-point test pass — `python3 tests/parallel_tests.py test_land_lane.py`
+- [ ] **Test-verified**: the GitHub run cases pass — `python3 tests/parallel_tests.py test_github_run.py`
+- [ ] **Test-verified**: the path owner's cases still pass — `python3 tests/parallel_tests.py test_merge_gate_paths.py`
 - [ ] **Test-verified**: the hook-point test is present — `rg -q check_pass tests/scripts/test_land_lane.py`
-- [ ] **Lint-verified**: no lint error — `bash tests/lint.sh claude/.claude/scripts/tools/merge_gate.py claude/.claude/scripts/tools/land_lane.py tests/scripts/test_merge_gate.py tests/scripts/test_land_lane.py`
+- [ ] **Lint-verified**: no lint error — `bash tests/lint.sh claude/.claude/scripts/tools/merge_gate.py claude/.claude/scripts/tools/land_lane.py claude/.claude/scripts/lib/github_run.py claude/.claude/scripts/lib/merge_gate_paths.py tests/scripts/test_merge_gate.py tests/scripts/test_land_lane.py tests/scripts/test_github_run.py`
 
 #### Manual Verification:
 
@@ -325,9 +352,10 @@ Rule 12 allows exactly the four allowed forms for a non-coder and denies every l
 
 - [ ] **Test-verified**: rule 12 cases pass — `python3 tests/parallel_tests.py test_git_discipline_gate.py`
 - [ ] **Test-verified**: the rule 12 merge_gate test class is present — `rg -q "class MergeGateRuleTest" tests/scripts/test_git_discipline_gate.py`
-- [ ] **Test-verified**: gate and land_lane cases still pass — `python3 tests/parallel_tests.py test_merge_gate.py test_land_lane.py`
+- [ ] **Test-verified**: gate cases still pass — `python3 tests/parallel_tests.py test_merge_gate.py`
+- [ ] **Test-verified**: land_lane cases still pass — `python3 tests/parallel_tests.py test_land_lane.py`
 - [ ] **Lint-verified**: no lint error — `bash tests/lint.sh claude/.claude/scripts/lib/land_lane_calls.py claude/.claude/scripts/gates/git_discipline_gate.py tests/scripts/test_git_discipline_gate.py`
-- [ ] **Test-verified**: the full suite is green (shared lib module changed) — `bash tests/run.sh`
+- [ ] **Agent-run**: the script-tests run on GitHub is green on the pushed Phase 2 sha (shared lib module changed) — `gh run list --workflow script-tests.yml --commit <sha> --json headSha,event,status,conclusion,url`
 
 #### Manual Verification:
 
@@ -352,7 +380,7 @@ Quality checks green; every reviewer finding fixed, shown wrong, or put to agent
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the full suite is green — `bash tests/run.sh`
+- [ ] **Agent-run**: the script-tests run on GitHub is green on the pushed branch sha — `gh run list --workflow script-tests.yml --commit <sha> --json headSha,event,status,conclusion,url`
 - [ ] **Agent-run**: the kind-fields check passes — `python3 ~/agent-evals/bin/build_changes.py --check --root docs/changes`
 
 #### Manual Verification:

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1307 changes, 25 with a measured gain, 282 behavior changes that no intake metric reads.
+1309 changes, 25 with a measured gain, 282 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-27, [The comment gate passes a three-line comment block with a nudge to recheck it](notes/2026-11-27-the-comment-gate-passes-three-comment-lines-with-a.md).
+Latest change: 2026-11-28, [Two owner lines name the merge gate path list and the path-list reader](notes/2026-11-28-two-owner-lines-name-the-merge-gate-path-list-and.md).
 
 ## Top gains
 

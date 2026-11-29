@@ -26,7 +26,7 @@ A 2026-11 paper shows that a permission-prompt answer can remove a deny rule. No
 
 ## Result
 
-Each missing rule is printed by name into the session. A matching file, a rule moved between the live files, an added rule and a folder that is no clone print nothing. The check reads only, uses no network, and fails open. The report says the rule can come from HEAD or the merge base. The check loads only for a report, so `--live` prints nothing even when the check cannot load.
+Each missing rule is printed by name into the session. A matching file, a rule moved between the live files, an added rule and a folder that is no clone print nothing. The check reads only, uses no network, and fails open. The report says the rule can come from HEAD or the merge base. The check loads only for a report, so `--live` prints nothing even when the check cannot load. The list-of-strings test is `script_utils.is_string_list`.
 
 ## Watch
 

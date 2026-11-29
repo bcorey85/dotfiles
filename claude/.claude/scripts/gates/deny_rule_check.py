@@ -41,7 +41,7 @@ def denied_rules(settings_text):
     if not isinstance(permissions, dict):
         raise SettingsFormError(FORM_MESSAGE)
     deny = permissions.get("deny", [])
-    if not isinstance(deny, list) or not all(isinstance(rule, str) for rule in deny):
+    if not script_utils.is_string_list(deny):
         raise SettingsFormError(FORM_MESSAGE)
     return deny
 

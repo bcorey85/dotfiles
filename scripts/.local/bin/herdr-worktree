@@ -108,7 +108,7 @@ fail() {
 fetch_for_comparison() {
     local remote="$1" remote_ref="$2" ref="$3" name="$4" fetch_failed=""
     fetch_quietly "$checkout" "$remote" "$remote_ref" || fetch_failed=1
-    if ! git -C "$checkout" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
+    if ! resolves_to_commit "$checkout" "$ref"; then
         echo "herdr-worktree: not checked: $name is absent${fetch_failed:+ (fetch failed)}" >&2
         return 1
     fi
@@ -119,8 +119,7 @@ fetch_for_comparison() {
 # branch, one line says so and the run goes on.
 check_explicit_base() {
     local default_ref missing
-    git -C "$checkout" rev-parse --verify --quiet "$base^{commit}" >/dev/null \
-        || fail "cannot resolve base $base"
+    resolves_to_commit "$checkout" "$base" || fail "cannot resolve base $base"
     git -C "$checkout" remote get-url origin &>/dev/null || return 0
     default_ref=$(default_ref_of "$checkout") || default_ref=""
     if [ -z "$default_ref" ]; then

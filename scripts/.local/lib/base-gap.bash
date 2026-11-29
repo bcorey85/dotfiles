@@ -1,10 +1,15 @@
 # Sourced by herdr-worktree. Facts about how far a base is from another ref; no policy.
 
+# resolves_to_commit <dir> <ref>: succeeds when <ref> names a commit in the repository at <dir>.
+resolves_to_commit() {
+    git -C "$1" rev-parse --verify --quiet "$2^{commit}" >/dev/null
+}
+
 # missing_commit_count <dir> <base> <ref>: commits <ref> has that <base> lacks; returns 1 when either is no commit.
 missing_commit_count() {
     local dir="$1" base="$2" ref="$3"
-    git -C "$dir" rev-parse --verify --quiet "$base^{commit}" >/dev/null || return 1
-    git -C "$dir" rev-parse --verify --quiet "$ref^{commit}" >/dev/null || return 1
+    resolves_to_commit "$dir" "$base" || return 1
+    resolves_to_commit "$dir" "$ref" || return 1
     git -C "$dir" rev-list --count "$base..$ref"
 }
 

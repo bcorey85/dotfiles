@@ -39,7 +39,8 @@ Usage: herdr-worktree-prune [--apply] [--branches] [-h|--help]
                the tree to leave; nothing is killed. Once origin has answered,
                every other condition is checked again right before the removal;
                a tree whose branch or tip moved meanwhile is kept. stdout:
-               `removed <path>  [<branch>]  <size>`, then `deleted branch <b>`
+               `removed <path>  [<branch>]  <size>`, `deleted plan files: <names>`
+               when it deleted some, then `deleted branch <b>`
                or `branch <b> kept (not merged)`; a branch that cannot be
                deleted warns on stderr. Exit 0: the tree is gone. Exit 1: kept
                (`kept <path> (<code>): <reason>` on stderr), failed, or no such
@@ -96,8 +97,12 @@ reason is printed:
     when the list cannot be read every tree is kept as `cannot check`).
 The close rules (--check, --remove) need no merge but a push: every commit of
 the branch is on a head `git ls-remote --heads origin` lists now (else `not
-pushed`; a failed step is `cannot check`), untracked plan files keep an unmerged
-branch's tree, another open lane entry keeps it, both herdr lists must answer.
+pushed`; a failed step is `cannot check`), untracked plan files go only when
+the branch is merged and, when the closing lane has an entry for this tree,
+that entry's base_commit is known and differs from the branch tip (no
+base_commit, or no commit of the lane's own, keeps them; with no entry for
+this tree merged is enough), another open lane entry keeps the tree, both
+herdr lists must answer.
 Never touched: refs/review-snapshots, refs/pull-keep-index, git gc, git
 worktree prune (a worktree whose folder is gone is kept, and `git worktree
 prune` clears its entry), git stash drop, git branch -D, any remote branch.
@@ -114,6 +119,8 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
 
 import lane_list
+from byte_size import human_size
+from nested_repo import find_nested_repo
 from worktree_branches import (
     ahead_text,
     delete_branch,
@@ -202,6 +209,7 @@ class World:
     notes: list[str]
     lanes: LaneRead
     closing_lane: str | None = None  # the lane being closed: its own entry for this tree is waived
+    close_rules: bool = False  # --check and --remove: plan files go only for a lane that has commits of its own
 
 
 @dataclasses.dataclass(frozen=True)
@@ -222,8 +230,13 @@ class RunState:
     checks: tuple  # the checks that judge each tree
     closing_lane: str | None = None
     wording: Wording = APPLY_WORDING
+    branch_warns_only: bool = False  # a close: a branch that stays is a stderr warning, an unmerged one is kept
     herdr_failures: dict[str, str] = dataclasses.field(default_factory=dict)  # failed list name -> why
     printed_notes: set[str] = dataclasses.field(default_factory=set)
+
+    @property
+    def close_rules(self):
+        return check_pushed in self.checks
 
     def say(self, text):
         """A kept or failed line, on the stream the wording names (looked up now)."""
@@ -244,20 +257,6 @@ class RunState:
 
 class HerdrUnavailableError(Exception):
     pass
-
-
-def human_size(size):
-    if size is None:
-        return "size unknown"
-    if size < 1024:
-        return f"{size} B"
-    value = float(size)
-    for unit in ("KiB", "MiB", "GiB"):
-        value /= 1024
-        if value < 1024:
-            return f"{value:.1f} {unit}"
-    value /= 1024
-    return f"{value:.1f} TiB"
 
 
 def tree_size(path):
@@ -368,13 +367,16 @@ def read_herdr(state):
 class LaneRead:
     worktrees: list[tuple[str, str]] | None
     problem: str = ""
+    base_commits: dict[str, str] = dataclasses.field(default_factory=dict)  # lane name -> base_commit, when recorded
 
 
 def read_lanes():
     """The open lanes as (name, worktree) pairs from `lanes.py list`, or None with the reason."""
     try:
         entries = lane_list.read_lane_entries(HERDR_TIMEOUT_SECONDS)
-        return LaneRead([(entry["name"], entry["worktree"]) for entry in entries])
+        worktrees = [(entry["name"], entry["worktree"]) for entry in entries]
+        base_commits = {entry["name"]: entry["base_commit"] for entry in entries if "base_commit" in entry}
+        return LaneRead(worktrees, base_commits=base_commits)
     except lane_list.LaneListError as error:
         return LaneRead(None, str(error))
     except (KeyError, TypeError) as error:
@@ -399,7 +401,7 @@ def take_world(repo, state):
     lanes = read_lanes()
     if lanes.worktrees is None:
         notes.append(f"note: open lanes were not checked ({lanes.problem})")
-    return World(worktrees, stashes, processes, herdr, notes, lanes, state.closing_lane)
+    return World(worktrees, stashes, processes, herdr, notes, lanes, state.closing_lane, state.close_rules)
 
 
 def check_main(repo, world, tree):
@@ -453,9 +455,12 @@ def check_lane_open(repo, world, tree):
     name = open_lane_of(tree, world.lanes, world.closing_lane)
     if name is None:
         return None
-    if world.closing_lane is not None:
+    if world.closing_lane is None:
+        return Keep(LANE_OPEN, f"lane {name} is open; herdr-lane-resume --close {name} closes it")
+    other_worktree = dict(world.lanes.worktrees)[name]
+    if real(other_worktree) == real(tree.path):
         return Keep(LANE_OPEN, f"lane {name} also names this worktree; remove its entry (lanes.py remove {name}) first")
-    return Keep(LANE_OPEN, f"lane {name} is open; herdr-lane-resume --close {name} closes it")
+    return Keep(LANE_OPEN, f"it lies inside open lane {name}'s worktree; close {name} first")
 
 
 def open_lane_of(tree, lanes, closing_lane=None):
@@ -480,9 +485,14 @@ def credited_worktrees(worktrees, lanes):
     return [tree for tree in worktrees[1:] if open_lane_of(tree, lanes) is None]
 
 
-def check_merged(repo, world, tree):
+def merge_verdict_of(repo, world, tree):
+    """(the credited linked worktrees, the verdict of whether the tree's tip is merged into a target)."""
     linked = credited_worktrees(world.worktrees, world.lanes)
-    verdict = merged_into(repo, tree.head, linked, tree.branch)
+    return linked, merged_into(repo, tree.head, linked, tree.branch)
+
+
+def check_merged(repo, world, tree):
+    linked, verdict = merge_verdict_of(repo, world, tree)
     if verdict.target is not None:
         return None
     if verdict.error is not None:
@@ -509,11 +519,26 @@ def check_pushed(repo, world, tree):
     return None
 
 
+def has_closing_entry(world, tree):
+    """True when the closing lane has an entry for exactly this tree."""
+    if world.closing_lane is None or world.lanes.worktrees is None:
+        return False
+    tree_real = real(tree.path)
+    return any(name == world.closing_lane and real(worktree) == tree_real
+               for name, worktree in world.lanes.worktrees)
+
+
 def plan_files_are_leftover(repo, world, tree):
-    """True when the tree's branch is merged: its untracked plan folder is then leftover, not work."""
-    linked = credited_worktrees(world.worktrees, world.lanes)
-    verdict = merged_into(repo, tree.head, linked, tree.branch)
-    return verdict.target is not None
+    """True when the tree's untracked plan folder is leftover, not work: the branch is merged and, under the close
+    rules, a closing lane entry for this tree (if there is one) records a base that differs from the tip (a branch
+    with no commit of its own is merged). With no entry for this tree, merged is enough."""
+    _, verdict = merge_verdict_of(repo, world, tree)
+    if verdict.target is None:
+        return False
+    if not world.close_rules or not has_closing_entry(world, tree):
+        return True
+    base_commit = world.lanes.base_commits.get(world.closing_lane)
+    return base_commit is not None and base_commit != tree.head
 
 
 def check_tree_state(repo, world, tree):
@@ -540,23 +565,6 @@ def check_tree_state(repo, world, tree):
         nested = find_nested_repo(tree.path, entry[3:])
         if nested is not None:
             return Keep(NESTED_REPO, f"holds an ignored nested repository: {nested}")
-    return None
-
-
-def find_nested_repo(tree_path, ignored):
-    """The folder (relative to the tree, ending in `/`) of the first `.git` entry under the ignored folder, or None.
-
-    `git status --ignored` prints an ignored folder with a trailing `/` and an ignored file without one; a file
-    is skipped. Symlinks are not followed. A `.git` file or folder both count: git worktree remove would delete
-    the repository with the folder."""
-    if not ignored.endswith("/"):
-        return None
-    top = os.path.join(tree_path, ignored)
-    for folder, subfolders, files in os.walk(top, followlinks=False):
-        subfolders.sort()
-        if ".git" in subfolders or ".git" in files:
-            relative = os.path.relpath(folder, tree_path)
-            return relative + "/"
     return None
 
 
@@ -626,14 +634,15 @@ def check_herdr(repo, world, tree):
     return None
 
 
-CHECKS = (check_main, check_current, check_bare, check_folder, check_locked, check_detached, check_default,
-          check_lane_open, check_merged, check_tree_state, check_stash, check_process, check_herdr)
+CHECKS_BEFORE_BRANCH = (check_main, check_current, check_bare, check_folder, check_locked, check_detached,
+                        check_default, check_lane_open)
+CHECKS_AFTER_BRANCH = (check_tree_state, check_stash, check_process)
+
+CHECKS = (*CHECKS_BEFORE_BRANCH, check_merged, *CHECKS_AFTER_BRANCH, check_herdr)
 
 
 # The close rules: a pushed branch, merged or not, in place of a merged one; herdr must answer.
-CLOSE_CHECKS = (check_main, check_current, check_bare, check_folder, check_locked, check_detached, check_default,
-                check_lane_open, check_pushed, check_tree_state, check_stash, check_process, check_herdr_read,
-                check_herdr)
+CLOSE_CHECKS = (*CHECKS_BEFORE_BRANCH, check_pushed, *CHECKS_AFTER_BRANCH, check_herdr_read, check_herdr)
 # What a lane close clears itself, by waiting and by closing the workspaces.
 CLOSE_CLEARS = (check_current, check_process, check_herdr)
 
@@ -755,7 +764,7 @@ def recheck_after_network(repo, judged, state):
     return keep, fresh, world
 
 
-def remove_one(repo, tree, tally, state, branch_warns_only=False):
+def remove_one(repo, tree, tally, state):
     try:
         keep, current, world = recheck(repo, tree, state, state.checks)
         if keep is None and check_pushed in state.checks:
@@ -787,31 +796,33 @@ def remove_one(repo, tree, tally, state, branch_warns_only=False):
     tally.removed += 1
     tally.freed += size or 0
     print(f"removed {show(current.path)}  [{describe(current)}]  {human_size(size)}")
-    delete_branch_after_removal(repo, current, tally, branch_warns_only)
+    if plan_files.deleted:
+        print(f"deleted plan files: {', '.join(plan_files.deleted)}")
+    delete_branch_after_removal(repo, current, tally, state)
 
 
-def delete_branch_after_removal(repo, tree, tally, warns_only=False):
-    """Delete the removed tree's branch. With `warns_only` (a close) a branch that stays is a stderr warning and an
-    unmerged one is said to be kept; otherwise it counts as failed."""
+def delete_branch_after_removal(repo, tree, tally, state):
+    """Delete the removed tree's branch. With `state.branch_warns_only` (a close) a branch that stays is a stderr
+    warning and an unmerged one is said to be kept; otherwise it counts as failed."""
     try:
         linked = credited_worktrees(list_worktrees(repo.main_path), read_lanes())
     except PruneError as error:
-        branch_stays(tree, f"{error}", tally, warns_only)
+        branch_stays(tree, f"{error}", tally, state)
         return
     outcome = delete_branch(repo, tree.branch, linked)
-    if outcome.unmerged and warns_only:
+    if outcome.unmerged and state.branch_warns_only:
         print(f"branch {tree.branch} kept (not merged)")
         return
     if outcome.failure is not None:
-        branch_stays(tree, outcome.failure, tally, warns_only)
+        branch_stays(tree, outcome.failure, tally, state)
         return
     print(f"deleted branch {tree.branch}")
     if outcome.warning is not None:
         print(outcome.warning)
 
 
-def branch_stays(tree, reason, tally, warns_only):
-    if warns_only:
+def branch_stays(tree, reason, tally, state):
+    if state.branch_warns_only:
         print(f"warning: branch {tree.branch} stays: {reason}. The worktree is gone.", file=sys.stderr)
         return
     print(f"failed  branch {tree.branch} stays: {reason}. The worktree is gone.", flush=True)
@@ -838,7 +849,7 @@ def prune_worktrees(repo, apply):
 def take_tree_world(repo, state):
     """The world for --check: the worktree list, the stashes, the herdr lists and the lane list. No process read."""
     return World(list_worktrees(repo.main_path), read_stashes(repo.main_path), None, read_herdr(state), [],
-                 read_lanes(), state.closing_lane)
+                 read_lanes(), state.closing_lane, state.close_rules)
 
 
 def find_tree(worktrees, path):
@@ -872,9 +883,9 @@ def remove_path(repo, path, lane, wait):
     """Remove the one worktree at `path` by the close rules after waiting up to `wait` seconds for its processes."""
     tree = find_tree(list_worktrees(repo.main_path), path)
     wait_for_processes_to_leave(tree.path, wait)
-    state = RunState(CLOSE_CHECKS, closing_lane=lane, wording=REMOVE_WORDING)
+    state = RunState(CLOSE_CHECKS, closing_lane=lane, wording=REMOVE_WORDING, branch_warns_only=True)
     tally = Tally()
-    remove_one(repo, tree, tally, state, branch_warns_only=True)
+    remove_one(repo, tree, tally, state)
     return 0 if tally.removed == 1 else 1
 
 

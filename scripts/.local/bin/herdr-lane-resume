@@ -327,13 +327,16 @@ refuse_caller_inside() {
 close_and_remove() {
     local wt="$1" main_checkout="$2" close_wait="$3" workspace_name="$4" lane="${5:-}"
     local subject="$wt" kept="nothing was removed" closed_kept="nothing was removed"
-    local rerun="rerun herdr-worktree-prune --remove $wt in $main_checkout" workspace_ids
+    local rerun="rerun herdr-worktree-prune --remove $wt in $main_checkout" workspace_ids removal_failure
 
     if [ -n "$lane" ]; then
         subject="lane $lane"
         kept="$LANE_CLOSE_KEPT and nothing was removed"
         closed_kept="$LANE_CLOSE_KEPT"
         rerun="rerun herdr-lane-resume --close $lane"
+        removal_failure="the workspaces are closed and $LANE_CLOSE_KEPT; $rerun"
+    else
+        removal_failure="the workspaces are closed; $rerun"
     fi
 
     refuse_caller_inside "$wt"
@@ -344,12 +347,7 @@ close_and_remove() {
     workspace_ids=$(workspaces_on "$wt" "$workspace_name") || exit 1
 
     close_workspaces "$wt" "$workspace_ids" "$close_wait" "$kept" "the workspaces are already closed and $closed_kept"
-    if ! remove_worktree "$wt" "$main_checkout" "$close_wait" "$lane"; then
-        if [ -n "$lane" ]; then
-            fail "the workspaces are closed and $LANE_CLOSE_KEPT; $rerun"
-        fi
-        fail "the workspaces are closed; $rerun"
-    fi
+    remove_worktree "$wt" "$main_checkout" "$close_wait" "$lane" || fail "$removal_failure"
 }
 
 # Close a lane that has no lane file entry: worktree $1 is a linked worktree with an

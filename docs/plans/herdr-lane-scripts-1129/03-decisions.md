@@ -191,6 +191,12 @@
 - **Alternatives rejected:** none recorded.
 - **Trade-off accepted:** none.
 
+### 28. Plan files of a close, check lists, branch warning
+- **Choice:** (R3, as amended) under the close rules (--check, --remove) with the branch merged: when the closing lane has an entry for exactly this tree, its untracked plan files go only when the entry's `base_commit` is known and differs from the branch tip (no `base_commit`, or a tip equal to it, keeps them as `uncommitted changes`); with no entry for this tree (no --lane, or --lane with no entry for this path) merged is enough, as on master. --apply, --branches and list mode keep today's rule (merged is enough). (A1) CHECKS and CLOSE_CHECKS are built from two shared tuples, keeping today's order. (A2) `branch_warns_only` lives on RunState, set in remove_path, and is no parameter of remove_one, delete_branch_after_removal or branch_stays.
+- **Reasoning:** A lane branch with no commit of its own counts as merged, so a close deleted the only copy of its uncommitted plan. Ruled by agent-evals-74, 2026-11-29. Session-ruled, not user-ruled. Amendment, same session and date: the first ruling kept the files of an entry-less merged close, but two tests that ship on origin/master pin that such a close deletes them, so that part was withdrawn.
+- **Alternatives rejected:** keeping the files on any close with no entry (conflicts with the shipped tests).
+- **Trade-off accepted:** an entry-less zero-commit lane still loses its untracked plan files, as on master; a lane entry with no base commit keeps its files and needs a hand removal.
+
 ## Direction & Constraints
 
 - All four items reproduce on d3355f7c6 (reproduction.md), so all four are built.

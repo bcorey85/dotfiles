@@ -282,9 +282,10 @@ class Lab:
             raise AssertionError(f"lanes {args} failed: {done.stderr}")
         return done
 
-    def open_lane(self, name, tree):
+    def open_lane(self, name, tree, base_commit=None):
+        base_arguments = ["--base-commit", base_commit] if base_commit else []
         self.lanes("add", "--name", name, "--worktree", str(tree), "--main-checkout", str(self.main),
-                   "--branch", f"feature/{name}")
+                   "--branch", f"feature/{name}", *base_arguments)
 
     def prune(self, *args, cwd=None, env=None):
         return subprocess.run([str(HERDR_WORKTREE_PRUNE), *args], cwd=str(cwd or self.main), env=env or self.env,
@@ -315,6 +316,12 @@ class PruneTestCase(unittest.TestCase):
         self.addCleanup(holder.wait)
         self.addCleanup(holder.kill)
         return holder
+
+    def add_plan_file(self, tree, lane, name="00-ticket.md"):
+        plan_file = tree / "docs" / "plans" / lane / name
+        plan_file.parent.mkdir(parents=True, exist_ok=True)
+        plan_file.write_text("plan\n")
+        return plan_file
 
     def assert_kept_and_untouched(self, tree, branch, finished, reason):
         self.assertTrue(tree.exists(), f"{tree} was removed")
@@ -571,12 +578,6 @@ class LinkedIntegrationMergeTest(PruneTestCase):
 
     def merge_into_integration(self, integration, branch):
         self.lab.git(integration, "merge", "-q", "--no-ff", "--no-edit", branch)
-
-    def add_plan_file(self, tree, lane, name="00-ticket.md"):
-        plan_file = tree / "docs" / "plans" / lane / name
-        plan_file.parent.mkdir(parents=True, exist_ok=True)
-        plan_file.write_text("plan\n")
-        return plan_file
 
     def test_a_worktree_merged_into_a_linked_worktree_branch_is_removed_with_its_branch(self):
         integration = self.integration_lab()
@@ -1106,6 +1107,20 @@ class LaneTest(PruneTestCase):
 
         self.assertEqual(inside_keep.code, module.LANE_OPEN)
         self.assertIsNone(apart_keep)
+
+    def test_a_closing_lane_names_the_other_entry_only_when_it_names_the_same_worktree(self):
+        module = load_script_module()
+        lanes = module.LaneRead([("lane-a", "/x/lane-a/sub"), ("lane-b", "/x/lane-a/sub"), ("lane-c", "/y/lane-c")])
+        world = types.SimpleNamespace(lanes=lanes, closing_lane="lane-a")
+
+        same_keep = module.check_lane_open(None, world, module.Worktree(path="/x/lane-a/sub"))
+        inside_keep = module.check_lane_open(None, world, module.Worktree(path="/y/lane-c/sub"))
+
+        self.assertIn("lane lane-b also names this worktree; remove its entry (lanes.py remove lane-b) first",
+                      same_keep.text)
+        self.assertEqual(inside_keep.code, module.LANE_OPEN)
+        self.assertIn("it lies inside open lane lane-c's worktree; close lane-c first", inside_keep.text)
+        self.assertNotIn("also names", inside_keep.text)
 
     def test_a_lane_list_that_cannot_be_read_keeps_every_tree_and_removes_nothing(self):
         tree = self.lab.merged_lane("lane-a")
@@ -1737,8 +1752,8 @@ class FailureTest(PruneTestCase):
 
 
 class CheckVerbTest(PruneTestCase):
-    def check(self, tree):
-        finished = self.lab.prune("--check", str(tree))
+    def check(self, tree, *extra, env=None):
+        finished = self.lab.prune("--check", str(tree), *extra, env=env)
         self.assertEqual(finished.returncode, 0, finished.stderr)
         return json.loads(finished.stdout)
 
@@ -1792,7 +1807,7 @@ class CheckVerbTest(PruneTestCase):
         self.lab.open_lane("lane-a", tree)
 
         kept = self.check(tree)
-        named = json.loads(self.lab.prune("--check", str(tree), "--lane", "lane-a").stdout)
+        named = self.check(tree, "--lane", "lane-a")
 
         self.assertEqual((kept["verdict"], kept["code"]), ("keep", "open lane"))
         self.assertIn("lane lane-a is open", kept["reason"])
@@ -1803,9 +1818,9 @@ class CheckVerbTest(PruneTestCase):
         self.lab.set_workspaces([{"label": "lane-a"}])
 
         outside = self.check(tree)
-        inside = json.loads(self.lab.prune("--check", str(tree), env={**self.lab.env, "TUIOS_SOCKET": "/x"}).stdout)
+        inside = self.check(tree, env={**self.lab.env, "TUIOS_SOCKET": "/x"})
 
-        empty = json.loads(self.lab.prune("--check", str(tree), env={**self.lab.env, "TUIOS_SOCKET": ""}).stdout)
+        empty = self.check(tree, env={**self.lab.env, "TUIOS_SOCKET": ""})
 
         self.assertEqual(outside["verdict"], "keep", outside)
         self.assertEqual(inside["verdict"], "remove", inside)
@@ -1971,7 +1986,7 @@ class RemoveVerbTest(PruneTestCase):
         finished = self.remove(tree, "--lane", "inner")
 
         self.assertEqual(finished.returncode, 1)
-        self.assertIn("(open lane): lane inner also names this worktree", finished.stderr)
+        self.assertIn("(open lane): it lies inside open lane inner's worktree; close inner first", finished.stderr)
         self.assertTrue(tree.exists())
 
     def test_two_entries_on_one_path_keep_the_tree_in_both_orders(self):
@@ -2260,22 +2275,83 @@ class RemoveVerbTest(PruneTestCase):
 
     def test_untracked_plan_files_follow_the_merged_rule(self):
         pushed = self.pushed_lane("lane-pushed")
-        plan = pushed / "docs" / "plans" / "lane-pushed"
-        plan.mkdir(parents=True)
-        (plan / "spec.md").write_text("plan\n")
+        pushed_plan_file = self.add_plan_file(pushed, "lane-pushed", name="spec.md")
         kept = self.remove(pushed)
         self.assertEqual(kept.returncode, 1)
         self.assertIn("uncommitted changes", kept.stderr)
         self.assertTrue(pushed.exists())
-        self.assertTrue((plan / "spec.md").exists())
+        self.assertTrue(pushed_plan_file.exists())
 
         merged = self.lab.merged_lane("lane-merged")
-        merged_plan = merged / "docs" / "plans" / "lane-merged"
-        merged_plan.mkdir(parents=True)
-        (merged_plan / "spec.md").write_text("plan\n")
+        self.add_plan_file(merged, "lane-merged", name="spec.md")
         removed = self.remove(merged)
         self.assertEqual(removed.returncode, 0, removed.stderr)
         self.assertFalse(merged.exists())
+        self.assertIn("deleted plan files: docs/plans/lane-merged/spec.md", removed.stdout)
+
+    def test_the_removed_line_comes_before_the_deleted_plan_files_line(self):
+        tree = self.lab.merged_lane("lane-a")
+        self.lab.open_lane("lane-a", tree, base_commit=self.lab.root_commit())
+        self.add_plan_file(tree, "lane-a")
+
+        removed = self.remove(tree, "--lane", "lane-a")
+
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        lines = removed.stdout.splitlines()
+        removed_at = next(number for number, line in enumerate(lines) if line.startswith(f"removed {tree}"))
+        self.assertEqual(lines[removed_at + 1], "deleted plan files: docs/plans/lane-a/00-ticket.md")
+
+    def test_a_removal_without_plan_files_prints_no_deleted_plan_files_line(self):
+        tree = self.lab.merged_lane("lane-a")
+
+        removed = self.remove(tree)
+
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        self.assertNotIn("deleted plan files", removed.stdout)
+
+    def test_a_lane_with_no_commit_of_its_own_keeps_its_plan_file_on_close(self):
+        tree = self.lab.lane("lane-a", commits=0)
+        self.lab.open_lane("lane-a", tree, base_commit=self.lab.tip("feature/lane-a"))
+        plan_file = self.add_plan_file(tree, "lane-a")
+
+        kept = self.remove(tree, "--lane", "lane-a")
+
+        self.assertEqual(kept.returncode, 1, kept.stdout)
+        self.assertIn("uncommitted changes", kept.stderr)
+        self.assertTrue(tree.exists())
+        self.assertTrue(plan_file.exists())
+
+    def test_a_merged_lane_with_commits_has_its_plan_file_deleted_on_close(self):
+        tree = self.lab.merged_lane("lane-a")
+        self.lab.open_lane("lane-a", tree, base_commit=self.lab.root_commit())
+        plan_file = self.add_plan_file(tree, "lane-a")
+
+        removed = self.remove(tree, "--lane", "lane-a")
+
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        self.assertFalse(plan_file.exists())
+        self.assertFalse(tree.exists())
+
+    def test_a_close_with_no_lane_entry_deletes_and_names_the_plan_file_of_a_merged_branch(self):
+        tree = self.lab.merged_lane("lane-a")
+        plan_file = self.add_plan_file(tree, "lane-a")
+
+        removed = self.remove(tree)
+
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        self.assertFalse(plan_file.exists())
+        self.assertIn("deleted plan files: docs/plans/lane-a/00-ticket.md", removed.stdout)
+
+    def test_a_lane_entry_with_no_base_commit_keeps_the_plan_file_of_a_merged_branch(self):
+        tree = self.lab.merged_lane("lane-a")
+        self.lab.open_lane("lane-a", tree)
+        plan_file = self.add_plan_file(tree, "lane-a")
+
+        kept = self.remove(tree, "--lane", "lane-a")
+
+        self.assertEqual(kept.returncode, 1, kept.stdout)
+        self.assertIn("uncommitted changes", kept.stderr)
+        self.assertTrue(plan_file.exists())
 
 
 class UsageTest(PruneTestCase):

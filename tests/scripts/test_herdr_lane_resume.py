@@ -555,18 +555,6 @@ exec {real_python} "$@"''')
         self.assertEqual([event for event in events if "--remove" in event], [])
         self.assertEqual(self.lane_names(), [])
 
-    def test_gone_worktree_and_main_checkout_with_prune_says_nothing_to_prune(self):
-        self.add_lane()
-        self.main_checkout.rmdir()
-        self.worktree.rmdir()
-
-        result = self.run_script("--close", "--prune", NAME)
-
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"main checkout {self.main_checkout} is gone; nothing to prune", result.stderr)
-        self.assertEqual(self.lane_names(), [])
-        self.assertEqual(self.recorded_events(), [])
-
     def test_working_agent_in_a_sibling_folder_with_a_shared_prefix_does_not_refuse(self):
         self.arrange_open_lane()
         sibling = self.root / f"{NAME}-2"
@@ -629,6 +617,7 @@ exec {real_python} "$@"''')
         result = self.run_script("--close", "--prune", NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"main checkout {self.main_checkout} is gone; nothing to prune", result.stderr)
         self.assertIn(f"removed lane entry {NAME}", result.stdout)
         self.assertEqual(self.recorded_events(), [])
         self.assertEqual(self.lane_names(), [])

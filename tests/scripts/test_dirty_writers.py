@@ -9,13 +9,13 @@ import tempfile
 import unittest
 import unittest.mock
 
+import edit_transcripts
 import toolkit_paths
-import transcript_lines
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import dirty_writers
 
-AFTER_HEAD = transcript_lines.AFTER_HEAD
+AFTER_HEAD = edit_transcripts.AFTER_HEAD
 BEFORE_HEAD = "2000-01-01T00:00:00Z"
 
 
@@ -43,7 +43,7 @@ class DirtyWritersTest(unittest.TestCase):
         (self.config / "sessions" / f"{session_id}.json").write_text(json.dumps(row))
 
     def transcript(self, session_id, edited, timestamp=AFTER_HEAD):
-        text = transcript_lines.edit_lines(edited, timestamp)
+        text = edit_transcripts.edit_lines(edited, timestamp)
         (self.config / "projects" / "p" / f"{session_id}.jsonl").write_text(text)
 
     def holder(self, dirty=("a.py",)):
@@ -55,7 +55,7 @@ class DirtyWritersTest(unittest.TestCase):
         self.transcript("other", [])
         subagents = self.config / "projects" / "p" / "other" / "subagents"
         subagents.mkdir(parents=True)
-        (subagents / "agent-x.jsonl").write_text(transcript_lines.edit_lines([self.repo / "a.py"]))
+        (subagents / "agent-x.jsonl").write_text(edit_transcripts.edit_lines([self.repo / "a.py"]))
 
         self.assertEqual(self.holder()["sessionId"], "other")
 

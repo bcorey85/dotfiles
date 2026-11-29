@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1336 changes
+1337 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -96,6 +96,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [A subagent's Read, Write or Edit result with no toolUseResult counts in the unread-overwrite check](notes/2026-11-29-a-subagent-s-read-write-or-edit-result-with-no.md) [script/unread-overwrite, script/transcript-lines] The unread-overwrite check pairs a Read, Write or Edit call with its result line that has no toolUseResult, so a code-fork can rewrite a run-folder file it has read.
 * [ci-gate: satisfied only by a green run on the reviewed head](notes/2026-11-28-ci-gate-satisfied-only-by-a-green-run-on-the.md) [shared/ci-run, script/full-check] full_check.run with a named CI run writes a satisfied receipt only when GitHub reports that run completed, successful and on HEAD, with a work tree equal to HEAD apart from the log and the notes paths.
 * [The memory-cap deny text teaches a test command that keeps the runner's exit code](notes/2026-11-28-the-memory-cap-deny-text-teaches-a-test-command.md) [script/memory-cap-scope, script/inline-interpreter-hint] The memory-cap deny text showed a test command piped into tail, which exits 0 when the runner fails. Its examples now write to /tmp/check.log with no pipe, and both deny texts tell the reader to read the log in a later call.
 * [Push check refuses a push while the branch holds an unruled phase ask](notes/2026-11-28-push-check-refuses-a-push-while-the-branch-holds.md) [script/git-discipline-gate, script/push-asks] git push is denied while the checked-out branch, when it is what is pushed, holds a phase reviewer ask with no ruling, unless the open batch holds a user-only ask, which passes with a note.

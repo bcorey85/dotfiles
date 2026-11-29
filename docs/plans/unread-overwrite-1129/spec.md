@@ -13,7 +13,7 @@ The unread-overwrite check refuses a code fork's Write over a run-folder file it
 
 ## Phase Status
 
-- [ ] Phase 1: Read results with no toolUseResult — contracts folded in, single slice (risk: low)
+- [x] Phase 1: Read results with no toolUseResult — contracts folded in, single slice (risk: low)
 - [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions

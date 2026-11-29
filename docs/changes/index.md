@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1336 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1337 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md).
+Latest change: 2026-11-29, [A subagent's Read, Write or Edit result with no toolUseResult counts in the unread-overwrite check](notes/2026-11-29-a-subagent-s-read-write-or-edit-result-with-no.md).
 
 ## Top gains
 

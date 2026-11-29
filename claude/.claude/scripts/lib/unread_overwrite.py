@@ -1,19 +1,23 @@
 """unread_overwrite.py: the deny reason for a Write that would replace a file the writing session has not seen in its
-current state. Owner of that check. Standard library and `transcript_time` (standard library and `iso_time` only)
-at import; script_utils and session_registry load only when a subagent transcript or a last-writer name is needed.
+current state. Owner of that check. Standard library, `transcript_lines` and `transcript_time` (standard library and
+`iso_time` only) at import; script_utils and session_registry load only when a subagent transcript, a call line to pair
+or a last-writer name is needed.
 
 A session has seen the current content when its transcript holds a Read, Write or Edit result of the path, or an
-@-mentioned file attachment of it, stamped at or after the file's mtime. A Bash command's own edit of the path, which
-Claude Code records as `bashEditDiff`, counts as a write.
+@-mentioned file attachment of it, stamped at or after the file's mtime. A result is recorded in one of two shapes:
+a user line with `toolUseResult` (read by `result_stamp`), or a successful user line without it, paired with its
+Read, Write or Edit call by tool_use id (read by `paired_result`). A Bash command's own edit of the path, which Claude
+Code records as `bashEditDiff`, counts as a write.
 """
-import json
 import math
-import mmap
 import os
 import pathlib
 import stat
 
+import transcript_lines
 import transcript_time
+
+CALL_KINDS = {"Read": "read", "Write": "write", "Edit": "write"}
 
 DENY_TEXT = ("[unread-overwrite] {file_path} exists and this session has not read it since it last changed "
              "({writer}). Read it first, then Edit it or Write the merged text, so the other writer's content is kept.")
@@ -70,6 +74,12 @@ def result_stamp(line_object, file_path, kinds, transcript):
         return None
     if not (("read" in kinds and is_read) or ("write" in kinds and is_write)):
         return None
+    return stamp_of(line_object, file_path, transcript)
+
+
+def stamp_of(line_object, file_path, transcript):
+    """The timestamp (epoch seconds) of a matched transcript line. Raises TranscriptStampError, naming `transcript`,
+    when the line has no readable timestamp."""
     stamp_text = line_object.get("timestamp")
     try:
         return transcript_time.epoch_of_timestamp(stamp_text)
@@ -88,38 +98,73 @@ def milliseconds_of_stamp(stamp):
     return round(stamp * 1000)
 
 
-def line_around(mapped, hit):
-    """The bytes of the transcript line that holds offset `hit`."""
-    start = mapped.rfind(b"\n", 0, hit) + 1
-    end = mapped.find(b"\n", hit)
-    if end == -1:
-        end = len(mapped)
-    return mapped[start:end]
+def recorded_result(mapped, file_path, kinds, transcript):
+    """(line end, stamp) of the last present-shape result of `file_path` (a line with `toolUseResult`, or an
+    attachment), else None. A line that is not JSON is skipped: a transcript line can be cut mid-write."""
+    needle = transcript_lines.field_needle("filePath", file_path)
+    for found in transcript_lines.records_backward(mapped, needle):
+        stamp = result_stamp(found.record, file_path, kinds, transcript)
+        if stamp is not None:
+            return found.end, stamp
+    return None
+
+
+def matching_call_ids(record, file_path, kinds):
+    """The ids of the Read, Write and Edit calls of `file_path` (of a kind in `kinds`) in an assistant record, last
+    block first. Any other record type gives [] before script_utils loads."""
+    if record.get("type") != "assistant":
+        return []
+    import script_utils
+    call_ids = []
+    for block in reversed(script_utils.record_blocks(record, "tool_use")):
+        call_kind = CALL_KINDS.get(block.get("name"))
+        if call_kind not in kinds:
+            continue
+        if script_utils.block_input(block).get("file_path") != file_path:
+            continue
+        call_id = block.get("id")
+        if isinstance(call_id, str):
+            call_ids.append(call_id)
+    return call_ids
+
+
+def is_success_of(record, call_id):
+    """True when `record` is a user line with no `toolUseResult` key and a `tool_result` block of `call_id` that is
+    not an error."""
+    if record.get("type") != "user" or "toolUseResult" in record:
+        return False
+    import script_utils
+    for block in script_utils.record_blocks(record, "tool_result"):
+        if block.get("tool_use_id") == call_id and not block.get("is_error"):
+            return True
+    return False
+
+
+def paired_result(mapped, start, file_path, kinds, transcript):
+    """The stamp of the successful result with no `toolUseResult` of the last call of `file_path` at or after offset
+    `start` that has one, found by the call's tool_use id, else None. Calls are ordered by call line, so parallel
+    results written in reverse order give the earlier stamp."""
+    needle = transcript_lines.field_needle("file_path", file_path)
+    for call in transcript_lines.records_backward(mapped, needle, start, also=b'"tool_use"'):
+        for call_id in matching_call_ids(call.record, file_path, kinds):
+            id_needle = transcript_lines.field_needle("tool_use_id", call_id)
+            for found in transcript_lines.records_forward(mapped, id_needle, call.end):
+                if is_success_of(found.record, call_id):
+                    return stamp_of(found.record, file_path, transcript)
+    return None
 
 
 def last_result_stamp(transcript, file_path, kinds):
-    """The timestamp of the last result of `file_path` in the transcript file (searched from the end), else None.
-    A line that is not JSON is skipped: a transcript line can be cut mid-write."""
-    needle = b'"filePath":' + json.dumps(file_path, ensure_ascii=False).encode("utf-8")
-    with open(transcript, "rb") as handle:
-        if os.fstat(handle.fileno()).st_size == 0:
-            return None
-        with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
-            position = len(mapped)
-            while True:
-                hit = mapped.rfind(needle, 0, position)
-                if hit == -1:
-                    return None
-                position = hit
-                try:
-                    line_object = json.loads(line_around(mapped, hit))
-                except ValueError:
-                    continue
-                if not isinstance(line_object, dict):
-                    continue
-                stamp = result_stamp(line_object, file_path, kinds, transcript)
-                if stamp is not None:
-                    return stamp
+    """The timestamp of the result of `file_path` that decides, searched from the end of the transcript file, else
+    None. The last present-shape result is read first, then a result with no `toolUseResult` of a call made after that
+    line; the second wins. A call made before that line is not paired."""
+    with transcript_lines.mapped_file(transcript) as mapped:
+        recorded = recorded_result(mapped, file_path, kinds, transcript)
+        start = recorded[0] if recorded else 0
+        paired = paired_result(mapped, start, file_path, kinds, transcript)
+        if paired is not None:
+            return paired
+        return recorded[1] if recorded else None
 
 
 def writing_transcript(hook):

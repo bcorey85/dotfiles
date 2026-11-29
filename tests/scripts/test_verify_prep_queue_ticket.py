@@ -8,7 +8,6 @@ import sys
 import tempfile
 import unittest
 
-import test_queue_ticket
 import test_verify_branch_script as branch
 import toolkit_paths
 
@@ -353,7 +352,7 @@ class QueueItemContextTest(unittest.TestCase):
     ITEM_PATH = pathlib.Path("queue/bad.md")
 
     def assert_item_stops(self, after, expected_text):
-        item_text = test_queue_ticket.queue_item("Bad", after=after)
+        item_text = queue_item(done_when="- first\n- second\n") + "\n" + after
 
         with self.assertRaises(plan_format.PlanFormatError) as raised:
             queue_ticket_text.item_context(self.ITEM_PATH, item_text)

@@ -19,10 +19,14 @@ class PaneCallError(Exception):
     """The herdr-api call failed; the message names the call."""
 
 
-def herdr_reply(words):
-    """The JSON object `herdr-api <words>` prints. Raises PaneCallError, naming the call, when herdr-api is missing,
-    exits non-zero, runs past the timeout or prints no JSON object."""
-    call = "herdr-api " + " ".join(words)
+def _call_label(words):
+    return "herdr-api " + " ".join(words)
+
+
+def _herdr_stdout(words):
+    """The stdout of `herdr-api <words>`. Raises PaneCallError, naming the call, when herdr-api is missing,
+    runs past the timeout or exits non-zero."""
+    call = _call_label(words)
     try:
         finished = subprocess.run(["herdr-api", *words], capture_output=True, text=True,
                                   timeout=HERDR_CALL_TIMEOUT_SECONDS)
@@ -30,9 +34,16 @@ def herdr_reply(words):
         raise PaneCallError(f"{call} failed: {error}") from error
     if finished.returncode != 0:
         raise PaneCallError(f"{call} failed with exit {finished.returncode}")
+    return finished.stdout
 
+
+def herdr_reply(words):
+    """The JSON object `herdr-api <words>` prints. Raises PaneCallError, naming the call, when herdr-api is missing,
+    exits non-zero, runs past the timeout or prints no JSON object."""
+    call = _call_label(words)
+    stdout = _herdr_stdout(words)
     try:
-        reply = json.loads(finished.stdout)
+        reply = json.loads(stdout)
     except ValueError as error:
         raise PaneCallError(f"{call} printed no JSON: {error}") from error
     if not isinstance(reply, dict):
@@ -43,13 +54,9 @@ def herdr_reply(words):
 def herdr_api(*args):
     """Return herdr-api's stdout, or None when herdr gives no answer."""
     try:
-        answer = subprocess.run(["herdr-api", *args], capture_output=True,
-                                text=True, timeout=HERDR_CALL_TIMEOUT_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
+        return _herdr_stdout(args)
+    except PaneCallError:
         return None
-    if answer.returncode != 0:
-        return None
-    return answer.stdout
 
 
 def listed_agents():

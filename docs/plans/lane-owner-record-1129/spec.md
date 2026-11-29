@@ -367,3 +367,5 @@ Real scripts run by subprocess on scratch repos, a stub `herdr-api`, and temp st
 ## Plan Deviations
 
 2026-11-29, close pass (session-ruled, no acceptance criterion changed): four redundant tests dropped by the test-intent cull; their behaviors stay pinned by sibling tests.
+
+2026-11-29, branch refactor (ruled by the lane session, no acceptance criterion changed): `herdr_agents.herdr_api` no longer moves unchanged. It and `herdr_reply` share one private call, with the same signatures and messages.

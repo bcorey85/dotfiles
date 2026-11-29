@@ -270,7 +270,7 @@ def _decided_kind(records, index):
     pending = pending_calls(records, decided)
     if not _is_end_turn(decided) and not pending.names.isdisjoint(QUESTION_TOOLS):
         return QUESTION_PENDING
-    if _has_tool_result(decided) and pending.unmatched:
+    if pending.unmatched:
         return NOT_JUDGED
     if decided.get("type") == "assistant":
         return _assistant_kind(decided, records[:index])

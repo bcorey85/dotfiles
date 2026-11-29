@@ -1,6 +1,6 @@
 """branch_ci.py: the latest CI state of the checked-out branch and of the default branch, for a person to read.
 
-`report_lines(repo)` returns the lines to print: one per workflow and branch, naming the newest run that has a verdict
+`ci_state_lines(repo)` returns the lines to print: one per workflow and branch, naming the newest run that has a verdict
 (a run still going, cancelled, neutral or stale has none, and a skipped run is ignored). It is read-only: one
 `gh run list` call per branch and local git reads, no credential file, no token. A repo with no network origin, and a
 machine with no gh, give no lines; a gh that fails or runs past GH_TOTAL_SECONDS gives one `CI state not read` line.
@@ -185,7 +185,7 @@ def branch_lines(branch, runs):
     return lines
 
 
-def report_lines(repo):
+def ci_state_lines(repo):
     """The CI lines for the repo, with no prefix; [] when origin is not a network remote, gh is not installed, or no
     run exists. After a failed gh call no other call starts, and the lines read so far end with one not-read line."""
     url = script_utils.configured_value(repo, "remote.origin.url")

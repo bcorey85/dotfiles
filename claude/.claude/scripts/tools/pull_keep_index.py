@@ -883,7 +883,7 @@ def print_ci_state(repo):
     """Print the CI lines of the checked-out branch and the default branch, after the pull's own output. The lines are
     advice: this fails open on purpose, so a reader that raises prints one not-read line and the exit code stays 0."""
     try:
-        lines = branch_ci.report_lines(repo)
+        lines = branch_ci.ci_state_lines(repo)
     except Exception as error:
         lines = [branch_ci.not_read_line(f"{type(error).__name__}: {error}")]
     for line in lines:

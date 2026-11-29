@@ -38,7 +38,7 @@ must be told apart from a gh that failed, without matching text.
 #### 2. The reader
 
 **File**: `claude/.claude/scripts/lib/branch_ci.py` (new)
-**Changes**: `report_lines(repo)` returns the lines to print, per D2 to D7. One `gh run list --branch <branch> --limit 20
+**Changes**: `ci_state_lines(repo)` returns the lines to print, per D2 to D7. One `gh run list --branch <branch> --limit 20
 --json databaseId,workflowName,status,conclusion,headSha` per branch, with `GH_PROMPT_DISABLED=1` and
 `GH_NO_UPDATE_NOTIFIER=1` and an empty stdin, through `script_utils.run_process`, so a timeout kills the process group.
 Read the origin URL with `script_utils.configured_value` (the raw config, so insteadOf does not change it) and the
@@ -64,7 +64,7 @@ changes the exit code; say in a comment that it fails open on purpose. The modul
 #### 4. Owner line
 
 **File**: `claude/.claude/scripts/CLAUDE.md`
-**Changes**: one line: the CI state of a branch by name: `lib/branch_ci.py` `report_lines`; the gh call that reads JSON:
+**Changes**: one line: the CI state of a branch by name: `lib/branch_ci.py` `ci_state_lines`; the gh call that reads JSON:
 `lib/ci_run.py` and the helper's name.
 
 #### 5. Tests
@@ -103,7 +103,7 @@ The stubbed gh stands in for GitHub. The GitHub script-tests run on the pushed h
 
 ## Plan Deviations
 
-See D10 to D13 in `03-decisions.md`.
+See D10 to D14 in `03-decisions.md`.
 
 ## References
 

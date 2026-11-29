@@ -37,7 +37,7 @@ class BranchCiTestCase(unittest.TestCase):
     def lines(self, answers, **options):
         """The report lines with a fake gh that answers by branch; sets `self.calls` to the recorded gh calls."""
         folder = fake_gh.patch_path_by_branch(self, answers, **options)
-        found = branch_ci.report_lines(str(self.repo))
+        found = branch_ci.ci_state_lines(str(self.repo))
         calls_file = folder / "calls.log"
         self.calls = calls_file.read_text().splitlines() if calls_file.exists() else []
         self.folder = folder
@@ -164,7 +164,7 @@ class NoLineTest(BranchCiTestCase):
     def test_a_missing_gh_gives_no_line(self):
         fake_gh.patch_path_without_gh(self)
 
-        self.assertEqual(branch_ci.report_lines(str(self.repo)), [])
+        self.assertEqual(branch_ci.ci_state_lines(str(self.repo)), [])
 
 
 class NotReadTest(BranchCiTestCase):
@@ -190,7 +190,7 @@ class NotReadTest(BranchCiTestCase):
     def test_a_failure_on_the_second_branch_keeps_the_first_branch_lines(self):
         folder = fake_gh.patch_path_by_branch(self, {"feature": [ENTRY(1)], "master": "not json"})
 
-        found = branch_ci.report_lines(str(self.repo))
+        found = branch_ci.ci_state_lines(str(self.repo))
 
         self.assertEqual(found[0], "CI on feature: script-tests run 1 on abc123def concluded success.")
         self.assertIn("CI state not read: ", found[1])

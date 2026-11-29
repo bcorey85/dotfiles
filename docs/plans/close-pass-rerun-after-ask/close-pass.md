@@ -4,7 +4,7 @@
 
 ### Change map
 
-28 files, +1699 -46: `lib/close_pass_boxes.py` (new, 72), `lib/fork_close_pass.py` (new, 194), `review/verify-log` (+38), `lib/fork_review.py`, `lib/loop_transcript.py`, `lib/plan_format.py`, `lib/script_utils.py`, `lib/unread_overwrite.py`, `code/coder_gate.py`, `code/fork_children.py`, `gates/staged_claim_gate.py`, one owner line in `scripts/CLAUDE.md`, two change notes, six test files and the helper `toolkit_paths.py`.
+At d0b8d2d99 against base f5f5bd98f, before the merge into weekend-toolkit-fixes-v3: 28 files, +1699 -46: `lib/close_pass_boxes.py` (new, 72), `lib/fork_close_pass.py` (new, 194), `review/verify-log` (+38), `lib/fork_review.py`, `lib/loop_transcript.py`, `lib/plan_format.py`, `lib/script_utils.py`, `lib/unread_overwrite.py`, `code/coder_gate.py`, `code/fork_children.py`, `gates/staged_claim_gate.py`, one owner line in `scripts/CLAUDE.md`, two change notes, six test files and the helper `toolkit_paths.py`.
 
 ### Close pass
 

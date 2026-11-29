@@ -148,7 +148,7 @@ None.
 ### Success Criteria
 
 - [x] Touched test files and lint pass
-  - Evidence: Rerun on this tree: 521 tests in 8 test files (the branch changes 6 test files), 0 failed; lint.sh on those 8: All checks passed
+  - Evidence: Rerun on the lane tree, before the merge into weekend-toolkit-fixes-v3: 521 tests in 8 test files (the branch changes 6 test files), 0 failed; lint.sh on those 8: All checks passed
 - [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
   - Evidence: close-pass.md Close pass: code-reviewer PASS; smell-reviewer 2 nits fixed, sweep finding shown wrong; test-intent-reviewer 18 WEAK fixed; Deferred findings: None
 - [x] The fix-diff gate passed
@@ -165,7 +165,7 @@ None.
 - [x] **Agent-run**: `/close-branch` reports no open finding
   - Evidence: Gate round 2 PASS with both nits fixed; close-pass.md Deferred findings: None
 - [x] CI-verified: the GitHub script-tests run on the pushed head is green
-  - Evidence: run 46282551694 on d0b8d2d99: success; later commits change only docs/plans
+  - Evidence: run 46282551694 on the lane head d0b8d2d99: success. It covers that head only, not the merge into weekend-toolkit-fixes-v3 or 3eebb14bd
 
 #### Manual Verification:
 

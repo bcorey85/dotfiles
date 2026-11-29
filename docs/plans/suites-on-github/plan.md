@@ -24,7 +24,7 @@ agent-evals `queue/a-suites-on-github-setting-that-full-check-the.md`.
 ## Phase Status
 
 - [x] Phase 1: the setting, the loop and the push gate (risk: high)
-- [ ] Phase 2: lane-brief.md says which CI result counts (risk: low)
+- [x] Phase 2: lane-brief.md says which CI result counts (risk: low)
 
 ## Phase 1: the setting, the loop and the push gate
 
@@ -167,6 +167,8 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   The `## Final report` text of `lane-brief.md` says to push once the suite passes, in a chained command the lane push
   exemption does not cover; a reword needs its own rule-meter runs, so it is reported to agent-evals-c3. AC3 gets no wording
   test, since its text is measured by the rule meter.
+- Ruling (this lane session, 2026-11-29, no criterion changed): the branch-end /refactor finding is fixed: the superseded
+  `phase-2-draft.md` is deleted. Its text is in commit a9e092438.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

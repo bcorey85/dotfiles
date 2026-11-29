@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 29/29 resolved
+> Status: 30/30 resolved
 
 ## Queue
 
@@ -34,6 +34,7 @@
 - [x] D27. Old backtick handling — from the second branch-final /refactor
 - [x] D28. Denied corpus sweep of plan-verifier — from a permission denial
 - [x] D29. Brace lists on a File line — from the close pass
+- [x] D30. The denied test edit of the close pass — from a permission denial
 
 ## Resolved
 
@@ -205,6 +206,13 @@
 - **Reasoning:** no session hit it, and a new entry form needs a corpus count first, which decision 28 bars.
 - **Trade-off accepted:** a plan that lists a file only through a brace list fails a ban or importer check on that file; the author fixes it by writing the paths out. How many real plans do so was not counted.
 - Ruled by the lane session (criteria owner `session`), 2026-11-29. No Done when line changes.
+
+### 30. The denied test edit of the close pass
+- **Denial:** the auto-mode classifier twice denied an Edit that loosened an assertion of the new test of every allowlisted `rg` option to a bare file name ("Destructive or Unwanted Actions"). That edit was never made and is dropped.
+- **Choice:** the test asserts the whole row for each option, with `src/index.ts` and `src/thing.ts`. Every option listed finds both files: both hold the pattern word in the one case, as a whole word and in a `.ts` file.
+- **Trade-off accepted:** the orchestrating session first relayed a user's yes that described the denied edit as stricter, then withdrew it. This is no user sign-off on the denied edit.
+- **Staleness:** the docstring edit of the close pass leaves the syntax tree equal, so the four corpus rows of decision 28 stay overridden. The review row logged at `3ae80cc05` covers a ban test file that no reviewer read, so it does not count for that file; the next branch review reads it.
+- Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

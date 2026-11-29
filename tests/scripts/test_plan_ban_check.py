@@ -99,10 +99,12 @@ class BanHitTest(BanCheckCase):
 
         done = self.check(self.ban_plan("-n Thing src"))
 
+        base_id = git(self.repo, "rev-parse", "HEAD")[:12]
+        expected = (f"{self.plan}:14: `rg -n Thing src` matches `src/index.ts` in the base tree ({base_id}), and no "
+                    "phase's File entries name them. List each file in the phase that removes the match, or narrow "
+                    "the command.\n")
         self.assertEqual(1, done.returncode, done.stdout + done.stderr)
-        self.assertIn("`src/index.ts`", done.stdout)
-        self.assertNotIn("`src/thing.ts`", done.stdout)
-        self.assertTrue(done.stdout.startswith(f"{self.plan}:"), done.stdout)
+        self.assertEqual(expected, done.stdout)
 
     def test_a_hit_in_a_file_some_phase_lists_passes(self):
         self.commit_base()
@@ -169,6 +171,50 @@ class BanOptionsTest(BanCheckCase):
 
                 self.assertEqual(1, done.returncode, done.stdout + done.stderr)
                 self.assertIn("`src/index.ts`", done.stdout)
+
+    def test_every_allowlisted_option_runs_and_finds_the_hit(self):
+        self.commit_base()
+        flags = ["-q", "--quiet", "-n", "--line-number", "-N", "--no-line-number", "-i", "--ignore-case", "-s",
+                 "--case-sensitive", "-S", "--smart-case", "-w", "--word-regexp", "-F", "--fixed-strings", "-U",
+                 "--multiline", "--multiline-dotall", "-P", "--pcre2", "-l", "--files-with-matches", "-c", "--count",
+                 "-o", "--only-matching", "-H", "--with-filename", "-I", "--no-filename", "--no-heading",
+                 "--hidden", "-."]
+        commands = {flag: f"{flag} Thing src" for flag in flags}
+        commands.update({"-x": "-x '.*Thing.*' src", "--line-regexp": "--line-regexp '.*Thing.*' src",
+                         "-e": "-e Thing src", "--regexp": "--regexp Thing src", "-g": "-g '*.ts' Thing src",
+                         "--glob": "--glob '*.ts' Thing src", "--iglob": "--iglob '*.TS' Thing src",
+                         "-t": "-t ts Thing src", "--type": "--type ts Thing src",
+                         "-T": "-T md Thing src", "--type-not": "--type-not md Thing src"})
+        for option, command in commands.items():
+            with self.subTest(option=option):
+                done = self.check(self.ban_plan(command, "`lib/x.py`"))
+
+                base_id = git(self.repo, "rev-parse", "HEAD")[:12]
+                expected = (f"{self.plan}:14: `rg {command}` matches `src/index.ts`, `src/thing.ts` in the base tree "
+                            f"({base_id}), and no phase's File entries name them. List each file in the phase that "
+                            "removes the match, or narrow the command.\n")
+                self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+                self.assertEqual(expected, done.stdout)
+                self.assertNotIn(NOT_RUN, done.stdout)
+
+    def test_the_same_file_hit_by_two_bans_gives_one_row_per_item_at_its_own_line(self):
+        self.commit_base()
+        text = plan_text(("`src/thing.ts`", ["`! rg -n Thing src`", "`! rg -n export src`"]))
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        rows = done.stdout.splitlines()
+        self.assertEqual(2, len(rows), done.stdout)
+        self.assertTrue(rows[0].startswith(f"{self.plan}:14: `rg -n Thing src` matches `src/index.ts`"), rows[0])
+        self.assertTrue(rows[1].startswith(f"{self.plan}:15: `rg -n export src` matches `src/index.ts`"), rows[1])
+
+    def test_an_empty_repo_tree_gives_no_hit_and_no_row(self):
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "base")
+
+        done = self.check(self.ban_plan("-n Thing src"))
+
+        self.assertEqual((0, ""), (done.returncode, done.stdout), done.stderr)
 
     def test_a_negated_glob_leaves_a_hit_out_with_or_without_an_equals_sign(self):
         self.commit_base()
@@ -247,7 +293,7 @@ class BanOptionsTest(BanCheckCase):
 
     def test_an_item_tagged_agent_run_or_ci_verified_is_run_like_any_other(self):
         self.commit_base()
-        for tag in ("Agent-run", "CI-verified"):
+        for tag in ("Agent-run", "CI-verified", "human-only"):
             with self.subTest(tag=tag):
                 text = plan_text(("`src/thing.ts`", ["in the built image - `! rg Thing src`"]))
                 text = text.replace("**Check**: item - ", f"**{tag}**: ")
@@ -277,7 +323,7 @@ class BanOptionsTest(BanCheckCase):
 
     def test_only_a_span_that_starts_with_a_ban_is_taken(self):
         cases = {"- [ ] `ls` then `! rg Thing src`": "rg Thing src", "- [ ] `!rg Thing src`": None,
-                 "- [ ] `rg Thing src`": None}
+                 "- [ ] `rg Thing src`": None, "- [ ] `! rg A src` and `! rg B src`": "rg A src"}
         for line, expected in cases.items():
             with self.subTest(line=line):
                 self.assertEqual(expected, plan_ban_check.ban_command(line))
@@ -297,9 +343,18 @@ class BanNotRunTest(BanCheckCase):
 
         lines = done.stdout.splitlines()
         self.assertEqual((0, 1), (done.returncode, len(lines)), done.stdout + done.stderr)
+        self.assertTrue(done.stdout.startswith(f"{self.plan}:14: "), done.stdout)
         self.assertIn(NOT_RUN, done.stdout)
         self.assertIn(reason, done.stdout)
         self.assertFalse(self.marker.exists(), f"a program ran for {command}")
+        return done
+
+    def test_a_not_run_line_is_the_whole_row(self):
+        done = self.assert_not_run("--pre ./pre.sh Thing src", "option `--pre` is not on the allowlist")
+
+        expected = (f"{self.plan}:14: ban not run on the base tree: `rg --pre ./pre.sh Thing src`: "
+                    "option `--pre` is not on the allowlist\n")
+        self.assertEqual(expected, done.stdout)
 
     def test_a_program_running_or_unlisted_option_is_not_run(self):
         cases = [("--pre ./pre.sh Thing src", "option `--pre` is not on the allowlist"),
@@ -310,6 +365,7 @@ class BanNotRunTest(BanCheckCase):
                  ("--files src", "option `--files` is not on the allowlist"),
                  ("--json Thing src", "option `--json` is not on the allowlist"),
                  ("--hidden=x Thing src", "option `--hidden` is not on the allowlist"),
+                 ("--search-zip Thing src", "option `--search-zip` is not on the allowlist"),
                  ("Thing src -g", "an option lacks its value"),
                  ("-n", "no pattern")]
         for command, reason in cases:
@@ -395,7 +451,7 @@ class BanDamageTest(BanCheckCase):
               self.assertRaises(plan_ban_check.NotRunError) as raised):
             plan_ban_check.search(["rg", "Thing"], str(self.scratch))
 
-        self.assertIn(f"ran past {plan_ban_check.RG_TIMEOUT_SECONDS} seconds", str(raised.exception))
+        self.assertIn("ran past 10 seconds", str(raised.exception))
 
     def test_an_rg_error_with_many_stderr_lines_gives_one_reason_line(self):
         self.commit_base()
@@ -407,6 +463,7 @@ class BanDamageTest(BanCheckCase):
         lines = message.splitlines()
         self.assertEqual(1, len(lines), message)
         self.assertIn("failed", message)
+        self.assertTrue(message.endswith("failed: rg: regex parse error:"), message)
 
     def test_a_hit_found_before_a_base_read_error_is_kept(self):
         self.commit_base()
@@ -450,12 +507,15 @@ class BanDamageTest(BanCheckCase):
         self.assertIn("copy of the base tree", rows.not_read[0])
         self.assertNotIn("git read of the base", rows.not_read[0])
 
-    def test_a_bad_regex_is_one_line_and_passes(self):
+    def test_a_bad_regex_is_one_line_and_passes_and_leaves_no_copy(self):
         self.commit_base()
+        outer = self.scratch / "tmp"
+        outer.mkdir()
 
-        done = self.check(self.ban_plan("'a(' src"))
+        done = self.check(self.ban_plan("'a(' src"), env={"TMPDIR": str(outer)})
 
-        self.assert_one_line(done, "failed:")
+        self.assert_one_line(done, "failed: rg: regex parse error:")
+        self.assertEqual([], list(outer.iterdir()))
 
     def test_a_repo_with_no_commit_is_one_line_and_passes(self):
         done = self.check(self.ban_plan("-n Thing src"))
@@ -493,11 +553,14 @@ class BanDamageTest(BanCheckCase):
         self.commit_base()
         oid = git(self.repo, "rev-parse", "HEAD:lib/x.py")
         (self.repo / ".git" / "objects" / oid[:2] / oid[2:]).unlink()
+        outer = self.scratch / "tmp"
+        outer.mkdir()
 
-        done = self.check(self.ban_plan("-n Thing src"))
+        done = self.check(self.ban_plan("-n Thing src"), env={"TMPDIR": str(outer)})
 
         self.assert_one_line(done, NOT_READ)
         self.assertIn("copy of the base tree", done.stdout)
+        self.assertEqual([], list(outer.iterdir()))
 
 
 class BanCopyTest(BanCheckCase):

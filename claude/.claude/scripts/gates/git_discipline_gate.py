@@ -27,7 +27,8 @@
      every tree a converged review recorded for that repo (reviewed_tree.push_review_state); a repo with no review
      record passes, and so does a lone, placed `git push` of one plain branch (`<remote> <refspec>`), the command's
      only step besides a `cd` the gate follows, whose commits, none a merge, each change only notes paths
-     (notes_only_push.py, the list read at the commit the push updates). A
+     (notes_only_push.py, the list read at the commit the push updates), and so does a lane's lone plain push of
+     its own branch with the user's suites-on-GitHub setting on (lane_push.py), which records nothing as reviewed. A
      denied push the gate could not place says which folder it judged. A placed `git push` of the checked-out
      branch (no refspec, or a source of HEAD, @ or that branch) is also denied while that branch holds an unruled
      phase ask (push_asks.py); `gh pr create`, a push the gate could not place and a push after a `switch` or
@@ -100,6 +101,7 @@ import git_commit_calls
 import git_destructive_calls
 import hook_input
 import land_lane_calls
+import lane_push
 import masked_commit_pipelines
 import merge_in_progress
 import notes_only_push
@@ -108,9 +110,10 @@ import script_utils
 import shared_clones
 import shell_command
 import shell_statements
-import shell_steps
+import suites_on_github
 import user_prompts
 from git_calls import REPO_ENVIRONMENT_NAMES, git_call, git_calls, git_dir_holder, is_linked_worktree
+from git_commit_calls import is_sole_git_command
 from git_destructive_calls import config_trigger_note, destructive_reason, is_force_push
 from git_subcommand_options import (
     CONFLICT_SHORTEST,
@@ -440,7 +443,7 @@ def check_autostash(command, calls):
                     f"{MERGE_WITH_WORK_UNCOMMITTED}")
 
 
-def run(raw):
+def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
     try:
         payload = payload_of(raw)
         command = command_of(payload)
@@ -481,7 +484,7 @@ def run(raw):
     check_shared_clone_commit(command, calls, payload_cwd)
     check_land_lane(command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
-    check_push_reviewed(command, judged_pushes, payload_cwd)
+    check_push_reviewed(command, judged_pushes, payload_cwd, suites_source)
     push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
@@ -564,30 +567,6 @@ def is_bare_shared_commit(words, directory, sole_step):
     return bare_commit_in_shared_clone(call, directory, exempt_sole_step)
 
 
-def is_sole_git_command(command, payload_cwd):
-    """True when `command` runs exactly one command besides `cd`/`pushd`/`popd` steps, and that command is a plain
-    `git` call: no env assignment or wrapper before it (`GIT_DIR=`, `GIT_INDEX_FILE=`, `env`) and no command or
-    process substitution, so nothing can change the index or the target clone between the hook's read and the
-    commit or push. A `cd` the gate cannot read is not a sole step: the commit or push lands in a folder the hook's
-    cwd does not name.
-    Reads the same strip_stored_heredocs text as git_commit_dirs, so the lines of a body that cat or tee writes to a
-    file, or that a script run reads, are not read as steps; a command that stores one, such as `cat > f <<EOF`, is
-    still a step, and so is a `git commit -F - <<EOF` body line.
-    Raises ValueError on a command the step reader cannot parse: check_shared_clone_commit calls it only after
-    git_commit_dirs has parsed the command, and push_is_notes_only catches the error."""
-    placed = git_commit_calls.commit_read_steps(command, payload_cwd)
-    if len(placed) != 1:
-        return False
-    only = placed[0]
-    if only.simple_command != only.words or only.words[0] != "git":
-        return False
-    if only.directory is None:
-        return False
-    has_substitution = bool(shell_command.substitution_bounds(only.step))
-    has_process_substitution = bool(shell_command.process_substitution_bounds(only.step))
-    return not has_substitution and not has_process_substitution
-
-
 def check_shared_clone_commit(command, calls, payload_cwd):
     """Rule 11: a `git commit` that takes the whole index in a shared clone sweeps in the staged files of peer
     sessions. A bare commit whose `--git-dir` or `-C` names a shared clone is denied, as is one inside a code
@@ -656,17 +635,7 @@ def push_is_notes_only(command, call, payload_cwd):
     paths (notes_only_push.py). An earlier step can commit after the hook reads HEAD, so a longer command, a command
     or process substitution anywhere in the command or a command the step reader cannot parse answers False and
     keeps the whole-tree check."""
-    code = shell_statements.shell_code(command)
-    if shell_statements.code_spans(code):
-        return False
-    try:
-        is_sole = is_sole_git_command(code, payload_cwd)
-        has_wordless_step = shell_steps.has_wordless_command(code)
-    except ValueError as error:
-        # Fails closed: a command the step reader rejects keeps the whole-tree check.
-        print(f"[git-discipline-gate] push step not read: {error}", file=sys.stderr)
-        return False
-    if not is_sole or has_wordless_step:
+    if not lane_push.is_sole_push_step(command, payload_cwd):
         return False
     return notes_only_push.pushes_only_notes(call)
 
@@ -736,15 +705,18 @@ def push_sends_checked_out_branch(call, folder):
     return False
 
 
-def check_push_reviewed(command, judged_pushes, payload_cwd):
+def check_push_reviewed(command, judged_pushes, payload_cwd, suites_source=suites_on_github.DEFAULT_SOURCE):
     """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
     A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
-    is judged at the hook's cwd, with no call."""
+    is judged at the hook's cwd, with no call. With the suites-on-GitHub setting on, so does a lane's plain push of its
+    own branch (lane_push.py)."""
     for directory, call in judged_pushes:
         state = reviewed_tree.push_review_state(directory)
         if state != reviewed_tree.PUSH_CHANGED:
             continue
         if call is not None and push_is_notes_only(command, call, payload_cwd):
+            continue
+        if call is not None and lane_push.lane_may_push(command, call, payload_cwd, suites_source):
             continue
         raise DenyError(push_denial(directory, call))
 

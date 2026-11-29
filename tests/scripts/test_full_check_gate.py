@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 import pathlib
 import shlex
 import shutil
@@ -12,6 +13,7 @@ import unittest
 from unittest import mock
 
 import fake_gh
+import suites_setting_file
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
@@ -23,6 +25,7 @@ import handback
 import review_loop_coder
 import review_loop_pass_names
 import review_loop_scoped_tests
+import suites_on_github
 
 BUILD_TIME_COMMAND = "pytest && npm test"
 NARROWED_COMMAND = "npm test"
@@ -214,6 +217,155 @@ class CallerCiRunTest(unittest.TestCase):
         host.run_check("exit 1")
 
         self.assertFalse(host.untested_fix)
+
+
+class SettingHost(RealRunHost, review_loop_scoped_tests.ScopedTestRuns):
+    """A RealRunHost that also runs scoped test commands, with the suites-on-GitHub setting on."""
+    gates_every_run = False
+
+    def __init__(self, test, folder, text="on\n"):
+        super().__init__(folder)
+        self.suites_source = suites_setting_file.setting_source(test, text)
+
+    def reviewed_and_touched_files(self):
+        return []
+
+
+class SuitesSettingTest(unittest.TestCase):
+    def setUp(self):
+        patched = mock.patch.dict(os.environ)
+        patched.start()
+        self.addCleanup(patched.stop)
+        os.environ.pop(suites_on_github.SUITES_ON_GITHUB_OFF, None)
+        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+
+    def test_the_setting_goes_to_the_runner_only_when_it_skips(self):
+        calls = []
+
+        def runner(repo, check_command, log, timeout, **options):
+            calls.append(options)
+            return "ok", "", {}
+
+        full_check_gate.run_full_check(self.folder, self.folder, "true", runner=runner)
+        full_check_gate.run_full_check(self.folder, self.folder, "true", runner=runner, setting_skipped=True)
+
+        self.assertNotIn("setting_skipped", calls[0])
+        self.assertTrue(calls[1]["setting_skipped"])
+
+    def test_a_loop_step_with_the_setting_on_starts_no_check_and_no_base_run(self):
+        host = SettingHost(self, self.folder)
+        marker = host.repo / "ran"
+
+        host.run_check(f"touch {marker}")
+
+        self.assertEqual(host.full_check, full_check.NOT_RUN_SETTING_SKIPPED)
+        self.assertEqual(host.full_check_command, "")
+        self.assertFalse(marker.exists(), "the setting must not start a local check")
+        self.assertEqual(host.base_runs, {})
+
+    def test_a_loop_step_with_the_setting_off_runs_the_check(self):
+        host = SettingHost(self, self.folder, "off\n")
+        marker = host.repo / "ran"
+
+        host.run_check(f"touch {marker}")
+
+        self.assertTrue(marker.exists())
+
+    def test_a_skipped_check_pass_with_the_setting_on_still_lints_and_neither_repairs_nor_stops(self):
+        host = SettingHost(self, self.folder)
+        linted = []
+        host.lint_pass = lambda check_command: linted.append(check_command) or True
+        host.repair = mock.Mock()
+        host.stop = mock.Mock()
+
+        host.full_check_pass("exit 1")
+
+        self.assertEqual(linted, ["exit 1"])
+        host.repair.assert_not_called()
+        host.stop.assert_not_called()
+
+    def test_the_scoped_run_leaves_out_a_whole_suite_command_and_names_it(self):
+        host = SettingHost(self, self.folder)
+        marker = host.repo / "ran"
+
+        run = host.scoped_run_within([f"touch {marker} && pytest", "bash tests/run.sh"], None)
+
+        self.assertFalse(marker.exists())
+        self.assertTrue(run.ran_nothing)
+        self.assertFalse(run.gave_no_result)
+        self.assertIn("bash tests/run.sh", run.result)
+        self.assertIn("suites-on-GitHub", run.result)
+
+    def test_the_scoped_run_keeps_a_targeted_command_and_names_the_one_left_out(self):
+        host = SettingHost(self, self.folder)
+        marker = host.repo / "ran"
+
+        run = host.scoped_run_within([f"ruff check . > {marker}", "bash tests/run.sh"], None)
+
+        self.assertTrue(marker.exists())
+        self.assertFalse(run.ran_nothing)
+        self.assertIn("bash tests/run.sh", run.result)
+
+    def test_the_scoped_run_leaves_out_a_make_target_that_runs_the_suite(self):
+        host = SettingHost(self, self.folder)
+        marker = host.repo / "ran"
+        (host.repo / "Makefile").write_text(f"check: test\n\ntest:\n\ttouch {marker} && pytest\n")
+
+        run = host.scoped_run_within(["make check"], None)
+
+        self.assertFalse(marker.exists(), "the recipe must not start")
+        self.assertTrue(run.ran_nothing)
+
+    def test_a_red_kept_command_stays_red_and_the_note_names_the_command_left_out(self):
+        host = SettingHost(self, self.folder)
+        (host.repo / "test_red.py").write_text("raise AssertionError('red')\n")
+
+        run = host.scoped_run_within(["python3 -m unittest test_red.py", "bash tests/run.sh"], None)
+
+        self.assertFalse(run.ran_nothing)
+        self.assertFalse(run.gave_no_result)
+        self.assertEqual([failure[0] for failure in run.real_failures], ["python3 -m unittest test_red.py"])
+        self.assertTrue(run.result.endswith(f"{review_loop_scoped_tests.LEFT_OUT_BY_SETTING}: bash tests/run.sh"),
+                        run.result)
+
+    def test_a_ci_repo_keeps_a_lint_only_check_with_the_setting_on(self):
+        host = SettingHost(self, self.folder)
+        (host.repo / "CLAUDE.md").write_text("# Repo\n\n- Full suite: CI\n")
+        marker = host.repo / "ran"
+
+        host.run_check(f"ruff check . > {marker}")
+
+        self.assertTrue(marker.exists(), "a CI repo's lint-only check still runs")
+        self.assertNotEqual(host.full_check, full_check.NOT_RUN_SETTING_SKIPPED)
+
+    def test_a_ci_repo_skips_a_check_that_is_itself_a_whole_suite_with_the_setting_on(self):
+        host = SettingHost(self, self.folder)
+        (host.repo / "CLAUDE.md").write_text("# Repo\n\n- Full suite: CI\n")
+
+        host.run_check("bash tests/run.sh")
+
+        self.assertEqual(host.full_check, full_check.NOT_RUN_SETTING_SKIPPED)
+        self.assertEqual(host.full_check_command, "")
+
+    def test_the_scoped_run_with_the_setting_off_leaves_nothing_out(self):
+        host = SettingHost(self, self.folder, "off\n")
+        marker = host.repo / "ran"
+
+        run = host.scoped_run_within([f"touch {marker}"], None)
+
+        self.assertTrue(marker.exists())
+        self.assertNotIn("suites-on-GitHub", run.result)
+
+    def test_a_named_run_with_every_command_left_out_stops_nothing_and_starts_no_base_run(self):
+        host = SettingHost(self, self.folder)
+        host.stop = mock.Mock()
+
+        kept = host.run_test_commands(["bash tests/run.sh"], budgeted=True, stop_when_unrun=True)
+
+        self.assertTrue(kept)
+        host.stop.assert_not_called()
+        self.assertEqual(host.scoped_base_runs, {})
 
 
 SCOPED_COMMAND = "pytest tests/test_a.py"

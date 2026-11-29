@@ -14,6 +14,7 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import capped_review
 import check_scope
 import full_check
 import full_check_receipt
@@ -588,14 +589,15 @@ class ExpectedRedRowsTest(ReceiptTestCase):
         self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
 
 
+class ReviewedRepo:
+    def __init__(self, repo):
+        self.repo = repo
+
+    def reviewed_repo(self, _cwd):
+        return self.repo
+
+
 class CallerSkippedReceiptTest(ReceiptTestCase):
-    class ReviewedRepo:
-        def __init__(self, repo):
-            self.repo = repo
-
-        def reviewed_repo(self, _cwd):
-            return self.repo
-
     def run_skipped(self):
         full_check.run(pathlib.Path(self.repo), "true", self.log, 60, skipped=True)
 
@@ -618,7 +620,7 @@ class CallerSkippedReceiptTest(ReceiptTestCase):
     def test_the_hand_back_gate_accepts_a_skipped_run(self):
         self.run_skipped()
 
-        reason = loop_transcript.missing_receipt_reason(self.ReviewedRepo(self.repo), self.repo)
+        reason = loop_transcript.missing_receipt_reason(ReviewedRepo(self.repo), self.repo)
 
         self.assertIsNone(reason)
 
@@ -626,14 +628,45 @@ class CallerSkippedReceiptTest(ReceiptTestCase):
         self.run_skipped()
         self.edit("x = 3\n")
 
-        reason = loop_transcript.missing_receipt_reason(self.ReviewedRepo(self.repo), self.repo)
+        reason = loop_transcript.missing_receipt_reason(ReviewedRepo(self.repo), self.repo)
 
         self.assertEqual(reason, "the work tree changed after the latest full check run")
 
     def test_the_hand_back_gate_still_asks_for_a_receipt_when_none_exists(self):
-        reason = loop_transcript.missing_receipt_reason(self.ReviewedRepo(self.repo), self.repo)
+        reason = loop_transcript.missing_receipt_reason(ReviewedRepo(self.repo), self.repo)
 
         self.assertEqual(reason, "no full check has run in this work tree")
+
+
+class SettingSkippedReceiptTest(ReceiptTestCase):
+    SETTING_PROBLEM = "the suites-on-GitHub setting skipped the full check"
+
+    def setUp(self):
+        super().setUp()
+        full_check.run(pathlib.Path(self.repo), "true", self.log, 60, setting_skipped=True)
+
+    def test_the_finished_row_is_skipped_by_the_setting(self):
+        [finished] = self.rows_of("finished")
+
+        self.assertTrue(finished["skipped"])
+        self.assertEqual(finished["skipped_by"], "setting")
+        self.assertTrue(finished["satisfied"])
+
+    def test_every_reader_but_the_hand_back_gate_refuses_it_with_its_own_text(self):
+        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertEqual(full_check_receipt.receipt_problem(self.repo), self.SETTING_PROBLEM)
+        self.assertEqual(verify_common.full_check_state(self.repo), {"valid": False, "reason": self.SETTING_PROBLEM})
+
+    def test_a_capped_packet_stays_capped_on_it(self):
+        packet = {"status": capped_review.CAP_REACHED, "blockers": [], "findings_remaining": [], "open_classes": [],
+                  "unrun_reviewer": False, "full_check": full_check.PASSED, "full_check_tree": ""}
+
+        self.assertEqual(capped_review.effective_status(packet, self.repo), capped_review.CAP_REACHED)
+
+    def test_the_hand_back_gate_alone_accepts_it(self):
+        reason = loop_transcript.missing_receipt_reason(ReviewedRepo(self.repo), self.repo)
+
+        self.assertIsNone(reason)
 
 
 class ReaderTest(ReceiptTestCase):

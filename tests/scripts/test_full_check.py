@@ -1,6 +1,8 @@
 """Checks for full_check.py, the review loop's full check under a time limit.
 
 Set FULL_CHECK_SCRIPT to run against another copy, such as a staged one."""
+import contextlib
+import io
 import os
 import pathlib
 import shutil
@@ -12,6 +14,7 @@ import unittest
 from unittest import mock
 
 import fake_gh
+import suites_setting_file
 import toolkit_paths
 
 SCRIPT = pathlib.Path(os.environ.get("FULL_CHECK_SCRIPT") or toolkit_paths.REVIEW_DIR / "full_check.py")
@@ -27,6 +30,7 @@ import linked_installs  # noqa: E402
 import memory_cap_scope  # noqa: E402
 import process_group  # noqa: E402
 import reviewed_tree  # noqa: E402
+import suites_on_github  # noqa: E402
 from systemd_scope import systemd_scope_works  # noqa: E402
 
 # A command that prints a test runner's own summary line.
@@ -654,6 +658,90 @@ class FullCheckTest(unittest.TestCase):
         self.assertEqual(len(finished), 1)
         self.assertTrue(finished[0]["satisfied"])
         self.assertEqual(finished[0]["result"], full_check.NOT_RUN_CALLER_SKIPPED)
+
+    def finished_row(self):
+        _started, rows = full_check_receipt.latest_run(self.repo)
+        return next(row for row in rows if row.get("kind") == full_check_receipt.FINISHED)
+
+    def run_main_with_setting(self, text="on\n"):
+        source = suites_setting_file.setting_source(self, text)
+        argv = [str(self.repo), "--log", str(self.log)]
+        with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()) as printed:
+            os.environ.pop(suites_on_github.SUITES_ON_GITHUB_OFF, None)
+            code = full_check.main(argv, source=source)
+        return code, printed.getvalue()
+
+    def test_the_setting_skip_runs_no_command_and_marks_the_row_skipped_by_the_setting(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.declare_check(f"touch {self.repo}/ran")
+
+        result, _tail, _details = full_check.run(self.repo, f"touch {self.repo}/ran", self.log, 120,
+                                                 setting_skipped=True)
+
+        self.assertEqual(result, full_check.NOT_RUN_SETTING_SKIPPED)
+        self.assertEqual(result, "not run (skipped by the suites-on-GitHub setting)")
+        self.assertFalse((self.repo / "ran").exists())
+        started, _rows = full_check_receipt.latest_run(self.repo)
+        self.assertIsNone(started["command"])
+        finished = self.finished_row()
+        self.assertTrue(finished["satisfied"])
+        self.assertTrue(finished["skipped"])
+        self.assertEqual(finished["skipped_by"], "setting")
+
+    def test_a_caller_skip_row_names_no_setting(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+
+        result, _tail, _details = full_check.run(self.repo, "true", self.log, 120, skipped=True,
+                                                 setting_skipped=True)
+
+        self.assertEqual(result, full_check.NOT_RUN_CALLER_SKIPPED)
+        self.assertNotIn("skipped_by", self.finished_row())
+
+    def test_a_ci_run_wins_over_the_setting_skip(self):
+        head = self.committed_repo()
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
+
+        result, _tail, _details = full_check.run(self.repo, "true", self.log, 120, ci_run="run 7",
+                                                 setting_skipped=True)
+
+        self.assertEqual(result, full_check.caller_ci_result("run 7"))
+        self.assertNotIn("skipped_by", self.finished_row())
+
+    def test_main_with_an_on_setting_starts_no_command_and_exits_zero(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.declare_check(f"touch {self.repo}/ran")
+
+        code, printed = self.run_main_with_setting()
+
+        self.assertEqual(code, 0)
+        self.assertIn(f"full check: {full_check.NOT_RUN_SETTING_SKIPPED}", printed)
+        self.assertIn("command: none", printed)
+        self.assertFalse((self.repo / "ran").exists())
+
+    def test_main_with_an_off_setting_runs_the_check(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.declare_check(f"touch {self.repo}/ran")
+
+        self.run_main_with_setting("off\n")
+
+        self.assertTrue((self.repo / "ran").exists())
+
+    def test_main_with_an_on_setting_keeps_the_local_check_of_a_repo_whose_suite_runs_in_ci(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.declare_check(f"ruff check . > {self.repo}/ran", "# Repo\n\n- Full suite: CI\n")
+
+        self.run_main_with_setting()
+
+        self.assertTrue((self.repo / "ran").exists(), "a CI repo's lint-only check still runs")
+
+    def test_main_with_an_on_setting_skips_a_whole_suite_command_of_a_repo_whose_suite_runs_in_ci(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.declare_check("bash tests/run.sh", "# Repo\n\n- Full suite: CI\n")
+
+        code, printed = self.run_main_with_setting()
+
+        self.assertEqual(code, 0)
+        self.assertIn("full check: not run (skipped by the suites-on-GitHub setting)", printed)
 
     def commit_python_part_and_touch_a_frontend_subfolder_file(self):
         # A repo whose only discovered part is the python one, and a change in a frontend folder with no package.json

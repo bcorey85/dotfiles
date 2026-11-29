@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-903 fix notes
+904 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -18,13 +18,13 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/review-fix | 80 | 8 |
 | script/handback | 61 | 5 |
 | script/review-commit-gate | 46 | 0 |
-| script/full-check | 37 | 9 |
+| script/full-check | 38 | 10 |
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 5 |
 | script/review-loop | 34 | 12 |
 | script/plan-format | 33 | 5 |
 | script/script-utils | 33 | 6 |
-| script/git-discipline-gate | 28 | 12 |
+| script/git-discipline-gate | 29 | 13 |
 | script/quality-check-cap | 25 | 4 |
 | script/pull-keep-index | 24 | 6 |
 | script/shell-write-gate | 24 | 0 |
@@ -205,6 +205,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
 | script/lane-env | 1 | 1 |
+| script/lane-push | 1 | 1 |
 | script/ledger-hook | 1 | 0 |
 | script/lint | 1 | 1 |
 | script/log-agent-usage | 1 | 0 |
@@ -251,6 +252,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/stale-prose | 1 | 0 |
 | script/standing-rulings | 1 | 0 |
 | script/statusline-command | 1 | 1 |
+| script/suites-on-github | 1 | 1 |
 | script/system-resources | 1 | 0 |
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |

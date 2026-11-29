@@ -591,7 +591,7 @@ def missing_receipt_reason(transcript, cwd=None):
     """Why no full-check receipt is valid for the repo the loop reviewed (else the repo holding cwd, the process cwd
     when empty), or None when one is. None too when that place is no git work tree: it keeps no receipts, so the gate
     fails open there rather than ask for one that cannot exist. This gate alone accepts a receipt of a run the caller
-    skipped."""
+    or the setting skipped."""
     repo = transcript.reviewed_repo(cwd or os.getcwd())
     if repo is None:
         return None

@@ -52,8 +52,8 @@ still judges.
                                          (they write no findings), and on a retry after the launch line printed
                                          (it prints the stored launch line again). A retry with outcomes that
                                          differ from the ones already logged is refused (exit 2); --correct
-                                         changes an answer while the printed fix run of the current packet has not
-                                         launched and every ask of the first asks-done has logged.
+                                         changes an answer of the current packet once every ask of the first
+                                         asks-done has logged and until its fix run launches (printed or not).
                                          `ACTION: launch-fix-run` when the run has no
                                          launch flags on record: the findings file is written and the line is
                                          `review_fix.py launch --fix <file> [--user-ruled <N>]... --iter <n>
@@ -68,12 +68,12 @@ still judges.
                                          change is conditional ("if not confirmed, revert X") is refused with
                                          exit 2 and nothing logged:
                                          answer it with '{modified}:<the change to make, with no condition>'.
-                                         --correct <outcome>... re-answers the asks while the printed fix run has
-                                         not launched: it logs a row for each changed ask (an unchanged ask keeps
+                                         --correct <outcome>... re-answers the asks until the packet's fix run
+                                         has launched: it logs a row for each changed ask (an unchanged ask keeps
                                          its earlier decider), rewrites the findings file
-                                         and prints the launch line again (`ACTION: done` when no ask is left to
-                                         apply). It refuses after the launch, while the first asks-done still has
-                                         unlogged asks, and for a packet other than the current one.
+                                         and prints the launch line (`ACTION: done` when no ask is left to
+                                         apply). It refuses after the launch, at stage plan-impact or redispatch,
+                                         while the first asks-done has unlogged asks, and for another packet.
                                          --by is required: user when the user gave the answer, session when the
                                          session ruled on the asks itself. A call without it exits 2 and logs nothing.
                                          A user ruling given to another live session: add to --by user

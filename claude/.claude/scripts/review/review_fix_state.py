@@ -12,7 +12,6 @@ from ask_outcome_words import USER_ONLY_KEY
 from review_fix_names import (
     ASK_FINDINGS_NAME,
     ASKS_DECIDED_BY_KEY,
-    CORRECT_OPEN_KEY,
     FILED_AT_KEY,
     PENDING_LAUNCH_KEY,
     PLAN_IMPACT_FILED_AT_KEY,
@@ -52,7 +51,6 @@ SAME_RUN_STATE_KEYS = (
     ASKS_DECIDED_BY_KEY,
     "ask_outcomes",
     "ask_notes",
-    CORRECT_OPEN_KEY,
     RESTORED_INDEXES_KEY,
     "last_asks_launch_line",
     "last_ask_outcomes",

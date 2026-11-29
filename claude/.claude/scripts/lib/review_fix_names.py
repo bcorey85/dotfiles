@@ -27,10 +27,7 @@ FILED_AT_KEY = "filed_at"
 PLAN_IMPACT_FILED_AT_KEY = "plan_impact_filed_at"
 # Set by asks-done when it prints a fix run, cleared when that run launches. The fork-write gate reads it.
 PENDING_LAUNCH_KEY = "asks_launch_pending"
-# Set when a --correct call had a row fail and the stored answers leave no ask to apply (the pending launch was
-# dropped), so the retry is allowed with no pending launch.
-CORRECT_OPEN_KEY = "correct_open"
-# Who ruled on each ask, a list with one entry per ask: set by the asks-done that prints the fix run, then reset to the
+# Who ruled on each ask, a list with one entry per ask: set by the first asks-done of the packet, then reset to the
 # decider of each ask a later `asks-done --correct` re-answers, so a session correction drops that ask's `--user-ruled`.
 ASKS_DECIDED_BY_KEY = "asks_decided_by"
 # The indexes of the approval asks asks-done put back to their pre-pass text: they hold nothing for the coder, and a

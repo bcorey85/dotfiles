@@ -456,6 +456,17 @@ class AskRulerTest(unittest.TestCase):
         self.assertNotIn(ask_outcome_words.SESSION_MAY_REJECT_WANTED, output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
 
+    def test_a_session_correction_never_replaces_a_user_applied_ruling_on_a_wanted_change(self):
+        self.wanted_change_packet()
+        self.asks_done("--by", "user", "applied")
+        rows_before = len(self.ledger_writes())
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "session", "rejected:no"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("ask(s) 1 are user_only", output)
+        self.assertEqual(len(self.ledger_writes()), rows_before)
+
     def test_the_printed_asks_mark_a_user_only_ask(self):
         user_only_ask = {**FIRST_ASK, "user_only": True}
 
@@ -636,17 +647,17 @@ class AskRulerTest(unittest.TestCase):
         self.assertIn("applied", output)
         self.assertIn(review_asks.APPLIED_MEANS, output)
 
-    def test_a_correction_from_applied_to_accepted_is_refused_because_no_fix_run_is_pending(self):
+    def test_a_correction_from_applied_to_accepted_logs_the_row_and_prints_the_fix_run(self):
         self.packet(ONE_ASK)
         self.asks_done("--by", "user", "applied")
         rows_before = len(self.ledger_writes())
 
         code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted"])
 
-        self.assertEqual(code, 2, output)
-        self.assertIn("None is pending", output)
-        self.assertEqual(len(self.ledger_writes()), rows_before, "an outcome row was logged")
-        self.assertFalse(self.findings_file().exists())
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.logged_outcomes()[rows_before:], ["accepted"])
+        self.assertEqual(len(self.findings_lines()), 1)
+        self.assertIn("review_fix.py launch --fix", output)
 
     def test_a_correction_to_applied_logs_accepted_and_writes_no_findings_line(self):
         self.packet(ONE_ASK)

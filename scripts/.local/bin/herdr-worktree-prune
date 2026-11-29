@@ -99,9 +99,10 @@ The close rules (--check, --remove) need no merge but a push: every commit of
 the branch is on a head `git ls-remote --heads origin` lists now (else `not
 pushed`; a failed step is `cannot check`), untracked plan files go only when
 the branch is merged and, when the closing lane has an entry for this tree,
-that entry's base_commit is known and differs from the branch tip (no
-base_commit, or no commit of the lane's own, keeps them; with no entry for
-this tree merged is enough), another open lane entry keeps the tree, both
+that entry's base_commit is known and differs from the branch tip and the
+branch's reflog holds a commit of its own (no base_commit, a tip equal to it,
+or only fast-forwards, an unreadable reflog or a detached HEAD keeps them;
+with no entry for this tree merged is enough), another open lane entry keeps the tree, both
 herdr lists must answer.
 Never touched: refs/review-snapshots, refs/pull-keep-index, git gc, git
 worktree prune (a worktree whose folder is gone is kept, and `git worktree
@@ -119,7 +120,8 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
 
 import lane_list
-from byte_size import human_size
+from branch_reflog import has_own_commit
+from byte_size import folder_bytes, human_size
 from nested_repo import find_nested_repo
 from worktree_branches import (
     ahead_text,
@@ -209,7 +211,7 @@ class World:
     notes: list[str]
     lanes: LaneRead
     closing_lane: str | None = None  # the lane being closed: its own entry for this tree is waived
-    close_rules: bool = False  # --check and --remove: plan files go only for a lane that has commits of its own
+    close_rules: bool = False  # --check and --remove: a lane entry's plan files go only if its reflog has a commit
 
 
 @dataclasses.dataclass(frozen=True)
@@ -257,17 +259,6 @@ class RunState:
 
 class HerdrUnavailableError(Exception):
     pass
-
-
-def tree_size(path):
-    """Bytes under `path` from `du -sk`, or None when du fails."""
-    measured = run(["du", "-sk", path])
-    if measured.returncode != 0:
-        return None
-    fields = measured.stdout.split()
-    if not fields or not fields[0].isdigit():
-        return None
-    return int(fields[0]) * 1024
 
 
 # ---- stash ----
@@ -463,6 +454,11 @@ def check_lane_open(repo, world, tree):
     return Keep(LANE_OPEN, f"it lies inside open lane {name}'s worktree; close {name} first")
 
 
+def is_closing_entry(name, worktree_real, tree_real, closing_lane):
+    """True when the lane entry is the closing lane's own, for exactly this tree."""
+    return name == closing_lane and worktree_real == tree_real
+
+
 def open_lane_of(tree, lanes, closing_lane=None):
     """The name of the open lane whose worktree holds the tree, or None. The lane list must have been read.
 
@@ -470,7 +466,7 @@ def open_lane_of(tree, lanes, closing_lane=None):
     tree_real = real(tree.path)
     for name, worktree in lanes.worktrees:
         worktree_real = real(worktree)
-        if name == closing_lane and worktree_real == tree_real:
+        if is_closing_entry(name, worktree_real, tree_real, closing_lane):
             continue
         if inside(tree_real, worktree_real):
             return name
@@ -520,25 +516,27 @@ def check_pushed(repo, world, tree):
 
 
 def has_closing_entry(world, tree):
-    """True when the closing lane has an entry for exactly this tree."""
-    if world.closing_lane is None or world.lanes.worktrees is None:
-        return False
+    """True when the closing lane has an entry for exactly this tree. The lane list was read: check_lane_open
+    keeps the tree before this runs when it was not."""
     tree_real = real(tree.path)
-    return any(name == world.closing_lane and real(worktree) == tree_real
+    return any(is_closing_entry(name, real(worktree), tree_real, world.closing_lane)
                for name, worktree in world.lanes.worktrees)
 
 
 def plan_files_are_leftover(repo, world, tree):
     """True when the tree's untracked plan folder is leftover, not work: the branch is merged and, under the close
-    rules, a closing lane entry for this tree (if there is one) records a base that differs from the tip (a branch
-    with no commit of its own is merged). With no entry for this tree, merged is enough."""
+    rules, a closing lane entry for this tree (if there is one) records a base that differs from the tip and the
+    branch's reflog holds a commit of its own (a fast-forward alone leaves no commit of the lane's). With no
+    entry for this tree, merged is enough."""
     _, verdict = merge_verdict_of(repo, world, tree)
     if verdict.target is None:
         return False
     if not world.close_rules or not has_closing_entry(world, tree):
         return True
     base_commit = world.lanes.base_commits.get(world.closing_lane)
-    return base_commit is not None and base_commit != tree.head
+    if base_commit is None or base_commit == tree.head:
+        return False
+    return has_own_commit(tree.path, tree.branch)
 
 
 def check_tree_state(repo, world, tree):
@@ -725,7 +723,7 @@ def print_plan(repo, world, plan, state):
     for name in extra_names:
         print(f"also merged into: {name}")
     state.print_new_notes(world.notes)
-    removable = [(tree, tree_size(tree.path)) for tree, keep in plan if keep is None]
+    removable = [(tree, folder_bytes(tree.path)) for tree, keep in plan if keep is None]
     for tree, size in removable:
         ahead = ahead_text(repo, tree.branch, linked)
         print(f"remove  {show(tree.path)}  [{describe(tree)}]  {human_size(size)}{ahead}")
@@ -767,7 +765,7 @@ def recheck_after_network(repo, judged, state):
 def remove_one(repo, tree, tally, state):
     try:
         keep, current, world = recheck(repo, tree, state, state.checks)
-        if keep is None and check_pushed in state.checks:
+        if keep is None and state.close_rules:
             keep, current, world = recheck_after_network(repo, current, state)
         leftover = keep is None and plan_files_are_leftover(repo, world, current)
     except PruneError as error:
@@ -778,7 +776,7 @@ def remove_one(repo, tree, tally, state):
         state.say_kept(tree, keep)
         tally.kept += 1
         return
-    size = tree_size(current.path)
+    size = folder_bytes(current.path)
     plan_files = delete_plan_files(current) if leftover else PlanFileDeletion([], None)
     if plan_files.failure is not None:
         state.say(f"failed  {show(current.path)}: plan files stay: {plan_files.failure}")

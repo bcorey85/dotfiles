@@ -103,6 +103,13 @@ STOWED_UNIT = toolkit_paths.REPO_ROOT / "systemd" / ".config" / "systemd" / "use
 
 
 class MatcherTest(unittest.TestCase):
+    def test_is_systemd_run_reads_the_program_word_by_name_or_path_and_is_false_for_no_words(self):
+        cases = [(["systemd-run", "--scope"], True), (["/usr/bin/systemd-run"], True),
+                 (["systemd-run-extra"], False), (["pytest", "systemd-run"], False), ([], False)]
+        for words, expected in cases:
+            with self.subTest(words):
+                self.assertIs(memory_cap_scope.is_systemd_run(words), expected)
+
     def test_each_shared_slice_form_counts_as_capped(self):
         for form in SHARED_SLICE_FORMS:
             with self.subTest(form):

@@ -2,6 +2,7 @@
 import os
 import pathlib
 import sys
+import tempfile
 import unittest
 
 from stubs import SCRIPT_LIB_DIR
@@ -18,6 +19,23 @@ class HumanSizeTest(unittest.TestCase):
         for size, expected in cases.items():
             with self.subTest(size):
                 self.assertEqual(byte_size.human_size(size), expected)
+
+
+class FolderBytesTest(unittest.TestCase):
+    def test_a_folder_with_a_file_counts_whole_kilobytes(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            (pathlib.Path(scratch) / "data.bin").write_bytes(b"x" * 20000)
+
+            size = byte_size.folder_bytes(scratch)
+
+        self.assertGreaterEqual(size, 20000)
+        self.assertEqual(size % 1024, 0)
+
+    def test_a_missing_folder_is_none(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            missing = pathlib.Path(scratch) / "gone"
+
+            self.assertIsNone(byte_size.folder_bytes(missing))
 
 
 if __name__ == "__main__":

@@ -133,14 +133,18 @@ def run_script_word(words):
     return words[0]
 
 
+def is_systemd_run(words):
+    """True when the step's program word is `systemd-run`, bare or by a path. False for no words."""
+    return bool(words) and os.path.basename(words[0]) == "systemd-run"
+
+
 def step_is_uncapped_test_run(words):
     words = shell_command.without_assignments(words)
     if not words or HELP_FLAGS.intersection(words):
         return False
 
     wrapped_words = shell_command.command_after_wrappers(words)
-    names_systemd_run = bool(wrapped_words) and os.path.basename(wrapped_words[0]) == "systemd-run"
-    if names_systemd_run and systemd_run_slice(wrapped_words) in SHARED_SLICE_NAMES:
+    if is_systemd_run(wrapped_words) and systemd_run_slice(wrapped_words) in SHARED_SLICE_NAMES:
         return False
     return runs_tests_in(program_words(words))
 
@@ -272,7 +276,7 @@ def systemd_run_options_end(words):
 
 def program_after_systemd_run(words):
     """The words of the program a `systemd-run` step runs, or the words unchanged for any other step."""
-    if os.path.basename(words[0]) != "systemd-run":
+    if not is_systemd_run(words):
         return words
 
     return words[systemd_run_options_end(words):]
@@ -388,7 +392,7 @@ def step_stays_in_folder(words):
         return False
 
     wrapped_words = shell_command.command_after_wrappers(words)
-    if os.path.basename(wrapped_words[0]) != "systemd-run":
+    if not is_systemd_run(wrapped_words):
         return True
     if not scope_stays_in_folder(wrapped_words):
         return False

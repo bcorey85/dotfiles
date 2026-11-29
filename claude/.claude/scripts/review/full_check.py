@@ -136,6 +136,8 @@ NOT_RUN_CI = "not run (CI)"
 NOT_RUN_TIMEOUT = "not run (timeout)"
 # The caller ruled that a CI run is the test gate: the result names that run.
 NOT_RUN_CALLER_CI_PREFIX = "not run (CI gate: "
+# Joins the CI-gate result and the reason the named run does not verify the tree.
+NOT_VERIFIED_SEPARATOR = "; not verified: "
 # The check could not run here: no program, a runner that cannot start, no package manifest, no test found, or a
 # package-manager or engine version mismatch.
 SETUP_FAULT = "setup fault"
@@ -158,7 +160,7 @@ def caller_ci_result(ci_run, not_verified=""):
     the caller's; `not_verified` (lib/ci_run.py's reason) is appended when the run does not verify the tree."""
     result = f"{NOT_RUN_CALLER_CI_PREFIX}{ci_run})"
     if not_verified:
-        return f"{result}; not verified: {not_verified}"
+        return f"{result}{NOT_VERIFIED_SEPARATOR}{not_verified}"
     return result
 
 

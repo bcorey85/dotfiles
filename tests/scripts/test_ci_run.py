@@ -40,7 +40,7 @@ class RunStateTest(CiRunTestCase):
 
     def test_a_pending_run_is_a_reason(self):
         self.use_gh(stdout=fake_gh.run_json(status="in_progress", conclusion="", head_sha=self.head))
-        self.assertIn("in_progress", self.reason())
+        self.assertEqual(self.reason(), "CI run 46218310372 is in_progress, not completed")
 
     def test_a_completed_run_with_no_conclusion_is_a_reason(self):
         self.use_gh(stdout=fake_gh.run_json(conclusion="", head_sha=self.head))
@@ -68,7 +68,7 @@ class RunStateTest(CiRunTestCase):
 
     def test_a_red_run_is_a_reason(self):
         self.use_gh(stdout=fake_gh.run_json(conclusion="failure", head_sha=self.head))
-        self.assertIn("failure", self.reason())
+        self.assertEqual(self.reason(), "CI run 46218310372 concluded failure, not success")
 
 
 class UnreadableRunTest(CiRunTestCase):
@@ -83,9 +83,8 @@ class UnreadableRunTest(CiRunTestCase):
         }
         for name, (options, expected) in cases.items():
             with self.subTest(name):
-                patcher = fake_gh.patch_path(self, **options)
+                fake_gh.patch_path(self, **options)
                 self.assertIn(expected, self.reason())
-                patcher.stop()
 
     def test_a_missing_gh_is_a_reason(self):
         fake_gh.patch_path_without_gh(self)
@@ -101,11 +100,16 @@ class RunIdTest(CiRunTestCase):
     def test_each_id_form_reaches_gh_with_its_id(self):
         texts = ("script-tests run 46218310372 on abc: success", "46218310372",
                  "https://github.com/o/r/actions/runs/46218310372", "  46218310372\n")
-        self.use_gh(stdout=fake_gh.run_json(head_sha=self.head))
+        args_file = self.repo.parent / f"{self.repo.name}-gh-args"
+        self.use_gh(stdout=fake_gh.run_json(head_sha=self.head), args_file=args_file)
         for text in texts:
             with self.subTest(text):
+                args_file.unlink(missing_ok=True)
                 self.assertEqual(ci_run.run_ids(text), ["46218310372"])
                 self.assertEqual(self.reason(text), "")
+                self.assertEqual(args_file.read_text().split(),
+                                 ["run", "view", "46218310372", "--json", "status,conclusion,headSha"])
+        args_file.unlink(missing_ok=True)
 
     def test_a_text_with_no_id_or_two_ids_is_a_reason_and_makes_no_gh_call(self):
         fake_gh.patch_path_without_gh(self)

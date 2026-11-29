@@ -3269,8 +3269,8 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_ci_gate_header_naming_a_green_run_on_the_head_converges_with_a_verified_packet(self):
         self.commit_files({"app.py": APP_AFTER_EDIT})
         head = git(self.repo, "rev-parse", "HEAD")
-        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
-        self.env["PATH"] = os.environ["PATH"].split(os.pathsep)[0] + os.pathsep + self.env["PATH"]
+        gh_folder = fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
+        self.env["PATH"] = f"{gh_folder}{os.pathsep}{self.env['PATH']}"
 
         completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]}, header_extra="ci-gate: run 42\n")
 

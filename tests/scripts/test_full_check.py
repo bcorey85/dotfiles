@@ -612,11 +612,10 @@ class FullCheckTest(unittest.TestCase):
         }
         for name, (stdout, expected) in cases.items():
             with self.subTest(name):
-                patcher = fake_gh.patch_path(self, stdout=stdout)
+                fake_gh.patch_path(self, stdout=stdout)
 
                 finished = self.finished_row_of_ci_run("run 7")
 
-                patcher.stop()
                 self.assertFalse(finished["satisfied"])
                 self.assertTrue(finished["result"].startswith("not run (CI gate: run 7); not verified: "))
                 self.assertIn(expected, finished["result"])

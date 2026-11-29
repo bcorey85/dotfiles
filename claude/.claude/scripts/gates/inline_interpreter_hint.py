@@ -17,8 +17,10 @@ permission flow still judges the rewritten command; any other uncapped test comm
 word only among arguments) is denied with the capped form to run. A full-suite test run in the foreground of a main
 session (no agent_id, run_in_background not true) is denied with the way to background it, never rewritten. A plain
 runner step that the inline check blocks is denied, even when the auto-mode pilot lets it pass. Any error there passes
-the call. The answers come in this order: the inline deny, the foreground full-suite deny (background_deny_text()), the
-cap rewrite, then the cap deny (DENY_TEXT). So an uncapped foreground full suite in a chain gets the background text.
+the call. The answers come in this order: the inline deny, the scoped-run deny (a full suite while the uncommitted
+change is one toolkit script and its test: scoped_run_deny_text(), any call), the foreground full-suite deny
+(background_deny_text()), the cap rewrite, then the cap deny (DENY_TEXT). So an uncapped foreground full suite in a
+chain gets the background text.
 """
 import json
 import os
@@ -220,6 +222,25 @@ def runs_in_foreground(payload):
     return not tool_call_flags.runs_in_background(payload.get("tool_input") or {})
 
 
+def scoped_run_deny_text(payload, command, cap_available):
+    """The scoped-run deny text when a full-suite step runs in a toolkit checkout whose uncommitted change is one
+    script and its test (lib/one_script_change.py), else None. No absolute `cwd` in the payload gives None. Fails open
+    on purpose: an error here is reported on stderr and the call goes on to the later answers."""
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not os.path.isabs(cwd):
+        return None
+    try:
+        places = memory_cap_scope.full_suite_places(command, cwd)
+        if not places:
+            return None
+        import one_script_change  # pylint: disable=import-outside-toplevel
+
+        return one_script_change.deny_text(places, cap_available)
+    except Exception as error:
+        sys.stderr.write(f"[inline-interpreter-hint] scoped-run check failed, call passed on: {error}\n")
+        return None
+
+
 def main():
     try:
         payload = json.loads(sys.stdin.read())
@@ -228,8 +249,11 @@ def main():
             sys.exit(0)
         is_blocked = blocked(command)
         cap_available = memory_cap_scope.cap_available()
+        scoped_text = scoped_run_deny_text(payload, command, cap_available)
         if is_blocked and not pilot_passes(payload, command):
             hook_input.emit_decision("deny", deny_text(payload))
+        elif scoped_text is not None:
+            hook_input.emit_decision("deny", scoped_text)
         elif runs_in_foreground(payload) and memory_cap_scope.foreground_full_suite(command):
             hook_input.emit_decision("deny", memory_cap_scope.background_deny_text())
         elif cap_available and not is_blocked and memory_cap_scope.is_rewritable_test_run(command):

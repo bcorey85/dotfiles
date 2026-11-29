@@ -128,3 +128,11 @@ hook tests send no `cwd`, so "no cwd, no deny" leaves them green. `bash -c '...'
 Criteria list ruled by this lane session, 2026-11-29, under the delegation above: AC1 to AC9 accepted; AC5 says "not
 exactly the pair" in place of "more than the pair". No criterion is cut. Coverage: 9 mapped, 1 fixed (AC9 got a test
 line) of 9.
+
+Phase 1 size (scripts +283, tests +467 against an estimate of 145 and 230) accepted by agent-evals-74 (session ruling),
+2026-11-29: cut no test; later review fixes have no line limit; the final counts go to agent-evals-74.
+
+Fails-before run, 2026-11-29: test_one_script_change.py with the hook of a worktree at 8186e3ea9: 24 failures. Every
+deny test fails there: the one that names the scoped run, each way to start the suite (12 of 12), no scope host, the
+background call (its subagent and forced-cap assertions come later in the same method and were not reached), the
+foreground text, the four shapes, the commands run back (2 of 2), the reader text and the failing `git status`.

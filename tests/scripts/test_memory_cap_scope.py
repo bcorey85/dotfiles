@@ -595,6 +595,96 @@ class ForegroundFullSuiteTest(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
 
 
+START_DIR = "/work/repo"
+ELSEWHERE = "/elsewhere"
+# Each full-suite form and the one place it runs in; npm test names no toolkit suite, so it has none.
+SUITE_PLACES = {
+    "run_sh": f"{START_DIR}/tests/run.sh",
+    "run_sh_piped": f"{START_DIR}/tests/run.sh",
+    "unittest_discover": f"{START_DIR}/bin",
+    "bare_pytest": START_DIR,
+    "run_sh_under_timeout": f"{START_DIR}/tests/run.sh",
+    "run_sh_under_env": f"{START_DIR}/tests/run.sh",
+}
+# A step whose folder the words in front of the program may change, or whose program the toolkit suite is not: no place.
+NO_PLACE = {
+    "uv_run_directory": f"uv run --directory {ELSEWHERE} bash tests/run.sh",
+    "uv_run": "uv run bash tests/run.sh",
+    "poetry_run": "poetry run pytest",
+    "docker_exec": "docker exec c bash tests/run.sh",
+    "docker_exec_workdir": f"docker exec -w {ELSEWHERE} c bash tests/run.sh",
+    "docker_run": "docker run i bash tests/run.sh",
+    "podman_exec": "podman exec c bash tests/run.sh",
+    "docker_compose_exec": "docker compose exec web bash tests/run.sh",
+    "systemd_run_machine": "systemd-run --user --scope -M h bash tests/run.sh",
+    "systemd_run_root_directory": f"systemd-run --user --scope --root-directory {ELSEWHERE} bash tests/run.sh",
+    "systemd_run_property_workdir": f"systemd-run --user --scope -p WorkingDirectory={ELSEWHERE} bash tests/run.sh",
+    "systemd_run_joined_property_workdir": (f"systemd-run --user --scope -pWorkingDirectory={ELSEWHERE} "
+                                            "bash tests/run.sh"),
+    "systemd_run_long_property_workdir": (f"systemd-run --user --scope --property WorkingDirectory={ELSEWHERE} "
+                                          "bash tests/run.sh"),
+    "systemd_run_long_property_equals_workdir": (f"systemd-run --user --scope --property=WorkingDirectory={ELSEWHERE} "
+                                                 "bash tests/run.sh"),
+    "systemd_run_working_directory": f"systemd-run --user --scope --working-directory {ELSEWHERE} bash tests/run.sh",
+    "systemd_run_working_directory_equals": (f"systemd-run --user --scope --working-directory={ELSEWHERE} "
+                                             "bash tests/run.sh"),
+    "systemd_run_working_directory_under_timeout": (f"timeout 60 systemd-run --user --scope "
+                                                    f"--working-directory={ELSEWHERE} bash tests/run.sh"),
+    "systemd_run_without_scope": "systemd-run --user bash tests/run.sh",
+    "systemd_run_then_docker": "systemd-run --user --scope docker exec c bash tests/run.sh",
+    "env_split_string": f"env -S '-C {ELSEWHERE}' bash tests/run.sh",
+    "env_chdir": f"env --chdir={ELSEWHERE} bash tests/run.sh",
+    "nohup_env_chdir": f"nohup env -C {ELSEWHERE} bash tests/run.sh",
+    "sudo_login": "sudo -i bash tests/run.sh",
+    "sudo": "sudo bash tests/run.sh",
+    "npm_prefix": f"npm --prefix {ELSEWHERE} test",
+    "pnpm_dir": f"pnpm -C {ELSEWHERE} test",
+    "yarn_cwd": f"yarn --cwd {ELSEWHERE} test",
+    "npm_test": "npm test",
+    "pytest_rootdir": f"pytest --rootdir {ELSEWHERE}",
+    "unittest_discover_positional": f"python3 -m unittest discover {ELSEWHERE}",
+    "unittest_discover_top_level": f"python3 -m unittest discover -t {ELSEWHERE} -s x",
+    "unittest_discover_joined_start": f"python3 -m unittest discover -s{ELSEWHERE}",
+    "unittest_discover_start_equals": f"python3 -m unittest discover --start-directory={ELSEWHERE}",
+    "substitution_in_program_word": "bash $(git rev-parse --show-toplevel)/tests/run.sh",
+    "backtick_in_program_word": "bash `git rev-parse --show-toplevel`/tests/run.sh",
+    "cd_to_substitution": "cd $(git rev-parse --show-toplevel) && bash tests/run.sh",
+}
+
+
+class FullSuitePlacesTest(unittest.TestCase):
+    def test_each_full_suite_form_has_its_place(self):
+        for name, expected in SUITE_PLACES.items():
+            with self.subTest(name):
+                places = memory_cap_scope.full_suite_places(FULL_SUITES[name], START_DIR)
+                self.assertEqual(places, [expected], FULL_SUITES[name])
+                self.assertTrue(memory_cap_scope.foreground_full_suite(FULL_SUITES[name]))
+
+    def test_the_form_without_a_toolkit_suite_has_no_place(self):
+        self.assertEqual(memory_cap_scope.full_suite_places(FULL_SUITES["npm_test"], START_DIR), [])
+        self.assertEqual(set(FULL_SUITES) - set(SUITE_PLACES), {"npm_test"})
+
+    def test_a_targeted_run_has_no_place(self):
+        for name, command in TARGETED_RUNS.items():
+            with self.subTest(name):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [], command)
+
+    def test_a_form_in_doubt_has_no_place(self):
+        for name, command in NO_PLACE.items():
+            with self.subTest(name):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [], command)
+
+    def test_a_cd_moves_the_place_and_each_suite_step_has_its_own(self):
+        command = f"bash tests/run.sh && cd {ELSEWHERE} && python3 -m unittest discover"
+        self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR),
+                         [f"{START_DIR}/tests/run.sh", ELSEWHERE])
+
+    def test_an_unread_folder_or_a_command_that_cannot_be_split_has_no_place(self):
+        for command in ("cd $X && bash tests/run.sh", "bash $X/tests/run.sh", "bash tests/run.sh 'unterminated"):
+            with self.subTest(command):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [], command)
+
+
 @unittest.skipUnless(systemd_scope_works(), "systemd-run --user --scope is not available on this machine")
 class KillTest(unittest.TestCase):
     def test_child_past_the_cap_is_killed_and_the_calling_shell_survives(self):

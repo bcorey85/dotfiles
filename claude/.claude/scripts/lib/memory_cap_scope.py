@@ -327,3 +327,154 @@ def foreground_full_suite(command):
     except ValueError:
         return False
     return any(step_is_full_suite(words) for words in steps)
+
+
+# Wrappers that run the next program in the folder the shell is in.
+STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",
+                              "setsid", "detach", "ionice", "unbuffer", "taskset", "nocorrect", "noglob", "-"})
+# The systemd-run options a scope may carry and still run the program in the shell's folder.
+SCOPE_FLAG_OPTIONS = {"--user", "--scope", "--quiet"}
+SCOPE_PROPERTY_OPTIONS = {"-p", "--property"}
+UNITTEST_FLAG_OPTIONS = {"-v", "--verbose", "-q", "--quiet", "-f", "--failfast", "-b", "--buffer", "-c", "--catch"}
+UNITTEST_START_OPTIONS = {"-s", "--start-directory"}
+UNITTEST_VALUE_OPTIONS = UNITTEST_START_OPTIONS | {"-p", "--pattern", "-k"}
+CURRENT_FOLDER = "."
+
+
+def wrappers_stay_in_folder(words):
+    """True when every wrapper in front of the command moves nothing: each is in STAYING_WRAPPERS or a group word,
+    and no `env` among them is followed by an option (`env -C dir`)."""
+    chain = shell_command.wrapper_chain(words)
+    allowed = STAYING_WRAPPERS | shell_command.GROUP_WORDS
+    if any(name not in allowed for name in chain[:-1]):
+        return False
+
+    program = shell_command.command_after_wrappers(words)
+    wrapper_words = words[:len(words) - len(program)]
+    for index, word in enumerate(wrapper_words):
+        if os.path.basename(word) == "env" and index + 1 < len(words) and words[index + 1].startswith("-"):
+            return False
+    return True
+
+
+def scope_option_stays_in_folder(option, value):
+    """True for one systemd-run option that leaves the program in the shell's folder, in the `--x v` or `--x=v`
+    spelling only."""
+    if option in SCOPE_FLAG_OPTIONS:
+        return value is None
+
+    name, equals, joined_value = option.partition("=")
+    has_value = bool(equals) or value is not None
+    if name == "--slice":
+        return has_value
+    if option == "-p":
+        return value is not None and value.startswith("Memory")
+    if name == "--property":
+        property_value = joined_value if equals else value
+        return has_value and property_value.startswith("Memory")
+    return False
+
+
+def scope_stays_in_folder(words):
+    """True when a `systemd-run` step is a scope with only the options of SCOPE_FLAG_OPTIONS, a slice and a Memory
+    property."""
+    options, _end = shell_command.command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)
+    if "--scope" not in [option for option, _value in options]:
+        return False
+    return all(scope_option_stays_in_folder(option, value) for option, value in options)
+
+
+def step_stays_in_folder(words):
+    """True when nothing in front of the step's program (wrappers, a `systemd-run` scope) can move its folder."""
+    words = shell_command.without_assignments(words)
+    if not wrappers_stay_in_folder(words):
+        return False
+
+    wrapped_words = shell_command.command_after_wrappers(words)
+    if not wrapped_words or os.path.basename(wrapped_words[0]) != "systemd-run":
+        return True
+    if not scope_stays_in_folder(wrapped_words):
+        return False
+    return wrappers_stay_in_folder(program_after_systemd_run(wrapped_words))
+
+
+def unittest_start_folder(words):
+    """The folder `python -m unittest` starts in, from the words after `unittest` with one leading `discover` dropped:
+    the last `-s` value, else the current folder. None when any word is not a known option or its value."""
+    if words[:1] == ["discover"]:
+        words = words[1:]
+
+    options, end = shell_command.command_options(["unittest", *words], UNITTEST_VALUE_OPTIONS)
+    if end != len(words) + 1:
+        return None
+
+    start_folder = CURRENT_FOLDER
+    for option, value in options:
+        if option not in UNITTEST_FLAG_OPTIONS | UNITTEST_VALUE_OPTIONS:
+            return None
+        if option in UNITTEST_VALUE_OPTIONS and value is None:
+            return None
+        if option in UNITTEST_START_OPTIONS:
+            start_folder = value
+    return start_folder
+
+
+def suite_place_word(words):
+    """The word that says which repo a full-suite step runs in: the run script, the runner script, the start folder
+    of a `unittest` run, or the current folder for a bare pytest. None for any other program."""
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    script_word = run_script_word(words)
+    if script_word is not None and RUN_SCRIPT.search(script_word):
+        return script_word
+    if check_scope.step_runs_test_runner_script(words):
+        return words[1]
+
+    is_python = bool(words) and bool(check_scope.PYTHON_PROGRAM.fullmatch(os.path.basename(words[0])))
+    if is_python and words[1:3] == ["-m", "unittest"]:
+        return unittest_start_folder(words[3:])
+    if is_python and words[1:] == ["-m", "pytest"]:
+        return CURRENT_FOLDER
+    if words == ["pytest"]:
+        return CURRENT_FOLDER
+    return None
+
+
+def suite_step_place(placed):
+    """The absolute place of one placed command, or None when it is no full-suite step or its place is in doubt."""
+    import shell_directory  # pylint: disable=import-outside-toplevel
+
+    if placed.directory is None or not step_is_full_suite(placed.simple_command):
+        return None
+    if not step_stays_in_folder(placed.simple_command):
+        return None
+
+    words = shell_command.without_assignments(placed.simple_command)
+    word = suite_place_word(program_words(words))
+    if word is None or shell_directory.UNREAD_FOLDER.search(word):
+        return None
+
+    place = os.path.normpath(os.path.join(placed.directory, shell_directory.path_word(word)))
+    if not os.path.isabs(place):
+        return None
+    return place
+
+
+def full_suite_places(command, start_dir):
+    """The absolute place of each full-suite step of the command, in order, judged from `start_dir`. A step in any
+    form not listed above has no place and is left out, as is every step of a command that holds a substitution or
+    that the parser cannot read."""
+    import shell_steps  # pylint: disable=import-outside-toplevel
+
+    if not TEST_WORDS.search(command):
+        return []
+    try:
+        code = shell_code(command)
+        if shell_command.substitution_spans(code):
+            return []
+        placed_steps = list(shell_steps.placed_commands(code, start_dir))
+    except ValueError:
+        return []
+
+    places = [suite_step_place(placed) for placed in placed_steps]
+    return [place for place in places if place is not None]

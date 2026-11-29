@@ -247,4 +247,3 @@ def entry_tree_paths(entry, tree_paths):
     """The tree paths a FileEntry's paths and scopes name, sorted. A shortened word, a folder included, counts only
     when exactly one tree path or folder fits."""
     return sorted(_words_tree_paths(entry.paths, entry.scopes, tree_paths, only_one_shortened=True))
-

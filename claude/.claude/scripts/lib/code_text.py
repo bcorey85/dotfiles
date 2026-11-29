@@ -225,7 +225,8 @@ def blank_slash_comments(code, quotes="'\"`", block_quotes="", rust=False):
         elif pair == "/*":
             end = code.find("*/", index + 2)
             end = len(code) if end < 0 else end + 2
-            blanked.append("".join("\n" if skipped == "\n" else " " for skipped in code[index:end]))
+            comment = blank_text(code[index:end])
+            blanked.append(comment)
             index = end - 1
         else:
             blanked.append(char)

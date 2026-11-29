@@ -34,5 +34,4 @@ The test above fails without the change, and six reader cases pin the strings. A
 
 ## Back-out
 
-Revert the change; import text inside a multi-line string reads as an import again.
-
+The block comment branch of `blank_slash_comments` blanks through `blank_text` too. Revert the change; import text inside a multi-line string reads as an import again.

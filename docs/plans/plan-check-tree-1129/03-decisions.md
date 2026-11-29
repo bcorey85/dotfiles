@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 26/26 resolved
+> Status: 27/27 resolved
 
 ## Queue
 
@@ -31,6 +31,7 @@
 - [x] D24. Denied commit of the branch review fixes — from a permission denial
 - [x] D25. Branch-final /refactor asks — from smell-reviewer
 - [x] D26. Import text inside a multi-line string — from the rerun branch review
+- [x] D27. Old backtick handling — from the second branch-final /refactor
 
 ## Resolved
 
@@ -184,6 +185,12 @@
 - **Reasoning:** such text failed a sound plan. Fixed under the user's instruction to fix a review finding with no ask. The no-shared-edits limit of decisions 22 and 23 is for Phase 3, and `import_statements` is the function's only caller.
 - **Trade-off accepted:** a stray backtick or quote hides later imports, which is a miss. The reviewer found 0 real cases in 23 JS/TS files under `~/dev`; Rust files were not scanned.
 - Ruled by the lane session (criteria owner `session`), 2026-11-29.
+
+### 27. Old backtick handling of `blank_slash_comments`
+- **Choice:** kept. The ask of the second branch-final /refactor to cut it is rejected: it drops a test.
+- **Reasoning:** no production caller passes a backtick in `quotes` now, so it changes no check result.
+- **Trade-off accepted:** two ways to read a backtick stay in one function, and its docstring does not name the older one.
+- Ruled by the lane session (criteria owner `session`), 2026-11-29. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

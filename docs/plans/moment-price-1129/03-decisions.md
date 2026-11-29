@@ -125,3 +125,4 @@ sentence is the orchestrating session's ruling, at the end.
   because all 4 off runs of the two fixtures wrote `5-6,14-15` and hit the range error.
 - 2026-11-29, lane session: the split is on `,` with no trim. An empty part or a part with a space stops the call with
   that part's message.
+- Ruled (b) 2026-11-29 by the lane session under agent-evals-c3-owner's brief: the Phase 1 change note's evidence line reads "and 14 other new tests of this change in `test_moment_price.py` failed" (23 tests added, 15 fail on the old script); the earlier run note that kept the note as it is is withdrawn.

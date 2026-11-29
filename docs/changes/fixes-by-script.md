@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-890 fix notes
+891 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -135,6 +135,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/log-review-check | 2 | 0 |
 | script/mcp-ledger | 2 | 0 |
 | script/memory-sample | 2 | 2 |
+| script/moment-price | 2 | 2 |
 | script/mutation-lock | 2 | 1 |
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
@@ -204,7 +205,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/merge-built-page | 1 | 0 |
 | script/merge-in-progress | 1 | 1 |
 | script/merged-ranges | 1 | 1 |
-| script/moment-price | 1 | 1 |
 | script/nvim-jump | 1 | 0 |
 | script/owner-lines | 1 | 0 |
 | script/permission-question-gate | 1 | 1 |

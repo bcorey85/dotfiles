@@ -2,6 +2,7 @@
 """moment_price.py: price one hillclimb moment, one or more block ranges or time windows of one session, as one line.
 
   moment_price.py price <export.md> <first>-<last> [<first>-<last> ...] [--json]    (`<n>` alone names one block)
+                                                                       (`5-6,14-15` reads as `5-6 14-15`)
   moment_price.py price --session <id> --since <ts> --until <ts> [--since <ts> --until <ts> ...] [--json]
   moment_price.py check <export.md>
 
@@ -238,7 +239,8 @@ def export_selection(export, range_texts):
     ranges give the calls and the span; a merged range that runs across midnight stops."""
     calls = parse_export(export)
     ranges = []
-    for text in range_texts:
+    parts = [part for text in range_texts for part in text.split(",")]
+    for text in parts:
         chosen = select_range(calls, text, export)
         first, last = chosen[0].index, chosen[-1].index
         export_span_seconds(chosen, f"blocks {first}-{last}")

@@ -22,7 +22,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Evidence
 
-Before the change `test_two_short_windows_far_apart_sum_only_those_two` and 13 other new tests in `test_moment_price.py` failed: several block ranges exited 2, repeated `--since`/`--until` pairs priced only the last pair, and unequal counts of the two flags got no usage message that states both counts. The 3 tests of `test_merged_ranges.py` could not import `merged_ranges`. After the change `test_merged_ranges.py` and `test_moment_price.py` pass.
+Before the change `test_two_short_windows_far_apart_sum_only_those_two` and 14 other new tests of this change in `test_moment_price.py` failed: several block ranges exited 2, repeated `--since`/`--until` pairs priced only the last pair, and unequal counts of the two flags got no usage message that states both counts. The 3 tests of `test_merged_ranges.py` could not import `merged_ranges`. After the change `test_merged_ranges.py` and `test_moment_price.py` pass.
 
 ## Result
 

@@ -12,7 +12,7 @@
 ## Phase Status
 
 - [x] Phase 1: The script prices several ranges (risk: low)
-- [ ] Phase 2: A comma list of block ranges reads as the space list (risk: low)
+- [x] Phase 2: A comma list of block ranges reads as the space list (risk: low)
 - [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions

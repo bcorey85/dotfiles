@@ -434,6 +434,34 @@ class MomentPriceTest(unittest.TestCase):
                     " · sonnet 400 fresh / 43,000 cache read / 60 output\n")
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
+    def test_a_comma_list_prints_the_line_of_the_space_list(self):
+        pairs = [(("1-2,16-17",), ("1-2", "16-17")), (("1-2,16-17", "5"), ("1-2", "16-17", "5"))]
+        for flags in ((), ("--json",)):
+            for comma_form, space_form in pairs:
+                with self.subTest(f"{comma_form} {flags}"):
+                    comma = self.run_script("price", RETRO, *comma_form, *flags)
+                    spaced = self.run_script("price", RETRO, *space_form, *flags)
+
+                    self.assertEqual(0, comma.returncode, comma.stderr)
+                    self.assertEqual((spaced.returncode, spaced.stdout), (comma.returncode, comma.stdout))
+
+    def test_a_bad_part_of_a_comma_list_stops_the_call(self):
+        cases = {
+            "bad text": ("1-2,abc,16-17", "'abc'"),
+            "empty part": ("1-2,,16-17", "''"),
+            "space in part": ("1-2, 16-17", "' 16-17'"),
+            "trailing comma": ("1-2,16-17,", "''"),
+            "reversed": ("1-2,17-16", "'17-16'"),
+            "missing block": ("1-2,9999-10000", "9999-10000"),
+        }
+        for name, (listed, named) in cases.items():
+            with self.subTest(name):
+                done = self.run_script("price", RETRO, listed)
+
+                self.assertEqual((1, ""), (done.returncode, done.stdout))
+                self.assertIn(named, done.stderr)
+                self.assertNotIn(listed, done.stderr)
+
     def test_two_short_windows_far_apart_sum_only_those_two(self):
         first_row, last_row = LIVE_ROWS.splitlines(keepends=True)[1:]
         self.plant_rows(LIVE_HEADER + first_row + self.GAP_ROW + last_row)

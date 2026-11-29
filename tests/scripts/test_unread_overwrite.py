@@ -63,6 +63,14 @@ def bare_call(name, file_path, offset_seconds, call_id):
     return [call_line(call_id, name, file_path, offset_seconds), bare_result_line(call_id, offset_seconds)]
 
 
+def two_call_line(first_call, second_call):
+    """One assistant line holding the call block of `first_call` then that of `second_call`."""
+    both = json.loads(first_call)
+    second = json.loads(second_call)
+    both["message"]["content"].append(second["message"]["content"][0])
+    return json.dumps(both, separators=(",", ":"))
+
+
 def with_changes(line, **changes):
     """`line` (JSON text) with the top-level keys of `changes` set; a value of None deletes the key."""
     line_object = json.loads(line)
@@ -546,10 +554,8 @@ class UnreadOverwriteTest(unittest.TestCase):
         path = str(self.shared_log)
         other_path = str(self.root / "other.md")
         other_call = call_line("other", "Read", other_path, 30)
-        both = json.loads(other_call)
-        mine = json.loads(call_line("mine", "Read", path, 30))
-        both["message"]["content"].append(mine["message"]["content"][0])
-        call = json.dumps(both, separators=(",", ":"))
+        mine_call = call_line("mine", "Read", path, 30)
+        call = two_call_line(other_call, mine_call)
         other_lines = [call, bare_result_line("other", 30)]
         mine_lines = [call, bare_result_line("mine", 30)]
         self.assertIsNotNone(self.seen_by(other_lines))
@@ -662,16 +668,11 @@ class UnreadOverwriteTest(unittest.TestCase):
         lines = [call_line("r1", "Read", path, -40), result_line(path, -30, "read"), bare_result_line("r1", 30)]
         self.assertIsNotNone(self.seen_by(lines))
 
-    def two_read_call(self, path, first_id, second_id):
-        """One assistant line holding a Read block of `path` for each id, in order."""
-        both = json.loads(call_line(first_id, "Read", path, 30))
-        second = json.loads(call_line(second_id, "Read", path, 30))
-        both["message"]["content"].append(second["message"]["content"][0])
-        return json.dumps(both, separators=(",", ":"))
-
     def test_two_reads_of_one_path_on_one_line_are_paired_by_their_own_ids(self):
         path = str(self.shared_log)
-        call = self.two_read_call(path, "a", "b")
+        first_call = call_line("a", "Read", path, 30)
+        second_call = call_line("b", "Read", path, 30)
+        call = two_call_line(first_call, second_call)
         only_a = [call, bare_result_line("a", 30)]
         a_fresh_b_stale = [call, bare_result_line("a", 30), bare_result_line("b", -30)]
         self.assertIsNone(self.seen_by(only_a))
@@ -709,7 +710,8 @@ class UnreadOverwriteTest(unittest.TestCase):
                 self.assertIsNotNone(self.seen_by(lines), label)
 
     def test_a_transcript_that_vanishes_in_the_writer_lookup_is_skipped(self):
-        first = self.transcript("first-id", [result_line(str(self.shared_log), 10, "write")])
+        path = str(self.shared_log)
+        first = self.transcript("first-id", [result_line(path, 10, "write")])
         second = self.transcript("second-id", [])
         real_stamp = unread_overwrite.last_result_stamp
 
@@ -720,7 +722,7 @@ class UnreadOverwriteTest(unittest.TestCase):
 
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config_dir)}), \
                 mock.patch.object(unread_overwrite, "last_result_stamp", side_effect=vanishing):
-            reason = unread_overwrite.unread_overwrite_reason(str(self.shared_log),
+            reason = unread_overwrite.unread_overwrite_reason(path,
                                                               {"transcript_path": str(second)})
         self.assertIn("no live Claude session's Write", reason)
         self.assertNotIn("could not be looked up", reason)

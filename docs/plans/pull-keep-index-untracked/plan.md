@@ -68,3 +68,4 @@ Size estimate: 40 lines of code, 90 lines of tests. Over 60 code lines outside t
 - Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: the helper stays in pull_keep_index.py; lib/worktree_snapshot.py is out of the touch list.
 - Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: file/directory collisions stay unlisted (plan Scope).
 - Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: the index refresh and the detached HEAD skip are accepted.
+- Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: the solo route reads FETCH_HEAD and the untracked list before the put-back, not after (step 3), since the put-back can change the ignore rules; the scratch index refreshes and compares only the blocking paths; an unreadable blocking file gives no list.

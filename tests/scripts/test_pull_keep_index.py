@@ -1267,6 +1267,51 @@ class PullKeepIndexTest(unittest.TestCase):
         self.assertIn("git pull failed", finished.stderr)
         self.assertNotIn("block the pull", finished.stderr)
 
+    def test_a_required_filter_on_an_unrelated_tracked_file_does_not_hide_the_list(self):
+        self.commit_local("u.txt", "unrelated\n")
+        self.git(self.repo, "push", "-q")
+        os.utime(self.repo / "u.txt", (1_000_000_000, 1_000_000_000))
+        self.git(self.repo, "update-index", "--refresh")
+        self.make_colliding_untracked_files({"same": "upstream\n"})
+        self.write(self.repo, ".git/info/attributes", "u.txt filter=zz\n")
+        self.git(self.repo, "config", "filter.zz.clean", "false")
+        self.git(self.repo, "config", "filter.zz.required", "true")
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {"same": "matches"})
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads a file of mode 000")
+    def test_an_unreadable_blocking_file_lists_no_blocking_files(self):
+        self.make_colliding_untracked_files({"h": "mine\n"})
+        (self.repo / "h").chmod(0)
+        self.addCleanup((self.repo / "h").chmod, 0o644)
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assertIn("git pull failed", finished.stderr)
+        self.assertNotIn("block the pull", finished.stderr)
+        self.assertEqual(oct((self.repo / "h").stat().st_mode & 0o777), "0o0")
+
+    def test_an_ignore_edit_that_the_put_back_restores_does_not_hide_the_list(self):
+        self.commit_local(".gitignore", "x\n")
+        self.git(self.repo, "push", "-q")
+        self.push_files_from_other_machine({"h": "upstream\n"})
+        self.write(self.repo, "h", "upstream\n")
+        self.write(self.repo, ".gitignore", "x\nh\n")
+        self.write(self.repo, "f", "staged\n")
+        self.git(self.repo, "add", "f")
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {"h": "matches"})
+        self.assertEqual((self.repo / "h").read_text(), "upstream\n")
+        self.assertEqual((self.repo / ".gitignore").read_text(), "x\nh\n")
+        self.assertEqual(sorted(self.status()), [" M .gitignore", "M  f"])
+
     def test_a_detached_head_failure_does_not_blame_untracked_files(self):
         self.push_files_from_other_machine({"n": "upstream\n"})
         self.git(self.repo, "checkout", "-q", "--detach")
@@ -1809,34 +1854,36 @@ class ImportedModuleTest(unittest.TestCase):
 
 class BlockingFilesTextTest(ImportedModuleTest):
     def test_a_failed_scratch_index_diff_lists_no_blocking_files(self):
-        with unittest.mock.patch.object(self.module.script_utils, "git_output", return_value="abc123"), \
-                unittest.mock.patch.object(self.module.script_utils, "diff_paths", return_value={"n"}), \
-                unittest.mock.patch.object(self.module.script_utils, "untracked_paths", return_value=["n"]), \
-                unittest.mock.patch.object(self.module, "paths_differing_from_commit",
-                                           return_value=None):
-            text = self.module.blocking_files_text("/a b", "origin/main")
-        self.assertEqual(text, "")
+        self.assert_no_text_when(paths_differing_from_commit=None)
 
     def test_a_failed_diff_paths_lists_no_blocking_files(self):
         self.assert_no_text_when(diff_paths=None)
 
     def test_a_failed_untracked_listing_lists_no_blocking_files(self):
-        self.assert_no_text_when(untracked_paths=None)
+        self.assert_no_text_when(untracked=None)
 
     def test_a_commit_that_does_not_resolve_lists_no_blocking_files(self):
-        self.assert_no_text_when(git_output="")
+        self.assert_no_text_when(commit="")
+
+    def test_a_blocking_file_with_nothing_failing_is_listed(self):
+        text = self.blocking_text()
+        self.assertEqual(text, "\nUntracked files block the pull:\nn: matches the upstream copy")
+
+    def blocking_text(self, **failing):
+        """blocking_files_text for a readable file `n` in a real folder, with each git result patched."""
+        results = {"commit": "abc123", "untracked": ["n"], "diff_paths": {"n"}, "paths_differing_from_commit": set()}
+        results.update(failing)
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        (folder / "n").write_text("mine\n")
+        with unittest.mock.patch.object(self.module.script_utils, "diff_paths",
+                                        return_value=results["diff_paths"]), \
+                unittest.mock.patch.object(self.module, "paths_differing_from_commit",
+                                           return_value=results["paths_differing_from_commit"]):
+            return self.module.blocking_files_text(str(folder), results["commit"], results["untracked"])
 
     def assert_no_text_when(self, **failing):
-        results = {"git_output": "abc123", "diff_paths": {"n"}, "untracked_paths": ["n"]}
-        results.update(failing)
-        with unittest.mock.patch.object(self.module.script_utils, "git_output", return_value=results["git_output"]), \
-                unittest.mock.patch.object(self.module.script_utils, "diff_paths",
-                                           return_value=results["diff_paths"]), \
-                unittest.mock.patch.object(self.module.script_utils, "untracked_paths",
-                                           return_value=results["untracked_paths"]), \
-                unittest.mock.patch.object(self.module, "paths_differing_from_commit", return_value=set()):
-            text = self.module.blocking_files_text("/a b", "origin/main")
-        self.assertEqual(text, "")
+        self.assertEqual(self.blocking_text(**failing), "")
 
 
 class PrintedCommandQuotingTest(ImportedModuleTest):

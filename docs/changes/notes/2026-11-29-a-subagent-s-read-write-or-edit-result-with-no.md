@@ -24,7 +24,7 @@ Unchanged: a call whose input uses the alias `path` is not read (6 real lines, a
 
 ## Evidence
 
-A code-fork was refused three Writes to a run-folder file right after it read the file. A replay of 4 real denied code-fork Writes was refused before the change, even with the file's mtime one second before the fork's last result. The new test has a code-fork Write a run-folder file, Read it and Write it again. 16 of the new tests fail against the old module (23 failures counting subtests), all in test_unread_overwrite.py.
+A code-fork was refused three Writes to a run-folder file right after it read the file. A replay of 4 real denied code-fork Writes was refused before the change, even with the file's mtime one second before the fork's last result. The new test has a code-fork Write a run-folder file, Read it and Write it again. 16 of the new tests fail against the old module (23 failures counting subtests), all in test_unread_overwrite.py. A test added at the branch check has another session's Write or Edit with no `toolUseResult` change a file after this session's Read: the Write is refused and names that session.
 
 ## Result
 
@@ -38,4 +38,4 @@ Read the next code-fork and coder Write denies for a file the subagent had read.
 
 ## Back-out
 
-Revert both commits: `lib/unread_overwrite.py` takes back `line_around` and its own search, and `lib/transcript_lines.py` and `tests/scripts/test_transcript_lines.py` go away.
+Revert the branch's commits: `lib/unread_overwrite.py` takes back `line_around` and its own search, and `lib/transcript_lines.py` and `tests/scripts/test_transcript_lines.py` go away.

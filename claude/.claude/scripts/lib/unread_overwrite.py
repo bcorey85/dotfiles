@@ -99,8 +99,8 @@ def milliseconds_of_stamp(stamp):
 
 
 def recorded_result(mapped, file_path, kinds, transcript):
-    """(line end, stamp) of the last present-shape result of `file_path` (a line with `toolUseResult`, or an
-    attachment), else None. A line that is not JSON is skipped: a transcript line can be cut mid-write."""
+    """(line end, stamp) of the last result of `file_path` on a line with `toolUseResult`, or in an attachment, else
+    None. A line that is not JSON is skipped: a transcript line can be cut mid-write."""
     needle = transcript_lines.field_needle("filePath", file_path)
     for found in transcript_lines.records_backward(mapped, needle):
         stamp = result_stamp(found.record, file_path, kinds, transcript)
@@ -156,8 +156,8 @@ def paired_result(mapped, start, file_path, kinds, transcript):
 
 def last_result_stamp(transcript, file_path, kinds):
     """The timestamp of the result of `file_path` that decides, searched from the end of the transcript file, else
-    None. The last present-shape result is read first, then a result with no `toolUseResult` of a call made after that
-    line; the second wins. A call made before that line is not paired."""
+    None. The last recorded result (`recorded_result`) is read first, then a result with no `toolUseResult` of a call
+    made after that line; the second wins. A call made before that line is not paired."""
     with transcript_lines.mapped_file(transcript) as mapped:
         recorded = recorded_result(mapped, file_path, kinds, transcript)
         start = recorded[0] if recorded else 0

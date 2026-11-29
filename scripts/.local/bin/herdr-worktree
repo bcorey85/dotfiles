@@ -16,7 +16,14 @@
 #   --base        the ref to branch off. For a lane it defaults to HEAD, the
 #                 branch checked out here. Otherwise it defaults to origin's
 #                 default branch, fetched first, or HEAD when the repo has no
-#                 origin.
+#                 origin. A base the caller names must resolve; it is never
+#                 moved, or refused for being behind. When it lacks commits of
+#                 origin's default branch, one line gives the count and the
+#                 base; when that cannot be compared, one line says so.
+#                 With no --base and the base still HEAD, a branch with a live
+#                 remote upstream fetches it first. A branch behind it starts
+#                 from the upstream tip; one both behind and ahead is refused,
+#                 with --base <upstream> and --base HEAD as the ways forward.
 #
 # The worktree lands beside the main checkout: <repo>-<TICKET-NUM> for a
 # TICKET-NUM-desc branch, otherwise <repo>-<desc> (feature/ and fix/ dropped,
@@ -62,8 +69,9 @@
 # lane is then the steps above. `herdr-lane-resume <name>` reopens a lane from its entry.
 # A run with no brief writes no entry.
 #
-# Once the arguments and the repo are checked, each run goes on with herdr-lane-sweep, which closes the lanes whose
-# branch is merged; a failed sweep only warns.
+# Once the arguments, the repo and the base are checked, each run goes on with
+# herdr-lane-sweep, which closes the lanes whose branch is merged; a failed sweep only
+# warns.
 #
 # Before the branch is made, a run whose caller has a session name (session_pane.py
 # sender) also writes a claim file, one per repo and branch, holding that name, in
@@ -87,10 +95,69 @@ script_dir="$(dirname "$(readlink -f "$0")")"
 . "$script_dir/../lib/main-checkout.bash"
 # shellcheck source-path=SCRIPTDIR/../lib source=branch-claim.bash
 . "$script_dir/../lib/branch-claim.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=base-gap.bash
+. "$script_dir/../lib/base-gap.bash"
 
 fail() {
     echo "herdr-worktree: $*" >&2
     exit 1
+}
+
+# fetch_for_comparison <remote> <full remote ref> <ref> <name>: fetches the remote ref, then returns 1 with a note
+# when <ref> is absent; otherwise warns when the fetch failed and returns 0.
+fetch_for_comparison() {
+    local remote="$1" remote_ref="$2" ref="$3" name="$4" fetch_failed=""
+    fetch_quietly "$checkout" "$remote" "$remote_ref" || fetch_failed=1
+    if ! git -C "$checkout" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
+        echo "herdr-worktree: not checked: $name is absent${fetch_failed:+ (fetch failed)}" >&2
+        return 1
+    fi
+    [ -z "$fetch_failed" ] || echo "herdr-worktree: fetch failed; comparing with the last known $name" >&2
+}
+
+# An explicit --base is never moved. It must resolve; when it lacks commits of origin's default
+# branch, one line says so and the run goes on.
+check_explicit_base() {
+    local default_ref missing
+    git -C "$checkout" rev-parse --verify --quiet "$base^{commit}" >/dev/null \
+        || fail "cannot resolve base $base"
+    git -C "$checkout" remote get-url origin &>/dev/null || return 0
+    default_ref=$(default_ref_of "$checkout") || default_ref=""
+    if [ -z "$default_ref" ]; then
+        echo "herdr-worktree: not checked: origin/HEAD unset, so origin's default branch is unknown (git remote set-head origin --auto fixes it)" >&2
+        return 0
+    fi
+    fetch_for_comparison origin "refs/heads/${default_ref#origin/}" "refs/remotes/$default_ref" "$default_ref" || return 0
+    missing=$(missing_commit_count "$checkout" "$base" "refs/remotes/$default_ref")
+    [ "$missing" -eq 0 ] || echo "herdr-worktree: base $base lacks $missing commit(s) of $default_ref" >&2
+}
+
+# With no --base and the base still HEAD: a branch behind its upstream starts from the upstream tip,
+# and one that is also ahead is refused.
+start_from_upstream() {
+    local head_ref branch_here upstream_line upstream remote remote_ref track upstream_name
+    local behind ahead
+    head_ref=$(git -C "$checkout" symbolic-ref --quiet HEAD) || return 0
+    branch_here="${head_ref#refs/heads/}"
+    upstream_line=$(upstream_of "$checkout" "$branch_here")
+    IFS='|' read -r upstream remote remote_ref track <<<"$upstream_line"
+    if [ -z "$upstream" ] || [ -z "$remote" ] || [ "$remote" = "." ]; then
+        return 0
+    fi
+    upstream_name="${upstream#refs/remotes/}"
+    if [ "$track" = "[gone]" ]; then
+        echo "herdr-worktree: upstream $upstream_name of $branch_here is gone; branching off HEAD" >&2
+        return 0
+    fi
+    fetch_for_comparison "$remote" "$remote_ref" "$upstream" "$upstream_name" || return 0
+    behind=$(missing_commit_count "$checkout" HEAD "$upstream")
+    ahead=$(missing_commit_count "$checkout" "$upstream" HEAD)
+    [ "$behind" -gt 0 ] || return 0
+    if [ "$ahead" -gt 0 ]; then
+        fail "branch $branch_here is $behind behind and $ahead ahead of $upstream_name; pass --base $upstream to start from its tip, or --base HEAD to keep this branch's commits"
+    fi
+    echo "herdr-worktree: $branch_here is $behind commit(s) behind $upstream_name; starting from its tip" >&2
+    base=$(git -C "$checkout" rev-parse --verify "$upstream^{commit}")
 }
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
@@ -188,21 +255,27 @@ checkout=$(git rev-parse --show-toplevel 2>/dev/null) \
     || { echo "herdr-worktree: not inside a git repo" >&2; exit 1; }
 main_checkout=$(main_checkout_of "$checkout")
 
+base_given="$base"
 if [ -z "$base" ]; then
     base=HEAD
-    # A lane carries this conversation's work on, so it starts from the
-    # branch checked out here, unpushed commits included.
+    # A lane carries this conversation's work on, so its base is HEAD, not origin's default branch;
+    # start_from_upstream may move it to the upstream tip or refuse.
     if [ -z "$lane" ] && git remote get-url origin &>/dev/null; then
-        default_branch=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD) \
-            || default_branch=""
+        default_branch=$(default_ref_of "$checkout") || default_branch=""
         if [ -n "$default_branch" ]; then
-            base="$default_branch"
-            GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "${default_branch#origin/}" \
-                || echo "herdr-worktree: fetch failed; branching off the local $base" >&2
+            base="refs/remotes/$default_branch"
+            fetch_quietly "$checkout" origin "refs/heads/${default_branch#origin/}" \
+                || echo "herdr-worktree: fetch failed; branching off the local $default_branch" >&2
         else
-            echo "herdr-worktree: origin/HEAD unset; branching off HEAD (git remote set-head origin --auto fixes it)" >&2
+            echo "herdr-worktree: origin/HEAD unset; using the branch checked out here (git remote set-head origin --auto fixes it)" >&2
         fi
     fi
+fi
+
+if [ -n "$base_given" ]; then
+    check_explicit_base
+elif [ "$base" = HEAD ]; then
+    start_from_upstream
 fi
 
 if [[ "$branch" =~ ^([A-Z]+-[0-9]+) ]]; then

@@ -161,6 +161,12 @@
 - **Alternatives rejected:** none recorded.
 - **Trade-off accepted:** none.
 
+### 23. Phase 2 review findings
+- **Choice:** (1) the edit to herdr-lane-sweep (origin_branch_names) is reverted to its committed text; the short-name fetches at herdr-lane-sweep:132 and herdr-worktree-prune:678 stay out of scope and unfixed. (2) test_a_missing_compared_ref_after_a_failed_fetch_says_so_and_goes_on is dropped only if the not-checked-note test makes every one of its assertions. (3) The over-long header comment line in herdr-worktree is rewrapped to the file's comment width, same words.
+- **Reasoning:** Ruled by the lane session (fix/herdr-scripts-batch), 2026-11-29, inside the Done when lines. Session-ruled, not user-ruled.
+- **Alternatives rejected:** none recorded.
+- **Trade-off accepted:** none.
+
 ## Direction & Constraints
 
 - All four items reproduce on d3355f7c6 (reproduction.md), so all four are built.

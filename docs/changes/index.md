@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1340 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1342 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [The herdr test files pass with no network](notes/2026-11-29-the-herdr-test-files-pass-with-no-network.md).
+Latest change: 2026-11-29, [herdr-worktree names the commits a base lacks](notes/2026-11-29-herdr-worktree-names-the-commits-a-base-lacks.md).
 
 ## Top gains
 

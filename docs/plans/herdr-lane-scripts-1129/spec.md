@@ -15,7 +15,7 @@ Four herdr lane defects are fixed. The four herdr test files pass with no networ
 ## Phase Status
 
 - [x] Phase 1: The four test files pass with no network — contracts folded in, independent slice (risk: low)
-- [ ] Phase 2: Base gaps in herdr-worktree (risk: low)
+- [x] Phase 2: Base gaps in herdr-worktree (risk: low)
 - [ ] Phase 3: Prune `--remove`, the pushed module, `--check` by the close rules (risk: high)
 - [ ] Phase 4: The close path and the sweep's reading (risk: high)
 - [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)

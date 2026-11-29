@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-891 fix notes
+893 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -40,11 +40,11 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/criteria-dry-run | 15 | 5 |
 | script/inline-interpreter-hint | 15 | 9 |
 | script/verify-log | 14 | 1 |
+| script/herdr-worktree | 13 | 4 |
 | script/log-review-finding | 13 | 1 |
 | script/refactor-flow | 13 | 1 |
 | script/verify-common | 12 | 1 |
 | script/check-output | 11 | 1 |
-| script/herdr-worktree | 11 | 2 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 2 |
 | script/review-asks | 10 | 0 |

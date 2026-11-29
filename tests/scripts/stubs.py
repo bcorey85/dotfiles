@@ -4,7 +4,8 @@ import shutil
 import subprocess
 
 SCRIPT_LIB_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "lib"
-SOURCED_LIBS = ("toolkit-tools.bash", "main-checkout.bash", "branch-claim.bash", "capture-apart.bash")
+SOURCED_LIBS = ("toolkit-tools.bash", "main-checkout.bash", "branch-claim.bash", "base-gap.bash",
+                "capture-apart.bash")
 
 
 def copy_sourced_libs(root):

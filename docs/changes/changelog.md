@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1340 changes
+1342 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -96,6 +96,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [herdr-worktree names the commits a base lacks](notes/2026-11-29-herdr-worktree-names-the-commits-a-base-lacks.md) [script/herdr-worktree] herdr-worktree prints how many commits of origin's default branch an explicit base lacks, and still creates the worktree.
+* [A lane starts from its branch's upstream tip](notes/2026-11-29-a-lane-starts-from-its-branch-s-upstream-tip.md) [script/herdr-worktree] herdr-worktree starts a lane from the upstream tip when the branch is behind it, and refuses a branch that is both behind and ahead.
 * [The herdr test files pass with no network](notes/2026-11-29-the-herdr-test-files-pass-with-no-network.md) [script/herdr-lane-resume, script/herdr-worktree-watch] toolkit_paths.py sets MISE_OFFLINE unless the caller set it, and a warning on a helper's stderr no longer breaks a lane close or the worktree watch.
 * [A subagent's Read, Write or Edit result with no toolUseResult counts in the unread-overwrite check](notes/2026-11-29-a-subagent-s-read-write-or-edit-result-with-no.md) [script/unread-overwrite, script/transcript-lines] The unread-overwrite check pairs a Read, Write or Edit call with its result line that has no toolUseResult, so a code-fork can rewrite a run-folder file it has read.
 * [Every criteria section of a ticket is read, not only the first](notes/2026-11-28-every-criteria-section-of-a-ticket-is-read-not.md) [script/plan-format, script/queue-ticket-text] A ticket with several criteria sections at one heading level now yields the items of every section, in document order. Before, only the first section was read and checked.

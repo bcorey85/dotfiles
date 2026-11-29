@@ -23,6 +23,7 @@ tree. `lib/ci_run.py` now reads the named run with `gh run view` and the receipt
 successful run on HEAD's sha with the work tree equal to HEAD apart from the log and the notes paths. Any other state
 writes an unsatisfied row whose result says why.
 `full_check.NOT_VERIFIED_SEPARATOR` joins the CI-gate result and that reason.
+The `full_check.run` docstring states both results.
 
 ## Evidence
 

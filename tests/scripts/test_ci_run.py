@@ -83,7 +83,7 @@ class UnreadableRunTest(CiRunTestCase):
         }
         for name, (options, expected) in cases.items():
             with self.subTest(name):
-                fake_gh.patch_path(self, **options)
+                self.use_gh(**options)
                 self.assertIn(expected, self.reason())
 
     def test_a_missing_gh_is_a_reason(self):

@@ -609,7 +609,9 @@ def print_done_again(state, all_held_call, launch_line, retryable):
                                         parent_has_plain_asks=has_logged_outcomes)
     if all_held_call or not launch_line:
         return print_action("done", done_line, "Run nothing more.", *held_lines)
-    ruled_since = retryable and state.get("last_asks_packet_id") != state["packet_id"]
+    # A state saved by an older script has no key: no later ruling is on record.
+    last_packet_id = state.get("last_asks_packet_id", state["packet_id"])
+    ruled_since = retryable and last_packet_id != state["packet_id"]
     if ruled_since and (state.get("last_asks_launch_line") or launch_line != state.get(PENDING_LAUNCH_KEY)):
         return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
     finding_lines = stored_finding_lines(state) if ruled_since else []

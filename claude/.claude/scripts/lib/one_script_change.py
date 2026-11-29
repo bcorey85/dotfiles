@@ -21,7 +21,7 @@ RUNNER_FILE = "tests/" + check_scope.TEST_RUNNER_SCRIPT
 LINT_FILE = "tests/lint.sh"
 CHECKOUT_FILES = (SUITE_FILE, RUNNER_FILE, LINT_FILE)
 # A path the change may hold: modified, added (staged or not) or untracked.
-PAIR_CODES = {" M", "M ", "MM", "A ", "AM", " A", "??"}
+PAIR_CODES = {" M", "M ", "MM", "A ", "AM", " A", worktree_snapshot.UNTRACKED}
 MAIN_SESSION_CLAUSE = ("When the user asked for the full suite, a subagent or lane session reports that to its "
                        "caller and stops; only the main session gives the user a ! line to run it.")
 
@@ -106,7 +106,7 @@ def scoped_run_text(root, script, test, cap_available):
             f"{MAIN_SESSION_CLAUSE}")
 
 
-def deny_text(places, cap_available):
+def one_script_deny_text(places, cap_available):
     """The scoped-run deny text for the first place whose repo is a toolkit checkout with a pair, else None."""
     for place in places:
         root = script_utils.work_tree_top(place)

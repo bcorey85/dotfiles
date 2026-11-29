@@ -606,7 +606,8 @@ SUITE_PLACES = {
     "run_sh_under_timeout": f"{START_DIR}/tests/run.sh",
     "run_sh_under_env": f"{START_DIR}/tests/run.sh",
 }
-# A step whose folder the words in front of the program may change, or whose program the toolkit suite is not: no place.
+# Forms full_suite_places gives no place: a word that may move the folder, a program that is not the
+# toolkit suite, a narrowed run, an option spelling it does not list, or a substitution anywhere in the command.
 NO_PLACE = {
     "uv_run_directory": f"uv run --directory {ELSEWHERE} bash tests/run.sh",
     "uv_run": "uv run bash tests/run.sh",
@@ -656,7 +657,16 @@ NO_PLACE = {
     "substitution_in_program_word": "bash $(git rev-parse --show-toplevel)/tests/run.sh",
     "backtick_in_program_word": "bash `git rev-parse --show-toplevel`/tests/run.sh",
     "cd_to_substitution": "cd $(git rev-parse --show-toplevel) && bash tests/run.sh",
+    "unittest_discover_name_filter_without_pattern": "python3 -m unittest discover -s tests/scripts -k test_one",
+    "substitution_in_earlier_step": "echo $(date) && bash tests/run.sh",
+    "substitution_in_redirect_target": "bash tests/run.sh > $(mktemp)",
+    "yarn_test": "yarn test",
+    "pnpm_test": "pnpm test",
+    "joined_short_pattern": "python3 -m unittest discover -s tests/scripts -p'test*.py'",
+    "joined_long_pattern": "python3 -m unittest discover -s tests/scripts --pattern='test*.py'",
 }
+WRAPPERS = ("nice", "time", "command", "exec", "builtin", "stdbuf -oL", "setsid", "detach", "ionice", "unbuffer",
+            "taskset 1", "nocorrect", "noglob", "-")
 
 
 class FullSuitePlacesTest(unittest.TestCase):
@@ -676,12 +686,33 @@ class FullSuitePlacesTest(unittest.TestCase):
                 places = memory_cap_scope.full_suite_places(command, START_DIR)
                 self.assertEqual(places, [f"{START_DIR}/tests/run.sh"], command)
 
+    def test_a_wrapper_in_front_of_the_suite_keeps_its_place(self):
+        for wrapper in WRAPPERS:
+            command = f"{wrapper} bash tests/run.sh"
+            with self.subTest(wrapper):
+                places = memory_cap_scope.full_suite_places(command, START_DIR)
+                self.assertEqual(places, [f"{START_DIR}/tests/run.sh"], command)
+
+    def test_a_python_module_runner_has_the_start_folder_as_its_place(self):
+        for command in ("python3 -m pytest", "python3 -m unittest"):
+            with self.subTest(command):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [START_DIR], command)
+
+    def test_a_separate_word_option_keeps_the_place(self):
+        cases = {
+            "slice": ("systemd-run --user --scope --slice tests.slice bash tests/run.sh",
+                      f"{START_DIR}/tests/run.sh"),
+            "start_directory": ("python3 -m unittest discover --start-directory tests/scripts -p 'test*.py'",
+                                f"{START_DIR}/tests/scripts"),
+        }
+        for name, (command, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [expected], command)
+
     def test_a_unittest_pattern_of_the_whole_folder_keeps_its_place(self):
         cases = {
             "pattern_test_star": ("python3 -m unittest discover -s tests/scripts -p 'test*.py'",
                                   f"{START_DIR}/tests/scripts"),
-            "pattern_test_underscore_star": ("python3 -m unittest discover -s tests/scripts -p 'test_*.py'",
-                                             f"{START_DIR}/tests/scripts"),
             "last_start_wins": ("python3 -m unittest discover -s tests/a -s tests/b", f"{START_DIR}/tests/b"),
         }
         for name, (command, expected) in cases.items():

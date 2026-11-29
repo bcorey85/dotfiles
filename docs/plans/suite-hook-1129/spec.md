@@ -14,7 +14,7 @@ The Bash hook `inline_interpreter_hint.py` denies a full-suite command when the 
 ## Phase Status
 
 - [x] Phase 1: Deny a full suite for a one-script change — contracts folded in, single slice (risk: low)
-- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -140,7 +140,7 @@ Not denied by the scoped text:
 - `test_file_for(script)`: `tests/scripts/test_<stem>.py`, each `-` of the stem read as `_`.
 - `script_and_test(root)`: the `(script, test)` paths, or None. None when `git rev-parse --verify -q HEAD` fails. Reads `status_entries(root, strict=True)`. Leaves out a path under `DOCS_FOLDER` whose rename origin, if any, is under it too; any other rename origin gives None. Exactly two paths must remain, each code one of `" M"`, `"M "`, `"MM"`, `"A "`, `"AM"`, `" A"`, `"??"`. One is under `claude/.claude/scripts/`, not under its `lib/`, and not a `.md` file; the other is its `test_file_for` and is a file on disk.
 - `scoped_run_text(root, script, test, cap_available)`: names the script and the test, then two backticked calls with absolute `shlex.quote`d paths: `<CAPPED_PREFIX> python3 <root>/tests/parallel_tests.py <test file name>` (prefix only with `cap_available`) and `bash <root>/tests/lint.sh <root>/<script> <root>/<test>`. Then the Q4 sentence. No flag, variable or "commit first".
-- `deny_text(places, cap_available)`: the text for the first place whose `work_tree_top` is a toolkit checkout with a pair, else None.
+- `one_script_deny_text(places, cap_available)`: the text for the first place whose `work_tree_top` is a toolkit checkout with a pair, else None.
 
 #### 4. The hook
 
@@ -167,7 +167,7 @@ Doubt forms, each with no place:
 #### 6. Owner lines
 
 **File**: `claude/.claude/scripts/CLAUDE.md`
-**Changes**: one line: `lib/one_script_change.py` (`script_and_test`, `deny_text`) owns whether the uncommitted change is one toolkit script plus its test, and the scoped-run deny text; `lib/memory_cap_scope.py` `full_suite_places` owns a command's full-suite steps with the place of each.
+**Changes**: one line: `lib/one_script_change.py` (`script_and_test`, `one_script_deny_text`) owns whether the uncommitted change is one toolkit script plus its test, and the scoped-run deny text; `lib/memory_cap_scope.py` `full_suite_places` owns a command's full-suite steps with the place of each.
 
 #### 7. Change note
 

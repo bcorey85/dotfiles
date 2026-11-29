@@ -147,3 +147,13 @@ Fails-before rerun on the closed Phase 1 tree, 2026-11-29, with the hook of a wo
 test_one_script_change.py. Every deny case fails there, the background, subagent and forced-cap cases each on its own;
 each way to start the suite (13 of 13), the seven shapes, the merge and `cd <dir> &` rows and the first-place cases too.
 This replaces the 24-failure run above.
+
+Fails-before run on the Phase 2 tree, 2026-11-29, same old hook: 37 failures, each deny case failing. It replaces the 36 above.
+
+C1 and C2 of the Phase 2 close pass ruled by agent-evals-74 (the orchestrating session), session ruling, 2026-11-29:
+C1 fold the assertion of test_the_scoped_deny_replaces_the_foreground_text into the test that keeps it
+(test_each_command_in_the_reason_passes_the_hook) and delete that test; C2 delete row pattern_test_underscore_star from
+test_a_unittest_pattern_of_the_whole_folder_keeps_its_place (unittest_discover covers its pattern); both were added by
+this branch, the no-deletion note stays for every test on 8186e3ea9.
+
+Rename of `deny_text` in lib/one_script_change.py to `one_script_deny_text` (the duplicate-check found the gate's own `deny_text`) and the reworded owner line at claude/.claude/scripts/CLAUDE.md:27 (owner-line form): chosen by this lane session, 2026-11-29.

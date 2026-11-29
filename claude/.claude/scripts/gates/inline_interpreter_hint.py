@@ -236,7 +236,7 @@ def scoped_run_deny_text(payload, command, cap_available):
             return None
         import one_script_change  # pylint: disable=import-outside-toplevel
 
-        return one_script_change.deny_text(places, cap_available)
+        return one_script_change.one_script_deny_text(places, cap_available)
     except Exception as error:
         sys.stderr.write(f"[inline-interpreter-hint] scoped-run check failed, call passed on: {error}\n")
         return None

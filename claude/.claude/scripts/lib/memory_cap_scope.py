@@ -289,7 +289,8 @@ def systemd_run_slice(words):
 
 def is_full_unittest_run(words):
     """True for `python -m unittest` with no module name, or with `discover` (whatever directory or pattern)."""
-    import check_scope
+    import check_scope  # pylint: disable=import-outside-toplevel
+
     if len(words) < 3 or words[1:3] != check_scope.UNITTEST_MODULE_WORDS:
         return False
 

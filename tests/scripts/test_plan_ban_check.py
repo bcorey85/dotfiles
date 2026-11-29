@@ -431,7 +431,7 @@ class BanDamageTest(BanCheckCase):
         self.assertIn("`src/index.ts`", rows.failures[0])
         self.assertEqual(1, len(rows.not_read), rows.not_read)
         self.assertIn(NOT_READ, rows.not_read[0])
-        self.assertIn("base commit", rows.not_read[0])
+        self.assertIn("base tree not read: git read of the base: base commit vanished", rows.not_read[0])
 
     def test_a_failed_removal_of_the_copy_names_the_copy_and_keeps_the_failure_rows(self):
         self.commit_base()
@@ -448,7 +448,7 @@ class BanDamageTest(BanCheckCase):
         self.assertEqual(1, len(rows.not_read), rows.not_read)
         self.assertIn(NOT_READ, rows.not_read[0])
         self.assertIn("copy of the base tree", rows.not_read[0])
-        self.assertNotIn("base commit", rows.not_read[0])
+        self.assertNotIn("git read of the base", rows.not_read[0])
 
     def test_a_bad_regex_is_one_line_and_passes(self):
         self.commit_base()

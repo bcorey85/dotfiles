@@ -32,8 +32,8 @@ from shell_command_words import plain_simple_command
 from shell_quoting import escapes_expansion_in_double_quotes, unquoted_matches
 
 BAN_ITEM = re.compile(r"^!\s+rg\s")
-# An unquoted parenthesis, which no shell accepts in one plain command, or an unquoted `}` that ends a word: zsh rejects
-# an unmatched one, and a matched one (`x{2}`) is left out with it, the safe side.
+# An unquoted parenthesis (a syntax error, or a zsh glob qualifier or group that only zsh expands), or an unquoted `}`
+# that ends a word: zsh rejects an unmatched one, and a matched one (`x{2}`) is left out with it, the safe side.
 UNQUOTED_GROUPING = re.compile(r"[()]|\}(?!\S)")
 RG_TIMEOUT_SECONDS = 10
 MAX_NAMED_FILES = 5

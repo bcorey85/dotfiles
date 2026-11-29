@@ -417,7 +417,7 @@ class ImporterNotReadTest(ImporterCase):
         self.commit(TS_FILES, "root")
 
         done = self.check(text)
-        self.assert_one_not_read_line(done, "base commit")
+        self.assert_one_not_read_line(done, "git read of the base")
 
     def test_a_missing_blob_gives_the_unreadable_base_line_and_no_failure(self):
         self.commit(TS_FILES)

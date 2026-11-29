@@ -162,7 +162,7 @@ class NotReadTextTest(unittest.TestCase):
     def test_base_not_read_gives_no_failure_and_one_line(self):
         rows = plan_base.base_not_read("p.md", GitTreeError("the repo has no commit"))
         self.assertEqual(rows.failures, [])
-        self.assertEqual(rows.not_read, ["p.md: base tree not read: base commit: the repo has no commit"])
+        self.assertEqual(rows.not_read, ["p.md: base tree not read: git read of the base: the repo has no commit"])
         self.assertEqual(rows, plan_base.CheckRows([], rows.not_read))
 
 

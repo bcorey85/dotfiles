@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 23/23 resolved
+> Status: 24/24 resolved
 
 ## Queue
 
@@ -28,6 +28,7 @@
 - [x] D21. Phase 2 sweep and row helper — from the review loop
 - [x] D22. Phase 3 shared edits — from the review loop
 - [x] D23. Phase 3 cap-reached review, second stop — from the review loop
+- [x] D24. Denied commit of the branch review fixes — from a permission denial
 
 ## Resolved
 
@@ -164,6 +165,10 @@
 - **Choice:** the reviewer's `CLAUSE_END` with closing marks skipped, the `is_negated` docstring and the six test lines. Ruled by the lane session, 2026-11-29, under the user's standing rule to fix a cap finding with no ask.
 - **Sweep:** Agent-run sweep after the last edit (CLAUSE_END with closing marks skipped), decision-6 corpus: 158 plan files still present, 148 parse, the rest have no phases or fail the grammar; each from its own repo, as run and with every phase open: 122 symbols, 44 defined, 0 importer rows, 0 not-read lines. The negation words, the abbreviation list and the clause grammar decide 1 symbol of 123 (compare_dotted_versions in LED-1-ledger-ui, with the negation reading off).
 - **Limit:** no further change to negation words, the `ABBREVIATION` list or the clause grammar. The sweep shows they decide 1 symbol of 123, so a new clause shape from a reviewer that no real plan holds is an accepted limit under docs/toolkit-script-rules.md Size. No further shared edits are allowed in Phase 3.
+
+### 24. Denied commit of the branch review fixes
+- **Block:** on 2026-11-29 the permission rule `Bash(git commit * -n *)` in the user's settings denied the commit call. The rule matched a `sed -n` chained after the commit; the commit itself skipped no hook. Cause read from the session record (source `userSettings`) and the settings file.
+- **Choice:** redo the commit once as its own call with named paths and hooks on, per the hook-block line of the user's global rules. Ruled by agent-evals-c3-owner, 2026-11-29. The second form was refused by change-file-check (no change file for the new not-read label); agent-evals-c3-owner ruled the same day to file it and commit it with the same files. Any other refusal stops the run. The branch-wide review and plan-verifier ran with the fixes uncommitted.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

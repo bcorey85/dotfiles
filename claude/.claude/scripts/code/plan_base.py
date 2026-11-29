@@ -30,7 +30,7 @@ def located_row(plan_path, line, text):
     return f"{plan_path}:{line}: {path_summary.printable_name(text)}"
 
 
-def base_not_read(plan_path, error, what="base commit"):
+def base_not_read(plan_path, error, what="git read of the base"):
     return CheckRows([], [not_read_line(plan_path, what, error)])
 
 

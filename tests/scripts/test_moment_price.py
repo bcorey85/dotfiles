@@ -458,7 +458,8 @@ class MomentPriceTest(unittest.TestCase):
             "empty part": ("1-2,,16-17", "'': expected a block range <first>-<last> or <n>"),
             "space in part": ("1-2, 16-17", "' 16-17': expected a block range <first>-<last> or <n>"),
             "trailing comma": ("1-2,16-17,", "'': expected a block range <first>-<last> or <n>"),
-            "reversed": ("1-2,17-16", "'17-16': the first block is after the last"),
+            "reversed": ("1-2,17-16",
+                         "'17-16': the first block is after the last; expected <first>-<last> with first <= last"),
             "missing block": ("1-2,9999-10000", "block 9999 is not in the file (the range 9999-10000)"),
         }
         for name, (listed, named) in cases.items():

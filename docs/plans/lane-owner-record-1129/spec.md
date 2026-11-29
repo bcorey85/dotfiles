@@ -15,7 +15,7 @@ The lane file gains an optional `orchestrator` session id. `herdr-worktree` writ
 
 - [x] Phase 1: The lane file records its owner, reown rewrites it, the listing follows it — contracts folded in, independent slice — atomic: an older reader refuses the new field, so writer, reader, reown and listing land together (risk: low)
 - [x] Phase 2: herdr-lane-continue lists each lane's last turn — atomic: the classifier has no observable result without the listing (risk: low)
-- [ ] Phase 3: Each cut-off lane is prompted once (risk: high)
+- [x] Phase 3: Each cut-off lane is prompted once (risk: high)
 - [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions

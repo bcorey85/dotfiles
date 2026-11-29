@@ -63,6 +63,20 @@ class HerdrAgentsTest(unittest.TestCase):
             herdr_agents.herdr_reply(["agent", "list"])
         self.assertIn("herdr-api agent list failed", str(raised.exception))
 
+    def test_herdr_api_gives_stdout_on_success_and_none_on_each_failure(self):
+        self.stub_herdr_api('echo "got $@"')
+        answered = herdr_agents.herdr_api("agent", "read", "p1")
+        self.stub_herdr_api("echo partial; exit 1")
+        failed_exit = herdr_agents.herdr_api("agent", "read", "p1")
+        self.stub_herdr_api("exec sleep 5")
+        with unittest.mock.patch.object(herdr_agents, "HERDR_CALL_TIMEOUT_SECONDS", 0.2):
+            timed_out = herdr_agents.herdr_api("agent", "read", "p1")
+        with unittest.mock.patch.dict(os.environ, {"PATH": str(self.root / "empty")}):
+            missing = herdr_agents.herdr_api("agent", "read", "p1")
+
+        self.assertEqual("got agent read p1\n", answered)
+        self.assertEqual((None, None, None), (failed_exit, timed_out, missing))
+
     def test_agents_in_matches_the_folder_itself_a_nested_folder_and_a_symlink_to_it(self):
         folder = self.root / "lane"
         (folder / "deeper").mkdir(parents=True)

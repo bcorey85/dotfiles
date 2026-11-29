@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1349 changes
+1350 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [herdr-lane-continue prompts each cut-off lane once](notes/2026-11-29-herdr-lane-continue-prompts-each-cut-off-lane-once.md) [script/herdr-lane-continue, script/herdr-wake-limited, shared/claude-pane-screen, shared/herdr-agents] After it prints every lane, herdr-lane-continue sends one prompt to each lane whose last turn was cut off, once per cut-off record, and skips a pane that shows a login line, the reset prompt or typed text.
 * [herdr-lane-continue lists each lane's last turn](notes/2026-11-29-herdr-lane-continue-lists-each-lane-s-last-turn.md) [script/herdr-lane-continue, shared/cut-off-turn] herdr-lane-continue prints one line per lane saying whether its Claude session's last turn was cut off, finished, an API error, interrupted or a pending question; it sends nothing to a pane.
 * [The suite hook denies a full suite for a one-script change](notes/2026-11-29-the-suite-hook-denies-a-full-suite-for-a-one.md) [script/memory-cap-scope, script/inline-interpreter-hint, script/one-script-change] A full-suite Bash call in a toolkit checkout is denied while the uncommitted change is one script and its test file, and the text names the scoped run.
 * [queue_ticket script builds a lane ticket with Source lines from queue items](notes/2026-11-28-queue-ticket-script-builds-a-lane-ticket-with.md) [script/queue-ticket] A new queue_ticket script builds a lane ticket from queue items and carries each item's Source line into the ticket.

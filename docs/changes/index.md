@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1349 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
+1350 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [herdr-lane-continue lists each lane's last turn](notes/2026-11-29-herdr-lane-continue-lists-each-lane-s-last-turn.md).
+Latest change: 2026-11-29, [herdr-lane-continue prompts each cut-off lane once](notes/2026-11-29-herdr-lane-continue-prompts-each-cut-off-lane-once.md).
 
 ## Top gains
 

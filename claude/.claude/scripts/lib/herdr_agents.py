@@ -40,6 +40,18 @@ def herdr_reply(words):
     return reply
 
 
+def herdr_api(*args):
+    """Return herdr-api's stdout, or None when herdr gives no answer."""
+    try:
+        answer = subprocess.run(["herdr-api", *args], capture_output=True,
+                                text=True, timeout=HERDR_CALL_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if answer.returncode != 0:
+        return None
+    return answer.stdout
+
+
 def listed_agents():
     """Every agent of `herdr-api agent list`. Raises PaneCallError when the call fails."""
     reply = herdr_reply(["agent", "list"])

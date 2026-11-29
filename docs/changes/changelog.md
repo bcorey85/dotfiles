@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1348 changes
+1349 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -16,6 +16,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Added
 
 * [The suite hook denies a full suite for a one-script change](notes/2026-11-29-the-suite-hook-denies-a-full-suite-for-a-one.md) [script/memory-cap-scope, script/inline-interpreter-hint, script/one-script-change] A full-suite Bash call in a toolkit checkout is denied while the uncommitted change is one script and its test file, and the text names the scoped run.
+* [The push path names a red CI run of the pushed branch and master](notes/2026-11-29-the-push-path-names-a-red-ci-run-of-the-pushed.md) [script/pull-keep-index, script/branch-ci, script/ci-run] pull_keep_index prints the latest CI conclusion of the checked-out branch and of the default branch after the pull, as advice.
 * [git-discipline gate refuses a commit a pipeline into tail guards](notes/2026-11-29-git-discipline-gate-refuses-a-commit-a-pipeline.md) [script/git-discipline-gate] The git-discipline gate denies a Bash command where a git commit runs only after the success of a pipeline that ends in tail or head with pipefail off, because the pipeline takes tail's exit code and the commit runs after a failed check. The approved form and pipefail pass.
 * [queue_ticket script builds a lane ticket with Source lines from queue items](notes/2026-11-28-queue-ticket-script-builds-a-lane-ticket-with.md) [script/queue-ticket] A new queue_ticket script builds a lane ticket from queue items and carries each item's Source line into the ticket.
 * [The code phase end asks two or three check-yourself questions with file lines](notes/2026-11-27-the-code-phase-end-asks-two-or-three-check.md) [skill/code] A /code phase stop block now carries two or three check-yourself questions about the phase's code, each ending on the path:line that answers it, written from the coder's WHY notes and the diff. No new agent and no change to the coder report.

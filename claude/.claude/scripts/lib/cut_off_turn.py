@@ -4,6 +4,7 @@ stopped on an API error, interrupted, or waiting on a question. `judge_last_turn
 A conversation record is a user or assistant record that is no sidechain record. A passed record is one the judgment
 looks through: a task notification, a tagged record (a command or shell echo), a meta record or a synthetic reply.
 The decided record is the newest conversation record that is not a passed record."""
+import itertools
 from typing import NamedTuple
 
 import loop_transcript
@@ -147,10 +148,6 @@ def ends_on_question(record):
     return "?" in last_line
 
 
-def _conversation_oldest_first(records):
-    return [record for record in reversed(records) if record is not TORN]
-
-
 def _call_blocks(record):
     """The (id, name) of each tool call a record makes. A synthetic reply makes none."""
     if is_synthetic(record):
@@ -173,46 +170,26 @@ def _result_ids(record):
     return ids
 
 
-def _since_newest_end_turn(conversation):
-    """The records after the newest end_turn of a real assistant turn; all of them when the tail holds none."""
-    for position in range(len(conversation) - 1, -1, -1):
-        record = conversation[position]
-        if _is_end_turn(record) and not is_synthetic(record):
-            return conversation[position + 1:]
-    return conversation
-
-
-def _result_run_ending_at(conversation, decided):
-    """The consecutive tool result records that end at `decided`, oldest first."""
-    position = next(index for index, record in enumerate(conversation) if record is decided)
-    run = []
-    while position >= 0 and _has_tool_result(conversation[position]):
-        run.insert(0, conversation[position])
-        position -= 1
-    return run
-
-
-def pending_calls(records, decided):
+def pending_calls(records):
     """The names of the calls after the newest end_turn that no result in the tail answers; for a decided tool
-    result, also the in-tail calls the run of results ending at it answers. `unmatched` is true when a result of
-    that run answers a call that is not in the tail."""
-    conversation = _conversation_oldest_first(records)
+    result, also the in-tail calls the run of results starting at it answers. `records` is newest first and starts
+    at the decided record. `unmatched` is true when a result of that run answers a call that is not in the tail."""
+    conversation = [record for record in records if record is not TORN]
     names_by_id = {}
-    for record in conversation:
+    for record in reversed(conversation):
         names_by_id.update(_call_blocks(record))
     answered = {call_id for record in conversation for call_id in _result_ids(record)}
 
     names = set()
-    for record in _since_newest_end_turn(conversation):
+    for record in conversation:
+        if _is_end_turn(record) and not is_synthetic(record):
+            break
         for call_id, name in _call_blocks(record):
             if call_id not in answered:
                 names.add(name)
 
-    if not _has_tool_result(decided):
-        return PendingCalls(names, False)
-
     unmatched = False
-    for record in _result_run_ending_at(conversation, decided):
+    for record in itertools.takewhile(_has_tool_result, conversation):
         for call_id in _result_ids(record):
             if call_id not in names_by_id:
                 unmatched = True
@@ -267,7 +244,8 @@ def _decided_kind(records, index):
     if _is_compact_summary(decided):
         return NOT_JUDGED
 
-    pending = pending_calls(records, decided)
+    from_decided = records[index:]
+    pending = pending_calls(from_decided)
     if not _is_end_turn(decided) and not pending.names.isdisjoint(QUESTION_TOOLS):
         return QUESTION_PENDING
     if pending.unmatched:

@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-902 fix notes
+903 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -261,6 +261,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/viewer-memory | 1 | 1 |
 | script/warn-skip-hooks | 1 | 0 |
 | script/zshrc | 1 | 1 |
+| shared/cut-off-turn | 1 | 1 |
 | shared/herdr-agents | 1 | 1 |
 | shared/review-fork-run | 1 | 0 |
 | shared/review-loop | 1 | 1 |

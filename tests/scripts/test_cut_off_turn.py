@@ -49,8 +49,8 @@ def meta(text="reminder"):
     return record("user", text, {"isMeta": True})
 
 
-def synthetic(text="No response requested."):
-    return assistant(text, stop="stop_sequence", model=cut_off_turn.SYNTHETIC_MODEL)
+def synthetic(text="No response requested.", stop="stop_sequence"):
+    return assistant(text, stop=stop, model=cut_off_turn.SYNTHETIC_MODEL)
 
 
 def api_error():
@@ -109,6 +109,12 @@ class CutOffTurnTest(unittest.TestCase):
         question_reply = assistant("No response requested.", stop="stop_sequence", calls=[("q1", QUESTION)],
                                    model=cut_off_turn.SYNTHETIC_MODEL)
         self.check(CUT_OFF, {"synthetic question tool": [typed(), call, result("b1"), question_reply]})
+
+    def test_a_synthetic_end_turn_reply_does_not_stop_the_scan_for_open_calls(self):
+        ask = assistant(calls=[("q1", QUESTION)], stop=TOOL_USE)
+        closing = synthetic(stop="end_turn")
+        self.check(QUESTION_PENDING, {"synthetic end_turn between the ask and a typed prompt":
+                                          [typed(), ask, closing, typed("x")]})
 
     def test_a_trailing_tool_result_or_tool_use_is_cut_off(self):
         call = assistant(calls=[("b1", "Bash")], stop="tool_use")
@@ -223,6 +229,17 @@ class CutOffTurnTest(unittest.TestCase):
         call = assistant(calls=[("b1", "Bash")], stop="tool_use")
         self.check(NOT_JUDGED, {"decided result": [typed(), result("gone")],
                                 "earlier result of its run": [typed(), call, result("gone"), result("b1")]})
+
+    def test_the_result_run_stops_at_the_first_record_that_is_no_result(self):
+        call = assistant(calls=[("b1", "Bash")], stop="tool_use")
+        self.check(CUT_OFF, {"older result of a gone call": [result("gone"), typed(), call, result("b1")]})
+
+    def test_a_result_run_under_a_notification_is_still_read(self):
+        self.check(NOT_JUDGED, {"under a notification": [typed(), result("gone"), notification()]})
+
+    def test_a_torn_line_inside_the_result_run_is_crossed(self):
+        call = assistant(calls=[("b1", "Bash")], stop="tool_use")
+        self.check(NOT_JUDGED, {"torn between results": [typed(), call, result("gone"), '{"type": "us', result("b1")]})
 
     def test_a_result_of_a_call_outside_the_tail_beside_a_question_tool_is_question_pending(self):
         ask = assistant(calls=[("q1", QUESTION)], stop="tool_use")

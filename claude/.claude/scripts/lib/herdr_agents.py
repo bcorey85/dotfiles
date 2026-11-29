@@ -55,6 +55,11 @@ def claude_agents():
     return [agent for agent in listed_agents() if agent.get("agent") == "claude"]
 
 
+def is_waiting(agent):
+    """True when herdr reports the pane idle or done."""
+    return agent.get("agent_status") in ("idle", "done")
+
+
 def herdr_agent_session_id(agent):
     """The Claude session id herdr names for an agent, or None when it names none."""
     agent_session = agent.get("agent_session")

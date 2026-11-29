@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""List each lane with what its Claude session's last turn was.
+
+Usage: herdr-lane-continue [-h|--help]
+
+Reads every lane file and `herdr-api agent list` once, finds the Claude pane of each lane, and prints one line per
+lane: `<lane>: <text>`. The text is one of:
+  cut off, finished, api error, interrupted, question pending   the last turn of a pane that is idle or done
+  not judged                                                    the transcript does not tell
+  not judged (<reason>)                                         no single pane runs the lane's session
+  <status>                                                      the pane's status, when herdr reports it as not
+                                                                idle or done (working, blocked)
+
+A lane that records a session id is matched to the one pane that runs that session. A lane with no session id takes
+the single Claude pane inside its worktree. The transcript is read through the toolkit's lib/cut_off_turn.py.
+Nothing is sent to a pane.
+
+Exit 2 when a lane file or the agent list cannot be read, or on an unknown argument.
+"""
+import os
+import pathlib
+import sys
+from typing import NamedTuple
+
+# The stowed link resolves into the dotfiles checkout, whose toolkit lib reads transcripts.
+toolkit_lib = pathlib.Path(__file__).resolve().parents[3] / "claude" / ".claude" / "scripts" / "lib"
+sys.path.insert(0, str(toolkit_lib))
+import cut_off_turn
+import herdr_agents
+import lane_entries
+import script_utils
+
+EXIT_USAGE = 2
+
+
+class JudgedLane(NamedTuple):
+    """The text printed for a lane, its agent (None when none was found) and its LastTurn (None when no turn was
+    read)."""
+    text: str
+    agent: dict | None
+    turn: cut_off_turn.LastTurn | None
+
+
+def lane_agent(lane, agents):
+    """(the agent that runs the lane, reason). The agent is None when no single agent does, and the reason says
+    why."""
+    session_id = lane["session_id"]
+    if session_id:
+        running = [agent for agent in agents if herdr_agents.herdr_agent_session_id(agent) == session_id]
+        if not running:
+            return None, f"{cut_off_turn.NOT_JUDGED} (its session is not running)"
+        if len(running) > 1:
+            return None, f"{cut_off_turn.NOT_JUDGED} (several panes run its session)"
+        return running[0], ""
+
+    inside = herdr_agents.agents_in(lane["worktree"], agents)
+    if not inside:
+        return None, f"{cut_off_turn.NOT_JUDGED} (no session)"
+    if len(inside) > 1:
+        return None, f"{cut_off_turn.NOT_JUDGED} (several sessions in the worktree)"
+    return inside[0], ""
+
+
+def judge_lane(lane, agents):
+    """The JudgedLane of one lane."""
+    agent, reason = lane_agent(lane, agents)
+    if agent is None:
+        return JudgedLane(reason, None, None)
+    if not herdr_agents.is_waiting(agent):
+        status = agent.get("agent_status") or "unknown"
+        return JudgedLane(str(status), agent, None)
+
+    transcript = herdr_agents.herdr_agent_transcript(agent)
+    if transcript is None:
+        return JudgedLane(cut_off_turn.NOT_JUDGED, agent, None)
+    turn = cut_off_turn.judge_last_turn(transcript)
+    return JudgedLane(turn.kind, agent, turn)
+
+
+def main(argv):
+    if script_utils.help_requested(argv):
+        print(__doc__.strip())
+        return 0
+    if argv:
+        print(f"herdr-lane-continue: unknown argument: {argv[0]}", file=sys.stderr)
+        return EXIT_USAGE
+
+    # herdr-api is stowed in ~/.local/bin, which a non-login PATH may lack.
+    local_bin = pathlib.Path.home() / ".local" / "bin"
+    os.environ["PATH"] = f"{local_bin}:{os.environ.get('PATH', '')}"
+
+    try:
+        lanes = lane_entries.all_entries()
+    except lane_entries.LaneFileError as error:
+        print(f"herdr-lane-continue: {error}", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        agents = herdr_agents.claude_agents()
+    except herdr_agents.PaneCallError as error:
+        print(f"herdr-lane-continue: {error}", file=sys.stderr)
+        return EXIT_USAGE
+
+    for lane in lanes:
+        judged = judge_lane(lane, agents)
+        print(f"{lane['name']}: {judged.text}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -518,6 +518,30 @@ def block_texts(content):
     return [str(block.get("text") or "") for block in text_blocks]
 
 
+def record_content(record):
+    """The message content of a record when it is a str or a list, else None."""
+    message = record.get("message")
+    if not isinstance(message, dict):
+        return None
+    content = message.get("content")
+    if not isinstance(content, (str, list)):
+        return None
+    return content
+
+
+def record_texts(record):
+    """The text of each text block of a record's message; [] when the content is not a str or a list."""
+    content = record_content(record)
+    return block_texts(content)
+
+
+def is_interrupt(record):
+    """A user record whose text starts with INTERRUPT_PREFIX."""
+    if record.get("type") != "user":
+        return False
+    return any(text.startswith(INTERRUPT_PREFIX) for text in record_texts(record))
+
+
 def agent_interrupted(transcript_path):
     """Whether the subagent whose transcript this is was stopped: its last record is a user record whose text starts
     with INTERRUPT_PREFIX. A stopped agent writes nothing after that record. False for a transcript that is not
@@ -525,10 +549,7 @@ def agent_interrupted(transcript_path):
     last_record = script_utils.last_transcript_record(transcript_path)
     if last_record is None:
         return False
-    if last_record.get("type") != "user":
-        return False
-    texts = block_texts((last_record.get("message") or {}).get("content"))
-    return any(text.startswith(INTERRUPT_PREFIX) for text in texts)
+    return is_interrupt(last_record)
 
 
 def last_coder_step(transcript):

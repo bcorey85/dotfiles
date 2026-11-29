@@ -1202,7 +1202,7 @@ def transcript_tail_lines(transcript_path, tail_bytes):
     return tail_lines
 
 
-def _last_nonblank_line(lines):
+def last_nonblank_line(lines):
     """The last line with text in it, or "" when there is none."""
     last_line = ""
     for line in lines:
@@ -1247,7 +1247,7 @@ def last_transcript_record(transcript_path):
     if tail_lines is None:
         return None
     try:
-        record = json.loads(_last_nonblank_line(tail_lines))
+        record = json.loads(last_nonblank_line(tail_lines))
     except ValueError:
         return None
     return record if isinstance(record, dict) else None
@@ -1262,15 +1262,20 @@ def last_api_error(transcript_path, report_unreadable=False):
     tail_lines = _transcript_tail(transcript_path, "last_api_error", unreadable)
     if tail_lines is None or tail_lines == TRANSCRIPT_UNREADABLE:
         return tail_lines
-    last_line = _last_nonblank_line(tail_lines)
+    last_line = last_nonblank_line(tail_lines)
     if transcript_record(last_line) is None:
         return None
     for line in reversed(tail_lines):
         record = transcript_record(line)
         if record is None or record.get("type") not in CONVERSATION_RECORD_TYPES:
             continue
-        return record if record.get("isApiErrorMessage") is True else None
+        return record if is_api_error_record(record) else None
     return None
+
+
+def is_api_error_record(record):
+    """True when a transcript record is an API error message."""
+    return record.get("isApiErrorMessage") is True
 
 
 def ends_on_api_error(transcript_path):

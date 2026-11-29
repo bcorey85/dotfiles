@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1348 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
+1349 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [A lane records its owning session and the listing follows it](notes/2026-11-29-a-lane-records-its-owning-session-and-the-listing.md).
+Latest change: 2026-11-29, [herdr-lane-continue lists each lane's last turn](notes/2026-11-29-herdr-lane-continue-lists-each-lane-s-last-turn.md).
 
 ## Top gains
 

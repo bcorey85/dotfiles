@@ -76,6 +76,13 @@ class HerdrAgentsTest(unittest.TestCase):
 
         self.assertEqual(["same", "nested", "linked"], [agent["pane_id"] for agent in inside])
 
+    def test_is_waiting_is_true_for_idle_and_done_only(self):
+        for status, expected in (("idle", True), ("done", True), ("working", False), ("blocked", False),
+                                 (None, False)):
+            with self.subTest(status):
+                self.assertEqual(expected, herdr_agents.is_waiting({"agent_status": status}))
+        self.assertFalse(herdr_agents.is_waiting({}))
+
     def test_agents_in_skips_a_sibling_with_a_shared_prefix_and_an_agent_without_a_usable_cwd(self):
         folder = self.root / "lane"
         folder.mkdir()

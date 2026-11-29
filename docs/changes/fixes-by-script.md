@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-898 fix notes
+899 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -194,6 +194,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/gate-replay | 1 | 0 |
 | script/git-push-main-check | 1 | 0 |
 | script/git-raw-diff | 1 | 1 |
+| script/herdr-lane-continue | 1 | 1 |
 | script/herdr-lane-sweep | 1 | 1 |
 | script/hook-local-row | 1 | 0 |
 | script/human-turn-lookup | 1 | 1 |

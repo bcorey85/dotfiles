@@ -121,11 +121,6 @@ def claude_agents_with_panes():
     return [agent for agent in agents if agent.get("pane_id")]
 
 
-def is_waiting(agent):
-    """True when herdr reports the pane idle or done."""
-    return agent.get("agent_status") in ("idle", "done")
-
-
 def holds_limit_reset_prompt(text):
     """True when the prompt's lines sit at the bottom of the screen. Lines are joined with spaces, so a phrase a
     narrow pane wrapped still matches, and a pane that only quotes the phrases higher up does not."""
@@ -388,7 +383,7 @@ def main():
     all_agents = claude_agents_with_panes()
     if all_agents is None:
         return 0
-    agents = [agent for agent in all_agents if is_waiting(agent)]
+    agents = [agent for agent in all_agents if herdr_agents.is_waiting(agent)]
     # tuios shares the noticed file with herdr but lists other pane ids, so a
     # tuios run must not read or rewrite it.
     under_tuios = bool(os.environ.get("TUIOS_SOCKET"))
@@ -410,7 +405,7 @@ def main():
     for agent in all_agents:
         # A pane that is working again after its prompt is not listed idle or done, but its entry stays kept
         # while its transcript still ends on the error.
-        may_prompt = is_waiting(agent) and agent["pane_id"] not in screen_handled
+        may_prompt = herdr_agents.is_waiting(agent) and agent["pane_id"] not in screen_handled
         entry = resume_stopped_pane(agent, resumed, legacy_uuids, now, may_prompt)
         if entry == script_utils.TRANSCRIPT_UNREADABLE:
             keep_all_entries = True

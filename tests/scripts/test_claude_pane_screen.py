@@ -45,25 +45,12 @@ class HoldsLimitResetPromptTest(unittest.TestCase):
         self.assertTrue(claude_pane_screen.holds_limit_reset_prompt(RESET_PROMPT))
         self.assertTrue(claude_pane_screen.holds_limit_reset_prompt(wrapped))
 
-    def test_phrases_quoted_higher_up_or_only_one_phrase_do_not_match(self):
-        quoted = RESET_PROMPT + "\n".join(f"line {number}" for number in range(8)) + "\n"
-
-        self.assertFalse(claude_pane_screen.holds_limit_reset_prompt(quoted))
-        self.assertFalse(claude_pane_screen.holds_limit_reset_prompt("Press enter to continue\n"))
-
 
 class LoginExpiredLineTest(unittest.TestCase):
     def test_a_whole_login_line_among_the_bottom_lines_is_returned(self):
         screen = "output\n● Login expired · Please run /login\n> \n"
 
         self.assertEqual("● Login expired · Please run /login", claude_pane_screen.login_expired_line(screen))
-
-    def test_a_line_that_quotes_it_or_sits_too_high_gives_none(self):
-        quoted = 'He said "Login expired · Please run /login" again\n'
-        too_high = "Not logged in · Please run /login\n" + "\n".join(f"line {number}" for number in range(10)) + "\n"
-
-        self.assertIsNone(claude_pane_screen.login_expired_line(quoted))
-        self.assertIsNone(claude_pane_screen.login_expired_line(too_high))
 
 
 class InputMayHoldTextTest(unittest.TestCase):

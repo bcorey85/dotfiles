@@ -408,11 +408,13 @@ class ReownTest(HerdrLaneResumeTest):
     def test_reown_makes_no_herdr_call(self):
         self.add_lane()
         self.register("alpha", "sid-a")
-        for tuios in (False, True):
+        self.register("beta", "sid-b")
+        for tuios, new_owner in ((False, "alpha"), (True, "beta")):
             with self.subTest(tuios=tuios):
-                result = self.run_script("--reown", NAME, "alpha", tuios=tuios)
+                result = self.run_script("--reown", NAME, new_owner, tuios=tuios)
 
                 self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn("->", result.stdout)
                 self.assertEqual([], self.recorded_events())
 
     def test_reown_to_a_dead_session_changes_nothing(self):

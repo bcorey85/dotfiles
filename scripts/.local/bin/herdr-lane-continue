@@ -17,16 +17,17 @@ the single Claude pane inside its worktree. The transcript is read through the t
 After the whole list is printed, each cut-off lane gets one `herdr-api agent prompt` that asks it to go on, and one
 more line: `<lane>: prompted`, or `<lane>: cut off, prompted before`, or `<lane>: not prompted (<reason>)`. The agents
 are listed again and the lane judged again before each send, and nothing is sent to a pane that shows a login line,
-the usage-limit reset prompt, typed text in its input line, no input line or no readable screen. The prompts already sent are kept
-per Claude session id, with the uuid of the cut-off record, in
+the usage-limit reset prompt, typed text in its input line, no input line or no readable screen. The prompts
+already sent are kept per Claude session id, with the uuid of the cut-off record, in
 ${XDG_STATE_HOME:-~/.local/state}/herdr-lane-continue.prompted (JSON, written atomically after each send, never
-pruned), so a lane is prompted once per cut-off. The run holds ${XDG_STATE_HOME:-~/.local/state}/herdr-lane-continue.lock.
+pruned), so a lane is prompted once per cut-off. The run holds
+${XDG_STATE_HOME:-~/.local/state}/herdr-lane-continue.lock.
 Under tuios (TUIOS_SOCKET set) the list is printed, nothing is prompted and the state is not read.
 
 Exit 1 when herdr refused a prompt, gave no agent list for the check before a send, or named no pane id; the run
-goes on to the next lane. A lane skipped for its screen or because it changed does not change the exit code. Exit 2 when a lane file or the
-agent list cannot be read, the lock is held, the state file is unreadable or cannot be written, or on an unknown
-argument.
+goes on to the next lane. A lane skipped for its screen or because it changed does not change the exit code.
+Exit 2 when a lane file or the agent list cannot be read, the lock is held, the state file is unreadable or cannot
+be written, or on an unknown argument.
 """
 import contextlib
 import json
@@ -48,6 +49,7 @@ from herdr_agents import herdr_api
 
 EXIT_FAILED_SEND = 1
 EXIT_USAGE = 2
+EXIT_STOPPED = EXIT_USAGE
 LOCK_TIMEOUT_SECONDS = 10
 PROMPTED = "prompted"
 PROMPT = (f"{cut_off_turn.PROMPT_MARKER} The herdr server restarted and your last turn was cut off. "
@@ -211,7 +213,7 @@ def prompt_cut_off_lanes(cut_off, state_file, prompted):
         if save_error is not None:
             print(f"herdr-lane-continue: could not write {state_file} after prompting {lane['name']}: {save_error}",
                   file=sys.stderr)
-            return EXIT_USAGE
+            return EXIT_STOPPED
     return exit_code
 
 
@@ -221,12 +223,12 @@ def run_locked(state_dir):
         lanes = lane_entries.all_entries()
     except lane_entries.LaneFileError as error:
         print(f"herdr-lane-continue: {error}", file=sys.stderr)
-        return EXIT_USAGE
+        return EXIT_STOPPED
     try:
         agents = herdr_agents.claude_agents()
     except herdr_agents.PaneCallError as error:
         print(f"herdr-lane-continue: {error}", file=sys.stderr)
-        return EXIT_USAGE
+        return EXIT_STOPPED
 
     cut_off = []
     for lane in lanes:
@@ -243,7 +245,7 @@ def run_locked(state_dir):
         prompted = read_prompted(state_file)
     except StateFileError as error:
         print(f"herdr-lane-continue: {error}", file=sys.stderr)
-        return EXIT_USAGE
+        return EXIT_STOPPED
     return prompt_cut_off_lanes(cut_off, state_file, prompted)
 
 
@@ -267,7 +269,7 @@ def main(argv):
             stack.enter_context(file_lock.hold_exclusive(lock_file, LOCK_TIMEOUT_SECONDS))
         except OSError as error:
             print(f"herdr-lane-continue: {error}", file=sys.stderr)
-            return EXIT_USAGE
+            return EXIT_STOPPED
         return run_locked(state_dir)
 
 

@@ -90,7 +90,7 @@ class CutOffTurnTest(unittest.TestCase):
     def test_a_notification_of_any_status_after_end_turn_is_cut_off(self):
         by_text = record("user", "<task-notification>x</task-notification>")
         self.check(CUT_OFF, {status: [typed(), assistant("Done."), notification(status)]
-                             for status in ("completed", "failed", "killed")}
+                             for status in ("completed", "failed", "killed", "stopped")}
                    | {"by text": [typed(), assistant("Done."), by_text]})
 
     def test_a_meta_record_after_end_turn_is_cut_off(self):
@@ -99,6 +99,16 @@ class CutOffTurnTest(unittest.TestCase):
     def test_a_mid_turn_crash_with_a_synthetic_reply_is_cut_off(self):
         self.check(CUT_OFF, {"crash": [typed(), assistant(calls=[("b1", "Bash")], stop=TOOL_USE), result("b1"),
                                         synthetic()]})
+
+    def test_a_synthetic_reply_then_a_notification_after_a_tool_result_is_cut_off(self):
+        call = assistant(calls=[("b1", "Bash")], stop=TOOL_USE)
+        self.check(CUT_OFF, {"stopped": [typed(), call, result("b1"), synthetic(), notification("stopped")]})
+
+    def test_a_synthetic_reply_holding_a_question_tool_is_no_pending_question(self):
+        call = assistant(calls=[("b1", "Bash")], stop=TOOL_USE)
+        question_reply = assistant("No response requested.", stop="stop_sequence", calls=[("q1", QUESTION)],
+                                   model=cut_off_turn.SYNTHETIC_MODEL)
+        self.check(CUT_OFF, {"synthetic question tool": [typed(), call, result("b1"), question_reply]})
 
     def test_a_trailing_tool_result_or_tool_use_is_cut_off(self):
         call = assistant(calls=[("b1", "Bash")], stop="tool_use")
@@ -121,6 +131,11 @@ class CutOffTurnTest(unittest.TestCase):
                              for kind in ("peer", "human")})
         self.check(QUESTION_PENDING, {"other origin": [typed(), asked, record("user", "hi", {
             "isMeta": True, "origin": {"kind": "other"}})]})
+
+    def test_a_typed_prompt_or_peer_message_never_answers_a_question_tool(self):
+        ask = assistant(calls=[("q1", QUESTION)], stop=TOOL_USE)
+        peer = record("user", "hello from a peer", {"isMeta": True, "origin": {"kind": "peer"}})
+        self.check(QUESTION_PENDING, {"typed": [typed(), ask, typed("x")], "peer": [typed(), ask, peer]})
 
     def test_a_meta_tool_result_is_no_passed_record(self):
         meta_result = record("user", [{"type": "tool_result", "tool_use_id": "gone", "content": "ok"}],
@@ -181,6 +196,14 @@ class CutOffTurnTest(unittest.TestCase):
                                       "under a notification": [typed(), asked, notification()],
                                       "under a meta record": [typed(), asked, meta()]})
 
+    def test_a_question_mark_in_the_last_line_or_followed_by_blank_lines_is_a_question(self):
+        self.check(QUESTION_PENDING, {"inside the line": [typed(), assistant("Which one? (a or b)")],
+                                      "blank lines after": [typed(), assistant("Which one?\n\n")]})
+
+    def test_a_task_notification_origin_alone_passes_a_question(self):
+        by_origin = record("user", "x", {"origin": {"kind": "task-notification"}})
+        self.check(QUESTION_PENDING, {"origin only": [typed(), assistant("Which one?"), by_origin]})
+
     def test_a_question_mark_above_the_last_line_is_no_question(self):
         self.check(FINISHED, {"above": [typed(), assistant("Why?\nBecause.")]})
 
@@ -210,6 +233,12 @@ class CutOffTurnTest(unittest.TestCase):
         self.check(INTERRUPTED, {"last": [typed(), call, interrupt()],
                                  "under a notification": [typed(), call, interrupt(), notification()]})
 
+    def test_a_meta_marked_interrupt_is_interrupted(self):
+        call = assistant(calls=[("b1", "Bash")], stop=TOOL_USE)
+        meta_interrupt = record("user", [{"type": "text", "text": "[Request interrupted by user]"}],
+                                {"isMeta": True})
+        self.check(INTERRUPTED, {"meta interrupt": [typed(), call, meta_interrupt]})
+
     def test_an_api_error_last_or_under_a_notification_is_api_error(self):
         self.check(API_ERROR, {"last": [typed(), api_error()], "under a notification": [typed(), api_error(),
                                                                                          notification()]})
@@ -217,16 +246,32 @@ class CutOffTurnTest(unittest.TestCase):
     def test_an_answer_after_the_notification_is_finished(self):
         self.check(FINISHED, {"answered": [typed(), assistant("Done."), notification(), assistant("Noted.")]})
 
+    def test_a_meta_marked_compaction_summary_under_a_notification_is_not_judged(self):
+        summary = record("user", "This session is being continued", {"isCompactSummary": True, "isMeta": True})
+        self.check(NOT_JUDGED, {"meta summary": [typed(), assistant("Done."), summary, notification()]})
+
     def test_a_compaction_summary_is_not_judged(self):
         self.check(NOT_JUDGED, {"last": [typed(), compact_summary()],
                                 "under a notification": [typed(), compact_summary(), notification()]})
 
     def test_a_command_local_command_or_shell_echo_record_is_not_judged(self):
         self.check(NOT_JUDGED, {tag: [typed(), assistant("Done."), record("user", f"{tag}x")]
-                                for tag in ("<command-name>", "<local-command-stdout>", "<bash-input>")})
+                                for tag in ("<command-name>", "<command-message>", "<local-command-stdout>",
+                                            "<bash-input>", "<bash-stdout>", "<bash-stderr>")})
 
     def test_a_tagged_record_marked_meta_is_not_judged(self):
         self.check(NOT_JUDGED, {"meta": [assistant("Done."), record("user", "<command-name>x", {"isMeta": True})]})
+
+    def test_tagged_and_passed_records_after_end_turn_follow_the_first_untagged_user_record(self):
+        done = assistant("Done.")
+        tagged = record("user", "<command-name>x")
+        self.check(NOT_JUDGED, {"tagged then synthetic": [typed(), done, tagged, synthetic()]})
+        self.check(CUT_OFF, {"tagged then notification": [typed(), done, tagged, notification()],
+                             "notification then synthetic": [typed(), done, notification(), synthetic()]})
+
+    def test_a_user_record_with_empty_content_is_not_judged(self):
+        self.check(NOT_JUDGED, {label: [typed(), assistant("Done."), record("user", content)]
+                                for label, content in {"empty string": "", "empty list": []}.items()})
 
     def test_a_synthetic_reply_after_end_turn_is_not_judged(self):
         self.check(NOT_JUDGED, {"synthetic": [typed(), assistant("Done."), synthetic()]})

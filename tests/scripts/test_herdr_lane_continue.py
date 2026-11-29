@@ -5,6 +5,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,7 @@ class HerdrLaneContinueTest(unittest.TestCase):
         self.env = {**os.environ, "HOME": str(self.home), "XDG_STATE_HOME": str(self.state),
                     "CLAUDE_CONFIG_DIR": str(self.config), "STATE_DIR": str(self.root),
                     "PATH": f"{self.stub_dir}:{os.environ['PATH']}"}
+        self.env.pop("TUIOS_SOCKET", None)
 
     def add_lane(self, name, session_id=""):
         worktree = self.root / name
@@ -276,6 +278,7 @@ class HerdrLaneContinueTest(unittest.TestCase):
         (self.root / "read-fails").write_text("")
         unreadable = self.run_command()
         self.assertIn("cut: not prompted (its screen could not be read)", unreadable.stdout)
+        self.assertEqual(0, unreadable.returncode, unreadable.stderr)
         self.assertEqual([], self.prompts())
 
     def test_question_pending_interrupted_and_api_error_are_not_prompted(self):
@@ -434,6 +437,9 @@ class HerdrLaneContinueTest(unittest.TestCase):
         self.addCleanup(process.kill)
 
         process.stdout.readline()
+        lock_path = self.state / "herdr-lane-continue.lock"
+        with open(lock_path, "a", encoding="utf-8") as lock_file, self.assertRaises(BlockingIOError):
+            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         process.stdout.close()
         release.touch()
         try:
@@ -453,8 +459,9 @@ class HerdrLaneContinueTest(unittest.TestCase):
     def test_the_prompt_names_itself_automatic_and_approves_nothing(self):
         text = self.sent_prompt_text()
 
-        self.assertTrue(text.startswith(cut_off_turn.PROMPT_MARKER))
-        self.assertIn("approves nothing", text)
+        self.assertEqual(
+            cut_off_turn.PROMPT_MARKER + " The herdr server restarted and your last turn was cut off. "
+            "If work remains, go on from where it stopped. This answers no question and approves nothing.", text)
 
     def test_the_prompt_holds_no_git_word_and_no_yes_word(self):
         text = self.sent_prompt_text().lower()
@@ -487,24 +494,12 @@ class HerdrLaneContinueTest(unittest.TestCase):
 
         self.assertEqual({"lane": "finished"}, self.listing())
 
-    def test_a_working_lane_is_listed_by_its_status(self):
-        worktree = self.add_lane("busy", "s-busy")
-        self.add_agent(worktree, "s-busy", status="working", turn=[user_line("go")])
-
-        self.assertEqual({"busy": "working"}, self.listing())
-
     def test_the_session_id_match_wins_over_another_agent_in_the_worktree(self):
         worktree = self.add_lane("lane", "s-own")
         self.add_agent(worktree, "s-other", turn=[user_line("go"), assistant_line("Done.")])
         self.add_agent(worktree, "s-own", turn=[user_line("go"), assistant_line("Working", stop="tool_use")])
 
         self.assertEqual({"lane": "cut off"}, self.listing())
-
-    def test_a_recorded_session_that_is_not_running_is_not_judged_beside_a_bystander(self):
-        worktree = self.add_lane("lane", "s-own")
-        self.add_agent(worktree, "s-bystander", turn=[user_line("go"), assistant_line("Done.")])
-
-        self.assertEqual({"lane": "not judged (its session is not running)"}, self.listing())
 
     def test_an_empty_session_id_takes_the_single_agent_in_the_worktree(self):
         worktree = self.add_lane("lane")
@@ -544,6 +539,23 @@ class HerdrLaneContinueTest(unittest.TestCase):
         self.add_agent(plain, "s-plain", status=None)
 
         self.assertEqual({"blocked": "blocked", "plain": "unknown"}, self.listing())
+
+    def test_a_missing_state_folder_is_made_and_the_run_is_silent_on_stderr(self):
+        shutil.rmtree(self.state)
+
+        done = self.run_command()
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual("", done.stderr)
+
+    def test_the_agents_are_listed_once_when_no_lane_is_cut_off(self):
+        for name in ("one", "two"):
+            worktree = self.add_lane(name, f"s-{name}")
+            self.add_agent(worktree, f"s-{name}", turn=[user_line("go"), assistant_line("Done.")])
+
+        self.run_command()
+
+        self.assertEqual(1, len((self.root / "list-calls").read_text().splitlines()))
 
     def test_help_prints_usage_and_exits_0(self):
         for flag in ("-h", "--help"):

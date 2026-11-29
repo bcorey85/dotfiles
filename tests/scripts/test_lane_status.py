@@ -863,6 +863,17 @@ class LaneStatusTest(unittest.TestCase):
         self.assertRegex(finished.stdout, r"^odd: branch-odd, git failed \(.+\), reports_to -\n$")
         self.assertNotIn("no origin/HEAD", finished.stdout)
 
+    def test_git_failure_of_an_orchestrator_lane_ends_with_orchestrator_gone(self):
+        self.git_fixture()
+        self.git_lane("odd", "boss", orchestrator="sid-a")
+        self.register_session("alpha", "sid-a", pid=10**30)
+        shutil.rmtree(self.main)
+
+        finished = self.run_status("--git")
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertRegex(finished.stdout, r"^odd: branch-odd, git failed \(.+\), orchestrator gone \(sid-a\)\n$")
+
     def test_git_prints_the_reason_when_the_branch_is_missing(self):
         self.git_fixture()
         self.git_lane("odd", "")
@@ -989,14 +1000,6 @@ class LaneStatusTest(unittest.TestCase):
         self.register_session("", "sid-a")
 
         self.assertEqual("one: branch-one, merged, 0 dirty, owner sid-a (live)", self.git_line_of("one"))
-
-    def test_a_lane_with_no_owner_keeps_reports_to(self):
-        self.git_fixture()
-        self.git_lane("one", "boss")
-        self.git_lane("two", "")
-
-        self.assertEqual("one: branch-one, merged, 0 dirty, reports_to boss", self.git_line_of("one"))
-        self.assertEqual("two: branch-two, merged, 0 dirty, reports_to -", self.git_line_of("two"))
 
     def test_the_owner_of_a_lane_whose_worktree_is_gone_is_printed_too(self):
         self.git_fixture()

@@ -793,6 +793,14 @@ def current_branch(cwd, timeout=None):
     return git_output(cwd, "branch", "--show-current", timeout=timeout)
 
 
+NO_BRANCH = "-"
+
+
+def branch_or_placeholder(cwd):
+    """The checked-out branch name as stored in ask rows: NO_BRANCH on a detached HEAD or when git fails."""
+    return current_branch(cwd) or NO_BRANCH
+
+
 def remote_ref_state(repo, remote, ref):
     """(has_ref, git_error): True when the remote has the full ref, False when it answered that it has none, None with
     the git error when the lookup fails. `ls-remote --exit-code` exits 2 for an answered "no such ref"."""

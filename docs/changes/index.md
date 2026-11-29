@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1328 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1329 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [pull_keep_index names the untracked files that block a failed pull](notes/2026-11-28-pull-keep-index-names-the-untracked-files-that.md).
+Latest change: 2026-11-28, [Push check refuses a push while the branch holds an unruled phase ask](notes/2026-11-28-push-check-refuses-a-push-while-the-branch-holds.md).
 
 ## Top gains
 

@@ -62,3 +62,13 @@ def takes_separate_value(argument):
     if is_long_prefix(argument, "--inter-hunk-context", "--in"):
         return True
     return "=" not in argument and is_pathspec_from_file(argument)
+
+
+def refspecs_without_tag_pairs(refspecs):
+    """The refspecs with each `tag` word and the tag name after it dropped."""
+    kept = []
+    for index, refspec in enumerate(refspecs):
+        follows_tag = index > 0 and refspecs[index - 1] == "tag"
+        if refspec != "tag" and not follows_tag:
+            kept.append(refspec)
+    return kept

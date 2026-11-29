@@ -297,6 +297,12 @@ def is_wanted_change_ask(item):
     return bool(item.get(WANTED_CHANGE_KEY))
 
 
+def may_reject_wanted(asks):
+    """Whether every user-only ask of `asks` is a wanted-change ask, which a session may reject itself."""
+    user_only_asks = [item for item in asks if item.get(USER_ONLY_KEY)]
+    return all(is_wanted_change_ask(item) for item in user_only_asks)
+
+
 def session_may_rule(item, outcome):
     """Whether a session's `outcome` on the user-only ask `item` passes: only a `rejected` on a wanted-change ask.
     An `outcome` of None marks an ask the user already ruled: a session never changes that ruling."""

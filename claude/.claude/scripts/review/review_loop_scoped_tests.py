@@ -1,6 +1,7 @@
 """review_loop_scoped_tests.py: the scoped and named test runs of a review loop, as a mixin for `LoopRun`. The host
 class holds repo, out, gate_env, gates_every_run and scoped_tests, and has stop, autofix_touched_files,
-reviewed_and_touched_files and scoped_failures_pre_existing."""
+reviewed_and_touched_files and scoped_failures_pre_existing, and suites_source (where the suites-on-GitHub
+setting is read)."""
 import pathlib
 import time
 
@@ -10,6 +11,7 @@ import coder_gate
 import full_check
 import gate_commands as gate_command_derivation
 import gate_env
+import suites_on_github
 from test_run_output import command_summaries_text
 
 # The file in the loop's state folder that holds the whole output of a red scoped test run.
@@ -17,6 +19,7 @@ SCOPED_TESTS_LOG = "scoped-tests.log"
 # The time the named-test run of one --gates-every-run loop gets; a command that cannot start in it is named as
 # never started. It bounds that run only, not the post-fix scoped test run.
 NAMED_TESTS_BUDGET_SECONDS = 540
+LEFT_OUT_BY_SETTING = "left out by the suites-on-GitHub setting"
 
 
 def named_run_blocker(run):
@@ -56,7 +59,22 @@ class ScopedTestRuns:
         budget = None
         if deadline is not None:
             budget = max(deadline - time.monotonic(), 0)
-        return coder_gate.scoped_run(self.repo, test_commands, self.gate_env, self.out / SCOPED_TESTS_LOG, budget)
+        kept, left_out = self.commands_the_setting_keeps(test_commands)
+        run = coder_gate.scoped_run(self.repo, kept, self.gate_env, self.out / SCOPED_TESTS_LOG, budget)
+        if not left_out:
+            return run
+        note = f"{LEFT_OUT_BY_SETTING}: " + "; ".join(left_out)
+        if run.ran_nothing and not kept:
+            return run._replace(result=f"not run ({note})")
+        return run._replace(result=f"{run.result}; {note}")
+
+    def commands_the_setting_keeps(self, test_commands):
+        """(the commands to run, the commands left out): with the suites-on-GitHub setting on, a test command that is
+        not targeted stays out."""
+        if not suites_on_github.read_setting(self.suites_source).on:
+            return list(test_commands), []
+        whole = [command for command in test_commands if suites_on_github.runs_whole_suite(command, self.repo)]
+        return [command for command in test_commands if command not in whole], whole
 
     def phase_test_commands(self, gate_commands):
         """The test commands of the phase's gate: the caller's (the stale-prose check left out), else the ones derived

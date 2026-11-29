@@ -11,6 +11,10 @@ import unittest
 
 import toolkit_paths
 
+sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
+sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import full_check
+
 SUITE_RECEIPT = pathlib.Path(os.environ.get("SUITE_RECEIPT_SCRIPT") or toolkit_paths.TOOLS_DIR / "suite_receipt.py")
 EXIT_SKIP = 0
 EXIT_RERUN = 1
@@ -86,6 +90,15 @@ class SuiteReceiptTest(LaneRepoCase):
 
     def test_a_branch_with_no_run_recorded_reruns(self):
         self.commit("feature.txt", "feature\n", repo=self.lane)
+
+        finished = self.check_lane()
+
+        self.assertEqual(EXIT_RERUN, finished.returncode, finished.stdout + finished.stderr)
+        self.assertIn("no suite run is recorded", finished.stdout)
+
+    def test_a_full_check_the_setting_skipped_gives_no_green(self):
+        self.commit("feature.txt", "feature\n", repo=self.lane)
+        full_check.run(self.lane, "true", self.scratch / "review-gate.log", 60, setting_skipped=True)
 
         finished = self.check_lane()
 

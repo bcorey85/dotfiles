@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1330 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1331 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [ci-gate: satisfied only by a green run on the reviewed head](notes/2026-11-28-ci-gate-satisfied-only-by-a-green-run-on-the.md).
+Latest change: 2026-11-28, [A user-level setting moves the full suite to CI and lets a lane push its own branch](notes/2026-11-28-a-user-level-setting-moves-the-full-suite-to-ci.md).
 
 ## Top gains
 

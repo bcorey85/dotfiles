@@ -93,6 +93,7 @@ import local_check
 import memory_cap_scope
 import reviewed_tree
 import script_utils
+import suites_on_github
 from ansi_text import strip_ansi
 from check_output import (
     FAILING_TEST_LINE,
@@ -144,6 +145,7 @@ SETUP_FAULT = "setup fault"
 NOT_RUN_NO_CHECK = "not run (no check found; the coder's scoped tests stand)"
 # The caller turned the full check off (--skip-gate full-check): no command runs.
 NOT_RUN_CALLER_SKIPPED = "not run (skipped by the caller)"
+NOT_RUN_SETTING_SKIPPED = "not run (skipped by the suites-on-GitHub setting)"
 # The repo's files give a check, but the changed paths touch none of its parts: nothing to run, nothing missing.
 NOT_RUN_NO_PART = "not run (the change touches no part of the discovered check)"
 NO_CHECK_NOTE = ("no full check ran: no local entry, no CLAUDE.md `Quality check:` line and no Makefile or package "
@@ -459,14 +461,22 @@ def record_changes(details, before, log):
         details[kind] = [path for path in paths if (before["root"] / path).resolve() != log_path]
 
 
+def skip_outcome(skipped, setting_skipped):
+    if skipped:
+        return NOT_RUN_CALLER_SKIPPED, ""
+    if setting_skipped:
+        return NOT_RUN_SETTING_SKIPPED, full_check_receipt.SKIPPED_BY_SETTING
+    return None
+
+
 def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
-        source=None, ci_run="", skipped=False):
+        source=None, ci_run="", skipped=False, setting_skipped=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
     lib/ci_run.py asks GitHub about the named run, the receipt row is satisfied only when the run is green on the
     reviewed head and the work tree equals HEAD apart from the log and the notes paths, and the result is
-    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise. With `skipped` (the caller turned the
-    check off) no command runs either: a satisfied receipt marked `skipped` (only the review loop's hand-back
-    gate accepts it) and the result NOT_RUN_CALLER_SKIPPED.
+    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise. With `skipped` (the caller turned the check
+    off) or `setting_skipped` no command runs either: a satisfied receipt marked `skipped` (only the review loop's
+    hand-back gate accepts it) and NOT_RUN_CALLER_SKIPPED, or NOT_RUN_SETTING_SKIPPED with `skipped_by: setting`.
 
     Returns (result, the log's last lines, details). The details hold `summaries` (the
     runner's own summary lines), `changed` (tracked files the command rewrote) and `created` (files it created), all
@@ -490,15 +500,15 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         # Only the receipt rows read the resolution; a bare run needs no discovery.
         whole = resolved_check(repo, base)
         # A CI-gated or caller-skipped run starts no command, so the started row names none.
-        started_command = None if ci_run or skipped else check_command
+        started_command = None if ci_run or skipped or setting_skipped else check_command
         run_id = full_check_receipt.write_started_row(repo, whole.command, started_command, left_out,
                                                       source=source or whole.source)
 
-    def finish(result, tail, exit_code=0, satisfied=False, caller_skipped=False):
+    def finish(result, tail, exit_code=0, satisfied=False, caller_skipped=False, skipped_by=""):
         if run_id:
             details["tree"] = checked_tree_fingerprint(repo, log)
             full_check_receipt.write_finished_row(repo, run_id, result, exit_code, result == NOT_RUN_TIMEOUT, in_ci,
-                                                  satisfied, details["tree"], log, caller_skipped)
+                                                  satisfied, details["tree"], log, caller_skipped, skipped_by)
         return result, tail, details
 
     if ci_run:
@@ -506,8 +516,9 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         not_verified = unverified_reason(repo, ci_run, log)
         return finish(caller_ci_result(ci_run, not_verified), "", satisfied=not not_verified)
 
-    if skipped:
-        return finish(NOT_RUN_CALLER_SKIPPED, "", satisfied=True, caller_skipped=True)
+    skip = skip_outcome(skipped, setting_skipped)
+    if skip:
+        return finish(skip[0], "", satisfied=True, caller_skipped=True, skipped_by=skip[1])
 
     if check_command is None:
         narrowed_away = not in_ci and not left_out and discovered_check_narrowed_away(repo, base)
@@ -946,7 +957,7 @@ def print_result(result, details, left_out, tree=None, command=None):
         print("created by the check: " + ", ".join(details["created"]))
 
 
-def main(argv):
+def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("repo")
     parser.add_argument("--log", required=True)
@@ -973,7 +984,10 @@ def main(argv):
     except OSError as error:
         parser.error(f"--plan {args.plan}: {error.strerror}")
 
-    result, tail, details = run(args.repo, phase_command, args.log, args.timeout, base=args.base, left_out=left_out)
+    setting = suites_on_github.read_setting(source)
+    setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo)
+    result, tail, details = run(args.repo, phase_command, args.log, args.timeout, base=args.base, left_out=left_out,
+                                setting_skipped=setting_skipped)
     print_result(result, details, left_out, details["tree"], phase_command)
 
     if is_failure(result) or is_setup_fault_result(result):

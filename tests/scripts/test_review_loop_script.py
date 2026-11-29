@@ -725,6 +725,7 @@ class ReviewLoopHarness:
             "AGENT_USAGE_FILE": str(self.scratch / "agent-usage.jsonl"),
             "CLAUDE_TOOLKIT_TELEMETRY": "1",
             "FAKE_CLAUDE_DIR": str(self.fake_dir),
+            **toolkit_paths.SETTING_OFF_ENV,
         }
         self.env.pop("CLAUDE_SKIP_HOOKS", None)
         self.env.pop("CLAUDE_CONFIG_DIR", None)

@@ -113,6 +113,15 @@ def guard_real_ledger():
     return pathlib.Path(_ledger_guard.name)
 
 
+SETTING_OFF_ENV = {"SUITES_ON_GITHUB_OFF": "1"}
+
+
+def force_suites_setting_off():
+    """Turn the user-level suites-on-GitHub setting off for every test process, so a machine that has the setting file
+    never changes a result. A test of the setting itself clears the variable for its own run."""
+    os.environ.update(SETTING_OFF_ENV)
+
+
 def absolutize_import_paths():
     """Make each relative entry of PYTHONPATH and NODE_PATH absolute against the current folder. A test that runs a
     check in a nested fixture repo would otherwise read `tests/scripts` as a path inside that repo."""
@@ -125,4 +134,5 @@ def absolutize_import_paths():
 
 
 guard_real_ledger()
+force_suites_setting_off()
 absolutize_import_paths()

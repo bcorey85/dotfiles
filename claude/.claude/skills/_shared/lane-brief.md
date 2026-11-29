@@ -1,18 +1,18 @@
 # Lane brief
 
-A lane is a session started in its own worktree by `herdr-worktree` from its brief. Its brief names the task and the
-orchestrating session, then points here. `<orchestrator>` below is that session's name.
+A lane is a session started in its own worktree from a brief. `<orchestrator>` is the session that brief reports to.
 
 ## Report only to the orchestrator
 
 - Send every question for the user, every ruling you need, every command for the user and your final report to
   `<orchestrator>` with SendMessage. Never ask in your own pane.
+- Build a pick that stays inside the brief's files and acceptance criteria, and list it in the final report. Ask only
+  for one that cuts or narrows a criterion, leaves those files or needs the user.
 - If the user types in your pane, forward the request to `<orchestrator>` in your own words and go on.
 
 ## Run every phase through
 
-- Run the plan from its first phase to its last: `/eng-spec`, then `/code`, then `/verify-branch`. Never code
-  directly.
+- Run every phase of the plan: `/eng-spec`, then `/code`, then `/verify-branch`. Never code directly.
 - Commit each phase on your branch when it passes, and go on to the next phase. A phase end is not a stop: never wait
   for a go-ahead to commit or start the next phase.
 - Stop only for a decision the plan cannot settle, a hook that denies a step, or a failure after three attempts.

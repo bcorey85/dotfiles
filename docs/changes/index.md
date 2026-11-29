@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1346 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1347 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
 
 Latest change: 2026-11-29, [A lane close removes only its own clean, pushed worktree](notes/2026-11-29-a-lane-close-removes-only-its-own-clean-pushed.md).
 

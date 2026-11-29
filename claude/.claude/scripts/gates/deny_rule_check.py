@@ -1,32 +1,27 @@
-"""SessionStart check: name each deny rule that the tracked settings file holds and the live settings files lack.
+"""SessionStart check: name each deny rule that the tracked settings file holds and the live settings file lacks.
 
 The tracked copy is `settings.json` of the dotfiles clone this module sits in, read from git at HEAD and at the merge
-base of HEAD and `origin/master`. The live rules are the `permissions.deny` lists of `settings.json` and
-`settings.local.json` in the live config folder, taken together. Read only: it prints rule strings and file paths,
-never another key or value of a settings file. calibration_guard.py runs `print_report`.
+base of HEAD and `origin/master`. The live rules are the `permissions.deny` list of `settings.json` in the live
+config folder, the one user settings file that applies in every project. `settings.local.json` there belongs to one
+project and is not read. Read only: it prints rule strings and file paths, never another key or value of a settings
+file. calibration_guard.py runs `print_report`.
 """
 import json
 import os
 import pathlib
 import sys
-from typing import NamedTuple
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
 import script_utils
 import session_registry
 
 GIT_TIMEOUT_SECONDS = 2
-LIVE_FILE_NAMES = ("settings.json", "settings.local.json")
+LIVE_FILE_NAME = "settings.json"
 FORM_MESSAGE = "settings text is not a JSON object whose permissions.deny is a list of strings"
 
 
 class SettingsFormError(ValueError):
     """A settings text that does not have the settings form. Its text is fixed and holds nothing from the file."""
-
-
-class LiveRules(NamedTuple):
-    rules: set
-    unreadable: list
 
 
 def denied_rules(settings_text):
@@ -66,41 +61,34 @@ def tracked_rules(clone_folder):
     return rules
 
 
-def live_rules(live_folder):
-    """The deny rules of the live settings files, and the files that could not be read as settings."""
-    rules = set()
-    unreadable = []
-    for file_name in LIVE_FILE_NAMES:
-        file_path = pathlib.Path(live_folder) / file_name
-        try:
-            settings_text = file_path.read_text(encoding="utf-8")
-            file_rules = denied_rules(settings_text)
-            rules.update(file_rules)
-        except FileNotFoundError:
-            continue
-        except (OSError, UnicodeDecodeError, SettingsFormError):
-            unreadable.append(file_path)
-    return LiveRules(rules, unreadable)
+def live_rules(settings_file):
+    """The deny rules of the live settings file, or None when it cannot be read as settings."""
+    try:
+        settings_text = settings_file.read_text(encoding="utf-8")
+        return denied_rules(settings_text)
+    except (OSError, UnicodeDecodeError, SettingsFormError):
+        return None
 
 
 def missing_rules_report(live_folder, clone_folder):
-    """Text for Claude that names each tracked deny rule the live files lack and each live file that cannot be
-    read as settings; "" when there is nothing to say."""
-    if not (pathlib.Path(live_folder) / "settings.json").exists():
+    """Text for Claude that names each tracked deny rule the live settings file lacks, which is every one when it
+    cannot be read as settings; "" when there is nothing to say."""
+    settings_file = pathlib.Path(live_folder) / LIVE_FILE_NAME
+    if not settings_file.exists():
         return ""
     tracked = tracked_rules(clone_folder)
     if not tracked:
         return ""
-    live = live_rules(live_folder)
-    missing = [rule for rule in tracked if rule not in live.rules]
-    if not missing and not live.unreadable:
+    live = live_rules(settings_file)
+    rules_in_force = live or []
+    missing = [rule for rule in tracked if rule not in rules_in_force]
+    if not missing:
         return ""
-    lines = []
-    if missing:
-        lines.append(f"Git tracks these deny rules for settings.json in {clone_folder} (HEAD, or its merge base with "
-                     f"origin/master), and the live settings files in {live_folder} lack them:")
+    lines = [f"Git tracks these deny rules for settings.json in {clone_folder} (HEAD, or its merge base with "
+             f"origin/master), and the live {settings_file} lacks them:"]
     lines.extend(f"  - {rule}" for rule in missing)
-    lines.extend(f"Not read as settings, so it holds no rules: {file_path}" for file_path in live.unreadable)
+    if live is None:
+        lines.append(f"Not read as settings, so it holds no rules: {settings_file}")
     lines.append("Tell the user about this. Change no settings file.")
     return "\n".join(lines) + "\n"
 

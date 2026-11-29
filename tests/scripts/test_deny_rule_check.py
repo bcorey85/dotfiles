@@ -1,5 +1,5 @@
 """Checks for deny_rule_check.py and its wiring into calibration_guard.py: a deny rule that the tracked settings
-file holds and the live files lack is reported by name.
+file holds and the live settings file lacks is reported by name.
 
 Real files and a real git repo in a temporary folder; the hook runs by subprocess."""
 import json
@@ -20,7 +20,6 @@ import deny_rule_check
 RULES = ["Read(.env)", "Bash(rm -rf:*)", "Bash(sudo:*)"]
 SECRET = "hunter2-secret-value"
 GIT_IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-LIVE_FILES = ("settings.json", "settings.local.json")
 
 
 def settings_text(rules):
@@ -82,10 +81,17 @@ class ReportTest(DenyRuleFixture):
         self.write_live([*RULES, "Bash(extra:*)"])
         self.assertEqual(self.report(), "")
 
-    def test_a_rule_moved_to_the_local_file_is_no_finding(self):
+    def test_a_rule_moved_to_the_local_file_is_reported(self):
         self.commit_rules(RULES)
         self.write_live(RULES[:2])
         self.write_live(RULES[2:], "settings.local.json")
+        lines = [line for line in self.report().splitlines() if line.startswith("  - ")]
+        self.assertEqual(lines, [f"  - {RULES[2]}"])
+
+    def test_a_broken_local_file_is_not_read(self):
+        self.commit_rules(RULES)
+        self.write_live(RULES)
+        (self.live / "settings.local.json").write_text("{")
         self.assertEqual(self.report(), "")
 
     def test_missing_rules_come_in_tracked_order(self):
@@ -132,30 +138,19 @@ class ReportTest(DenyRuleFixture):
             "deny holds a number": f'{{"permissions": {{"deny": [1, "{marker}"]}}}}'.encode(),
             "invalid utf-8": b"\xff\xfe" + marker.encode(),
         }
-        for file_name in LIVE_FILES:
-            for case, content in broken.items():
-                with self.subTest(file=file_name, case=case):
-                    self.write_live(RULES)
-                    (self.live / file_name).write_bytes(content)
-                    report = self.report()
-                    self.assertIn(str(self.live / file_name), report)
-                    self.assertNotIn(marker, report)
+        note = f"Not read as settings, so it holds no rules: {self.live / 'settings.json'}\n"
+        for case, content in broken.items():
+            with self.subTest(case):
+                (self.live / "settings.json").write_bytes(content)
+                report = self.report()
+                self.assertIn(note, report)
+                self.assertNotIn(marker, report)
 
-    def test_the_other_live_file_still_counts_when_one_is_broken(self):
+    def test_a_broken_live_file_holds_no_rules_so_every_tracked_rule_is_named(self):
         self.commit_rules(RULES)
-        self.write_live(RULES[1:2])
-        (self.live / "settings.local.json").write_text("{")
-        report = self.report()
-        self.assertIn("  - Read(.env)\n", report)
-        self.assertNotIn("rm -rf", report)
-
-    def test_a_broken_file_with_no_missing_rule_gives_only_the_note(self):
-        self.commit_rules(RULES)
-        self.write_live(RULES)
-        (self.live / "settings.local.json").write_text("{")
-        self.assertEqual(self.report(), (
-            f"Not read as settings, so it holds no rules: {self.live / 'settings.local.json'}\n"
-            "Tell the user about this. Change no settings file.\n"))
+        (self.live / "settings.json").write_text("{")
+        lines = [line for line in self.report().splitlines() if line.startswith("  - ")]
+        self.assertEqual(lines, [f"  - {rule}" for rule in RULES])
 
     def test_a_rule_dropped_by_a_local_commit_that_origin_master_holds_is_reported(self):
         published = self.commit_rules(RULES)
@@ -200,19 +195,18 @@ class ReportTest(DenyRuleFixture):
     def test_no_env_value_or_other_key_reaches_the_output(self):
         self.commit_rules(RULES)
         self.write_live([])
-        (self.live / "settings.local.json").write_text(json.dumps({"env": {"LOCAL_TOKEN": SECRET}}))
         report = self.report()
         self.assertIn("  - Read(.env)\n", report)
-        for text in (SECRET, "API_TOKEN", "LOCAL_TOKEN", "other-key", "model"):
+        for text in (SECRET, "API_TOKEN", "other-key", "model"):
             self.assertNotIn(text, report)
 
     def test_the_live_files_are_unchanged_after_a_report(self):
         self.commit_rules(RULES)
         self.write_live(RULES[:1])
         (self.live / "settings.local.json").write_bytes(b"\xff not json")
-        before = {name: (self.live / name).read_bytes() for name in LIVE_FILES}
+        before = {file_path.name: file_path.read_bytes() for file_path in self.live.iterdir()}
         self.report()
-        after = {name: (self.live / name).read_bytes() for name in LIVE_FILES}
+        after = {file_path.name: file_path.read_bytes() for file_path in self.live.iterdir()}
         self.assertEqual(before, after)
 
 

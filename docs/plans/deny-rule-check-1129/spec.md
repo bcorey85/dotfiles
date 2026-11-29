@@ -1,4 +1,4 @@
-# A session-start check reports a deny rule missing from the live settings files
+# A session-start check reports a deny rule missing from the live settings file
 
 > Ticket: ./00-ticket.md (queue item a-check-fails-when-a-claude-code-deny-rule)
 > Decisions: ./03-decisions.md
@@ -6,7 +6,7 @@
 
 ## Summary
 
-A new `gates/deny_rule_check.py` compares the live `permissions.deny` lists with the settings file that git tracks in the dotfiles clone, and prints each missing rule by name. `gates/calibration_guard.py`, already a SessionStart hook, runs it.
+A new `gates/deny_rule_check.py` compares the live `permissions.deny` list with the settings file that git tracks in the dotfiles clone, and prints each missing rule by name. `gates/calibration_guard.py`, already a SessionStart hook, runs it.
 
 ## Phase Status
 
@@ -19,9 +19,9 @@ Reasons are in 03-decisions.md.
 1. D1 Wiring — `calibration_guard.py` prints the report first, then its own note. Never with `--live`.
 2. D2 Clone — the folder that holds `scripts/`, from the module's own `os.path.realpath`. Git is asked there. No clone prints nothing.
 3. D3 Tracked copy — `settings.json` at HEAD and at the merge base of HEAD and `origin/master`; the rules of both, HEAD's first.
-4. D4 Live rules — the rules of `settings.json` and `settings.local.json` in the live config folder, together. `settings.local.json` is gitignored and has no tracked copy: it only adds live rules.
+4. D4 Live rules — the rules of `settings.json` in the live config folder. `settings.local.json` there is gitignored, has no tracked copy and applies to one project only: it is not read.
 5. D5 Live folder — the folder that holds `session_registry.sessions_dir()`: `$CLAUDE_CONFIG_DIR`, else the home config folder.
-6. D6 A live file that cannot be read as settings — one note line that names it; it holds no rules.
+6. D6 A live `settings.json` that cannot be read as settings — it holds no rules, so every tracked rule is missing; one note line names the file.
 7. D7 No live `settings.json` — print nothing.
 8. D8 A failure inside the check — one stderr line, exit code unchanged (fail open).
 
@@ -54,8 +54,8 @@ Reasons are in 03-decisions.md.
 
 - `denied_rules(settings_text) -> list[str]`: the `permissions.deny` list. An absent `permissions` or `deny` key gives `[]`. Text that is not a JSON object, or a `permissions` that is no object, or a `deny` that is no list of strings, raises `SettingsFormError` (a `ValueError` whose text is fixed and holds nothing from the file).
 - `tracked_rules(clone_folder) -> list[str]`: the rules of `git show HEAD:./settings.json` and of `git show <merge base>:./settings.json`, HEAD first, no repeats. A text git does not give adds nothing. With no `origin/master`, HEAD alone. A tracked copy that breaks the form raises through to D8.
-- `LiveRules`: named tuple of the rule set and the list of unreadable files. `live_rules(live_folder)` builds it. A missing file adds nothing; an OSError, undecodable bytes or a `SettingsFormError` adds the file to the unreadable list.
-- `missing_rules_report(live_folder, clone_folder) -> str`: "" when the live `settings.json` does not exist, git gives no tracked copy, or nothing is missing and every live file is readable. Otherwise text that Claude reads: a heading that says these deny rules are in the tracked settings and not in the live files, one `  - <rule>` line per missing rule in tracked order, one line per unreadable file, and an instruction to tell the user and to change no settings file.
+- `live_rules(settings_file)`: the deny list of the live `settings.json`, or None when an OSError, undecodable bytes or a `SettingsFormError` says it cannot be read as settings.
+- `missing_rules_report(live_folder, clone_folder) -> str`: "" when the live `settings.json` does not exist, git gives no tracked copy, or nothing is missing. Otherwise text that Claude reads: a heading that says git tracks these deny rules and the live file lacks them, one `  - <rule>` line per missing rule in tracked order, one line that names the file when it cannot be read, and an instruction to tell the user and to change no settings file.
 - `print_report()`: the entry point. Resolves D2 and D5, writes the report as UTF-8 bytes, and catches any `Exception` from the check with one stderr line that names the gate and the exception's type. A comment says it fails open.
 
 #### 2. Wiring
@@ -69,10 +69,10 @@ Reasons are in 03-decisions.md.
 - one rule removed from the live file is reported by name, and no other rule is
 - an unchanged file reports nothing
 - a live rule the tracked copy lacks is no finding
-- a rule moved to `settings.local.json` is no finding
+- a rule moved to `settings.local.json` is reported; a broken `settings.local.json` is not read
 - no clone reports nothing; a clone with no commit reports nothing; a repo that does not track the file reports nothing
 - no live `settings.json` reports nothing
-- broken JSON in each live file (subtests, also a list at the top, a `deny` string and invalid UTF-8): the note names the file, no text of the file is printed
+- broken JSON in the live file (subtests, also a list at the top, a `deny` string and invalid UTF-8): the note names the file, no text of the file is printed
 - a rule dropped by a local commit that `origin/master` still holds is reported
 - a rule on `origin/master` that HEAD never held is no finding
 - a rule HEAD added that `origin/master` lacks, removed live, is reported
@@ -110,3 +110,4 @@ Real files and a real git repo in a temporary folder; no mock of git. The hook r
 
 - 2026-11-29: Adopt plan change. Ruled by the session, not the user at 2026-11-29 08:39. No acceptance criterion changes, so the code wins. deny_rule_check.py `LIVE_FILE_NAMES` counts the user config folder's `settings.local.json` as live (D4); a reviewer reports Claude Code 2.1.332 does not read it as a user-wide file (not checked by a live session). If D4 is dropped, the check counts only the live `settings.json` and the moved-rule test is reversed.
 - 2026-11-29: Adopt plan change. Ruled by the session, not the user at 2026-11-29 08:39. Same finding as above (D4 assumed `settings.local.json` rules are in force; code at deny_rule_check.py:19 and 70-82 counts that file; acceptance criteria: none).
+- 2026-11-29: D4 overturned. Ruled by agent-evals-c3 (session 74021271), not the user. The check counts only the live `settings.json`; the moved-rule test is reversed. No criterion text changes: 03-decisions.md holds the reason and the reading of AC1.

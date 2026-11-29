@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "added"
 title: "Session start names each deny rule missing from the live settings"
-description: "A deny rule that git tracks in the dotfiles settings and the live settings files lack is named in the session at its start."
+description: "A deny rule that git tracks in the dotfiles settings and the live settings file lacks is named in the session at its start."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-29T08:17:51-06:00"}
 seq: 6
 kind: "fix"
@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-New `gates/deny_rule_check.py`, run by the SessionStart hook `gates/calibration_guard.py`. It compares the `permissions.deny` lists of the live `settings.json` and `settings.local.json` with the `settings.json` git holds at HEAD and at the merge base of HEAD and `origin/master`.
+New `gates/deny_rule_check.py`, run by the SessionStart hook `gates/calibration_guard.py`. It compares the `permissions.deny` list of the live `settings.json` with the `settings.json` git holds at HEAD and at the merge base of HEAD and `origin/master`.
 
 ## Evidence
 
@@ -26,7 +26,7 @@ A 2026-11 paper shows that a permission-prompt answer can remove a deny rule. No
 
 ## Result
 
-Each missing rule is printed by name into the session. A matching file, a rule moved between the live files, an added rule and a folder that is no clone print nothing. The check reads only, uses no network, and fails open. The report says the rule can come from HEAD or the merge base. The check loads only for a report, so `--live` prints nothing even when the check cannot load. The list-of-strings test is `script_utils.is_string_list`.
+Each missing rule is printed by name into the session. A rule moved to `settings.local.json` is named too: that file applies to one project only, so it is not read. A matching file, an added rule and a folder that is no clone print nothing. The check reads only, uses no network, and fails open. The report says the rule can come from HEAD or the merge base. The check loads only for a report, so `--live` prints nothing even when the check cannot load. The list-of-strings test is `script_utils.is_string_list`.
 
 ## Watch
 

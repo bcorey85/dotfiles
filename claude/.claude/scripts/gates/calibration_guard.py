@@ -14,7 +14,7 @@ or a stale one: 1).
 owner_pid is that pid: the caller's session wrote it and, being single-threaded, is no longer inside that /calibrate
 step.
 Second job, outside `--live`: before the lock is read it prints deny_rule_check.print_report(), the deny rules the
-tracked settings hold and the live settings files lack. Fails open: a failed import of it leaves the seed guard running.
+tracked settings hold and the live settings file lacks. Fails open: a failed import of it leaves the seed guard running.
 """
 import os
 import sys

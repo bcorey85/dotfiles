@@ -1,8 +1,9 @@
 """branch_ci.py: the latest CI state of the checked-out branch and of the default branch, for a person to read.
 
-`ci_state_lines(repo)` returns the lines to print: one per workflow and branch, naming the newest run that
-was not skipped and, when that run has no verdict (still going, cancelled, neutral or stale), the newest listed run
-that has one. It is read-only: one `gh run list` call per branch and local git reads, no credential file, no token.
+`ci_state_lines(repo)` returns the lines to print: one for each workflow among the last RUN_LIMIT runs of a branch,
+naming the newest run that was not skipped and, when that run has no verdict (still going, cancelled, neutral or
+stale), the newest listed run that has one. A workflow with no unskipped run among them gets no line. It is
+read-only: one `gh run list` call per branch and local git reads, no credential file, no token.
 A repo with no network origin, and a machine with no gh, give no lines; a failed read of the origin URL, the
 checked-out branch or origin/HEAD, a gh call that fails, or gh calls that run past GH_TOTAL_SECONDS, give one
 `CI state not read` line.
@@ -188,9 +189,9 @@ def branch_lines(branch, runs):
 
 
 def ci_state_lines(repo):
-    """The CI lines for the repo, with no prefix; [] when origin is not a network remote, gh is not installed, or no
-    run that was not skipped exists. After a failed gh call no other call starts, and the lines read so far end
-    with one not-read line."""
+    """The CI lines for the repo, with no prefix; [] when origin is not a network remote, gh is not installed, or
+    every run among the last RUN_LIMIT runs of each branch was skipped. After a failed gh call no other call starts,
+    and the lines read so far end with one not-read line."""
     url = script_utils.configured_value(repo, "remote.origin.url")
     if url is None:
         return [not_read_line("git config remote.origin.url failed")]

@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`pull_keep_index.py`, which every push line runs right before the push, prints one line per workflow for the checked-out branch and then for the default branch: workflow, run id, short hash and conclusion. A newest run that is in progress, cancelled, neutral or stale is named together with the last run that has a verdict. The lines are advice: the pull, its output and the exit code stay as they were. A repo with no network origin or no `gh` prints nothing; a `gh` that fails or runs past 6 seconds prints one `CI state not read` line. The reader is `ci_state_lines` in `lib/branch_ci.py`; it and `ci_run.read_run` share `ci_run.read_gh_json`.
+`pull_keep_index.py`, which every push line runs right before the push, prints one line for each workflow among the last 20 runs of the checked-out branch and then of the default branch: workflow, run id, short hash and conclusion. A newest run that is in progress, cancelled, neutral or stale is named together with the last run that has a verdict. The lines are advice: the pull, its output and the exit code stay as they were. A repo with no network origin or no `gh` prints nothing; a `gh` that fails or runs past 6 seconds prints one `CI state not read` line. The reader is `ci_state_lines` in `lib/branch_ci.py`; it and `ci_run.read_run` share `ci_run.read_gh_json`.
 
 ## Evidence
 

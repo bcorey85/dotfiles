@@ -106,6 +106,9 @@ Also ruled by this lane session, 2026-11-29, from plan review round 1: a suite s
 (decision 12 widened from a list of moving wrappers); `discover -s <dir>` is judged at `<dir>` (decision 8); AC6 reports
 a failing `git status`, not each git error, since git_output cannot tell an earlier failure from no repo.
 
+Ruled by agent-evals-74 (session), 2026-11-29, on the AC8 change: `unittest_start_folder` gives no place for any `-k` and
+for any `-p`/`--pattern` value other than `test*.py` or `test_*.py`, joined spellings included. AC8's text stays.
+
 ## Direction & Constraints
 
 Ruled by agent-evals-74, 2026-11-29, as readings of the Done when:
@@ -136,3 +139,11 @@ Fails-before run, 2026-11-29: test_one_script_change.py with the hook of a workt
 deny test fails there: the one that names the scoped run, each way to start the suite (12 of 12), no scope host, the
 background call (its subagent and forced-cap assertions come later in the same method and were not reached), the
 foreground text, the four shapes, the commands run back (2 of 2), the reader text and the failing `git status`.
+
+Comment reword on `SCOPE_FLAG_OPTIONS` at memory_cap_scope.py:336 ruled by agent-evals-74 (the orchestrating session),
+2026-11-29, on the cap-reached stop; no further review rounds for it.
+
+Fails-before rerun on the closed Phase 1 tree, 2026-11-29, with the hook of a worktree at 8186e3ea9: 36 failures, all in
+test_one_script_change.py. Every deny case fails there, the background, subagent and forced-cap cases each on its own;
+each way to start the suite (13 of 13), the seven shapes, the merge and `cd <dir> &` rows and the first-place cases too.
+This replaces the 24-failure run above.

@@ -37,7 +37,6 @@ Tests:
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_each_command_in_the_reason_passes_the_hook`
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_the_reason_tells_each_reader_what_to_do_and_names_no_opt_out`
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_a_change_that_is_not_the_pair_passes`
-- `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_of_another_script`
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_a_repo_that_is_not_a_toolkit_checkout_passes`
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_an_unborn_head_and_a_folder_in_no_repo_pass`
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_a_place_in_doubt_passes`
@@ -45,6 +44,12 @@ Tests:
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_a_targeted_run_and_text_that_names_the_suite_pass`
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_an_inline_interpreter_call_keeps_the_inline_text`
 - `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_a_failing_git_status_is_reported_and_the_foreground_deny_answers`
+- `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_a_call_that_is_no_full_suite_step_passes_with_no_deny`
+- `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_a_cd_followed_by_an_ampersand_keeps_the_folder_placed_commands_gives`
+- `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_a_merge_before_the_suite_is_judged_on_the_tree_before_it`
+- `tests/scripts/test_one_script_change.py::OneScriptChangeTest::test_the_first_place_that_qualifies_decides`
+- `tests/scripts/test_memory_cap_scope.py::FullSuitePlacesTest::test_a_memory_scope_keeps_the_place_of_the_suite`
+- `tests/scripts/test_memory_cap_scope.py::FullSuitePlacesTest::test_a_unittest_pattern_of_the_whole_folder_keeps_its_place`
 - `tests/scripts/test_memory_cap_scope.py::FullSuitePlacesTest::test_each_full_suite_form_has_its_place`
 - `tests/scripts/test_memory_cap_scope.py::FullSuitePlacesTest::test_the_form_without_a_toolkit_suite_has_no_place`
 - `tests/scripts/test_memory_cap_scope.py::FullSuitePlacesTest::test_a_targeted_run_has_no_place`

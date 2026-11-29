@@ -1,6 +1,6 @@
 """Checks for the scoped-run deny of gates/inline_interpreter_hint.py: a full-suite Bash call is denied while the
 uncommitted change of a toolkit checkout is one script and its test file, with the scoped run in the text, and every
-doubt lets the call pass. The real hook runs by subprocess over a real temporary git repo."""
+doubt leaves the call to the hook's later answers. The real hook runs by subprocess over a real temporary git repo."""
 import json
 import os
 import pathlib
@@ -15,7 +15,7 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import memory_cap_scope
-from merge_fixtures import git
+from merge_fixtures import git, write_and_commit
 from stubs import write_stub
 from test_memory_cap_scope import RUN_WITH_SCOPE
 
@@ -31,7 +31,7 @@ ODD = f"{SCRIPTS}/tools/odd.py"
 ODD_TEST = "tests/scripts/test_other_name.py"
 CLASH = f"{SCRIPTS}/tools/clash-one.py"
 CLASH_TEST = "tests/scripts/test_clash_one.py"
-CHECKOUT_PATHS = ("tests/run.sh", "tests/parallel_tests.py", "tests/lint.sh", SCRIPTS)
+CHECKOUT_PATHS = ("tests/run.sh", "tests/parallel_tests.py", "tests/lint.sh")
 COMMITTED = {
     "tests/run.sh": "#!/bin/bash\n", "tests/parallel_tests.py": "x = 1\n", "tests/lint.sh": "#!/bin/bash\n",
     SCRIPT: "x = 1\n", TEST: "x = 1\n", OTHER: "x = 1\n", OTHER_TEST: "x = 1\n", LIB_SCRIPT: "x = 1\n",
@@ -39,6 +39,8 @@ COMMITTED = {
 }
 # Text only the scoped deny holds.
 SCOPED_MARKER = "a full test suite is not needed"
+FOREGROUND_MARKER = "completion notice"
+CHECK_FAILED = "scoped-run check failed"
 BACKTICKED = re.compile(r"`([^`]+)`")
 
 
@@ -64,13 +66,9 @@ def make_repo(folder):
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "base")
     git(repo, "checkout", "-q", "-b", "side")
-    write_file(repo, CLASH, "side = 1\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "side")
+    write_and_commit(repo, CLASH, "side = 1\n", "side")
     git(repo, "checkout", "-q", "trunk")
-    write_file(repo, CLASH, "trunk = 1\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "trunk")
+    write_and_commit(repo, CLASH, "trunk = 1\n", "trunk")
     return repo
 
 
@@ -123,6 +121,7 @@ class OneScriptChangeTest(unittest.TestCase):
         payload = hook_payload(command, cwd or self.repo, **kwargs)
         result = run_hook(payload, env=env, cap_forced=cap_forced)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(CHECK_FAILED, result.stderr, command)
         return reason_of(result)
 
     def assert_denied(self, command, cwd=None, **kwargs):
@@ -133,6 +132,11 @@ class OneScriptChangeTest(unittest.TestCase):
     def assert_not_scoped(self, command, cwd=None, **kwargs):
         reason = self.reason(command, cwd, **kwargs)
         self.assertNotIn(SCOPED_MARKER, reason, command)
+        return reason
+
+    def assert_foreground_deny(self, command, cwd=None, **kwargs):
+        reason = self.assert_not_scoped(command, cwd, **kwargs)
+        self.assertIn(FOREGROUND_MARKER, reason, command)
         return reason
 
     def test_a_full_suite_is_denied_with_the_scoped_run_named(self):
@@ -162,6 +166,7 @@ class OneScriptChangeTest(unittest.TestCase):
             "inside_if": ("if bash tests/run.sh; then echo; fi", self.repo),
             "unittest_start_folder": ("python3 -m unittest discover -s tests/scripts -v", self.repo),
             "bare_pytest": ("pytest", self.repo),
+            "assignment_prefix": ("REAL_PLANS=1 bash tests/run.sh", self.repo),
         }
         for name, (command, cwd) in commands.items():
             with self.subTest(name):
@@ -171,11 +176,15 @@ class OneScriptChangeTest(unittest.TestCase):
         change_pair(self.repo)
         background = hook_payload("bash tests/run.sh", self.repo)
         background["tool_input"]["run_in_background"] = True
-        background_result = run_hook(background)
-        self.assertEqual(background_result.returncode, 0, background_result.stderr)
-        self.assertIn(SCOPED_MARKER, reason_of(background_result))
-        self.assert_denied("bash tests/run.sh", agent_id="coder-1")
-        self.assert_denied("bash tests/run.sh", cap_forced=True)
+        with self.subTest("background"):
+            background_result = run_hook(background)
+            self.assertEqual(background_result.returncode, 0, background_result.stderr)
+            self.assertIn(SCOPED_MARKER, reason_of(background_result))
+        with self.subTest("subagent agent_id"):
+            self.assert_denied("bash tests/run.sh", agent_id="coder-1")
+        with self.subTest("cap_forced"):
+            reason = self.assert_denied("bash tests/run.sh", cap_forced=True)
+            self.assertIn(f"{memory_cap_scope.CAPPED_PREFIX} python3 ", reason)
 
     def test_a_host_with_no_scope_is_denied_too(self):
         change_pair(self.repo)
@@ -190,7 +199,7 @@ class OneScriptChangeTest(unittest.TestCase):
     def test_the_scoped_deny_replaces_the_foreground_text(self):
         change_pair(self.repo)
         reason = self.assert_denied("bash tests/run.sh")
-        self.assertNotIn("completion notice", reason)
+        self.assertNotIn(FOREGROUND_MARKER, reason)
 
     def test_other_shapes_of_the_pair_are_denied(self):
         def untracked_pair(repo):
@@ -210,8 +219,23 @@ class OneScriptChangeTest(unittest.TestCase):
             change_pair(repo)
             git(repo, "mv", "docs/a.md", "docs/b.md")
 
+        def staged_then_edited(repo):
+            staged_pair(repo)
+            edit(repo, SCRIPT)
+
+        def staged_new_pair_then_edited(repo):
+            untracked_pair(repo)
+            git(repo, "add", "-A")
+            edit(repo, "tests/scripts/test_new_one.py")
+
+        def pair_without_hyphen(repo):
+            edit(repo, OTHER)
+            edit(repo, OTHER_TEST)
+
         shapes = {"untracked": untracked_pair, "staged": staged_pair, "docs_beside": with_docs_plan_and_note,
-                  "docs_rename_beside": with_docs_rename}
+                  "docs_rename_beside": with_docs_rename, "staged_then_edited": staged_then_edited,
+                  "staged_new_pair_then_edited": staged_new_pair_then_edited,
+                  "stem_without_hyphen": pair_without_hyphen}
         for name, shape in shapes.items():
             with self.subTest(name):
                 reset_repo(self.repo)
@@ -234,7 +258,7 @@ class OneScriptChangeTest(unittest.TestCase):
         change_pair(self.repo)
         reason = self.assert_denied("bash tests/run.sh")
         self.assertIn("subagent or lane session reports that to its caller", reason)
-        self.assertIn("only the main session gives the user the command", reason)
+        self.assertIn("only the main session gives the user a ! line", reason)
         for word in ("flag", "variable", "skip", "override", "commit first", "CLAUDE_SKIP_HOOKS"):
             self.assertNotIn(word, reason)
 
@@ -267,6 +291,20 @@ class OneScriptChangeTest(unittest.TestCase):
             edit(repo, SCRIPT)
             pathlib.Path(repo, TEST).unlink()
 
+        def deleted_script(repo):
+            pathlib.Path(repo, SCRIPT).unlink()
+            edit(repo, TEST)
+
+        def markdown_file_as_script(repo):
+            write_file(repo, f"{SCRIPTS}/tools/notes.md", "x\n")
+            write_file(repo, "tests/scripts/test_notes.py", "x = 1\n")
+
+        def staged_test_missing_on_disk(repo):
+            write_file(repo, f"{SCRIPTS}/tools/new-one.py", "x = 1\n")
+            write_file(repo, "tests/scripts/test_new_one.py", "x = 1\n")
+            git(repo, "add", "tests/scripts/test_new_one.py")
+            pathlib.Path(repo, "tests/scripts/test_new_one.py").unlink()
+
         def renamed_script(repo):
             git(repo, "mv", SCRIPT, f"{SCRIPTS}/tools/renamed.py")
             edit(repo, TEST)
@@ -274,6 +312,10 @@ class OneScriptChangeTest(unittest.TestCase):
         def renamed_out_of_docs(repo):
             change_pair(repo)
             git(repo, "mv", "docs/a.md", "notes.md")
+
+        def renamed_into_docs(repo):
+            change_pair(repo)
+            git(repo, "mv", "README.md", "docs/readme.md")
 
         def conflict(repo):
             subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", "merge",
@@ -291,35 +333,38 @@ class OneScriptChangeTest(unittest.TestCase):
             "lib_script_with_test": lib_script,
             "test_with_another_name": other_test_name,
             "deleted_test": deleted_test,
+            "deleted_script": deleted_script,
+            "markdown_file_as_script": markdown_file_as_script,
+            "staged_test_missing_on_disk": staged_test_missing_on_disk,
             "renamed_script": renamed_script,
             "renamed_out_of_docs": renamed_out_of_docs,
+            "renamed_into_docs": renamed_into_docs,
             "add_add_conflict": conflict,
         }
         for name, case in cases.items():
             with self.subTest(name):
                 reset_repo(self.repo)
                 case(self.repo)
-                self.assert_not_scoped("bash tests/run.sh")
+                self.assert_foreground_deny("bash tests/run.sh")
 
     def test_a_repo_that_is_not_a_toolkit_checkout_passes(self):
-        for name in CHECKOUT_PATHS:
+        for index, name in enumerate(CHECKOUT_PATHS):
             with self.subTest(name):
-                reset_repo(self.repo)
-                change_pair(self.repo)
-                target = self.repo / name
-                if target.is_dir():
-                    shutil.rmtree(target)
-                else:
-                    target.unlink()
-                self.assert_not_scoped("bash tests/run.sh")
+                repo = make_repo(self.folder / f"missing-{index}")
+                git(repo, "rm", "-q", name)
+                git(repo, "commit", "-q", "-m", f"remove {name}")
+                change_pair(repo)
+                self.assert_foreground_deny("pytest", cwd=repo)
 
     def test_an_unborn_head_and_a_folder_in_no_repo_pass(self):
         unborn = self.folder / "unborn"
-        for name, text in COMMITTED.items():
-            write_file(unborn, name, text)
+        unborn.mkdir()
         git(unborn, "init", "-q", "-b", "trunk")
-        self.assert_not_scoped("bash tests/run.sh", cwd=unborn)
-        self.assert_not_scoped("bash tests/run.sh", cwd=self.outside)
+        write_file(unborn, ".git/info/exclude", "\n".join(CHECKOUT_PATHS) + "\n")
+        for name in (*CHECKOUT_PATHS, SCRIPT, TEST):
+            write_file(unborn, name, COMMITTED[name])
+        self.assert_foreground_deny("bash tests/run.sh", cwd=unborn)
+        self.assert_foreground_deny("bash tests/run.sh", cwd=self.outside)
 
     def test_a_place_in_doubt_passes(self):
         change_pair(self.repo)
@@ -337,16 +382,61 @@ class OneScriptChangeTest(unittest.TestCase):
         ]
         for command in commands:
             with self.subTest(command):
-                self.assert_not_scoped(command)
+                self.assert_foreground_deny(command)
+
+    def test_a_call_that_is_no_full_suite_step_passes_with_no_deny(self):
+        change_pair(self.repo)
+        for command in ("bash -x tests/run.sh", "cd tests && bash run.sh"):
+            with self.subTest(command):
+                self.assertEqual(self.reason(command), "", command)
+
+    def test_a_cd_followed_by_an_ampersand_keeps_the_folder_placed_commands_gives(self):
+        change_pair(self.repo)
+        with self.subTest("cd into the repo from outside"):
+            self.assert_denied(f"cd {self.repo} & bash tests/run.sh", cwd=self.outside)
+        with self.subTest("cd out of the repo"):
+            self.assert_foreground_deny(f"cd {self.outside} & bash tests/run.sh", cwd=self.repo)
+
+    def test_the_first_place_that_qualifies_decides(self):
+        change_pair(self.repo)
+        clean = make_repo(self.folder / "clean")
+        scoped_script = str(self.repo / SCRIPT)
+        commands = {
+            "outside place first": (f"cd {self.outside} && bash tests/run.sh && cd {self.repo} && bash tests/run.sh",
+                                    self.outside),
+            "outside cwd first": (f"bash tests/run.sh && bash {self.repo}/tests/run.sh", self.outside),
+            "checkout with no pair first": (f"cd {clean} && bash tests/run.sh && cd {self.repo} && bash tests/run.sh",
+                                            self.outside),
+        }
+        for name, (command, cwd) in commands.items():
+            with self.subTest(name):
+                reason = self.assert_denied(command, cwd)
+                self.assertIn(scoped_script, reason)
 
     def test_no_working_folder_or_a_relative_one_passes(self):
         change_pair(self.repo)
         for cwd in (None, "relative/dir"):
             with self.subTest(cwd=cwd):
-                payload = hook_payload("bash tests/run.sh", None)
-                if cwd is not None:
-                    payload["cwd"] = cwd
-                self.assertNotIn(SCOPED_MARKER, reason_of(run_hook(payload)))
+                payload = hook_payload("bash tests/run.sh", cwd)
+                result = run_hook(payload)
+                self.assertNotIn(SCOPED_MARKER, reason_of(result))
+                self.assertIn(FOREGROUND_MARKER, reason_of(result))
+                self.assertNotIn(CHECK_FAILED, result.stderr)
+
+    def test_a_merge_before_the_suite_is_judged_on_the_tree_before_it(self):
+        with self.subTest("clean tree before the merge"):
+            self.assert_foreground_deny("git merge side && bash tests/run.sh")
+        with self.subTest("pair before the merge"):
+            change_pair(self.repo)
+            self.assert_denied("git merge side && bash tests/run.sh")
+        with self.subTest("merge --no-commit that leaves the pair"):
+            reset_repo(self.repo)
+            git(self.repo, "checkout", "-q", "-b", "docs-side")
+            write_and_commit(self.repo, "docs/b.md", "notes\n", "docs")
+            git(self.repo, "checkout", "-q", "trunk")
+            change_pair(self.repo)
+            git(self.repo, "merge", "--no-ff", "--no-commit", "docs-side")
+            self.assert_denied("bash tests/run.sh")
 
     def test_a_targeted_run_and_text_that_names_the_suite_pass(self):
         change_pair(self.repo)

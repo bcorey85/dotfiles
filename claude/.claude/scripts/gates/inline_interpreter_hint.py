@@ -8,7 +8,8 @@ GNU grep stops at them. It matches them on the command with its quoted text blan
 command it judges read-only; on other commands the gate matches the raw text. So a quoted argument that names a
 `-c` flag denies nothing. It also blocks code fed on stdin to a bare interpreter (`python3 -`, a heredoc or
 here-string, a pipe in, also into `manage.py shell`), which the gate also blocks. It denies with text that says
-what to do instead. An error while reading the input or judging the command exits 0 with no output.
+what to do instead. An error while reading the input or judging the command exits 0 with no output; an error in
+the scoped-run check is reported on stderr and the call goes on to the later answers.
 
 The same hook also handles a test run that is not inside a memory-capped systemd scope (lib/memory_cap_scope.py) on a
 machine that can run one: a command that is one plain step whose program word is a test runner is rewritten with the
@@ -16,11 +17,11 @@ capped prefix added through updatedInput (other tool_input keys kept), with no p
 permission flow still judges the rewritten command; any other uncapped test command (wrapped, chained, or a runner
 word only among arguments) is denied with the capped form to run. A full-suite test run in the foreground of a main
 session (no agent_id, run_in_background not true) is denied with the way to background it, never rewritten. A plain
-runner step that the inline check blocks is denied, even when the auto-mode pilot lets it pass. Any error there passes
-the call. The answers come in this order: the inline deny, the scoped-run deny (a full suite while the uncommitted
-change is one toolkit script and its test: scoped_run_deny_text(), any call), the foreground full-suite deny
+runner step that the inline check blocks is denied, even when the auto-mode pilot lets it pass. Any other error there
+passes the call. The answers come in this order: the inline deny, the scoped-run deny (a full suite while the
+uncommitted change is one toolkit script and its test: scoped_run_deny_text(), any call), the foreground full-suite deny
 (background_deny_text()), the cap rewrite, then the cap deny (DENY_TEXT). So an uncapped foreground full suite in a
-chain gets the background text.
+chain gets the background text, unless the scoped-run deny answers first.
 """
 import json
 import os
@@ -216,7 +217,7 @@ def emit_capped_rewrite(tool_input):
 
 def runs_in_foreground(payload):
     """True for a main session's Bash call without run_in_background. A subagent (agent_id set) waits on its own
-    tests, so it is never denied."""
+    tests, so it never gets the foreground full-suite deny."""
     if payload.get("agent_id"):
         return False
     return not tool_call_flags.runs_in_background(payload.get("tool_input") or {})

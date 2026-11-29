@@ -289,7 +289,8 @@ def systemd_run_slice(words):
 
 def is_full_unittest_run(words):
     """True for `python -m unittest` with no module name, or with `discover` (whatever directory or pattern)."""
-    if len(words) < 3 or words[1:3] != ["-m", "unittest"]:
+    import check_scope
+    if len(words) < 3 or words[1:3] != check_scope.UNITTEST_MODULE_WORDS:
         return False
 
     positional_words = [word for word in words[3:] if not word.startswith("-")]
@@ -332,12 +333,8 @@ def foreground_full_suite(command):
 # Wrappers that run the next program in the folder the shell is in.
 STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",
                               "setsid", "detach", "ionice", "unbuffer", "taskset", "nocorrect", "noglob", "-"})
-# The systemd-run options a scope may carry and still run the program in the shell's folder.
+# The systemd-run flags (options with no value) a scope may carry and still run the program in the shell's folder.
 SCOPE_FLAG_OPTIONS = {"--user", "--scope", "--quiet"}
-SCOPE_PROPERTY_OPTIONS = {"-p", "--property"}
-UNITTEST_FLAG_OPTIONS = {"-v", "--verbose", "-q", "--quiet", "-f", "--failfast", "-b", "--buffer", "-c", "--catch"}
-UNITTEST_START_OPTIONS = {"-s", "--start-directory"}
-UNITTEST_VALUE_OPTIONS = UNITTEST_START_OPTIONS | {"-p", "--pattern", "-k"}
 CURRENT_FOLDER = "."
 
 
@@ -352,7 +349,7 @@ def wrappers_stay_in_folder(words):
     program = shell_command.command_after_wrappers(words)
     wrapper_words = words[:len(words) - len(program)]
     for index, word in enumerate(wrapper_words):
-        if os.path.basename(word) == "env" and index + 1 < len(words) and words[index + 1].startswith("-"):
+        if os.path.basename(word) == "env" and words[index + 1].startswith("-"):
             return False
     return True
 
@@ -361,17 +358,16 @@ def scope_option_stays_in_folder(option, value):
     """True for one systemd-run option that leaves the program in the shell's folder, in the `--x v` or `--x=v`
     spelling only."""
     if option in SCOPE_FLAG_OPTIONS:
-        return value is None
+        return True
 
     name, equals, joined_value = option.partition("=")
-    has_value = bool(equals) or value is not None
     if name == "--slice":
-        return has_value
+        return True
     if option == "-p":
-        return value is not None and value.startswith("Memory")
+        return value.startswith("Memory")
     if name == "--property":
         property_value = joined_value if equals else value
-        return has_value and property_value.startswith("Memory")
+        return property_value.startswith("Memory")
     return False
 
 
@@ -391,7 +387,7 @@ def step_stays_in_folder(words):
         return False
 
     wrapped_words = shell_command.command_after_wrappers(words)
-    if not wrapped_words or os.path.basename(wrapped_words[0]) != "systemd-run":
+    if os.path.basename(wrapped_words[0]) != "systemd-run":
         return True
     if not scope_stays_in_folder(wrapped_words):
         return False
@@ -400,21 +396,27 @@ def step_stays_in_folder(words):
 
 def unittest_start_folder(words):
     """The folder `python -m unittest` starts in, from the words after `unittest` with one leading `discover` dropped:
-    the last `-s` value, else the current folder. None when any word is not a known option or its value."""
+    the last `-s` value, else the current folder. None when any word is not a known option or its value, when `-k` is
+    given, or when a `-p` or `--pattern` value is not in FULL_SUITE_PATTERNS."""
     if words[:1] == ["discover"]:
         words = words[1:]
 
-    options, end = shell_command.command_options(["unittest", *words], UNITTEST_VALUE_OPTIONS)
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    value_options = {*check_scope.UNITTEST_START_OPTIONS, *check_scope.UNITTEST_PATTERN_OPTIONS}
+    options, end = shell_command.command_options(["unittest", *words], value_options)
     if end != len(words) + 1:
         return None
 
     start_folder = CURRENT_FOLDER
     for option, value in options:
-        if option not in UNITTEST_FLAG_OPTIONS | UNITTEST_VALUE_OPTIONS:
+        if option not in check_scope.UNITTEST_FLAG_OPTIONS | value_options:
             return None
-        if option in UNITTEST_VALUE_OPTIONS and value is None:
+        if option in value_options and value is None:
             return None
-        if option in UNITTEST_START_OPTIONS:
+        if option in check_scope.UNITTEST_PATTERN_OPTIONS and value not in check_scope.FULL_SUITE_PATTERNS:
+            return None
+        if option in check_scope.UNITTEST_START_OPTIONS:
             start_folder = value
     return start_folder
 
@@ -424,16 +426,16 @@ def suite_place_word(words):
     of a `unittest` run, or the current folder for a bare pytest. None for any other program."""
     import check_scope  # pylint: disable=import-outside-toplevel
 
-    script_word = run_script_word(words)
-    if script_word is not None and RUN_SCRIPT.search(script_word):
-        return script_word
+    if runs_test_script(words):
+        return run_script_word(words)
     if check_scope.step_runs_test_runner_script(words):
         return words[1]
 
-    is_python = bool(words) and bool(check_scope.PYTHON_PROGRAM.fullmatch(os.path.basename(words[0])))
-    if is_python and words[1:3] == ["-m", "unittest"]:
+    program = os.path.basename(words[0])
+    is_python = check_scope.PYTHON_PROGRAM.fullmatch(program) is not None
+    if is_python and words[1:3] == check_scope.UNITTEST_MODULE_WORDS:
         return unittest_start_folder(words[3:])
-    if is_python and words[1:] == ["-m", "pytest"]:
+    if is_python and words[1:] == check_scope.PYTEST_MODULE_WORDS:
         return CURRENT_FOLDER
     if words == ["pytest"]:
         return CURRENT_FOLDER
@@ -454,15 +456,16 @@ def suite_step_place(placed):
     if word is None or shell_directory.UNREAD_FOLDER.search(word):
         return None
 
-    place = os.path.normpath(os.path.join(placed.directory, shell_directory.path_word(word)))
+    relative_place = shell_directory.path_word(word)
+    place = os.path.normpath(os.path.join(placed.directory, relative_place))
     if not os.path.isabs(place):
         return None
     return place
 
 
 def full_suite_places(command, start_dir):
-    """The absolute place of each full-suite step of the command, in order, judged from `start_dir`. A step in any
-    form not listed above has no place and is left out, as is every step of a command that holds a substitution or
+    """The absolute place of each full-suite step of the command, in order, judged from `start_dir`. A step whose
+    place is in doubt has no place and is left out, as is every step of a command that holds a substitution or
     that the parser cannot read."""
     import shell_steps  # pylint: disable=import-outside-toplevel
 

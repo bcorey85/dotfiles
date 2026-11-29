@@ -646,6 +646,13 @@ NO_PLACE = {
     "unittest_discover_top_level": f"python3 -m unittest discover -t {ELSEWHERE} -s x",
     "unittest_discover_joined_start": f"python3 -m unittest discover -s{ELSEWHERE}",
     "unittest_discover_start_equals": f"python3 -m unittest discover --start-directory={ELSEWHERE}",
+    "unittest_discover_pattern_of_one_script": "python3 -m unittest discover -s tests/scripts -p test_foo_bar.py",
+    "unittest_discover_name_filter": ("python3 -m unittest discover -s tests/scripts -p test_foo_bar.py "
+                                      "-k test_one"),
+    "unittest_discover_wide_pattern": "python3 -m unittest discover -s tests/scripts -p 'test_foo*.py'",
+    "systemd_run_short_quiet": "systemd-run --user --scope -q bash tests/run.sh",
+    "systemd_run_joined_memory_property": "systemd-run --user --scope -pMemoryMax=8G bash tests/run.sh",
+    "systemd_run_non_memory_property": "systemd-run --user --scope -p Foo=1 bash tests/run.sh",
     "substitution_in_program_word": "bash $(git rev-parse --show-toplevel)/tests/run.sh",
     "backtick_in_program_word": "bash `git rev-parse --show-toplevel`/tests/run.sh",
     "cd_to_substitution": "cd $(git rev-parse --show-toplevel) && bash tests/run.sh",
@@ -659,6 +666,27 @@ class FullSuitePlacesTest(unittest.TestCase):
                 places = memory_cap_scope.full_suite_places(FULL_SUITES[name], START_DIR)
                 self.assertEqual(places, [expected], FULL_SUITES[name])
                 self.assertTrue(memory_cap_scope.foreground_full_suite(FULL_SUITES[name]))
+
+    def test_a_memory_scope_keeps_the_place_of_the_suite(self):
+        scopes = ("systemd-run --user --scope -p MemoryMax=8G bash tests/run.sh",
+                  "systemd-run --user --scope --property=MemoryMax=8G bash tests/run.sh",
+                  "systemd-run --user --scope --property MemoryMax=8G bash tests/run.sh")
+        for command in scopes:
+            with self.subTest(command):
+                places = memory_cap_scope.full_suite_places(command, START_DIR)
+                self.assertEqual(places, [f"{START_DIR}/tests/run.sh"], command)
+
+    def test_a_unittest_pattern_of_the_whole_folder_keeps_its_place(self):
+        cases = {
+            "pattern_test_star": ("python3 -m unittest discover -s tests/scripts -p 'test*.py'",
+                                  f"{START_DIR}/tests/scripts"),
+            "pattern_test_underscore_star": ("python3 -m unittest discover -s tests/scripts -p 'test_*.py'",
+                                             f"{START_DIR}/tests/scripts"),
+            "last_start_wins": ("python3 -m unittest discover -s tests/a -s tests/b", f"{START_DIR}/tests/b"),
+        }
+        for name, (command, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR), [expected], command)
 
     def test_the_form_without_a_toolkit_suite_has_no_place(self):
         self.assertEqual(memory_cap_scope.full_suite_places(FULL_SUITES["npm_test"], START_DIR), [])

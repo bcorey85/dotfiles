@@ -13,7 +13,7 @@ The Bash hook `inline_interpreter_hint.py` denies a full-suite command when the 
 
 ## Phase Status
 
-- [ ] Phase 1: Deny a full suite for a one-script change — contracts folded in, single slice (risk: low)
+- [x] Phase 1: Deny a full suite for a one-script change — contracts folded in, single slice (risk: low)
 - [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
@@ -129,7 +129,7 @@ Not denied by the scoped text:
 - `wrappers_stay_in_folder(words) -> bool`: each name of `shell_command.wrapper_chain(words)` but the last is in `STAYING_WRAPPERS` or `shell_command.GROUP_WORDS`, and no `env` among the wrapper words (those in front of `command_after_wrappers(words)`) has an option as its next word. `STAYING_WRAPPERS`: `env timeout nice nohup time command exec builtin stdbuf setsid detach ionice unbuffer taskset nocorrect noglob -`.
 - `scope_stays_in_folder(words) -> bool`, from `command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)`: `--scope` is there, and each option is `--user`, `--scope`, `--quiet`, `--slice`, or `-p` / `--property` with a value that starts with `Memory`, in the `--x v` or `--x=v` spelling. Any other spelling, such as `-q` or `-pMemoryMax=8G`, is doubt.
 - `suite_place_word(words) -> str | None`: the `run_script_word` that `RUN_SCRIPT` matches; else `words[1]` when `step_runs_test_runner_script`; else, for a python program with `-m unittest`, its start folder; else `"."` for `pytest` alone or `python -m pytest` with no further word; else None (npm, pnpm, yarn, make and cargo do not run the toolkit suite).
-- `unittest_start_folder(words) -> str | None`, on the words after `unittest`, one leading `discover` dropped: None unless every word is a known option or its value, read with `command_options`. Known: `-v -q -f -b -c` and their long forms; `-s`/`--start-directory`, `-p`/`--pattern` and `-k` with a value word. A positional word, `-t` and a joined value (`-sDIR`, `--start-directory=DIR`) give None. The answer is the last `-s` value, else `"."`.
+- `unittest_start_folder(words) -> str | None`, on the words after `unittest`, one leading `discover` dropped: None unless every word is a known option or its value, read with `command_options`. Known: `-v -q -f -b -c` and their long forms; `-s`/`--start-directory` and `-p`/`--pattern` with a value word. `-k` (any value), a `-p`/`--pattern` value other than `test*.py` or `test_*.py`, a positional word, `-t` and a joined value (`-sDIR`, `--start-directory=DIR`, `--pattern=X`, `-pX`) give None. The answer is the last `-s` value, else `"."`.
 - `shell_steps`, `shell_directory` and `check_scope` are imported inside the functions that use them.
 
 #### 3. The change rule
@@ -161,7 +161,7 @@ Doubt forms, each with no place:
 - `systemd-run --user --scope` with each of `-M h`, `--root-directory <dir>`, `-p WorkingDirectory=<dir>`, `-pWorkingDirectory=<dir>`, `--property WorkingDirectory=<dir>`, `--property=WorkingDirectory=<dir>`, `--working-directory <dir>`, `--working-directory=<dir>` (also behind `timeout 60`); `systemd-run --user bash tests/run.sh`; `systemd-run --user --scope docker exec c bash tests/run.sh`.
 - `env -S '-C <dir>' bash tests/run.sh`; `env --chdir=<dir> bash tests/run.sh`; `nohup env -C <dir> bash tests/run.sh`; `sudo -i bash tests/run.sh`; `sudo bash tests/run.sh`.
 - `npm --prefix <dir> test`; `pnpm -C <dir> test`; `yarn --cwd <dir> test`; `npm test`; `pytest --rootdir <dir>`.
-- `python3 -m unittest discover <dir>`; `discover -t <dir> -s x`; `discover -s<dir>`; `discover --start-directory=<dir>`.
+- `python3 -m unittest discover <dir>`; `discover -t <dir> -s x`; `discover -s<dir>`; `discover --start-directory=<dir>`; `discover -s tests/scripts -p test_foo_bar.py`, the same with `-k test_one`, and the same with `-p 'test_foo*.py'`.
 - `bash $(git rev-parse --show-toplevel)/tests/run.sh`; the backtick form; `cd $(git rev-parse --show-toplevel) && bash tests/run.sh`.
 
 #### 6. Owner lines

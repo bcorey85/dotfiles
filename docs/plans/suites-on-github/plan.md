@@ -169,6 +169,10 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   test, since its text is measured by the rule meter.
 - Ruling (this lane session, 2026-11-29, no criterion changed): the branch-end /refactor finding is fixed: the superseded
   `phase-2-draft.md` is deleted. Its text is in commit a9e092438.
+- Ruling (this lane session, 2026-11-29, no criterion changed): the branch-wide review's two asks are rejected in this
+  branch and reported to agent-evals-c3. With the setting on, a check that resolves to no command reads as skipped by the
+  setting; item 3's order and a test hold that on purpose, and it fails closed. The comment at `review_loop_script.py:845`
+  is in a file this lane does not touch. The README line length is format only, rejected.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

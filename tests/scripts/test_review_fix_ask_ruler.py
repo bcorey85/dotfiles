@@ -1124,19 +1124,6 @@ class HeldAskTest(unittest.TestCase):
             self.assertNotIn("review_fix.py launch", output, decided_by)
         self.assertEqual(self.logged_outcomes(), logged_before)
 
-    def test_a_retry_naming_a_partly_held_packet_compares_with_its_own_answers_after_a_carried_ruling(self):
-        self.packet(ONE_ASK)
-        carried_id = self.stored_state()["packet_id"]
-        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[FIRST_ASK, USER_ONLY_SECOND_ASK]))
-        packet_id = self.stored_state()["packet_id"]
-        self.asks_done("--by", "session", "--packet", packet_id, "accepted", "held")
-        self.asks_done("--by", "session", "--packet", carried_id, "rejected:no")
-
-        code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
-
-        self.assertEqual(code, 0, output)
-        self.assertIn("already logged", output)
-
     def accept_the_current_packet_then_rule_the_carried_one(self, carried_outcome):
         """Answers `accepted held` on the current packet, then rules the carried packet. Returns the current id."""
         self.packet(ONE_ASK)
@@ -1153,6 +1140,7 @@ class HeldAskTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
 
         self.assertEqual(code, 0, output)
+        self.assertIn("already logged", output)
         self.assertIn(self.stored_state()["asks_launch_line"], output)
 
     def test_a_retry_prints_no_fix_run_once_a_carried_ruling_replaced_the_findings_file(self):
@@ -1164,12 +1152,61 @@ class HeldAskTest(unittest.TestCase):
         self.assertIn("a later ruling replaced its findings file", output)
         self.assertNotIn("review_fix.py launch", output)
 
-    def test_the_repeat_of_a_carried_ruling_prints_no_retry_sentence_when_the_held_call_was_partly_held(self):
+    def test_a_retry_of_a_partly_logged_call_prints_no_fix_run_once_a_carried_ruling_replaced_the_file(self):
         self.packet(ONE_ASK)
         carried_id = self.stored_state()["packet_id"]
         self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[FIRST_ASK, USER_ONLY_SECOND_ASK]))
-        self.asks_done("--by", "session", "--packet", self.stored_state()["packet_id"], "accepted", "held")
-        self.asks_done("--by", "session", "--packet", carried_id, "rejected:no")
+        packet_id = self.stored_state()["packet_id"]
+        fail_call = fake_ledger.write_call_count(self.ledger_env) + 1
+        code, output = self.run_script(
+            ["asks-done", "--by", "session", "--packet", packet_id, "accepted", "held"],
+            FAKE_LEDGER_FAIL_WRITE_CALL=str(fail_call))
+        self.assertEqual(code, 0, output)
+        self.asks_done("--by", "session", "--packet", carried_id, "accepted")
+
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("a later ruling replaced its findings file", output)
+        self.assertNotIn("review_fix.py launch", output)
+
+    def test_correct_is_refused_when_a_carried_ruling_owns_the_findings_file(self):
+        packet_id = self.accept_the_current_packet_then_rule_the_carried_one("accepted")
+        findings_file = self.state_file().parent / review_fix_asks.ASK_FINDINGS_NAME
+        findings_before = findings_file.read_bytes()
+
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "rejected"])
+        self.assertEqual(code, 2, output)
+        self.assertNotIn("use --correct", output)
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "session", "rejected"])
+        self.assertEqual(code, 2, output)
+        self.assertEqual(findings_file.read_bytes(), findings_before)
+
+    def test_a_retry_prints_no_fix_run_when_the_user_rejects_the_held_packet_after_a_carried_ruling(self):
+        packet_id = self.accept_the_current_packet_then_rule_the_carried_one("accepted")
+        self.asks_done("--by", "user", "--packet", f"{packet_id}-held", "rejected:no")
+
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("a later ruling replaced its findings file", output)
+        self.assertNotIn("review_fix.py launch", output)
+
+    def test_a_retry_prints_no_fix_run_when_the_carried_ruling_failed_to_log_its_outcome(self):
+        packet_id = self.accept_the_current_packet_then_rule_the_carried_one("accepted")
+        state = self.stored_state()
+        state["last_asks_packet_id"] = packet_id
+        self.state_file().write_text(json.dumps(state))
+
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("a later ruling replaced its findings file", output)
+        self.assertNotIn("review_fix.py launch", output)
+
+    def test_the_repeat_of_a_carried_ruling_prints_no_retry_sentence_when_the_held_call_was_partly_held(self):
+        self.accept_the_current_packet_then_rule_the_carried_one("rejected:no")
 
         code, output = self.run_script(["asks-done", "--by", "session", "rejected:no"])
 

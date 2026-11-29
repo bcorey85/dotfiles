@@ -30,6 +30,7 @@ ONE_BLOCK_SESSION = "74021271-80fa-4df9-9ce4-9e067e2847ee"
 ONE_BLOCK_SINCE = "2026-11-22T14:55:31.043Z"
 ONE_BLOCK_UNTIL = "2026-11-22T14:55:33.322Z"
 ONE_BLOCK_ROWS = f"{LIVE_HEADER}2026-11-22T14:55:33.340Z\topus\t7\t3\t900\t40\t4228\n"
+QUERY_COLUMNS = "ts, model, input_tokens, cache_creation_tokens, cache_read_tokens, output_tokens, duration_ms"
 # Three requests whose blocks sit at 08.841, 11.119 and 11.531, and 15.260; rows are stamped at each request's end.
 THREE_REQUEST_SESSION = "830dde5d-1ee4-4874-8eda-2935f0fd379a"
 THREE_REQUEST_SINCE = "2026-11-08T23:51:08.841Z"
@@ -150,6 +151,7 @@ class MomentPriceTest(unittest.TestCase):
             "session without since": ["price", "--session", "7f3a-2c"],
             "session with a target": ["price", "--session", "7f3a-2c", "--since", SINCE, "--until", UNTIL, "extra"],
             "export with since": ["price", RETRO, "1-6", "--since", SINCE],
+            "two ranges with since": ["price", RETRO, "1-2", "3-4", "--since", SINCE],
             "session with since and no until": ["price", "--session", "7f3a-2c", "--since", SINCE],
             "export with until": ["price", RETRO, "1-6", "--until", UNTIL],
             "price without a range": ["price", RETRO],
@@ -220,7 +222,7 @@ class MomentPriceTest(unittest.TestCase):
     def plant_rows(self, rows):
         """A ledger stub that records its query text in query.txt and prints `rows`."""
         query_file = self.folder / "query.txt"
-        self.plant_ledger(f'printf "%s" "$2" > "{query_file}"\nprintf "{rows.replace(chr(10), chr(92) + "n")}"\n')
+        self.plant_ledger(f'printf "%s" "$2" >> "{query_file}"\nprintf "{rows.replace(chr(10), chr(92) + "n")}"\n')
         return query_file
 
     def test_the_window_is_written_in_the_ledger_form_in_utc(self):
@@ -401,6 +403,442 @@ class MomentPriceTest(unittest.TestCase):
 
         self.assertEqual(1, done.returncode)
         self.assertIn("expected a session id", done.stderr)
+
+    # Several ranges of one moment.
+
+    def window_args(self, *windows):
+        args = ["price", "--session", "7f3a-2c"]
+        for since, until in windows:
+            args += ["--since", since, "--until", until]
+        return args
+
+    def priced_json(self, *args):
+        done = self.run_script(*args, "--json")
+        self.assertEqual(0, done.returncode, done.stderr)
+        return json.loads(done.stdout)
+
+    def timed_export(self, *blocks):
+        """An export of opus blocks (1 / 2 / 3 tokens each), numbered from 1, at the given HH:MM times."""
+        lines = [f"## Block {number} · {clock} · opus · 1 / 2 / 3" for number, clock in enumerate(blocks, start=1)]
+        return self.export(SESSION_LINE + "\n".join(lines) + "\n")
+
+    # A window pair on the first row, one on the last, and a row in the gap that no window reaches.
+    FIRST_WINDOW = ("2026-11-22T14:55:40.000Z", "2026-11-22T14:56:00.000Z")
+    SECOND_WINDOW = ("2026-11-22T14:57:50.000Z", "2026-11-22T14:58:10.000Z")
+    GAP_ROW = "2026-11-22T14:56:30.000Z\tsonnet\t1000\t0\t0\t0\t1000\n"
+
+    def test_two_short_block_ranges_far_apart_sum_only_those_two(self):
+        done = self.run_script("price", RETRO, "1-2", "16-17")
+
+        expected = ("blocks 1-2, 16-17 · 4 calls · 5 min · 130,460 tokens"
+                    " · opus 6,200 fresh / 79,800 cache read / 1,000 output"
+                    " · sonnet 400 fresh / 43,000 cache read / 60 output\n")
+        self.assertEqual((0, expected), (done.returncode, done.stdout))
+
+    def test_a_comma_list_prints_the_line_of_the_space_list(self):
+        pairs = [(("1-2,16-17",), ("1-2", "16-17")), (("1-2,16-17", "5"), ("1-2", "16-17", "5"))]
+        for flags in ((), ("--json",)):
+            for comma_form, space_form in pairs:
+                with self.subTest(f"{comma_form} {flags}"):
+                    comma = self.run_script("price", RETRO, *comma_form, *flags)
+                    spaced = self.run_script("price", RETRO, *space_form, *flags)
+
+                    self.assertEqual(0, comma.returncode, comma.stderr)
+                    self.assertEqual((spaced.returncode, spaced.stdout), (comma.returncode, comma.stdout))
+
+    def test_a_mixed_comma_and_space_list_names_each_range_in_the_label(self):
+        done = self.run_script("price", RETRO, "1-2,16-17", "5")
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertTrue(done.stdout.startswith("blocks 1-2, 16-17, 5-5 · "), done.stdout)
+
+    def test_a_bad_part_of_a_comma_list_stops_the_call(self):
+        cases = {
+            "bad text": ("1-2,abc,16-17", "'abc': expected a block range <first>-<last> or <n>"),
+            "empty part": ("1-2,,16-17", "'': expected a block range <first>-<last> or <n>"),
+            "space in part": ("1-2, 16-17", "' 16-17': expected a block range <first>-<last> or <n>"),
+            "trailing comma": ("1-2,16-17,", "'': expected a block range <first>-<last> or <n>"),
+            "reversed": ("1-2,17-16", "'17-16': the first block is after the last"),
+            "missing block": ("1-2,9999-10000", "block 9999 is not in the file (the range 9999-10000)"),
+        }
+        for name, (listed, named) in cases.items():
+            with self.subTest(name):
+                done = self.run_script("price", RETRO, listed)
+
+                self.assertEqual((1, ""), (done.returncode, done.stdout))
+                self.assertIn(named, done.stderr)
+                self.assertNotIn(listed, done.stderr)
+
+    def test_two_short_windows_far_apart_sum_only_those_two(self):
+        first_row, last_row = LIVE_ROWS.splitlines(keepends=True)[1:]
+        self.plant_rows(LIVE_HEADER + first_row + self.GAP_ROW + last_row)
+
+        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
+
+        label = f"{self.FIRST_WINDOW[0]}..{self.FIRST_WINDOW[1]}, {self.SECOND_WINDOW[0]}..{self.SECOND_WINDOW[1]}"
+        expected = f"{label} · 2 calls · 1 min · 3,185 tokens · opus 160 fresh / 3,000 cache read / 25 output\n"
+        self.assertEqual((0, expected), (done.returncode, done.stdout))
+
+    def test_a_request_that_overlaps_two_disjoint_windows_is_counted_once(self):
+        self.plant_rows(f"{LIVE_HEADER}{LAST_ROW_TS}\topus\t10\t0\t0\t0\t150000\n")
+        windows = (("2026-11-22T14:55:30.000Z", "2026-11-22T14:55:40.000Z"), self.SECOND_WINDOW)
+
+        price = self.priced_json(*self.window_args(*windows))
+
+        self.assertEqual((1, 10), (price["calls"], price["tokens"]))
+
+    def test_a_request_in_two_overlapping_windows_is_counted_once(self):
+        self.plant_rows(LIVE_ROWS)
+        windows = (("2026-11-22T14:55:40.000Z", "2026-11-22T14:55:55.000Z"),
+                   ("2026-11-22T14:55:50.000Z", "2026-11-22T14:56:05.000Z"))
+
+        price = self.priced_json(*self.window_args(*windows))
+
+        self.assertEqual((1, 1170), (price["calls"], price["tokens"]))
+
+    def test_a_request_in_two_touching_windows_is_counted_once(self):
+        self.plant_rows(f"{LIVE_HEADER}2026-11-22T14:55:55.000Z\topus\t10\t0\t0\t0\t4000\n")
+        windows = (("2026-11-22T14:55:40.000Z", "2026-11-22T14:55:55.000Z"),
+                   ("2026-11-22T14:55:55.000Z", "2026-11-22T14:56:05.000Z"))
+
+        price = self.priced_json(*self.window_args(*windows))
+
+        self.assertEqual((1, 10, 0), (price["calls"], price["tokens"], price["minutes"]))
+
+    def test_overlapping_block_ranges_count_a_block_once(self):
+        one_range = self.priced_json("price", RETRO, "1-4")
+
+        several = self.priced_json("price", RETRO, "1-3", "2-4")
+
+        self.assertEqual("blocks 1-3, 2-4", several["label"])
+        self.assertEqual({**one_range, "label": several["label"]}, several)
+
+    def test_identical_ranges_count_once_and_the_label_shows_both(self):
+        self.plant_rows(LIVE_ROWS)
+        cases = {
+            "export": (["price", RETRO, "1-2"], ["price", RETRO, "1-2", "1-2"], "blocks 1-2, 1-2"),
+            "live": (self.window_args((SINCE, UNTIL)), self.window_args((SINCE, UNTIL), (SINCE, UNTIL)),
+                     f"{SINCE}..{UNTIL}, {SINCE}..{UNTIL}"),
+        }
+        for name, (once, twice, label) in cases.items():
+            with self.subTest(name):
+                single = self.priced_json(*once)
+
+                doubled = self.priced_json(*twice)
+
+                self.assertEqual(label, doubled["label"])
+                self.assertEqual({**single, "label": label}, doubled)
+
+    def test_adjacent_block_ranges_read_fewer_minutes_than_one_range(self):
+        export = self.timed_export("09:00", "09:03", "09:06", "09:10")
+
+        split = self.priced_json("price", export, "1-2", "3-4")
+        whole = self.priced_json("price", export, "1-4")
+
+        self.assertEqual((whole["tokens"], whole["models"], 10, 7),
+                         (split["tokens"], split["models"], whole["minutes"], split["minutes"]))
+
+    def test_overlapping_windows_in_any_order_sum_the_same(self):
+        self.plant_rows(LIVE_ROWS + "2026-11-22T14:56:45.000Z\topus\t10\t0\t0\t0\t4000\n")
+        earlier = ("2026-11-22T14:55:40.000Z", "2026-11-22T14:56:30.000Z")
+        later = ("2026-11-22T14:56:00.000Z", "2026-11-22T14:57:00.000Z")
+        union = ("2026-11-22T14:55:40.000Z", "2026-11-22T14:57:00.000Z")
+
+        in_order = self.priced_json(*self.window_args(earlier, later))
+        reversed_order = self.priced_json(*self.window_args(later, earlier))
+        one_window = self.priced_json(*self.window_args(union))
+
+        self.assertEqual(f"{later[0]}..{later[1]}, {earlier[0]}..{earlier[1]}", reversed_order["label"])
+        self.assertEqual({**in_order, "label": reversed_order["label"]}, reversed_order)
+        self.assertEqual(1, in_order["minutes"])
+        self.assertEqual(one_window["minutes"], in_order["minutes"])
+
+    def test_minutes_of_several_windows_round_once(self):
+        stamps = ["14:55", "14:56", "14:57", "14:58"]
+        rows = LIVE_HEADER + "".join(f"2026-11-22T{clock}:10.000Z\topus\t1\t0\t0\t0\t1000\n" for clock in stamps)
+        self.plant_rows(rows)
+        windows = [(f"2026-11-22T{clock}:00.000Z", f"2026-11-22T{clock}:20.000Z") for clock in stamps]
+
+        price = self.priced_json(*self.window_args(*windows))
+
+        self.assertEqual((4, 1), (price["calls"], price["minutes"]))
+
+    def test_ranges_on_two_days_with_the_same_clock_times_add_their_minutes(self):
+        export = self.timed_export("09:00", "09:10", "09:00", "09:10")
+
+        price = self.priced_json("price", export, "1-2", "3-4")
+
+        self.assertEqual((4, 20), (price["calls"], price["minutes"]))
+
+    def test_a_merged_range_across_midnight_stops_the_call(self):
+        export = self.timed_export("10:00", "00:05", "10:05", "00:10")
+
+        done = self.run_script("price", export, "1-3", "2-4")
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertEqual("moment_price price: 1-4: the range runs across midnight; split it at midnight\n",
+                         done.stderr)
+
+    def test_a_range_across_midnight_among_overlapping_ranges_names_that_range(self):
+        export = self.timed_export("23:50", "00:10", "23:55")
+
+        done = self.run_script("price", export, "1-2", "2-3")
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertEqual("moment_price price: blocks 1-2: the range runs across midnight; split it at midnight\n",
+                         done.stderr)
+
+    def test_a_comma_part_across_midnight_stops_the_call(self):
+        export = self.timed_export("09:00", "09:05", "23:50", "00:10")
+
+        done = self.run_script("price", export, "1-2,3-4")
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn("blocks 3-4: the range runs across midnight", done.stderr)
+
+    def test_a_bad_range_among_good_ones_stops_the_call(self):
+        export = self.timed_export("09:00", "09:05", "23:50", "00:10", "00:20", "00:25")
+        cases = {
+            "bad text": ("abc", "expected a block range <first>-<last> or <n>"),
+            "reversed": ("2-1", "the first block is after the last"),
+            "missing block": ("9-10", "block 9 is not in the file (the range 9-10)"),
+            "across midnight": ("3-4", "blocks 3-4: the range runs across midnight"),
+        }
+        positions = {"last": ("1-2", None), "first": (None, "1-2"), "middle": ("1-2", "5-6")}
+        for name, (bad, reason) in cases.items():
+            for position, (before, after) in positions.items():
+                with self.subTest(f"{name} {position}"):
+                    ranges = [text for text in (before, bad, after) if text]
+                    done = self.run_script("price", export, *ranges)
+
+                    self.assertEqual((1, ""), (done.returncode, done.stdout))
+                    self.assertIn(bad, done.stderr)
+                    self.assertIn(reason, done.stderr)
+
+    def test_a_bad_window_among_good_ones_stops_before_the_ledger_runs(self):
+        query_file = self.plant_rows(LIVE_ROWS)
+        cases = {
+            "bad timestamp": ((SINCE, "notatime"), "notatime", "expected an ISO timestamp"),
+            "reversed": ((UNTIL, SINCE), f"{UNTIL}..{SINCE}", "--since is after --until"),
+        }
+        first = self.FIRST_WINDOW
+        positions = {
+            "last": lambda bad: (first, bad),
+            "first": lambda bad: (bad, first),
+            "middle": lambda bad: (first, bad, first),
+        }
+        for name, (bad, label, reason) in cases.items():
+            for position, place in positions.items():
+                with self.subTest(f"{name} {position}"):
+                    done = self.run_script(*self.window_args(*place(bad)))
+
+                    self.assertEqual((1, ""), (done.returncode, done.stdout))
+                    self.assertFalse(query_file.exists())
+                    self.assertIn(label, done.stderr)
+                    self.assertIn(reason, done.stderr)
+
+    def test_a_window_with_no_rows_among_good_ones_stops_the_call(self):
+        self.plant_rows(LIVE_ROWS)
+        empty_window = ("2026-11-22T10:00:00.000Z", "2026-11-22T10:00:10.000Z")
+
+        done = self.run_script(*self.window_args(self.FIRST_WINDOW, empty_window))
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn(f"{empty_window[0]}..{empty_window[1]}", done.stderr)
+        self.assertIn("ts >= '2026-11-22T10:00:00.000Z' and ts <= '2026-11-22T11:00:10.000Z'", done.stderr)
+        self.assertNotIn("14:55:40", done.stderr)
+
+    def test_unequal_since_and_until_counts_exit_2(self):
+        cases = {"2/1": (2, 1), "1/2": (1, 2), "2/0": (2, 0), "0/2": (0, 2)}
+        for name, (since_count, until_count) in cases.items():
+            with self.subTest(name):
+                args = ["price", "--session", "7f3a-2c"] + ["--since", SINCE] * since_count
+                args += ["--until", UNTIL] * until_count
+
+                done = self.run_script(*args)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertIn(f"error: price --session <id> --since <ts> --until <ts>, one --until for each --since: "
+                              f"got {since_count} --since and {until_count} --until\n", done.stderr)
+
+    def test_a_lone_since_or_until_keeps_its_usage_text(self):
+        cases = {"since": ["--since", SINCE], "until": ["--until", UNTIL]}
+        for name, flag in cases.items():
+            with self.subTest(name):
+                done = self.run_script("price", "--session", "7f3a-2c", *flag)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertIn("error: price --session <id> --since <ts> --until <ts>\n", done.stderr)
+
+    def test_a_single_pair_with_an_empty_since_or_until_keeps_its_usage_text(self):
+        cases = {"empty since": ["--since", "", "--until", UNTIL], "empty until": ["--since", SINCE, "--until", ""]}
+        for name, flag in cases.items():
+            with self.subTest(name):
+                done = self.run_script("price", "--session", "7f3a-2c", *flag)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertIn("error: price --session <id> --since <ts> --until <ts>\n", done.stderr)
+
+    def test_an_empty_since_or_until_among_good_ones_exits_2(self):
+        cases = {"empty since": ("", UNTIL), "empty until": (SINCE, "")}
+        for name, bad in cases.items():
+            with self.subTest(name):
+                done = self.run_script(*self.window_args(self.FIRST_WINDOW, bad))
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+
+    def test_the_usage_check_comes_before_the_count_check(self):
+        session = ["price", "--session", "7f3a-2c"]
+        cases = {
+            "empty since among two": [*session, "--since", "", "--since", SINCE, "--until", UNTIL],
+            "target with unequal counts": [*session, "extra", "--since", SINCE, "--since", SINCE, "--until", UNTIL],
+        }
+        for name, args in cases.items():
+            with self.subTest(name):
+                done = self.run_script(*args)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertIn("error: price --session <id> --since <ts> --until <ts>\n", done.stderr)
+                self.assertNotIn("got ", done.stderr)
+
+    def test_a_bad_timestamp_is_named_before_a_bad_session_id(self):
+        done = self.run_script("price", "--session", "zz", "--since", "notatime", "--until", UNTIL)
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn("expected an ISO timestamp", done.stderr)
+        self.assertNotIn("expected a session id", done.stderr)
+
+    def test_an_empty_since_or_until_is_ignored_on_an_export_and_a_check(self):
+        cases = {"price with empty since": ["price", RETRO, "1-6", "--since", ""],
+                 "check with empty until": ["check", RETRO, "--until", ""]}
+        for name, args in cases.items():
+            with self.subTest(name):
+                done = self.run_script(*args)
+
+                self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_a_bad_export_command_line_names_the_export_form(self):
+        cases = {
+            "export with since": ["price", RETRO, "1-6", "--since", SINCE],
+            "two ranges with since": ["price", RETRO, "1-2", "3-4", "--since", SINCE],
+            "export with until": ["price", RETRO, "1-6", "--until", UNTIL],
+            "price without a range": ["price", RETRO],
+        }
+        for name, args in cases.items():
+            with self.subTest(name):
+                done = self.run_script(*args)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertIn("error: price <export.md> <first>-<last>\n", done.stderr)
+
+    def test_a_user_only_range_alone_prices_zero_calls(self):
+        text = SESSION_LINE + "## Block 1 · 09:00 · opus · 1 / 2 / 3\n## Block 2 · 09:05 · user\n"
+
+        done = self.run_script("price", self.export(text), "2")
+
+        self.assertEqual((0, "blocks 2-2 · 0 calls · 0 min · 0 tokens\n"), (done.returncode, done.stdout))
+
+    def test_a_user_only_range_among_good_ones_adds_no_calls(self):
+        text = SESSION_LINE + "## Block 1 · 09:00 · opus · 1 / 2 / 3\n## Block 2 · 09:05 · user\n"
+
+        price = self.priced_json("price", self.export(text), "1", "2")
+
+        self.assertEqual((1, 6), (price["calls"], price["tokens"]))
+
+    def test_ranges_in_any_order_sum_the_same(self):
+        in_order = self.priced_json("price", RETRO, "1-2", "16-17")
+
+        reversed_order = self.priced_json("price", RETRO, "16-17", "1-2")
+
+        self.assertEqual("blocks 16-17, 1-2", reversed_order["label"])
+        self.assertEqual({**in_order, "label": reversed_order["label"]}, reversed_order)
+
+    def test_json_of_several_ranges_has_the_same_five_keys(self):
+        price = self.priced_json("price", RETRO, "1-2", "16-17")
+
+        self.assertEqual(["label", "calls", "minutes", "tokens", "models"], list(price))
+
+    def test_several_windows_are_read_with_one_query(self):
+        query_file = self.plant_rows(LIVE_ROWS)
+
+        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
+
+        query = query_file.read_text()
+        self.assertEqual(0, done.returncode, done.stderr)
+        expected = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
+                    "and ((ts >= '2026-11-22T14:55:40.000Z' and ts <= '2026-11-22T15:56:00.000Z') "
+                    "or (ts >= '2026-11-22T14:57:50.000Z' and ts <= '2026-11-22T15:58:10.000Z')) order by ts")
+        self.assertEqual(expected, query)
+
+    FIRST_CLAUSE = "and ((ts >= '2026-11-22T14:55:40.000Z'"
+    SECOND_CLAUSE = ") or (ts >= '2026-11-22T14:57:50.000Z'"
+
+    def test_a_failing_ledger_stop_carries_the_query_of_every_window(self):
+        self.plant_ledger("echo broken >&2\nexit 3\n")
+
+        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn("session 7f3a-2c", done.stderr)
+        self.assertIn(self.FIRST_CLAUSE, done.stderr)
+        self.assertIn(self.SECOND_CLAUSE, done.stderr)
+
+    def test_a_bad_row_stop_carries_the_query_of_every_window(self):
+        self.plant_rows(f"{LIVE_HEADER}{FIRST_ROW_TS}\topus\t1\n")
+
+        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn("ledger row 1", done.stderr)
+        self.assertIn('from: ledger query "select', done.stderr)
+        self.assertIn(self.FIRST_CLAUSE, done.stderr)
+        self.assertIn(self.SECOND_CLAUSE, done.stderr)
+
+    def test_json_of_one_range_keeps_its_text(self):
+        done = self.run_script("price", RETRO, "1-2", "--json")
+
+        expected = ('{\n  "label": "blocks 1-2",\n  "calls": 2,\n  "minutes": 1,\n  "tokens": 46650,\n'
+                    '  "models": {\n    "opus": {\n      "fresh": 5100,\n      "cache_read": 40800,\n'
+                    '      "output": 750\n    }\n  }\n}\n')
+        self.assertEqual((0, expected), (done.returncode, done.stdout))
+
+    def test_a_bad_single_range_keeps_its_stderr(self):
+        midnight = self.timed_export("23:50", "00:10")
+        cases = {
+            "not a range": (RETRO, "abc",
+                            "moment_price price: 'abc': expected a block range <first>-<last> or <n>\n"),
+            "reversed": (RETRO, "6-1", "moment_price price: '6-1': the first block is after the last; "
+                                       "expected <first>-<last> with first <= last\n"),
+            "missing block": (RETRO, "5-40", f"moment_price price: {RETRO}: block 40 is not in the file "
+                                             "(the range 5-40)\n"),
+            "across midnight": (midnight, "1-2", "moment_price price: blocks 1-2: the range runs across midnight; "
+                                                 "split it at midnight\n"),
+        }
+        for name, (export, range_text, expected) in cases.items():
+            with self.subTest(name):
+                done = self.run_script("price", export, range_text)
+
+                self.assertEqual((1, "", expected), (done.returncode, done.stdout, done.stderr))
+
+    def test_one_window_keeps_the_query_text(self):
+        query_file = self.plant_rows(LIVE_ROWS)
+
+        self.run_script(*self.live_args())
+
+        expected = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
+                    "and ts >= '2026-11-22T14:55:42.777Z' and ts <= '2026-11-22T15:58:10.000Z' order by ts")
+        self.assertEqual(expected, query_file.read_text())
+
+    def test_one_window_with_no_rows_keeps_its_message(self):
+        self.plant_rows(LIVE_HEADER)
+
+        done = self.run_script(*self.live_args())
+
+        sql = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
+               "and ts >= '2026-11-22T14:55:42.777Z' and ts <= '2026-11-22T15:58:10.000Z' order by ts")
+        expected = (f"moment_price price: no otel_api_request rows for session 7f3a-2c in the window {SINCE}..{UNTIL}; "
+                    f'rows may not be collected yet; rerun after `ledger collect`; check with: ledger query "{sql}"\n')
+        self.assertEqual(expected, done.stderr)
 
 
 if __name__ == "__main__":

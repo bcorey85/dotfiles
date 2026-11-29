@@ -14,7 +14,7 @@ Two script checks stop a close pass from being recorded as done when /close-bran
 
 - [x] Phase 1: verify-log refuses a done close-pass row with open boxes (risk: high)
 - [x] Phase 2: A /code run cannot end on a ticked close pass without /close-branch and ticked boxes (risk: high)
-- [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -83,9 +83,12 @@ None.
 
 #### Automated Verification:
 
-- [ ] `python3 tests/parallel_tests.py test_close_pass_boxes.py` passes; its fixtures hold each box shape under Constraints
-- [ ] `python3 tests/parallel_tests.py test_verify_branch_script.py` passes, with the tests for AC3 to AC5, which fail without the change
-- [ ] `bash tests/lint.sh claude/.claude/scripts/lib/close_pass_boxes.py claude/.claude/scripts/review/verify-log tests/scripts/test_close_pass_boxes.py tests/scripts/test_verify_branch_script.py` passes
+- [x] `python3 tests/parallel_tests.py test_close_pass_boxes.py` passes; its fixtures hold each box shape under Constraints
+  - Evidence: 11 tests, 0 failed (exit 0); pinned by tests/scripts/test_close_pass_boxes.py
+- [x] `python3 tests/parallel_tests.py test_verify_branch_script.py` passes, with the tests for AC3 to AC5, which fail without the change
+  - Evidence: 192 tests, 0 failed (exit 0); the AC3 to AC5 tests in tests/scripts/test_verify_branch_script.py pin it
+- [x] `bash tests/lint.sh claude/.claude/scripts/lib/close_pass_boxes.py claude/.claude/scripts/review/verify-log tests/scripts/test_close_pass_boxes.py tests/scripts/test_verify_branch_script.py` passes
+  - Evidence: lint.sh on the four files: All checks passed (exit 0)
 
 #### Manual Verification:
 
@@ -125,9 +128,12 @@ None.
 
 #### Automated Verification:
 
-- [ ] `python3 tests/parallel_tests.py test_fork_close_pass.py test_fork_review_gate.py test_staged_claim_gate.py test_fork_children.py` passes, with the tests for AC1, AC2, AC6 and AC8, which fail without the change
-- [ ] `python3 tests/parallel_tests.py test_coder_gate.py` passes
-- [ ] `bash tests/lint.sh claude/.claude/scripts/lib/fork_close_pass.py claude/.claude/scripts/lib/fork_review.py claude/.claude/scripts/lib/loop_transcript.py claude/.claude/scripts/code/fork_children.py claude/.claude/scripts/gates/staged_claim_gate.py claude/.claude/scripts/code/coder_gate.py tests/scripts/test_fork_close_pass.py` passes
+- [x] `python3 tests/parallel_tests.py test_fork_close_pass.py test_fork_review_gate.py test_staged_claim_gate.py test_fork_children.py` passes, with the tests for AC1, AC2, AC6 and AC8, which fail without the change
+  - Evidence: test_fork_close_pass 19, test_fork_review_gate 40, test_staged_claim_gate 81, test_fork_children 40 (180 in 4 files, 0 failed, exit 0); the AC1, AC2, AC6, AC8 tests there pin it
+- [x] `python3 tests/parallel_tests.py test_coder_gate.py` passes
+  - Evidence: 125 tests, 0 failed (exit 0)
+- [x] `bash tests/lint.sh claude/.claude/scripts/lib/fork_close_pass.py claude/.claude/scripts/lib/fork_review.py claude/.claude/scripts/lib/loop_transcript.py claude/.claude/scripts/code/fork_children.py claude/.claude/scripts/gates/staged_claim_gate.py claude/.claude/scripts/code/coder_gate.py tests/scripts/test_fork_close_pass.py` passes
+  - Evidence: lint.sh on the seven files: All checks passed (exit 0)
 
 #### Manual Verification:
 
@@ -141,17 +147,25 @@ None.
 
 ### Success Criteria
 
-- [ ] Touched test files and lint pass
-- [ ] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
-- [ ] The fix-diff gate passed
-- [ ] Every acceptance criterion mapped to a test or explicitly retired
-- [ ] Concentration counts stated
-- [ ] Recap and smoke-test checklist delivered
+- [x] Touched test files and lint pass
+  - Evidence: Rerun on this tree: 521 tests in 8 files, 0 failed; lint.sh on the 8 test files: All checks passed
+- [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
+  - Evidence: close-pass.md Close pass: code-reviewer PASS; smell-reviewer 2 nits fixed, sweep finding shown wrong; test-intent-reviewer 18 WEAK fixed; Deferred findings: None
+- [x] The fix-diff gate passed
+  - Evidence: close-pass.md: gate round 1 FAIL, round 2 PASS with 2 nits fixed
+- [x] Every acceptance criterion mapped to a test or explicitly retired
+  - Evidence: close-pass.md: plan-verifier covers Ticket #1 and AC1 to AC8
+- [x] Concentration counts stated
+  - Evidence: close-pass.md Concentration: branch 415 (trigger 300), TRIGGERED; module lib 350; diff split stated
+- [x] Recap and smoke-test checklist delivered
+  - Evidence: close-pass.md holds the branch recap and the smoke-test checklist
 
 #### Automated Verification:
 
-- [ ] **Agent-run**: `/close-branch` reports no open finding
-- [ ] CI-verified: the GitHub script-tests run on the pushed head is green
+- [x] **Agent-run**: `/close-branch` reports no open finding
+  - Evidence: Gate round 2 PASS with both nits fixed; close-pass.md Deferred findings: None
+- [x] CI-verified: the GitHub script-tests run on the pushed head is green
+  - Evidence: run 46282551694 on d0b8d2d99: success; later commits change only docs/plans
 
 #### Manual Verification:
 

@@ -4,7 +4,7 @@
 
 ### Change map
 
-28 files, +1699 -46: `lib/close_pass_boxes.py` (new, 72), `lib/fork_close_pass.py` (new, 194), `review/verify-log` (+38), `lib/fork_review.py`, `lib/loop_transcript.py`, `lib/plan_format.py`, `lib/script_utils.py`, `lib/unread_overwrite.py`, `code/coder_gate.py`, `code/fork_children.py`, `gates/staged_claim_gate.py`, one owner line in `scripts/CLAUDE.md`, two change notes, eight test files.
+28 files, +1699 -46: `lib/close_pass_boxes.py` (new, 72), `lib/fork_close_pass.py` (new, 194), `review/verify-log` (+38), `lib/fork_review.py`, `lib/loop_transcript.py`, `lib/plan_format.py`, `lib/script_utils.py`, `lib/unread_overwrite.py`, `code/coder_gate.py`, `code/fork_children.py`, `gates/staged_claim_gate.py`, one owner line in `scripts/CLAUDE.md`, two change notes, six test files and the helper `toolkit_paths.py`.
 
 ### Close pass
 
@@ -13,7 +13,7 @@
 - test-intent-reviewer: 18 WEAK, all fixed. 0 CULL, 0 REQUIRES-MUTATION.
 - plan-verifier: Ticket #1 and AC1 to AC8 covered. Phases 1 and 2 done.
 - Gate round 1: FAIL (incident fixture unfixed, 5 low). Round 2: PASS, 2 nits, both fixed.
-- Full check: not run here (the caller passed `--skip-gate full-check`). Touched test files: 521 tests in 8 files, 0 failed; lint clean.
+- Full check: not run here (the caller passed `--skip-gate full-check`). Test run: 521 tests in 8 test files (the branch changes 6 test files), 0 failed; lint clean.
 
 ### Criteria changes
 

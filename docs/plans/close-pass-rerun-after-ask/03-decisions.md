@@ -59,7 +59,7 @@ Picked by the lane session, 2026-11-29: a compact plan in place of the architect
 - **Choice**: only a row that starts with a phase number and says close pass. Picked by the lane session, 2026-11-29, on the plan review.
 - **Alternatives**: any row that starts with Close pass.
 - **Why**: a real row `Close pass: a test that ...` is one finding, not the phase; the 3 real phase rows all carry both.
-- **Trade-off**: a criterion row of the phase is not judged.
+- **Trade-off**: a criterion row of the phase is not judged unless its item starts `Phase N` and also says `close pass`.
 
 ### 7. Fixture for the real close-pass section
 

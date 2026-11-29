@@ -62,8 +62,9 @@ def open_criteria_boxes(plan_lines, entry):
 
 
 def close_pass_row_number(item):
-    """The phase number of a row item that names the close pass itself: `Phase N` or `Plan Phase N` at its start (bold
-    or backtick marks allowed) and `close pass` later in the item. Else None."""
+    """The phase number of a row item with the shape of a close-pass row: `Phase N` or `Plan Phase N` at its start (bold
+    or backtick marks allowed) and `close pass` later in the item. A criterion row with that shape matches too. Else
+    None."""
     start = ROW_PHASE_START.match(item)
     if not start:
         return None

@@ -148,7 +148,7 @@ None.
 ### Success Criteria
 
 - [x] Touched test files and lint pass
-  - Evidence: Rerun on this tree: 521 tests in 8 files, 0 failed; lint.sh on the 8 test files: All checks passed
+  - Evidence: Rerun on this tree: 521 tests in 8 test files (the branch changes 6 test files), 0 failed; lint.sh on those 8: All checks passed
 - [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
   - Evidence: close-pass.md Close pass: code-reviewer PASS; smell-reviewer 2 nits fixed, sweep finding shown wrong; test-intent-reviewer 18 WEAK fixed; Deferred findings: None
 - [x] The fix-diff gate passed

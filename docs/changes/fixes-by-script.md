@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-892 fix notes
+893 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -51,10 +51,10 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/lane-status | 9 | 7 |
 | script/memory-cap-scope | 9 | 8 |
 | script/phase-asks | 9 | 2 |
+| script/plan-check | 9 | 6 |
 | script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
 | script/phase-start | 8 | 4 |
-| script/plan-check | 8 | 5 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |

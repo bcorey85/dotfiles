@@ -10,7 +10,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / "lib"), str(SCRIPTS_DIR / "code")]
 import plan_file_entries
 from git_tree_files import GitTreeError
-from plan_base import CheckRows, base_not_read, located_row
+from plan_base import CheckRows, base_not_read, located_row, open_phases
 
 
 class NewMark(NamedTuple):
@@ -22,18 +22,11 @@ class NewMark(NamedTuple):
 def new_marks(plan_lines, plan):
     """The NewMark of each path an open, non-closing phase marks new, in Phase Status order."""
     marks = []
-    earlier = []
-    for entry in plan["entries"]:
-        section = plan["sections"].get(entry["number"])
-        if section is None:
-            continue
-        if entry["open"] and not entry["closing"]:
-            for index, path in plan_file_entries.marked_new_paths(plan_lines, section):
-                tree_path = path.removeprefix("./")
-                earlier_sections = list(earlier)
-                mark = NewMark(index + 1, tree_path, earlier_sections)
-                marks.append(mark)
-        earlier.append(section)
+    for _entry, section, earlier in open_phases(plan):
+        for index, path in plan_file_entries.marked_new_paths(plan_lines, section):
+            tree_path = path.removeprefix("./")
+            mark = NewMark(index + 1, tree_path, earlier)
+            marks.append(mark)
     return marks
 
 

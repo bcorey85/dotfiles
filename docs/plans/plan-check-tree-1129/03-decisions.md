@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 21/21 resolved
+> Status: 23/23 resolved
 
 ## Queue
 
@@ -26,6 +26,8 @@
 - [x] D19. Tagged items — from the review loop
 - [x] D20. Phase 1 cap-reached review — from the review loop
 - [x] D21. Phase 2 sweep and row helper — from the review loop
+- [x] D22. Phase 3 shared edits — from the review loop
+- [x] D23. Phase 3 cap-reached review, second stop — from the review loop
 
 ## Resolved
 
@@ -152,6 +154,16 @@
 ### 21. Phase 2 sweep and row helper
 - **Choice:** `located_row` in `plan_base.py` builds the located row for both checks, and `plan_base.py` and `plan_ban_check.py` join Phase 2's files. Ruled by this session, 2026-11-29.
 - **Sweep:** run as the check runs (finished phases skipped): 70 of 70 parsed, 0 rows. With every phase read as open: 65 of 65 parsed, 34 marks, 1 row, true: herdr-tools-1122 marks `tests/scripts/test_hunk_review_pane.py` new, and its own Plan Deviations say the phase was already on master at the rebase. 0 false. The census of decision 5 compared a different base for this plan (not traced).
+
+### 22. Phase 3 shared edits
+- **Choice:** the review loop's fix passes edited shared modules, which join Phase 3's files: `code/plan_base.py` (`open_phases`), `code/plan_ban_check.py` and `code/plan_named_path_check.py` (use it), `lib/code_text.py` (`blank_slash_comments`), `lib/git_tree_files.py` (`REGULAR_MODES`) and `tests/scripts/test_code_text.py`. Ruled by the lane session (criteria owner `session`), 2026-11-29.
+- **Asks:** the lane session ruled both asks accepted on 2026-11-29: rust crate-root imports, and rows found survive a later `GitTreeError`.
+- **Limit:** no further shared edits are allowed in Phase 3.
+
+### 23. Phase 3 cap-reached review, second stop
+- **Choice:** the reviewer's `CLAUSE_END` with closing marks skipped, the `is_negated` docstring and the six test lines. Ruled by the lane session, 2026-11-29, under the user's standing rule to fix a cap finding with no ask.
+- **Sweep:** Agent-run sweep after the last edit (CLAUSE_END with closing marks skipped), decision-6 corpus: 158 plan files still present, 148 parse, the rest have no phases or fail the grammar; each from its own repo, as run and with every phase open: 122 symbols, 44 defined, 0 importer rows, 0 not-read lines. The negation words, the abbreviation list and the clause grammar decide 1 symbol of 123 (compare_dotted_versions in LED-1-ledger-ui, with the negation reading off).
+- **Limit:** no further change to negation words, the `ABBREVIATION` list or the clause grammar. The sweep shows they decide 1 symbol of 123, so a new clause shape from a reviewer that no real plan holds is an accepted limit under docs/toolkit-script-rules.md Size. No further shared edits are allowed in Phase 3.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

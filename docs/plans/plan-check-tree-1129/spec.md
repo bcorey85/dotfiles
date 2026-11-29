@@ -18,7 +18,7 @@
 - [x] Phase 0: Contracts — frozen at plan approval — atomic: one entry reader, with every caller repointed, and the base tree (risk: high)
 - [x] Phase 1: Walking skeleton — a ban grep that hits an unlisted file fails the plan (risk: low)
 - [x] Phase 2: A path marked new that exists fails the plan (risk: low)
-- [ ] Phase 3: An importer outside the file list fails the plan — atomic: the moved tables and the import reader have no caller without the check (risk: low)
+- [x] Phase 3: An importer outside the file list fails the plan — atomic: the moved tables and the import reader have no caller without the check (risk: low)
 - [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
@@ -507,8 +507,13 @@ Add `lib/declared_names.py`, `lib/import_statements.py` and `code/plan_importer_
 
 #### 5. Change note
 
-**Files**: `docs/changes/notes/2026-11-29-plan-check-importers.md` (new), `docs/changes/`
+**Files**: `docs/changes/notes/2026-11-29-plan-check-fails-an-importer-outside-a-phase-s.md` (new), `docs/changes/`
 **Changes**: one note, plus the generated pages.
+
+#### 6. Shared edits from the review
+
+**Files**: `claude/.claude/scripts/code/plan_base.py`, `claude/.claude/scripts/code/plan_ban_check.py`, `claude/.claude/scripts/code/plan_named_path_check.py`, `claude/.claude/scripts/lib/code_text.py`, `claude/.claude/scripts/lib/git_tree_files.py`, `tests/scripts/test_code_text.py`
+**Changes**: `open_phases` in `plan_base.py` (used by the ban and named-path checks), `blank_slash_comments` in `code_text.py`, `REGULAR_MODES` in `git_tree_files.py`.
 
 ### Success Criteria
 
@@ -578,6 +583,7 @@ Verdicts are asserted at `plan_check.py check` by subprocess on real temp repos,
 - Phase 0: ruled by this session (criteria owner `session`), 2026-11-29: a scope is every other backticked word with no blank, a File line that names only a scope wraps, a glob folder names its files, and the change note keeps the name `build_changes.py new` gave it. Two notes that name moved code (2026-11-02, 2026-11-25) follow the move. See decision 17.
 - Phase 1: ruled by this session (criteria owner `session`), 2026-11-29: the review moved shared facts to their owners; those modules and their four test files join the file list. See decision 18.
 - Phase 2: ruled by this session (criteria owner `session`), 2026-11-29: `plan_base.py` and `plan_ban_check.py` join the file list for the shared row helper. See decision 21.
+- Phase 3: ruled by the lane session (criteria owner `session`), 2026-11-29: the review loop's fix passes edited shared modules, which join the file list: `code/plan_base.py` (`open_phases`), `code/plan_ban_check.py` and `code/plan_named_path_check.py` (use it), `lib/code_text.py` (`blank_slash_comments`), `lib/git_tree_files.py` (`REGULAR_MODES`), `tests/scripts/test_code_text.py`. See decision 22.
 
 ## References
 

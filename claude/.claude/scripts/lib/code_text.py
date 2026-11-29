@@ -151,6 +151,42 @@ def line_without_comment(line):
     return line
 
 
+def blank_slash_comments(code, quotes="'\"`"):
+    """code with each `//` and `/* */` comment outside a string replaced by spaces, newlines kept, so line numbers
+    hold. A quote in `quotes` opens a string that a backslash escapes in and a newline ends (a backtick string
+    runs on). An unclosed `/*` blanks to the end."""
+    blanked = []
+    quote = None
+    index = 0
+    while index < len(code):
+        char = code[index]
+        pair = code[index:index + 2]
+        if quote:
+            blanked.append(char)
+            if char == "\\" and index + 1 < len(code):
+                blanked.append(code[index + 1])
+                index += 1
+            elif char == quote or (char == "\n" and quote != "`"):
+                quote = None
+        elif char in quotes:
+            quote = char
+            blanked.append(char)
+        elif pair == "//":
+            end = code.find("\n", index)
+            end = len(code) if end < 0 else end
+            blanked.append(" " * (end - index))
+            index = end - 1
+        elif pair == "/*":
+            end = code.find("*/", index + 2)
+            end = len(code) if end < 0 else end + 2
+            blanked.append("".join("\n" if skipped == "\n" else " " for skipped in code[index:end]))
+            index = end - 1
+        else:
+            blanked.append(char)
+        index += 1
+    return "".join(blanked)
+
+
 def tuple_fields(source, position):
     """The element at `position` of each tuple in a list or tuple literal, or of each `key: value` pair in a dict
     literal; an element that is neither, or text with no literal, stays whole. A quote or bracket inside a comment

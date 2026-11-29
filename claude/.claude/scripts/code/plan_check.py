@@ -29,6 +29,7 @@ import full_check
 import plan_ban_check
 import plan_base
 import plan_format
+import plan_importer_check
 import plan_named_path_check
 import script_utils
 import standing_rulings
@@ -36,7 +37,7 @@ from plan_verification import verification_format_failure
 
 USAGE = "usage: plan_check.py check [--final] <plan>\n       plan_check.py owner <plan>"
 # Each check is (plan_lines, plan, plan_path, base) -> CheckRows.
-TREE_CHECKS = (plan_ban_check.ban_rows, plan_named_path_check.named_path_rows)
+TREE_CHECKS = (plan_ban_check.ban_rows, plan_named_path_check.named_path_rows, plan_importer_check.importer_rows)
 
 
 def expected_red_failure(plan_lines, plan_name, repo_dir):

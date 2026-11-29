@@ -455,9 +455,12 @@ class PlanCheckVerdictTest(unittest.TestCase):
     def commit_hit(self):
         (self.repo / "src").mkdir()
         (self.repo / "src" / "a.ts").write_text("export const Thing = 1\n")
+        self.commit_all("base")
+
+    def commit_all(self, message):
         identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
         subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
-        subprocess.run(["git", "-C", str(self.repo), *identity, "commit", "-q", "-m", "base"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), *identity, "commit", "-q", "-m", message], check=True)
 
     def test_a_ban_failure_and_its_not_run_row_print_after_the_present_rows(self):
         self.commit_hit()
@@ -482,6 +485,19 @@ class PlanCheckVerdictTest(unittest.TestCase):
 
         self.assertEqual(1, done.returncode, done.stdout + done.stderr)
         self.assertIn("`src/a.ts` is marked (new)", done.stdout)
+
+    def test_an_importer_outside_the_file_list_fails_the_check(self):
+        self.commit_hit()
+        (self.repo / "src" / "page.ts").write_text("import { Thing } from './a';\n")
+        self.commit_all("page")
+        text = phase_plan(" ", " ")
+        heading = "## Phase 1: First\n\n"
+        text = text.replace(heading, f"{heading}**Files**: `src/a.ts`\n\nDelete `Thing`.\n\n", 1)
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("`src/page.ts:1` imports it in the base tree", done.stdout)
 
     def test_a_plan_with_a_structure_failure_runs_no_tree_check(self):
         self.commit_hit()

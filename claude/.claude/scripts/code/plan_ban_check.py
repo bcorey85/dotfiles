@@ -26,7 +26,7 @@ import rg_arguments
 import script_utils
 import shell_statements
 from git_tree_files import GitTreeError
-from plan_base import CheckRows, base_not_read, located_row
+from plan_base import CheckRows, base_not_read, located_row, open_phases
 from shell_command import split_command_steps
 from shell_command_words import plain_simple_command
 from shell_quoting import escapes_expansion_in_double_quotes, unquoted_matches
@@ -81,10 +81,7 @@ def ban_items(plan_lines, plan, plan_path):
     """The BanItem of each literal `! rg` Automated Verification item of an open, non-closing phase that is not
     marked N/A or none, in file order."""
     items = []
-    for entry in plan["entries"]:
-        section = plan["sections"].get(entry["number"])
-        if not entry["open"] or entry["closing"] or section is None:
-            continue
+    for _entry, section, _earlier in open_phases(plan):
         section_lines = plan_lines[section["start"]:section["end"]]
         for index, line in plan_format.automated_verification_rows(section_lines, plan_path, section["start"] + 1):
             if plan_format.NO_AUTOMATED_CHECK.match(line):

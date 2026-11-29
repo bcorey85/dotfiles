@@ -89,3 +89,16 @@ class PlanBase:
 
     def paths(self):
         return self._cached("paths", lambda: frozenset(item.path for item in self.files()))
+
+
+def open_phases(plan):
+    """(entry, section, earlier) of each phase that is open, not closing and has a section, in Phase Status order.
+    `earlier` is a new list of the sections of the phases before it, open or not."""
+    earlier = []
+    for entry in plan["entries"]:
+        section = plan["sections"].get(entry["number"])
+        if section is None:
+            continue
+        if entry["open"] and not entry["closing"]:
+            yield entry, section, list(earlier)
+        earlier.append(section)

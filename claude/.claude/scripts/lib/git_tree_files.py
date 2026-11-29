@@ -8,7 +8,7 @@ from typing import NamedTuple
 import script_utils
 
 TIMEOUT_SECONDS = 60
-COPIED_MODES = ("100644", "100755")
+REGULAR_MODES = ("100644", "100755")
 
 
 class GitTreeError(Exception):
@@ -76,7 +76,7 @@ def _is_safe_path(path):
 def write_copy(root, files, folder):
     """Write the regular files (modes 100644 and 100755) of `files`, read from the repo at `root`, under `folder`,
     skipping symlinks, submodules and any unsafe path, and make an empty `.git` folder there."""
-    wanted = [item for item in files if item.mode in COPIED_MODES and _is_safe_path(item.path)]
+    wanted = [item for item in files if item.mode in REGULAR_MODES and _is_safe_path(item.path)]
     unique_oids = sorted({item.oid for item in wanted})
     blobs = read_blobs(root, unique_oids)
     target_root = pathlib.Path(folder)

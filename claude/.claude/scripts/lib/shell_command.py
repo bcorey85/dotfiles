@@ -953,12 +953,11 @@ def substitution_spans(text):
     return [text[start:end] for start, end in substitution_bounds(text)]
 
 
-def without_substitution_bodies(text):
-    """The text with the inside of each outermost substitution (see substitution_spans) replaced by one `x`, so no
-    blank, glob character or quote of a body shows to a reader of the words around it."""
+def with_spans_replaced(text, spans):
+    """The text with each (start, end) span, in order and apart, replaced by one `x`."""
     pieces = []
     position = 0
-    for start, end in substitution_bounds(text):
+    for start, end in spans:
         pieces.append(text[position:start])
         pieces.append("x")
         position = end
@@ -966,31 +965,27 @@ def without_substitution_bodies(text):
     return "".join(pieces)
 
 
+def without_substitution_bodies(text):
+    """The text with the inside of each outermost substitution (see substitution_spans) replaced by one `x`, so no
+    blank, glob character or quote of a body shows to a reader of the words around it."""
+    return with_spans_replaced(text, substitution_bounds(text))
+
+
 def without_substitutions(text):
     """The text with each outermost `$(...)` and backtick span, its opener and closer included, replaced by one `x`,
     so no `)` of a span ends a simple command that the span sits in (`F=$(git ...)/stop.md`)."""
-    pieces = []
-    position = 0
+    spans = []
     for start, end in substitution_bounds(text):
         opener_length = 2 if text[start - 1] == "(" else 1
-        pieces.append(text[position:start - opener_length])
-        pieces.append("x")
-        position = end + 1
-    pieces.append(text[position:])
-    return "".join(pieces)
+        spans.append((start - opener_length, end + 1))
+    return with_spans_replaced(text, spans)
 
 
 def without_process_substitutions(text):
     """The text with each outermost `<(...)` and `>(...)` span (see process_substitution_bounds), its opener and
     closer included, replaced by one `x`, so no `|` or `;` of a span shows to a reader of the steps around it."""
-    pieces = []
-    position = 0
-    for start, end in process_substitution_bounds(text):
-        pieces.append(text[position:start - 2])
-        pieces.append("x")
-        position = end + 1
-    pieces.append(text[position:])
-    return "".join(pieces)
+    spans = [(start - 2, end + 1) for start, end in process_substitution_bounds(text)]
+    return with_spans_replaced(text, spans)
 
 
 PARENTHESIS_DEPTH_CHANGE = {"(": 1, ")": -1}

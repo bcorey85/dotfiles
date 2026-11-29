@@ -35,6 +35,9 @@ PLAIN_REFUSED = (
     "! a | tail && <C>",
     "git status | head && <C>",
     "a | tail && [ ${PIPESTATUS[0]} -eq 0 ] && <C>",
+    "<C> && a | tail && <C>",
+    "x | tail; a | tail && <C>",
+    "set -o pipefail; x | tail; set +o pipefail; a | tail && <C>",
 )
 GROUPS_REFUSED = (
     "(a | tail) && <C>",
@@ -92,6 +95,10 @@ COMPOUND_REFUSED = (
     "if x; then a | tail; fi 2>/dev/null && <C>",
     "for f in x; do a | tail && b; done > log && <C>",
     "a | tail && if x; then y; else z; fi && <C>",
+    "a | tail && select f in x; do y; done && <C>",
+    "select f in x; do a | tail; done && <C>",
+    "a | tail && y |& { z; <C>; }",
+    "a | tail && for f in a; do if x; then y; fi; done > log && <C>",
     'slugs=(a b) && python3 bin/build_queue.py "${slugs[@]}" 2>&1 | tail -3 && files=(Q.md) && '
     'for s in "${slugs[@]}"; do files+=("queue/$s.md"); done && git add -- "${files[@]}" && git commit -q -m x .',
 )
@@ -149,6 +156,7 @@ NESTED_REFUSED = (
     "a | tail && 2>/dev/null bash -c 'git commit'",
     "a | tail && ssh h 'cd x && git commit' 2>&1",
     "zsh --pipefail -c 'a | tail && git commit'",
+    "x |& bash -c 'a | tail && git commit'",
 )
 PIPEFAIL_OFF_PREFIXES = (
     "set -o pipefail; set +o pipefail; ",
@@ -173,6 +181,7 @@ PIPEFAIL_OFF_PREFIXES = (
 )
 PIPEFAIL_OFF_WHOLE = (
     "(set -o pipefail; a) | tail && <C>",
+    "( set -o pipefail; a ) |& tail && <C>",
     "a | tail && set -o pipefail && <C>",
 )
 
@@ -233,8 +242,17 @@ NO_CHAIN_PASSED = (
     "for f in x; do a | tail & done && <C>",
     "a | tail && (for f in x; do y; done); <C>",
     "for f in x; do a | tail; done |& cat && <C>",
+    "until a | tail; do <C>; done",
+    "a | tail && (for f in x; do if y; then z; fi; done); <C>",
     "set -o pipefail; bash <<EOF\na | tail && git commit\nEOF",
     "if a | head; then b; fi && <C>",
+    "while a | tail; do <C>; done",
+    "a | tail && { x; } |& cat; <C>",
+    "a | tail && for f in a; do if x; then y; fi; done > log; <C>",
+    "a | tail && for f in a; do if x; then y; fi\ndone 2>/dev/null\n<C>",
+    "a | tail && while read l; do if x; then y; fi; done < f; <C>",
+    "a | tail && for f in x; do for g in z; do y; done; done <<< z; <C>",
+    "a | tail && for f in x; do [ x ] && { y; }; done < f; <C>",
 )
 OR_AFTER_PASSED = (
     "a | tail || b && <C>",
@@ -259,6 +277,8 @@ NO_COMMIT_PASSED = (
     "a | tail && git rebase --continue",
     "a | tail && git commit-tree HEAD^{tree}",
     "a | tail && git log",
+    "<C> && git log | head -1",
+    "<C> 2>&1 | tail -3 && git push",
 )
 DATA_PASSED = (
     "echo 'a | tail && git commit'",

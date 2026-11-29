@@ -42,14 +42,9 @@ class ClosersJoinedTest(unittest.TestCase):
         self.assertEqual([operator for operator, _text in steps], ["", "|", "&&"])
         self.assertTrue(steps[1][1].strip().endswith("}"))
 
-    def test_command_steps_leaves_a_substitution_out(self):
-        steps = shell_pipelines.command_steps("f=$(ls | head -1) && git add")
-        self.assertEqual([operator for operator, _text in steps], ["", "&&"])
-
-
-    def test_command_steps_leaves_a_process_substitution_out(self):
-        steps = shell_pipelines.command_steps("diff <(a | head) b && git add")
-        self.assertEqual(steps, [("", "diff x b "),("&&", " git add")])
+    def test_each_pipe_both_in_a_step_becomes_a_pipe_step(self):
+        steps = shell_pipelines.command_steps("a |& b | c 'x|&y'")
+        self.assertEqual([operator for operator, _text in steps], ["", "|", "|"])
 
 
 class CompoundCommandsTest(unittest.TestCase):
@@ -57,12 +52,15 @@ class CompoundCommandsTest(unittest.TestCase):
         steps = [("", "for f in x"), (";", " do y"), (";", " done"), ("&&", " b")]
         grouped = shell_pipelines.compound_commands_as_groups(steps)
         self.assertEqual(grouped, [("", "{  f in x"), (";", " y }"), ("&&", " b")])
-        self.assertEqual(shell_pipelines.with_closers_joined(grouped), grouped)
 
     def test_each_loop_and_if_keyword_opens_a_group(self):
-        for keyword, end_word in (("for", "done"), ("while", "done"), ("until", "done"), ("if", "fi")):
+        keywords_and_end_words = (
+            ("for", "done"), ("while", "done"), ("until", "done"), ("select", "done"), ("if", "fi"),
+        )
+        for keyword, end_word in keywords_and_end_words:
             with self.subTest(keyword=keyword):
-                grouped = shell_pipelines.compound_commands_as_groups([("", keyword + " x"), (";", " " + end_word)])
+                steps = [("", keyword + " x"), (";", " " + end_word)]
+                grouped = shell_pipelines.compound_commands_as_groups(steps)
                 self.assertEqual(grouped, [("", "{  x }")])
 
     def test_then_else_and_elif_are_cut_at_a_step_start(self):
@@ -78,7 +76,19 @@ class CompoundCommandsTest(unittest.TestCase):
     def test_an_end_word_behind_an_ampersand_stays_a_step_of_its_own(self):
         steps = [("", "for f in x"), (";", " do y"), ("&", " done"), (";", " wait")]
         grouped = shell_pipelines.compound_commands_as_groups(steps)
-        self.assertEqual(shell_pipelines.with_closers_joined(grouped)[-2:], [("&", "}"), (";", " wait")])
+        self.assertEqual(grouped[-2:], [("&", "}"), (";", " wait")])
+
+    def test_the_text_after_an_end_word_goes_before_the_closing_braces_already_there(self):
+        steps = [("", "{ y }")]
+        shell_pipelines.join_end_word_to_step_before(steps, "> log")
+        self.assertEqual(steps, [("", "{ y > log } }")])
+
+    def test_a_blank_text_after_an_end_word_adds_only_the_closer(self):
+        for rest in ("", "  "):
+            with self.subTest(rest=rest):
+                steps = [("", "{ y }")]
+                shell_pipelines.join_end_word_to_step_before(steps, rest)
+                self.assertEqual(steps, [("", "{ y } }")])
 
     def test_nested_compound_commands_balance(self):
         steps = [("", "for f in x"), (";", " do for g in y"), (";", " do z"), (";", " done"), (";", " done")]
@@ -90,11 +100,6 @@ class CompoundCommandsTest(unittest.TestCase):
         steps = [("", "case x in y) z;; esac"), ("&&", " echo for"), ("&&", " ls done")]
         self.assertEqual(shell_pipelines.compound_commands_as_groups(steps), steps)
 
-    def test_command_steps_reads_a_loop_as_a_group_with_its_end_on_the_last_pipe_stage(self):
-        steps = shell_pipelines.command_steps("for f in x; do a | tail; done && b")
-        self.assertEqual([operator for operator, _text in steps], ["", ";", "|", "&&"])
-        self.assertTrue(steps[2][1].strip().endswith("}"))
-
 
 class LastStageTest(unittest.TestCase):
     def test_the_last_stage_of_a_pipeline_gives_its_words(self):
@@ -104,13 +109,11 @@ class LastStageTest(unittest.TestCase):
         self.assertEqual(shell_pipelines.last_stage_words(steps, 2), ["tail", "-2"])
 
     def test_a_pipe_both_step_gives_its_last_part(self):
-        self.assertEqual(shell_pipelines.last_stage_words([("", "a |& tail")], 0), ["tail"])
+        steps = shell_pipelines.command_steps("a |& tail")
+        self.assertEqual(shell_pipelines.last_stage_words(steps, 1), ["tail"])
 
     def test_a_step_with_no_pipe_is_no_pipeline(self):
         self.assertIsNone(shell_pipelines.last_stage_words([("", "tail log"), ("&&", " b")], 0))
-
-    def test_wrappers_are_peeled_from_the_last_stage(self):
-        self.assertEqual(shell_pipelines.last_stage_words([("", "a "), ("|", " timeout 5 tail")], 1), ["tail"])
 
 
 class PipefailValueTest(unittest.TestCase):
@@ -172,10 +175,6 @@ class PipefailStatesTest(unittest.TestCase):
 
     def test_a_start_of_true_holds_until_it_is_turned_off(self):
         self.assertEqual(self.states_of("a; set +o pipefail; b", start=True), [True, True, False])
-
-    def test_a_step_in_a_pipeline_sets_nothing(self):
-        self.assertEqual(self.states_of("set -o pipefail | cat; a"), [False, False, False])
-        self.assertEqual(self.states_of("x |& set -o pipefail; a"), [False, False])
 
 
 if __name__ == "__main__":

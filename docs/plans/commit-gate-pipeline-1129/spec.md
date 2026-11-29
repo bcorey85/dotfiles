@@ -242,6 +242,8 @@ The case table sits at the rule module; the gate tests run the gate as a process
 - 2026-11-29: the lane session rejected the Phase 1 run's reading of those `&&` steps as simple `&&` steps; AC2 (a commit that follows a guarded pipeline through two or more `&&` steps is refused) stands as written, and compound commands are read as groups (D15, supersedes D12). Pipefail in a shell-heredoc body: D16. The compound reading is rebuilt small after a review cap (D17).
 - 2026-11-29 (session ruling): D10 reworded: the rule fails open on text its readers cannot split, except a `git commit` whose own arguments hold an unclosed quote, which is refused; the rule 13 docstring and the check's comment carry that text.
 - 2026-11-29 (session ruling): `command_words` uses `step_words` (redirect words dropped, `ValueError` caught inside so it does not raise) in place of `command_after_wrappers(segment_words(text))`.
+- 2026-11-29 (session ruling, this lane): the process-substitution strip ordered at the v3 merge (`without_process_substitutions`) sits in `shell_command.py`, beside `process_substitution_bounds` and `without_substitutions`. It is an exception to the Constraints line "takes no new code", to the Dependencies line "All unchanged" and to D11.
+- 2026-11-29 (session ruling, this lane): at the close pass `pipe_parts` (§1) is replaced by `with_pipe_both_split`, the last act of `command_steps`, and `select` joins the group keywords `for`, `while`, `until` and `if`.
 
 ## References
 

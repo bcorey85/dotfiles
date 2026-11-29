@@ -49,11 +49,12 @@
  12. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
      rule sees it; only the user runs it, as a `!` line
  13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
-     pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until` or `if` command is read as
-     a group, so one between the pipeline and the commit, a commit inside one, and a pipeline that ends one with
-     the `&&` after it are refused too. Merge, cherry-pick and rebase pass, and so does a pipeline inside `$(...)`,
-     backticks, `<(...)` or `>(...)`, a chain with `||` after the pipeline, an `if` whose condition is the
-     pipeline, a commit in a shell-heredoc body opened after the `&&`, and a `case` command in the chain (unless
+     pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until`, `select` or `if`
+     command is read as a group, so one between the pipeline and the commit, a commit inside one, and a pipeline
+     that ends one with the `&&` after it are refused too. Merge, cherry-pick and rebase pass, and so does a
+     pipeline inside `$(...)`, backticks, `<(...)` or `>(...)`, a chain with `||` after the pipeline, an `if`,
+     `while` or `until` whose condition is the pipeline, a commit in a shell-heredoc body opened after the `&&`,
+     and a `case` command in the chain (unless
      `&&` steps join the pipeline to a commit inside one of its arms). Fails open on text its readers cannot
      split, except that a `git commit` whose own arguments hold an unclosed quote is still refused; the shell
      rejects it. A shell-heredoc body is read with the outer shell's pipefail state, so
@@ -66,9 +67,11 @@
      are refused; `bash -c 'a | tail && git commit' -o pipefail` is a false pass, because words after the `-c`
      code are read as options. Also refused wrongly: an unquoted `|tail` or `|head` in a `[[ =~ ]]`,
      in a case pattern (`case $x in a|tail) y && git commit;; esac`) or in a glob (`ls *|head`), and
-     `a | tail && { x; } > log; git commit` (a `}` with a redirection is not seen as a group end). Also passed:
+     `a | tail && { x; } > log; git commit` and `a | tail && y |& { z; } > log; git commit` (a `}` with a
+     redirection is not seen as a group end). Also passed:
      `bash -c "a | tail" && git commit` (the commit is not in the quoted code), pipefail set behind a failed `&&`
-     (`false && set -o pipefail; a | tail && git commit`: the `set` is read as run), and a commit inside `$(...)`,
+     (`false && set -o pipefail; a | tail && git commit`: the `set` is read as run), a `||` inside `[[ ]]` ends
+     the chain (`a | tail && [[ p || q ]] && git commit` passes), and a commit inside `$(...)`,
      backticks or `<(...)` after the pipeline (substitution text is not read for commits)
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs

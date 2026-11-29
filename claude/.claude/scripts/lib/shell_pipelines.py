@@ -1,6 +1,6 @@
 """shell_pipelines.py: the steps of a shell command with each group closer joined to the step before it (a `for`,
-`while`, `until` or `if` command read as a group), the last stage of a pipeline, and whether pipefail is on at a
-step. Knows shell steps only: no git, no tail.
+`while`, `until`, `select` or `if` command read as a group; each `|&` made a `|` step), the last stage of a
+pipeline, and whether pipefail is on at a step. Knows shell steps only: no git, no tail.
 Owner of the pipefail option names and of a pipeline's last stage. Import it; never read either a second way."""
 import itertools
 import os
@@ -14,11 +14,11 @@ from shell_command import (
     without_substitutions,
 )
 from shell_statements import shell_code, split_on_pipe_both
-from shell_steps import group_closes, step_parts
+from shell_steps import TRAILING_BRACES, group_closes, step_parts
 
 CLOSER_START = re.compile(r"[ \t\n]*[})]")
 # Reserved words at a step's start, where the step splitter has already left quoted text out.
-LOOP_OR_IF_START = re.compile(r"([ \t\n({]*)(?:for|while|until|if)(?=[ \t\n(]|$)")
+LOOP_OR_IF_START = re.compile(r"([ \t\n({]*)(?:for|while|until|select|if)(?=[ \t\n(]|$)")
 BODY_START = re.compile(r"[ \t\n]*(?:do|then|else|elif)(?=[ \t\n(]|$)")
 END_WORD_START = re.compile(r"[ \t\n]*(?:done|fi)(?=[ \t\n;&|<>)}]|$)")
 # A flag word that ends in `o`: `-o`, `+o`, `-eo`, `-euo`. The next word names the option.
@@ -35,15 +35,16 @@ def command_steps(command):
     without_command_spans = without_substitutions(code)
     without_spans = without_process_substitutions(without_command_spans)
     steps = split_command_steps(without_spans)
-    grouped = compound_commands_as_groups(steps)
-    return with_closers_joined(grouped)
+    joined = with_closers_joined(steps)
+    grouped = compound_commands_as_groups(joined)
+    return with_pipe_both_split(grouped)
 
 
 def compound_commands_as_groups(steps):
-    """The steps with each `for`, `while`, `until` and `if` command read as a `{ ... }` group, by what a step starts
-    with, one step at a time: a leading `do`, `then`, `else` or `elif` is cut; then a leading end word (`done`, `fi`)
-    becomes ` }` after the text that follows it, in the same step, and a `;` step of that kind is joined to the step
-    before it, so `done > log && C` keeps the chain; else a leading keyword becomes `{ `. Nothing is
+    """The steps with each `for`, `while`, `until`, `select` and `if` command read as a `{ ... }` group, by what a
+    step starts with, one step at a time: a leading `do`, `then`, `else` or `elif` is cut; then a leading end word
+    (`done`, `fi`) becomes ` }` after the text that follows it, in the same step, and a `;` step of that kind is
+    joined to the step before it, so `done > log && C` keeps the chain; else a leading keyword becomes `{ `. Nothing is
     matched across steps, so an unpaired keyword or end word still counts as a brace. Left unread: a `case` command,
     a keyword after `!`, `time` or `|&`, a second end word in a step, and a zsh short form (`for f (a b) cmd`)."""
     grouped = []
@@ -54,11 +55,10 @@ def compound_commands_as_groups(steps):
         end_word = END_WORD_START.match(text)
         if end_word:
             rest = text[end_word.end():]
-            closer = (rest + " }").lstrip()
             if operator == ";" and grouped:
-                join_to_step_before(grouped, closer)
+                join_end_word_to_step_before(grouped, rest)
             else:
-                grouped.append((operator, closer))
+                grouped.append((operator, (rest + " }").lstrip()))
             continue
         opener = LOOP_OR_IF_START.match(text)
         if opener:
@@ -94,10 +94,28 @@ def join_to_step_before(steps, closer):
     steps[-1] = (previous_operator, previous_text + " " + closer)
 
 
-def pipe_parts(step):
-    """The parts of a step on each `|&`, each without the group parentheses around it."""
-    parts = split_on_pipe_both(step)
-    return [step_parts(part)[0] for part in parts]
+def join_end_word_to_step_before(steps, rest):
+    """Join an end word and the text after it to the last step as ` }` after that text. The text goes before the
+    closing braces already at the end of the step, so they stay together where the brace count reads them."""
+    drop_blank_steps_at_end(steps)
+    previous_operator, previous_text = steps[-1]
+    trailing = TRAILING_BRACES.search(previous_text)
+    if trailing is None or not rest.strip():
+        join_to_step_before(steps, (rest + " }").lstrip())
+        return
+    core = previous_text[:trailing.start()]
+    steps[-1] = (previous_operator, core + " " + rest.strip() + " " + trailing.group().strip() + " }")
+
+
+def with_pipe_both_split(steps):
+    """The steps with each `|&` in a step made a `|` step of its own, so a pipeline stage is always a step: the first
+    part keeps the step's operator."""
+    split = []
+    for operator, text in steps:
+        parts = split_on_pipe_both(text)
+        split.append((operator, parts[0]))
+        split.extend(("|", part) for part in parts[1:])
+    return split
 
 
 def command_words(text):
@@ -114,14 +132,8 @@ def pipes_into_next(steps, index):
 
 
 def is_pipeline_member(steps, index):
-    """True when the step is a stage of a pipeline: a `|` joins it to the step before or after it, or it holds a
-    `|&`."""
-    operator, text = steps[index]
-    if operator == "|":
-        return True
-    if pipes_into_next(steps, index):
-        return True
-    return len(pipe_parts(text)) > 1
+    """True when the step is a stage of a pipeline: a `|` joins it to the step before or after it."""
+    return steps[index][0] == "|" or pipes_into_next(steps, index)
 
 
 def last_stage_words(steps, index):
@@ -131,8 +143,7 @@ def last_stage_words(steps, index):
         return None
     if not is_pipeline_member(steps, index):
         return None
-    parts = pipe_parts(steps[index][1])
-    return command_words(parts[-1])
+    return command_words(step_parts(steps[index][1])[0])
 
 
 def pipefail_value(word):

@@ -18,6 +18,7 @@ import plan_format
 import review_loop_held
 import review_loop_partial_fix
 import review_loop_script
+import review_scope_names
 import script_utils
 import session_registry
 from finding_record import parse_finding
@@ -92,8 +93,8 @@ def telemetry_scope_fields(header, caller):
     this run carries. A run of another caller is branch-exit when its header has a base, standalone when it has not."""
     if caller != "code":
         if header.get(BASE_KEY):
-            return {"scope": "branch-exit"}
-        return {"scope": "standalone"}
+            return {"scope": review_scope_names.SCOPE_BRANCH_EXIT}
+        return {"scope": review_scope_names.SCOPE_STANDALONE}
     if header.get("phase"):
         return {"scope": handback.SCOPE_PHASE, "phase": header["phase"]}
     return {"scope": handback.SCOPE_PHASE}

@@ -27,6 +27,8 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
   and each `fix` finding row of the run carries the same word.
 - A `/review` run with a base logs its run, finding, ask and outcome rows at scope `branch-exit`, as the launch passes
   to the ask commands; a run with no base stays `standalone`.
+- `lib/review_scope_names.py` owns the branch-exit and standalone scope words, and every script that writes or reads one
+  imports it.
 
 ## Evidence
 

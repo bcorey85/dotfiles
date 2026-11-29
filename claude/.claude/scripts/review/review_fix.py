@@ -131,6 +131,7 @@ import handoff_files
 import plan_format
 import review_asks
 import review_launch
+import review_scope_names
 import review_user_ruled
 import script_utils
 import uncommitted_hunks
@@ -226,7 +227,8 @@ def parse_aikido(spec):
 def packet_arguments(argv):
     parser = argument_parser("packet")
     parser.add_argument("--skill", required=True, choices=["review", "fix"])
-    parser.add_argument("--scope", default="standalone", choices=["branch-exit", "standalone"])
+    parser.add_argument("--scope", default=review_scope_names.SCOPE_STANDALONE,
+                        choices=[review_scope_names.SCOPE_BRANCH_EXIT, review_scope_names.SCOPE_STANDALONE])
     parser.add_argument("--lane")
     parser.add_argument("--source", default="handoff", choices=SOURCES)
     parser.add_argument("--escape", action="append", default=[])

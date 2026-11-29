@@ -70,6 +70,7 @@ from flow_common import (
     target_files,
     work_tree_merge_base,
 )
+from review_scope_names import SCOPE_BRANCH_EXIT, SCOPE_STANDALONE
 
 LOG_ESCAPE = os.environ.get("REFACTOR_LOG_ESCAPE") or str(CLAUDE / "scripts" / "telemetry" / "log-escape")
 LOG_FINDING = os.environ.get("REFACTOR_LOG_FINDING") or str(CLAUDE / "skills" / "review" / "log-review-finding")
@@ -457,7 +458,7 @@ def escape_row_pairs(finding, validated_log):
 def finder_row_writes(mode, base, validated_log):
     """The finder's run row, then one row per finding."""
     findings, finder = validated_log["findings"], validated_log["finder"]
-    scope = "branch-exit" if mode == "branch" else "standalone"
+    scope = SCOPE_BRANCH_EXIT if mode == "branch" else SCOPE_STANDALONE
     diff_loc = diff_loc_for(mode, base, validated_log["targets"])
     common = [f"lane={validated_log['lane']}", f"scope={scope}", "phase=-", "iter=0"]
     writes = [(LOG_FINDING, ["kind=run", *common, f"gate={finder}", f"n_findings={len(findings)}",

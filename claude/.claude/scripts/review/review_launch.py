@@ -43,6 +43,7 @@ import plan_format
 import process_group
 import resume_review_gate
 import review_fix_state
+import review_scope_names
 import review_user_ruled
 import reviewed_tree
 import reviewer_dispatch
@@ -438,7 +439,7 @@ def handoff_text(options, paths, findings, base):
 def packet_args(options, launch_file):
     args = [reviewer_dispatch.SKILL_FLAG, options.skill]
     if options.base:
-        args += ["--scope", "branch-exit"]
+        args += ["--scope", review_scope_names.SCOPE_BRANCH_EXIT]
     return [*args, "--lane", options.lane, "--launch", str(launch_file)]
 
 

@@ -118,3 +118,8 @@ N/A (telemetry rows only)
   `HEAD` differ from that hash in files other than spec.md, so each line is false. Decision: each line diffs
   `4b1eb56fb331834dc8a6c00674685fe9cb850287` against the lane tip `8e1590ea51911f87122e1e54322d3c0c91722905`, and the
   Suite line says the comparison is with that lane tip.
+- Phase 1, 2026-11-28, ruling by agent-evals-74 (criteria owner: session; no criterion changes): the branch-wide smell
+  pass widened the change past the Out list. The branch-exit and standalone scope words moved from `handback.py` to
+  `lib/review_scope_names.py`, and `review_fix.py`, `review_launch.py`, `review_loop_main.py`, `verify-log`,
+  `refactor_flow.py` and `log-review-finding` import them. Decision: accept it, so each word has one owner. The
+  /review of it stopped at its cap with one open finding, the new module's docstring; it was accepted and fixed by hand.

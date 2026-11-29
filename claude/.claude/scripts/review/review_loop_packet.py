@@ -65,7 +65,10 @@ def ask_entries(outcome):
     for ask in outcome["asks"]:
         identity = outcome["ask_identities"].get(ask) or outcome["row_identity"]
         gate = outcome["ask_gates"].get(ask, handback.DEFAULT_GATE)
-        asks.append(ask_entry(ask, gate, outcome["ask_ids"].get(ask), ask in outcome["user_only_asks"], identity))
+        finding_id = outcome["ask_ids"].get(ask)
+        user_only = ask in outcome["user_only_asks"]
+        entry = ask_entry(ask, gate, finding_id, user_only, identity)
+        asks.append(entry)
     dropped = outcome["dropped_asks"]
     return asks + [{"text": ask.text, "file_line": located(ask), "drop_reason": reason} for ask, reason in dropped]
 

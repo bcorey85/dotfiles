@@ -29,7 +29,8 @@ full_check_gate.CHECK_TIMEOUT_SECONDS is killed with its process
 group, and a check whose step stops on a missing path is a check-command error. A check that fails on a missing
 module the repo declares as a dependency, or that exits 127 on a shell line that names a missing program, is an
 environment gap. None is a failure: the packet's `full_check` says
-`not run (CI)`, `not run (CI gate: <run>)`, `not run (no check found; ...)`, `not run (skipped by the caller)`,
+`not run (CI)`, `not run (CI gate: <run>)`, `not run (CI gate: <run>); not verified: <reason>`,
+`not run (no check found; ...)`, `not run (skipped by the caller)`,
 `not run (the change touches no part of the discovered check)`, `not run (timeout)`,
 `not run (check-command error: ...)`, `not run (environment gap: ...)` or, when the phase's Expected red lines
 leave out the whole check, `not run (expected red until Phase <id>[, <id>...])`. An exit 0 with no runner summary, or

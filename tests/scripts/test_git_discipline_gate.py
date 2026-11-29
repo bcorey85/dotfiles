@@ -1933,12 +1933,102 @@ class LandLaneGateTest(GateCaseBase):
             "cat <<'EOF'\npython3 tools/land_lane.py my-lane\nEOF",
             'git log --grep "python3 tools/land_lane.py"',
             "xargs rg land_lane.py",
+            "flock /tmp/l xargs rg land_lane.py",
             "bash -c 'echo land_lane.py'",
             "sh ~/.claude/scripts/tools/hook-python claude/.claude/scripts/tools/other.py land_lane.py",
         )
         for mention in mentions:
             with self.subTest(mention=mention):
                 self.assert_allowed(mention)
+
+    def assert_forms_denied(self, forms):
+        """Each form, with X standing for the script name, is denied with the land_lane reason."""
+        for form in forms:
+            command = form.replace("X", "land_lane.py")
+            with self.subTest(form=form):
+                reason = self.assert_denied(command, self.DENIED)
+                self.assertIn("only the user runs it, as a `!` line", reason)
+
+    def test_a_script_behind_launcher_options_is_denied(self):
+        self.assert_forms_denied((
+            "xargs -n 1 X my-lane", "watch -n 1 X my-lane", "xargs -n1 X", "xargs -0n 1 X", "xargs -rn1 X",
+            "xargs -I {} X {}", "xargs -I{} X {}", "xargs -i X {}", "xargs -in X", "xargs -e X", "xargs -l X",
+            "xargs --max-args 1 X", "xargs --max-args=1 X", "xargs --max-lines X", "xargs --replace X",
+            "xargs -a list X", "xargs -n 1 -- X", "xargs -P2 -n 1 X", "/usr/bin/xargs -n 1 tools/X",
+            "echo a | xargs -n 1 X", "timeout 5 xargs -n 1 X", "watch --interval 1 X", "watch --interval=1 X",
+            "watch -d X", "watch -dn X", "watch -d -n 1 X", "watch -x X", "parallel -j 4 X ::: a"))
+
+    def test_a_script_behind_flock_is_denied(self):
+        self.assert_forms_denied((
+            "flock /tmp/l X x", "flock -n /tmp/l X x", "flock -w 5 /tmp/l X", "flock -w5 /tmp/l X",
+            "flock -nE 7 /tmp/l X", "flock --timeout=5 /tmp/l X", "flock -- /tmp/l X", "flock /tmp/l -c 'X x'",
+            "flock /tmp/l --command 'python3 X x'", "flock /tmp/ssh X x", "flock eval X x"))
+
+    def test_a_launched_command_is_read_through_its_wrappers_and_text(self):
+        self.assert_forms_denied((
+            "xargs env X", "xargs timeout 5 X", "xargs watch -n 1 X", "xargs -n 1 bash -c 'X x'",
+            "xargs -n 1 hook-python X", "xargs -n 1 sh hook-python X", r"find . -exec env X {} \;",
+            "find . -execdir X {} +", "watch -n 1 'X x'", "watch 'python3 X x'", "watch -n 1 'bash -c \"X x\"'",
+            "watch -nx 'X x'", "watch -dx 'X x'", "watch rg 'a|X' docs", "parallel 'X {}' ::: a",
+            "bash -c 'xargs -n 1 X x'", 'eval "watch -n 1 X"', "parallel --unlisted v python3 X"))
+
+    def test_a_shell_text_behind_watch_or_parallel_is_denied(self):
+        self.assert_forms_denied((
+            "watch bash -c 'X x'", "watch -n 1 bash -c 'python3 X x'", "watch eval 'X x'", "watch -x eval 'X x'",
+            "watch -x bash -c 'python3 X x'", "watch --exec sh -c 'env X x'", "watch -tx bash -c 'timeout 5 X'",
+            "watch -xn 1 X", "watch -xn 1 bash -c 'X x'", "watch -n 1 -x bash -c 'X x'",
+            "parallel bash -c 'X {}' ::: a", "parallel -q bash -c 'X {}' ::: a",
+            "parallel --quote sh -c 'env X {}' ::: a", "parallel -kq bash -c 'X {}' ::: a",
+            "parallel -j 4 -q X ::: a", "parallel -q X :::: list"))
+
+    def test_a_launcher_that_only_names_the_script_passes(self):
+        mentions = (
+            'echo "xargs -n 1 X x"', "rg 'watch -n 1 X' docs", "xargs rg X", "xargs -n 1 rg X",
+            'xargs -n 1 echo "X x"', "watch -n 1 rg X", "watch -n 1 'rg X'", "watch 'echo \"python3 X\"'",
+            "watch bash -c 'rg X docs'", "watch -x bash -c 'rg X docs'", "watch -x rg 'a|X' docs",
+            "watch -x rg '(X)' docs", "watch --exec rg 'a;X' docs", "watch -tx rg 'a|X' docs",
+            "watch -xn 1 rg 'a|X' docs", "flock /tmp/l rg X", "flock /tmp/l -c 'rg X'",
+            "parallel -j 4 'rg X' ::: a", "parallel -q rg 'a|X' {} ::: docs", "parallel rg {} docs ::: 'a;X'",
+            "parallel rg {} docs :::+ 'a;X'", "parallel rg {} docs :::: 'a;X'", "parallel rg {} docs ::::+ 'a;X'")
+        for mention in mentions:
+            with self.subTest(mention=mention):
+                self.assert_allowed(mention.replace("X", "land_lane.py"))
+
+    def test_over_denials_of_bare_and_nested_launchers_are_denied(self):
+        self.assert_forms_denied((
+            "flock X rg x", "watch 'cat tools/X'", "xargs rg -e python3 X", "flock /tmp/l xargs -a X cat",
+            "flock /tmp/l -c 'flock X rg x'", "xargs -a X cat"))
+
+    def test_launcher_forms_that_run_something_else_pass(self):
+        forms = ("watch -n 1 'cat tools/X'", "xargs -r rg X", "xargs -0 rg X", "xargs -in rg X",
+                 "watch --differences rg X", "flock /tmp/l -- X")
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form.replace("X", "land_lane.py"))
+
+    def test_cut_off_launcher_commands_that_run_nothing_pass(self):
+        forms = ("xargs -n", "flock f -c", "watch -n", "parallel -q")
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form)
+
+    def test_a_script_behind_each_listed_value_option_is_denied(self):
+        xargs_options = [
+            "-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s", "-J", "-R", "-S", "--arg-file", "--delimiter",
+            "--max-args", "--max-procs", "--max-chars", "--process-slot-var"]
+        watch_options = ["-n", "-q", "-s", "--interval", "--equexit", "--shotsdir"]
+        flock_options = ["-w", "-E", "--timeout", "--wait", "--conflict-exit-code", "--start", "--length"]
+        parallel_options = [
+            "-j", "-P", "-N", "-n", "-L", "-I", "-a", "-S", "-d", "-C", "-E", "-s", "-U", "--jobs", "--max-procs",
+            "--max-replace-args", "--max-args", "--arg-file", "--sshlogin", "--sshloginfile", "--delimiter",
+            "--colsep", "--max-chars", "--delay", "--timeout", "--joblog", "--results", "--workdir", "--wd",
+            "--tmpdir", "--load", "--memfree", "--retries", "--halt", "--tagstring", "--block", "--nice", "--env",
+            "--header", "--recstart", "--recend"]
+        forms = [f"xargs {option} 4 X" for option in xargs_options]
+        forms += [f"watch {option} 4 X" for option in watch_options]
+        forms += [f"flock {option} 5 /tmp/l X" for option in flock_options]
+        forms += [f"parallel {option} 4 X ::: a" for option in parallel_options]
+        self.assert_forms_denied(forms)
 
 
 class SharedCloneCommitTest(GateCaseBase):

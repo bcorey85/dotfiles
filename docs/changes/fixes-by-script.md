@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-887 fix notes
+888 fix notes
 
 Recent: the 7 days up to 2026-11-28, the newest note.
 
@@ -24,7 +24,7 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/coder-gate | 33 | 5 |
 | script/script-utils | 33 | 8 |
 | script/plan-format | 32 | 8 |
-| script/git-discipline-gate | 26 | 12 |
+| script/git-discipline-gate | 27 | 13 |
 | script/quality-check-cap | 25 | 4 |
 | script/shell-write-gate | 24 | 0 |
 | script/pull-keep-index | 23 | 11 |
@@ -129,6 +129,7 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/git-commit-calls | 2 | 1 |
 | script/herdr-wake-limited | 2 | 1 |
 | script/hook-python | 2 | 0 |
+| script/land-lane | 2 | 2 |
 | script/ledger-deferred | 2 | 0 |
 | script/log-escape-check | 2 | 0 |
 | script/log-review-check | 2 | 0 |
@@ -195,7 +196,6 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/human-turn-lookup | 1 | 1 |
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
-| script/land-lane | 1 | 1 |
 | script/lane-env | 1 | 1 |
 | script/ledger-hook | 1 | 0 |
 | script/lint | 1 | 1 |

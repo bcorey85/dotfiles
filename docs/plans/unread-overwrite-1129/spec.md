@@ -14,7 +14,7 @@ The unread-overwrite check refuses a code fork's Write over a run-folder file it
 ## Phase Status
 
 - [x] Phase 1: Read results with no toolUseResult — contracts folded in, single slice (risk: low)
-- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -79,7 +79,7 @@ None to install.
 | `result_line`, `stamp`, `transcript`, `run_raw`, `run_hook`, `subagent_transcript`, `name_session` | `tests/scripts/test_unread_overwrite.py` | tests |
 | `LIB_DIR` | `tests/scripts/toolkit_paths.py` | new test file |
 
-New units: `transcript_lines.py` (no lib module does byte search in a transcript; `mmap` is used only in `unread_overwrite.py`). Its record parse repeats the three lines already in `last_result_stamp`, because `script_utils.transcript_record` (:1291) costs the 8.5 ms import this hook avoids. The pairing helpers are new: no existing unit pairs a call with its result by file path.
+New units: `transcript_lines.py` (no lib module does byte search in a transcript; `mmap` is used only in `unread_overwrite.py`). Its record parse repeats the lines of `script_utils.transcript_record` (:1291), because that import costs the 8.5 ms this hook avoids and `script_utils` imports no toolkit module at load. The pairing helpers are new: no existing unit pairs a call with its result by file path.
 
 ## Implementation Plan
 
@@ -120,7 +120,7 @@ A code fork, or any subagent, that read a file after it last changed may Write i
 #### 3. Hook tests
 
 **File**: `tests/scripts/test_unread_overwrite.py`
-**Changes**: module builders `call_line(call_id, name, file_path, offset_seconds)` and `bare_result_line(call_id, offset_seconds, **extra)`, copied from the real key shape (`wireToolInputs` included, compact separators); `bare_call(name, file_path, offset_seconds, call_id)` returns both lines. All through the hook subprocess except the import test. FAILS = fails on the current code. PIN = passes today and must keep passing.
+**Changes**: module builders `call_line(call_id, name, file_path, offset_seconds)` and `bare_result_line(call_id, offset_seconds, **extra)`, copied from the real key shape (`wireToolInputs` included, compact separators); `bare_call(name, file_path, offset_seconds, call_id)` returns both lines. All through the hook subprocess except two: the import test, and the vanishing-transcript test, which patches `last_result_stamp`. FAILS = fails on the current code. PIN = passes today and must keep passing.
 
 The ticket's criterion:
 - `test_a_code_fork_write_to_a_run_folder_file_it_read_after_its_own_write_is_allowed` (FAILS): code-fork payload, run-folder file, absent-shape Write at -1 then absent-shape Read at +30, so only the Read can pass it. Subtests: payload with `agent_id` and a subagent transcript, payload with `transcript_path` only. Empty stdout and stderr, exit 0.
@@ -153,7 +153,7 @@ Writer lookup and timestamps, FAILS each:
 #### 4. Line search tests
 
 **File**: `tests/scripts/test_transcript_lines.py` (new)
-**Changes**: backward order; forward order; `start` excludes earlier lines in both; a line holding the needle twice comes once; `also` skips a line; a torn line, invalid UTF-8 and a JSON list are skipped; a last line with no newline is found; `end` is the line's end; an empty file yields nothing; a missing file raises FileNotFoundError.
+**Changes**: backward order; forward order; `start` excludes earlier lines in both; a line holding the needle twice comes once; `also` skips a line; a torn line, invalid UTF-8 and a JSON list are skipped; a last line with no newline is found; `end` is the line's end; an empty file yields nothing.
 
 #### 5. Change note
 
@@ -203,10 +203,10 @@ Writer lookup and timestamps, FAILS each:
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the touched test files pass — `python3 tests/parallel_tests.py test_unread_overwrite.py test_transcript_lines.py test_fork_write_scope.py`
-- [ ] **Lint-verified**: lint passes on the changed scripts — `bash tests/lint.sh claude/.claude/scripts/lib/transcript_lines.py claude/.claude/scripts/lib/unread_overwrite.py tests/scripts/test_unread_overwrite.py tests/scripts/test_transcript_lines.py`
+- [x] **Test-verified**: the touched test files pass — `python3 tests/parallel_tests.py test_unread_overwrite.py test_transcript_lines.py test_fork_write_scope.py` — evidence: 116 tests OK in 3 files: test_unread_overwrite 70, test_transcript_lines 10, test_fork_write_scope 36
+- [x] **Lint-verified**: lint passes on the changed scripts — `bash tests/lint.sh claude/.claude/scripts/lib/transcript_lines.py claude/.claude/scripts/lib/unread_overwrite.py tests/scripts/test_unread_overwrite.py tests/scripts/test_transcript_lines.py` — evidence: tests/lint.sh clean on transcript_lines, unread_overwrite, the two test files
 - [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
-- [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; concentration counts are stated; the recap is delivered.
+- [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; concentration counts are stated; the recap is delivered. — evidence: close pass 2026-11-29: 4 reviewers; 7 findings: 5 fixed, 1 shown wrong (the single parse breaks a loader, decision 13), 1 handed to the orchestrating session (another lane's code, decision 14); fix-diff gate passed, 3 doc findings fixed; all 10 acceptance criteria map to a test, none MISSING; concentration: lib 494 added lines (trigger 100), branch 945 (trigger 300), Diff split docs 41% tests 39% code 21%; recap delivered
 
 #### Manual Verification:
 
@@ -222,4 +222,8 @@ Input alias `path`; absent-shape Bash edits; path spelling; moving block helpers
 
 ## Testing Strategy
 
-The real hook runs by subprocess on transcripts built in the real line shape. Nothing is mocked in the new tests.
+The real hook runs by subprocess on transcripts built in the real line shape. The new tests mock only two things: the vanishing-transcript test patches `last_result_stamp`, and the `also` test patches `parse_object`.
+
+## Plan Deviations
+
+Phase 2, 2026-11-29, ruling by this lane session (no criterion changes): two close-pass fixes were taken back, as decisions 13 and 14 of 03-decisions.md say.

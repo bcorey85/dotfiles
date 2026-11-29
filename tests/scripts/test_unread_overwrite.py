@@ -624,14 +624,104 @@ class UnreadOverwriteTest(unittest.TestCase):
         self.assertNotIn("first-id", reason)
 
     def test_a_main_session_with_a_recorded_read_does_not_load_script_utils(self):
-        second = self.transcript("second-id", [result_line(str(self.shared_log), 30, "read")])
+        path = str(self.shared_log)
+        pending_write = with_changes(call_line("w", "Write", path, 40), type="api-request-blob")
+        second = self.transcript("second-id", [call_line("r0", "Read", path, 20), result_line(path, 30, "read"),
+                                               pending_write])
         code = ("import sys; sys.path.insert(0, sys.argv[1]); import unread_overwrite; "
                 "reason = unread_overwrite.unread_overwrite_reason(sys.argv[2], {'transcript_path': sys.argv[3]}); "
-                "print(reason is None, 'script_utils' in sys.modules)")
+                "print(reason is None, 'script_utils' in sys.modules, 'session_registry' in sys.modules)")
         env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.config_dir))
         process = subprocess.run([sys.executable, "-c", code, str(toolkit_paths.LIB_DIR), str(self.shared_log),
                                   str(second)], capture_output=True, text=True, env=env, check=False)
-        self.assertEqual(process.stdout.strip(), "True False", process.stderr)
+        self.assertEqual(process.stdout.strip(), "True False False", process.stderr)
+
+    def test_a_recorded_read_then_a_pending_call_lets_the_write_through(self):
+        path = str(self.shared_log)
+        refused = bare_result_line("w1", 40, toolUseResult="Error: refused", is_error=True)
+        cases = {"pending": [result_line(path, 30, "read"), call_line("w1", "Write", path, 40)],
+                 "refused": [result_line(path, 30, "read"), call_line("w1", "Write", path, 40), refused]}
+        for label, lines in cases.items():
+            with self.subTest(label):
+                self.assertIsNone(self.seen_by(lines), label)
+
+    def test_the_latest_call_decides_when_an_earlier_one_has_a_fresh_result(self):
+        path = str(self.shared_log)
+        cases = {
+            "two complete calls": [*bare_call("Read", path, 30, "r1"), *bare_call("Read", path, -30, "r2")],
+            "results out of order": [call_line("r1", "Read", path, 30), call_line("r2", "Read", path, -30),
+                                     bare_result_line("r2", -30), bare_result_line("r1", 30)],
+            "recorded read then a stale call": [result_line(path, 30, "read"), *bare_call("Read", path, -30, "r1")],
+        }
+        for label, lines in cases.items():
+            with self.subTest(label):
+                self.assertIsNotNone(self.seen_by(lines), label)
+
+    def test_a_call_made_before_the_recorded_result_is_not_paired_with_a_later_bare_result(self):
+        path = str(self.shared_log)
+        lines = [call_line("r1", "Read", path, -40), result_line(path, -30, "read"), bare_result_line("r1", 30)]
+        self.assertIsNotNone(self.seen_by(lines))
+
+    def two_read_call(self, path, first_id, second_id):
+        """One assistant line holding a Read block of `path` for each id, in order."""
+        both = json.loads(call_line(first_id, "Read", path, 30))
+        second = json.loads(call_line(second_id, "Read", path, 30))
+        both["message"]["content"].append(second["message"]["content"][0])
+        return json.dumps(both, separators=(",", ":"))
+
+    def test_two_reads_of_one_path_on_one_line_are_paired_by_their_own_ids(self):
+        path = str(self.shared_log)
+        call = self.two_read_call(path, "a", "b")
+        only_a = [call, bare_result_line("a", 30)]
+        a_fresh_b_stale = [call, bare_result_line("a", 30), bare_result_line("b", -30)]
+        self.assertIsNone(self.seen_by(only_a))
+        self.assertIsNotNone(self.seen_by(a_fresh_b_stale))
+
+    def test_an_integer_call_id_is_not_paired(self):
+        path = str(self.shared_log)
+        lines = [call_line(5, "Read", path, 30), bare_result_line(5, 30)]
+        self.assertIsNotNone(self.seen_by(lines))
+
+    def result_with_content(self, call_id, content):
+        result = json.loads(bare_result_line(call_id, 30))
+        result["message"]["content"][0]["content"] = content
+        return json.dumps(result, separators=(",", ":"))
+
+    def test_a_result_that_is_not_an_error_counts_whatever_its_content(self):
+        path = str(self.shared_log)
+        image = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}]
+        unchanged = "File unchanged since last read. The content from the earlier Read is still current."
+        results = {"is_error false": bare_result_line("r1", 30, is_error=False),
+                   "image blocks": self.result_with_content("r1", image),
+                   "unchanged file text": self.result_with_content("r1", unchanged)}
+        for label, result in results.items():
+            with self.subTest(label):
+                self.assertIsNone(self.seen_by([call_line("r1", "Read", path, 30), result]), label)
+
+    def test_a_read_through_a_symlink_or_a_relative_spelling_does_not_count_when_bare(self):
+        link = self.root / "link.md"
+        link.symlink_to(self.shared_log)
+        spellings = {"symlink": str(link), "relative": os.path.relpath(self.shared_log)}
+        for label, spelling in spellings.items():
+            with self.subTest(label):
+                self.assertIsNotNone(self.seen_by(bare_call("Read", spelling, 30, "r1")), label)
+
+    def test_a_transcript_that_vanishes_in_the_writer_lookup_is_skipped(self):
+        first = self.transcript("first-id", [result_line(str(self.shared_log), 10, "write")])
+        second = self.transcript("second-id", [])
+        real_stamp = unread_overwrite.last_result_stamp
+
+        def vanishing(transcript, file_path, kinds):
+            if pathlib.Path(transcript) == first:
+                raise FileNotFoundError(str(transcript))
+            return real_stamp(transcript, file_path, kinds)
+
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config_dir)}), \
+                mock.patch.object(unread_overwrite, "last_result_stamp", side_effect=vanishing):
+            reason = unread_overwrite.unread_overwrite_reason(str(self.shared_log),
+                                                              {"transcript_path": str(second)})
+        self.assertIn("no live Claude session's Write", reason)
+        self.assertNotIn("could not be looked up", reason)
 
     def test_a_bare_write_or_edit_names_its_writer(self):
         for name in ("Write", "Edit"):

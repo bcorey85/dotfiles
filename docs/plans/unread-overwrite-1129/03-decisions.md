@@ -1,7 +1,7 @@
 # Design Decisions — unread-overwrite-1129
 
 > Research: ./02-research.md
-> Status: 12/12 resolved
+> Status: 14/14 resolved
 
 ## Queue
 
@@ -17,6 +17,8 @@
 - [x] Q1. Whether "every other case stays as it is" covers the writer's name in a deny — from backend-architect
 - [x] Q2. Whether an Owners line for a new module is in reach — from backend-architect
 - [x] G1. Whether the pairing reader also calls `makes_own_calls` — design gap from backend-architect
+- [x] C1. One parse of a transcript line — from the close pass
+- [x] C2. The `row_identity` finding — from the close pass
 
 ## Resolved
 
@@ -95,6 +97,15 @@ Every choice below was ruled by this lane session on 2026-11-29, under the orche
 - **Reasoning:** the extra test changes nothing.
 - **Alternatives rejected:** call it too: a redundant check for the reader of the code.
 - **Trade-off accepted:** none.
+
+### 13. Close pass: one parse of a transcript line (2026-11-29, ruled by this lane session)
+- **Choice:** decision 6 stands: `script_utils` is untouched and `transcript_lines.parse_object` keeps its own short parse.
+- **Reasoning:** a close-pass fix made `script_utils` import `transcript_lines`. A module load by file path alone, as a rule-meter loader does, then raised ModuleNotFoundError (reproduced).
+- **Trade-off accepted:** the five-line parse exists twice.
+
+### 14. Close pass: the `row_identity` finding (2026-11-29, ruled by this lane session)
+- **Choice:** not fixed here. `review_loop_main.py` and `review_loop_script.py` stay as they are on the base; the finding goes to the orchestrating session.
+- **Reasoning:** the code came from another lane, through the base, and the ticket asks to keep every other case as it is.
 
 ## Direction & Constraints
 

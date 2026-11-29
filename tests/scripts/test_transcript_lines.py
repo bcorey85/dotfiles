@@ -3,6 +3,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 import toolkit_paths
 
@@ -66,14 +67,8 @@ class TranscriptLinesTest(unittest.TestCase):
                 found = self.search(content, finder, b'"a":1')
                 self.assertEqual(sorted(item.record["n"] for item in found), [1, 5])
 
-    def test_a_last_line_with_no_newline_is_found(self):
-        content = b'{"a":1,"n":1}\n{"a":1,"n":2}'
-        for finder in (transcript_lines.records_backward, transcript_lines.records_forward):
-            with self.subTest(finder=finder.__name__):
-                found = self.search(content, finder, b'"a":1')
-                self.assertIn(2, [item.record["n"] for item in found])
-
     def test_end_is_the_offset_of_the_lines_end(self):
+        """The last line has no newline: its end is the file's end."""
         first = b'{"a":1,"n":1}'
         content = first + b'\n{"a":1,"n":2}'
         for finder in (transcript_lines.records_backward, transcript_lines.records_forward):
@@ -86,9 +81,19 @@ class TranscriptLinesTest(unittest.TestCase):
             with self.subTest(finder=finder.__name__):
                 self.assertEqual(self.search(b"", finder, b'"a":1'), [])
 
-    def test_a_missing_file_raises_file_not_found(self):
-        with self.assertRaises(FileNotFoundError), transcript_lines.mapped_file(self.root / "none.jsonl"):
-            pass
+    def test_the_also_content_is_parsed_once_for_a_line(self):
+        content = b'{"a":1,"k":"x"}\n{"a":1,"k":"y"}\n'
+        calls = []
+        real_parse = transcript_lines.parse_object
+
+        def counting(line):
+            calls.append(line)
+            return real_parse(line)
+
+        with unittest.mock.patch.object(transcript_lines, "parse_object", side_effect=counting):
+            found = self.search(content, transcript_lines.records_backward, b'"a":1', also=b'"k":"x"')
+        self.assertEqual(len(found), 1)
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

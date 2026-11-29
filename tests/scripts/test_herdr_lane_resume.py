@@ -370,6 +370,33 @@ class CloseTest(HerdrLaneResumeTest):
         self.assertEqual(self.recorded_events(), [])
         self.assertEqual(self.lane_names(), [NAME])
 
+    def test_stderr_noise_from_a_successful_agent_list_does_not_break_a_close(self):
+        self.arrange_open_lane()
+        real_python = shutil.which("python3")
+        write_stub(self.bin_dir / "python3", f'''if [ "$2" = agents-in ]; then echo 'WARN mise is not reachable' >&2; fi
+exec {real_python} "$@"''')
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(self.recorded_events(), ["herdr workspace close wX", self.prune_event([])])
+
+    def test_a_failed_agent_list_still_prints_its_stderr_reason(self):
+        self.arrange_open_lane()
+        real_python = shutil.which("python3")
+        write_stub(self.bin_dir / "python3", f'''if [ "$2" = agents-in ]; then
+  echo '[]'; echo 'herdr server unreachable' >&2; exit 2
+fi
+exec {real_python} "$@"''')
+
+        result = self.run_script("--close", NAME)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "herdr-lane-resume: herdr server unreachable; nothing changed\n")
+        self.assertEqual(self.recorded_events(), [])
+        self.assertEqual(self.lane_names(), [NAME])
+
     def test_workspace_with_a_null_label_is_still_closed(self):
         self.add_lane()
         self.set_workspaces([{"workspace_id": "wX", "label": None,

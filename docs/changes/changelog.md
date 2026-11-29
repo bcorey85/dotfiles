@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1339 changes
+1340 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -96,6 +96,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [The herdr test files pass with no network](notes/2026-11-29-the-herdr-test-files-pass-with-no-network.md) [script/herdr-lane-resume, script/herdr-worktree-watch] toolkit_paths.py sets MISE_OFFLINE unless the caller set it, and a warning on a helper's stderr no longer breaks a lane close or the worktree watch.
 * [A subagent's Read, Write or Edit result with no toolUseResult counts in the unread-overwrite check](notes/2026-11-29-a-subagent-s-read-write-or-edit-result-with-no.md) [script/unread-overwrite, script/transcript-lines] The unread-overwrite check pairs a Read, Write or Edit call with its result line that has no toolUseResult, so a code-fork can rewrite a run-folder file it has read.
 * [Every criteria section of a ticket is read, not only the first](notes/2026-11-28-every-criteria-section-of-a-ticket-is-read-not.md) [script/plan-format, script/queue-ticket-text] A ticket with several criteria sections at one heading level now yields the items of every section, in document order. Before, only the first section was read and checked.
 * [land_lane gate denies the script behind launcher options](notes/2026-11-28-land-lane-gate-denies-the-script-behind-launcher.md) [script/git-discipline-gate, script/land-lane] The land_lane.py gate reads xargs, watch, flock and parallel past their listed options and denies a run of the script behind them; some forms still pass, and launched_command.py names the known limits. A denial that held before still holds, over-denials included.

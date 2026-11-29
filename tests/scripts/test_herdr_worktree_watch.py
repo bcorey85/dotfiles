@@ -5,6 +5,7 @@ Checks what the watcher logs and shows when the forked workspace is still open a
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import time
@@ -181,6 +182,30 @@ esac""")
         log_lines = self.log.read_text().splitlines()
         self.assertEqual(log_lines.count("lane repo-fork: lane lookup failed: bad lane file"), 1)
         self.assert_recovery_steps("\n".join(line for line in log_lines if "lookup failed" not in line))
+
+    def test_stderr_noise_from_the_lane_lookup_still_finds_the_entry(self):
+        self.add_lane()
+        self.stub_herdr_api(workspace_open=False, pane=PANE_WITH_SESSION)
+        real_python = shutil.which("python3")
+        write_stub(self.bin_dir / "python3", f"echo 'WARN mise is not reachable' >&2\nexec {real_python} \"$@\"")
+
+        finished = self.run_watch()
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.log.read_text().splitlines(), LANE_RECOVERY_LINES)
+        self.assertEqual(self.lane_session_id(), "s1")
+
+    def test_a_warning_before_the_not_found_reply_still_logs_the_recovery_steps(self):
+        self.add_lane()
+        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+    "pane get") echo '{PANE_WITH_SESSION}' ;;
+    "workspace get") echo 'WARN stale socket ignored' >&2; {WORKSPACE_NOT_FOUND_COMMAND} ;;
+esac""")
+
+        finished = self.run_watch()
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.log.read_text().splitlines(), LANE_RECOVERY_LINES)
 
     def test_an_entry_whose_session_id_cannot_be_stored_logs_one_line_and_keeps_the_manual_steps(self):
         lanes_stub = self.root / "stub-lanes.py"

@@ -56,6 +56,8 @@ bin_dir="$(cd "$(dirname "$0")" && pwd)"
 . "$(dirname "$(readlink -f "$0")")/../lib/toolkit-tools.bash"
 # shellcheck source-path=SCRIPTDIR/../lib source=main-checkout.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/main-checkout.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=capture-apart.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/capture-apart.bash"
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 
@@ -101,10 +103,13 @@ lane_entry() {
 # $3 limits the rows to agents of that kind (for example "claude"); empty means every agent.
 # session_pane.py decides which agents are inside the folder.
 agents_in() {
-    local agents rows outcome="${2:-nothing changed}" kind="${3:-}"
-    agents=$(python3 "$session_pane" agents-in "$1" ${kind:+"$kind"} 2>&1) \
-        || fail "$agents; $outcome"
-    rows=$(jq -r '.[] | [.pane_id, (.agent_status // "")] | join(" ")' <<<"$agents") \
+    local rows status=0 outcome="${2:-nothing changed}" kind="${3:-}"
+    capture_apart python3 "$session_pane" agents-in "$1" ${kind:+"$kind"} || status=$?
+    # A warning on stderr of a successful list is not part of the list; a failure prints its reason.
+    if [ "$status" -ne 0 ]; then
+        fail "${captured_err:-$captured_out}; $outcome"
+    fi
+    rows=$(jq -r '.[] | [.pane_id, (.agent_status // "")] | join(" ")' <<<"$captured_out") \
         || fail "session_pane.py agents-in printed an unexpected shape; $outcome"
     [ -z "$rows" ] || printf '%s\n' "$rows"
 }

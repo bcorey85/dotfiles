@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-890 fix notes
+891 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -56,6 +56,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/phase-start | 8 | 4 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
+| script/herdr-lane-resume | 7 | 5 |
 | script/herdr-phase-change | 7 | 0 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
@@ -66,8 +67,8 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/agent-model-guard | 6 | 2 |
 | script/full-check-gate | 6 | 1 |
 | script/handback-store | 6 | 0 |
-| script/herdr-lane-resume | 6 | 4 |
 | script/herdr-worktree-prune | 6 | 4 |
+| script/herdr-worktree-watch | 6 | 3 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 3 |
 | script/pipe-shell-check | 6 | 0 |
@@ -83,7 +84,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/format-changed | 5 | 0 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 2 |
-| script/herdr-worktree-watch | 5 | 2 |
 | script/hook-input | 5 | 3 |
 | script/run-sh | 5 | 1 |
 | script/session-pane | 5 | 1 |

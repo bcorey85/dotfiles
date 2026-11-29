@@ -10,26 +10,26 @@ parse_status() {
         five_hour_pct five_hour_resets_at seven_day_pct seven_day_resets_at \
         transcript_path reading_at
     parsed=$(echo "$1" | jq -r '
-      @sh "cwd=\(.workspace.current_dir)",
-      @sh "model_name=\(.model.display_name // "unknown")",
-      @sh "context_size=\(.context_window.context_window_size // 0)",
-      @sh "used_pct=\(.context_window.used_percentage // 0)",
-      @sh "total_in=\(.context_window.total_input_tokens // 0)",
-      @sh "total_out=\(.context_window.total_output_tokens // 0)",
-      @sh "over_200k=\(.exceeds_200k_tokens // false)",
-      @sh "five_hour_pct=\(.rate_limits.five_hour.used_percentage // empty)",
-      @sh "five_hour_resets_at=\(.rate_limits.five_hour.resets_at // empty)",
-      @sh "seven_day_pct=\(.rate_limits.seven_day.used_percentage // empty)",
-      @sh "seven_day_resets_at=\(.rate_limits.seven_day.resets_at // empty)",
-      @sh "transcript_path=\(.transcript_path // empty)",
-      @sh "reading_at=\(.reading_at // empty)"
+      def scalar: if type == "array" then error("array") else . end;
+      @sh "cwd=\(.workspace.current_dir | scalar)",
+      @sh "model_name=\(.model.display_name // "unknown" | scalar)",
+      @sh "context_size=\(.context_window.context_window_size // 0 | scalar)",
+      @sh "used_pct=\(.context_window.used_percentage // 0 | scalar)",
+      @sh "total_in=\(.context_window.total_input_tokens // 0 | scalar)",
+      @sh "total_out=\(.context_window.total_output_tokens // 0 | scalar)",
+      @sh "over_200k=\(.exceeds_200k_tokens // false | scalar)",
+      @sh "five_hour_pct=\(.rate_limits.five_hour.used_percentage // empty | scalar)",
+      @sh "five_hour_resets_at=\(.rate_limits.five_hour.resets_at // empty | scalar)",
+      @sh "seven_day_pct=\(.rate_limits.seven_day.used_percentage // empty | scalar)",
+      @sh "seven_day_resets_at=\(.rate_limits.seven_day.resets_at // empty | scalar)",
+      @sh "transcript_path=\(.transcript_path // empty | scalar)",
+      @sh "reading_at=\(.reading_at // empty | scalar)"
     ')
     jq_status=$?
     eval "$parsed"
     return "$jq_status"
 }
 
-# Used percent rounded to an integer.
 round_pct() {
     printf '%.0f' "$1"
 }
@@ -53,16 +53,24 @@ weekly_state_file() {
     printf '%s/state/usage-limits.json' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 }
 
-# True when the parsed weekly percent, reset time and reading time are numbers.
+# True when the parsed weekly percent is a decimal number with no leading zero
+# and at most 3 integer digits, and both times are whole numbers of 1 to 12
+# digits with no leading zero.
 weekly_reading_is_valid() {
-    [[ $seven_day_pct =~ ^[0-9]+(\.[0-9]+)?$ ]] || return 1
-    [[ $seven_day_resets_at =~ ^[0-9]+$ ]] || return 1
-    [[ $reading_at =~ ^[0-9]+$ ]]
+    [[ $seven_day_pct =~ ^(0|[1-9][0-9]{0,2})(\.[0-9]+)?$ ]] || return 1
+    [[ $seven_day_resets_at =~ ^[1-9][0-9]{0,11}$ ]] || return 1
+    [[ $reading_at =~ ^[1-9][0-9]{0,11}$ ]]
 }
 
-# True when decimal $1 is greater than decimal $2.
-decimal_greater() {
-    awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 > b + 0) }'
+# True when the saved reading (percent, reset, reading time in $1-$3) wins over the new one ($4-$6).
+saved_reading_wins() {
+    awk -v saved_pct="$1" -v saved_reset="$2" -v saved_at="$3" \
+        -v new_pct="$4" -v new_reset="$5" -v new_at="$6" '
+        BEGIN {
+            if (saved_reset+0 != new_reset+0) exit !(saved_reset+0 > new_reset+0)
+            if (saved_pct+0 != new_pct+0) exit !(saved_pct+0 > new_pct+0)
+            exit !(saved_at+0 >= new_at+0)
+        }'
 }
 
 # The transcript's mtime in epoch seconds, or nothing when the file is gone.
@@ -74,51 +82,48 @@ transcript_mtime() {
 # Save the weekly reading of the parsed status unless the saved one wins. Run it
 # in a subshell: it parses the saved file into the same variables.
 save_weekly_reading() {
-    local new_pct=$seven_day_pct new_resets=$seven_day_resets_at new_at state_file state_dir temp_file
-    [ -n "$new_pct" ] && [ -n "$new_resets" ] || return 0
-    new_at=$(transcript_mtime "$transcript_path") || return 0
-    seven_day_pct=$new_pct seven_day_resets_at=$new_resets reading_at=$new_at
-    weekly_reading_is_valid || return 0
+    local new_pct new_resets new_at state_file state_dir temp_file
+    reading_at=$(transcript_mtime "$transcript_path") || return
+    weekly_reading_is_valid || return
+    new_pct=$seven_day_pct new_resets=$seven_day_resets_at new_at=$reading_at
 
     state_file=$(weekly_state_file)
-    if [ -f "$state_file" ] && parse_status "$(cat "$state_file")" && weekly_reading_is_valid; then
-        [ "$seven_day_resets_at" -gt "$new_resets" ] && return 0
-        if [ "$seven_day_resets_at" -eq "$new_resets" ]; then
-            decimal_greater "$seven_day_pct" "$new_pct" && return 0
-            if ! decimal_greater "$new_pct" "$seven_day_pct" && [ "$reading_at" -ge "$new_at" ]; then
-                return 0
-            fi
-        fi
+    if [ -f "$state_file" ] && parse_status "$(cat "$state_file")" && weekly_reading_is_valid \
+        && saved_reading_wins "$seven_day_pct" "$seven_day_resets_at" "$reading_at" "$new_pct" "$new_resets" "$new_at"; then
+        return
     fi
 
-    state_dir=$(dirname "$state_file")
-    mkdir -p "$state_dir" || return 0
-    temp_file=$(mktemp "$state_dir/usage-limits.XXXXXX") || return 0
+    state_dir=${state_file%/*}
+    mkdir -p "$state_dir"
+    temp_file=$(mktemp "$state_dir/usage-limits.XXXXXX") || return
     printf '{"rate_limits":{"seven_day":{"used_percentage":%s,"resets_at":%s}},"reading_at":%s}' \
-        "$new_pct" "$new_resets" "$new_at" > "$temp_file" && mv -f "$temp_file" "$state_file" && return 0
-    rm -f "$temp_file"
+        "$new_pct" "$new_resets" "$new_at" > "$temp_file" && mv -f "$temp_file" "$state_file" || rm -f "$temp_file"
 }
 
 # --weekly: print the saved weekly reading. Exit 1, with no percent, when it is
 # missing, bad or past its reset.
 print_weekly_reading() {
-    local state_file now age
+    local state_file now age age_secs left_secs left_text percent_text
     state_file=$(weekly_state_file)
     if [ ! -e "$state_file" ]; then
         echo "weekly: no saved reading at $state_file"
         return 1
     fi
-    if ! parse_status "$(cat "$state_file" 2>/dev/null)" || ! weekly_reading_is_valid; then
+    if ! parse_status "$(cat "$state_file" 2>/dev/null)" 2>/dev/null || ! weekly_reading_is_valid; then
         echo "weekly: saved reading is bad: $state_file"
         return 1
     fi
     now=$(date +%s)
-    age=$(duration_text $(( now - reading_at )))
+    age_secs=$(( now - reading_at ))
+    age=$(duration_text "$age_secs")
     if [ "$seven_day_resets_at" -le "$now" ]; then
         echo "weekly: reset has passed, reading $age old"
         return 1
     fi
-    echo "weekly: $(round_pct "$seven_day_pct")% used, resets in $(duration_text $(( seven_day_resets_at - now ))), reading $age old"
+    left_secs=$(( seven_day_resets_at - now ))
+    left_text=$(duration_text "$left_secs")
+    percent_text=$(round_pct "$seven_day_pct")
+    echo "weekly: ${percent_text}% used, resets in $left_text, reading $age old"
 }
 
 if [ "$1" = "--weekly" ]; then
@@ -129,13 +134,9 @@ fi
 # Read JSON input
 input=$(cat)
 
-# Extract all values in a single jq call
-parse_status "$input"
-parse_ok=$?
-
 # Save the weekly reading, only from input jq read whole; it never changes this
 # script's output or exit code.
-if [ "$parse_ok" -eq 0 ]; then
+if parse_status "$input"; then
     ( save_weekly_reading ) > /dev/null 2>&1 < /dev/null
 fi
 
@@ -229,8 +230,8 @@ rate_limit_info() {
     pct_int=$(round_pct "$pct")
 
     # Time until reset
-    local reset_display
-    reset_display=$(duration_text $(( resets_at - $(date +%s) )))
+    local secs_left=$(( resets_at - $(date +%s) )) reset_display
+    reset_display=$(duration_text "$secs_left")
 
     # Color-code by usage
     local color

@@ -142,10 +142,29 @@ class StatuslineWeeklyTest(unittest.TestCase):
         for result in (no_reading, not_json, missing_fields, reset_passed):
             self.assertEqual(result.returncode, 1, result.stdout)
             self.assertNotIn("%", result.stdout)
+            self.assertEqual(result.stderr, "")
         self.assertIn("no saved reading", no_reading.stdout)
         self.assertIn("usage-limits.json", not_json.stdout)
         self.assertIn("usage-limits.json", missing_fields.stdout)
         self.assertIn("reading 5m old", reset_passed.stdout)
+
+    def test_a_saved_reading_with_an_oversized_or_leading_zero_time_is_bad(self):
+        seven_day = {"used_percentage": 63.4, "resets_at": self.now + DAY}
+        cases = {
+            "oversized reset": ({**seven_day, "resets_at": 99999999999999999999}, self.now - 300),
+            "leading-zero reset": ({**seven_day, "resets_at": "09999999999"}, self.now - 300),
+            "oversized reading": (seven_day, 99999999999999999999),
+            "leading-zero reading": (seven_day, "0999999999"),
+            "leading-zero percent": ({**seven_day, "used_percentage": "063"}, self.now - 300),
+        }
+        for name, (window, reading_at) in cases.items():
+            with self.subTest(case=name):
+                self.write_saved(json.dumps({"rate_limits": {"seven_day": window}, "reading_at": reading_at}))
+                result = self.run_script("--weekly")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertNotIn("%", result.stdout)
+                self.assertEqual(result.stderr, "")
+                self.assertIn("saved reading is bad", result.stdout)
 
     def test_weekly_leaves_the_config_folder_unchanged(self):
         self.render()
@@ -175,6 +194,12 @@ class StatuslineWeeklyTest(unittest.TestCase):
         self.assertEqual(self.saved()["rate_limits"]["seven_day"],
                          {"used_percentage": 5, "resets_at": window + HOUR})
 
+        self.render(percent=100, resets_at=window + 2 * HOUR)
+        self.assertEqual(self.saved()["rate_limits"]["seven_day"]["used_percentage"], 100)
+
+        self.render(percent=0, resets_at=window + 3 * HOUR)
+        self.assertEqual(self.saved()["rate_limits"]["seven_day"]["used_percentage"], 0)
+
     def test_the_same_percent_in_the_same_window_is_replaced_only_by_a_newer_reading(self):
         window = self.now + DAY
         self.render(percent=70, resets_at=window)
@@ -184,24 +209,35 @@ class StatuslineWeeklyTest(unittest.TestCase):
         self.render(percent=70, resets_at=window)
         self.assertEqual(self.saved()["reading_at"], first_reading)
 
+        self.set_transcript_mtime(first_reading)
+        self.render(percent=70, resets_at=window)
+        self.assertEqual(self.saved()["reading_at"], first_reading)
+
         self.set_transcript_mtime(first_reading + 60)
         self.render(percent=70, resets_at=window)
         self.assertEqual(self.saved()["reading_at"], first_reading + 60)
 
     def test_a_bad_saved_file_is_replaced(self):
-        self.write_saved("not json")
-        self.render()
-        self.assertEqual(self.saved()["rate_limits"]["seven_day"]["used_percentage"], 63.4)
+        parses_but_invalid = ('{"rate_limits":{"seven_day":{"used_percentage":99,'
+                              '"resets_at":99999999999999999999}},"reading_at":1}')
+        for name, saved_text in (("not json", "not json"), ("parses but invalid", parses_but_invalid)):
+            with self.subTest(case=name):
+                self.write_saved(saved_text)
+                self.render()
+                self.assertEqual(self.saved()["rate_limits"]["seven_day"]["used_percentage"], 63.4)
 
     def test_no_transcript_path_or_a_transcript_that_is_gone_saves_nothing(self):
-        self.render(transcript=None)
+        rendered = self.render(transcript=None)
+        self.assertEqual(rendered.returncode, 0)
         self.assertFalse(self.state_file.exists())
 
-        self.render(transcript=str(self.tmp / "gone.jsonl"))
+        rendered = self.render(transcript=str(self.tmp / "gone.jsonl"))
+        self.assertEqual(rendered.returncode, 0)
         self.assertFalse(self.state_file.exists())
 
     def test_input_with_no_rate_limits_saves_nothing(self):
-        self.render(weekly=False)
+        rendered = self.render(weekly=False)
+        self.assertEqual(rendered.returncode, 0)
         self.assertFalse(self.state_file.exists())
 
     def status_json_with_string_field(self, field):
@@ -225,6 +261,77 @@ class StatuslineWeeklyTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.run_script(stdin=self.status_json_with_string_field(field))
                 self.assertFalse(self.state_file.exists())
+
+    def test_input_that_jq_fails_on_only_at_the_last_field_saves_nothing_and_renders_as_usual(self):
+        normal = self.render()
+        self.state_file.unlink()
+
+        status = json.loads(self.status_json())
+        status["reading_at"] = {}
+        rendered = self.run_script(stdin=json.dumps(status))
+        self.assertFalse(self.state_file.exists())
+        self.assertEqual(rendered.stdout, normal.stdout)
+        self.assertEqual(rendered.returncode, 0)
+
+    def test_an_array_value_never_runs_as_a_command(self):
+        marker = self.tmp / "marker"
+        array_value = ["1", "touch", str(marker)]
+        fields = ("reading_at", "transcript_path", "workspace.current_dir", "model.display_name",
+                  "rate_limits.seven_day.resets_at", "rate_limits.seven_day.used_percentage",
+                  "context_window.context_window_size", "context_window.used_percentage",
+                  "context_window.total_input_tokens", "context_window.total_output_tokens",
+                  "exceeds_200k_tokens", "rate_limits.five_hour.used_percentage",
+                  "rate_limits.five_hour.resets_at")
+        for field in fields:
+            with self.subTest(field=field):
+                status = json.loads(self.status_json())
+                holder = status
+                *parents, leaf = field.split(".")
+                for parent in parents:
+                    holder = holder.setdefault(parent, {})
+                holder[leaf] = array_value
+                rendered = self.run_script(stdin=json.dumps(status))
+                self.assertEqual(rendered.returncode, 0)
+                self.assertFalse(marker.exists())
+
+        saved = {"rate_limits": {"seven_day": {"used_percentage": 5, "resets_at": self.now + DAY}},
+                 "reading_at": ["1", "touch", str(marker)]}
+        self.write_saved(json.dumps(saved))
+        weekly = self.run_script("--weekly")
+        self.assertFalse(marker.exists())
+        self.assertEqual(weekly.returncode, 1)
+
+    def test_a_percent_or_reset_time_that_is_not_a_valid_number_is_not_saved(self):
+        cases = [{"percent": "abc"}, {"percent": "063"}, {"percent": 1000},
+                 {"resets_at": 1796000000.5}, {"resets_at": 99999999999999999999}]
+        for fields in cases:
+            with self.subTest(fields=fields):
+                rendered = self.render(**fields)
+                self.assertEqual(rendered.returncode, 0)
+                self.assertFalse(self.state_file.exists())
+
+    def test_a_reset_time_that_is_not_a_whole_number_prints_no_weekly_segment(self):
+        for resets_at in (1796000000.5, "2026-12-01T00:00:00Z"):
+            with self.subTest(resets_at=resets_at):
+                rendered = self.render(resets_at=resets_at)
+                self.assertEqual(rendered.stdout, EXPECTED_RENDER_WITH_RATE_LIMITS_STRING)
+
+    def five_hour_status_json(self, resets_at):
+        status = json.loads(self.status_json(weekly=False))
+        status["rate_limits"] = {"five_hour": {"used_percentage": 40, "resets_at": resets_at}}
+        return json.dumps(status)
+
+    def test_a_five_hour_reset_time_that_is_not_a_whole_number_prints_no_five_hour_segment(self):
+        for resets_at in (1796000000.5, "2026-12-01T00:00:00Z"):
+            with self.subTest(resets_at=resets_at):
+                rendered = self.run_script(stdin=self.five_hour_status_json(resets_at))
+                self.assertEqual(rendered.stdout, EXPECTED_RENDER_WITH_RATE_LIMITS_STRING)
+
+    def test_a_five_hour_window_prints_its_segment(self):
+        rendered = self.run_script(stdin=self.five_hour_status_json(self.now + 2 * HOUR + 600))
+        self.assertIn("[5h", rendered.stdout)
+        self.assertIn("40%", rendered.stdout)
+        self.assertIn("resets in\033[0m 2h", rendered.stdout)
 
 
 if __name__ == "__main__":

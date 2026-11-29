@@ -14,7 +14,7 @@ session (queue item `orchestrator-backlog-checks-cannot-read-the-weekly`).
 
 ## Phase Status
 
-- [ ] Phase 1: save the weekly reading and print it (risk: medium)
+- [x] Phase 1: save the weekly reading and print it (risk: medium)
 
 ## Phase 1: save the weekly reading and print it
 
@@ -81,3 +81,19 @@ In `tests/scripts/test_statusline_command.py`. Each runs the real script with a 
   no `.gitignore` edit; no transcript file means no save.
 - Ruling by session agent-evals-6b, 2026-11-28: the script's size (+130/-25, then +137/-25 after the jq fix, against the estimate of 60) stands. Nothing
   further is added, and the review looks for lines to cut in the save rule.
+
+- 2026-11-28: Adopt plan change. Ruled by the session, not the user at 2026-11-28 21:28.
+
+  The ruling: AC4 exempts input where a field holds an array; the jq guard and its test stay. It stops input text from running as a command, and the saved file adds a second input to that eval. Ruled by agent-evals-6b (session, 2026-11-28), relayed by this lane.
+
+  The disagreement:
+  PLAN-IMPACT: claude/.claude/statusline-command.sh:13 [plan-drift] — `def scalar: if type == "array" then error("array")` contradicts AC4, "The status line prints the same bytes as before on the same input". Any array value now aborts jq at that field, so every later field is blank (cases above). It also prints a new stderr line, `jq: error (at <stdin>:1): array`. Rejecting arrays is right: in the old parse, `@sh` on a multi-item array reached `eval` as `x='1' 'touch' …` and could run it as a command. Byte parity there would mean running that command again. AC4 should exempt array values. This input is malformed. I found no sign that Claude Code sends arrays in these fields. acceptance_criteria: AC4 kind: narrow
+
+- Ruling by session agent-evals-6b, 2026-11-28: AC4 is narrowed. It exempts input where a field holds an array; the
+  jq guard and its test stay. The guard stops input text from running as a command, and the saved file adds a second
+  input to that eval.
+- Ruling by session agent-evals-6b, 2026-11-28: the ask for a lock around the save is rejected, and AC7 is narrowed.
+  AC7 holds between renders that do not overlap; an overlapping pair can leave a real, slightly lower reading until
+  the next render of the higher session.
+- Ruling by session dotfiles-weekly-percent-command, 2026-11-28: the review stop's two weak-assertion findings in
+  `tests/scripts/test_statusline_command.py` are accepted. Both are fixed.

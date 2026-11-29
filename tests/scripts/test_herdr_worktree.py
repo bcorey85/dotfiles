@@ -535,6 +535,46 @@ esac""")
         self.assertEqual(entry["reports_to"], "orchestrator")
         self.assertEqual(entry["base_commit"], git_output(self.linked_worktree, "rev-parse", "linked"))
 
+    def test_the_lane_entry_holds_the_sender_session_id(self):
+        self.stub_fork(CLAUDE_PANE)
+
+        finished = self.run_herdr_worktree(self.linked_worktree, "--fork", "--prompt", "Go on.", "fix/new-thing")
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        entry = self.lane_entry("repo-new-thing")
+        self.assertEqual(entry["orchestrator"], "s1")
+        self.assertEqual(entry["reports_to"], "orchestrator")
+
+    def test_a_lane_started_by_a_and_reowned_to_b_lists_b_as_its_live_owner(self):
+        self.stub_fork(CLAUDE_PANE)
+        self.add_session_row("second", "s2", "other-session")
+        status_bin = self.root / "status-bin"
+        status_bin.mkdir()
+        write_stub(status_bin / "herdr-api", """echo '{"result":{"agents":[]}}'""")
+
+        def listed_owner():
+            env = dict(os.environ, XDG_STATE_HOME=str(self.state_home), CLAUDE_CONFIG_DIR=str(self.config_dir),
+                       LANE_STATUS_MIN_MEMORY_GB="0", PATH=f"{status_bin}:{os.environ['PATH']}")
+            listed = subprocess.run(["python3", str(toolkit_paths.TOOLS_DIR / "lane_status.py"), "--git"], env=env,
+                                    capture_output=True, text=True)
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            lines = [line for line in listed.stdout.splitlines() if line.startswith("repo-new-thing: ")]
+            self.assertEqual(1, len(lines), listed.stdout)
+            return lines[0].rsplit(", ", 1)[1]
+
+        started = self.run_herdr_worktree(self.linked_worktree, "--fork", "--prompt", "Go on.", "fix/new-thing")
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual("owner orchestrator (live)", listed_owner())
+
+        env = dict(os.environ, XDG_STATE_HOME=str(self.state_home), CLAUDE_CONFIG_DIR=str(self.config_dir),
+                   HERDR_LANES_CLI=str(LANES_CLI), HERDR_SESSION_PANE=str(SESSION_PANE), PATH=str(self.bin_dir) + ":"
+                   + os.environ["PATH"])
+        reowned = subprocess.run([str(BIN_DIR / "herdr-lane-resume"), "--reown", "repo-new-thing", "s2"], env=env,
+                                 capture_output=True, text=True)
+
+        self.assertEqual(reowned.returncode, 0, reowned.stderr)
+        self.assertEqual("owner other-session (live)", listed_owner())
+
     def test_a_fork_whose_worktree_head_cannot_be_read_still_starts_and_the_entry_has_no_base_commit(self):
         self.stub_fork(CLAUDE_PANE)
         real_git = shutil.which("git")
@@ -567,7 +607,9 @@ esac""")
         finished = self.run_herdr_worktree(self.linked_worktree, "--fork", "--prompt", "Go on.", "fix/new-thing")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(self.lane_entry("repo-new-thing")["reports_to"], "")
+        entry = self.lane_entry("repo-new-thing")
+        self.assertEqual(entry["reports_to"], "")
+        self.assertNotIn("orchestrator", entry)
 
     def test_a_lane_replaces_a_stale_entry_of_the_same_label_with_no_live_worktree(self):
         for lane_flags in (["--fork"], []):

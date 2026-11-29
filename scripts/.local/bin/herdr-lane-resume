@@ -1,7 +1,8 @@
 #!/bin/bash
-# Reopen a dead lane from its lane file, or close a finished one.
+# Reopen a dead lane from its lane file, change a lane's recorded owner, or close a finished lane.
 #
 # Usage: herdr-lane-resume <name>
+#        herdr-lane-resume --reown <name> <session>
 #        herdr-lane-resume --close [--prune] <name|path>
 #   <name>      the lane's name: its worktree folder name, as herdr-worktree
 #               recorded it in ${XDG_STATE_HOME:-$HOME/.local/state}/herdr-lanes/<name>.json;
@@ -13,6 +14,11 @@
 #               changing nothing, when the worktree is gone, the entry holds no
 #               session id, an agent of any kind already runs in the worktree or a
 #               workspace is already open on it.
+#   --reown     record a live, named session (its name or id) as the lane's owner
+#               and its name as reports_to, then print the old and new owner.
+#               Messages no session and makes no herdr call; an unknown lane, a
+#               session that is not live or has no name, or a name that several
+#               sessions hold changes nothing.
 #   --close     for a finished lane: refuse while a claude agent in the worktree
 #               is working. A worktree folder that is gone: close the lane's
 #               workspaces and drop the entry. Otherwise `herdr-worktree-prune
@@ -454,10 +460,33 @@ close_lane() {
     prune_when_asked "$main_checkout"
 }
 
+# Record session $2 as the owner of lane $1 and print the old and new owner.
+reown_lane() {
+    local reply changed new_id new_name old
+    lane_entry "$1" >/dev/null || exit 1
+    reply=$(python3 "$lanes_cli" set-orchestrator "$1" "$2") || exit 1
+    changed=$(jq -r '.changed' <<<"$reply") || fail "lanes.py set-orchestrator returned invalid JSON"
+    new_id=$(jq -r '.orchestrator' <<<"$reply")
+    new_name=$(jq -r '.reports_to' <<<"$reply")
+    old=$(jq -r '.previous_name // (if .previous then "\(.previous) (gone)" else "none recorded" end)' <<<"$reply")
+    if [ "$changed" = "true" ]; then
+        printf '%s: owner %s -> %s (%s)\n' "$1" "$old" "$new_name" "$new_id"
+    else
+        printf '%s: already owned by %s (%s)\n' "$1" "$new_name" "$new_id"
+    fi
+}
+
 prune_after_close=0
 
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
+    --reown)
+        shift
+        if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "$2" ] || [[ "$1" == -* ]] || [[ "$2" == -* ]]; then
+            fail "usage: herdr-lane-resume --reown <name> <session>"
+        fi
+        reown_lane "$1" "$2"
+        ;;
     --close)
         shift
         if [ "${1:-}" = "--prune" ]; then

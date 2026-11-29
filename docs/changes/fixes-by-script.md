@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-897 fix notes
+898 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -39,21 +39,21 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/code-wait | 16 | 4 |
 | script/inline-interpreter-hint | 16 | 10 |
 | script/criteria-dry-run | 15 | 5 |
+| script/herdr-worktree | 14 | 5 |
 | script/verify-log | 14 | 1 |
-| script/herdr-worktree | 13 | 4 |
 | script/log-review-finding | 13 | 1 |
 | script/refactor-flow | 13 | 1 |
 | script/verify-common | 12 | 1 |
 | script/check-output | 11 | 1 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 2 |
+| script/lane-status | 10 | 8 |
 | script/memory-cap-scope | 10 | 9 |
 | script/review-asks | 10 | 0 |
-| script/lane-status | 9 | 7 |
+| script/herdr-lane-resume | 9 | 7 |
 | script/phase-asks | 9 | 2 |
 | script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
-| script/herdr-lane-resume | 8 | 6 |
 | script/phase-start | 8 | 4 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
@@ -91,6 +91,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | (no component) | 4 | 0 |
 | script/bash-safety-gate | 4 | 0 |
 | script/fork-write-scope | 4 | 2 |
+| script/lanes | 4 | 1 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 1 |
 | script/source-paths | 4 | 0 |
@@ -102,7 +103,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/criteria-verdict | 3 | 0 |
 | script/gate-commands | 3 | 0 |
 | script/hunk-review-pane | 3 | 1 |
-| script/lanes | 3 | 0 |
 | script/log-spec-run | 3 | 0 |
 | script/review-loop-comment-removal | 3 | 2 |
 | script/review-loop-findings | 3 | 1 |

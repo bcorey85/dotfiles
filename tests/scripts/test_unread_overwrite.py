@@ -576,6 +576,16 @@ class UnreadOverwriteTest(unittest.TestCase):
         reason = self.seen_by(bare_call("Read", path, -30, "r1"))
         self.assertIn("first-id", reason)
 
+    def test_a_file_changed_by_a_bare_write_or_edit_result_names_its_writer(self):
+        for name in ("Write", "Edit"):
+            with self.subTest(name):
+                self.setUp()
+                path = str(self.shared_log)
+                self.transcript("first-id", bare_call(name, path, 10, "w1"))
+                reason = self.seen_by(bare_call("Read", path, -30, "r1"))
+                self.assertIsNotNone(reason)
+                self.assertIn("first-id", reason)
+
     def test_a_stale_recorded_read_after_a_bare_read_is_refused(self):
         path = str(self.shared_log)
         lines = [*bare_call("Read", path, 30, "r1"), result_line(path, -30, "read")]

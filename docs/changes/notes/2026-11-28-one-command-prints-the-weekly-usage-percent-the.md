@@ -26,7 +26,7 @@ census
 
 ## Result
 
-The toolkit can delete the by-hand pane read of a lane's status line: the weekly percent and reset time are read with `statusline-command.sh --weekly`, and `claude/.claude/scripts/CLAUDE.md` names that as the owner.
+The toolkit can delete the by-hand pane read of a lane's status line: the weekly percent and reset time are read with `statusline-command.sh --weekly`, and `claude/.claude/scripts/CLAUDE.md` names that as the owner, in the form `test_owner_lines.py` reads.
 
 ## Watch
 

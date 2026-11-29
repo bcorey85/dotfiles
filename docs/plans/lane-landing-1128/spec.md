@@ -14,7 +14,7 @@ One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, la
 ## Phase Status
 
 - [x] Phase 0: Contracts — the path owner and its config, frozen at plan approval (risk: high)
-- [ ] Phase 1: Walking skeleton — merge_gate.py with every check, the pull before the push and the retry recompute (risk: high)
+- [x] Phase 1: Walking skeleton — merge_gate.py with every check, the pull before the push and the retry recompute (risk: high)
 - [ ] Phase 2: Rule 12 allows the gate's own form and denies coders (risk: high)
 - [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
@@ -227,11 +227,11 @@ The gate end to end: trusted main, lane pull, credit read, land_lane's merge, ev
 - Usage: `merge_gate.py <lane worktree> [--base master] [--remote origin]` and `--help`.
 - Exit constants: `EXIT_LANDED = 0` (pushed and main pulled; also nothing to land), `EXIT_FAILED = 1`, `EXIT_USAGE = 2` (docstring to stderr), `EXIT_USER = 3` (`paths` or `excluded` failed), `EXIT_PULL_FAILED = 4` (pushed, then the pull of main failed: never 1 or 3, so a caller does not rerun and push again).
 - Check name constants, in this order: `paths`, `excluded`, `verify-branch`, `change-file`, `kind-fields`, `rule-meter`, `rule-anchors`.
-- Output, every line prefixed `merge_gate: `: one `check <name>: pass` or `check <name>: FAIL` per check, each FAIL followed by indented detail lines; on any failure `suite: not run (N checks failed)`; on exit 3 `user: <lane> needs the user's approval; the land_lane.py line lands it: python3 ~/.claude/scripts/tools/land_lane.py <lane>`; every non-zero stop ends with `rerun: python3 <resolved gate path> <lane> --base B --remote R`; success `<merge phrase>, <suite phrase>; pushed <sha7> to <remote>/<base>`; nothing to land `nothing to land; <lane> holds nothing <remote>/<base> lacks; nothing pushed`.
+- Output, every line prefixed `merge_gate: `: one `check <name>: pass` or `check <name>: FAIL` per check, each FAIL followed by indented detail lines; on any failure `suite: not run (N checks failed)`; on exit 3 for `paths` or `excluded` `user: <lane> needs the user's approval; the land_lane.py line lands it: python3 ~/.claude/scripts/tools/land_lane.py <lane>`, and for a refused workflow dispatch its own line `user: <lane> has no script-tests run and the gate cannot start one; start it by hand on the lane branch, then rerun` (never the land_lane line); every non-zero stop ends with `rerun: python3 <resolved gate path> <lane> --base B --remote R`; success `<merge phrase>, <suite phrase>; pushed <sha7> to <remote>/<base>`; nothing to land `nothing to land; <lane> holds nothing <remote>/<base> lacks; nothing pushed`.
 - `sys.path` gets `lib/`, `review/` and `tools/` from `Path(__file__).resolve()`.
 - `main` steps:
   1. Parse arguments.
-  2. `trusted_main()`: main is the repo top of the script. Stop when the script's repo is a linked worktree (`--git-dir` differs from `--git-common-dir`), naming "linked worktree". Trusted files: this file, every `sys.modules` file under main's `claude/.claude/scripts/`, `tools/pull_keep_index.py`, `tools/rule-anchors.sh`, `.githooks/change-file-check`. Stop when any is untracked at HEAD or appears in `worktree_snapshot.status_entries(main, strict=True)`, naming each.
+  2. `trusted_main()`: main is the repo top of the script. Stop when the script's repo is a linked worktree (`--git-dir` differs from `--git-common-dir`), naming "linked worktree". Trusted files: this file, every `sys.modules` file under main's `claude/.claude/scripts/`, `tools/pull_keep_index.py` and the modules it imports (they are `sys.modules` files), `tools/repo-name`, `tools/rule-anchors.sh`, `.githooks/change-file-check`. Stop when any is untracked at HEAD or appears in `worktree_snapshot.status_entries(main, strict=True)`, naming each.
   3. Resolve the lane; stop when its top equals main's top.
   4. `land_lane.stop_on_dirty_lane(lane)`.
   5. `pull_keep_index.py <lane>`; non-zero stops with "the pull of <lane> failed (exit N); its output above names the recovery".
@@ -260,10 +260,10 @@ The gate end to end: trusted main, lane pull, credit read, land_lane's merge, ev
 **Changes**:
 - `require_green_run(lane, remote, branch, sha)` is the one reader of GitHub; the gate reaches GitHub through nothing else. It reads no suite receipt, full-check receipt or ci-gate record.
 - Stop on a detached lane or when `branch` is the base. Push `<sha>:refs/heads/<branch>` to the remote, never forced; a rejected lane push is a stop, not a retry.
-- Read `gh run list --workflow script-tests.yml --commit <sha> --json databaseId,headSha,event,status,conclusion,url` with cwd the lane. Keep only runs whose `headSha` equals `sha` and whose `event` is `push` or `workflow_dispatch` (a `pull_request` run tests a merge ref). The newest kept run decides; never the newest run on the branch.
+- Read the pushed remote's repo with `git remote get-url <remote>` and pass it as `--repo <url>` to both `gh` calls. Read `gh run list --repo <url> --workflow script-tests.yml --commit <sha> --json databaseId,headSha,event,status,conclusion,url` with cwd the lane. Keep only runs whose `headSha` equals `sha` and whose `event` is `push` or `workflow_dispatch` (a `pull_request` run tests a merge ref). The newest kept run decides; never the newest run on the branch.
 - Green is `status` `completed` with `conclusion` `success`, nothing else. A completed run with any other conclusion stops and names the conclusion and the url.
 - A run not completed polls every 30 seconds (`POLL_SECONDS = 30`) until `RUN_TIMEOUT_SECONDS = 2700`, then stops as pending. The last 25 runs took up to 15 minutes.
-- No kept run after `APPEAR_TIMEOUT_SECONDS = 120`: `gh workflow run script-tests.yml --ref <branch>`. When that is refused (the workflow on master has no `workflow_dispatch` yet), stop as "goes to the user". When it starts, wait again; still no run stops as missing. No run never counts as green.
+- No kept run after `APPEAR_TIMEOUT_SECONDS = 120`: `gh workflow run script-tests.yml --repo <url> --ref <branch>`. When that is refused (the workflow on master has no `workflow_dispatch` yet), stop as "goes to the user". When it starts, wait again; still no run stops as missing. No run never counts as green.
 - `gh` missing, a `gh` failure or output that is not the expected JSON stops.
 - `MERGE_GATE_RUN_TIMEOUT` (seconds) can only lower both timeouts, so a test needs no real wait and no value turns a stop into a pass.
 - `merge_gate_paths.EXCLUDED_FILES` gains `claude/.claude/scripts/lib/github_run.py`. `.github/` is outside the class already.
@@ -355,7 +355,7 @@ Rule 12 allows exactly the four allowed forms for a non-coder and denies every l
 - [ ] **Test-verified**: gate cases still pass — `python3 tests/parallel_tests.py test_merge_gate.py`
 - [ ] **Test-verified**: land_lane cases still pass — `python3 tests/parallel_tests.py test_land_lane.py`
 - [ ] **Lint-verified**: no lint error — `bash tests/lint.sh claude/.claude/scripts/lib/land_lane_calls.py claude/.claude/scripts/gates/git_discipline_gate.py tests/scripts/test_git_discipline_gate.py`
-- [ ] **Agent-run**: the script-tests run on GitHub is green on the pushed Phase 2 sha (shared lib module changed) — `gh run list --workflow script-tests.yml --commit <sha> --json headSha,event,status,conclusion,url`
+- [ ] **Agent-run**: the script-tests run on GitHub is green on the pushed Phase 2 sha (shared lib module changed) — `gh run list --repo <url> --workflow script-tests.yml --commit <sha> --json headSha,event,status,conclusion,url`
 
 #### Manual Verification:
 
@@ -380,7 +380,7 @@ Quality checks green; every reviewer finding fixed, shown wrong, or put to agent
 
 #### Automated Verification:
 
-- [ ] **Agent-run**: the script-tests run on GitHub is green on the pushed branch sha — `gh run list --workflow script-tests.yml --commit <sha> --json headSha,event,status,conclusion,url`
+- [ ] **Agent-run**: the script-tests run on GitHub is green on the pushed branch sha — `gh run list --repo <url> --workflow script-tests.yml --commit <sha> --json headSha,event,status,conclusion,url`
 - [ ] **Agent-run**: the kind-fields check passes — `python3 ~/agent-evals/bin/build_changes.py --check --root docs/changes`
 
 #### Manual Verification:
@@ -390,6 +390,15 @@ Quality checks green; every reviewer finding fixed, shown wrong, or put to agent
 ## Testing Strategy
 
 The case table for the path rules lives in `test_merge_gate_paths.py` only. `test_merge_gate.py` runs the real gate on temp repos and holds one wiring case per check, not the path table again. Rule 12's form table lives in `test_git_discipline_gate.py`.
+
+## Plan Deviations
+
+- `.githooks/change-file-check` stays out of `EXCLUDED_FILES`: `.githooks/` is not in merge-gate-paths, so a lane editing it already goes to the user (agent-evals-15, 2026-11-28).
+- `require_green_run` takes the extra arguments `base` and `clock` (agent-evals-15, 2026-11-28).
+- Two exceptions are renamed to end in `Error` (N818) (agent-evals-15, 2026-11-28).
+- The dispatch stops with the `user:` line until master holds `workflow_dispatch`; known, per decisions 27 and 29 (agent-evals-15, 2026-11-28).
+- Phase 1 also changes `claude/.claude/scripts/lib/script_utils.py` (`agent_evals_dir`), `claude/.claude/scripts/gates/settled_lessons_hook.py` and `tests/scripts/test_script_utils.py` (agent-evals-15, 2026-11-28).
+- `github_run.py` reads `git remote get-url <remote>` and passes `--repo <url>` to `gh run list` and `gh workflow run`, so the run is read from the repo that was pushed to (agent-evals-15, 2026-11-28).
 
 ## References
 

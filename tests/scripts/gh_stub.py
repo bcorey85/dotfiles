@@ -1,0 +1,99 @@
+"""A stub `gh` for the merge gate and land_lane tests. It answers `gh run list` and `gh workflow run` from a state file
+the test writes, and logs every call. Imported by test_merge_gate.py, test_land_lane.py and test_github_run.py."""
+import json
+import os
+import pathlib
+import stat
+import sys
+
+STUB_SOURCE = '''#!{python}
+import json, os, pathlib, subprocess, sys
+folder = pathlib.Path(os.environ["GH_STUB_DIR"])
+with (folder / "calls.log").open("a") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+state = json.loads((folder / "state.json").read_text())
+counter_file = folder / "counter.json"
+counters = json.loads(counter_file.read_text()) if counter_file.exists() else {{"list": 0, "dispatched": False}}
+
+
+def save():
+    counter_file.write_text(json.dumps(counters))
+
+
+def answer(response, commit):
+    if "raw" in response:
+        sys.stdout.write(response["raw"])
+    else:
+        sys.stdout.write(json.dumps(response["runs"]).replace("@COMMIT", commit))
+    sys.stderr.write(response.get("stderr", ""))
+    save()
+    sys.exit(response.get("exit", 0))
+
+
+arguments = sys.argv[1:]
+if arguments[:2] == ["run", "list"]:
+    commit = arguments[arguments.index("--commit") + 1]
+    counters["list"] += 1
+    for hook_number, command in state.get("hooks", {{}}).items():
+        if int(hook_number) == counters["list"]:
+            subprocess.run(command, shell=True, check=True)
+    sequence = state["after_dispatch"] if counters["dispatched"] and "after_dispatch" in state else state["list"]
+    index = min(counters["list"], len(sequence)) - 1
+    answer(sequence[index], commit)
+if arguments[:2] == ["workflow", "run"]:
+    counters["dispatched"] = state.get("dispatch_exit", 0) == 0
+    counters["list"] = 0
+    save()
+    sys.stderr.write(state.get("dispatch_stderr", ""))
+    sys.exit(state.get("dispatch_exit", 0))
+sys.stderr.write("gh stub: unexpected call " + " ".join(arguments) + "\\n")
+sys.exit(64)
+'''
+
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+GREEN = {"status": "completed", "conclusion": "success"}
+FAILED = {"status": "completed", "conclusion": "failure"}
+CANCELLED = {"status": "completed", "conclusion": "cancelled"}
+PENDING = {"status": "in_progress", "conclusion": None}
+
+
+def run_entry(number, outcome, event="push", sha="@COMMIT"):
+    """One `gh run list` entry. `sha` defaults to the commit the call asked about."""
+    return {"databaseId": number, "headSha": sha, "event": event, "url": f"https://example.invalid/runs/{number}",
+            **outcome}
+
+
+def listing(*entries):
+    """A `gh run list` answer holding these entries."""
+    return {"runs": list(entries)}
+
+
+class GhStub:
+    """A folder holding the stub `gh`, its state and its call log. `environment()` gives the variables that put it
+    first on PATH."""
+
+    def __init__(self, folder):
+        self.folder = pathlib.Path(folder)
+        self.bin = self.folder / "bin"
+        self.bin.mkdir(parents=True, exist_ok=True)
+        stub = self.bin / "gh"
+        stub.write_text(STUB_SOURCE.format(python=sys.executable))
+        stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+        self.set_state(list=[listing()])
+
+    def set_state(self, **state):
+        """Replace the state: `list` (the answers of successive `run list` calls; the last repeats),
+        `after_dispatch` (the answers once `workflow run` succeeded), `dispatch_exit`, `dispatch_stderr` and `hooks`
+        ({call number: shell command run during that `run list` call})."""
+        (self.folder / "state.json").write_text(json.dumps(state))
+        (self.folder / "counter.json").unlink(missing_ok=True)
+
+    def environment(self):
+        return {"GH_STUB_DIR": str(self.folder), "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
+
+    def calls(self):
+        log = self.folder / "calls.log"
+        if not log.exists():
+            return []
+        return log.read_text().splitlines()

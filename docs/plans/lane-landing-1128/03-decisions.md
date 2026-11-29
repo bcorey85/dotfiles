@@ -260,6 +260,21 @@ As agent-evals-15 reported it, the user ruled on 2026-11-28 that no test suite o
 - **Alternatives rejected:** commit and push before each review (changes the /code order).
 - **Trade-off accepted:** a red phase shows only after its push.
 
+### 31. Phase 1 cap rulings — agent-evals-15, 2026-11-28
+- **Choice:** (1) Ask 1 accepted: a refused workflow dispatch prints its own `user:` line (`<lane> has no script-tests run and the gate cannot start one; start it by hand on the lane branch, then rerun`), not the land_lane line. (2) Ask 2 accepted: the scripts CLAUDE.md owner lines name the green GitHub run (`TEST_SOURCE` switches to the local suite) and `tools/merge_gate.py` and `lib/github_run.py`; owner lines only. (3) The trusted-main list in spec section 2 adds `tools/repo-name` and the modules `pull_keep_index.py` imports; AC18 text is unchanged. (4) Review findings 1-4 applied: the missing-field test uses the lane's own sha, nested calls bound to names in the tests, the land_lane note file restored to the committed text, printed paths in `git -C ... status` quoted.
+- **Reasoning:** the user line and the owner lines must say what the code does; the spec's trusted list must match `trusted_files`.
+- **Alternatives rejected:** changing AC text.
+- **Trade-off accepted:** none.
+
+### 32. Phase 1 blocker rulings — agent-evals-15, 2026-11-28
+- **Choice:** (1) Scope accepted: `lib/script_utils.py` (`agent_evals_dir`), `gates/settled_lessons_hook.py` and `tests/scripts/test_script_utils.py` are Phase 1 files, logged under Plan Deviations; the 17-line `AgentEvalsDirTest` is restored. (2) Ask accepted: `github_run.py` reads `git remote get-url <remote>` and passes `--repo <url>` to `gh run list` and `gh workflow run`; the plan's gh argument lists say so; no AC text changes. (3) The change note names the gate command, the GitHub-run source and `workflow_dispatch`, and its back-out lists `merge_gate.py`, `github_run.py` and the land_lane hook point.
+- **Reasoning:** gh's default repo can differ from the repo the commit was pushed to, and a run read from the wrong repo is no proof for this commit.
+- **Alternatives rejected:** leaving gh to pick the repo; changing AC text.
+- **Trade-off accepted:** none.
+
+### 33. Phase 1 review cap ruling — agent-evals-15, 2026-11-28
+- **Choice:** Phase 1 review cap reached after 2 fix rounds; the one remaining finding (test_merge_gate.py:673 uses assert_failed_check) accepted, ruled by session agent-evals-15, 2026-11-28. Full check recorded as skipped, never passed.
+
 ## Phase 0 test waiver (2026-11-28)
 
 Ruled by orchestrator agent-evals-15 (owner session) on 2026-11-28:

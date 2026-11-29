@@ -24,6 +24,7 @@ EXCLUDED_FILES = frozenset({
     "claude/.claude/scripts/lib/land_lane_calls.py",
     "claude/.claude/scripts/lib/merge_gate_paths.py",
     "claude/.claude/scripts/lib/path_list.py",
+    "claude/.claude/scripts/lib/github_run.py",
     "claude/.claude/scripts/tools/suite_receipt.py",
     "tests/run.sh",
     GATE_PATHS_FILE,

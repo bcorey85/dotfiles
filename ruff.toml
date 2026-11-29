@@ -41,6 +41,9 @@ max-complexity = 10
 "tests/scripts/test_wait_loop_gate.py" = ["E402"]
 # The scripts folders go on sys.path first, so the review_loop_plan import that follows cannot sit at the top.
 "tests/scripts/test_change_size_bar.py" = ["E402"]
+# The scripts folders go on sys.path first, so the merge_gate_paths, script_utils and verify_common imports that follow
+# cannot sit at the top.
+"tests/scripts/test_merge_gate.py" = ["E402"]
 "tests/scripts/test_shell_command.py" = ["E402"]
 "tests/scripts/test_shell_expansion.py" = ["E402"]
 "tests/scripts/test_shell_command_words.py" = ["E402"]

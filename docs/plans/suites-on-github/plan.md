@@ -138,6 +138,13 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   `phase-2-draft.md` (the branch's newest run is green and the diff to it lists no workflow path), stricter than Phase 2
   item 1. The section's opening paragraph (LB05, no local full suite with the setting on) ships metered as a third rule.
   The change file's kind is `structured`. Detectors and scenarios wait for the agent-evals worktree that session names.
+- Ruling (session agent-evals-c3, 2026-11-29, no criterion changed): Phase 2 goes ahead. LB03 to LB07 are taken, so the
+  scenarios are LB08, LB09 and LB10, in the agent-evals branch bench/suites-on-github-scenarios. The rule text starts
+  from v3's lane-brief.md (fd5717c75), which was read and covers no draft line.
+- Ruling (session agent-evals-c3, 2026-11-29, no criterion changed): a push the gate refuses after the v3 merge is
+  reviewed first, from the base the gate names, with the full check skipped and no CI run named. The branch is pushed on
+  its pass, and the branch-end review names the CI run. The scope of the merge's review is its conflict resolutions and
+  their callers. The same order holds for a later push refused that way. full_check.py gets no added line.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

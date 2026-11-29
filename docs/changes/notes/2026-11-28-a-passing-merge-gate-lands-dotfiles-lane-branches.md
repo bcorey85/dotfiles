@@ -33,4 +33,4 @@ None. No intake number reads a landing.
 
 ## Back-out
 
-Delete `.claude/merge-gate-paths`, `claude/.claude/scripts/lib/merge_gate_paths.py`, `claude/.claude/scripts/lib/path_list.py`, `claude/.claude/scripts/tools/merge_gate.py` and `claude/.claude/scripts/lib/github_run.py`, and restore the grammar functions in `notes_paths.py`. Remove the hook point that `land_lane.py` gives the gate and its test-source switch, and the `workflow_dispatch` trigger in `.github/workflows/script-tests.yml`.
+Delete `.claude/merge-gate-paths`, `claude/.claude/scripts/lib/merge_gate_paths.py`, `claude/.claude/scripts/lib/path_list.py`, `claude/.claude/scripts/tools/merge_gate.py` and `claude/.claude/scripts/lib/github_run.py`, and restore the grammar functions in `notes_paths.py`. Remove the hook point that `land_lane.py` gives the gate and its test-source switch, and the `workflow_dispatch` trigger in `.github/workflows/script-tests.yml`. Remove the `test_merge_gate.py` entry in `tests/changed_scope.py` and the `merge_gate.py` entry in `tests/scripts/test_toolkit_self_location.py`, which fail once the files are gone.

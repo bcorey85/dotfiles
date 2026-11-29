@@ -92,7 +92,7 @@ def say(text):
         print(f"{PREFIX}{line}")
 
 
-def print_result(result):
+def print_check(result):
     if result.passed:
         say(f"check {result.name}: pass")
         return
@@ -120,7 +120,7 @@ def read_diff(lane, base_ref, head):
         raise land_lane.GitStepError(str(error)) from error
 
 
-def changed_paths(entries):
+def diff_entry_paths(entries):
     """The sorted old and new paths of the diff entries."""
     return sorted({path for entry in entries for path in entry.paths})
 
@@ -208,7 +208,7 @@ def static_checks(credit, credited_head, main):
         if vouched.head == land_lane.land_git_text(lane, "rev-parse", base_ref):
             raise NothingToLandError(f"nothing to land; {lane} holds nothing {remote_base} lacks; nothing pushed")
         entries = read_diff(lane, base_ref, vouched.head)
-        paths = changed_paths(entries)
+        paths = diff_entry_paths(entries)
         results = [
             check_paths(lane, base_ref, paths),
             check_excluded(lane, entries),
@@ -219,7 +219,7 @@ def static_checks(credit, credited_head, main):
             check_rule_anchors(lane, main),
         ]
         for result in results:
-            print_result(result)
+            print_check(result)
         failed = [result for result in results if not result.passed]
         if not failed:
             return

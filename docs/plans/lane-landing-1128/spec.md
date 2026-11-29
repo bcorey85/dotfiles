@@ -399,6 +399,7 @@ The case table for the path rules lives in `test_merge_gate_paths.py` only. `tes
 - The dispatch stops with the `user:` line until master holds `workflow_dispatch`; known, per decisions 27 and 29 (agent-evals-15, 2026-11-28).
 - Phase 1 also changes `claude/.claude/scripts/lib/script_utils.py` (`agent_evals_dir`), `claude/.claude/scripts/gates/settled_lessons_hook.py` and `tests/scripts/test_script_utils.py` (agent-evals-15, 2026-11-28).
 - `github_run.py` reads `git remote get-url <remote>` and passes `--repo <url>` to `gh run list` and `gh workflow run`, so the run is read from the repo that was pushed to (agent-evals-15, 2026-11-28).
+- Phase 1 also changes `tests/changed_scope.py` (one `SIGNAL_BUT_NO_PROMPT_READ` entry) and `tests/scripts/test_toolkit_self_location.py` (one `ALLOWED_HITS` entry): run 46271338419 on 68df00d96 was red on both lists (agent-evals-b9, 2026-11-29).
 
 ## References
 

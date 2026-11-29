@@ -275,6 +275,10 @@ As agent-evals-15 reported it, the user ruled on 2026-11-28 that no test suite o
 ### 33. Phase 1 review cap ruling — agent-evals-15, 2026-11-28
 - **Choice:** Phase 1 review cap reached after 2 fix rounds; the one remaining finding (test_merge_gate.py:673 uses assert_failed_check) accepted, ruled by session agent-evals-15, 2026-11-28. Full check recorded as skipped, never passed.
 
+### 34. Lane commits and pushes — user, relayed by agent-evals-b9, 2026-11-29
+- **Choice:** A dotfiles lane commits and pushes its own branch itself, with no wait for the user; the user approves master only (agent-evals CLAUDE.md, f98ca30c). It covers every commit of `feature/auto-merge-gate`, the Phase 1 fix of run 46271338419 included. Per phase, after its review converges: stage only the branch's own files, commit, run `pull_keep_index.py`, push the branch, and go on only when the script-tests run on that sha is green. A hook denial of a commit or push is a stop, reported to agent-evals-b9.
+- **Not covered:** master, `settings.json`, any CLAUDE.md outside the approved owner lines, and the landing.
+
 ## Phase 0 test waiver (2026-11-28)
 
 Ruled by orchestrator agent-evals-15 (owner session) on 2026-11-28:

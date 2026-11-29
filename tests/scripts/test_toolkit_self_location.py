@@ -74,6 +74,7 @@ ALLOWED_HITS = [
     ("scripts/telemetry/log_agent_usage.py", "os.path.join(os.environ.get", DATA_FILE + ", name on the next line"),
     ("scripts/tools/claude-doctor.sh", "CLAUDE.md is newer than opencode", PRINTED),
     ("scripts/tools/claude-doctor.sh", "shellcheck reported issues", PRINTED),
+    ("scripts/tools/merge_gate.py", "python3 ~/.claude/scripts/tools/land_lane.py", PRINTED),
     ("scripts/tools/rule-anchors.sh", 'rel="${rel#"$HOME"/.claude/}"', "strips the home prefix to print a path"),
     ("skills/cc/claude-comments-consume", "REVIEW_FILE=", DATA_FILE + " (claude-comments.md)"),
     ("skills/review/log-perf-finding", "out=", DATA_FILE + " (backend-perf-findings.md)"),

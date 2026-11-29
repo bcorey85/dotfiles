@@ -1,23 +1,27 @@
 """Read the command word of a raw word list: `command_word_index`, `raw_word_names_command`, `word_names_command`,
 `unquoted_word`, `placed_raw_words`, `joined_raw_words`, `gap_before_part`, `rejoined_word`,
-`before_subshell_closer`, `script_call_arguments`, `command_call_arguments` and `variable_assignments`.
+`before_subshell_closer`, `script_call_arguments`, `command_call_arguments`, `variable_assignments` and
+`plain_simple_command` (the one plain simple command of a text).
 
 Owner of the raw, still-quoted words of a placed simple command (`placed_raw_words`): import it, never add a second
 copy."""
 import os
 import shlex
 import sys
+from typing import NamedTuple
 
 from shell_command import (
     closed_segment_words,
     command_after_wrappers,
     parse_raw_simple_commands,
+    parse_simple_commands,
     resolved_command_words,
     split_command_steps,
     split_simple_commands,
     step_words,
     without_substitutions,
 )
+from shell_expansion import has_substitution_or_tilde, unquoted_expanding_word
 from shell_quoting import quoted_positions
 from shell_statements import ASSIGNMENT, shell_code
 
@@ -161,6 +165,29 @@ def joined_raw_words(raw_words, placed_words, step):
     if index != len(raw_words):
         return None
     return joined
+
+
+class PlainCommand(NamedTuple):
+    raw_words: list     # the words as written, quotes kept
+    words: list         # the resolved words
+    redirections: list
+
+
+def plain_simple_command(command):
+    """The PlainCommand of a text that is one simple command whose raw words pair with its resolved words and none of
+    which expands or substitutes; else None. Raises ValueError when the text cannot be parsed."""
+    raw_commands = parse_raw_simple_commands(command)
+    parsed_commands = parse_simple_commands(command)
+    if len(raw_commands) != 1 or len(parsed_commands) != 1:
+        return None
+    words, redirections = parsed_commands[0]
+    # A word that glues a quoted part to more text is cut differently by the raw parser; join the parts back.
+    raw_words = joined_raw_words(raw_commands[0], words, command)
+    if raw_words is None:
+        return None
+    if any(has_substitution_or_tilde(word) or unquoted_expanding_word(word) for word in raw_words):
+        return None
+    return PlainCommand(raw_words, words, redirections)
 
 
 def placed_raw_words(placed):

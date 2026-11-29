@@ -1,6 +1,10 @@
 """path_summary.py: shortens a long list of file paths by folding the files of a directory into one entry."""
 import collections
+import os
 import posixpath
+import re
+
+CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 def directory_key(path, depth):
@@ -59,5 +63,30 @@ def collapse_paths(paths, max_entries, never_fold=()):
             fewest = (entries, depth)
     fewest_entries, fewest_depth = fewest
     ordered = protected_first(fewest_entries, fewest_depth, never_fold)
-    hidden = len(ordered) - max_entries
-    return [*ordered[:max_entries], f"and {hidden} more"]
+    return limited_entries(ordered, max_entries)
+
+
+def limited_entries(entries, max_entries):
+    """The entries when there are at most `max_entries`, else the first `max_entries` and an `and N more` entry."""
+    hidden = len(entries) - max_entries
+    if hidden <= 0:
+        return list(entries)
+    return [*entries[:max_entries], f"and {hidden} more"]
+
+
+def named_files_text(files, max_named):
+    """The files joined with commas, at most `max_named` of them, then `and N more`."""
+    return ", ".join(limited_entries(files, max_named))
+
+
+def printable_name(name):
+    """The text as one printable line: bytes that are not UTF-8 and control characters shown escaped."""
+    text = os.fsencode(name).decode("utf-8", "backslashreplace")
+    return CONTROL_CHARACTER.sub(escaped_character, text)
+
+
+def escaped_character(found):
+    code = ord(found.group())
+    if code > 0xFF:
+        return f"\\u{code:04x}"
+    return f"\\x{code:02x}"

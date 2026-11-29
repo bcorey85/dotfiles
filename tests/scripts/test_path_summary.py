@@ -96,5 +96,27 @@ class CollapsePathsTest(unittest.TestCase):
         self.assertEqual(entries, [*shared, "other/ (6 files)"])
 
 
+class NamedFilesTextTest(unittest.TestCase):
+    def test_files_up_to_the_limit_are_joined_whole(self):
+        self.assertEqual("`a`, `b`", path_summary.named_files_text(["`a`", "`b`"], 2))
+
+    def test_files_past_the_limit_are_cut_with_the_count_of_the_rest(self):
+        names = [f"`f{index}`" for index in range(6)]
+
+        text = path_summary.named_files_text(names, 5)
+
+        self.assertEqual("`f0`, `f1`, `f2`, `f3`, `f4`, and 1 more", text)
+
+
+class PrintableNameTest(unittest.TestCase):
+    def test_a_file_name_prints_as_one_escaped_line(self):
+        self.assertEqual("lat/\\xe9.txt", path_summary.printable_name("lat/\udce9.txt"))
+        self.assertEqual("nl/a\\x0ab.txt", path_summary.printable_name("nl/a\nb.txt"))
+
+    def test_c1_controls_and_line_separators_are_escaped(self):
+        self.assertEqual("a\\x9b31m b\\x85", path_summary.printable_name("a\x9b31m b\x85"))
+        self.assertEqual("a\\u2028b\\u2029", path_summary.printable_name("a\u2028b\u2029"))
+
+
 if __name__ == "__main__":
     unittest.main()

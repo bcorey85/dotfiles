@@ -46,6 +46,14 @@ def literal_positions(text):
     return scan.literal
 
 
+def escapes_expansion_in_double_quotes(text):
+    """Whether the text holds `\\$` or a backslash-backtick inside double quotes: the shell drops the backslash, a
+    word parser keeps it."""
+    scan = _QuoteScan(text)
+    scan.run()
+    return any(text[index] in "$`" for index in scan.double_quote_escaped)
+
+
 def starts_comment(command, index):
     """Whether a `#` at index starts a word, so it would open a comment unless it sits in quotes. A `(` before it
     counts only when that `(` itself starts a word (`( #` and `((#`, not `*(#q.)` or `$(#`). A `)` before it never
@@ -91,6 +99,7 @@ class _QuoteScan:
         self.command = command
         self.positions = set()
         self.literal = set()
+        self.double_quote_escaped = set()
         self.ansi_c_starts = []
         self.comment_starts = []
         # One level per open `"$(` or "`" span, after the base level: its quote, how it closes, its open `(` count, and
@@ -145,6 +154,8 @@ class _QuoteScan:
         if character == quote:
             level["quote"] = None
         elif character == "\\" and (quote == '"' or level["ansi_c"]):
+            if quote == '"' and self.index + 1 < len(self.command):
+                self.double_quote_escaped.add(self.index + 1)
             self._hide_next_character()
         elif quote == '"' and self.command.startswith("$(", self.index):
             self.levels.append({"quote": None, "closer": ")", "depth": 0, "ansi_c": False})

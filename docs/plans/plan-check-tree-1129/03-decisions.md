@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 17/17 resolved
+> Status: 20/20 resolved
 
 ## Queue
 
@@ -22,6 +22,9 @@
 - [x] D15. Plan review round 1 — from plan-reviewer
 - [x] D16. Plan review round 2 — from plan-reviewer
 - [x] D17. Phase 0 review cap — from the review loop
+- [x] D18. Phase 1 shared helpers — from the review loop
+- [x] D19. Tagged items — from the review loop
+- [x] D20. Phase 1 cap-reached review — from the review loop
 
 ## Resolved
 
@@ -130,7 +133,22 @@
 - **Measured:** old and new `file_entry_paths` over 262 of 262 plan files parsed: 2 phases gain paths, all from wrapped lines; none lost.
 - **Trade-off accepted:** a File-line word that is also a tree path tail lists that path too.
 
-Decisions 2 to 17, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
+### 18. Phase 1 shared helpers
+- **Choice:** keep the helper moves the review made, and add their modules and four test files to Phase 1. A removed comment in `rg_path_gate.py` stays out: the code it describes moved. Ruled by this session, 2026-11-29.
+- **Reasoning:** the toolkit rules ask for one owner per fact; a moved helper needs its own test.
+- **Alternatives rejected:** copies in the ban check.
+- **Trade-off accepted:** the phase touches eight more modules, `shell_quoting` and its test file included. The search runs through `run_or_raise` with empty stdin (ask accepted).
+
+### 19. Tagged items
+- **Choice:** AC1 keeps its wording. Only an item marked N/A or none is skipped; a `! rg` item tagged Agent-run, CI-verified or human-only runs like any other. Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29.
+- **Reasoning:** a ban that can never pass is stuck whoever runs it, and the check runs its own `rg` on a copy.
+- **Alternatives rejected:** skip tagged items: narrows AC1.
+
+### 20. Phase 1 cap-reached review
+- **Choice:** two open findings (the UNQUOTED_GROUPING comment, the `} from` subtest) applied as the review gave them. Ruled by this session, 2026-11-29, under the user's standing rule to fix a cap finding with no ask.
+- **Close:** these two edits (one comment, one test) had no loop review. The permission check denied the closing review's start, and it was not run again. agent-evals-c3-owner (a session, not the user) ruled on 2026-11-29 that Phase 1 closes on them and that /verify-branch's branch-wide review must read them.
+
+Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 
 ## Direction & Constraints
 

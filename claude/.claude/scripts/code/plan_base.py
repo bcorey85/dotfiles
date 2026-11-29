@@ -21,13 +21,11 @@ class CheckRows(NamedTuple):
 
 def not_read_line(plan_path, what, reason):
     """`<plan>: base tree not read: <what>: <reason>`, with the first line of the reason only."""
-    lines = str(reason).strip().splitlines()
-    first = lines[0] if lines else ""
-    return f"{plan_path}: base tree not read: {what}: {first}"
+    return f"{plan_path}: base tree not read: {what}: {script_utils.first_line(reason)}"
 
 
-def base_not_read(plan_path, error):
-    return CheckRows([], [not_read_line(plan_path, "base commit", error)])
+def base_not_read(plan_path, error, what="base commit"):
+    return CheckRows([], [not_read_line(plan_path, what, error)])
 
 
 def _rev_parse(repo_dir, rev, no_commit_message):

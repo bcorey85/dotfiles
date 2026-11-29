@@ -1,5 +1,7 @@
 """Tests for plan_check.py: the argument handling of the check verb. The acceptance-criteria rows of
 check are tested in test_spec_ac_check.py."""
+import contextlib
+import io
 import json
 import os
 import pathlib
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import toolkit_paths
 
@@ -448,6 +451,54 @@ class PlanCheckVerdictTest(unittest.TestCase):
 
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn(f"{self.plan}:{bad_line}:", done.stdout)
+
+    def commit_hit(self):
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "a.ts").write_text("export const Thing = 1\n")
+        identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), *identity, "commit", "-q", "-m", "base"], check=True)
+
+    def test_a_ban_failure_and_its_not_run_row_print_after_the_present_rows(self):
+        self.commit_hit()
+        items = ("- [ ] **Check**: piped - `! rg Thing src | wc -l`\n- [ ] **Check**: ban - `! rg -n Thing src`\n"
+                 "- `ls -l`")
+
+        done = self.check(phase_plan(" ", " ", first_items=items))
+
+        rows = done.stdout.splitlines()
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(3, len(rows), done.stdout)
+        self.assertIn("warning:", rows[0])
+        self.assertIn("matches `src/a.ts` in the base tree", rows[1])
+        self.assertIn("ban not run on the base tree", rows[2])
+
+    def test_a_plan_with_a_structure_failure_runs_no_tree_check(self):
+        self.commit_hit()
+        text = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n- [ ] Phase 2: Second (risk: low)\n\n"
+                "## Phase 1: First\n\n#### Automated Verification:\n\n- [ ] **Check**: ban - `! rg -n Thing src`\n")
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertNotIn("in the base tree", done.stdout)
+
+    def test_a_row_that_two_tree_checks_both_give_prints_once_per_list(self):
+        # In-process stand-in until a second tree check exists to reach this through the `check` subprocess.
+        sys.path.insert(0, str(toolkit_paths.CODE_DIR))
+        import plan_base
+        import plan_check
+        row = "spec.md:3: same row"
+
+        def stub(_lines, _plan, _path, _base):
+            return plan_base.CheckRows([row], [row])
+
+        output = io.StringIO()
+        with mock.patch.object(plan_check, "TREE_CHECKS", (stub, stub)), contextlib.redirect_stdout(output):
+            failed = plan_check.tree_check_failed([], {}, "spec.md", self.repo)
+
+        self.assertTrue(failed)
+        self.assertEqual([row, row], output.getvalue().splitlines())
 
 
 if __name__ == "__main__":

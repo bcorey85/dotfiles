@@ -16,7 +16,7 @@
 <!-- /code updates per phase. Source of truth for "which phase is next". Do not delete. -->
 
 - [x] Phase 0: Contracts — frozen at plan approval — atomic: one entry reader, with every caller repointed, and the base tree (risk: high)
-- [ ] Phase 1: Walking skeleton — a ban grep that hits an unlisted file fails the plan (risk: low)
+- [x] Phase 1: Walking skeleton — a ban grep that hits an unlisted file fails the plan (risk: low)
 - [ ] Phase 2: A path marked new that exists fails the plan (risk: low)
 - [ ] Phase 3: An importer outside the file list fails the plan — atomic: the moved tables and the import reader have no caller without the check (risk: low)
 - [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
@@ -317,7 +317,7 @@ def walk(arguments): ...
 **File**: `claude/.claude/scripts/code/plan_ban_check.py` (new)
 **Changes**: `ban_rows(plan_lines, plan, plan_path, base) -> CheckRows`.
 
-- Items: `automated_verification_rows` over the sections of open, non-closing phases, with line numbers offset to the plan. The first `script_utils.backticked_spans` span that matches `^!\s+rg\s`. No item means no base access.
+- Items: `automated_verification_rows` over the sections of open, non-closing phases, with line numbers offset to the plan. An item marked N/A or none is skipped; a tag (Agent-run, CI-verified, human-only) does not skip one. The first `script_utils.backticked_spans` span that matches `^!\s+rg\s`. No item means no base access.
 - The command is `shell_statements.shell_code(<span without the "!">)`, stripped: comments are cut before any parse.
 - Not run, with these reasons:
   - `a shell operator, redirection or expansion`: not one step, not one simple command, any redirection, `parse_*` ValueError, unpaired raw words, or an expanding raw word. A quoted `\|` or `\(` also raises in the shell parser and lands here.
@@ -326,7 +326,7 @@ def walk(arguments): ...
   - ``path `<p>` is absolute, leaves the tree or names a symlink``: a `..` part, `~`, or a path that is, or passes through, a mode-120000 entry.
 - Allowlist: `-q --quiet -n --line-number -N --no-line-number -i --ignore-case -s --case-sensitive -S --smart-case -w --word-regexp -x --line-regexp -F --fixed-strings -U --multiline --multiline-dotall -P --pcre2 -l --files-with-matches -c --count -o --only-matching -H --with-filename -I --no-filename --no-heading --hidden -. -e --regexp -g --glob --iglob -t --type -T --type-not`. A no-value option given `=value` is not on it.
 - Paths: positionals after the pattern (all of them with `-e`). A path that is no file and no folder of the base tree is left out. All left out means no hit. None given means `.`.
-- Argument list: `rg`, `--no-config`, the `options` pairs with `-q`/`--quiet` cut (a long value as `--name=value`, a short one as two words), `--files-with-matches --null --color never`, `-e <pattern>` for a positional pattern, `--`, the paths. No shell, `stdin=DEVNULL`, cwd the copy, 10 s timeout.
+- Run through `script_utils.run_or_raise` with empty stdin bytes. An empty path word is not run; a NUL in the command is not run. Argument list: `rg`, `--no-config`, the `options` pairs with `-q`/`--quiet` cut (a long value as `--name=value`, a short one as two words), `--files-with-matches --null --color never`, `-e <pattern>` for a positional pattern, `--`, the paths. No shell, `stdin=DEVNULL`, cwd the copy, 10 s timeout.
 - Exit 1 no hits; 0 hits; any other exit is not run, with the first stderr line. `OSError` from `rg` and a timeout are not run. `GitTreeError` and any `OSError` while the copy is made or removed give `base_not_read`; the rows already found are kept.
 - Fails on each hit (leading `./` cut) that is not in `listed_tree_paths(listing_of(all sections), base.paths())`, open or done phases alike.
 - One `tempfile.TemporaryDirectory` per check call, made after the first item is found runnable.
@@ -357,14 +357,20 @@ Add `lib/rg_arguments.py` and `code/plan_ban_check.py` to `codeFlowFiles`.
 
 #### 5. Change note
 
-**Files**: `docs/changes/notes/2026-11-29-plan-check-ban-greps.md` (new), `docs/changes/`
+**Files**: `docs/changes/notes/2026-11-29-plan-check-fails-a-ban-grep-that-hits-a-file-no.md` (new), `docs/changes/`
 **Changes**: one note, plus the generated pages.
+
+#### 6. Shared helpers
+
+**Files**: `claude/.claude/scripts/lib/path_summary.py`, `claude/.claude/scripts/lib/plan_file_entries.py`, `claude/.claude/scripts/lib/script_utils.py`, `claude/.claude/scripts/lib/shell_command_words.py`, `claude/.claude/scripts/lib/shell_quoting.py`, `claude/.claude/scripts/lib/git_raw_diff.py`, `claude/.claude/scripts/lib/reviewed_tree.py`, `claude/.claude/scripts/code/plan_base.py`, `tests/scripts/test_path_summary.py`, `tests/scripts/test_plan_file_entries.py`, `tests/scripts/test_script_utils.py`, `tests/scripts/test_shell_command_words.py`, `tests/scripts/test_shell_quoting.py`
+**Changes**: facts the ban check shares with other code live with their owner, each with a direct test: `limited_entries`, `named_files_text` and `printable_name` (`path_summary`), `escapes_expansion_in_double_quotes` (`shell_quoting`), `parent_folders` and `folders_of` (`plan_file_entries`), `first_line` (`script_utils`, used by `plan_base`), `plain_simple_command` (`shell_command_words`, used by `rg_path_gate`), `SYMLINK_MODE` (`git_raw_diff`, used by `reviewed_tree`). No caller's answer changes.
 
 ### Success Criteria
 
 #### Automated Verification:
 
 - [ ] **Test-verified**: the ban check and the gate — `python3 tests/parallel_tests.py test_plan_ban_check.py test_rg_arguments.py test_rg_path_gate.py test_hook_input.py test_hook_if_filters.py test_lint_script.py`
+- [ ] **Test-verified**: the shared helpers and their callers — `python3 tests/parallel_tests.py test_path_summary.py test_plan_file_entries.py test_script_utils.py test_shell_command_words.py test_shell_quoting.py test_plan_base.py test_reviewed_tree.py`
 - [ ] **Test-verified**: every caller of check — `python3 tests/parallel_tests.py test_plan_check.py test_spec_ac_check.py test_plan_finalization_checks.py test_verify_prep_shared_rules.py`
 - [ ] **Lint-verified**: lint and complexity — `bash tests/lint.sh claude/.claude/scripts/lib/rg_arguments.py claude/.claude/scripts/gates/rg_path_gate.py claude/.claude/scripts/code/plan_ban_check.py claude/.claude/scripts/code/plan_check.py tests/scripts/test_rg_arguments.py tests/scripts/test_plan_ban_check.py tests/scripts/test_rg_path_gate.py tests/scripts/test_plan_check.py`
 - [ ] **Agent-run**: the check over every real plan, each run from the plan's own repo; pass only with zero false failure rows; report parsed N of M, each failure row with its ruling, each not-run line by reason.
@@ -570,6 +576,7 @@ Verdicts are asserted at `plan_check.py check` by subprocess on real temp repos,
 - Ticket #3: ruling by agent-evals-c3-owner, 2026-11-29: an importer listed by that phase or an earlier one does not fail; a later phase does not excuse it. See decision 7.
 - Phase 0: ruled by this session (criteria owner `session`), 2026-11-29: `tests/scripts/toolkit_paths.py` joins the file list, because the copied coder gate imports `expected_red`.
 - Phase 0: ruled by this session (criteria owner `session`), 2026-11-29: a scope is every other backticked word with no blank, a File line that names only a scope wraps, a glob folder names its files, and the change note keeps the name `build_changes.py new` gave it. Two notes that name moved code (2026-11-02, 2026-11-25) follow the move. See decision 17.
+- Phase 1: ruled by this session (criteria owner `session`), 2026-11-29: the review moved shared facts to their owners; those modules and their four test files join the file list. See decision 18.
 
 ## References
 

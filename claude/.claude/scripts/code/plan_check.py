@@ -11,6 +11,10 @@
                                          acceptance-criteria.md, else `user` (ticket null); exit 1 with the message when
                                          the ticket cannot be read, or when a plan folder holds neither a ticket
                                          nor a plan file (`spec.md`, `plan.md` or one `*-05-plan.md`).
+
+`check` also reads the plan's base tree (plan_base.py): each check in TREE_CHECKS gets the plan and one PlanBase and
+returns CheckRows. Their failures print, then their not-read lines (each printed once), after every other row, and a
+failure exits 1. A plan with a phase-structure failure skips them. A repo with no item for a check is never read.
 """
 import json
 import os
@@ -21,12 +25,16 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib", "review")]
 import expected_red
 import full_check
+import plan_ban_check
+import plan_base
 import plan_format
 import script_utils
 import standing_rulings
 from plan_verification import verification_format_failure
 
 USAGE = "usage: plan_check.py check [--final] <plan>\n       plan_check.py owner <plan>"
+# Each check is (plan_lines, plan, plan_path, base) -> CheckRows.
+TREE_CHECKS = (plan_ban_check.ban_rows,)
 
 
 def expected_red_failure(plan_lines, plan_name, repo_dir):
@@ -55,6 +63,20 @@ def spec_ac_rows(plan_path):
     return plan_format.spec_ac_failures(plan_path, rewords_ruled)
 
 
+def tree_check_failed(plan_lines, plan, plan_path, repo_dir):
+    # Print the failures of every tree check, then their not-read lines, each once. True when any check failed.
+    base = plan_base.PlanBase(repo_dir, plan_path)
+    failures = []
+    not_read = []
+    for check in TREE_CHECKS:
+        rows = check(plan_lines, plan, plan_path, base)
+        failures.extend(rows.failures)
+        not_read.extend(rows.not_read)
+    for row in (*dict.fromkeys(failures), *dict.fromkeys(not_read)):
+        print(row)
+    return bool(failures)
+
+
 def check_plan(plan_lines, plan, plan_path, final):
     # Print each way the plan does not hold; True when any is a failure (warnings print but do not fail).
     for row in plan_format.plan_failure_rows(plan, plan_path):
@@ -72,8 +94,11 @@ def check_plan(plan_lines, plan, plan_path, final):
     criteria_failure = None
     if final:
         criteria_failure = print_failure(plan_format.missing_criteria_failure(pathlib.Path(plan_path)))
+    tree_failure = False
+    if not plan["failures"]:
+        tree_failure = tree_check_failed(plan_lines, plan, plan_path, repo_dir)
     return bool(plan["failures"] or manual_failure or verification_failure or red_failure or ac_failures
-                or criteria_failure)
+                or criteria_failure or tree_failure)
 
 
 def print_owner(path_args):

@@ -14,6 +14,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 from shell_command import split_command_steps
 from shell_quoting import (
+    escapes_expansion_in_double_quotes,
     join_line_continuations,
     literal_positions,
     quoted_positions,
@@ -184,6 +185,13 @@ class LiteralPositionsTest(unittest.TestCase):
         }
         for text, expected in cases.items():
             self.assertEqual(expected, literal_positions(text), text)
+
+
+class EscapesExpansionInDoubleQuotesTest(unittest.TestCase):
+    def test_a_backslash_before_dollar_or_backtick_counts_only_inside_double_quotes(self):
+        cases = {'"\\$x"': True, '"a\\`b"': True, "'\\$x'": False, "\\$x": False, '"\\n$x"': False, "plain": False}
+        for text, expected in cases.items():
+            self.assertEqual(expected, escapes_expansion_in_double_quotes(text), text)
 
 
 if __name__ == "__main__":

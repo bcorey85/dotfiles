@@ -350,5 +350,14 @@ class MarkedNewTest(unittest.TestCase):
         self.assertEqual(entries.marked_new_paths(lines, None), [])
 
 
+class ParentFoldersTest(unittest.TestCase):
+    def test_a_path_gives_each_folder_above_it_shortest_first(self):
+        self.assertEqual(["a", "a/b"], entries.parent_folders("a/b/c.ts"))
+        self.assertEqual([], entries.parent_folders("c.ts"))
+
+    def test_folders_of_joins_the_folders_of_every_path(self):
+        self.assertEqual({"a", "a/b", "d"}, entries.folders_of(["a/b/c.ts", "d/e.ts", "f.ts"]))
+
+
 if __name__ == "__main__":
     unittest.main()

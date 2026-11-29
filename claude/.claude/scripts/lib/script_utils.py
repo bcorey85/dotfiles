@@ -424,6 +424,12 @@ def main_checkout_dir(repo):
     return MainCheckout(common_path, True)
 
 
+def first_line(text):
+    """The first line of the stripped text, or "" when it holds none."""
+    lines = str(text).strip().splitlines()
+    return lines[0] if lines else ""
+
+
 def first_nonempty_line(text_file):
     """The first line of the file that holds text, stripped, or "" when it holds none."""
     for line in text_file.read_text(errors="replace").splitlines():

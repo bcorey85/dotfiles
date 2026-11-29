@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1339 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1340 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [A wrapped Files entry in a plan lists every path on its wrapped lines](notes/2026-11-29-a-wrapped-files-entry-in-a-plan-lists-every-path.md).
+Latest change: 2026-11-29, [plan_check fails a ban grep that hits a file no phase lists](notes/2026-11-29-plan-check-fails-a-ban-grep-that-hits-a-file-no.md).
 
 ## Top gains
 

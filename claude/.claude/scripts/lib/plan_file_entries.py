@@ -180,11 +180,17 @@ def _anchored_names(word, names):
     return set(), False
 
 
-def _folders_of(tree_paths):
+def parent_folders(path):
+    """The folders above a path, shortest first: `a/b/c.ts` gives `a` and `a/b`."""
+    parts = path.split("/")[:-1]
+    return ["/".join(parts[:length]) for length in range(1, len(parts) + 1)]
+
+
+def folders_of(tree_paths):
+    """The set of folders above any of the paths."""
     folders = set()
     for path in tree_paths:
-        parts = path.split("/")[:-1]
-        folders.update("/".join(parts[:length]) for length in range(1, len(parts) + 1))
+        folders.update(parent_folders(path))
     return folders
 
 
@@ -224,7 +230,7 @@ def _word_tree_paths(word, tree_paths, folders, only_one_shortened):
 
 
 def _words_tree_paths(paths, scopes, tree_paths, only_one_shortened):
-    folders = _folders_of(tree_paths)
+    folders = folders_of(tree_paths)
     found = set()
     for word in (*paths, *scopes):
         found |= _word_tree_paths(word, tree_paths, folders, only_one_shortened)

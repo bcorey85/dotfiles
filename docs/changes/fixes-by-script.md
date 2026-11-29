@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-890 fix notes
+891 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -60,6 +60,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
 | script/parallel-tests | 7 | 2 |
+| script/plan-check | 7 | 4 |
 | script/wait-loop-gate | 7 | 4 |
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 2 |
@@ -71,7 +72,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 3 |
 | script/pipe-shell-check | 6 | 0 |
-| script/plan-check | 6 | 3 |
 | script/review-loop-ruled | 6 | 2 |
 | script/reviewed-tree | 6 | 2 |
 | script/rg-path-gate | 6 | 3 |

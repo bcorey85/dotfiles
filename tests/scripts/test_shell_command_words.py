@@ -12,6 +12,7 @@ SCRIPTS_DIR = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE 
                                                                   else LIVE_SCRIPTS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import shell_command_words
 from shell_command import parse_raw_simple_commands
 from shell_command_words import (
     before_subshell_closer,
@@ -195,6 +196,20 @@ class BeforeSubshellCloserTest(unittest.TestCase):
         }
         for text, expected in cases.items():
             self.assertEqual(before_subshell_closer(text), expected, text)
+
+
+class PlainSimpleCommandTest(unittest.TestCase):
+    def test_one_simple_command_with_no_expansion_gives_raw_and_resolved_words(self):
+        plain = shell_command_words.plain_simple_command("rg -n 'a b' src")
+
+        self.assertEqual(["rg", "-n", "'a b'", "src"], plain.raw_words)
+        self.assertEqual(["rg", "-n", "a b", "src"], plain.words)
+        self.assertEqual([], plain.redirections)
+
+    def test_each_expanding_or_multi_command_text_gives_none(self):
+        for command in ("rg $HOME", "rg ~", "rg src/*", "rg a | wc", "rg a; ls", "rg `ls`", "rg $(ls)"):
+            with self.subTest(command=command):
+                self.assertIsNone(shell_command_words.plain_simple_command(command))
 
 
 if __name__ == "__main__":

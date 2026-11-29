@@ -47,6 +47,7 @@ class RgPathGateTest(unittest.TestCase):
             ("rg -t py foo", "rg -t py foo ."),
             ("rg --regexp pat", "rg --regexp pat ."),
             ("rg --glob='*.py' foo", "rg --glob='*.py' foo ."),
+            ("rg -g='*.py' foo", "rg -g='*.py' foo ."),
             ("rg -- -foo", "rg -- -foo ."),
             # A backslash-escaped `$` in double quotes is literal, so nothing expands.
             ('rg "a\\$b"', 'rg "a\\$b" .'),

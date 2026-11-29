@@ -48,6 +48,18 @@
      its staged paths all belong to the merge (merge_in_progress.py)
  12. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
      rule sees it; only the user runs it, as a `!` line
+ 13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
+     pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until` or `if` command is read as
+     a group, so one between the pipeline and the commit, a commit inside one, and a pipeline that ends one with
+     the `&&` after it are refused too. Merge, cherry-pick and rebase pass, and so does a pipeline inside `$(...)`,
+     a chain with `||` after the pipeline, an `if` whose condition is the pipeline, a commit in a shell-heredoc
+     body opened after the `&&`, a `case` command in the chain (unless `&&` steps join the pipeline to a commit
+     inside one of its arms), and text the readers cannot split. A shell-heredoc
+     body is read with the outer shell's pipefail state, so `bash -o pipefail <<EOF` is refused and
+     `set -o pipefail` before a `bash <<EOF` passes. A compound command is read by what each step starts with, so
+     these read wrongly: `if x; then a | tail; else b; fi && C`, the `elif` form, a keyword after `!`, `time` or
+     `|&`, a second end word in one step, and a zsh short form (`for f (a b) cmd`); so does a `${...}` redirect
+     target after an end word that holds a `;` or a blank right before its `}`, such as `done > ${a:-b }`
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.
@@ -73,6 +85,7 @@ import git_commit_calls
 import git_destructive_calls
 import hook_input
 import land_lane_calls
+import masked_commit_pipelines
 import merge_in_progress
 import notes_only_push
 import reviewed_tree
@@ -146,6 +159,11 @@ UNPLACED_PUSH_NOTE = ("The gate could not read the folder this push runs in, or 
                       "folder it is sure of. To have it judge the repo you push from, run "
                       "`git -C <literal path> push <remote> <refspec>`, with an unquoted literal path, no variable "
                       "and no other step.")
+MASKED_COMMIT_DENIED = ("[git-discipline-gate] git commit after a pipeline into tail or head is blocked: the pipeline "
+                        "takes tail's or head's exit code, so the commit runs even when the command before the pipe "
+                        "failed. Run `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` instead. "
+                        "`set -o pipefail` before the pipeline passes too, but under it a command cut short by head "
+                        "can exit 141 and stop a good commit.")
 
 
 class DenyError(Exception):
@@ -452,6 +470,7 @@ def run(raw):
     push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
+    check_masked_commit(command)
     if push_notes:
         # Every rule has passed, so no denial follows this JSON line.
         hook_input.emit_added_context("PreToolUse", "\n".join(push_notes))
@@ -464,6 +483,14 @@ def check_land_lane(command):
         return
     raise DenyError("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
                     "Do not run it. Hand the user the `!` line that runs it instead.")
+
+
+def check_masked_commit(command):
+    """Rule 13: a `git commit` that runs only after the success of a pipeline into tail or head, with pipefail off.
+    Fails open on text its readers cannot split: such text passes this rule, and the catch-all in main() stays."""
+    if not masked_commit_pipelines.has_masked_commit(command):
+        return
+    raise DenyError(MASKED_COMMIT_DENIED)
 
 
 def repo_folder_of_call(call, directory):

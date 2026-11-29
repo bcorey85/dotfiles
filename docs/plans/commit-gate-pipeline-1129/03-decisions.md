@@ -1,7 +1,7 @@
 # Design Decisions — commit-gate-pipeline-1129
 
 > Research: ./02-research.md
-> Status: 14/14 resolved
+> Status: 17/17 resolved
 
 Every choice below is ruled by this lane session (fix/piped-check-commit) on 2026-11-29: the lane brief from
 agent-evals-74 lets the lane rule on recommended choices inside the Done when. The ticket's owner is `session`
@@ -23,6 +23,9 @@ agent-evals-74 lets the lane rule on recommended choices inside the Done when. T
 - [x] D12. Compound-command bodies after `&&` — from plan-reviewer (BLOCKER)
 - [x] D13. An `||` before the pipeline — from plan-reviewer (GAP)
 - [x] D14. Every spelling that turns pipefail on — from plan-reviewer (GAP)
+- [x] D15. Compound commands in the chain — from the Phase 1 read
+- [x] D16. Pipefail in a shell-heredoc body — from the Phase 1 read
+- [x] D17. Size of the compound reading — from the review cap
 
 ## Resolved
 
@@ -109,6 +112,29 @@ agent-evals-74 lets the lane rule on recommended choices inside the Done when. T
 - **Reasoning:** AC1 exempts a command with pipefail set, in any spelling.
 - **Alternatives rejected:** rewording AC1 for the odd spellings: more process than the few lines cost.
 - **Trade-off accepted:** `set -opipefail`, `zsh --pipefail -c` and `options[pipefail]=on` stay refused; a few lines more in the reader; a `set` in a later stage of a pipeline does not count (it runs in a subshell).
+
+### 15. D15 Compound commands in the chain (supersedes D12)
+- **Choice:** read a `for`, `while`, `until` or `if` command as a brace group in the chain check, so `a | tail && for f in x; do y; done && git commit` is refused. The code fork's 2026-11-29 reading of AC2 as simple `&&` steps is rejected: it cut the criterion. The D12 shapes (a commit in a body opened after the `&&`, a pipeline that ends a body with the `&&` after it) are refused by the same reading. `case` is not read.
+- **Reasoning:** 1 distinct command in history, run in 2 forms (build_queue.py piped to tail, then a `for` loop, then the commit), is this shape and passed the fork's code. AC1 and AC2 name it.
+- **Alternatives rejected:** keep the pass: an AC cut. Change `group_depth_change`: other gates read it.
+- **Trade-off accepted:** a commit in a loop body behind a piped check is refused, also where the check was informational (D8).
+
+### 16. D16 Pipefail in a shell-heredoc body
+- **Choice:** the body is read with the outer shell's pipefail state: `bash -o pipefail <<EOF` is refused, `set -o pipefail` before `bash <<EOF` passes.
+- **Reasoning:** 0 in history; a heredoc-owner reader for a shape nobody wrote.
+- **Alternatives rejected:** a heredoc reader.
+- **Trade-off accepted:** both wrong readings, named in the gate docstring.
+
+### 17. D17 Size of the compound reading (how D15 is built)
+- **Choice:** three regexes at a step's start and one loop: `do`, `then`, `else`, `elif` cut; a leading `for`, `while`, `until`, `if` becomes `{ `; a leading `done` or `fi` becomes ` }` after the text that follows it. No end-word matching, no `|&` splitting, no text reading inside a step. Production total stays under the plan's 410-line stop.
+- **Reasoning:** measured on 26,341 candidate commands: the same 625 refusals as the 190-line reading, 0 differences, and every row of the spec's case table right. The long one grew a new edge per review round.
+- **Alternatives rejected:** keep the long reading: over the size stop, 0 past commands gained.
+- **Trade-off accepted:** 0 in history each: `if x; then a | tail; else b; fi && C`, the `elif` form, a keyword after `!`, `time` or `|&`, a second end word in one step and a zsh short form are read wrongly. They are limits like D3 and D4, listed in the gate docstring; the AC text stays. agent-evals-74 is told.
+
+### Ruling on D16 and D17 (criteria owner: session)
+- agent-evals-74 (session ruling, not the user's), 2026-11-29: accepted. The shapes narrow AC1, and AC2 where they sit in a `&&` chain; the AC text stays. Shapes, 0 of 26,341 candidate commands each: `if x; then a | tail; else b; fi && C` and the `elif` form; a `for`, `while`, `until` or `if` after `!`, `time` or `|&`; a second end word in one step; a zsh short form; pipefail set on or around a `bash <<EOF` body. A partial mark on them at /verify-branch is logged as overridden with this sign-off, not done.
+- D15's shape stays refused, with its test. The docstring and the change note list each limit.
+- Not in that ruling, found after it: a `${...}` redirect target after an end word that holds a `;` or a blank before its `}`; a `case` arm. Sent to agent-evals-74.
 
 ## Direction & Constraints
 

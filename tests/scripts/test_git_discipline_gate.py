@@ -2470,5 +2470,43 @@ class SharedCloneCommitTest(GateCaseBase):
                 self.assertTrue(reason.startswith(AMEND_DENIED_PREFIX), reason)
 
 
+MASKED_COMMIT_DENIED = "[git-discipline-gate] git commit after a pipeline into tail or head is blocked"
+MASKED_COMMIT_APPROVED_FORM = "`cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit`"
+
+
+class MaskedCommitGateTest(GateCaseBase):
+    """Rule 13: the case table is in test_masked_commit_pipelines.py; these tests wire the rule into the gate."""
+
+    def test_a_commit_after_a_pipeline_into_tail_is_denied(self):
+        for command in ("a | tail -2 && git commit -m x",
+                        "python3 build_changes.py | tail -2 && python3 merge_built_page.py --check . "
+                        "&& git commit -m x",
+                        "(a | tail) && git commit -m x", "{ a | tail; } && git commit -m x",
+                        "a | head -3 && git commit -m x"):
+            with self.subTest(command=command):
+                reason = self.assert_denied(command, MASKED_COMMIT_DENIED)
+                self.assertIn(MASKED_COMMIT_APPROVED_FORM, reason)
+
+    def test_the_approved_form_and_pipefail_pass(self):
+        for command in ("a > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit -m x",
+                        "set -o pipefail; a | tail -2 && git commit -m x",
+                        "setopt pipefail; a | tail -2 && git commit -m x",
+                        "a | tail; git commit -m x",
+                        "bash -o pipefail -c 'a | tail && git commit -m x'",
+                        "echo 'a | tail && git commit -m x'"):
+            with self.subTest(command=command):
+                self.assert_allowed(command)
+
+    def test_turning_pipefail_off_again_is_denied(self):
+        for command in ("set -o pipefail; set +o pipefail; a | tail && git commit -m x",
+                        "setopt pipefail; unsetopt pipefail; a | tail && git commit -m x"):
+            with self.subTest(command=command):
+                self.assert_denied(command, MASKED_COMMIT_DENIED)
+
+    def test_an_earlier_rule_keeps_its_own_text(self):
+        self.assert_denied("git stash | tail && git commit -m x", "[git-discipline-gate] git stash is blocked")
+        self.assert_denied("a | tail && git commit -m x", COMMIT_ON_MAIN, branch="main")
+
+
 if __name__ == "__main__":
     unittest.main()

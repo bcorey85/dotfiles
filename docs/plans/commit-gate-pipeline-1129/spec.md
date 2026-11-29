@@ -11,7 +11,7 @@ A pipeline takes the exit code of its last stage, so `check | tail -2 && git com
 
 ## Phase Status
 
-- [ ] Phase 1: Refuse a commit guarded by a pipeline into tail or head (risk: high)
+- [x] Phase 1: Refuse a commit guarded by a pipeline into tail or head (risk: high)
 - [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
@@ -27,7 +27,10 @@ A pipeline takes the exit code of its last stage, so `check | tail -2 && git com
 9. Position — last check, before the push-notes output.
 10. Unread text — passes this rule; the gate's catch-all stays.
 11. Layout — `lib/shell_pipelines.py`, `lib/masked_commit_pipelines.py`, one thin check in the gate.
-12. Bodies opened after the `&&` — a commit in a `for`, `while`, `if` or shell-heredoc body passes.
+12. Superseded by 15.
+15. Compound commands — a `for`, `while`, `until` or `if` command is read as a brace group in the chain check, so such a command between the pipeline and the commit, a commit in its body, and a pipeline that ends its body are refused. `case` is not read.
+17. Compound reading — three regexes at a step's start; the odd spellings D17 lists are limits named in the gate docstring.
+16. Pipefail in a shell-heredoc body is the outer shell's state (known limit).
 13. `||` before the pipeline — refused: the chain is read from the pipeline on.
 14. Option names compare in lower case without `_`; a `no` prefix flips the sense.
 
@@ -77,7 +80,7 @@ A commit that only a tail or head exit code guards is refused, with the approved
 ## What We're NOT Doing
 
 - merge, cherry-pick, rebase --continue; an `||` after the pipeline; substitution bodies; a PIPESTATUS reader.
-- A commit in a `for`, `while`, `if` or shell-heredoc body opened after the `&&`, and a pipeline in such a body with the `&&` after its end.
+- A commit in a shell-heredoc body opened after the `&&`; a `case` command in the chain.
 - `shell_steps.group_depth_change` and a `}` with a redirection (queued apart).
 - Moving `quality_check_cap.piped_step` onto the new reader.
 
@@ -127,7 +130,7 @@ Contracts are folded in: this is one slice. `C` stands for `git commit -m x`. Wr
 
 - `MASKED_COMMIT_DENIED`: "[git-discipline-gate] git commit after a pipeline into tail or head is blocked: the pipeline takes tail's or head's exit code, so the commit runs even when the command before the pipe failed. Run `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` instead. `set -o pipefail` before the pipeline passes too, but under it a command cut short by head can exit 141 and stop a good commit."
 - `check_masked_commit(command)`: early return unless `has_masked_commit`, then `raise DenyError`. Called in `run` after `check_docker_run_names`, before the push-notes output. A comment says rule 13 fails open on text its readers cannot split.
-- Docstring rule 13: "a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with pipefail off at that pipeline (masked_commit_pipelines.py); merge, cherry-pick and rebase pass, and so does a pipeline inside `$(...)`, a chain with `||` after the pipeline, a commit in a `for`, `while`, `if` or shell-heredoc body opened after the `&&`, a pipeline in such a body with the `&&` after its end, and text the readers cannot split".
+- Docstring rule 13: "a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with pipefail off at that pipeline (masked_commit_pipelines.py); merge, cherry-pick and rebase pass, and so does a pipeline inside `$(...)`, a chain with `||` after the pipeline, a commit in a shell-heredoc body opened after the `&&`, a `case` command in the chain, and text the readers cannot split".
 
 #### 4. Rule tests
 
@@ -150,7 +153,8 @@ Passed:
 - Pipefail on: `set -o pipefail` joined by `;`, `&&` and a newline; `set -eo pipefail`, `-euo`, `-e -o`, `-o errexit -o pipefail`; `setopt pipefail;`; `setopt PIPE_FAIL &&`; `(set -o pipefail; a | tail) && C`; `{ set -o pipefail; a | tail; } && C`; `set -o pipefail; { a | tail; } && C`; `set -o pipefail; eval 'a | tail && git commit'`; `bash -o pipefail -c`, `bash -euo pipefail -c`, `zsh -o pipefail -c`; and each of these before `a | tail && C`: `set -o PIPE_FAIL;`; `set -o pipe_fail;`; `set -o PIPEFAIL &&`; `set -euo PIPE_FAIL` + newline; `set +o NO_PIPE_FAIL;`; `unsetopt NO_PIPE_FAIL;`; `unsetopt nopipefail;`; `emulate -R zsh -o pipefail;`; `shopt -so pipefail;`; `shopt -os pipefail;`; `shopt -s -o pipefail;`; `shopt -o -s pipefail &&`; and `zsh -o pipe_fail -c '...'`; `zsh +o nopipefail -c '...'`.
 - No `&&` chain: `a | tail; b && C`; a newline in place of `;`; `a | tail & C`; `{ a | tail & } && C`; `{ a | tail; }; C`; `a | tail && { x; y; }; C`; `{ a | tail; x && git commit; }`.
 - `||` after the pipeline: `a | tail || b && C`; `a | tail && b || c && C`; `{ a | tail; } || x && C`.
-- Compound bodies: `a | tail &&` before `for f in x; do git commit; done`, `while x; do git commit; done`, `if x; then git commit; fi` and `bash <<EOF\ngit commit\nEOF`; `for f in x; do a | tail; done && C`; `while x; do a | tail; done && C`; `if a; then b | tail; fi && C`.
+- Shell-heredoc body: `a | tail &&` before `bash <<EOF\ngit commit\nEOF`. An `if` whose condition is the pipeline: `if a | head; then b; fi && C`.
+- Refused (compound commands, 15): `a | tail && for f in x; do y; done && C`; the same with `while`, `until`, `if`; with another `&&` step before and after; `a | tail && for f in x; do git commit; done`; `a | tail && if x; then git commit; fi`; `for f in x; do a | tail; done && C`; `while x; do a | tail; done && C`; `if a; then b | tail; fi && C`; nested compound commands; `done > log`.
 - Not the last stage, or no pipeline: `a | tail | grep x && C`; `{ a | tail; } | grep x && C`; `tail log && C`.
 - No commit: `a | tail &&` before merge, cherry-pick, rebase --continue, commit-tree and `git log`.
 - Data: quoted text; a commit message that holds the form; `cat > f <<EOF` and `git commit -F - <<EOF` bodies; `f=$(ls | head -1) && git add "$f" && C`.
@@ -232,6 +236,10 @@ The gate refuses a `git commit` that follows `&&` after a pipeline whose last st
 ## Testing Strategy
 
 The case table sits at the rule module; the gate tests run the gate as a process and wire it once per form the ticket names.
+
+## Plan Deviations
+
+- 2026-11-29: the lane session rejected the Phase 1 run's reading of those `&&` steps as simple `&&` steps; AC2 (a commit that follows a guarded pipeline through two or more `&&` steps is refused) stands as written, and compound commands are read as groups (D15, supersedes D12). Pipefail in a shell-heredoc body: D16. The compound reading is rebuilt small after a review cap (D17).
 
 ## References
 

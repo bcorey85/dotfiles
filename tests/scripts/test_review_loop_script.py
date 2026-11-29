@@ -20,6 +20,7 @@ import typing
 import unittest
 from unittest import mock
 
+import fake_gh
 import fake_ledger
 import toolkit_paths
 from approval_ask_chain import accepted_approval_ask_text
@@ -3276,8 +3277,23 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertFalse(marker.exists(), "the Quality check command must not run under a ci-gate header")
-        self.assertEqual(packet["full_check"], "not run (CI gate: run-42)")
+        self.assertEqual(packet["full_check"],
+                         "not run (CI gate: run-42); not verified: the text names no CI run id")
+        self.assertEqual(packet["status"], "converged")
         self.assertEqual(packet["full_check_command"], "")
+
+    def test_a_ci_gate_header_naming_a_green_run_on_the_head_converges_with_a_verified_packet(self):
+        self.commit_files({"app.py": APP_AFTER_EDIT})
+        head = git(self.repo, "rev-parse", "HEAD")
+        gh_folder = fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
+        self.env["PATH"] = f"{gh_folder}{os.pathsep}{self.env['PATH']}"
+
+        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]}, header_extra="ci-gate: run 42\n")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        _, packet = self.stored_packet()
+        self.assertEqual(packet["full_check"], "not run (CI gate: run 42)")
+        self.assertEqual(packet["status"], "converged")
 
     def test_a_skip_gates_header_runs_no_check_command_and_the_packet_reads_skipped(self):
         marker = self.repo / "ran"
@@ -3298,7 +3314,8 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual(packet["full_check"], "not run (CI gate: run-42)")
+        self.assertEqual(packet["full_check"],
+                         "not run (CI gate: run-42); not verified: the text names no CI run id")
 
     def test_an_unknown_skip_gates_name_stops_with_the_header_error(self):
         completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},

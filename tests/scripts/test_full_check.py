@@ -11,6 +11,7 @@ import time
 import unittest
 from unittest import mock
 
+import fake_gh
 import toolkit_paths
 
 SCRIPT = pathlib.Path(os.environ.get("FULL_CHECK_SCRIPT") or toolkit_paths.REVIEW_DIR / "full_check.py")
@@ -559,35 +560,83 @@ class FullCheckTest(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stdout.splitlines()[0], "full check: not run (CI)")
 
-    def test_a_caller_ci_run_replaces_the_declared_check_and_runs_no_command(self):
+    def committed_repo(self):
+        """Make the repo a git repo with one commit; returns the head sha."""
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
         self.declare_check(f"touch {self.repo}/ran")
+        return fake_gh.commit_in(self.repo)
+
+    def test_a_caller_ci_run_replaces_the_declared_check_and_runs_no_command(self):
+        head = self.committed_repo()
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
+        text = "https://ci.example/actions/runs/42"
 
         result, _tail, _details = full_check.run(self.repo, f"touch {self.repo}/ran", self.log, 120, receipt=False,
-                                                 ci_run="https://ci.example/runs/42")
+                                                 ci_run=text)
 
-        self.assertEqual(result, full_check.caller_ci_result("https://ci.example/runs/42"))
+        self.assertEqual(result, full_check.caller_ci_result(text))
         self.assertTrue(result.startswith(full_check.NOT_RUN_CALLER_CI_PREFIX))
-        self.assertIn("https://ci.example/runs/42", result)
+        self.assertIn(text, result)
         self.assertFalse((self.repo / "ran").exists())
         self.assertFalse(full_check.is_failure(result))
 
-    def test_a_caller_ci_run_writes_a_satisfied_finished_receipt_row(self):
-        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
-        self.declare_check(f"touch {self.repo}/ran")
-
-        full_check.run(self.repo, f"touch {self.repo}/ran", self.log, 120, ci_run="run-7")
-
+    def finished_row_of_ci_run(self, text):
+        result, _tail, _details = full_check.run(self.repo, f"touch {self.repo}/ran", self.log, 120, ci_run=text)
         self.assertFalse((self.repo / "ran").exists())
-
         started, rows = full_check_receipt.latest_run(self.repo)
         self.assertIsNone(started["command"])
         steps = [row for row in rows if row.get("kind") == full_check_receipt.STEP]
         self.assertEqual(steps, [])
         finished = [row for row in rows if row.get("kind") == full_check_receipt.FINISHED]
         self.assertEqual(len(finished), 1)
-        self.assertTrue(finished[0]["satisfied"])
-        self.assertTrue(finished[0]["ci"])
-        self.assertEqual(finished[0]["result"], full_check.caller_ci_result("run-7"))
+        self.assertEqual(finished[0]["result"], result)
+        return finished[0]
+
+    def test_a_caller_ci_run_writes_a_satisfied_finished_receipt_row(self):
+        head = self.committed_repo()
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
+
+        finished = self.finished_row_of_ci_run("run 7")
+
+        self.assertTrue(finished["satisfied"])
+        self.assertTrue(finished["ci"])
+        self.assertEqual(finished["result"], full_check.caller_ci_result("run 7"))
+
+    def test_a_ci_run_that_does_not_verify_writes_an_unsatisfied_row_with_the_reason(self):
+        head = self.committed_repo()
+        cases = {
+            "other sha": (fake_gh.run_json(head_sha="0" * 40), "not on HEAD"),
+            "pending": (fake_gh.run_json(status="queued", conclusion="", head_sha=head), "queued"),
+            "red": (fake_gh.run_json(conclusion="failure", head_sha=head), "failure"),
+            "unreadable": ("not json", "printed no JSON"),
+        }
+        for name, (stdout, expected) in cases.items():
+            with self.subTest(name):
+                fake_gh.patch_path(self, stdout=stdout)
+
+                finished = self.finished_row_of_ci_run("run 7")
+
+                self.assertFalse(finished["satisfied"])
+                self.assertTrue(finished["result"].startswith("not run (CI gate: run 7); not verified: "))
+                self.assertIn(expected, finished["result"])
+
+    def test_a_ci_run_text_with_no_id_is_unsatisfied(self):
+        head = self.committed_repo()
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
+        finished = self.finished_row_of_ci_run("run-42")
+        self.assertFalse(finished["satisfied"])
+        self.assertIn("names no CI run id", finished["result"])
+
+    def test_no_ci_run_makes_no_gh_call(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        calls = self.repo / "gh-calls"
+        fake_gh.patch_path(self, args_file=calls)
+        self.declare_check(PASSING_SUITE)
+
+        result, _tail, _details = full_check.run(self.repo, PASSING_SUITE, self.log, 120)
+
+        self.assertEqual(result, full_check.PASSED)
+        self.assertFalse(calls.exists())
 
     def test_a_caller_skip_runs_no_command_and_writes_a_satisfied_receipt(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)

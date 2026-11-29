@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1351 changes
+1352 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [A lane takes the CI run on its pushed hash when the suite runs on GitHub](notes/2026-11-29-a-lane-takes-the-ci-run-on-its-pushed-hash-when.md) [shared/lane-brief] With the suites-on-GitHub setting on, the lane brief says which CI run gives the suite result, and that a docs-only push takes the branch's newest green run.
 * [The suite hook denies a full suite for a one-script change](notes/2026-11-29-the-suite-hook-denies-a-full-suite-for-a-one.md) [script/memory-cap-scope, script/inline-interpreter-hint, script/one-script-change] A full-suite Bash call in a toolkit checkout is denied while the uncommitted change is one script and its test file, and the text names the scoped run.
 * [The push path names a red CI run of the pushed branch and master](notes/2026-11-29-the-push-path-names-a-red-ci-run-of-the-pushed.md) [script/pull-keep-index, script/branch-ci, script/ci-run] pull_keep_index prints the latest CI conclusion of the checked-out branch and of the default branch after the pull, as advice.
 * [git-discipline gate refuses a commit a pipeline into tail guards](notes/2026-11-29-git-discipline-gate-refuses-a-commit-a-pipeline.md) [script/git-discipline-gate] The git-discipline gate denies a Bash command where a git commit runs only after the success of a pipeline that ends in tail or head with pipefail off, because the pipeline takes tail's exit code and the commit runs after a failed check. The approved form and pipefail pass.
@@ -1550,6 +1551,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ## Unmeasured behavior changes
 
+* [A lane takes the CI run on its pushed hash when the suite runs on GitHub](notes/2026-11-29-a-lane-takes-the-ci-run-on-its-pushed-hash-when.md) - No intake number reads which CI run a lane reports, since lanes run on this machine only. The cancelled-run and other-hash cases of the first bullet did not fail without it, so only the run that is still going is measured.
 * [A lane builds its own in-scope picks and asks only where a ruling is needed](notes/2026-11-29-a-lane-builds-its-own-in-scope-picks-and-asks-only.md) - Two trims that keep the line count flat, the opening paragraph and the run-every-phase bullet, sat in both arms and were not metered. No intake number reads lane asks, since lanes run on this machine only.
 * [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md) - No intake number reads how a lane writes its ticket; the meter grades the reply, 9 runs per arm.
 * [The code phase end asks two or three check-yourself questions with file lines](notes/2026-11-27-the-code-phase-end-asks-two-or-three-check.md) - No intake metric reads whether a user answers the questions or catches a misread phase with them; the final keep or drop is the user's try on one real branch.

@@ -46,6 +46,16 @@ When the lane edits files under `claude/.claude/` in dotfiles:
 - Run the suite with a memory cap and in the background:
   `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 bash tests/run.sh > <log> 2>&1`.
 
+## Suites on GitHub (only when the first line of `/etc/claude-toolkit/suites-on-github` is `on`)
+
+- The result that counts is a run of the repo's test workflow on the exact hash you pushed, completed with `success`:
+  `gh run list --commit <full hash> --json databaseId,workflowName,headSha,status,conclusion`. A run that is cancelled,
+  still going or on another hash does not count.
+- A push that changes no path in the workflow's `on.push.paths`, such as docs only, starts no run. The branch's newest
+  run counts for it when that run completed with `success` and `git diff --name-only <its headSha> <pushed hash>` lists
+  no such path. Report the run id and both hashes. With no such run, ask `<orchestrator>`; never push a commit only to
+  start one.
+
 ## Final report
 
 At branch end, once the suite and lint pass, commit and push your branch:

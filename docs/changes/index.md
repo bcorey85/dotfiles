@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1351 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
+1352 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [A lane close removes only its own clean, pushed worktree](notes/2026-11-29-a-lane-close-removes-only-its-own-clean-pushed.md).
+Latest change: 2026-11-29, [A lane takes the CI run on its pushed hash when the suite runs on GitHub](notes/2026-11-29-a-lane-takes-the-ci-run-on-its-pushed-hash-when.md).
 
 ## Top gains
 

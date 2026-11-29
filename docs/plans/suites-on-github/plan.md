@@ -152,6 +152,18 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   lines in test_git_discipline_gate.py. They make the refused-push test ask the lane rule itself. The branch's tests are
   910 added lines against the limit of 900, and the overrun is accepted.
 
+- Ruling (this lane session, 2026-11-29, no criterion changed): the meter tasks are worded for a first line
+  `suite: <run id>`, and the local-suite task for one code block. LB08 and LB10 had no off-arm violation and were rewritten
+  once, as LB11 and LB12; LB12 had none either and is dropped as NO-EFFECT.
+- Ruling (session agent-evals-c3, 2026-11-29, no criterion changed): the opening paragraph does not ship. The condition is
+  in the section heading, and the bullets were run again with that exact text, as LB13 and LB14, and as LB15 and LB16 in a
+  TypeScript lane (this lane session's ruling). Both bullets moved: 32 of 32 with, 0 of 32 and 6 of 32 without. The first ruling that the paragraph ships as a third rule is replaced.
+- Ruling (session agent-evals-c3, 2026-11-29, no criterion changed): both bullets have to clear the bar for AC3. They do.
+- Ruling (session agent-evals-c3, 2026-11-29, no criterion changed): the `lane-brief.md` commit waits until the bench branch
+  with its finding is on bench-base. LB15 and LB16, a lane session ruling, stand.
+- Ruling (session agent-evals-c3, 2026-11-29, no criterion changed): the bench branch landed as bench-base 3949862b, so the
+  commit goes ahead. The detector and test cleanups left out of 5062dfa2 get no follow-up. The UQ01 finding keeps its text.
+
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 
   The ruling: agent-evals-6b 2026-11-29: plan and 460/900 kept; fix-pass parser reverted; may_run_locally runs a step only on named conditions

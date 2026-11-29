@@ -1,6 +1,9 @@
 # Phase 2 draft: lane-brief.md words and rule-meter scenarios
 
-A draft only. `lane-brief.md` is not edited and no meter run has started. Both wait for the Phase 2 go-ahead.
+Superseded. The shipped words are the `## Suites on GitHub` section of `lane-brief.md`; the scenarios that measured them are
+LB13 and LB15 (docs-only push), LB14 and LB16 (run on the pushed hash). The ids LB03, LB04 and LB05 below became LB08, LB09 and LB10, then
+LB11 and LB12. The opening paragraph did not ship. The plan's `## Plan Deviations` and the agent-evals proposal
+`2026-11-29-suites-on-github` hold the record.
 
 ## Words
 

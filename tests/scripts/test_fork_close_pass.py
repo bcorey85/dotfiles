@@ -53,13 +53,12 @@ OPEN_BOXES = "- [x] `pytest` passes\n- [ ] `lint` passes\n  - [ ] a nested box"
 CLOSE_PASS_TITLE = "Close pass"
 
 
-def tick_edit(plan_path, number="2", title=CLOSE_PASS_TITLE):
-    return ft.tool_record("Edit", {"file_path": str(plan_path), "old_string": f"- [ ] Phase {number}: {title}",
-                                   "new_string": f"- [x] Phase {number}: {title}"})
-
-
 def edit_record(plan_path, old_text, new_text):
     return ft.tool_record("Edit", {"file_path": str(plan_path), "old_string": old_text, "new_string": new_text})
+
+
+def tick_edit(plan_path, number="2", title=CLOSE_PASS_TITLE):
+    return edit_record(plan_path, f"- [ ] Phase {number}: {title}", f"- [x] Phase {number}: {title}")
 
 
 def close_branch_record(skill="close-branch"):

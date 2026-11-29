@@ -1,10 +1,7 @@
 """close_pass_boxes.py: a plan's close-pass phases and their open criteria boxes.
 Owner of which boxes a close pass counts. Import it; never read those boxes another way."""
-import pathlib
 import re
-import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import plan_format
 import script_utils
 

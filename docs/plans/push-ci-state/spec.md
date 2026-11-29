@@ -46,13 +46,13 @@ default branch with `script_utils.remote_default_branch` first. Lines, after the
 
 - `CI is red on master: script-tests run 46166654924 on 675b9534d concluded failure.`
 - `CI on master: script-tests run 46222295288 on 77e6eb30d concluded success.`
-- `CI on master: script-tests run 5 on abc123def is in_progress; the last finished run 4 on 123abc456 concluded failure, so master is red.`
-- `CI on master: script-tests run 5 on abc123def is queued; none of the last 20 runs finished.`
+- `CI on master: script-tests run 5 on abc123def is in_progress; the last run with a verdict, 4 on 123abc456, concluded failure, so master is red.`
+- `CI on master: script-tests run 5 on abc123def is queued; no run of this workflow among the last 20 runs of the branch has a verdict.`
 - `CI state not read: <one-line reason>.`
 
 Every conclusion other than success, skipped, cancelled, neutral and stale is red. A cancelled, neutral or stale newest
-run reads like one in progress (`concluded cancelled` in place of `is in_progress`). An empty workflow name prints as
-`unnamed workflow`. No runs on a branch: no line for it.
+run has no verdict and reads like one in progress (`concluded cancelled` in place of `is in_progress`), and the line
+names the last run with a verdict, when one is listed. An empty workflow name prints as `unnamed workflow`. No runs on a branch: no line for it.
 
 #### 3. The call
 
@@ -75,7 +75,7 @@ changes the exit code; say in a comment that it fails open on purpose. The modul
 
 - A failed run on the pushed branch is named with branch, short hash, run id, workflow and conclusion; exit 0 (fails before).
 - A failed run on master is named when another branch is pushed; a success on the pushed branch prints its own line.
-- In progress over a failed run; in progress with none finished; cancelled over a failed run; a newest skipped run ignored.
+- In progress over a failed run; queued with no verdict behind it; cancelled over a failed run; a newest skipped run ignored.
 - Two workflows on one branch: each gets a line, a comment workflow does not hide script-tests.
 - No runs: no line. gh missing: no line. gh exits non-zero, prints no JSON or another shape: one line, and one gh call only.
 - gh past the limit: one line; patch the limit to a short value in the module test.
@@ -103,7 +103,7 @@ The stubbed gh stands in for GitHub. The GitHub script-tests run on the pushed h
 
 ## Plan Deviations
 
-See D10 to D14 in `03-decisions.md`.
+See D10 to D17 in `03-decisions.md`.
 
 ## References
 

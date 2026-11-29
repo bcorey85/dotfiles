@@ -1,4 +1,5 @@
 """Tests for tools/pull_keep_index.py: a pull before a push keeps the user's staged files staged."""
+import io
 import json
 import os
 import pathlib
@@ -1843,8 +1844,12 @@ class PullKeepIndexTest(unittest.TestCase):
         self.git(self.repo, "config", "remote.origin.url", url)
         self.git(self.repo, "config", f"url.{self.remote}.insteadOf", url)
 
+    @staticmethod
+    def is_ci_line(line):
+        return line.startswith("pull_keep_index: CI ")
+
     def ci_lines(self, finished):
-        return [line for line in finished.stdout.splitlines() if line.startswith("pull_keep_index: CI")]
+        return [line for line in finished.stdout.splitlines() if self.is_ci_line(line)]
 
     def test_a_failed_run_on_the_pushed_branch_is_named_after_the_pull_and_the_exit_is_0(self):
         self.use_github_origin()
@@ -1891,20 +1896,36 @@ class PullKeepIndexTest(unittest.TestCase):
                 finished = self.run_script()
 
                 self.assertEqual(finished.returncode, 0, finished.stderr)
-                pull_lines = [line for line in finished.stdout.splitlines() if "CI" not in line]
+                pull_lines = [line for line in finished.stdout.splitlines() if not self.is_ci_line(line)]
                 self.assertEqual(pull_lines, baseline.stdout.splitlines())
                 self.assertEqual(len(self.ci_lines(finished)), 1, finished.stdout)
 
-    def test_no_line_and_no_gh_for_a_local_origin_a_put_back_and_a_run_that_exits_1(self):
-        folder = fake_gh.patch_path_by_branch(self, {"master": [fake_gh.run_list_entry(7, conclusion="failure")]})
-        self.assertEqual(self.ci_lines(self.run_script()), [])
+    def fake_failing_master(self):
+        return fake_gh.patch_path_by_branch(self, {"master": [fake_gh.run_list_entry(7, conclusion="failure")]})
 
+    def test_no_line_and_no_gh_for_a_local_origin(self):
+        folder = self.fake_failing_master()
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.ci_lines(finished), [])
+        self.assertFalse((folder / "calls.log").exists())
+
+    def test_no_line_and_no_gh_for_a_put_back(self):
+        folder = self.fake_failing_master()
         self.use_github_origin()
         saved = self.make_saved_commit("g", "unstaged\n")
+
         put_back = self.run_script("--put-back", saved)
+
         self.assertEqual(put_back.returncode, 0, put_back.stderr)
         self.assertEqual(self.ci_lines(put_back), [])
+        self.assertFalse((folder / "calls.log").exists())
 
+    def test_no_line_and_no_gh_for_a_run_that_exits_1(self):
+        folder = self.fake_failing_master()
+        self.use_github_origin()
         # A file where the ref's folder belongs makes the pull exit 1 before anything is set aside.
         ref_folder = self.repo / ".git" / "refs" / "pull-keep-index"
         shutil.rmtree(ref_folder, ignore_errors=True)
@@ -1963,6 +1984,16 @@ class BlockingFilesTextTest(ImportedModuleTest):
 
     def assert_no_text_when(self, **failing):
         self.assertEqual(self.blocking_text(**failing), "")
+
+
+class PrintCiStateTest(ImportedModuleTest):
+    def test_a_reader_that_raises_prints_one_not_read_line_and_does_not_raise(self):
+        output = io.StringIO()
+        with unittest.mock.patch.object(self.module.branch_ci, "ci_state_lines", side_effect=RuntimeError("x")), \
+                unittest.mock.patch.object(sys, "stdout", output):
+            self.module.print_ci_state("/repo")
+
+        self.assertEqual(output.getvalue(), "pull_keep_index: CI state not read: RuntimeError: x.\n")
 
 
 class PathsDifferingFromCommitTest(ImportedModuleTest):

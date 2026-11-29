@@ -1,9 +1,11 @@
 """branch_ci.py: the latest CI state of the checked-out branch and of the default branch, for a person to read.
 
-`ci_state_lines(repo)` returns the lines to print: one per workflow and branch, naming the newest run that has a verdict
-(a run still going, cancelled, neutral or stale has none, and a skipped run is ignored). It is read-only: one
-`gh run list` call per branch and local git reads, no credential file, no token. A repo with no network origin, and a
-machine with no gh, give no lines; a gh that fails or runs past GH_TOTAL_SECONDS gives one `CI state not read` line.
+`ci_state_lines(repo)` returns the lines to print: one per workflow and branch, naming the newest run that
+was not skipped and, when that run has no verdict (still going, cancelled, neutral or stale), the newest listed run
+that has one. It is read-only: one `gh run list` call per branch and local git reads, no credential file, no token.
+A repo with no network origin, and a machine with no gh, give no lines; a failed read of the origin URL, the
+checked-out branch or origin/HEAD, a gh call that fails, or gh calls that run past GH_TOTAL_SECONDS, give one
+`CI state not read` line.
 """
 import pathlib
 import re
@@ -19,7 +21,9 @@ import script_utils
 # One limit for every gh call of a run.
 GH_TOTAL_SECONDS = 6
 RUN_LIMIT = 20
-LIST_FIELDS = "databaseId,workflowName,status,conclusion,headSha"
+ID_FIELD = "databaseId"
+TEXT_FIELDS = ("workflowName", "status", "conclusion", "headSha")
+LIST_FIELDS = ",".join((ID_FIELD, *TEXT_FIELDS))
 COMPLETED = "completed"
 SUCCESS = "success"
 SKIPPED = "skipped"
@@ -29,13 +33,13 @@ SHORT_SHA_LENGTH = 9
 UNNAMED_WORKFLOW = "unnamed workflow"
 FALLBACK_DEFAULT_BRANCHES = ("master", "main")
 # `ssh://host/path`, `https://host/path`, `git://host/path`; `file://` is local.
-SCHEME_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 # `git@host:path`: text up to a colon, with no slash before it.
-SCP_LIKE_PATTERN = re.compile(r"[^/:]+:")
+# Text up to a colon, with no slash before it: covers `scheme://host/path` and the scp-like `git@host:path`.
+NETWORK_URL_PATTERN = re.compile(r"[^/:]+:")
 
 
 class DefaultBranchError(Exception):
-    """Git failed while the default branch was read."""
+    """Git failed while the checked-out branch or the default branch was read."""
 
 
 class Run(NamedTuple):
@@ -57,16 +61,17 @@ def parse_runs(value):
         if not isinstance(item, dict):
             return None
 
-        text_fields = [item.get(name) for name in ("workflowName", "status", "conclusion", "headSha")]
-        run_id = item.get("databaseId")
+        run_id = item.get(ID_FIELD)
         if isinstance(run_id, bool) or not isinstance(run_id, int):
             return None
 
+        text_fields = [item.get(name) for name in TEXT_FIELDS]
         if not all(isinstance(field, str) for field in text_fields):
             return None
 
         workflow, status, conclusion, sha = text_fields
-        runs.append(Run(str(run_id), workflow, status, conclusion, sha))
+        run = Run(str(run_id), workflow, status, conclusion, sha)
+        runs.append(run)
     return runs
 
 
@@ -82,7 +87,7 @@ def run_text(run):
     return f"{run.workflow or UNNAMED_WORKFLOW} run {run.run_id} on {run.sha[:SHORT_SHA_LENGTH]}"
 
 
-def unfinished_state(run):
+def no_verdict_state(run):
     """How a run without a verdict stands: `is in_progress`, or `concluded cancelled`."""
     if run.status == COMPLETED and run.conclusion:
         return f"concluded {run.conclusion}"
@@ -103,16 +108,16 @@ def workflow_line(branch, runs):
 
         return f"CI is red on {branch}: {run_text(newest)} concluded {newest.conclusion}."
 
-    opening = f"CI on {branch}: {run_text(newest)} {unfinished_state(newest)}"
-    finished = next((run for run in runs[1:] if has_verdict(run)), None)
-    if finished is None:
-        return f"{opening}; no run among the last {RUN_LIMIT} of the branch has a verdict."
+    opening = f"CI on {branch}: {run_text(newest)} {no_verdict_state(newest)}"
+    decided = next((run for run in runs[1:] if has_verdict(run)), None)
+    if decided is None:
+        return f"{opening}; no run of this workflow among the last {RUN_LIMIT} runs of the branch has a verdict."
 
-    last = f"{opening}; the last finished run {finished.run_id} on {finished.sha[:SHORT_SHA_LENGTH]} concluded"
-    if finished.conclusion == SUCCESS:
+    last = f"{opening}; the last run with a verdict, {decided.run_id} on {decided.sha[:SHORT_SHA_LENGTH]}, concluded"
+    if decided.conclusion == SUCCESS:
         return f"{last} {SUCCESS}."
 
-    return f"{last} {finished.conclusion}, so {branch} is red."
+    return f"{last} {decided.conclusion}, so {branch} is red."
 
 
 def is_network_url(url):
@@ -121,15 +126,13 @@ def is_network_url(url):
     if url.startswith("file://"):
         return False
 
-    if SCHEME_PATTERN.match(url):
-        return True
-
-    return bool(SCP_LIKE_PATTERN.match(url))
+    return bool(NETWORK_URL_PATTERN.match(url))
 
 
 def default_branch(repo):
     """The default branch name: origin/HEAD, else origin/master, else origin/main, by local refs only; None when none
-    exists. Raises DefaultBranchError when git fails."""
+    exists. Raises DefaultBranchError when the read of origin/HEAD fails; a fallback ref that git cannot read counts as
+    missing."""
     head = script_utils.remote_default_branch(repo, DefaultBranchError)
     if head:
         return head.removeprefix("origin/")
@@ -142,7 +145,8 @@ def default_branch(repo):
 
 
 def branches_to_check(repo):
-    """The checked-out branch, then the default branch when it differs. Raises DefaultBranchError when git fails."""
+    """The checked-out branch, then the default branch when it differs. Raises DefaultBranchError when the read of
+    the checked-out branch or of origin/HEAD fails."""
     current = script_utils.current_branch(repo)
     if current is None:
         raise DefaultBranchError("git branch --show-current failed")
@@ -187,7 +191,8 @@ def branch_lines(branch, runs):
 
 def ci_state_lines(repo):
     """The CI lines for the repo, with no prefix; [] when origin is not a network remote, gh is not installed, or no
-    run exists. After a failed gh call no other call starts, and the lines read so far end with one not-read line."""
+    run that was not skipped exists. After a failed gh call no other call starts, and the lines read so far end
+    with one not-read line."""
     url = script_utils.configured_value(repo, "remote.origin.url")
     if url is None:
         return [not_read_line("git config remote.origin.url failed")]

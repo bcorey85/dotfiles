@@ -63,9 +63,10 @@ When every tracked change is a built page and the built-page driver is configure
 takes the solo route even beside another session: a built page is build output, so setting it aside, pulling and
 putting it back through the driver rebuilds it in place of a refusal. After a pull that did not exit 1, and after the
 lock is released, it prints one `pull_keep_index: ` line per workflow for the checked-out branch and then the default
-branch: the newest run that has a verdict (`lib/branch_ci.py`), or `CI state not read: <reason>` when gh fails. The
-lines are advice and never change the exit code. `--put-back` prints none; neither does a repo with no network origin
-or no gh. Every run, `--put-back` included, holds
+branch: the newest run that was not skipped and, when that run has no verdict, the newest listed run that has one
+(`lib/branch_ci.py`), or `CI state not read: <reason>` when a read of the origin URL, the checked-out branch or
+origin/HEAD fails, or gh or the reader fails. The lines are advice and never change the exit code.
+`--put-back` prints none; neither does a repo with no network origin or no gh. Every run, `--put-back` included, holds
 `<git common dir>/pull-keep-index.lock`; it waits PULL_KEEP_INDEX_LOCK_SECONDS (a positive integer, default 300) and
 then exits 1."""
 import datetime

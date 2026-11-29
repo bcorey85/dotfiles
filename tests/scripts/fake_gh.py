@@ -62,13 +62,15 @@ def patch_path_by_branch(test, answers, code=0, sleep=0, stderr=""):
     """Start a patch that puts a fake `gh` first on PATH that answers `gh run list --branch <name>` with
     `answers[name]` (a list of entries to print as JSON, or a text to print as it is; `[]` for a branch not named).
     It appends its arguments, one call per line, to `calls.log` in its folder, and the two variables that keep gh
-    quiet to `env.log`; it sleeps, prints `stderr` to stderr and exits `code`. Returns the folder."""
+    quiet to `env.log`, and whatever it reads on stdin to `stdin.log`; it sleeps, prints `stderr` to stderr and
+    exits `code`. Returns the folder."""
     folder = pathlib.Path(tempfile.mkdtemp(prefix="fake-gh-"))
     test.addCleanup(shutil.rmtree, folder, ignore_errors=True)
     for name, answer in answers.items():
         text = answer if isinstance(answer, str) else json.dumps(answer)
         (folder / f"answer-{name}.json").write_text(text)
     body = (f"echo \"$*\" >> '{folder}/calls.log'\n"
+            f"cat >> '{folder}/stdin.log'\n"
             f"echo \"$GH_PROMPT_DISABLED $GH_NO_UPDATE_NOTIFIER\" >> '{folder}/env.log'\n"
             "branch=\n"
             "while [ $# -gt 0 ]; do\n"

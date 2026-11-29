@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/check-discovery"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_check_discovery.py::FrontendInSubfolderTest::test_a_frontend_file_with_a_plan_doc_discovers_no_backend_command"
+test: "tests/scripts/test_check_discovery.py::FrontendInSubfolderTest::test_a_frontend_file_with_a_plan_doc_discovers_the_frontend_command_and_no_backend_command"
 asked: ""
 proof: []
 unmeasured: ""

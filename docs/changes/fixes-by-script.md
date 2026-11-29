@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-899 fix notes
+900 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -49,9 +49,9 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/comment-bloat-gate | 10 | 2 |
 | script/memory-cap-scope | 10 | 9 |
 | script/review-asks | 10 | 0 |
+| script/check-discovery | 9 | 6 |
 | script/lane-status | 9 | 7 |
 | script/phase-asks | 9 | 2 |
-| script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
 | script/herdr-lane-resume | 8 | 6 |
 | script/phase-start | 8 | 4 |
@@ -91,6 +91,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | (no component) | 4 | 0 |
 | script/bash-safety-gate | 4 | 0 |
 | script/fork-write-scope | 4 | 2 |
+| script/gate-commands | 4 | 1 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 1 |
 | script/source-paths | 4 | 0 |
@@ -100,7 +101,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/calibration-guard | 3 | 0 |
 | script/code | 3 | 0 |
 | script/criteria-verdict | 3 | 0 |
-| script/gate-commands | 3 | 0 |
 | script/hunk-review-pane | 3 | 1 |
 | script/lanes | 3 | 0 |
 | script/log-spec-run | 3 | 0 |

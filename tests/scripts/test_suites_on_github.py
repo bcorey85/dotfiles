@@ -221,7 +221,7 @@ class MayRunLocallyTest(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.repo = pathlib.Path(scratch.name)
-        for name in ("tests/test_x.py", "tests/parallel_tests.py", "tests/config.ts", "src/a.test.ts", "pkg/test_p.py"):
+        for name in ("tests/test_x.py", "tests/parallel_tests.py", "src/a.test.ts", "pkg/test_p.py"):
             path = self.repo / name
             path.parent.mkdir(exist_ok=True)
             path.write_text("")
@@ -274,7 +274,7 @@ class MayRunLocallyTest(unittest.TestCase):
 
     def test_each_named_lint_program_runs_bare_or_through_a_launcher(self):
         for program in ("ruff check", "ruff check .", "eslint .", "mypy src", "pyright", "tsc --noEmit",
-                        "shellcheck a.sh", "cargo clippy", "go vet ./..."):
+                        "shellcheck a.sh", "cargo clippy", "go vet ./...", "eslint src/*.ts", "ruff check $FILES"):
             self.assert_runs(program, f"npx {program}", f"pnpm exec {program}")
 
     def test_a_package_manager_or_make_script_is_left_out_lint_and_tests(self):
@@ -322,7 +322,6 @@ class MayRunLocallyTest(unittest.TestCase):
                              "pytest tests/test_x.py $ARGS", "pytest tests/test_x.py test*",
                              "cd $X && pytest tests/test_x.py",
                              "pytest tests/test_x.py {tests,pkg}", "cd $(rspec) && ruff check .", "")
-        self.assert_runs("eslint src/*.ts", "ruff check $FILES")
 
 
 class SkipsCheckTest(unittest.TestCase):

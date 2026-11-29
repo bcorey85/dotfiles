@@ -130,6 +130,10 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   docstring finding is accepted, the fix edits stay, and any later finding about wording alone is rejected.
 - Ruling (session agent-evals-6b, 2026-11-29, no criterion changed): the helper's 57 lines are accepted for this tree.
   The overrun of the 55 line limit is docstrings and named paths. The helper gets no further logic lines.
+- Ruling (session agent-evals-6b, 2026-11-29, no criterion changed): the /refactor finding that `stray_gate_passes` reads
+  the setting a second time is skipped and queued. Only the user switching the file off during one gate run reaches it,
+  and no session hit it. The left-out-is-None fix stays, its test is not edited, and the case is a known limit in the
+  change note.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

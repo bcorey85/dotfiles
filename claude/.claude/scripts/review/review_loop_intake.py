@@ -7,6 +7,7 @@ import typing
 import script_utils
 from review_loop_docs_kind import docs_kind
 from review_loop_findings import UNLOCATED, near_title, plan_change_items
+from review_loop_post_cap import LEDGER_SOURCES
 
 ABSENT_FILE_REASON = "the file is not in the tree"
 
@@ -106,7 +107,7 @@ class ReviewIntake:
 
         loc = sum(self.files[path][0] for path in owned if path in self.files)
         return {"iter": self.iter_count, "gate": agent, "loc": loc, "result": parsed["assessment"] or "PASS",
-                "findings": findings}
+                "source": LEDGER_SOURCES[self.pass_kind], "findings": findings}
 
     def file_finding(self, agent, finding, findings):
         """Files one reported finding. A refiling updates its earlier entry; a new finding gets a spot and joins

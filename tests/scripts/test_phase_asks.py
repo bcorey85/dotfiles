@@ -121,6 +121,22 @@ class ScriptRunCase(StoreCase):
                                               "loop-a:2")
 
 
+class RowIdentityRulingTest(StoreCase):
+    def test_an_ask_keeps_its_own_lane_scope_and_phase_in_its_outcome_row(self):
+        self.seed_handback()
+        phase_ask = {**ASKS[0], handback.ROW_IDENTITY_KEY: {"lane": "verify", "scope": "phase", "phase": "7"}}
+        standalone_ask = {**ASKS[1], handback.ROW_IDENTITY_KEY: {"lane": "code", "scope": "standalone"}}
+        handback_store.record_phase_asks_open(SESSION, self.repo_top, [phase_ask, standalone_ask], CONTEXT, "loop-a:2")
+
+        code, output, _ = self.run_script("rule", "accepted:a", "rejected:b")
+
+        self.assertEqual(code, 0, output)
+        first, second = self.outcome_rows()
+        self.assertEqual((first["lane"], first["scope"], first["phase"]), ("verify", "phase", "7"))
+        self.assertEqual((second["lane"], second["scope"]), ("code", "standalone"))
+        self.assertNotIn("phase", second)
+
+
 class PhaseAsksCommandTest(ScriptRunCase):
     def test_list_numbers_the_open_asks_and_prints_the_rule_command(self):
         code, output, _ = self.run_script("list")

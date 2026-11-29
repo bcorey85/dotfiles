@@ -1,0 +1,45 @@
+---
+type: "Change"
+change_type: "fixed"
+title: "Ask outcome rows keep the ask's scope, and review run rows carry the pass kind"
+description: "An ask's outcome row keeps the lane, scope and phase of the review loop run that filed the ask, and each review run row says in source which pass ran the reviewer."
+generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-28T19:58:28-06:00"}
+seq: 1
+kind: "fix"
+components: ["script/handback", "script/review-loop-script", "script/log-review-finding"]
+evidence: ["census"]
+watches: []
+test: "tests/scripts/test_review_fix_script.py::ReviewFixScriptTest.test_a_phase_ask_ruled_under_the_standalone_scope_keeps_its_lane_gate_and_phase_in_its_outcome_row"
+asked: ""
+proof: []
+unmeasured: "The over-cap watch reads iter, so it needs a later change in agent-evals edit_watch.py to read source."
+impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
+---
+
+## Change
+
+- The review loop puts a `row_identity` (lane, scope, and phase when there is one) on every ask of its packet, and
+  `handback.ask_row_fields` uses it for the ask row and the outcome row. An ask with no identity reads the run's context
+  as before. No old row is rewritten.
+- `phase_asks.py` now reads `handback.SCOPE_PHASE` (its own copy is removed), and the `review_fix.py` header and
+  `ask_context` docstring describe asks with no `row_identity`.
+- A review run row carries `source=round`, `last-pass` (the final read) or `fix-diff` (the scoped re-review).
+
+## Evidence
+
+The queue item's ledger census: from 2026-11-23, 54 of 61 outcome rows carry scope standalone and gate other with no
+phase, and 48 of the 54 sit in sessions with phase asks. 75 code-reviewer run rows reach iter 3 to 5, because iter counts
+post-cap passes, and 0 run rows carry review_round.
+
+## Result
+
+A reading of new outcome rows by scope keeps the phase asks that were ruled, and a reader of run rows can tell a review
+round from a post-cap pass. Gate other on a row is the ledger's word for gate coder and stays.
+
+## Watch
+
+None: see `unmeasured`. The spot join in `edit_watch.py` stays for old rows.
+
+## Back-out
+
+Revert the commit. Packets that hold a `row_identity` still parse: the key is extra.

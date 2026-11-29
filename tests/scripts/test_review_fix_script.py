@@ -2086,6 +2086,34 @@ class ReviewFixScriptTest(unittest.TestCase):
         outcome_rows = [row for row in self.ledger_writes() if "ask_outcome" in row]
         self.assertEqual([row["ask_outcome"] for row in outcome_rows], ["accepted", "accepted", "rejected", "accepted"])
 
+    def test_a_phase_ask_ruled_under_the_standalone_scope_keeps_its_lane_gate_and_phase_in_its_outcome_row(self):
+        phase_identity = {"lane": "code", "scope": "phase", "phase": "3"}
+        phase_ask = {**ask_entry("limit is arbitrary", "src/a.ts:4", finding_id="a1b2c3d4e5f60003",
+                                 gate="test-reviewer"), handback.ROW_IDENTITY_KEY: phase_identity}
+        self.packet(packet_text(WITH_ASK_FIELDS, ask=[phase_ask]))
+
+        code, output = self.run_script(["asks-done", "--by", "user", "accepted"])
+
+        self.assertEqual(code, 0, output)
+        [outcome_row] = [row for row in self.ledger_writes() if "ask_outcome" in row]
+        self.assertEqual((outcome_row["scope"], outcome_row["lane"], outcome_row["gate"], outcome_row["phase"]),
+                         ("phase", "code", "test-reviewer", "3"))
+
+    def test_a_coder_ask_with_no_finding_id_gets_its_ask_row_and_outcome_row_under_one_identity(self):
+        phase_identity = {"lane": "code", "scope": "phase", "phase": "3"}
+        coder_ask = {**ask_entry("sign-off line", "docs/x.md:3", gate="coder"),
+                     handback.ROW_IDENTITY_KEY: phase_identity}
+        self.packet(packet_text(WITH_ASK_FIELDS, ask=[coder_ask]))
+
+        code, output = self.run_script(["asks-done", "--by", "user", "accepted"])
+
+        self.assertEqual(code, 0, output)
+        ask_row, outcome_row = self.ledger_writes()
+        self.assertNotIn("ask_outcome", ask_row)
+        for row in (ask_row, outcome_row):
+            self.assertEqual((row["scope"], row["lane"], row["gate"], row["phase"]), ("phase", "code", "coder", "3"))
+        self.assertEqual(ask_row["finding_id"], outcome_row["finding_id"])
+
     def test_the_printed_asks_done_call_runs_once_each_outcome_is_filled_in(self):
         code, output = self.packet(packet_text(CAP_FIELDS, ask=self.STOP_ASKS))
         self.assertEqual(code, 0, output)

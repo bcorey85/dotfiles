@@ -68,7 +68,6 @@ from human_turn_lookup import HumanTurnRefusedError
 from review_fix_state import ASK_LOGGER
 
 RULABLE_OUTCOMES = (ACCEPTED, REJECTED)
-SCOPE_PHASE = "phase"
 # The key of the /code run record that holds the plan path; code_wait.write_phase_run writes it.
 PLAN_KEY = "plan"
 HELD_CRITERIA_STEP = (f"Do not rule this ask: put it on the phase-end list with its question and criteria; the user "
@@ -81,10 +80,11 @@ def finding_asks(packet):
 
 
 def ask_context(repo, packet, run_info):
-    """The run fields the ask rows share. lane and phase come from the /code run's record (run_info), which holds
+    """The run fields the ask rows share. An ask with a row_identity replaces the lane, scope and phase, as
+    handback.ask_identity says. lane and phase come from the /code run's record (run_info), which holds
     none when the run left no record: the rows then carry lane `none` and no phase."""
     context = {"branch": script_utils.current_branch(repo) or "-", "lane": run_info.get("lane", "none"),
-               "scope": SCOPE_PHASE, "iter": packet["iter"], "review_round": packet["review_round"]}
+               "scope": handback.SCOPE_PHASE, "iter": packet["iter"], "review_round": packet["review_round"]}
     if run_info.get("phase"):
         context["phase"] = run_info["phase"]
     return context

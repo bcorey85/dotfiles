@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import types
+import typing
 import unittest
 import unittest.mock
 
@@ -717,6 +718,43 @@ class AskRowRoundTest(unittest.TestCase):
         fields = handback.ask_row_fields(ASK_ROW_CONTEXT, {"file_line": "a.ts:1"})
 
         self.assertIn("iter=3", fields)
+
+
+class AskRowIdentityTest(unittest.TestCase):
+    STANDALONE_CONTEXT: typing.ClassVar[dict] = {"branch": "b", "lane": "none", "scope": "standalone", "iter": 1}
+    PHASE_CONTEXT: typing.ClassVar[dict] = {"branch": "b", "lane": "none", "scope": "phase", "iter": 1, "phase": "9"}
+
+    def fields(self, context, identity):
+        item = {"file_line": "a.ts:1"}
+        if identity is not None:
+            item[handback.ROW_IDENTITY_KEY] = identity
+        return handback.ask_row_fields(context, item)
+
+    def test_a_phase_identity_keeps_its_lane_scope_and_phase_under_another_context(self):
+        fields = self.fields(self.STANDALONE_CONTEXT, {"lane": "code", "scope": "phase", "phase": "3"})
+
+        self.assertIn("lane=code", fields)
+        self.assertIn("scope=phase", fields)
+        self.assertIn("phase=3", fields)
+        self.assertNotIn("lane=none", fields)
+
+    def test_a_standalone_identity_under_a_phase_context_has_no_phase(self):
+        fields = self.fields(self.PHASE_CONTEXT, {"lane": "code", "scope": "standalone"})
+
+        self.assertIn("scope=standalone", fields)
+        self.assertFalse([field for field in fields if field.startswith("phase=")])
+
+    def test_a_phase_identity_with_no_phase_takes_the_contexts_phase(self):
+        fields = self.fields(self.PHASE_CONTEXT, {"lane": "code", "scope": "phase"})
+
+        self.assertIn("phase=9", fields)
+
+    def test_an_ask_with_no_identity_reads_the_context(self):
+        fields = self.fields(self.PHASE_CONTEXT, None)
+
+        self.assertIn("lane=none", fields)
+        self.assertIn("scope=phase", fields)
+        self.assertIn("phase=9", fields)
 
 
 class FixRoundsKeysTest(HandbackTestBase):

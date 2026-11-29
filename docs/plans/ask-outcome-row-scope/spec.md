@@ -18,7 +18,7 @@ Scripts live in `claude/.claude/scripts/review/`, tests in `tests/scripts/`.
 
 ## Phase Status
 
-- [ ] Phase 1: outcome rows keep the logged identity, run rows carry the pass kind (risk: low)
+- [x] Phase 1: outcome rows keep the logged identity, run rows carry the pass kind (risk: low)
 
 ## Phase 1: outcome rows keep the logged identity, run rows carry the pass kind
 
@@ -78,4 +78,10 @@ N/A (telemetry rows only)
 
 ## Plan Deviations
 
-None.
+- Phase 1, 2026-11-28, ruling by land-orphaned-asks-done-lane (no criterion changes): assumed `review_fix.py` and
+  `phase_asks.py` need no edit → found this change makes the `review_fix.py:8-9` header lines (`--scope`, `--lane`) and
+  the `phase_asks.py` `ask_context` docstring false. Decision: the branch corrects those docstring lines. They leave the
+  Out list, and nothing else in either file does. This overturns the session's rejected outcome for that ask.
+- Phase 1, 2026-11-28, ruling by land-orphaned-asks-done-lane (no criterion changes): the review's fix pass replaced the
+  `SCOPE_PHASE` copy in `phase_asks.py` with `handback.SCOPE_PHASE`. Decision: keep it, so the word has one owner. It
+  widens the ruling above by those two lines only.

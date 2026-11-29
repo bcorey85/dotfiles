@@ -138,7 +138,7 @@ class ReportTest(DenyRuleFixture):
             "deny holds a number": f'{{"permissions": {{"deny": [1, "{marker}"]}}}}'.encode(),
             "invalid utf-8": b"\xff\xfe" + marker.encode(),
         }
-        note = f"Not read as settings, so it holds no rules: {self.live / 'settings.json'}\n"
+        note = f"could not read {self.live / 'settings.json'} as settings"
         for case, content in broken.items():
             with self.subTest(case):
                 (self.live / "settings.json").write_bytes(content)
@@ -146,11 +146,18 @@ class ReportTest(DenyRuleFixture):
                 self.assertIn(note, report)
                 self.assertNotIn(marker, report)
 
-    def test_a_broken_live_file_holds_no_rules_so_every_tracked_rule_is_named(self):
+    def test_an_unreadable_live_file_counts_no_rule_so_every_tracked_rule_is_named(self):
         self.commit_rules(RULES)
         (self.live / "settings.json").write_text("{")
         lines = [line for line in self.report().splitlines() if line.startswith("  - ")]
         self.assertEqual(lines, [f"  - {rule}" for rule in RULES])
+
+    def test_a_live_file_with_every_rule_and_a_stray_number_is_not_said_to_lack_or_hold_none(self):
+        self.commit_rules(RULES)
+        (self.live / "settings.json").write_text(json.dumps({"permissions": {"deny": [*RULES, 1]}}))
+        report = self.report()
+        self.assertNotIn("lacks them", report)
+        self.assertNotIn("holds no rules", report)
 
     def test_a_rule_dropped_by_a_local_commit_that_origin_master_holds_is_reported(self):
         published = self.commit_rules(RULES)

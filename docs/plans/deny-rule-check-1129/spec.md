@@ -21,7 +21,7 @@ Reasons are in 03-decisions.md.
 3. D3 Tracked copy — `settings.json` at HEAD and at the merge base of HEAD and `origin/master`; the rules of both, HEAD's first.
 4. D4 Live rules — the rules of `settings.json` in the live config folder. `settings.local.json` there is gitignored, has no tracked copy and applies to one project only: it is not read.
 5. D5 Live folder — the folder that holds `session_registry.sessions_dir()`: `$CLAUDE_CONFIG_DIR`, else the home config folder.
-6. D6 A live `settings.json` that cannot be read as settings — it holds no rules, so every tracked rule is missing; one note line names the file.
+6. D6 A live `settings.json` that cannot be read as settings — the check counts none of its rules, so every tracked rule is named; the heading names the file.
 7. D7 No live `settings.json` — print nothing.
 8. D8 A failure inside the check — one stderr line, exit code unchanged (fail open).
 
@@ -55,7 +55,7 @@ Reasons are in 03-decisions.md.
 - `denied_rules(settings_text) -> list[str]`: the `permissions.deny` list. An absent `permissions` or `deny` key gives `[]`. Text that is not a JSON object, or a `permissions` that is no object, or a `deny` that is no list of strings, raises `SettingsFormError` (a `ValueError` whose text is fixed and holds nothing from the file).
 - `tracked_rules(clone_folder) -> list[str]`: the rules of `git show HEAD:./settings.json` and of `git show <merge base>:./settings.json`, HEAD first, no repeats. A text git does not give adds nothing. With no `origin/master`, HEAD alone. A tracked copy that breaks the form raises through to D8.
 - `live_rules(settings_file)`: the deny list of the live `settings.json`, or None when an OSError, undecodable bytes or a `SettingsFormError` says it cannot be read as settings.
-- `missing_rules_report(live_folder, clone_folder) -> str`: "" when the live `settings.json` does not exist, git gives no tracked copy, or nothing is missing. Otherwise text that Claude reads: a heading that says git tracks these deny rules and the live file lacks them, one `  - <rule>` line per missing rule in tracked order, one line that names the file when it cannot be read, and an instruction to tell the user and to change no settings file.
+- `missing_rules_report(live_folder, clone_folder) -> str`: "" when the live `settings.json` does not exist, git gives no tracked copy, or nothing is missing. Otherwise text that Claude reads: a heading that says git tracks these deny rules and the live file lacks them, one `  - <rule>` line per missing rule in tracked order, for a file that cannot be read as settings a heading that names the file and says the check counted none of its rules, and an instruction to tell the user and to change no settings file.
 - `print_report()`: the entry point. Resolves D2 and D5, writes the report as UTF-8 bytes, and catches any `Exception` from the check with one stderr line that names the gate and the exception's type. A comment says it fails open.
 
 #### 2. Wiring
@@ -91,9 +91,9 @@ Reasons are in 03-decisions.md.
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the new tests pass (RED before the change: unknown file) — `python3 tests/parallel_tests.py test_deny_rule_check.py`
-- [ ] **Test-verified**: the seed guard and its callers are unchanged (GREEN before the change) — `python3 tests/parallel_tests.py test_calibration_guard.py test_mutation_lock.py`
-- [ ] **Lint-verified**: lint passes — `bash tests/lint.sh claude/.claude/scripts/gates/deny_rule_check.py claude/.claude/scripts/gates/calibration_guard.py tests/scripts/test_deny_rule_check.py tests/scripts/test_calibration_guard.py`
+- [x] **Test-verified**: the new tests pass (RED before the change: unknown file) — `python3 tests/parallel_tests.py test_deny_rule_check.py`
+- [x] **Test-verified**: the seed guard and its callers are unchanged (GREEN before the change) — `python3 tests/parallel_tests.py test_calibration_guard.py test_mutation_lock.py`
+- [x] **Lint-verified**: lint passes — `bash tests/lint.sh claude/.claude/scripts/gates/deny_rule_check.py claude/.claude/scripts/gates/calibration_guard.py tests/scripts/test_deny_rule_check.py tests/scripts/test_calibration_guard.py`
 - [ ] **CI-verified**: the GitHub script-tests run on the pushed hash is green.
 
 #### Manual Verification:

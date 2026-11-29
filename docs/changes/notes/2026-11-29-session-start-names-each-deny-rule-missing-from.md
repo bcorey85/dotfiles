@@ -26,7 +26,7 @@ A 2026-11 paper shows that a permission-prompt answer can remove a deny rule. No
 
 ## Result
 
-Each missing rule is printed by name into the session. A rule moved to `settings.local.json` is named too: that file applies to one project only, so it is not read. A matching file, an added rule and a folder that is no clone print nothing. The check reads only, uses no network, and fails open. The report says the rule can come from HEAD or the merge base. The check loads only for a report, so `--live` prints nothing even when the check cannot load. The list-of-strings test is `script_utils.is_string_list`.
+Each missing rule is printed by name into the session. A rule moved to `settings.local.json` is named too: that file applies to one project only, so it is not read. A matching file, an added rule and a folder that is no clone print nothing. The check reads only, uses no network, and fails open. The report says the rule can come from HEAD or the merge base. The check loads only for a report, so `--live` prints nothing even when the check cannot load. The list-of-strings test is `script_utils.is_string_list`. A live file that cannot be read as settings is named: the report says the check counted none of its rules and lists every tracked rule, without saying the file lacks them. The config folder comes from a new `session_registry.config_dir`.
 
 ## Watch
 

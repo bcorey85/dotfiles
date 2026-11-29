@@ -71,8 +71,9 @@ def live_rules(settings_file):
 
 
 def missing_rules_report(live_folder, clone_folder):
-    """Text for Claude that names each tracked deny rule the live settings file lacks, which is every one when it
-    cannot be read as settings; "" when there is nothing to say."""
+    """Text for Claude that names each tracked deny rule the live settings file lacks; "" when there is nothing to
+    say. When the file cannot be read as settings, the check counts none of its rules: the text then says so, names
+    the file, and still lists every tracked rule, without claiming the file lacks them."""
     settings_file = pathlib.Path(live_folder) / LIVE_FILE_NAME
     if not settings_file.exists():
         return ""
@@ -84,11 +85,14 @@ def missing_rules_report(live_folder, clone_folder):
     missing = [rule for rule in tracked if rule not in rules_in_force]
     if not missing:
         return ""
-    lines = [f"Git tracks these deny rules for settings.json in {clone_folder} (HEAD, or its merge base with "
-             f"origin/master), and the live {settings_file} lacks them:"]
-    lines.extend(f"  - {rule}" for rule in missing)
+    tracked_from = f"for settings.json in {clone_folder} (HEAD, or its merge base with origin/master)"
     if live is None:
-        lines.append(f"Not read as settings, so it holds no rules: {settings_file}")
+        heading = (f"This check could not read {settings_file} as settings, so it counted none of its rules and "
+                   f"cannot confirm that these deny rules, which git tracks {tracked_from}, are in force:")
+    else:
+        heading = f"Git tracks these deny rules {tracked_from}, and the live {settings_file} lacks them:"
+    lines = [heading]
+    lines.extend(f"  - {rule}" for rule in missing)
     lines.append("Tell the user about this. Change no settings file.")
     return "\n".join(lines) + "\n"
 
@@ -98,7 +102,7 @@ def print_report():
     one stderr line and never stops the session start."""
     try:
         clone_folder = pathlib.Path(os.path.realpath(__file__)).parents[2]
-        live_folder = session_registry.sessions_dir().parent
+        live_folder = session_registry.config_dir()
         report = missing_rules_report(live_folder, clone_folder)
         sys.stdout.buffer.write(report.encode("utf-8", "replace"))
         sys.stdout.buffer.flush()

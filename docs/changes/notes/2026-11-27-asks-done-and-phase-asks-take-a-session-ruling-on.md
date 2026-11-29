@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-A `--by session` asks-done call where every ask is `held` writes the kept held packet, prints the user's `--by user --packet` line and rules nothing. A session may rule a user-only ask only by rejecting a wanted change (`session_may_rule` in `review_asks.py`); every other user-only ask stays user-only. `phase_asks.py rule` takes `--by session`, with the same user-only refusal as no `--by`. `review_fix.py packet` prints a stderr notice, before it files the ask, for a span the ask's question quotes in double or curly quotes (not one its change text repeats) that is in none of the files the ask's location names; it refuses nothing.
+A `--by session` asks-done call where every ask is `held` writes the kept held packet, prints the user's `--by user --packet` line and rules nothing. A retry that names the current packet reads its own answers, and prints no fix run once a later carried ruling replaced the findings file. A session may rule a user-only ask only by rejecting a wanted change (`session_may_rule` in `review_asks.py`); every other user-only ask stays user-only. `phase_asks.py rule` takes `--by session`, with the same user-only refusal as no `--by`. `review_fix.py packet` prints a stderr notice, before it files the ask, for a span the ask's question quotes in double or curly quotes (not one its change text repeats) that is in none of the files the ask's location names; it refuses nothing.
 
 ## Evidence
 
@@ -34,5 +34,5 @@ A lane review that stops on only user-only asks no longer dead-ends on a refused
 
 ## Back-out
 
-Revert `held_asks.py`, `session_may_rule`, `split_ruler` and `stale_quote_lines` with its call in `review_fix.py`, and `summary_line`, `held_summary_lines`/`parent_has_plain_asks` and `repeat_done_asks` in `review_fix_asks.py`, `repeats_all_held_call`, `held_every_ask` and `approval_path_of_ask`. Also drop `read_collapsed_text` from `script_utils.py`, and restore the Resume bullet of `review-fork-run.md`.
+Revert `held_asks.py`, `session_may_rule`, `split_ruler` and `stale_quote_lines` with its call in `review_fix.py`, and `summary_line`, `held_summary_lines`/`parent_has_plain_asks` and `repeat_done_asks` in `review_fix_asks.py`, `repeats_all_held_call`, `held_every_ask` and `approval_path_of_ask`, and `last_asks_packet_id` in `review_fix_state.py`. Drop the `backticks` argument of `ac_quotes`. Also drop `read_collapsed_text` from `script_utils.py`, and restore the Resume bullet of `review-fork-run.md`.
 

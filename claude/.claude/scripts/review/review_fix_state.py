@@ -54,6 +54,7 @@ SAME_RUN_STATE_KEYS = (
     "ask_notes",
     CORRECT_OPEN_KEY,
     RESTORED_INDEXES_KEY,
+    "last_asks_packet_id",
     "last_asks_launch_line",
     "last_ask_outcomes",
     "last_ask_notes",

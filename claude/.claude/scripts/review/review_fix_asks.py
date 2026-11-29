@@ -80,6 +80,8 @@ NO_LAUNCH_RECORD_ACTION = "launch-fix-run"
 STALE_RUN_FOLDER_FINDINGS_REMOVED = (
     f"An older {RUN_FOLDER_FINDINGS_NAME} in the run folder was removed; write a new one only if findings were "
     "deferred to this run.")
+REPLACED_RUN_LINE = ("This packet's fix run already launched, or a later ruling replaced its findings file. Make by "
+                     "hand each accepted change that no run applied.")
 PRINTED_RUN_LINE = "The first asks-done printed this fix run; run it now unless it already ran."
 
 
@@ -595,21 +597,25 @@ def write_unprinted_fix_run(state, target, finding_lines, decided_by):
     return findings_file
 
 
-def print_done_again(state, all_held_call):
+def print_done_again(state, all_held_call, launch_line, retryable):
     """A repeat asks-done of a finished call: every ask logged, or none when the call held every ask
-    (`all_held_call`). A stored fix run is printed again: the first call may have been cut off before its launch
-    line was run. The held line is printed again too, as it gives the held packet's id and the user's call."""
+    (`all_held_call`). For a call that logged outcomes, its `launch_line` is printed again: the first call may
+    have been cut off before its launch line was run. A call that held every ask has no fix run and prints
+    none. The held line is printed again too, as it gives the held packet's id and the user's call; it names a
+    retry only when the repeated call is `retryable`, the current packet's own."""
     done_line = "The ask outcomes were already logged."
     if all_held_call:
         done_line = "The call held every ask; nothing was ruled."
     held_lines = []
     held_packet = kept_held_packet(state)
     if held_packet is not None:
-        held_lines = held_summary_lines(held_packet, state["packet_id"], retryable=True,
+        held_lines = held_summary_lines(held_packet, state["packet_id"], retryable=retryable,
                                         parent_has_plain_asks=bool(state.get("ask_outcomes")))
-    launch_line = state.get("last_asks_launch_line")
-    if not launch_line:
+    if all_held_call or not launch_line:
         return print_action("done", done_line, "Run nothing more.", *held_lines)
+    ruled_since = retryable and state.get("last_asks_packet_id") != state["packet_id"]
+    if ruled_since and (state.get("last_asks_launch_line") or launch_line != state.get(PENDING_LAUNCH_KEY)):
+        return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
     return print_action("done", done_line, PRINTED_RUN_LINE, launch_line, *held_lines)
 
 
@@ -619,6 +625,7 @@ def mark_packet_answered(state, target):
         state["stage"] = "done"
     else:
         state["waiting_packets"] = [kept for kept in state["waiting_packets"] if kept is not target]
+    state["last_asks_packet_id"] = target["packet_id"]
     state["last_asks_launch_line"] = target.get("asks_launch_line")
     state["last_ask_outcomes"] = target.get("ask_outcomes")
     state["last_ask_notes"] = target.get("ask_notes")
@@ -704,6 +711,7 @@ def sync_pending_fix_run(state):
     ask is left to apply. Does not save. Returns the findings file, or None when it was dropped."""
     finding_outcomes = approval_restore.finding_outcomes(state)
     finding_lines = ask_finding_lines(state["asks"], finding_outcomes, state["ask_notes"], ask_deciders(state))
+    state["last_asks_packet_id"] = state["packet_id"]
     state["last_ask_outcomes"] = state["ask_outcomes"]
     state["last_ask_notes"] = state["ask_notes"]
     if not finding_lines:
@@ -880,13 +888,25 @@ def repeat_done_asks(state, options):
     """An asks-done call with no packet waiting, or a retry of a finished call that held asks
     (`is_retry_of_done_packet`): a retry of the finished call prints its result again, with the same
     outcomes as the ones already logged, or, after a call that held every ask and logged none, one `held` per
-    ask of the kept held packet (`repeats_all_held_call`), or no outcome words. Anything else is refused."""
-    last_outcomes = state.get("last_ask_outcomes")
-    if state.get("stage") != "done" or last_outcomes is None:
+    ask of the kept held packet (`repeats_all_held_call`), or no outcome words when the last finished call logged
+    none or the call names the current packet. A call that names the current packet reads that packet's own
+    answers; any other call reads the last finished call's. Anything else is refused."""
+    if state.get("stage") != "done" or state.get("last_ask_outcomes") is None:
         raise UsageError(NO_ASKS_WAITING_TEXT)
-    repeats_held = not options.outcome_words or repeats_all_held_call(state, options)
+    names_current = options.packet_id == state["packet_id"]
+    if names_current:
+        last_outcomes = state.get("ask_outcomes", [])
+        last_notes = state.get("ask_notes", [])
+        launch_line = state.get("asks_launch_line")
+    else:
+        last_outcomes = state["last_ask_outcomes"]
+        last_notes = state["last_ask_notes"]
+        launch_line = state.get("last_asks_launch_line")
+    retryable = names_current or state.get("last_asks_packet_id") == state["packet_id"]
+    no_words_repeat = not options.outcome_words and (names_current or last_outcomes == [])
+    repeats_held = no_words_repeat or repeats_all_held_call(state, options)
     if repeats_held and held_every_ask(state):
-        return print_done_again(state, all_held_call=True)
+        return print_done_again(state, True, launch_line, retryable)
     if not last_outcomes:
         held_packet = kept_held_packet(state)
         if held_packet is None:
@@ -899,11 +919,10 @@ def repeat_done_asks(state, options):
         raise UsageError(f"asks-done is a retry: give the {len(last_outcomes)} outcome(s) already logged, "
                          f"not {len(options.outcome_words)}.")
     outcomes, notes = read_outcomes(options.outcome_words, last_outcomes)
-    logged = {"ask_outcomes": last_outcomes, "ask_notes": state["last_ask_notes"]}
-    correctable = (correct_blocker(state) is None
-                   and state.get("last_asks_launch_line") == state.get(PENDING_LAUNCH_KEY))
+    logged = {"ask_outcomes": last_outcomes, "ask_notes": last_notes}
+    correctable = correct_blocker(state) is None and launch_line == state.get(PENDING_LAUNCH_KEY)
     refuse_changed_retry(state, logged, outcomes, notes, correctable)
-    return print_done_again(state, all_held_call=False)
+    return print_done_again(state, False, launch_line, retryable)
 
 
 def is_retry_of_done_packet(state, waiting, options):

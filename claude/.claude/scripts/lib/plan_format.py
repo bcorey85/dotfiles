@@ -1044,14 +1044,17 @@ def criteria_by_id(criteria_text, name=CRITERIA_FILE_NAME):
     return criteria
 
 
-def ac_quotes(text):
+def ac_quotes(text, backticks=True):
     """The inner text of each quoted span of `text` (double quotes, curly quotes, backticks), in order and without
-    repeats. A backtick span counts only when its inner text holds whitespace; an empty or blank span is skipped."""
+    repeats. A backtick span counts only when its inner text holds whitespace, and never when `backticks` is
+    false; an empty or blank span is skipped."""
     spans = []
     for match in message_text.QUOTED_SPAN.finditer(text):
         span = match.group()
         inner = span[1:-1]
         if not inner.strip():
+            continue
+        if span.startswith("`") and not backticks:
             continue
         if span.startswith("`") and not any(char.isspace() for char in inner):
             continue

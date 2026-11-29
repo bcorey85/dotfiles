@@ -267,6 +267,12 @@ DATA_PASSED = (
     "git commit -F - <<EOF\na | tail && git commit\nEOF",
     'f=$(ls | head -1) && git add "$f" && <C>',
 )
+PROCESS_SUBSTITUTION_PASSED = (
+    "diff <(a | head) b && <C>",
+    "mapfile -t f < <(a | head -3) && <C>",
+    "while read l; do y; done < <(a | head -3) && <C>",
+    "tee >(a | tail) < log && <C>",
+)
 
 
 def with_commit(cases):
@@ -305,6 +311,9 @@ class MaskedCommitPipelinesTest(unittest.TestCase):
     def test_a_pipeline_that_is_not_into_tail_or_head_or_has_no_commit_after_it_passes(self):
         for group in (NOT_LAST_STAGE_PASSED, NO_COMMIT_PASSED, DATA_PASSED):
             self.assert_all(with_commit(group), False)
+
+    def test_a_pipeline_inside_a_process_substitution_passes(self):
+        self.assert_all(with_commit(PROCESS_SUBSTITUTION_PASSED), False)
 
     def test_text_the_readers_cannot_split_does_not_raise(self):
         self.assert_all(["echo 'x", ")", "} && " + COMMIT, "", "a | tail &&"], False)

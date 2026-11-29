@@ -59,6 +59,7 @@ from shell_command import (
     unwrap_docker,
     without_assignments,
     without_flag_values,
+    without_process_substitutions,
     without_redirection_words,
     without_substitution_bodies,
     without_substitutions,
@@ -513,6 +514,15 @@ class WithoutSubstitutionsTest(unittest.TestCase):
                  "$(a $(b)) c": "x c", "tee a*": "tee a*", "echo '$(ls)'": "echo '$(ls)'"}
         for text, expected in cases.items():
             self.assertEqual(without_substitutions(text), expected, text)
+
+
+class WithoutProcessSubstitutionsTest(unittest.TestCase):
+    def test_each_outermost_span_is_replaced_whole(self):
+        cases = {"diff <(a | head) b": "diff x b", "m < <(a | head -3)": "m < x", "t >(a; b) c": "t x c",
+                 "a <(b <(c)) d": "a x d", "echo '<(a | b)'": "echo '<(a | b)'", "a < b": "a < b",
+                 "a <(b": "a x"}
+        for text, expected in cases.items():
+            self.assertEqual(without_process_substitutions(text), expected, text)
 
 
 class RawWordsWithoutRedirectionsTest(unittest.TestCase):

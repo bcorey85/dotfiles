@@ -980,6 +980,19 @@ def without_substitutions(text):
     return "".join(pieces)
 
 
+def without_process_substitutions(text):
+    """The text with each outermost `<(...)` and `>(...)` span (see process_substitution_bounds), its opener and
+    closer included, replaced by one `x`, so no `|` or `;` of a span shows to a reader of the steps around it."""
+    pieces = []
+    position = 0
+    for start, end in process_substitution_bounds(text):
+        pieces.append(text[position:start - 2])
+        pieces.append("x")
+        position = end + 1
+    pieces.append(text[position:])
+    return "".join(pieces)
+
+
 PARENTHESIS_DEPTH_CHANGE = {"(": 1, ")": -1}
 
 

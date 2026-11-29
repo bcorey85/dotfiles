@@ -47,6 +47,11 @@ class ClosersJoinedTest(unittest.TestCase):
         self.assertEqual([operator for operator, _text in steps], ["", "&&"])
 
 
+    def test_command_steps_leaves_a_process_substitution_out(self):
+        steps = shell_pipelines.command_steps("diff <(a | head) b && git add")
+        self.assertEqual(steps, [("", "diff x b "),("&&", " git add")])
+
+
 class CompoundCommandsTest(unittest.TestCase):
     def test_a_for_loop_is_a_group_whose_end_joins_the_step_before_it(self):
         steps = [("", "for f in x"), (";", " do y"), (";", " done"), ("&&", " b")]

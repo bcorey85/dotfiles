@@ -6,7 +6,13 @@ import itertools
 import os
 import re
 
-from shell_command import shell_code_argument, split_command_steps, step_words, without_substitutions
+from shell_command import (
+    shell_code_argument,
+    split_command_steps,
+    step_words,
+    without_process_substitutions,
+    without_substitutions,
+)
 from shell_statements import shell_code, split_on_pipe_both
 from shell_steps import group_closes, step_parts
 
@@ -23,9 +29,11 @@ SETTERS_BY_OPTION_WORDS = ("set", "emulate")
 
 def command_steps(command):
     """The (operator, text) steps of a command, group closers joined to the step before them. Substitutions are
-    replaced, so a pipeline inside `$(...)` is not read."""
+    replaced, so a pipeline inside `$(...)`, `<(...)` or `>(...)` is not read. Process substitutions are read after
+    `$(...)` is gone, so one inside a `$(...)` is already out of the text."""
     code = shell_code(command)
-    without_spans = without_substitutions(code)
+    without_command_spans = without_substitutions(code)
+    without_spans = without_process_substitutions(without_command_spans)
     steps = split_command_steps(without_spans)
     grouped = compound_commands_as_groups(steps)
     return with_closers_joined(grouped)

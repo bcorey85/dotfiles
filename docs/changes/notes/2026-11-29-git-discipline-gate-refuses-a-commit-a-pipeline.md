@@ -28,7 +28,7 @@ Incident: three sightings of a commit that ran after a failed check piped into t
 
 ## Result
 
-Before the change the gate tests for the rule fail (5 errors in the deny test, 2 corpus rows allowed that must deny). After it the rule, reader, gate and replay tests pass.
+Before the change the gate tests for the rule fail (5 errors in the deny test, 2 corpus rows allowed that must deny). With only the `check_masked_commit` call removed, the finished tests give 8 errors in 3 tests. After it the rule, reader, gate and replay tests pass.
 
 ## Watch
 

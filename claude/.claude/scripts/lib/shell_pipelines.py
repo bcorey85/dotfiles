@@ -208,7 +208,7 @@ def pipefail_states(steps, start):
     setting nothing: bash runs it in a subshell, and zsh's last stage, which runs in the current shell, is not told
     apart. The state is saved for each `( )` group a step opens and restored for each it closes,
     after the step's own state is recorded. Braces do not save. A shell-heredoc body is read with the outer shell's
-    pipefail state, so `bash -o pipefail <<EOF` is refused and `set -o pipefail` before a `bash <<EOF` passes."""
+    pipefail state: `bash -o pipefail <<EOF` leaves it off and `set -o pipefail` before a `bash <<EOF` leaves it on."""
     states = []
     saved = []
     current = start

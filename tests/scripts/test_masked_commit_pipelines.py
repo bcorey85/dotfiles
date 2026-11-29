@@ -234,6 +234,7 @@ NO_CHAIN_PASSED = (
     "a | tail && (for f in x; do y; done); <C>",
     "for f in x; do a | tail; done |& cat && <C>",
     "set -o pipefail; bash <<EOF\na | tail && git commit\nEOF",
+    "if a | head; then b; fi && <C>",
 )
 OR_AFTER_PASSED = (
     "a | tail || b && <C>",
@@ -242,7 +243,6 @@ OR_AFTER_PASSED = (
 )
 SHELL_HEREDOC_BODY_PASSED = (
     "a | tail && bash <<EOF\ngit commit\nEOF",
-    "if a | head; then b; fi && <C>",
 )
 NOT_LAST_STAGE_PASSED = (
     "a | tail | grep x && <C>",

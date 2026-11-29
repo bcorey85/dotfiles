@@ -888,12 +888,29 @@ def split_command_steps(command):
     return steps
 
 
+def paren_depth_change(step):
+    """How many `( ... )` subshells the step text opens, minus how many it closes. A quoted parenthesis counts for
+    nothing."""
+    quoted = quoted_positions(step, unclosed_is_quoted=False)
+    unquoted = [char for index, char in enumerate(step) if index not in quoted]
+    return unquoted.count("(") - unquoted.count(")")
+
+
 def and_steps(command):
-    """The stripped steps of a command joined only by &&, or None when it joins its steps with any other operator."""
-    steps = split_command_steps(command)
-    if any(operator not in ("", "&&") for operator, _step in steps):
-        return None
-    return [step.strip() for _operator, step in steps]
+    """The stripped steps of a command joined only by &&, or None when it joins its steps with any other operator at
+    the top level. A parenthesised subshell is one step: an operator inside it (`(cd web && npm test)`, also a `;`,
+    `|` or `||`) stays in that step."""
+    steps = []
+    depth = 0
+    for operator, step in split_command_steps(command):
+        if depth > 0:
+            steps[-1] += operator + step
+        elif operator in ("", "&&"):
+            steps.append(step)
+        else:
+            return None
+        depth = max(0, depth + paren_depth_change(step))
+    return [step.strip() for step in steps]
 
 
 def and_steps_or_whole(command):

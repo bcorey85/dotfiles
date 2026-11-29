@@ -88,7 +88,7 @@ class GitTreeFilesTest(unittest.TestCase):
 
     def test_write_copy_leaves_out_unsafe_paths_of_a_built_tree(self):
         blob = git(self.repo, "rev-parse", f"{self.commit}:src/a.py")
-        unsafe_names = ["a/../b", ".GIT/x", "a//b", "a/.git/x", "./a"]
+        unsafe_names = ["a/../b", ".GIT/x", "a//b", "a/.git/x", "./a", "/abs/x"]
         names = [*unsafe_names, "a/.gitignore"]
         files = [git_tree_files.TreeFile(mode="100644", oid=blob, path=name) for name in names]
         dest = self.holder / "copy"

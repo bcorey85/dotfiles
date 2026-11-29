@@ -96,6 +96,21 @@ class CollapsePathsTest(unittest.TestCase):
         self.assertEqual(entries, [*shared, "other/ (6 files)"])
 
 
+class LimitedEntriesTest(unittest.TestCase):
+    def test_entries_at_the_limit_are_returned_whole(self):
+        entries = ["a", "b", "c"]
+
+        self.assertEqual(["a", "b", "c"], path_summary.limited_entries(entries, 3))
+
+    def test_entries_over_the_limit_are_cut_with_the_count_of_the_rest(self):
+        entries = ["a", "b", "c", "d"]
+
+        self.assertEqual(["a", "b", "c", "and 1 more"], path_summary.limited_entries(entries, 3))
+
+    def test_entries_under_the_limit_are_returned_whole(self):
+        self.assertEqual(["a"], path_summary.limited_entries(["a"], 3))
+
+
 class NamedFilesTextTest(unittest.TestCase):
     def test_files_up_to_the_limit_are_joined_whole(self):
         self.assertEqual("`a`, `b`", path_summary.named_files_text(["`a`", "`b`"], 2))

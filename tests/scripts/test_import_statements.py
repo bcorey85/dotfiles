@@ -156,6 +156,11 @@ class JsReaderTest(unittest.TestCase):
             ("import d, { e } from '@/lib/file';", [(1, ["d", "e"], TAIL, 0, ("lib", "file"))]),
             ("import { a } from '~/lib/file';", [(1, ["a"], TAIL, 0, ("lib", "file"))]),
             ("import { a } from '@/file';", [(1, ["a"], TAIL, 0, ("file",))]),
+            ("import { a } from '#/file';", [(1, ["a"], TAIL, 0, ("file",))]),
+            ("import { a } from '#lib/file';", []),
+            ("import { a } from '~lib/file';", []),
+            ("let { a } = require('./x');", [(1, ["a"], RELATIVE, 0, ("x",))]),
+            ("var { a } = require('./x');", [(1, ["a"], RELATIVE, 0, ("x",))]),
             ("import { a } from 'src/lib/file.js';", [(1, ["a"], TAIL, 0, ("src", "lib", "file"))]),
             ("export { a, b as c } from './x';", [(1, ["a", "b"], RELATIVE, 0, ("x",))]),
             ("export type { A } from './x';", [(1, ["A"], RELATIVE, 0, ("x",))]),
@@ -171,6 +176,10 @@ class JsReaderTest(unittest.TestCase):
         ]
         for text, expected in cases:
             self.assertEqual(expected, shapes(text, ".ts"), text)
+
+    def test_every_js_suffix_reads_as_the_js_language(self):
+        for suffix in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+            self.assertEqual(imports.JS, imports.language(suffix), suffix)
 
     def test_a_side_effect_import_before_a_named_one_gives_one_statement_with_the_second_lines_number(self):
         text = "import './polyfill'\nimport { a } from './x'\n"
@@ -244,6 +253,7 @@ class ImportedFilesTest(unittest.TestCase):
             ("import { a } from './sub/../x'", ".ts", "src/page.ts", ["src/x.ts"], ["src/x.ts"]),
             ("use crate::a::Thing;", ".rs", "mycrate/src/lib.rs", ["mycrate/src/a.rs"], ["mycrate/src/a.rs"]),
             ("use crate::a::Thing;", ".rs", "page.rs", ["a.rs"], []),
+            ("use crate::a::T;", ".rs", "src/c/src/page.rs", ["src/c/src/a.rs", "src/a.rs"], ["src/c/src/a.rs"]),
             ("use super::Thing;", ".rs", "src/a/inner.rs", ["src/a.rs", "src/a/mod.rs"],
              ["src/a.rs", "src/a/mod.rs"]),
             ("use super::b::Thing;", ".rs", "src/a/inner.rs", ["src/a/b.rs"], ["src/a/b.rs"]),

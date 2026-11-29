@@ -75,6 +75,14 @@ class SymbolNamesTest(unittest.TestCase):
         for line, expected in cases:
             self.assertEqual(expected, importer_check.symbol_names(line), line)
 
+    def test_each_listed_filler_word_may_stand_before_the_symbol(self):
+        fillers = ["the", "both", "all", "its", "their", "two", "three", "old", "unused", "now-unused", "dead",
+                   "exported", "export", "exports", "helper", "helpers", "function", "functions", "type", "types",
+                   "class", "classes", "const", "consts", "constant", "constants", "hook", "hooks", "component",
+                   "components"]
+        for filler in fillers:
+            self.assertEqual(["a"], importer_check.symbol_names(f"Delete {filler} `a`"), filler)
+
     def test_a_list_followed_by_a_left_out_word_and_a_foreign_phrase_give_no_symbol(self):
         lines = ["never `f(x)` gains a parameter", "not `f(x)` becomes async", "no longer `f(x)` loses its arg",
                  "Remove `a` where unused", "Remove `a` and `b` from the index", "Remove `a` if unused",
@@ -112,7 +120,12 @@ class SymbolNamesTest(unittest.TestCase):
 
     def test_the_re_sign_form_needs_a_parenthesis_a_short_gap_and_no_period(self):
         gap = " " + "x" * 40 + " "
+        forty = " " + "x" * 38 + " "
+        forty_one = " " + "x" * 39 + " "
         cases = [
+            (f"`f(x)`{forty}becomes", ["f"]),
+            (f"`f(x)`{forty_one}becomes", []),
+            ("`f(x)` and `g` becomes", []),
             ("`useThing(id)` becomes `useThing(id, locale)`", ["useThing"]),
             ("`useThing(id)` gains a `locale` argument", ["useThing"]),
             ("`useThing(id)` then loses it", ["useThing"]),
@@ -137,11 +150,11 @@ class OutsideImporterTest(ImporterCase):
                 done = self.verdict(files, "src/lib/util.ts", DELETE_BODY)
 
                 self.assert_fails_for(done, "src/page.ts")
-                output_lines = done.stdout.splitlines()
-                self.assertEqual(1, len(output_lines), done.stdout)
-                start = (f"{self.plan}:12: Phase 1 changes `formatThing` of `src/lib/util.ts`, "
-                         "and `src/page.ts:1` imports it")
-                self.assertTrue(done.stdout.startswith(start), done.stdout)
+                base_id = named.git(self.repo, "rev-parse", "HEAD")[:12]
+                expected = (f"{self.plan}:12: Phase 1 changes `formatThing` of `src/lib/util.ts`, and "
+                            f"`src/page.ts:1` imports it in the base tree ({base_id}). Name `src/page.ts` in a "
+                            "File entry of Phase 1 or of an earlier phase.\n")
+                self.assertEqual(expected, done.stdout)
                 listed_done = self.verdict(files, "src/lib/util.ts", DELETE_BODY, ["src/page.ts"])
                 self.assert_passes(listed_done)
 
@@ -170,6 +183,36 @@ class OutsideImporterTest(ImporterCase):
         self.assert_passes(earlier)
         self.assert_fails_for(later, "src/page.ts")
         self.assert_passes(earlier_done)
+
+    def test_an_importer_with_a_byte_that_is_no_utf8_is_read_and_fails(self):
+        self.commit({"src/lib/util.ts": TS_DEFINITION})
+        page = self.repo / "src" / "page.ts"
+        page.write_bytes(b"// caf\xe9\nimport { formatThing } from './lib/util';\n")
+        named.git(self.repo, "add", "-A")
+        named.git(self.repo, "commit", "-q", "-m", "page")
+
+        done = self.check(plan_text(("`src/lib/util.ts`", DELETE_BODY)))
+
+        self.assert_fails_for(done, "src/page.ts")
+        self.assertIn("`src/page.ts:2` imports it", done.stdout)
+
+    def test_the_module_paths_of_a_language_are_read_once_per_check_call(self):
+        definition = TS_DEFINITION + "export function otherThing() {\n}\n"
+        files = {"src/lib/util.ts": definition,
+                 "src/page.ts": "import { formatThing, otherThing } from './lib/util';\n"}
+        self.commit(files)
+        import plan_base
+        import plan_format
+        lines = plan_text(("`src/lib/util.ts`", "Delete `formatThing` and `otherThing`.\n")).splitlines()
+        plan = plan_format.parse_plan_with_closing_phases(lines)
+        base = plan_base.PlanBase(self.repo, str(self.plan))
+        real_modules_of = importer_check.import_statements.modules_of
+
+        with mock.patch.object(importer_check.import_statements, "modules_of", wraps=real_modules_of) as spy:
+            rows = importer_check.importer_rows(lines, plan, str(self.plan), base)
+
+        self.assertEqual(2, len(rows.failures), rows.failures)
+        self.assertEqual(1, spy.call_count)
 
     def test_a_plan_with_no_symbol_reads_no_base_tree(self):
         text = plan_text(("`src/lib/util.ts`", "Edit it.\n"))
@@ -332,11 +375,6 @@ class ImporterFalseHitTest(ImporterCase):
 
         text = plan_text(("`src/lib/util.ts`", DELETE_BODY), first_mark="x")
         self.assert_passes(self.check(text))
-
-    def test_the_control_plan_fails(self):
-        done = self.verdict(TS_FILES, "src/lib/util.ts", DELETE_BODY)
-
-        self.assert_fails_for(done, "src/page.ts")
 
 
 class ImporterRowsTest(ImporterCase):

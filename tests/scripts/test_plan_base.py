@@ -138,7 +138,7 @@ class PlanBaseTest(unittest.TestCase):
             self.assertRaises(GitTreeError) as raised,
         ):
             plan_base.PlanBase(self.repo, self.repo / "a.py").commit()
-        self.assertIn("git", str(raised.exception))
+        self.assertIn("cannot run git", str(raised.exception))
 
     def test_a_show_root_config_does_not_hide_a_plan_added_in_the_root_commit(self):
         commit_files(self.repo, "plan", {"plan.md": "x\n"})

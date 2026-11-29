@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 28/28 resolved
+> Status: 29/29 resolved
 
 ## Queue
 
@@ -33,6 +33,7 @@
 - [x] D26. Import text inside a multi-line string — from the rerun branch review
 - [x] D27. Old backtick handling — from the second branch-final /refactor
 - [x] D28. Denied corpus sweep of plan-verifier — from a permission denial
+- [x] D29. Brace lists on a File line — from the close pass
 
 ## Resolved
 
@@ -49,7 +50,7 @@
 - **Trade-off accepted:** a worded ban with a surviving line is still found by review only.
 
 ### 3. How `rg` runs
-- **Choice:** by argument list, no shell, standard input closed, with a timeout, in a temporary copy of the base tree. Output is the file names only. Never run: `--pre`, `--pre-glob`, `--hostname-bin`, `-z`/`--search-zip`, any shell operator, any expansion, a path outside the tree. `--no-config` is passed.
+- **Choice:** by argument list, no shell, empty standard input, with a timeout, in a temporary copy of the base tree. Output is the file names only. Never run: `--pre`, `--pre-glob`, `--hostname-bin`, `-z`/`--search-zip`, any shell operator, any expansion, a path outside the tree. `--no-config` is passed.
 - **Reasoning:** a plan can be copied from another place; only a search may run. `--pre` and `--hostname-bin` make `rg` start another program.
 - **Alternatives rejected:** run the item's text through a shell: runs whatever the plan holds.
 - **Trade-off accepted:** an item with those forms is printed as not run and does not fail.
@@ -198,6 +199,12 @@
 - **Choice:** the four Agent-run corpus items of Phases 0 to 3 are logged as overridden. Phases 1 to 3 stand on the lane session's own sweep, run on `c03ea96cc` before the denial: 148 of 158 plans parsed; as run 0 ban, marked-new and importer failures; with every phase open 1 marked-new failure (true), 1 ban not-read line, 0 importer rows. Phase 0 stands on the measurement of decision 17.
 - **Trade-off accepted:** the lane's own run; plan-verifier did not confirm it. No corpus sweep runs again in any session. A product code change after `c03ea96cc` makes the four stale, and they are logged as gaps again.
 - Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29.
+
+### 29. Brace lists on a File line
+- **Choice:** the entry reader does not expand `src/{a,b}.ts`. The close pass's ask to do so is rejected; `What We're NOT Doing` names the limit.
+- **Reasoning:** no session hit it, and a new entry form needs a corpus count first, which decision 28 bars.
+- **Trade-off accepted:** a plan that lists a file only through a brace list fails a ban or importer check on that file; the author fixes it by writing the paths out. How many real plans do so was not counted.
+- Ruled by the lane session (criteria owner `session`), 2026-11-29. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

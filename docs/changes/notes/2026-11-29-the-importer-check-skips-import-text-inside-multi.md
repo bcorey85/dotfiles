@@ -26,7 +26,7 @@ The rerun branch review reproduced it at the command, decision 26 of `docs/plans
 
 ## Result
 
-The test above fails without the change, and six reader cases pin the strings. A stray backtick or quote hides later imports, which is a miss.
+The test above fails without the change, and six reader cases pin the strings. The close pass changed only the module docstring of `import_statements.py`. A stray backtick or quote hides later imports, which is a miss.
 
 ## Watch
 

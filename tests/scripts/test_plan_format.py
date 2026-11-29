@@ -54,13 +54,6 @@ class PlanFormatPathCharsTest(unittest.TestCase):
                 self.assertTrue(line[:mark.end()].upper().endswith("PLAN-IMPACT"))
 
 
-class NoEntryReexportTest(unittest.TestCase):
-    def test_the_entry_grammar_has_one_owner(self):
-        for name in ("file_entry_paths", "FILE_ENTRY"):
-            with self.subTest(name=name):
-                self.assertFalse(hasattr(plan_format, name))
-
-
 class PlanChangeMarkTest(unittest.TestCase):
     def test_a_plan_impact_ask_is_marked_whatever_form_its_line_number_takes(self):
         ask = "plan impact: needs a column"

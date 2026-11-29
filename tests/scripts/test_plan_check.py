@@ -476,6 +476,21 @@ class PlanCheckVerdictTest(unittest.TestCase):
         self.assertIn("matches `src/a.ts` in the base tree", rows[1])
         self.assertIn("ban not run on the base tree", rows[2])
 
+    def test_final_prints_the_missing_criteria_row_before_the_ban_row(self):
+        self.commit_hit()
+        text = phase_plan(" ", " ", first_items="- [ ] **Check**: ban - `! rg -n Thing src`")
+        text += "\n## Acceptance Criteria\n\n- Words.\n"
+        self.plan.write_text(text)
+
+        done = subprocess.run([sys.executable, str(PLAN_CHECK), "check", "--final", str(self.plan)], cwd=self.repo,
+                              capture_output=True, text=True, check=False)
+
+        rows = done.stdout.splitlines()
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(2, len(rows), done.stdout)
+        self.assertIn("acceptance-criteria.md: missing or empty", rows[0])
+        self.assertIn("matches `src/a.ts` in the base tree", rows[1])
+
     def test_a_path_marked_new_that_the_base_tree_holds_fails_the_check(self):
         self.commit_hit()
         text = phase_plan(" ", " ", extra="")
@@ -510,7 +525,6 @@ class PlanCheckVerdictTest(unittest.TestCase):
         self.assertNotIn("in the base tree", done.stdout)
 
     def test_a_row_that_two_tree_checks_both_give_prints_once_per_list(self):
-        # In-process stand-in until a second tree check exists to reach this through the `check` subprocess.
         sys.path.insert(0, str(toolkit_paths.CODE_DIR))
         import plan_base
         import plan_check
@@ -525,6 +539,25 @@ class PlanCheckVerdictTest(unittest.TestCase):
 
         self.assertTrue(failed)
         self.assertEqual([row, row], output.getvalue().splitlines())
+
+    def test_the_failures_of_all_tree_checks_print_before_their_not_read_lines(self):
+        sys.path.insert(0, str(toolkit_paths.CODE_DIR))
+        import plan_base
+        import plan_check
+
+        def first_check(_lines, _plan, _path, _base):
+            return plan_base.CheckRows(["f1"], ["n1"])
+
+        def second_check(_lines, _plan, _path, _base):
+            return plan_base.CheckRows(["f2"], ["n2"])
+
+        output = io.StringIO()
+        with (mock.patch.object(plan_check, "TREE_CHECKS", (first_check, second_check)),
+              contextlib.redirect_stdout(output)):
+            failed = plan_check.tree_check_failed([], {}, "spec.md", self.repo)
+
+        self.assertTrue(failed)
+        self.assertEqual(["f1", "f2", "n1", "n2"], output.getvalue().splitlines())
 
 
 if __name__ == "__main__":

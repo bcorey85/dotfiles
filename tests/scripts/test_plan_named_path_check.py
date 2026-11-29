@@ -75,8 +75,10 @@ class MarkedNewPathTest(NamedPathCase):
 
         self.assertEqual(1, done.returncode, done.stdout + done.stderr)
         self.assertEqual(1, len(done.stdout.splitlines()), done.stdout)
-        self.assertTrue(done.stdout.startswith(f"{self.plan}:12: `src/widget.ts` is marked (new)"), done.stdout)
-        self.assertIn("Remove the mark, or name the new file.", done.stdout)
+        base_id = git(self.repo, "rev-parse", "HEAD")[:12]
+        expected = (f"{self.plan}:12: `src/widget.ts` is marked (new) and exists in the base tree ({base_id}). "
+                    "Remove the mark, or name the new file.\n")
+        self.assertEqual(expected, done.stdout)
 
     def test_a_leading_dot_slash_is_cut_before_the_match(self):
         self.commit(BASE_FILES)

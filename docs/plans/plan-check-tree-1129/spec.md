@@ -25,7 +25,7 @@
 
 1. Base tree — the parent of the commit that first added the plan file; `HEAD` when the plan is not committed. The check names the commit in its message. When the commit or its tree cannot be read, it prints one line that says so and does not fail.
 2. Items check 1 runs — only an item written as a literal `! rg ...`, in open phases that are not closing phases.
-3. How `rg` runs — by argument list, no shell, standard input closed, with a timeout, in a temporary copy of the base tree. Output is the file names only. Never run: `--pre`, `--pre-glob`, `--hostname-bin`, `-z`/`--search-zip`, any shell operator, any expansion, a path outside the tree. `--no-config` is passed.
+3. How `rg` runs — by argument list, no shell, empty standard input, with a timeout, in a temporary copy of the base tree. Output is the file names only. Never run: `--pre`, `--pre-glob`, `--hostname-bin`, `-z`/`--search-zip`, any shell operator, any expansion, a path outside the tree. `--no-config` is passed.
 4. Hits that fail check 1 — a hit in a file that no phase's `**File**:`/`**Files**:` entries name. A file any phase names is left alone.
 5. Path check — a backticked path with `(new` directly after it, then `)`, `,`, `;`, `:` or the word file, module or script, that exists in the base tree fails. The absent-path half of the Done when and its test on row 10 are cut.
 6. Importer check — symbols come from a Changes Required entry's text: backticked identifiers right after a delete, remove, drop, rename, re-sign or change-signature verb, with only articles and nouns (helper, type, function, ...) between; and `` `name(args)` `` followed by becomes, gains, loses or now takes. A list followed by `where`, `if`, `import` or `from` is left out. The symbol must be defined in one of that entry's files in the base tree. An importer is an import statement in another base file that names the symbol and resolves to the defining file's module path (decision 15): Python, TypeScript/JavaScript (import and export-from) and Rust `use`. `docs/` is left out. Only open phases.
@@ -124,7 +124,6 @@ New units:
 Deviations from existing patterns:
 
 - `git_tree_files` uses `run_or_raise`, not `git_output`: blob bytes and NUL output must not be stripped or decoded.
-- `plan_ban_check` calls `subprocess.run` with `stdin=DEVNULL`, as `lib/tree_sitter_xml.py` does: `run_or_raise` inherits stdin, and `rg` with no path then searches it.
 
 ## Implementation Plan
 
@@ -143,7 +142,8 @@ Deviations from existing patterns:
 
 - The absent-path half of the second item (cut in 03-decisions.md, decision 5).
 - Worded bans, plan-reviewer edits and CLAUDE.md edits.
-- Importers in Go, Java, Kotlin, Ruby, Vue and Svelte files; Rust crate-root (`lib.rs`, `main.rs`) symbols.
+- Importers in Go, Java, Kotlin, Ruby, Vue and Svelte files.
+- A File-line word that is neither a path, a folder nor a `*`/`?` glob (`src/{a,b}.ts`, `src/a.ts#L3`): it names no file (decision 29).
 
 ### Acceptance Criteria
 
@@ -192,7 +192,7 @@ def marked_new_paths(plan_lines, section): ...       # (line index, path) pairs 
   2. when it starts with `/` or `~`: the longest tree path it ends with at a `/`, and nothing else;
   3. when it is relative, holds `/` and equals no tree path (shortened): every tree path that ends with `/` plus it.
   A relative listed path never names a tree path that is its own tail. A bare `name.ext` names the repo-root file only.
-- A folder scope names the files below it, by the same three steps on the folder with its trailing `/` cut, so a one-segment `components/` names the root folder only. A glob scope is compared literally first, then by `fnmatch.fnmatchcase` with each `[` escaped, as written and with each `**/` cut; `*` crosses `/`. A glob that ends in `/` (`packages/*/`) matches as the glob with `*` appended.
+- A folder scope names the files below it, by the same three steps on the folder with its trailing `/` cut, so a one-segment `components/` names the root folder only. A glob scope is the literal path when the tree holds it, else it is matched by `fnmatch.fnmatchcase` with each `[` escaped, as written and with each `**/` cut; `*` crosses `/`. A glob that ends in `/` (`packages/*/`) matches as the glob with `*` appended.
 - `entry_tree_paths` uses the same steps, and in step 3 takes the path only when exactly one tree path fits.
 - `marked_new_paths`: outside fences, `PATH_IN_BACKTICKS` then, case-insensitive, `[ \t]*\(new(?:[),;:]|\s+(?:file|module|script)\b)`.
 
@@ -247,7 +247,7 @@ Each result and the `GitTreeError` are kept, so git is asked once. `commit()` ru
 
 1. `git rev-parse --verify --quiet HEAD^{commit}`, exits 0 and 1 accepted. Exit 1 raises `the repo has no commit`. Exit 0 is the full HEAD id.
 2. The plan's realpath is not below `repo_dir`: return the HEAD id.
-3. `git log --diff-filter=A --format=%H -- :(literal)<relative path>`, no `--follow`. Empty output: return the HEAD id. Else the last line is the adding commit.
+3. `git log --no-follow --root --diff-filter=A --format=%H -- :(literal)<relative path>`. Empty output: return the HEAD id. Else the last line is the adding commit.
 4. `git rev-parse --verify --quiet <add>^^{commit}`, exits 0 and 1 accepted. Exit 1 raises `<sha12> has no readable parent (first commit or shallow clone)`. Exit 0 is the result.
 
 #### 5. Tests and gates
@@ -326,7 +326,7 @@ def walk(arguments): ...
   - ``path `<p>` is absolute, leaves the tree or names a symlink``: a `..` part, `~`, or a path that is, or passes through, a mode-120000 entry.
 - Allowlist: `-q --quiet -n --line-number -N --no-line-number -i --ignore-case -s --case-sensitive -S --smart-case -w --word-regexp -x --line-regexp -F --fixed-strings -U --multiline --multiline-dotall -P --pcre2 -l --files-with-matches -c --count -o --only-matching -H --with-filename -I --no-filename --no-heading --hidden -. -e --regexp -g --glob --iglob -t --type -T --type-not`. A no-value option given `=value` is not on it.
 - Paths: positionals after the pattern (all of them with `-e`). A path that is no file and no folder of the base tree is left out. All left out means no hit. None given means `.`.
-- Run through `script_utils.run_or_raise` with empty stdin bytes. An empty path word is not run; a NUL in the command is not run. Argument list: `rg`, `--no-config`, the `options` pairs with `-q`/`--quiet` cut (a long value as `--name=value`, a short one as two words), `--files-with-matches --null --color never`, `-e <pattern>` for a positional pattern, `--`, the paths. No shell, `stdin=DEVNULL`, cwd the copy, 10 s timeout.
+- Run through `script_utils.run_or_raise` with empty stdin bytes. An empty path word is not run; a NUL in the command is not run. Argument list: `rg`, `--no-config`, the `options` pairs with `-q`/`--quiet` cut (a long value as `--name=value`, a short one as two words), `--files-with-matches --null --color never`, `-e <pattern>` for a positional pattern, `--`, the paths. No shell, cwd the copy, 10 s timeout.
 - Exit 1 no hits; 0 hits; any other exit is not run, with the first stderr line. `OSError` from `rg` and a timeout are not run. `GitTreeError` and any `OSError` while the copy is made or removed give `base_not_read`; the rows already found are kept.
 - Fails on each hit (leading `./` cut) that is not in `listed_tree_paths(listing_of(all sections), base.paths())`, open or done phases alike.
 - One `tempfile.TemporaryDirectory` per check call, made after the first item is found runnable.
@@ -552,7 +552,8 @@ Add `lib/declared_names.py`, `lib/import_statements.py` and `code/plan_importer_
 - [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or (an ask that changes a ticket AC) put to the user.
 - [ ] **Agent-run**: the fix-diff gate passed.
 - [ ] **Agent-run**: every acceptance criterion is mapped to a test or explicitly retired.
-- [ ] **Agent-run**: concentration counts are stated.
+- [x] **Agent-run**: concentration counts are stated.
+  - largest module `claude/.claude/scripts/lib` 1026 added lines (trigger 100), branch 1734 (trigger 300), concentrated; docs 28%, tests 43%, code 29% of 5889 added lines, counted before the close pass fixes.
 - [ ] **Agent-run**: the recap and smoke-test checklist are delivered.
 
 #### Manual Verification:

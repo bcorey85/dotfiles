@@ -1,10 +1,11 @@
-"""import_statements.py: the names an import statement brings in, and the files it can mean. Standard library only.
+"""import_statements.py: the names an import statement brings in, and the files it can mean. Standard library,
+`code_text` and `declared_names` only.
 
 Reads Python `from ... import`, the JS family (`import`, `export ... from`, `require`) and Rust `use`. One reader per
 language gives ImportStatement rows; `imported_files` resolves a row against the module paths of a tree.
 JS and Rust text is read with comments and multi-line string bodies (JS template literals, Rust strings and raw
 strings) blanked, so import text inside them is no statement; a stray backtick or quote may hide later imports.
-Raises ImportReadError on text that does not parse. Needs `code_text` and `declared_names` of this folder."""
+Raises ImportReadError on text that does not parse."""
 import ast
 import pathlib
 import posixpath

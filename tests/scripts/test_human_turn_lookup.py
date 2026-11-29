@@ -11,6 +11,7 @@ import unittest.mock
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import cut_off_turn
 import human_turn_lookup
 import transcript_time
 from human_turn_lookup import HumanTurnRefusedError
@@ -115,6 +116,32 @@ class HumanTurnLookupTest(unittest.TestCase):
                "timestamp": "2026-11-15T06:22:12.305Z"}
         self.transcript([row])
         self.assertIn("no human turn", self.refused())
+
+    def test_the_lane_continue_prompt_is_not_a_user_turn(self):
+        self.register()
+        self.transcript([user_row(f"{cut_off_turn.PROMPT_MARKER} go on", HUMAN, timestamp="2026-11-15T06:30:00.000Z")])
+        self.assertIn("no human turn", self.refused())
+
+    def test_the_lane_continue_prompt_with_leading_whitespace_or_a_reminder_is_not_a_user_turn(self):
+        leading_texts = ["\n", " ", "<system-reminder>x</system-reminder>"]
+        for leading in leading_texts:
+            with self.subTest(leading=leading):
+                self.register()
+                self.transcript([user_row(f"{leading}{cut_off_turn.PROMPT_MARKER} go on", HUMAN,
+                                          timestamp="2026-11-15T06:30:00.000Z")])
+                self.assertIn("no human turn", self.refused())
+
+    def test_a_lane_continue_prompt_after_the_ask_does_not_back_a_real_turn_typed_before_it(self):
+        self.register()
+        self.transcript([user_row("rule it accepted", HUMAN, timestamp="2026-11-15T05:00:00.000Z"),
+                         user_row(f"{cut_off_turn.PROMPT_MARKER} go on", HUMAN, timestamp="2026-11-15T06:30:00.000Z")])
+        self.assertIn("older than the ask", self.refused())
+
+    def test_a_real_turn_after_the_lane_continue_prompt_backs_the_relay(self):
+        self.register()
+        self.transcript([user_row(f"{cut_off_turn.PROMPT_MARKER} go on", HUMAN, timestamp="2026-11-15T06:10:00.000Z"),
+                         user_row("rule it accepted", HUMAN, timestamp="2026-11-15T06:30:00.000Z")])
+        self.assertEqual("2026-11-15T06:30:00.000Z", self.verified().timestamp)
 
     def test_a_turn_older_than_the_ask_is_refused(self):
         self.register()

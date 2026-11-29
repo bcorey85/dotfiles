@@ -355,14 +355,14 @@ def report_to_refusal(repo):
         return None
     if lane is None or not lane["reports_to"]:
         return None
-    live_names = sorted({row["name"] for row in session_registry.live_session_rows() if row.get("name")})
-    if lane["reports_to"] in live_names:
+    rows = session_registry.live_session_rows()
+    if lane["reports_to"] in session_registry.live_names(rows):
         return None
     if derived_name_match(lane["reports_to"]) is not None:
         print(f"phase_start: report-to session {lane['reports_to']} matches a live auto-named session, so it is "
               "taken as live", file=sys.stderr)
         return None
-    listed = ", ".join(live_names) or "none"
+    listed = session_registry.live_names_text(rows)
     return (f"phase_start: the lane reports to session {lane['reports_to']}, which is not live. Live sessions: "
             f"{listed}. Ask the session that started this run for the name, then send every question and the "
             f"result to it.")

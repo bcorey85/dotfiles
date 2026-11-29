@@ -131,3 +131,50 @@ class SessionRegistryTest(unittest.TestCase):
     def test_a_live_row_with_an_empty_name_gives_no_display_name(self):
         self.register("", "sid-unnamed", os.getpid(), "3.json")
         self.assertIsNone(session_registry.session_display_name("sid-unnamed"))
+
+    def test_live_row_matches_an_id_before_a_name(self):
+        self.register("sid-b", "sid-a", os.getpid(), "1.json")
+        self.register("other", "sid-b", os.getpid(), "2.json")
+        self.assertEqual("other", session_registry.live_row("sid-b")["name"])
+
+    def test_live_row_matches_a_name(self):
+        self.register("lane-one", "sid-1", os.getpid(), "1.json")
+        self.assertEqual("sid-1", session_registry.live_row("lane-one")["sessionId"])
+
+    def test_live_row_refuses_a_dead_session_and_lists_live_names(self):
+        self.register("alive", "sid-live", os.getpid(), "1.json")
+        self.register("gone", "sid-dead", 10**30, "2.json")
+        for given in ("gone", "sid-dead", "absent"):
+            with self.subTest(given=given):
+                with self.assertRaises(session_registry.SessionLookupError) as raised:
+                    session_registry.live_row(given)
+                self.assertTrue(str(raised.exception).endswith("live sessions: alive"), str(raised.exception))
+
+    def test_a_row_without_a_session_id_is_no_session_and_is_not_listed(self):
+        self.register("alive", "sid-live", os.getpid(), "1.json")
+        self.register("ghost", "", os.getpid(), "2.json")
+        (self.home / "sessions" / "3.json").write_text(json.dumps({"pid": os.getpid(), "name": "nameless-id"}))
+        for given in ("ghost", "nameless-id", ""):
+            with self.subTest(given=given):
+                with self.assertRaises(session_registry.SessionLookupError) as raised:
+                    session_registry.live_row(given)
+                self.assertTrue(str(raised.exception).endswith("live sessions: alive"), str(raised.exception))
+
+    def test_live_row_refuses_a_name_two_sessions_hold(self):
+        self.register("twin", "sid-1", os.getpid(), "1.json")
+        self.register("twin", "sid-2", os.getpid(), "2.json")
+        with self.assertRaises(session_registry.SessionLookupError) as raised:
+            session_registry.live_row("twin")
+        self.assertIn("sid-1", str(raised.exception))
+        self.assertIn("sid-2", str(raised.exception))
+        self.assertTrue(str(raised.exception).endswith("live sessions: twin"), str(raised.exception))
+
+    def test_live_row_reads_two_rows_of_one_id_as_one_session(self):
+        self.register("twin", "sid-1", os.getpid(), "1.json")
+        self.register("twin", "sid-1", os.getpid(), "2.json")
+        self.assertEqual("sid-1", session_registry.live_row("twin")["sessionId"])
+
+    def test_live_row_refuses_an_empty_argument(self):
+        self.register("", "sid-unnamed", os.getpid(), "1.json")
+        with self.assertRaises(session_registry.SessionLookupError):
+            session_registry.live_row("")

@@ -9,7 +9,9 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 
 import toolkit_paths
@@ -144,6 +146,7 @@ class HerdrLaneResumeTest(unittest.TestCase):
             "HOME": str(self.root),
             "PATH": f"{self.bin_dir}:{env['PATH']}",
             "XDG_STATE_HOME": str(self.state_home),
+            "CLAUDE_CONFIG_DIR": str(self.root / "config"),
             "HERDR_LANES_CLI": str(LANES_CLI),
             "REAL_PRUNE": str(REAL_PRUNE),
             "HERDR_SESSION_PANE": str(SESSION_PANE),
@@ -344,6 +347,128 @@ class ResumeTest(HerdrLaneResumeTest):
 
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"known lanes: {NAME}", result.stderr)
+
+
+class ReownTest(HerdrLaneResumeTest):
+    def register(self, name, session_id, pid=None):
+        sessions = self.root / "config" / "sessions"
+        sessions.mkdir(parents=True, exist_ok=True)
+        row = {"pid": os.getpid() if pid is None else pid, "name": name, "sessionId": session_id}
+        (sessions / f"{session_id}.json").write_text(json.dumps(row))
+
+    def test_reown_prints_the_old_and_new_owner(self):
+        self.add_lane()
+        self.register("alpha", "sid-a")
+        self.register("beta", "sid-b")
+        first = self.run_script("--reown", NAME, "alpha")
+        self.assertEqual(0, first.returncode, first.stderr)
+        self.assertEqual(f"{NAME}: owner none recorded -> alpha (sid-a)\n", first.stdout)
+
+        result = self.run_script("--reown", NAME, "sid-b")
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(f"{NAME}: owner alpha -> beta (sid-b)\n", result.stdout)
+        stored = self.lanes("get", NAME)
+        entry = json.loads(stored.stdout)["entry"]
+        self.assertEqual(("sid-b", "beta"), (entry["orchestrator"], entry["reports_to"]))
+
+    def test_reown_from_a_dead_owner_prints_the_gone_id(self):
+        self.add_lane()
+        self.register("alpha", "sid-a")
+        self.register("beta", "sid-b")
+        self.assertEqual(0, self.run_script("--reown", NAME, "alpha").returncode)
+        self.register("alpha", "sid-a", pid=10**30)
+
+        result = self.run_script("--reown", NAME, "beta")
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(f"{NAME}: owner sid-a (gone) -> beta (sid-b)\n", result.stdout)
+
+    def test_reown_to_the_same_owner_says_so_and_exits_0(self):
+        self.add_lane()
+        self.register("alpha", "sid-a")
+        self.run_script("--reown", NAME, "alpha")
+
+        result = self.run_script("--reown", NAME, "alpha")
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(f"{NAME}: already owned by alpha (sid-a)\n", result.stdout)
+
+    def test_reown_of_a_renamed_owner_prints_the_old_recorded_name(self):
+        self.add_lane()
+        self.register("alpha", "sid-a")
+        self.run_script("--reown", NAME, "alpha")
+        self.register("alpha-renamed", "sid-a")
+
+        result = self.run_script("--reown", NAME, "sid-a")
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(f"{NAME}: owner alpha -> alpha-renamed (sid-a)\n", result.stdout)
+
+    def test_reown_makes_no_herdr_call(self):
+        self.add_lane()
+        self.register("alpha", "sid-a")
+        self.register("beta", "sid-b")
+        for tuios, new_owner in ((False, "alpha"), (True, "beta")):
+            with self.subTest(tuios=tuios):
+                result = self.run_script("--reown", NAME, new_owner, tuios=tuios)
+
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn("->", result.stdout)
+                self.assertEqual([], self.recorded_events())
+
+    def test_reown_to_a_dead_session_changes_nothing(self):
+        self.add_lane()
+        self.register("gone", "sid-dead", pid=10**30)
+        file = self.state_home / "herdr-lanes" / f"{NAME}.json"
+        before = file.read_bytes()
+
+        result = self.run_script("--reown", NAME, "gone")
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("no live session", result.stderr)
+        self.assertEqual(before, file.read_bytes())
+        self.assertEqual([], self.recorded_events())
+
+    def test_reown_with_a_held_lane_lock_exits_1_naming_the_lock(self):
+        self.add_lane()
+        self.register("alpha", "sid-a")
+        lock_path = self.state_home / "herdr-lanes" / "lanes.lock"
+        holder_code = textwrap.dedent(f"""
+            import sys, time
+            sys.path.insert(0, {str(toolkit_paths.LIB_DIR)!r})
+            import file_lock
+            with file_lock.hold_exclusive({str(lock_path)!r}, 1):
+                print("held", flush=True)
+                time.sleep(30)
+        """)
+        holder = subprocess.Popen([sys.executable, "-c", holder_code], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        self.assertEqual("held", holder.stdout.readline().strip())
+
+        result = self.run_script("--reown", NAME, "alpha")
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn(f"lock {lock_path} held for 10s", result.stderr)
+
+    def test_reown_of_an_unknown_lane_lists_the_known_lanes(self):
+        self.add_lane()
+        self.register("alpha", "sid-a")
+
+        result = self.run_script("--reown", "other", "alpha")
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn(f"no lane named other; known lanes: {NAME}", result.stderr)
+
+    def test_reown_needs_exactly_a_lane_and_a_session(self):
+        self.add_lane()
+        for arguments in ((), (NAME,), (NAME, "a", "b"), ("", "a"), (NAME, ""), ("-x", "a"), (NAME, "-x")):
+            with self.subTest(arguments=arguments):
+                result = self.run_script("--reown", *arguments)
+
+                self.assertEqual(1, result.returncode)
+                self.assertIn("usage: herdr-lane-resume --reown", result.stderr)
 
 
 class CloseTest(HerdrLaneResumeTest):

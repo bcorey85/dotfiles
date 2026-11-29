@@ -294,6 +294,54 @@ class LaneEntriesTest(unittest.TestCase):
         self.assertIn("UTF-8 text", str(raised.exception))
         self.assertEqual("", lane_entries.entry("one")["session_id"])
 
+    def test_orchestrator_is_stored_only_when_given(self):
+        self.assertNotIn("orchestrator", self.add("plain"))
+        worktree = self.make_worktree("owned")
+        owned = lane_entries.add_entry("owned", worktree, str(self.root / "main"), "b", "x", "boss",
+                                       orchestrator="sid-a")
+        self.assertEqual("sid-a", lane_entries.entry("owned")["orchestrator"])
+        self.assertEqual(owned, lane_entries.entry("owned"))
+
+    def test_an_empty_or_non_utf8_orchestrator_is_refused(self):
+        for bad in ("", "\udcff", 7):
+            with self.subTest(bad=bad):
+                worktree = self.make_worktree("bad")
+                with self.assertRaises(lane_entries.LaneFileError) as raised:
+                    lane_entries.add_entry("bad", worktree, str(self.root / "main"), "b", "x", "", orchestrator=bad)
+                self.assertEqual("orchestrator", raised.exception.field)
+                self.assertIsNone(lane_entries.entry("bad"))
+
+    def test_set_orchestrator_writes_the_owner_and_reports_to_and_returns_the_previous_owner(self):
+        self.add("one")
+        first = lane_entries.set_orchestrator("one", "sid-a", "alpha")
+        self.assertEqual(lane_entries.OwnerChange(True, None, "boss"), first)
+        second = lane_entries.set_orchestrator("one", "sid-b", "beta")
+        self.assertEqual(lane_entries.OwnerChange(True, "sid-a", "alpha"), second)
+        stored = lane_entries.entry("one")
+        self.assertEqual(("sid-b", "beta"), (stored["orchestrator"], stored["reports_to"]))
+
+    def test_set_orchestrator_with_the_same_owner_changes_nothing(self):
+        self.add("one")
+        lane_entries.set_orchestrator("one", "sid-a", "alpha")
+        file = lane_entries.lane_file("one")
+        before = file.read_bytes()
+        mtime = file.stat().st_mtime_ns
+        change = lane_entries.set_orchestrator("one", "sid-a", "alpha")
+        self.assertEqual(lane_entries.OwnerChange(False, "sid-a", "alpha"), change)
+        self.assertEqual(before, file.read_bytes())
+        self.assertEqual(mtime, file.stat().st_mtime_ns)
+
+    def test_set_orchestrator_refreshes_the_name_of_a_renamed_owner(self):
+        self.add("one")
+        lane_entries.set_orchestrator("one", "sid-a", "alpha")
+        change = lane_entries.set_orchestrator("one", "sid-a", "alpha-renamed")
+        self.assertEqual(lane_entries.OwnerChange(True, "sid-a", "alpha"), change)
+        self.assertEqual("alpha-renamed", lane_entries.entry("one")["reports_to"])
+
+    def test_set_orchestrator_of_an_unknown_lane_raises(self):
+        with self.assertRaises(lane_entries.LaneNotFoundError):
+            lane_entries.set_orchestrator("absent", "sid-a", "alpha")
+
 
 if __name__ == "__main__":
     unittest.main()

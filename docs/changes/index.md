@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1355 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1361 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [A /code run cannot end on a ticked close pass without /close-branch and ticked boxes](notes/2026-11-29-a-code-run-cannot-end-on-a-ticked-close-pass.md).
+Latest change: 2026-11-29, [cut_off_turn reads pending calls newest first](notes/2026-11-29-cut-off-turn-reads-pending-calls-newest-first.md).
 
 ## Top gains
 

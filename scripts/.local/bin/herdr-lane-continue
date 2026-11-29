@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""List each lane with what its Claude session's last turn was, then prompt each cut-off lane once.
+
+Usage: herdr-lane-continue [-h|--help]
+
+Reads every lane file and `herdr-api agent list` once, finds the Claude pane of each lane, and prints one line per
+lane: `<lane>: <text>`. The text is one of:
+  cut off, finished, api error, interrupted, question pending   the last turn of a pane that is idle or done
+  not judged                                                    the transcript does not tell
+  not judged (<reason>)                                         no single pane runs the lane's session
+  <status>                                                      the pane's status, when herdr reports it as not
+                                                                idle or done (working, blocked)
+
+A lane that records a session id is matched to the one pane that runs that session. A lane with no session id takes
+the single Claude pane inside its worktree. The transcript is read through the toolkit's lib/cut_off_turn.py.
+
+After the whole list is printed, each cut-off lane gets one `herdr-api agent prompt` that asks it to go on, and one
+more line: `<lane>: prompted`, or `<lane>: cut off, prompted before`, or `<lane>: not prompted (<reason>)`. The agents
+are listed again and the lane judged again before each send, and nothing is sent to a pane that shows a login line,
+the usage-limit reset prompt, typed text in its input line, no input line or no readable screen. The prompts
+already sent are kept per Claude session id, with the uuid of the cut-off record, in
+${XDG_STATE_HOME:-~/.local/state}/herdr-lane-continue.prompted (JSON, written atomically after each send, never
+pruned), so a lane is prompted once per cut-off. The run holds
+${XDG_STATE_HOME:-~/.local/state}/herdr-lane-continue.lock.
+Under tuios (TUIOS_SOCKET set) the list is printed, nothing is prompted and the state is not read.
+
+Exit 1 when herdr refused a prompt, gave no agent list for the check before a send, or named no pane id; the run
+goes on to the next lane. A lane skipped for its screen or because it changed does not change the exit code.
+Exit 2 when a lane file or the agent list cannot be read, the lock is held, the state file is unreadable or cannot
+be written, or on an unknown argument.
+"""
+import contextlib
+import json
+import os
+import pathlib
+import sys
+from typing import NamedTuple
+
+# The stowed link resolves into the dotfiles checkout, whose toolkit lib reads transcripts.
+toolkit_lib = pathlib.Path(__file__).resolve().parents[3] / "claude" / ".claude" / "scripts" / "lib"
+sys.path.insert(0, str(toolkit_lib))
+import claude_pane_screen
+import cut_off_turn
+import file_lock
+import herdr_agents
+import lane_entries
+import script_utils
+from herdr_agents import herdr_api
+
+EXIT_FAILED_SEND = 1
+EXIT_USAGE = 2
+EXIT_STOPPED = EXIT_USAGE
+LOCK_TIMEOUT_SECONDS = 10
+PROMPTED = "prompted"
+PROMPT = (f"{cut_off_turn.PROMPT_MARKER} The herdr server restarted and your last turn was cut off. "
+          "If work remains, go on from where it stopped. This answers no question and approves nothing.")
+
+
+class StateFileError(Exception):
+    """The once-only state file cannot be used; the message names the file."""
+
+
+class SendOutcome(NamedTuple):
+    """The text printed after a cut-off lane's name, and whether the send failed."""
+    text: str
+    failed: bool
+
+
+class JudgedLane(NamedTuple):
+    """The text printed for a lane, its agent (None when none was found) and its LastTurn (None when no turn was
+    read)."""
+    text: str
+    agent: dict | None
+    turn: cut_off_turn.LastTurn | None
+
+
+def lane_agent(lane, agents):
+    """(the agent that runs the lane, reason). The agent is None when no single agent does, and the reason says
+    why."""
+    session_id = lane["session_id"]
+    if session_id:
+        running = [agent for agent in agents if herdr_agents.herdr_agent_session_id(agent) == session_id]
+        if not running:
+            return None, f"{cut_off_turn.NOT_JUDGED} (its session is not running)"
+        if len(running) > 1:
+            return None, f"{cut_off_turn.NOT_JUDGED} (several panes run its session)"
+        return running[0], ""
+
+    inside = herdr_agents.agents_in(lane["worktree"], agents)
+    if not inside:
+        return None, f"{cut_off_turn.NOT_JUDGED} (no session)"
+    if len(inside) > 1:
+        return None, f"{cut_off_turn.NOT_JUDGED} (several sessions in the worktree)"
+    return inside[0], ""
+
+
+def judge_lane(lane, agents):
+    """The JudgedLane of one lane."""
+    agent, reason = lane_agent(lane, agents)
+    if agent is None:
+        return JudgedLane(reason, None, None)
+    if not herdr_agents.is_waiting(agent):
+        status = agent.get("agent_status") or "unknown"
+        return JudgedLane(str(status), agent, None)
+
+    transcript = herdr_agents.herdr_agent_transcript(agent)
+    if transcript is None:
+        return JudgedLane(cut_off_turn.NOT_JUDGED, agent, None)
+    turn = cut_off_turn.judge_last_turn(transcript)
+    return JudgedLane(turn.kind, agent, turn)
+
+
+def read_prompted(state_file):
+    """The prompted state: `{session id: uuid of the cut-off record that was prompted}`. A missing file gives {}.
+    Raises StateFileError, naming the file, for an unreadable file or anything but an object of text to text."""
+    try:
+        raw_state = state_file.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except OSError as error:
+        raise StateFileError(f"{state_file} cannot be read: {error}") from error
+    except UnicodeDecodeError as error:
+        raise StateFileError(f"{state_file} is not UTF-8 text: {error}") from error
+
+    try:
+        loaded = json.loads(raw_state)
+    except ValueError as error:
+        raise StateFileError(f"{state_file} is not JSON: {error}") from error
+    if not isinstance(loaded, dict):
+        raise StateFileError(f"{state_file} does not hold a JSON object")
+    for uuid in loaded.values():
+        if not isinstance(uuid, str):
+            raise StateFileError(f"{state_file} holds an entry that is not text to text")
+    return loaded
+
+
+def save_prompted(state_file, prompted, session_id, uuid):
+    """`prompted` with `session_id` set to `uuid`, written atomically to `state_file` and returned. Raises OSError
+    when the write fails."""
+    updated = dict(prompted)
+    updated[session_id] = uuid
+    state_json = json.dumps(updated)
+    script_utils.write_text_atomically(state_file, state_json)
+    return updated
+
+
+def screen_stop(screen):
+    """Why nothing may be sent to a pane with this screen, or None when it is clean."""
+    if screen is None:
+        return "its screen could not be read"
+    if claude_pane_screen.login_expired_line(screen):
+        return "its login expired"
+    if claude_pane_screen.holds_limit_reset_prompt(screen):
+        return "it shows the usage limit reset prompt"
+    if claude_pane_screen.input_may_hold_text(screen):
+        return "its input line holds text or is not shown"
+    return None
+
+
+def rejudge_unchanged(lane, judged, agents):
+    """The lane judged again over `agents`, or None when it is no longer the same session's cut-off turn."""
+    again = judge_lane(lane, agents)
+    if again.agent is None or again.turn is None:
+        return None
+    if herdr_agents.herdr_agent_session_id(again.agent) != herdr_agents.herdr_agent_session_id(judged.agent):
+        return None
+    if again.turn != judged.turn:
+        return None
+    return again
+
+
+def prompt_lane(lane, judged, prompted):
+    """Send the prompt to a cut-off lane's pane unless a check says no. The SendOutcome says what happened."""
+    session_id = herdr_agents.herdr_agent_session_id(judged.agent)
+    if prompted.get(session_id) == judged.turn.uuid:
+        return SendOutcome("cut off, prompted before", False)
+
+    try:
+        agents = herdr_agents.claude_agents()
+    except herdr_agents.PaneCallError:
+        return SendOutcome("not prompted (herdr gave no agent list)", True)
+    fresh = rejudge_unchanged(lane, judged, agents)
+    if fresh is None:
+        return SendOutcome("not prompted (it changed since the list)", False)
+
+    pane_id = fresh.agent.get("pane_id")
+    if not pane_id:
+        return SendOutcome("not prompted (its agent has no pane id)", True)
+    screen = claude_pane_screen.read_visible(pane_id)
+    reason = screen_stop(screen)
+    if reason is not None:
+        return SendOutcome(f"not prompted ({reason})", False)
+    if herdr_api("agent", "prompt", pane_id, PROMPT) is None:
+        return SendOutcome("not prompted (herdr refused the prompt)", True)
+    return SendOutcome(PROMPTED, False)
+
+
+def prompt_cut_off_lanes(cut_off, state_file, prompted):
+    """Prompt each (lane, judged) pair and print its outcome line. Returns the exit code."""
+    exit_code = 0
+    for lane, judged in cut_off:
+        outcome = prompt_lane(lane, judged, prompted)
+        if outcome.failed:
+            exit_code = EXIT_FAILED_SEND
+        save_error = None
+        if outcome.text == PROMPTED:
+            session_id = herdr_agents.herdr_agent_session_id(judged.agent)
+            try:
+                prompted = save_prompted(state_file, prompted, session_id, judged.turn.uuid)
+            except OSError as error:
+                save_error = error
+        print(f"{lane['name']}: {outcome.text}", flush=True)
+        if save_error is not None:
+            print(f"herdr-lane-continue: could not write {state_file} after prompting {lane['name']}: {save_error}",
+                  file=sys.stderr)
+            return EXIT_STOPPED
+    return exit_code
+
+
+def run_locked(state_dir):
+    """The list and the prompts, with the lock held. Returns the exit code."""
+    try:
+        lanes = lane_entries.all_entries()
+    except lane_entries.LaneFileError as error:
+        print(f"herdr-lane-continue: {error}", file=sys.stderr)
+        return EXIT_STOPPED
+    try:
+        agents = herdr_agents.claude_agents()
+    except herdr_agents.PaneCallError as error:
+        print(f"herdr-lane-continue: {error}", file=sys.stderr)
+        return EXIT_STOPPED
+
+    cut_off = []
+    for lane in lanes:
+        judged = judge_lane(lane, agents)
+        print(f"{lane['name']}: {judged.text}", flush=True)
+        if judged.turn is not None and judged.turn.kind == cut_off_turn.CUT_OFF:
+            cut_off.append((lane, judged))
+
+    if os.environ.get("TUIOS_SOCKET"):
+        print("herdr-lane-continue: under tuios nothing is prompted")
+        return 0
+    state_file = state_dir / "herdr-lane-continue.prompted"
+    try:
+        prompted = read_prompted(state_file)
+    except StateFileError as error:
+        print(f"herdr-lane-continue: {error}", file=sys.stderr)
+        return EXIT_STOPPED
+    return prompt_cut_off_lanes(cut_off, state_file, prompted)
+
+
+def main(argv):
+    if script_utils.help_requested(argv):
+        print(__doc__.strip())
+        return 0
+    if argv:
+        print(f"herdr-lane-continue: unknown argument: {argv[0]}", file=sys.stderr)
+        return EXIT_USAGE
+
+    # herdr-api is stowed in ~/.local/bin, which a non-login PATH may lack.
+    local_bin = pathlib.Path.home() / ".local" / "bin"
+    os.environ["PATH"] = f"{local_bin}:{os.environ.get('PATH', '')}"
+
+    state_dir = script_utils.xdg_state_home()
+    lock_file = state_dir / "herdr-lane-continue.lock"
+    with contextlib.ExitStack() as stack:
+        try:
+            state_dir.mkdir(parents=True, exist_ok=True)
+            stack.enter_context(file_lock.hold_exclusive(lock_file, LOCK_TIMEOUT_SECONDS))
+        except OSError as error:
+            print(f"herdr-lane-continue: {error}", file=sys.stderr)
+            return EXIT_STOPPED
+        return run_locked(state_dir)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

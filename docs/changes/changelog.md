@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1355 changes
+1361 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [herdr-lane-continue prompts each cut-off lane once](notes/2026-11-29-herdr-lane-continue-prompts-each-cut-off-lane-once.md) [script/herdr-lane-continue, script/herdr-wake-limited, shared/claude-pane-screen, shared/herdr-agents] After it prints every lane, herdr-lane-continue sends one prompt to each lane whose last turn was cut off, once per cut-off record, and skips a pane that shows a login line, the reset prompt or typed text.
+* [herdr-lane-continue lists each lane's last turn](notes/2026-11-29-herdr-lane-continue-lists-each-lane-s-last-turn.md) [script/herdr-lane-continue, shared/cut-off-turn] herdr-lane-continue prints one line per lane saying whether its Claude session's last turn was cut off, finished, an API error, interrupted or a pending question; it sends nothing to a pane.
 * [verify-log refuses a done close-pass row with open boxes](notes/2026-11-29-verify-log-refuses-a-done-close-pass-row-with-open.md) [script/verify-log, script/close-pass-boxes] verify-log --rows exits 2 and writes nothing for a done row that names a close-pass phase whose counted criteria boxes are open.
 * [Session start names each deny rule missing from the live settings](notes/2026-11-29-session-start-names-each-deny-rule-missing-from.md) [script/deny-rule-check] A deny rule that git tracks in the dotfiles settings and the live settings file lacks is named in the session at its start.
 * [A lane takes the CI run on its pushed hash when the suite runs on GitHub](notes/2026-11-29-a-lane-takes-the-ci-run-on-its-pushed-hash-when.md) [shared/lane-brief] With the suites-on-GitHub setting on, the lane brief says which CI run gives the suite result, and that a docs-only push takes the branch's newest green run.
@@ -54,6 +56,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [cut_off_turn reads pending calls newest first](notes/2026-11-29-cut-off-turn-reads-pending-calls-newest-first.md) [shared/cut-off-turn] pending_calls takes the records from the decided one on and scans for open calls newest first, so three helpers and the search for the decided record by identity go.
+* [herdr-api calls run through one private helper](notes/2026-11-29-herdr-api-calls-run-through-one-private-helper.md) [shared/herdr-agents, shared/cut-off-turn] herdr_reply and herdr_api share one call that runs herdr-api and decides when it failed, and the last-turn classifier drops a condition that decided nothing.
 * [A lane close removes only its own clean, pushed worktree](notes/2026-11-29-a-lane-close-removes-only-its-own-clean-pushed.md) [script/herdr-lane-resume, script/herdr-worktree-prune, script/herdr-lane-sweep] herdr-lane-resume --close removes the named lane's worktree when it is clean and pushed, merged or not, and touches no other lane unless --prune is given.
 * [A lane builds its own in-scope picks and asks only where a ruling is needed](notes/2026-11-29-a-lane-builds-its-own-in-scope-picks-and-asks-only.md) [shared/lane-brief] A lane builds a pick that stays inside its brief and lists it in the final report; it asks only for a pick that cuts a criterion, leaves the brief's files or needs the user.
 * [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md) [skill/eng-spec] eng-spec phase 1 names the queue_ticket script for a ticket made of queue items, in place of a hand-written Source line.
@@ -104,7 +108,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [A herdr-lane-continue prompt is no longer read as the user's ruling](notes/2026-11-29-a-herdr-lane-continue-prompt-is-no-longer-read-as.md) [shared/human-turn-lookup, script/herdr-lane-continue] human_turn_lookup refuses a human-origin turn whose text starts with the herdr-lane-continue marker, so ruling_relay no longer records that prompt as the user's ruling.
 * [A /code run cannot end on a ticked close pass without /close-branch and ticked boxes](notes/2026-11-29-a-code-run-cannot-end-on-a-ticked-close-pass.md) [script/fork-close-pass, script/staged-claim-gate, script/coder-gate] A script check sends a /code fork back at SubagentStop and at SubagentHandback when a coder ticked a close-pass phase and the fork never ran /close-branch, or a counted criteria box is still open.
+* [A lane records its owning session and the listing follows it](notes/2026-11-29-a-lane-records-its-owning-session-and-the-listing.md) [script/herdr-worktree, script/herdr-lane-resume, script/lane-status, script/lanes] The lane file stores the session id of the session that started the lane, herdr-lane-resume --reown rewrites it, and lane_status --git prints the owner's live name or orchestrator gone.
 * [herdr-worktree names the commits a base lacks](notes/2026-11-29-herdr-worktree-names-the-commits-a-base-lacks.md) [script/herdr-worktree] herdr-worktree prints how many commits of origin's default branch an explicit base lacks, and still creates the worktree.
 * [A frontend-only change runs the nested package's own check](notes/2026-11-29-a-frontend-only-change-runs-the-nested-package-check.md) [script/check-discovery, script/gate-commands] In a repo whose only package.json sits in a subfolder, a change of that folder's files discovers the folder's lint, type check and tests instead of no command.
 * [A lane starts from its branch's upstream tip](notes/2026-11-29-a-lane-starts-from-its-branch-s-upstream-tip.md) [script/herdr-worktree] herdr-worktree starts a lane from the upstream tip when the branch is behind it, and refuses a branch that is both behind and ahead.

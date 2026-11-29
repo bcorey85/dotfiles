@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-904 fix notes
+910 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -40,20 +40,20 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/inline-interpreter-hint | 16 | 10 |
 | script/criteria-dry-run | 15 | 5 |
 | script/verify-log | 15 | 2 |
-| script/herdr-worktree | 13 | 4 |
+| script/herdr-worktree | 14 | 5 |
 | script/log-review-finding | 13 | 1 |
 | script/refactor-flow | 13 | 1 |
 | script/verify-common | 12 | 1 |
 | script/check-output | 11 | 1 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 2 |
+| script/lane-status | 10 | 8 |
 | script/memory-cap-scope | 10 | 9 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 6 |
-| script/lane-status | 9 | 7 |
+| script/herdr-lane-resume | 9 | 7 |
 | script/phase-asks | 9 | 2 |
 | script/check-scope | 8 | 1 |
-| script/herdr-lane-resume | 8 | 6 |
 | script/phase-start | 8 | 4 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
@@ -92,6 +92,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/bash-safety-gate | 4 | 0 |
 | script/fork-write-scope | 4 | 2 |
 | script/gate-commands | 4 | 1 |
+| script/lanes | 4 | 1 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 1 |
 | script/source-paths | 4 | 0 |
@@ -101,8 +102,9 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/calibration-guard | 3 | 0 |
 | script/code | 3 | 0 |
 | script/criteria-verdict | 3 | 0 |
+| script/herdr-lane-continue | 3 | 3 |
+| script/herdr-wake-limited | 3 | 2 |
 | script/hunk-review-pane | 3 | 1 |
-| script/lanes | 3 | 0 |
 | script/log-spec-run | 3 | 0 |
 | script/review-loop-comment-removal | 3 | 2 |
 | script/review-loop-findings | 3 | 1 |
@@ -127,7 +129,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/gate | 2 | 2 |
 | script/git-calls | 2 | 0 |
 | script/git-commit-calls | 2 | 1 |
-| script/herdr-wake-limited | 2 | 1 |
 | script/hook-python | 2 | 0 |
 | script/land-lane | 2 | 2 |
 | script/ledger-deferred | 2 | 0 |
@@ -267,6 +268,8 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/viewer-memory | 1 | 1 |
 | script/warn-skip-hooks | 1 | 0 |
 | script/zshrc | 1 | 1 |
+| shared/cut-off-turn | 1 | 1 |
+| shared/herdr-agents | 1 | 1 |
 | shared/review-fork-run | 1 | 0 |
 | shared/review-loop | 1 | 1 |
 | shared/reviewer-calibration | 1 | 0 |

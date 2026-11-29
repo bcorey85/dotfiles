@@ -19,10 +19,14 @@ class PaneCallError(Exception):
     """The herdr-api call failed; the message names the call."""
 
 
-def herdr_reply(words):
-    """The JSON object `herdr-api <words>` prints. Raises PaneCallError, naming the call, when herdr-api is missing,
-    exits non-zero, runs past the timeout or prints no JSON object."""
-    call = "herdr-api " + " ".join(words)
+def _call_label(words):
+    return "herdr-api " + " ".join(words)
+
+
+def _herdr_stdout(words):
+    """The stdout of `herdr-api <words>`. Raises PaneCallError, naming the call, when herdr-api is missing,
+    runs past the timeout or exits non-zero."""
+    call = _call_label(words)
     try:
         finished = subprocess.run(["herdr-api", *words], capture_output=True, text=True,
                                   timeout=HERDR_CALL_TIMEOUT_SECONDS)
@@ -30,14 +34,29 @@ def herdr_reply(words):
         raise PaneCallError(f"{call} failed: {error}") from error
     if finished.returncode != 0:
         raise PaneCallError(f"{call} failed with exit {finished.returncode}")
+    return finished.stdout
 
+
+def herdr_reply(words):
+    """The JSON object `herdr-api <words>` prints. Raises PaneCallError, naming the call, when herdr-api is missing,
+    exits non-zero, runs past the timeout or prints no JSON object."""
+    call = _call_label(words)
+    stdout = _herdr_stdout(words)
     try:
-        reply = json.loads(finished.stdout)
+        reply = json.loads(stdout)
     except ValueError as error:
         raise PaneCallError(f"{call} printed no JSON: {error}") from error
     if not isinstance(reply, dict):
         raise PaneCallError(f"{call} printed no JSON object")
     return reply
+
+
+def herdr_api(*args):
+    """Return herdr-api's stdout, or None when herdr gives no answer."""
+    try:
+        return _herdr_stdout(args)
+    except PaneCallError:
+        return None
 
 
 def listed_agents():
@@ -53,6 +72,11 @@ def listed_agents():
 def claude_agents():
     """The claude agents of `herdr-api agent list`. Raises PaneCallError when the call fails."""
     return [agent for agent in listed_agents() if agent.get("agent") == "claude"]
+
+
+def is_waiting(agent):
+    """True when herdr reports the pane idle or done."""
+    return agent.get("agent_status") in ("idle", "done")
 
 
 def herdr_agent_session_id(agent):

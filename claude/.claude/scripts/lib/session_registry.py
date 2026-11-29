@@ -1,9 +1,10 @@
 """session_registry.py: the live Claude Code session registry and the config folders it sits in.
 
 A live session has one `<pid>.json` row in the sessions folder (fields `name`, `sessionId`, `pid`);
-`row_for_name` and `row_for_session_id` find one live row. The sessions and projects folders
-are under `$CLAUDE_CONFIG_DIR` when it is set, else under the home config folder. Standard library and
-`process_group` and `script_utils` only (neither imports any other toolkit module at load time)."""
+`row_for_name` and `row_for_session_id` find one live row; `live_row` finds the one session a name or id names.
+The sessions and projects folders are under `$CLAUDE_CONFIG_DIR` when it is set, else under the home config
+folder. Standard library and `process_group` and `script_utils` only (neither imports any other toolkit module at
+load time)."""
 import json
 import os
 import pathlib
@@ -67,6 +68,14 @@ def live_session_rows():
     return rows
 
 
+def identified_session_rows():
+    """The live rows (as `live_session_rows`) that hold a non-empty string `sessionId`.
+
+    A row without one is no session.
+    """
+    return [row for row in live_session_rows() if isinstance(row.get("sessionId"), str) and row["sessionId"]]
+
+
 def row_for_name(name):
     """The first live row (file order, as `live_session_rows`) named `name`; None when none is."""
     for row in live_session_rows():
@@ -81,6 +90,45 @@ def row_for_session_id(session_id):
         if row.get("sessionId") == session_id:
             return row
     return None
+
+
+class SessionLookupError(Exception):
+    """A session name or id that does not name exactly one live session, or a live session that cannot own a lane.
+    The message says why; the refusals of `live_row` and of a session with no name list the live names."""
+
+
+def live_names(rows):
+    """The sorted, distinct non-empty string names of `rows`."""
+    names = {row["name"] for row in rows if isinstance(row.get("name"), str) and row["name"]}
+    return sorted(names)
+
+
+def live_names_text(rows):
+    """The live names of `rows` joined by `, `, or `none`."""
+    return ", ".join(live_names(rows)) or "none"
+
+
+def live_row(name_or_id):
+    """The live row of the session `name_or_id` names: an exact session id first, else a name that one session holds
+    (several rows of one id are one session). Rows without a non-empty string `sessionId` are not sessions. Raises
+    SessionLookupError for empty text, no match, or a name that several sessions hold."""
+    rows = identified_session_rows()
+    names_text = live_names_text(rows)
+    if not name_or_id:
+        raise SessionLookupError(f"a session name or id is needed; live sessions: {names_text}")
+
+    for row in rows:
+        if row["sessionId"] == name_or_id:
+            return row
+
+    named = [row for row in rows if row.get("name") == name_or_id]
+    session_ids = sorted({row["sessionId"] for row in named})
+    if len(session_ids) == 1:
+        return named[0]
+    if session_ids:
+        raise SessionLookupError(f"{len(session_ids)} live sessions are named {name_or_id} "
+                                 f"({', '.join(session_ids)}); give a session id; live sessions: {names_text}")
+    raise SessionLookupError(f"no live session has the name or id {name_or_id}; live sessions: {names_text}")
 
 
 def other_live_sessions_in(folder, own_session_id):
@@ -135,4 +183,15 @@ def session_display_name(session_id):
     for row in live_session_rows():
         if row.get("sessionId") == session_id and row.get("name"):
             return row["name"]
+    return None
+
+
+def live_owner_label(session_id):
+    """How a lane's owner prints: the live name of `session_id`, else the id when a live row holds it with no name,
+    else None when no live row holds it."""
+    live_name = session_display_name(session_id)
+    if live_name:
+        return live_name
+    if row_for_session_id(session_id) is not None:
+        return session_id
     return None

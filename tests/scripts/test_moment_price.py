@@ -535,9 +535,9 @@ class MomentPriceTest(unittest.TestCase):
         self.assertEqual((4, 20), (price["calls"], price["minutes"]))
 
     def test_a_bad_range_among_good_ones_stops_the_call(self):
-        export = self.timed_export("09:00", "09:05", "23:50", "00:10")
+        export = self.timed_export("09:00", "09:05", "23:50", "00:10", "00:20", "00:25")
         cases = {"bad text": "abc", "reversed": "2-1", "missing block": "9-10", "across midnight": "3-4"}
-        positions = {"last": ("1-2", None), "first": (None, "1-2"), "middle": ("1-2", "3-4")}
+        positions = {"last": ("1-2", None), "first": (None, "1-2"), "middle": ("1-2", "5-6")}
         for name, bad in cases.items():
             for position, (before, after) in positions.items():
                 with self.subTest(f"{name} {position}"):

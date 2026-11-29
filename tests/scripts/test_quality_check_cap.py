@@ -11,6 +11,9 @@ import unittest
 
 import toolkit_paths
 
+sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import memory_cap_scope
+
 HERE = pathlib.Path(__file__).resolve().parent
 LIVE_SCRIPTS_DIR = toolkit_paths.GATES_DIR
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "quality_check_cap.py").exists()
@@ -219,6 +222,14 @@ class QualityCheckCapTest(unittest.TestCase):
         self.edit()
         self.post("pytest tests/y.py")
         self.assert_denied(self.pre(f"{capped_prefix} pytest tests/y.py"))
+
+    def test_the_deny_text_example_commands_run_twice(self):
+        named_module, full_suite = memory_cap_scope.EXAMPLE_COMMANDS
+        for command in (named_module, full_suite):
+            self.assert_allowed(self.pre(command))
+            self.post(command)
+        self.assert_denied(self.pre(named_module))
+        self.assert_allowed(self.pre(full_suite))
 
     def test_an_env_prefix_inside_a_cd_chain_is_part_of_the_key(self):
         self.post("pytest x")

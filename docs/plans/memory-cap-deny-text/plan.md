@@ -6,7 +6,7 @@ Queue item `memory-cap-deny-text-teaches-a-test-command-whose` (criteria owner `
 ## Scope
 
 - In: `DENY_TEXT` and `background_deny_text()` in `claude/.claude/scripts/lib/memory_cap_scope.py`,
-  `tests/scripts/test_memory_cap_scope.py`, one change file under `docs/changes`.
+  `tests/scripts/test_memory_cap_scope.py`, `tests/scripts/test_quality_check_cap.py`, one change file under `docs/changes`.
 - Out: which commands are denied, allowed or rewritten. `inline_interpreter_hint.py`, `git_discipline_gate.py`,
   `phase_asks.py`, `review_asks.py`, `review_fix.py`, `script_utils.py`, `pull_keep_index.py`,
   `tests/parallel_tests.py`.
@@ -41,3 +41,10 @@ Bug: `DENY_TEXT` shows `<prefix> python3 -m unittest discover | tail -20`, which
 - [ ] Lint passes: `bash tests/lint.sh claude/.claude/scripts/lib/memory_cap_scope.py tests/scripts/test_memory_cap_scope.py`
 
 ## Plan Deviations
+
+- Phase 1: ruling 1 (lane session, owner session, 2026-11-28): the fix pass's rewrite of the phase's lines in memory_cap_scope.py is accepted.
+- Phase 1: ruling 2 (lane session, owner session, 2026-11-28): quality_check_cap.py imports CHECK_LOG from memory_cap_scope; its text is byte-identical and CHECK_LOG has one owner.
+- Phase 1: ruling 3 (lane session, owner session, 2026-11-28): ask f089f67e075d6d9f accepted; EXIT_CODE_CLAUSE says to use a log name of one's own when another session may be running checks.
+- Phase 1: ruling 4 (lane session, owner session, 2026-11-28): ask e257d49c4ece11b9 rejected; the path stays /tmp/check.log, and ruling 3 covers the overlap.
+- Phase 1: ruling 5 (lane session, owner session, 2026-11-28): the exit-3 test gets a `tail` stub that exits 0, and asserts the old `| tail -20` form exits 0 under the stubs.
+- Phase 1: ruling 6 (agent-evals-6b, relaying a user ruling, 2026-11-28): no local full suite; the script-tests GitHub run on the pushed hash is the suite result.

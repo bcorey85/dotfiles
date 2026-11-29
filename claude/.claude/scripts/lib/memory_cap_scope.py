@@ -45,12 +45,24 @@ RUN_SCRIPT = re.compile(r"(^|/)tests/" + re.escape(RUN_SCRIPT_NAME) + "$")
 # A command that holds none of these words runs no test: skip the heavy check_scope import for it.
 TEST_WORDS = re.compile(r"test|jest|mocha|run\.sh", re.I)
 HELP_FLAGS = {"--help", "-h", "--version", "-V"}
+# The log every check deny text names; gates import it, never a second copy.
+CHECK_LOG = "/tmp/check.log"
+LOG_REDIRECT = f"> {CHECK_LOG} 2>&1"
+# Each example sends the output to the log with no pipe and no later step, so the call exits with the runner's code.
+# The first names one test module (passes in the foreground); the second is the full suite (needs run_in_background in
+# a main session).
+EXAMPLE_COMMANDS = (f"{CAPPED_PREFIX} python3 -m unittest test_x {LOG_REDIRECT}",
+                    f"{CAPPED_PREFIX} bash tests/run.sh {LOG_REDIRECT}")
+EXIT_CODE_CLAUSE = (f"Send the output to the log with `{LOG_REDIRECT}`, with no pipe and no later step, and read "
+                    f"the log in a later call: a pipe into tail or a later step in the same call hides a failing exit. "
+                    f"When another session may be running checks, use a log name of your own in place of the "
+                    f"shared one.")
 DENY_TEXT = (f"A test run outside a memory cap can take all the memory on this machine and end every session on it. "
              f"Put `{CAPPED_PREFIX}` in front of the test program in each test step: the run must go in the "
              f"shared slice {TEST_SLICE}, which caps all test runs together. For example "
-             f"`{CAPPED_PREFIX} python3 -m unittest discover | tail -20` or "
-             f"`{CAPPED_PREFIX} bash tests/run.sh`. A run that goes past {MEMORY_MAX} is then killed alone and "
-             f"your session survives.")
+             f"`{EXAMPLE_COMMANDS[0]}` or `{EXAMPLE_COMMANDS[1]}` (in a main session the full suite needs "
+             f"run_in_background set to true). {EXIT_CODE_CLAUSE} "
+             f"A run that goes past {MEMORY_MAX} is then killed alone and your session survives.")
 # systemd appends `.slice` to a slice name that lacks it.
 SHARED_SLICE_NAMES = {TEST_SLICE, TEST_SLICE.removesuffix(".slice")}
 # Every systemd-run option that takes its value as the next word (`systemd-run --help`); the program starts after them.
@@ -80,10 +92,10 @@ def cap_available():
 def background_deny_text():
     """The deny text for a full suite run in the foreground: it names the memory cap only where cap_available."""
     cap_clause = f", inside the cap (`{CAPPED_PREFIX} <test command>`)" if cap_available() else ""
-    return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the same command with "
-            f"the Bash tool's run_in_background set to true{cap_clause}, then go on with other work or end the turn "
-            f"until the completion notice arrives. A run of one or a few named test files may stay in the "
-            f"foreground.")
+    return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "
+            f"with the Bash tool's run_in_background set to true{cap_clause}, "
+            f"then go on with other work or end the turn until the completion notice arrives. "
+            f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground.")
 
 
 def capped_shell_argv(program, command):

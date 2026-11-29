@@ -4,6 +4,8 @@ permission decision), every other uncapped test run denied with the capped form,
 with the background text, and a child that allocates past the cap killed while the calling shell survives."""
 import json
 import os
+import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,7 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import check_scope
 import memory_cap_scope
+from stubs import write_stub
 from systemd_scope import systemd_scope_works
 
 sys.path.insert(0, str(toolkit_paths.GATES_DIR))
@@ -467,6 +470,83 @@ class BackgroundDenyTextTest(unittest.TestCase):
         reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("run_in_background", reason)
         self.assertNotIn("systemd-run", reason)
+
+
+STUB_RUNNER = "exit 3"
+# Stands in for tail: reads its input and exits 0, as the real one does after a failing runner.
+STUB_TAIL = "while read -r _; do :; done\nexit 0"
+OLD_PIPED_EXAMPLE = f"{memory_cap_scope.CAPPED_PREFIX} python3 -m unittest discover | tail -20"
+# Stands in for systemd-run: skips its options (`-p` takes a value) and runs the program that follows.
+STUB_SYSTEMD_RUN = ('while [ $# -gt 0 ]; do\n  case "$1" in -p) shift 2;; -*) shift;; *) break;; esac\n'
+                    'done\nexec "$@"')
+BACKTICKED = re.compile(r"`([^`]+)`")
+
+
+def example_commands_in(text):
+    """The backticked commands of a deny text that start with the capped prefix followed by a space."""
+    program_start = memory_cap_scope.CAPPED_PREFIX + " "
+    commands = BACKTICKED.findall(text)
+    return [command for command in commands if command.startswith(program_start)]
+
+
+class DenyTextExamplesTest(unittest.TestCase):
+    def test_every_example_command_is_in_the_text_and_none_other_is_taught(self):
+        for command in memory_cap_scope.EXAMPLE_COMMANDS:
+            self.assertIn(f"`{command}`", memory_cap_scope.DENY_TEXT)
+        self.assertEqual(example_commands_in(memory_cap_scope.DENY_TEXT), list(memory_cap_scope.EXAMPLE_COMMANDS))
+        self.assertIn("run_in_background set to true", memory_cap_scope.DENY_TEXT)
+
+    def test_no_example_holds_a_pipe_or_a_later_step(self):
+        for command in memory_cap_scope.EXAMPLE_COMMANDS:
+            with self.subTest(command):
+                self.assertNotIn("|", command)
+                self.assertNotIn(";", command)
+                self.assertNotIn("&&", command)
+
+    def test_every_example_exits_with_the_exit_code_of_a_failing_runner(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stubs = pathlib.Path(folder, "stubs")
+            stubs.mkdir()
+            stub_bodies = (("python3", STUB_RUNNER), ("bash", STUB_RUNNER), ("systemd-run", STUB_SYSTEMD_RUN),
+                           ("tail", STUB_TAIL))
+            for name, body in stub_bodies:
+                write_stub(stubs / name, body)
+            piped = subprocess.run(["/bin/sh", "-c", OLD_PIPED_EXAMPLE], env={"PATH": str(stubs)},
+                                   capture_output=True, text=True, timeout=30)
+            self.assertEqual(piped.returncode, 0, f"the old piped form must hide the failure: {piped.stderr}")
+            log_file = pathlib.Path(folder, "check.log")
+            commands = example_commands_in(memory_cap_scope.DENY_TEXT)
+            self.assertEqual(len(commands), len(memory_cap_scope.EXAMPLE_COMMANDS))
+            for command in commands:
+                with self.subTest(command):
+                    runnable = command.replace(memory_cap_scope.CHECK_LOG, str(log_file))
+                    result = subprocess.run(["/bin/sh", "-c", runnable], env={"PATH": str(stubs)},
+                                            capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 3, f"{runnable!r}: {result.stderr}")
+
+    def test_the_hook_passes_the_named_module_in_the_foreground_and_the_full_suite_in_the_background(self):
+        named_module, full_suite = memory_cap_scope.EXAMPLE_COMMANDS
+        for command, background in ((named_module, None), (named_module, False), (full_suite, True)):
+            with self.subTest(command, background=background):
+                result = run_hook_payload(hook_input(command, background))
+                self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+
+class ExitCodeClauseTest(unittest.TestCase):
+    def test_both_deny_texts_hold_the_clause_and_the_background_text_names_no_scope_where_none_runs(self):
+        self.assertIn(memory_cap_scope.EXIT_CODE_CLAUSE, memory_cap_scope.DENY_TEXT)
+        for available in (True, False):
+            with self.subTest(cap_available=available):
+                with unittest.mock.patch.object(memory_cap_scope, "cap_available", return_value=available):
+                    text = memory_cap_scope.background_deny_text()
+                self.assertIn(memory_cap_scope.EXIT_CODE_CLAUSE, text)
+                self.assertEqual("systemd-run" in text, available)
+
+    def test_the_clause_says_to_read_the_log_in_a_later_call(self):
+        clause = memory_cap_scope.EXIT_CODE_CLAUSE
+        self.assertIn(f"> {memory_cap_scope.CHECK_LOG} 2>&1", clause)
+        self.assertIn("later call", clause)
+        self.assertIn("tail", clause)
 
 
 class ForegroundFullSuiteTest(unittest.TestCase):

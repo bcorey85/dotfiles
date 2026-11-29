@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1326 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1327 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [settings_hook refuses a CRLF settings file unchanged](notes/2026-11-28-settings-hook-refuses-a-crlf-settings-file.md).
+Latest change: 2026-11-28, [The memory-cap deny text teaches a test command that keeps the runner's exit code](notes/2026-11-28-the-memory-cap-deny-text-teaches-a-test-command.md).
 
 ## Top gains
 

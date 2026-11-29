@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1326 changes
+1327 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -93,6 +93,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [pull_keep_index names the untracked files that block a failed pull](notes/2026-11-28-pull-keep-index-names-the-untracked-files-that.md) [script/pull-keep-index] A failed pull or failed shared fast-forward now lists each untracked, not ignored file the incoming commit adds, with whether it matches the upstream copy.
 * [settings_hook refuses a CRLF settings file unchanged](notes/2026-11-28-settings-hook-refuses-a-crlf-settings-file.md) [script/settings-hook] settings_hook.py reads the settings file as bytes, so a CRLF file fails the exact-form check and is left unchanged.
 * [The push check passes a push whose commits change only notes paths](notes/2026-11-28-the-push-check-passes-a-push-whose-commits-change.md) [script/git-discipline-gate] The push check passes a lone git push whose every commit changes only notes paths, and a denial of a push whose folder the gate could not read names the folder it judged.
 * [Gates import one small refusal module and land-lane reads the hook-python launcher as Python](notes/2026-11-28-gates-import-one-small-refusal-module-and-land.md) [script/wait-loop-gate, script/rg-path-gate, script/git-discipline-gate] wait_loop_gate and rg_path_gate import a stdlib-only gate_refusal module in place of hook_input, so each gate starts in about 35 ms in place of 50 ms, and the land-lane deny catches land_lane.py run through the hook-python launcher.

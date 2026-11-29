@@ -31,6 +31,9 @@ origin lacks it, nothing is pulled or set aside and the exit is 0, so a chained 
 A set upstream that the remote says is gone exits 1 naming the recovery (unset the upstream, push with
 `-u <remote> HEAD`), so the chained push does not recreate it: before anything is set aside when `@{u}` does not
 resolve, and after the failed pull when a stale remote-tracking ref still resolves it.
+A failed pull on a branch, or a failed fast-forward on the shared route, ends with one line for each untracked, not
+ignored file the incoming commit adds, saying whether it matches or differs from the upstream copy (no line on a
+detached HEAD or when a git lookup fails); the files themselves are never touched.
 Exit 0 when the pull ran and the changes are back, or when there is nothing to pull; exit 1 otherwise, with the
 recovery command when one exists. A failed branch-name lookup before the pull exits 1 naming the failed command. A
 failed remote lookup before the pull (origin, or the configured remote) exits 1 with the git error, before anything is
@@ -306,6 +309,51 @@ def listed_paths(repo, *diff_arguments):
     """Paths `git diff --name-only` lists for the arguments, renames split into their two paths."""
     listed = run_in_repo(repo, "diff", "--name-only", "--no-renames", "-z", *diff_arguments)
     return [name for name in os.fsdecode(listed.stdout).split("\0") if name]
+
+
+def paths_differing_from_commit(repo, commit):
+    """The paths whose work tree file differs from the commit's copy, read through a scratch index that holds the
+    commit's tree, so filters, symlinks and modes count as git counts them. None when git fails."""
+    with tempfile.TemporaryDirectory() as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": os.path.join(scratch, "index")}
+        read_tree = run_in_repo(repo, "read-tree", commit, env=env)
+        if read_tree.returncode != 0:
+            return None
+        # The scratch index has no stat data, so without a refresh `diff-files` lists every path. With -q a differing
+        # file exits 0, so a non-zero exit is a failure.
+        refreshed = run_in_repo(repo, "update-index", "-q", "--refresh", env=env)
+        if refreshed.returncode != 0:
+            return None
+        listed = run_in_repo(repo, "diff-files", "--name-only", "-z", env=env)
+        if listed.returncode != 0:
+            return None
+        return {name for name in os.fsdecode(listed.stdout).split("\0") if name}
+
+
+def blocking_files_text(repo, commit):
+    """After a failed pull of `commit`: a heading and one sorted line per untracked file the commit adds (ignored files
+    are overwritten without a stop), each saying whether it matches the commit's copy. Starts with a newline; empty when
+    no file blocks, `commit` does not resolve or any git call fails."""
+    resolved = script_utils.git_output(repo, "rev-parse", "--verify", f"{commit}^{{commit}}")
+    if not resolved:
+        return ""
+    added = script_utils.diff_paths(repo, "--diff-filter=A", "HEAD", resolved)
+    if added is None:
+        return ""
+    untracked = script_utils.untracked_paths(repo)
+    if untracked is None:
+        return ""
+    blocking = sorted(added & set(untracked))
+    if not blocking:
+        return ""
+    differing = paths_differing_from_commit(repo, resolved)
+    if differing is None:
+        return ""
+    lines = ["Untracked files block the pull:"]
+    for name in blocking:
+        verdict = "differs from" if name in differing else "matches"
+        lines.append(f"{name}: {verdict} the upstream copy")
+    return "\n" + "\n".join(lines)
 
 
 def staged_tree(repo, commit):
@@ -729,7 +777,9 @@ def fast_forward(repo, incoming, others, dirty):
     merged = run_in_repo(repo, "merge", "--ff-only", "--quiet", incoming.commit)
     if merged.returncode != 0:
         problem = script_utils.process_stderr_text(merged)
-        sys.exit(f"pull_keep_index: git merge --ff-only failed in {repo}:\n{problem}\nNothing was set aside.")
+        blockers = blocking_files_text(repo, incoming.commit)
+        sys.exit(f"pull_keep_index: git merge --ff-only failed in {repo}:\n{problem}\nNothing was set aside."
+                 + blockers)
 
 
 def shared_pull(repo, target, others, dirty, upstream_tip):
@@ -849,7 +899,9 @@ def run_pull(repo):
         put_back(repo, saved)
     if pull_failed:
         exit_if_upstream_gone(repo)
-        sys.exit(f"pull_keep_index: git pull failed in {repo}; the local changes are back in place.")
+        branch = script_utils.current_branch(repo)
+        blockers = blocking_files_text(repo, "FETCH_HEAD") if branch else ""
+        sys.exit(f"pull_keep_index: git pull failed in {repo}; the local changes are back in place." + blockers)
     if target:
         set_upstream(repo, *target)
 

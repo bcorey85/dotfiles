@@ -15,7 +15,7 @@ The script is `claude/.claude/scripts/tools/pull_keep_index.py`, its tests `test
 
 ## Phase Status
 
-- [ ] Phase 1: the failed-pull stop lists each blocking file (risk: low)
+- [x] Phase 1: the failed-pull stop lists each blocking file (risk: low)
 
 ## Phase 1: the failed-pull stop lists each blocking file
 
@@ -63,3 +63,8 @@ Size estimate: 40 lines of code, 90 lines of tests. Over 60 code lines outside t
 - Ruling by session agent-evals-6b, 2026-11-28: git's stderr already names the paths, and the lane goes on anyway,
   since the match line is missing. The list goes only on the failed-pull stop, on both routes, with the shared route
   run in a test. A list that cannot be computed leaves the stop as it is today.
+- Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: script_utils.py is put back as HEAD has it; the scratch index diff runs through `git diff-files` in pull_keep_index.py.
+- Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: the regenerated docs/changes pages are accepted.
+- Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: the helper stays in pull_keep_index.py; lib/worktree_snapshot.py is out of the touch list.
+- Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: file/directory collisions stay unlisted (plan Scope).
+- Ruling by session (lane fix/pull-keep-index-untracked), 2026-11-28: the index refresh and the detached HEAD skip are accepted.

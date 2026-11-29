@@ -1162,6 +1162,150 @@ class PullKeepIndexTest(unittest.TestCase):
         saved = finished.stderr.split("--put-back ")[1].split()[0]
         self.assertEqual(self.git(self.repo, "show", saved + ":g"), "unstaged\n")
 
+    def make_colliding_untracked_files(self, names_and_texts):
+        """The other machine pushes each file; here each is untracked, with the text given."""
+        self.push_files_from_other_machine(dict.fromkeys(names_and_texts, "upstream\n"))
+        for name, text in names_and_texts.items():
+            self.write(self.repo, name, text)
+
+    def assert_blocking_lines(self, stderr, verdicts):
+        for name, verdict in verdicts.items():
+            self.assertIn(f"\n{name}: {verdict} the upstream copy", stderr)
+
+    def test_a_failed_pull_lists_each_untracked_file_the_upstream_adds_with_its_verdict(self):
+        self.make_colliding_untracked_files({"zeta": "upstream\n", "alpha": "mine\n"})
+        self.write(self.repo, "f", "staged\n")
+        self.git(self.repo, "add", "f")
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assertIn("git pull failed", finished.stderr)
+        self.assertTrue(finished.stderr.rstrip().endswith(
+            "\nUntracked files block the pull:\nalpha: differs from the upstream copy\n"
+            "zeta: matches the upstream copy"), finished.stderr)
+        self.assertEqual(sorted(self.status()), ["?? alpha", "?? zeta", "M  f"])
+        self.assertEqual((self.repo / "alpha").read_text(), "mine\n")
+        self.assertEqual((self.repo / "zeta").read_text(), "upstream\n")
+
+    def test_a_failed_pull_of_a_diverged_branch_lists_the_untracked_files_too(self):
+        self.commit_local("k", "1\n")
+        self.make_colliding_untracked_files({"same": "upstream\n", "diff": "mine\n"})
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {"same": "matches", "diff": "differs from"})
+
+    def test_a_failed_shared_fast_forward_lists_the_untracked_files_and_keeps_the_dirty_file(self):
+        self.share_the_checkout_with_a_dirty_file()
+        self.make_colliding_untracked_files({"same": "upstream\n", "diff": "mine\n"})
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assertIn("git merge --ff-only failed", finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {"same": "matches", "diff": "differs from"})
+        self.assertEqual((self.repo / "bin" / "x").read_text(), "1\nlocal-edit\n")
+        self.assertEqual((self.repo / "diff").read_text(), "mine\n")
+        self.assertEqual((self.repo / "same").read_text(), "upstream\n")
+
+    def test_a_blocking_path_with_a_space_and_a_non_ascii_letter_is_printed_unquoted(self):
+        name = "my dir/é file"
+        self.make_colliding_untracked_files({name: "mine\n"})
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {name: "differs from"})
+
+    def test_a_failed_pull_with_another_cause_prints_the_stop_with_no_untracked_list(self):
+        self.make_colliding_untracked_files({"h": "mine\n"})
+        shutil.rmtree(self.remote)
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assertTrue(finished.stderr.rstrip().endswith("the local changes are back in place."), finished.stderr)
+        self.assertNotIn("block the pull", finished.stderr)
+        self.assertNotIn("h:", finished.stderr)
+
+    def test_an_untracked_file_the_upstream_does_not_add_is_not_listed(self):
+        self.make_colliding_untracked_files({"h": "mine\n"})
+        self.write(self.repo, "unrelated", "mine\n")
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {"h": "differs from"})
+        self.assertNotIn("unrelated", finished.stderr)
+
+    def test_an_ignored_file_the_upstream_adds_is_not_listed(self):
+        self.push_files_from_other_machine({"ign.log": "upstream\n", "h": "upstream\n"})
+        self.write(self.repo, ".git/info/exclude", "ign.log\n")
+        self.write(self.repo, "ign.log", "mine\n")
+        self.write(self.repo, "h", "mine\n")
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {"h": "differs from"})
+        self.assertNotIn("ign.log", finished.stderr)
+
+    def test_a_required_filter_that_fails_lists_no_blocking_files(self):
+        self.make_colliding_untracked_files({"a.bin": "upstream\n"})
+        control = self.run_script()
+        self.assertEqual(control.returncode, 1, control.stderr)
+        self.assert_blocking_lines(control.stderr, {"a.bin": "matches"})
+        self.write(self.repo, ".git/info/attributes", "*.bin filter=zz\n")
+        self.git(self.repo, "config", "filter.zz.clean", "false")
+        self.git(self.repo, "config", "filter.zz.required", "true")
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assertIn("git pull failed", finished.stderr)
+        self.assertNotIn("block the pull", finished.stderr)
+
+    def test_a_detached_head_failure_does_not_blame_untracked_files(self):
+        self.push_files_from_other_machine({"n": "upstream\n"})
+        self.git(self.repo, "checkout", "-q", "--detach")
+        self.write(self.repo, "n", "mine\n")
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assertIn("git pull failed", finished.stderr)
+        self.assertNotIn("block the pull", finished.stderr)
+        self.assertEqual((self.repo / "n").read_text(), "mine\n")
+        untracked = self.git(self.repo, "ls-files", "--others", "--exclude-standard")
+        self.assertIn("n", untracked.split())
+
+    def test_a_matching_file_is_reported_as_matching_with_auto_refresh_off(self):
+        self.git(self.repo, "config", "diff.autoRefreshIndex", "false")
+        self.make_colliding_untracked_files({"same": "upstream\n"})
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {"same": "matches"})
+
+    def test_a_targeted_pull_of_a_branch_with_no_upstream_setting_lists_the_untracked_file(self):
+        self.git(self.repo, "checkout", "-q", "-b", "shared")
+        self.git(self.repo, "push", "-q", "origin", "shared")
+        other = self.clone("other-shared")
+        self.git(other, "checkout", "-q", "shared")
+        self.write(other, "h", "upstream\n")
+        self.git(other, "add", "h")
+        self.git(other, "commit", "-qm", "other h")
+        self.git(other, "push", "-q", "origin", "shared")
+        self.write(self.repo, "h", "mine\n")
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 1, finished.stderr)
+        self.assert_blocking_lines(finished.stderr, {"h": "differs from"})
+
     def share_the_checkout_with_a_dirty_file(self):
         """Commit `bin/x`, give it an unstaged line `local-edit`, and register another session in the repo."""
         self.add_files("bin/x")
@@ -1648,8 +1792,8 @@ class PullKeepIndexTest(unittest.TestCase):
             self.assertIn("PULL_KEEP_INDEX_LOCK_SECONDS", finished.stderr, value)
 
 
-class PrintedCommandQuotingTest(unittest.TestCase):
-    """Every command the script prints for the user must survive a repo path or remote with a space."""
+class ImportedModuleTest(unittest.TestCase):
+    """Base for tests that call the script's functions in this process."""
 
     @classmethod
     def setUpClass(cls):
@@ -1661,6 +1805,42 @@ class PrintedCommandQuotingTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         sys.path.remove(cls.script_dir)
+
+
+class BlockingFilesTextTest(ImportedModuleTest):
+    def test_a_failed_scratch_index_diff_lists_no_blocking_files(self):
+        with unittest.mock.patch.object(self.module.script_utils, "git_output", return_value="abc123"), \
+                unittest.mock.patch.object(self.module.script_utils, "diff_paths", return_value={"n"}), \
+                unittest.mock.patch.object(self.module.script_utils, "untracked_paths", return_value=["n"]), \
+                unittest.mock.patch.object(self.module, "paths_differing_from_commit",
+                                           return_value=None):
+            text = self.module.blocking_files_text("/a b", "origin/main")
+        self.assertEqual(text, "")
+
+    def test_a_failed_diff_paths_lists_no_blocking_files(self):
+        self.assert_no_text_when(diff_paths=None)
+
+    def test_a_failed_untracked_listing_lists_no_blocking_files(self):
+        self.assert_no_text_when(untracked_paths=None)
+
+    def test_a_commit_that_does_not_resolve_lists_no_blocking_files(self):
+        self.assert_no_text_when(git_output="")
+
+    def assert_no_text_when(self, **failing):
+        results = {"git_output": "abc123", "diff_paths": {"n"}, "untracked_paths": ["n"]}
+        results.update(failing)
+        with unittest.mock.patch.object(self.module.script_utils, "git_output", return_value=results["git_output"]), \
+                unittest.mock.patch.object(self.module.script_utils, "diff_paths",
+                                           return_value=results["diff_paths"]), \
+                unittest.mock.patch.object(self.module.script_utils, "untracked_paths",
+                                           return_value=results["untracked_paths"]), \
+                unittest.mock.patch.object(self.module, "paths_differing_from_commit", return_value=set()):
+            text = self.module.blocking_files_text("/a b", "origin/main")
+        self.assertEqual(text, "")
+
+
+class PrintedCommandQuotingTest(ImportedModuleTest):
+    """Every command the script prints for the user must survive a repo path or remote with a space."""
 
     def test_upstream_gone_quotes_repo_and_remote(self):
         with self.assertRaises(SystemExit) as stopped:

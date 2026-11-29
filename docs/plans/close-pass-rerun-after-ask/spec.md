@@ -12,7 +12,7 @@ Two script checks stop a close pass from being recorded as done when /close-bran
 
 ## Phase Status
 
-- [ ] Phase 1: verify-log refuses a done close-pass row with open boxes (risk: high)
+- [x] Phase 1: verify-log refuses a done close-pass row with open boxes (risk: high)
 - [ ] Phase 2: A /code run cannot end on a ticked close pass without /close-branch and ticked boxes (risk: high)
 - [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
@@ -168,3 +168,4 @@ Tests run as subprocesses of the real scripts, with temporary repos and plans. T
 ## Plan Deviations
 
 - Ticket #1: ruling by agent-evals-6b (session), 2026-11-29: the "finished close pass, no extra step" clause covers a finished pass whose boxes are ticked. See 03-decisions.md.
+- `manual_level_after` kept in claude/.claude/scripts/lib/plan_format.py (one function shared by both Manual Verification readers), excepting the Constraints line "plan_format.py gets no new function"; ruling by session agent-evals-6b (not the user), 2026-11-29.

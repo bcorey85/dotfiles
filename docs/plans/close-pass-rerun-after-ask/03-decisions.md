@@ -60,3 +60,17 @@ Picked by the lane session, 2026-11-29: a compact plan in place of the architect
 - **Alternatives**: any row that starts with Close pass.
 - **Why**: a real row `Close pass: a test that ...` is one finding, not the phase; the 3 real phase rows all carry both.
 - **Trade-off**: a criterion row of the phase is not judged.
+
+### 7. Fixture for the real close-pass section
+
+- **Choice**: the real incident section is the fixture for AC3, held as a constant of literal text, never read from the plan at test time. Ruled by session agent-evals-6b, 2026-11-29.
+- **Alternatives**: the made-up close-pass spec alone; reading the plan file in the test.
+- **Why**: the made-up spec does not carry the shape that the incident row met; a literal copy keeps the test independent of any plan on disk.
+- **Trade-off**: a 20-line copy sits in the test file.
+
+### 8. Where manual_level_after lives
+
+- **Choice**: `manual_level_after` stays in `lib/plan_format.py`, as one function shared by both Manual Verification readers. Ruled by session agent-evals-6b, 2026-11-29.
+- **Alternatives**: a second reader in each caller, to keep the Constraints line "plan_format.py gets no new function".
+- **Why**: two copies of the same reader would break the one-owner rule for plan text.
+- **Trade-off**: the Constraints line has one exception, logged under Plan Deviations.

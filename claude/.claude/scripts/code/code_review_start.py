@@ -2,8 +2,12 @@
 """Run the live review loop script for /code.
 
     python3 ~/.claude/scripts/code/code_review_start.py <lane> <plan> <phase> <handoff file>
-        --base <phase start sha> [--coder-model <model>] [--ci-gate <CI run>] [--dry-run | --detach]
+        --base <phase start sha> [--coder-model <model>] [--ci-gate <CI run>] [--skip-gate full-check]...
+        [--dry-run | --detach]
 
+`--skip-gate full-check` turns the loop's full check off: the prompt gets a `skip-gates:` line, the packet's full
+check reads `not run (skipped by the caller)` unless a `--ci-gate` is also given, which wins, and a detached run
+keeps the option for its child.
 `--coder-model` runs the loop's fix coder on that model: the prompt gets a `coder-model:` line, and a detached run
 keeps the option for its child. `--ci-gate` names the CI run the caller ruled to be the test gate: the prompt gets a
 `ci-gate:` line, the loop runs no local full check, and a detached run keeps the option for its child.
@@ -85,8 +89,10 @@ from review_loop_prompt_file import (
     PLAN_KEY,
     REPO_KEY,
     REVIEWERS_MAIN,
+    SKIP_GATES_KEY,
     holder_row,
     loop_script_command,
+    skippable_gate_problem,
     write_script_prompt,
 )
 
@@ -408,9 +414,10 @@ class ReviewScope(NamedTuple):
 
 SCOPE_FILE_FLAG = "--scope-file"
 # Each flag below, when absent, reads as "": the coder runs on its agent's own model (--coder-model),
-# and the loop runs the local full check (--ci-gate).
+# the loop runs the local full check (--ci-gate), and no gate is turned off (--skip-gate).
 CODER_MODEL_FLAG = "--coder-model"
 CI_GATE_FLAG = "--ci-gate"
+SKIP_GATE_FLAG = "--skip-gate"
 
 
 def read_scope(scope_file):
@@ -465,12 +472,13 @@ def review_scope(repo, base, coder_handoff, plan=NO_PLAN, phase=""):
 
 
 def review_prompt(repo, lane, plan, phase, handoff, phase_changed=(), holders=(), review_base=None, coder_model="",
-                  held_changed=(), held_targeted=(), given_base=None, ci_run=""):
+                  held_changed=(), held_targeted=(), given_base=None, ci_run="", skip_gate=""):
     """A later phase's file that this phase's diff already changed stays the phase's own, so a fix pass may edit the
     lines the phase wrote there. A held file is another session's, so the loop neither reviews nor edits it; the
     held-by line carries the holder rows that prove it. The base line makes the loop review the commits since the
     base too, so a phase the user committed before a resume is still reviewed. A `coder_model` adds the line that
-    runs the fix coder on it. A `ci_run` adds the line that makes the loop run no local full check."""
+    runs the fix coder on it. A `ci_run` adds the line that makes the loop run no local full check, and a `skip_gate`
+    the `skip-gates:` line that turns that gate off."""
     header = ["mode: review-first", "caller: code", f"lane: {lane}", f"{REPO_KEY}: {repo}"]
     if review_base is not None:
         header.append(f"{BASE_KEY}: {review_base}")
@@ -491,10 +499,9 @@ def review_prompt(repo, lane, plan, phase, handoff, phase_changed=(), holders=()
         header.append(f"{TOOL_FAULT_KEY}: {code_wait.held_fault_text(held_changed)}")
     if held_targeted:
         header.append(f"{HELD_TARGETED_KEY}: {LIST_SEPARATOR.join(held_targeted)}")
-    if coder_model:
-        header.append(f"{CODER_MODEL_KEY}: {coder_model}")
-    if ci_run:
-        header.append(f"{CI_GATE_KEY}: {ci_run}")
+    for key, value in ((CODER_MODEL_KEY, coder_model), (CI_GATE_KEY, ci_run), (SKIP_GATES_KEY, skip_gate)):
+        if value:
+            header.append(f"{key}: {value}")
 
     prompt = "\n".join(header) + "\n\n" + handoff.strip()
     assignments = gate_env.repo_gate_env(repo, plan_or_none(plan))
@@ -621,6 +628,22 @@ def option_value(argv, flag):
     return value
 
 
+def skip_gate_option(argv):
+    """The gates every `--skip-gate` names, unique and joined for the `skip-gates:` line, or "" when the flag is
+    absent. A name outside SKIPPABLE_GATES exits."""
+    gates = []
+    rest = list(argv)
+    while SKIP_GATE_FLAG in rest:
+        rest, value = script_utils.pop_option(rest, SKIP_GATE_FLAG)
+        if not value or value.startswith("-"):
+            sys.exit(__doc__)
+        problem = skippable_gate_problem(value)
+        if problem:
+            sys.exit(f"code_review_start: {SKIP_GATE_FLAG} {problem}")
+        gates.append(value)
+    return LIST_SEPARATOR.join(dict.fromkeys(gates))
+
+
 def run_scope(argv, repo, base, coder_handoff, plan, phase):
     """The scope a detached parent saved (`--scope-file`), else the one this call computes."""
     if SCOPE_FILE_FLAG in argv and argv.index(SCOPE_FILE_FLAG) + 1 < len(argv):
@@ -643,8 +666,9 @@ def main(argv):
     handoff = scope.handoff
     coder_model = option_value(argv, CODER_MODEL_FLAG)
     ci_run = option_value(argv, CI_GATE_FLAG)
+    skip_gate = skip_gate_option(argv)
     prompt = review_prompt(repo, lane, plan, phase, handoff, scope.phase_changed, scope.holders, scope.review_base,
-                           coder_model, scope.held_changed, scope.held_targeted, scope.given_base, ci_run)
+                           coder_model, scope.held_changed, scope.held_targeted, scope.given_base, ci_run, skip_gate)
     if "--dry-run" in argv:
         print(prompt)
         for note in scope.notes:

@@ -51,6 +51,7 @@ from review_loop_prompt_file import (
     header_list,
     header_post_cap_passes,
     header_ruled,
+    header_skipped_gates,
     read_findings,
     read_prompt,
     reviewer_brief,
@@ -155,6 +156,7 @@ def build_loop(request):
     loop.reviewer_model = header.get(REVIEWER_MODEL_KEY, "")
     loop.coder_model = header.get(CODER_MODEL_KEY, "")
     loop.ci_run = header.get(CI_GATE_KEY, "")
+    loop.skipped_gates = tuple(header_skipped_gates(header))
     loop.review_base = header.get(BASE_KEY, "")
     loop.given_base = header.get(GIVEN_BASE_KEY, "")
     loop.only_files = header_list(header, FILES_KEY)

@@ -10,7 +10,8 @@ exits 1 naming the file, unchanged.
 An entry is identified by its command and its --if value (both verbs).
 `add` appends the entry to the first group of hooks[event] whose matcher equals --matcher, creating the event list or
 the group at the end when missing. An entry with the same command and --if in any matching group prints
-"already present" and writes nothing.
+"already present" and writes nothing when it equals the requested one; with another timeout or async it exits 1
+asking for `remove` first.
 `remove` deletes the entry from every matching group, then each group it emptied, then the event key when empty, then
 the hooks key when empty. An absent entry prints "absent" and writes nothing.
 One line names what changed. Exit 0 on success or no-op, 1 on a refused file or a settings shape it cannot edit,
@@ -51,7 +52,8 @@ def fail(settings_file, reason) -> NoReturn:
 def load_settings(settings_file):
     """Return the parsed settings; stop unless re-rendering gives the file's exact text."""
     try:
-        raw_text = pathlib.Path(settings_file).read_text(encoding="utf-8")
+        # read_text would turn CRLF into LF and hide the file's line endings from the exact-form check.
+        raw_text = pathlib.Path(settings_file).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as error:
         fail(settings_file, f"cannot read the file: {error}")
     try:

@@ -157,8 +157,7 @@ def config_value(name, options, directory, git_timeout):
         return from_options
     if directory is None:
         return None
-    # `--default ""` makes an unset key exit 0, so None means the read itself failed or timed out.
-    return script_utils.git_output(directory, "config", "--default", "", "--get", name, timeout=git_timeout)
+    return script_utils.configured_value(directory, name, timeout=git_timeout)
 
 
 def git_call_commits(words):

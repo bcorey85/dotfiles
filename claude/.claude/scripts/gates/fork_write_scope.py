@@ -19,9 +19,10 @@ Every Write first runs lib/unread_overwrite.py: a Write that would replace an ex
 since it last changed is denied, naming the last writer. Fail-open: a crash in the read check prints a stderr line
 and the Write goes on; a crash in the last-writer lookup keeps the deny and names the error.
 
-Fail-closed for code-fork: any crash while judging its call exits 2 and names the gate. A payload from any other
-agent runs only the fail-open unread-overwrite check. hook_input loads only for a code-fork call or an unread-overwrite
-deny: its imports triple the hook's time, and every Write in every session runs this hook.
+Fail-closed: a crash in the gate's own imports exits 2 and names the gate, for every Write. Any crash while judging a
+code-fork call exits 2 too. A payload from any other agent runs only the fail-open unread-overwrite check. hook_input
+loads only for a code-fork call or an unread-overwrite deny: its imports triple the hook's time, and every Write in
+every session runs this hook.
 """
 import json
 import os
@@ -32,24 +33,26 @@ LIB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__
 sys.path.insert(0, LIB_DIR)
 import import_guard
 
-GATED_AGENT = "code-fork"
-RUN_FOLDER_NAME = "code-phase"
 GATE_NAME = "fork-write-scope"
-DENY_TEXT = (f"{GATE_NAME}: code-fork writes only files in its run folder, the path `git rev-parse "
+import_guard.guard(GATE_NAME, __name__, tool="Write")
+from agent_names import FORK_AGENT_TYPE
+
+RUN_FOLDER_NAME = "code-phase"
+DENY_TEXT = (f"[{GATE_NAME}] code-fork writes only files in its run folder, the path `git rev-parse "
              "--path-format=absolute --git-path code-phase` prints. {file_path} is outside it. Send any other edit "
              "to a coder.")
 REVIEW_FIX_ROUTE_TEXT = (
     DENY_TEXT + " To add findings to the fix run asks-done printed, write them to {findings_file} (the same `- ` item "
     "format) and add `--also-fix {findings_file}` to that launch line. The write gate stays closed: no other file "
     "outside the run folder can be written.")
-PENDING_TEXT = (f"{GATE_NAME}: asks-done printed a fix run that has not launched, so {{file_name}} cannot be written "
+PENDING_TEXT = (f"[{GATE_NAME}] asks-done printed a fix run that has not launched, so {{file_name}} cannot be written "
                 "yet. Run this launch line first, then wait on it: {launch_line} If this run must not start, stop and "
                 "tell the user, who removes the `{key}` key from {state_file}.")
-UNREADABLE_RESUME_TEXT = (f"{GATE_NAME}: the resume record {{resume_file}} cannot be checked ({{error}}), so stop.md "
+UNREADABLE_RESUME_TEXT = (f"[{GATE_NAME}] the resume record {{resume_file}} cannot be checked ({{error}}), so stop.md "
                           "cannot be written. Run step 5 (code_review_start.py ... --base <phase base>, the sha "
                           "phase_start.py printed) on the resume diff; stop.md can be written once that review "
                           "loop has started - denied.")
-UNREADABLE_STATE_TEXT = (f"{GATE_NAME}: {{state_file}} is not a readable JSON object ({{error}}), so {{file_name}} "
+UNREADABLE_STATE_TEXT = (f"[{GATE_NAME}] {{state_file}} is not a readable JSON object ({{error}}), so {{file_name}} "
                          "cannot be written. Tell the user to repair or delete that file - denied.")
 
 
@@ -184,7 +187,7 @@ def main():
         return 0
     if unread_overwrite_denied(payload):
         return 0
-    if payload.get("agent_type") != GATED_AGENT:
+    if payload.get("agent_type") != FORK_AGENT_TYPE:
         return 0
 
     try:
@@ -200,8 +203,8 @@ def main():
 
 
 if __name__ == "__main__":
-    # A crash before the code-fork check (unreadable stdin) exits 0 with a stderr line: fail-open. The unread-overwrite
-    # check fails open on its own inside main; only the code-fork path fails closed, and exits 2 inside main.
+    # The gate's imports and the code-fork path fail closed (exit 2); the unread-overwrite check and an unreadable
+    # stdin fail open (exit 0 with a stderr line).
     try:
         exit_code = main()
     except Exception as crash:

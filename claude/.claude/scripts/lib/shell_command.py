@@ -58,16 +58,6 @@ GROUP_WORDS = {"{", "!", "if", "then", "elif", "else", "while", "until", "do"}
 SHELL_INTERPRETERS = {"sh", "bash", "zsh", "dash", "ksh"}
 # Programs that run the command named after their own words (`find -exec` is read apart: runs_through_launcher).
 LAUNCHER_PROGRAMS = ("xargs", "parallel", "watch", "flock")
-
-
-def runs_through_launcher(words):
-    """True when the command's words start with a LAUNCHER_PROGRAMS program or a `find` with `-exec`/`-execdir`."""
-    if not words:
-        return False
-    program = posixpath.basename(words[0])
-    if program in LAUNCHER_PROGRAMS:
-        return True
-    return program == "find" and any(word in ("-exec", "-execdir") for word in words)
 # Container programs: `exec` and `run` run the command named after them inside a container.
 CONTAINER_PROGRAMS = ("docker", "podman")
 # Programs whose `exec` and `run` take a service, container or image (`docker` itself, and the compose launcher).
@@ -151,6 +141,16 @@ STDIN_PROGRAM_FILES = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 # Redirections that carry code inside the command: a heredoc or a here-string. A file read with `<` is a script file,
 # as in `python3 <file>`.
 STDIN_CODE_REDIRECTIONS = {"<<", "<<<"}
+
+
+def runs_through_launcher(words):
+    """True when the command's words start with a LAUNCHER_PROGRAMS program or a `find` with `-exec`/`-execdir`."""
+    if not words:
+        return False
+    program = posixpath.basename(words[0])
+    if program in LAUNCHER_PROGRAMS:
+        return True
+    return program == "find" and any(word in ("-exec", "-execdir") for word in words)
 
 
 def code_letter_position(word, family):

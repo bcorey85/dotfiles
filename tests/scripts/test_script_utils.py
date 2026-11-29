@@ -145,6 +145,15 @@ class PathCharsTest(unittest.TestCase):
                 self.assertEqual([(location[0], location[1]) for location in locations], [expected])
 
 
+class ReadCollapsedTextTest(unittest.TestCase):
+    def test_a_file_reads_with_each_run_of_whitespace_as_one_space(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file_path = pathlib.Path(folder) / "a.txt"
+            file_path.write_text("one  two\n\n  three\t four\n")
+
+            self.assertEqual(script_utils.read_collapsed_text(file_path), "one two three four")
+
+
 class PathPatternsTest(unittest.TestCase):
     def test_bare_dot_slash_and_alone_patterns_read_a_dollar_or_plus_path_whole(self):
         bare = script_utils.BARE_PATH.findall("see src/routes/$id.tsx and src/routes/+page.svelte here")
@@ -929,20 +938,6 @@ class HangingIndentLinesTest(unittest.TestCase):
 
     def test_a_value_that_is_not_text_prints_as_text(self):
         self.assertEqual(["- 5"], script_utils.hanging_indent_lines("- ", 5))
-
-
-class PreToolUseDenyTest(unittest.TestCase):
-    def test_prints_one_json_line_that_denies_the_call_with_the_reason(self):
-        printed = io.StringIO()
-
-        with contextlib.redirect_stdout(printed):
-            script_utils.pre_tool_use_deny("Read the file first.")
-
-        printed_lines = printed.getvalue().splitlines()
-        denial = json.loads(printed.getvalue())
-        self.assertEqual({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                 "permissionDecisionReason": "Read the file first."}}, denial)
-        self.assertEqual(1, len(printed_lines))
 
 
 class SortableUniqueIdTest(unittest.TestCase):

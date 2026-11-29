@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1309 changes, 25 with a measured gain, 282 behavior changes that no intake metric reads.
+1328 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [Two owner lines name the merge gate path list and the path-list reader](notes/2026-11-28-two-owner-lines-name-the-merge-gate-path-list-and.md).
+Latest change: 2026-11-28, [settings_hook refuses a CRLF settings file unchanged](notes/2026-11-28-settings-hook-refuses-a-crlf-settings-file.md).
 
 ## Top gains
 

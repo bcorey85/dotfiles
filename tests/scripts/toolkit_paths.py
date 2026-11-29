@@ -31,10 +31,12 @@ CODE_SKILL_FILE = CLAUDE_DIR / "skills" / "code" / "SKILL.md"
 CODE_PHASE_END_FILE = CLAUDE_DIR / "skills" / "code" / "phase-end-block.md"
 CODE_FORK_AGENT_FILE = CLAUDE_DIR / "agents" / "code-fork.md"
 # The hooks come from the work repo's CB Security Hooks package and are not tested here, except
-# agent-model-guard.sh: it carries a local fork pass, tested in test_agent_model_guard.py,
-# that the package must carry too.
+# agent-model-guard.sh: it carries a local fork pass and a code-fork deny, both tested in
+# test_agent_model_guard.py, that the package must carry too.
 WORK_HOOKS = ("scripts/bash-safety-gate.sh", "scripts/block-credential-read.sh", "scripts/write-edit-safety-gate.sh",
               "scripts/agent-model-guard.sh", "scripts/warn-skip-hooks.sh")
+# The lib modules a copied hook_input.py imports.
+HOOK_INPUT_LIB_MODULES = ("hook_input.py", "script_utils.py", "import_guard.py", "gate_refusal.py")
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = ("criteria_verdict.py", "shell_command.py", "shell_directory.py", "shell_quoting.py",
                           "makefile_text.py",
@@ -46,7 +48,7 @@ CODER_GATE_LIB_MODULES = ("criteria_verdict.py", "shell_command.py", "shell_dire
                           "ask_outcome_words.py", "import_guard.py", "shell_command_words.py", "code_run_names.py",
                           "fork_review.py", "loop_transcript.py", "transcript_time.py", "iso_time.py",
                           "stop_file_names.py", "shell_statements.py", "shell_expansion.py", "memory_cap_scope.py",
-                          "message_text.py")
+                          "message_text.py", "agent_names.py")
 
 
 def first_python_that_starts(names):

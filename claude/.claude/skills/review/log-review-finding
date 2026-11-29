@@ -99,10 +99,11 @@
 #     fix_induced=yes|no|bug      (optional) the finding names code a previous
 #       fix in this loop introduced, not code the coder originally wrote.
 #       `bug` sets blocker=yes.
-#     source=round|class|gate|scoped   (review-loop `fix` rows) where the finding came
-#       from: a full review, an open class member at the round cap, the
-#       execution gate, or the one reviewer scoped to the files a coder changed
-#       after the cap. Only class and scoped may defer. A code-reviewer `fix` row with
+#     source=round|last-pass|fix-diff|class|gate|scoped   (review-loop `fix` rows) where the
+#       finding came from: a review round, the final read or the scoped re-review
+#       after the cap (the run row's source words), an open class member at the
+#       round cap, the execution gate, or the one reviewer scoped to the files a
+#       coder changed after the cap. Only class and scoped may defer. A code-reviewer `fix` row with
 #       actioned=deferred at scope phase or standalone is refused without one.
 #     ask_decided_by=user|session  (optional, ask outcome rows) who ruled on the ask:
 #       the user, or the session itself when the repo hands ask decisions to it.

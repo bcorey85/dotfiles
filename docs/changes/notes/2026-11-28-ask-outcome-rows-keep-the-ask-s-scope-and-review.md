@@ -23,7 +23,10 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
   as before. No old row is rewritten.
 - `phase_asks.py` now reads `handback.SCOPE_PHASE` (its own copy is removed), and the `review_fix.py` header and
   `ask_context` docstring, with `write_phase_run` in `code_wait.py`, describe asks with no `row_identity`.
-- Each review-loop run row carries `source=round`, `last-pass` (the final read) or `fix-diff` (the scoped re-review).
+- Each review-loop run row carries `source=round`, `last-pass` (the final read) or `fix-diff` (the scoped re-review),
+  and each `fix` finding row of the run carries the same word.
+- A `/review` run with a base logs its run, finding, ask and outcome rows at scope `branch-exit`, as the launch passes
+  to the ask commands; a run with no base stays `standalone`.
 
 ## Evidence
 

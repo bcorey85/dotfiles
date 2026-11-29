@@ -14,7 +14,7 @@ session (queue item `orchestrator-backlog-checks-cannot-read-the-weekly`).
 
 ## Phase Status
 
-- [x] Phase 1: save the weekly reading and print it (risk: medium)
+- [x] Phase 1: save the weekly reading and print it (risk: low)
 
 ## Phase 1: save the weekly reading and print it
 

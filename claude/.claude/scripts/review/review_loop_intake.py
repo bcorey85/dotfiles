@@ -95,7 +95,9 @@ class ReviewIntake:
         """The run row of one review. A fix starts `actioned: none`; fix_round sets it once the coder returns. A
         finding this reviewer filed in an earlier round, in the same file with the same disposition and the same or
         near title, updates that round's entry and stays off this row, wherever its line moved."""
-        reported = [{"finding": item, "disposition": "fix", "actioned": "none", "source": "round"} for item in fixes]
+        pass_source = LEDGER_SOURCES[self.pass_kind]
+        reported = [{"finding": item, "disposition": "fix", "actioned": "none", "source": pass_source}
+                    for item in fixes]
         reported += [{"finding": item, "disposition": "ask", "actioned": "ask", "source": ""}
                      for item in parsed["ask"] + design]
         reported += [{"finding": item, "disposition": "nit", "actioned": "none", "source": ""}
@@ -107,7 +109,7 @@ class ReviewIntake:
 
         loc = sum(self.files[path][0] for path in owned if path in self.files)
         return {"iter": self.iter_count, "gate": agent, "loc": loc, "result": parsed["assessment"] or "PASS",
-                "source": LEDGER_SOURCES[self.pass_kind], "findings": findings}
+                "source": pass_source, "findings": findings}
 
     def file_finding(self, agent, finding, findings):
         """Files one reported finding. A refiling updates its earlier entry; a new finding gets a spot and joins

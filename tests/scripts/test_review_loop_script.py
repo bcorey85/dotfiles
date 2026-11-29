@@ -2634,6 +2634,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         scope_rows = fake_ledger.recorded_rows(self.env, "review_scope")
         self.assertEqual([row["caller"] for row in scope_rows], ["review"])
 
+    def test_a_review_prompt_with_a_base_logs_run_and_finding_rows_at_the_branch_exit_scope(self):
+        base = git(self.repo, "rev-parse", "HEAD")
+        self.commit_files({"app.py": APP_AFTER_EDIT})
+        self.prompt_file_text = lambda header_extra="", footer="": (
+            f"mode: review-first\ncaller: review\nlane: none\nbase: {base}\n\nhandoff:\n  files:\n"
+            "    - path: app.py\n")
+        completed = self.run_script({"code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                                     "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                                     "closure": [{"result": CLOSED}]})
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        runs = fake_ledger.recorded_rows(self.env, "review_run")
+        findings = fake_ledger.recorded_rows(self.env, "review_finding")
+        self.assertTrue(findings)
+        self.assertEqual({row["scope"] for row in [*runs, *findings]}, {"branch-exit"})
+
     def test_a_code_prompt_with_no_phase_logs_a_phase_scope(self):
         self.prompt_file_text = lambda header_extra="", footer="": (
             "mode: review-first\ncaller: code\nlane: code\n\nhandoff:\n  files:\n    - path: app.py\n")
@@ -8429,6 +8445,14 @@ class RowIdentityAndPassSourceTest(unittest.TestCase):
         self.assertEqual(main.telemetry_scope_fields({}, "code"), {"scope": "phase"})
         self.assertEqual(main.telemetry_scope_fields({"phase": "3"}, "standalone"), {"scope": "standalone"})
 
+    def test_a_non_code_run_has_the_branch_exit_scope_only_when_its_header_has_a_base(self):
+        main = importlib.import_module("review_loop_main")
+
+        self.assertEqual(main.telemetry_scope_fields({"base": "abc123"}, "review"), {"scope": "branch-exit"})
+        self.assertEqual(main.telemetry_scope_fields({}, "review"), {"scope": "standalone"})
+        self.assertEqual(main.telemetry_scope_fields({"base": "abc123", "phase": "3"}, "code"),
+                         {"scope": "phase", "phase": "3"})
+
     def test_each_reviewer_pass_has_its_ledger_source_word_and_a_pass_without_one_fails(self):
         post_cap = review_loop_post_cap
         for kind, word in ((post_cap.REVIEW_ROUND, "round"), (post_cap.FINAL_READ, "last-pass"),
@@ -8517,6 +8541,21 @@ class RowIdentityLoopTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(self.run_sources(), ["round", "round", "last-pass", "fix-diff"])
+
+    def test_a_fix_finding_carries_the_source_word_of_the_pass_that_filed_it(self):
+        completed = self.run_script({
+            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX},
+                              {"result": CLEAN_REVIEW}],
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}}],
+            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+        })
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        sources = [row["source"] for row in fake_ledger.recorded_rows(self.env, "review_finding")
+                   if row.get("disposition") == "fix"]
+        self.assertEqual(sources, ["round", "last-pass"])
 
 
 if __name__ == "__main__":

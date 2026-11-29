@@ -89,8 +89,10 @@ class LoopRequest(typing.NamedTuple):
 
 def telemetry_scope_fields(header, caller):
     """The scope, and the phase of a code run whose header has one, that every run row, finding row and kept ask of
-    this run carries."""
+    this run carries. A run of another caller is branch-exit when its header has a base, standalone when it has not."""
     if caller != "code":
+        if header.get(BASE_KEY):
+            return {"scope": "branch-exit"}
         return {"scope": "standalone"}
     if header.get("phase"):
         return {"scope": handback.SCOPE_PHASE, "phase": header["phase"]}

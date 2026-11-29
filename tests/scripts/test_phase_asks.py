@@ -28,6 +28,7 @@ import capped_review
 import file_lock
 import handback
 import handback_store
+import owner_lines
 import phase_asks
 import review_asks
 import reviewed_tree
@@ -1131,6 +1132,55 @@ class SessionRejectsWantedChangeTest(ScriptRunCase):
 
         self.assertIn("may reject a wanted change", phase_asks.instruction_for(wanted))
         self.assertNotIn("may reject a wanted change", phase_asks.instruction_for(mixed))
+
+
+class SessionRulesScriptsClaudeMdAskTest(ScriptRunCase):
+    """`--by session` rules only the asks a session may rule: a wanted-change ask it rejects."""
+
+    def setUp(self):
+        super().setUp()
+        self.run_script("rule", "accepted:a", "rejected:b")
+
+    def open_one(self, open_ask, packet_key="loop-e:3"):
+        handback_store.record_phase_asks_open(SESSION, self.repo_top, [open_ask], CONTEXT, packet_key)
+
+    def test_an_explicit_by_session_rejects_a_wanted_scripts_claude_md_ask_decided_by_the_session(self):
+        self.open_one(wanted_ask(owner_lines.SCRIPTS_CLAUDE_MD, "8aa295856f1a9f02", 1))
+        rows_before = len(self.outcome_rows())
+
+        code, _, error = self.run_script("rule", "--by", "session", "rejected:leave it")
+
+        self.assertEqual(code, 0, error)
+        rows = self.outcome_rows()
+        self.assertEqual(len(rows), rows_before + 1)
+        self.assertEqual((rows[-1]["ask_outcome"], rows[-1]["ask_decided_by"]), ("rejected", "session"))
+
+    def assert_by_session_refused(self, open_ask):
+        self.open_one(open_ask)
+        rows_before = self.outcome_rows()
+
+        code, _, error = self.run_script("rule", "--by", "session", "rejected:no")
+
+        self.assertEqual(code, 2)
+        self.assertIn("ask(s) 1 are user_only", error)
+        self.assertEqual(self.outcome_rows(), rows_before)
+
+    def test_by_session_is_still_refused_for_another_claude_md(self):
+        self.assert_by_session_refused(revert_ask("CLAUDE.md", "8cc295856f1a9fff", 1))
+
+    def test_by_session_is_still_refused_for_a_criteria_ask(self):
+        criteria = {**revert_ask(owner_lines.SCRIPTS_CLAUDE_MD, "8bb295856f1a9fff", 1),
+                    ask_outcome_words.CRITERIA_KEY: ["AC1"]}
+
+        self.assert_by_session_refused(criteria)
+
+    def test_an_unknown_by_is_refused(self):
+        self.open_one(revert_ask(owner_lines.SCRIPTS_CLAUDE_MD, "8dd295856f1a9fff", 1))
+
+        code, _, error = self.run_script("rule", "--by", "robot", "rejected:no")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--by takes only", error)
 
 
 class WantedPathOfChangeTest(unittest.TestCase):

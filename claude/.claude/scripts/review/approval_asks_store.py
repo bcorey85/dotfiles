@@ -6,6 +6,7 @@ reads it, and a ruling on an approval ask (see `is_approval_ask`), accepted or r
 wanted-change entry."""
 import json
 
+import owner_lines
 import script_utils
 from ask_outcome_words import USER_ONLY_KEY
 from review_fix_names import APPROVAL_ASKS_NAME, HELD_APPROVAL_NAME, REVIEW_FIX_FOLDER
@@ -26,6 +27,12 @@ def approval_change(path):
     with an unknown base reaches it as
     `<file_line> [<class>] Proposed change: <change>`, so the change is the part that names the ask there."""
     return f"{CHANGE_PREFIX}{path}{CHANGE_SUFFIX}"
+
+
+def session_rules_approval_path(path):
+    """True when an ask for the approval-only file `path` is ruled by the session, not only the user: the scripts
+    CLAUDE.md, for any edit to the whole file."""
+    return path == owner_lines.SCRIPTS_CLAUDE_MD
 
 
 def approval_path_of_change(change):
@@ -150,16 +157,17 @@ def user_only_changes(asks):
     return [item.get("change") for item in asks if item.get(USER_ONLY_KEY)]
 
 
+def approval_path_of_ask(item):
+    """The approval-only file path the change of the ask `item` reverts or keeps, or None."""
+    change = item.get("change")
+    return approval_path_of_change(change) or wanted_path_of_change(change)
+
+
 def is_approval_ask(item):
     """True when the ask `item` is an approval ask: marked user-only, or its change reverts a coder's edit to an
     approval-only file or ends with a wanted-change target. A session rules the scripts CLAUDE.md's asks, so those
     carry no user-only mark and still leave the saved paths when ruled."""
-    if item.get(USER_ONLY_KEY):
-        return True
-    change = item.get("change")
-    if approval_path_of_change(change) is not None:
-        return True
-    return wanted_path_of_change(change) is not None
+    return bool(item.get(USER_ONLY_KEY)) or approval_path_of_ask(item) is not None
 
 
 def approval_ask_changes(asks):

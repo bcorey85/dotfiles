@@ -65,6 +65,19 @@ class AsksDoneLineTest(unittest.TestCase):
         self.assertIn("the asks-done line names --by user", errors.getvalue())
 
 
+class ReadCollapsedFilesTest(unittest.TestCase):
+    def test_a_file_that_cannot_be_read_adds_a_line_and_gives_no_texts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "bad.txt").write_bytes(b"\xff\xfe\x00bad")
+            lines = []
+
+            names, texts = review_asks.read_collapsed_files(folder, ["bad.txt"], "f1", lines)
+
+        self.assertEqual((names, texts), (["bad.txt"], None))
+        self.assertEqual(len(lines), 1)
+        self.assertIn("could not read bad.txt for ask f1", lines[0])
+
+
 class AsksDoneGuidanceTest(unittest.TestCase):
     def test_the_guidance_names_the_ruler_the_asks_done_line_prints(self):
         session_guidance = review_asks.asks_done_guidance(plan_format.SESSION_RULING)

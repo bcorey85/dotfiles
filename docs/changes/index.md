@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1292 changes, 24 with a measured gain, 280 behavior changes that no intake metric reads.
+1327 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [Ask outcome rows keep the ask's scope, and review-loop run rows carry the pass kind](notes/2026-11-28-ask-outcome-rows-keep-the-ask-s-scope-and-review.md).
+Latest change: 2026-11-28, [settings_hook refuses a CRLF settings file unchanged](notes/2026-11-28-settings-hook-refuses-a-crlf-settings-file.md).
 
 ## Top gains
 
@@ -30,7 +30,7 @@ Each saving is the measured before and after of one change's finding, so a total
 * tokens: 4
 * cost: 3
 * wall-clock: 1
-* quality: 15
+* quality: 16
 
 ## Pages
 

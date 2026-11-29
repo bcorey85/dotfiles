@@ -6,9 +6,11 @@ a package's lint and type-check scripts, ruff, and the repo's own test command (
 package.json `test` script). Only a repo that names no test command gets a guessed runner: its vitest or jest
 dependency, Django's `manage.py test` or pytest. The steps of one part join with `&&`. With changed paths, only the
 part whose path kind a changed path has runs (the package part owns JS/TS/CSS paths and package.json, the Python part
-.py and Python config paths; an HTML or JSON file counts as both); a Markdown path under docs/ is skipped; any
-other changed path of neither kind (a Markdown path outside docs/, a non-Markdown file under docs/), no changed
-paths, or Markdown paths under docs/ only runs every part.
+.py and Python config paths; an HTML or JSON file counts as both), and a kind with no part runs none; a notes path
+(Markdown under docs/ or at a path in the repo's `.claude/notes-paths`) is skipped; any other changed path of neither
+kind (other Markdown, a non-Markdown file under docs/), no changed paths, or notes paths only runs every part.
+Any other changed path under a folder that holds its own package.json (a `frontend/` package: its locale JSON, lock
+file, tsconfig or HTML) belongs to the package part alone, unless it is a Python path.
 Several parts run each on its own (lib/check_parts.py) and the run fails when any failed.
 None when the repo's files give no command."""
 import json
@@ -24,6 +26,7 @@ import gate_commands
 import makefile_text
 import notes_paths
 import pytest_config
+import script_utils
 import source_paths
 from check_parts import join_parts
 
@@ -163,40 +166,59 @@ def python_part_commands(repo_dir, guesses_tests, env=None):
     return commands
 
 
-def parts_to_run(parts, changed_paths):
-    """The CheckParts a change touches. A shared path (a template or a JSON file, read by both kinds of code) counts as
-    both kinds. A Markdown path under docs/ is skipped. A path of neither kind (root config, lock file, CI, a
-    Markdown path outside docs/, a non-Markdown file under docs/), no changed path, a change of Markdown paths under
-    docs/ only, or a change that touches no existing part runs every part."""
+def nested_package_folders(repo_dir, changed_paths):
+    """The nearest folder, ending in `/`, above each changed path that holds a package.json. Not the repo root."""
+    folders = set()
+    for path in changed_paths:
+        package_dir = gate_commands.nearest_directory_with(repo_dir, path, "package.json")
+        if package_dir in (None, repo_dir):
+            continue
+        folders.add(f"{package_dir.relative_to(repo_dir)}/")
+    return folders
+
+
+def parts_to_run(parts, changed_paths, declared_notes=(), package_folders=()):
+    """The CheckParts a change touches. A path under one of `package_folders` that is not a notes or Python path
+    counts as the package part alone. A shared path (a template or a JSON file, read by both kinds of code) counts as
+    both kinds. A notes path (Markdown under docs/ or at a path in `declared_notes`) is skipped. A path of neither
+    kind (root config, lock file, CI, any other Markdown path, a non-Markdown file under docs/), no changed path, or a
+    change of notes paths only runs every part. A change of source kinds that match no existing part runs none of
+    them."""
     if not changed_paths:
         return parts
 
     kinds = set()
     for path in changed_paths:
-        if source_paths.is_shared_path(path):
+        if notes_paths.is_notes_path(path, declared_notes):
+            continue
+        in_package_folder = any(script_utils.path_is_under(path, folder) for folder in package_folders)
+        if in_package_folder and not source_paths.is_python_path(path):
+            kinds.add(PACKAGE_PART)
+        elif source_paths.is_shared_path(path):
             kinds.update((PACKAGE_PART, PYTHON_PART))
         elif source_paths.is_package_path(path):
             kinds.add(PACKAGE_PART)
         elif source_paths.is_python_path(path):
             kinds.add(PYTHON_PART)
-        elif notes_paths.is_notes_path(path, ()):
-            continue
         else:
             return parts
 
-    selected = [part for part in parts if part.name in kinds]
-    return selected or parts
+    if not kinds:
+        return parts
+    return [part for part in parts if part.name in kinds]
 
 
 def discovered_parts(repo_dir, changed_paths=None):
     """The CheckParts for the parts `changed_paths` touch (every part when None or empty). The repo's own test command
-    is a part of its own, run after the others."""
+    is a part of its own, run after the others, even when no guessed part is touched."""
     own_tests = own_test_command(repo_dir)
     guesses_tests = own_tests is None
     parts = [CheckPart(PACKAGE_PART, package_part_commands(repo_dir, guesses_tests)),
              CheckPart(PYTHON_PART, python_part_commands(repo_dir, guesses_tests))]
     parts = [part for part in parts if part.commands]
-    parts = parts_to_run(parts, changed_paths)
+    declared_notes = notes_paths.reported_notes_list(repo_dir, "check-discovery") if changed_paths else ()
+    package_folders = nested_package_folders(repo_dir, changed_paths or ())
+    parts = parts_to_run(parts, changed_paths, declared_notes, package_folders)
     if own_tests:
         parts.append(CheckPart(TESTS_PART, [own_tests]))
     return parts
@@ -204,7 +226,10 @@ def discovered_parts(repo_dir, changed_paths=None):
 
 def part_commands_check(repo_dir, changed_paths=None, left_out_steps=()):
     """The discovered parts' commands, joined by join_parts, with each part's steps in `left_out_steps` taken out of
-    that part first. A part left with no step is dropped; None when no part is left."""
+    that part first. A part left with no step is dropped; None when no part is left. A change that touches no guessed
+    part, in a repo that names no test command of its own, gives None too. When the repo's suite does not run in CI
+    and no Expected red step is left out, full_check.py reads that as `not run (the change touches no part of the
+    discovered check)`, not as a repo with no check."""
     kept = []
     for part in discovered_parts(repo_dir, changed_paths):
         commands = [command for command in part.commands if command not in left_out_steps]

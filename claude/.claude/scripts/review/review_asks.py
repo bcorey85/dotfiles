@@ -9,10 +9,13 @@ import sys
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
+import approval_asks_store
 import handback
 import handback_store
 import lane_entries
+import message_text
 import plan_format
+import script_utils
 from ask_outcome_words import (
     ACCEPTED,
     APPLIED,
@@ -294,19 +297,20 @@ def is_wanted_change_ask(item):
     return bool(item.get(WANTED_CHANGE_KEY))
 
 
-def session_may_reject(item, outcome):
-    """Whether a session's `outcome` on the user-only ask `item` passes: only a `rejected` on a wanted-change ask."""
+def session_may_rule(item, outcome):
+    """Whether a session's `outcome` on the user-only ask `item` passes: only a `rejected` on a wanted-change ask.
+    An `outcome` of None marks an ask the user already ruled: a session never changes that ruling."""
     return outcome == REJECTED and is_wanted_change_ask(item)
 
 
 def user_only_refusal(asks, ruler, user_command, outcomes, holdable=False):
     """The refusal text when a session (`ruler` is not the user) rules on an ask the session may not rule (anything
-    but a `rejected` on a wanted-change ask), else None. `user_command` is the call that records the user's ruling.
+    `session_may_rule` does not pass), else None. `user_command` is the call that records the user's ruling.
     `outcomes` is one per ask. `holdable` names `held`, the word a first asks-done call gives such an ask."""
     if ruler == plan_format.USER_RULING:
         return None
     numbers = user_only_numbers(asks)
-    numbers = [number for number in numbers if not session_may_reject(asks[number - 1], outcomes[number - 1])]
+    numbers = [number for number in numbers if not session_may_rule(asks[number - 1], outcomes[number - 1])]
     if not numbers:
         return None
     reasons = "; ".join(f"ask {number}: {user_only_reason(asks[number - 1])}" for number in numbers)
@@ -398,6 +402,58 @@ class OutcomeRow(NamedTuple):
     output: str
     new_finding_id_note: str | None
     command: list
+
+
+def quoted_current_spans(item):
+    """The quoted spans of the ask's question that its change text does not repeat. `plan_format.ac_quotes` cannot
+    tell a span that quotes the file's current text from one that proposes new wording, so a span the change text
+    repeats is read as the proposal and left out. A backtick span names code, not quoted text, and is left out."""
+    change = str(item.get("change", ""))
+    proposed = plan_format.ac_quotes(change)
+    question = item.get("question", "")
+    code_spans = {match.group()[1:-1] for match in message_text.BACKTICK_SPAN.finditer(question)}
+    return [span for span in plan_format.ac_quotes(question) if span not in proposed and span not in code_spans]
+
+
+def read_collapsed_files(repo, file_names, finding_id, lines):
+    """(names, texts) of the files among `file_names` that exist under `repo`, each text with whitespace collapsed.
+    A file that cannot be read adds a line to `lines` and gives (names, None)."""
+    names = []
+    texts = []
+    for file_name in file_names:
+        file_path = pathlib.Path(repo) / file_name
+        if not file_path.is_file():
+            continue
+        names.append(file_name)
+        try:
+            texts.append(script_utils.read_collapsed_text(file_path))
+        except (OSError, UnicodeDecodeError) as error:
+            lines.append(f"stale-ask check could not read {file_name} for ask {finding_id}: {error}")
+            return names, None
+    return names, texts
+
+
+def stale_quote_lines(asks, repo):
+    """One line per span an ask's question quotes as the file's current text (`quoted_current_spans`) that is in none
+    of the files the ask's location names (read under `repo`, whitespace collapsed). An ask that names no existing
+    file gives none; a file that cannot be read gives one line, and that ask's spans are not checked. The lines are
+    a notice: nothing is refused."""
+    lines = []
+    for item in asks:
+        # A loop approval ask's question is the loop's text, not a quote of the file.
+        if handback.is_plan_impact_ask(item) or approval_asks_store.approval_path_of_ask(item) is not None:
+            continue
+        finding_id = item.get("finding_id", "?")
+        file_names = script_utils.paths_named(item.get("file_line"))
+        names, texts = read_collapsed_files(repo, file_names, finding_id, lines)
+        if not texts:
+            continue
+        for span in quoted_current_spans(item):
+            collapsed = " ".join(span.split())
+            if any(collapsed in text for text in texts):
+                continue
+            lines.append(f"quoted text \"{span}\" not found in {', '.join(names)}")
+    return lines
 
 
 def supply_finding_ask_ids(asks, session_id, logger, context, cwd=None, stall=None):

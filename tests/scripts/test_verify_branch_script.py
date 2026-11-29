@@ -982,8 +982,8 @@ class PrepTest(VerifyBranchBase):
 
         self.assertEqual(done.returncode, 0, done.stderr)
         payload = done.stdout.split("subagent_type=plan-verifier", 1)[1]
-        self.assertIn("  Ticket #1: Requirement alpha\n  Ticket #2: Requirement beta\n", payload)
-        self.assertNotIn("Criterion gamma", payload)
+        self.assertIn("  Ticket #1: Requirement alpha\n  Ticket #2: Requirement beta\n  Ticket #3: Criterion gamma\n",
+                      payload)
 
     def test_the_verifier_payload_carries_the_run_rules(self):
         self.task_dir()
@@ -1217,6 +1217,33 @@ class TicketOnlyLogTest(VerifyBranchBase):
         done = self.log("--rows", "-", stdin=json.dumps(ticket_rows([])))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("CLEAN", done.stdout)
+
+
+class TwoSectionTicketTest(VerifyBranchBase):
+    """A ticket with two criteria sections owes a verdict row for the items of both."""
+
+    def test_the_dispatch_lists_the_second_sections_item(self):
+        self.task_dir(ticket=REQUIREMENTS_TICKET, spec=None, criteria=None)
+
+        done = self.prep()
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        payload = done.stdout.split("subagent_type=plan-verifier", 1)[1]
+        self.assertIn("  Ticket #3: Criterion gamma\n", payload)
+
+    def test_rows_for_the_first_section_only_exit_2_naming_the_second_sections_label(self):
+        self.task_dir(ticket=REQUIREMENTS_TICKET, spec=None, criteria=None)
+        self.assertEqual(self.prep().returncode, 0)
+        self.assertEqual(self.log_review().returncode, 0)
+        self.assertEqual(self.prep().returncode, 0)
+        rows = [{"item": "Ticket #1: Requirement alpha", "verdict": "done"},
+                {"item": "Ticket #2: Requirement beta", "verdict": "done"}]
+
+        done = self.log("--rows", "-", stdin=json.dumps(rows))
+
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("no verdict row for Ticket #3", done.stderr)
+        self.assertEqual(self.verifier_rows(), [])
 
 
 class PlanOnlyTest(VerifyBranchBase):

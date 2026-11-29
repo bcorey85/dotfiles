@@ -1382,14 +1382,29 @@ def paragraph_items(body, name="section", first_line=1):
 def criteria_section_items(lines, heading_index, name="ticket"):
     """The criteria under the heading at lines[heading_index]. Under a `Done when` heading, a section with prose and no
     list item at all is read as paragraphs (queue items write it that way). Any other section, and a `Done when`
-    section that holds a list item, is read by top_level_items, so prose beside bullets stops loudly."""
+    section that holds a list item, is read by top_level_items, so prose beside bullets stops loudly. Text before the
+    section's first top-level item raises PlanFormatError (`name:line`)."""
     body = section_body(lines, heading_index)
     first_line = heading_index + 2
     is_done_when = DONE_WHEN_HEADING.match(lines[heading_index]) is not None
     has_list_item = any(LISTITEM.match(line) for line in body)
     if is_done_when and not has_list_item:
         return paragraph_items(body, name, first_line)
-    return top_level_items(body, name, first_line)
+    items = top_level_items(body, name, first_line)
+    check_no_text_before_first_item(body, name, first_line)
+    return items
+
+
+def check_no_text_before_first_item(body, name, first_line):
+    """Raises PlanFormatError on the first line of `body` that holds a word and stands before its first top-level list
+    item: the item parse would drop it. `first_line` is the file line number of body[0]."""
+    for offset, line in enumerate(body):
+        match = LISTITEM.match(line)
+        if match and len(match.group(1)) < 2:
+            return
+        if re.search(r"\w", line):
+            raise PlanFormatError(f"{name}:{first_line + offset}: text stands before the first "
+                                  f"top-level criterion and would be dropped: {line.strip()[:80]}")
 
 
 def _fold_item_line(items, match, line):
@@ -1404,19 +1419,22 @@ def _fold_item_line(items, match, line):
         items[-1] += " " + line.strip()
 
 
-def criteria_heading_choice(lines, name):
-    """(heading index, items) of the criteria heading a ticket's criteria are read from: the first heading, by
-    (level, position), that holds items. Raises NoCriteriaHeadingError when there is no criteria heading and
-    PlanFormatError when none holds items."""
+def criteria_sections(lines, name):
+    """[(heading index, items)] of the sections a ticket's criteria are read from, in document order: each criteria
+    heading that holds items, at the highest heading level where any does. A lower-level section is not read. Raises
+    NoCriteriaHeadingError when there is no criteria heading and PlanFormatError when none holds items."""
     candidates = [i for i, line in enumerate(lines) if AC_HEADING.match(line)]
     if not candidates:
         raise NoCriteriaHeadingError(f"{name}: no criteria heading ({CRITERIA_HEADING_NAMES}) in "
                                      "the ticket; refusing to treat zero criteria as a pass")
+
     candidates.sort(key=lambda i: (heading_level(lines[i]), i))
-    for index in candidates:
-        items = criteria_section_items(lines, index, name)
-        if items:
-            return index, items
+    for level in sorted({heading_level(lines[i]) for i in candidates}):
+        at_level = [i for i in candidates if heading_level(lines[i]) == level]
+        sections = [(i, criteria_section_items(lines, i, name)) for i in at_level]
+        filled = [(index, items) for index, items in sections if items]
+        if filled:
+            return filled
     raise PlanFormatError(
         f"{name}: heading `{lines[candidates[0]].strip()}` has no criteria "
         "(no list item, and no paragraph under `Done when`); "
@@ -1426,8 +1444,9 @@ def criteria_heading_choice(lines, name):
 
 def ticket_criteria(ticket_text, name="ticket"):
     """Criteria from a ticket (or legacy flat plan), numbered in order and labelled by source
-    (`Ticket #2`): the ticket's own numbering, never an id from the criteria file. Raises PlanFormatError when none
-    are found or when a heading starts like a criteria heading but is not one."""
+    (`Ticket #2`): the ticket's own numbering, never an id from the criteria file. Every section at the highest
+    heading level that holds items is read, in document order; lower-level sections are not. Raises PlanFormatError
+    when none are found or when a heading starts like a criteria heading but is not one."""
     lines = ticket_text.splitlines()
     for number, line in enumerate(lines, 1):
         if AC_HEADING_LOOSE.match(line) and not AC_HEADING.match(line):
@@ -1435,7 +1454,8 @@ def ticket_criteria(ticket_text, name="ticket"):
                 f"{name}:{number}: heading `{line.strip()}` is not a recognized criteria heading "
                 f"({CRITERIA_HEADING_NAMES}); rename it or what it holds is not read"
             )
-    _index, items = criteria_heading_choice(lines, name)
+    sections = criteria_sections(lines, name)
+    items = [item for _index, section_items in sections for item in section_items]
     return [{"number": n, "label": f"Ticket #{n}", "text": text} for n, text in enumerate(items, 1)]
 
 

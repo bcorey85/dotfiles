@@ -41,29 +41,12 @@ def queue_item_title(item_path, item_text):
 
 
 def criteria_span(item_path, lines):
-    """(start, end) line indexes of the criteria section `ticket_criteria` reads: the heading to the next heading of the
-    same or a higher level, or a `---` rule. Raises PlanFormatError (`file:line`) on text that stands before
-    the section's first top-level list item: the criteria reader drops it, and so would the cut."""
-    index, _items = plan_format.criteria_heading_choice(lines, str(item_path))
+    """(start, end) line indexes of the first criteria section `ticket_criteria` reads: the heading to the next heading
+    of the same or a higher level, or a `---` rule. `item_context` refuses any other criteria heading."""
+    sections = plan_format.criteria_sections(lines, str(item_path))
+    index, _items = sections[0]
     body = plan_format.section_body(lines, index)
-    check_no_text_before_first_item(item_path, body, index + 2)
     return index, index + 1 + len(body)
-
-
-def check_no_text_before_first_item(item_path, body, first_line):
-    """Raises PlanFormatError on the first non-blank line of `body` that stands before its first top-level list
-    item. `first_line` is the file line number of body[0]. A body with no list item at all is left alone."""
-    if not any(plan_format.LISTITEM.match(line) for line in body):
-        return
-
-    for offset, line in enumerate(body):
-        starts_item = plan_format.top_level_items([line], str(item_path), first_line + offset)
-        if starts_item:
-            return
-        if line.strip():
-            raise plan_format.PlanFormatError(
-                f"{item_path}:{first_line + offset}: text stands before the first "
-                f"top-level criterion and would be dropped: {line.strip()[:80]}")
 
 
 def item_context(item_path, item_text):

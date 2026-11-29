@@ -46,6 +46,16 @@ class AcDriftTest(unittest.TestCase):
     def test_a_missing_criterion_fails(self):
         self.assertEqual(len(self.failures("criteria_missing.md")), 1)
 
+    def test_a_missing_criterion_of_a_second_section_fails_naming_its_number_and_text(self):
+        ticket_text = "# T\n\n## Done when\n\n- First thing\n\n## Done when\n\n- Second thing\n"
+        criteria_text = "- **AC1** — First thing\n"
+
+        failures = plan_format.ac_drift_failures(ticket_text, criteria_text, fixture("spec_plain.md"))
+
+        self.assertEqual(len(failures), 1)
+        self.assertIn("ticket criterion 2", failures[0])
+        self.assertIn("Second thing", failures[0])
+
     def test_a_missing_criterion_with_a_sign_off_in_plan_deviations_passes(self):
         self.assertEqual(self.failures("criteria_missing.md", "spec_signs_off.md"), [])
 

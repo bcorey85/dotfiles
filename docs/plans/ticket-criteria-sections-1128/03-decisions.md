@@ -1,9 +1,9 @@
 # Design Decisions — ticket-criteria-sections-1128
 
 > Research: ./02-research.md
-> Status: 10/10 resolved
+> Status: 12/12 resolved
 
-Ruler for every entry: the lane session, 2026-11-28, under the orchestrating session's brief (rule on recommended choices inside the Done when lines and log them). Depth: STANDARD, backend only.
+Ruler for entries 1 to 10: the lane session, 2026-11-28, under the orchestrating session's brief (rule on recommended choices inside the Done when lines and log them). Depth: STANDARD, backend only.
 
 ## Queue
 
@@ -17,6 +17,8 @@ Ruler for every entry: the lane session, 2026-11-28, under the orchestrating ses
 - [x] D8. Finished plans whose ticket now yields more criteria — from backend-architect
 - [x] D9. A later section that does not parse — DESIGN GAP from finalization
 - [x] D10. Same-level headings with different names — BLOCKER from plan review round 1
+- [x] D11. Old name in dated records, and a capped review with only fix findings — ruled by session agent-evals-c3-owner
+- [x] D12. Text before a section's first top-level item — from the Phase 1 review
 
 ## Resolved
 
@@ -79,6 +81,18 @@ Ruler for every entry: the lane session, 2026-11-28, under the orchestrating ses
 - **Reasoning:** the first Done when line says "several criteria sections at the same level" and names no heading text. Narrowing it to equal names would cut it. The pick rule two tests pin is the 2026-11-15 note's "old pick rule", not a user's criterion.
 - **Alternatives rejected:** merge only headings with the same text (narrows the Done when line and keeps the silent drop).
 - **Trade-off accepted:** two existing tests change their expected value, and a ticket with both sections owes rows for both. No real ticket on this machine mixes names.
+
+### 11. Old name in dated records, and a capped review with only fix findings (D11)
+- **Choice:** (a) dated change notes and the plan folders' records keep the old name `criteria_heading_choice`, so line 17 of the 2026-11-28 queue-ticket note is restored to its text at 5811e6357. (b) Standing for this lane: a capped review that leaves only `fix` findings and changes no Done when line is fixed and logged with no ask. Ruled by session agent-evals-c3-owner, 2026-11-29.
+- **Reasoning:** a dated note records the name as it was written. A fix finding that leaves every Done when line as it is needs no ruling.
+- **Alternatives rejected:** rename in dated notes; file an ask for each fix finding.
+- **Trade-off accepted:** the note names a function the code no longer has.
+
+### 12. Text before a section's first top-level item (D12)
+- **Choice:** it stops with `name:line:`, in every section that is read, the only section included. Ruled by the lane session, 2026-11-29.
+- **Reasoning:** column-0 prose there stops already; only indented text was dropped without a message, and AC7 says a later section that does not parse is never skipped. One check serves both readers.
+- **Alternatives rejected:** check only a section with no items (an indented bullet before a top-level one is still lost).
+- **Trade-off accepted:** a ticket with indented text before its first item stops, naming the line. No text on this machine does: 1,716 of 1,845 parse before and after.
 
 ## Direction & Constraints
 

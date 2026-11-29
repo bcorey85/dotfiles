@@ -13,7 +13,7 @@
 
 ## Phase Status
 
-- [ ] Phase 1: The sections reader and its tests — single slice (risk: low)
+- [x] Phase 1: The sections reader and its tests — single slice (risk: low)
 - [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions

@@ -369,3 +369,5 @@ Real scripts run by subprocess on scratch repos, a stub `herdr-api`, and temp st
 2026-11-29, close pass (session-ruled, no acceptance criterion changed): four redundant tests dropped by the test-intent cull; their behaviors stay pinned by sibling tests.
 
 2026-11-29, branch refactor (ruled by the lane session, no acceptance criterion changed): `herdr_agents.herdr_api` no longer moves unchanged. It and `herdr_reply` share one private call, with the same signatures and messages.
+
+2026-11-29, owner check (ruled by agent-evals-c3-owner, a session, no acceptance criterion changed): decision 26 (R4) is superseded for `human_turn_lookup`: it refuses the herdr-lane-continue prompt (text starting with `cut_off_turn.PROMPT_MARKER`) as a user turn, in `claude/.claude/scripts/lib/human_turn_lookup.py` (`human_text`). Other herdr-sent prompts stay out of scope.

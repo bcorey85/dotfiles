@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-901 fix notes
+902 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -102,6 +102,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/code | 3 | 0 |
 | script/criteria-verdict | 3 | 0 |
 | script/gate-commands | 3 | 0 |
+| script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 2 |
 | script/hunk-review-pane | 3 | 1 |
 | script/log-spec-run | 3 | 0 |
@@ -128,7 +129,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/gate | 2 | 2 |
 | script/git-calls | 2 | 0 |
 | script/git-commit-calls | 2 | 1 |
-| script/herdr-lane-continue | 2 | 2 |
 | script/hook-python | 2 | 0 |
 | script/land-lane | 2 | 2 |
 | script/ledger-deferred | 2 | 0 |

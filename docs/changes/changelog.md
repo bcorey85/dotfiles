@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1351 changes
+1352 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -102,6 +102,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [A herdr-lane-continue prompt is no longer read as the user's ruling](notes/2026-11-29-a-herdr-lane-continue-prompt-is-no-longer-read-as.md) [shared/human-turn-lookup, script/herdr-lane-continue] human_turn_lookup refuses a human-origin turn whose text starts with the herdr-lane-continue marker, so ruling_relay no longer records that prompt as the user's ruling.
 * [A lane records its owning session and the listing follows it](notes/2026-11-29-a-lane-records-its-owning-session-and-the-listing.md) [script/herdr-worktree, script/herdr-lane-resume, script/lane-status, script/lanes] The lane file stores the session id of the session that started the lane, herdr-lane-resume --reown rewrites it, and lane_status --git prints the owner's live name or orchestrator gone.
 * [herdr-worktree names the commits a base lacks](notes/2026-11-29-herdr-worktree-names-the-commits-a-base-lacks.md) [script/herdr-worktree] herdr-worktree prints how many commits of origin's default branch an explicit base lacks, and still creates the worktree.
 * [A lane starts from its branch's upstream tip](notes/2026-11-29-a-lane-starts-from-its-branch-s-upstream-tip.md) [script/herdr-worktree] herdr-worktree starts a lane from the upstream tip when the branch is behind it, and refuses a branch that is both behind and ahead.

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1351 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
+1352 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [herdr-api calls run through one private helper](notes/2026-11-29-herdr-api-calls-run-through-one-private-helper.md).
+Latest change: 2026-11-29, [A herdr-lane-continue prompt is no longer read as the user's ruling](notes/2026-11-29-a-herdr-lane-continue-prompt-is-no-longer-read-as.md).
 
 ## Top gains
 

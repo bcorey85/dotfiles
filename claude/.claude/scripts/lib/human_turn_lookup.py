@@ -5,12 +5,14 @@ fields `name`, `sessionId`); its transcript is the one `<sessionId>.jsonl` in a 
 (the folder need not match the row's cwd); `session_registry` owns both folders. A real user turn is a transcript
 row that `user_prompts.prompt_text` reads as typed text and whose `origin` is exactly `{"kind": "human"}`; its words
 are `user_prompts.user_words` of that text. Peer messages (origin kind `peer`), task notifications, tool results and
-compact summaries are never a user turn.
+compact summaries are never a user turn; nor is the prompt herdr-lane-continue types into a pane (text starting with
+`cut_off_turn.PROMPT_MARKER`), though its row carries the human origin.
 `verified_human_turn` returns the relaying session and the turn's time, never its words, or raises
-HumanTurnRefusedError naming the failed lookup. Standard library, `script_utils`, `session_registry`,
-`transcript_time` and `user_prompts` only."""
+HumanTurnRefusedError naming the failed lookup. Standard library, `cut_off_turn`, `script_utils`,
+`session_registry`, `transcript_time` and `user_prompts` only."""
 from typing import NamedTuple
 
+import cut_off_turn
 import user_prompts
 from script_utils import transcript_record
 from session_registry import live_session_rows, projects_dir, row_for_session_id, session_transcripts, sessions_dir
@@ -70,13 +72,17 @@ def transcript_of_session(session_id):
 
 def human_text(row):
     """The words the user typed in a transcript row that is a real user turn (see the module docstring), else None.
-    `user_prompts.prompt_text` decides what a typed prompt is; this adds the exact human origin."""
+    `user_prompts.prompt_text` decides what a typed prompt is; this adds the exact human origin and leaves out the
+    herdr-lane-continue prompt."""
     if row.get("origin") != HUMAN_ORIGIN:
         return None
     prompt = user_prompts.prompt_text(row)
     if prompt is None:
         return None
-    return user_prompts.user_words(prompt)
+    words = user_prompts.user_words(prompt)
+    if words.lstrip().startswith(cut_off_turn.PROMPT_MARKER):
+        return None
+    return words
 
 
 def human_turns(transcript):

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1339 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1340 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [A subagent's Read, Write or Edit result with no toolUseResult counts in the unread-overwrite check](notes/2026-11-29-a-subagent-s-read-write-or-edit-result-with-no.md).
+Latest change: 2026-11-29, [A lane builds its own in-scope picks and asks only where a ruling is needed](notes/2026-11-29-a-lane-builds-its-own-in-scope-picks-and-asks-only.md).
 
 ## Top gains
 

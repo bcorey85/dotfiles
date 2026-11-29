@@ -107,7 +107,7 @@ def denial_text(count, on_branch, branch, repo):
 
 
 def note_text(asks, user_only, branch, repo):
-    listed = ", ".join(f"{number} ({ask_outcome_words.user_only_reason(asks[number - 1])})" for number in user_only)
+    listed = ask_outcome_words.numbered_reasons(asks, user_only)
     text = (f"{GATE_TAG} note: phase review ask(s) {listed} of the open batch of {repo}, which holds an ask made on "
             f"branch {branch}, are for the user to rule, so the push is not denied. Run "
             f"`{ask_outcome_words.LIST_COMMAND}` in {repo}, hand those asks to the user, and record an outcome as "

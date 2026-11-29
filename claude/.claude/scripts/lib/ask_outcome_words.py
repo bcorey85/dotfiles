@@ -59,6 +59,11 @@ def user_only_reason(item):
     return f"it names user-owned criteria {', '.join(criteria)}"
 
 
+def numbered_reasons(asks, numbers):
+    """The `number (reason)` list of the user-only asks `numbers` (1-based) of `asks`, comma-joined."""
+    return ", ".join(f"{number} ({user_only_reason(asks[number - 1])})" for number in numbers)
+
+
 def rule_instruction(asks, may_reject_wanted):
     """The text that says which `rule` line records the ruling on `asks`: the session's own line, or, when an ask is
     marked `user_only`, a hand-off to the user and the `--by user` line. `may_reject_wanted` is true when every
@@ -66,7 +71,7 @@ def rule_instruction(asks, may_reject_wanted):
     numbers = user_only_numbers(asks)
     if not numbers:
         return f"`{rule_command(len(asks))}`"
-    listed = ", ".join(f"{number} ({user_only_reason(asks[number - 1])})" for number in numbers)
+    listed = numbered_reasons(asks, numbers)
     text = (f"hand ask(s) {listed} to the user and record the user's "
             f"outcomes with `{rule_command(len(asks), by_user=True)}`")
     if may_reject_wanted:

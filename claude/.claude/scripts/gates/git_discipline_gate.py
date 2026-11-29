@@ -464,6 +464,15 @@ def check_land_lane(command):
                     "Do not run it. Hand the user the `!` line that runs it instead.")
 
 
+def repo_folder_of_call(call, directory):
+    """The folder whose repo and index a call reads: the `--git-dir` holder it names, else `directory`;
+    `--work-tree` does not choose the repo or index."""
+    holder = git_dir_holder(call.git_dir)
+    if holder is not None:
+        return holder
+    return directory
+
+
 def bare_commit_in_shared_clone(call, directory, sole_step=None):
     """True when `call` is a `git commit` that is bare per `commit_pathspec.is_bare_commit` and lands in a shared
     clone: its `--git-dir` is judged in place of `directory`. False for such a commit that ends an open merge
@@ -472,9 +481,7 @@ def bare_commit_in_shared_clone(call, directory, sole_step=None):
     earlier step of a longer command may stage a peer's file after the hook reads the index."""
     if call.subcommand != "commit" or not commit_pathspec.is_bare_commit(call.arguments):
         return False
-    git_dir_folder = git_dir_holder(call.git_dir)
-    # The index is $GIT_DIR/index: --work-tree does not choose it.
-    folder = directory if git_dir_folder is None else git_dir_folder
+    folder = repo_folder_of_call(call, directory)
     if not shared_clones.is_shared_clone(folder):
         return False
     if sole_step is None or commit_pathspec.sweeps_whole_index(call.arguments):
@@ -694,15 +701,6 @@ def check_push_reviewed(command, judged_pushes, payload_cwd):
         raise DenyError(push_denial(directory, call))
 
 
-def ask_folder(directory, call):
-    """The folder whose repo the ask check reads for a placed `git push`: the `--git-dir` holder it names, else
-    `directory`; `--work-tree` does not choose the repo."""
-    git_dir_folder = git_dir_holder(call.git_dir)
-    if git_dir_folder is not None:
-        return git_dir_folder
-    return directory
-
-
 def check_push_asks(command, judged_pushes, payload_cwd):
     """Rule 8, second part: a `git push` that sends the checked-out branch, when that branch holds an unruled phase
     ask (push_asks.py). `gh pr create`, a push the gate could not place and any other push form pass unchecked. A
@@ -712,7 +710,7 @@ def check_push_asks(command, judged_pushes, payload_cwd):
     for directory, call in judged_pushes:
         if call is None or not call.placed:
             continue
-        folder = ask_folder(directory, call)
+        folder = repo_folder_of_call(call, directory)
         if push_sends_checked_out_branch(call, folder):
             judged.append((folder, call))
     if not judged:

@@ -624,6 +624,13 @@ def commits_since(repo, commit):
     return listing.splitlines()
 
 
+def tracks_path(folder, word):
+    """True when `git ls-files` lists a tracked path for `word` (literal pathspec) in `folder`, a deleted file too. A
+    git failure reads as no."""
+    listed = git_output(folder, "--literal-pathspecs", "ls-files", "--", word)
+    return bool(listed)
+
+
 def untracked_paths(directory):
     """Sorted untracked paths that .gitignore does not hide, relative to directory, or None when git fails."""
     listing = git_output(directory, "ls-files", "--others", "--exclude-standard", "-z")

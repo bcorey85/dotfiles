@@ -54,6 +54,7 @@ in is documented in git_calls.py.
 
 Denies with PreToolUse decision JSON. Fails closed on internal error.
 """
+import functools
 import itertools
 import json
 import os
@@ -715,16 +716,10 @@ def moved_head_before(call, calls, folder):
         earlier_folder = repo_folder_of_call(earlier, earlier.directory)
         if os.path.realpath(earlier_folder) != os.path.realpath(folder):
             continue
-        if git_destructive_calls.moves_head(earlier, lambda word, where=earlier_folder: tracks_path(where, word)):
+        names_tracked_path = functools.partial(script_utils.tracks_path, earlier_folder)
+        if git_destructive_calls.moves_head(earlier, names_tracked_path):
             return True
     return False
-
-
-def tracks_path(folder, word):
-    """True when `git ls-files` lists a tracked path for `word` (literal pathspec) in `folder`, a deleted file too. A
-    git failure reads as no."""
-    listed = script_utils.git_output(folder, "--literal-pathspecs", "ls-files", "--", word)
-    return bool(listed)
 
 
 def check_push_asks(command, calls, judged_pushes, payload_cwd):

@@ -154,7 +154,7 @@ def switch_discards_changes(call):
     return any(discards_on_switch(option, value_letters) for option in options)
 
 
-def moves_head(call, names_tracked_path=lambda word: False):
+def moves_head(call, names_tracked_path):
     """True for `switch` and for a `checkout` that names a branch or tree-ish and no path (`checkout other`, `checkout
     -b new`, `checkout -`). `checkout -- f`, `checkout <tree> f`, `checkout <tree> -- f` and `checkout -p` read paths
     and leave HEAD where it is. A call that is only `checkout <word>` is a path when `names_tracked_path(word)` says

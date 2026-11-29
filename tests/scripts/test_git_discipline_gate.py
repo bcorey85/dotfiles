@@ -1253,8 +1253,7 @@ class PushUnruledAsksTest(GateCaseBase):
         self.assertIn("--name", reason)
 
     def assert_silent_pass(self, command="git push -u origin HEAD"):
-        finished = self.run_command(command, cwd=self.repo)
-        self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
+        self.assert_allowed(command, cwd=self.repo)
 
     def test_asks_of_another_branch_pass_silently(self):
         open_phase_asks(self.repo, [PLAIN_ASK], "other-branch")

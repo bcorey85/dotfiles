@@ -1888,6 +1888,26 @@ class ForkHandbackTests(unittest.TestCase):
         self.assertEqual(2, done.returncode, done.stderr)
         self.assertIn("boom", done.stderr)
 
+    def test_a_crash_in_the_close_pass_check_passes_the_handback_with_a_stderr_line(self):
+        scripts = self.root / "scripts"
+        shutil.copytree(GATE_SCRIPT.parent.parent / "lib", scripts / "lib",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        (scripts / "code").mkdir()
+        copied_gate = scripts / "code" / "coder_gate.py"
+        shutil.copy(GATE_SCRIPT, copied_gate)
+        (scripts / "lib" / "fork_close_pass.py").write_text(
+            "def close_pass_reason(hook):\n    raise RuntimeError('boom')\n")
+        reviewed_text = fork_transcript.fixture_text_with(
+            fork_transcript.bash_record(fork_transcript.REVIEW_START_COMMAND),
+            fork_transcript.bash_record(fork_transcript.WAIT_REVIEW_COMMAND))
+        self.transcript.write_text(reviewed_text)
+
+        done = self.fork_hook(copied_gate)
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual("", done.stdout)
+        self.assertIn("fork_close_pass skipped: RuntimeError: boom", done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

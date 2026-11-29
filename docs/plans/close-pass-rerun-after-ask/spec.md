@@ -13,7 +13,7 @@ Two script checks stop a close pass from being recorded as done when /close-bran
 ## Phase Status
 
 - [x] Phase 1: verify-log refuses a done close-pass row with open boxes (risk: high)
-- [ ] Phase 2: A /code run cannot end on a ticked close pass without /close-branch and ticked boxes (risk: high)
+- [x] Phase 2: A /code run cannot end on a ticked close pass without /close-branch and ticked boxes (risk: high)
 - [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions

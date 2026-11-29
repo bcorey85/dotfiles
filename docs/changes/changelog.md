@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1348 changes
+1349 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -100,6 +100,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [A /code run cannot end on a ticked close pass without /close-branch and ticked boxes](notes/2026-11-29-a-code-run-cannot-end-on-a-ticked-close-pass.md) [script/fork-close-pass, script/staged-claim-gate, script/coder-gate] A script check sends a /code fork back at SubagentStop and at SubagentHandback when a coder ticked a close-pass phase and the fork never ran /close-branch, or a counted criteria box is still open.
 * [herdr-worktree names the commits a base lacks](notes/2026-11-29-herdr-worktree-names-the-commits-a-base-lacks.md) [script/herdr-worktree] herdr-worktree prints how many commits of origin's default branch an explicit base lacks, and still creates the worktree.
 * [A lane starts from its branch's upstream tip](notes/2026-11-29-a-lane-starts-from-its-branch-s-upstream-tip.md) [script/herdr-worktree] herdr-worktree starts a lane from the upstream tip when the branch is behind it, and refuses a branch that is both behind and ahead.
 * [The herdr test files pass with no network](notes/2026-11-29-the-herdr-test-files-pass-with-no-network.md) [script/herdr-lane-resume, script/herdr-worktree-watch] toolkit_paths.py sets MISE_OFFLINE unless the caller set it, and a warning on a helper's stderr no longer breaks a lane close or the worktree watch.

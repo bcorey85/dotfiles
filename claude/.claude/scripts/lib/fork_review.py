@@ -8,10 +8,12 @@ code_wait.py review call, or a stop.md write. A tick coder dispatched after the 
 first coder dispatch, so it needs no second review.
 
 Fails open: a transcript that is missing, cannot be read, or belongs to another agent type is never judged, and a torn
-line is skipped. Two callers; this module never checks the event name:
+line is skipped. `missing_review_reason` has two callers; this module never checks the event name:
 - gates/staged_claim_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
 - code/coder_gate.py `hook` checks no event name: its settings.json registration on the SubagentHandback matcher
   limits it to PreToolUse SubagentHandback (a fork that ends through the hand-back).
+lib/fork_close_pass.py reads the fork's transcript through `transcript_path_of`, `code_fork_transcript` and
+`read_fork_review`.
 
 Fields each event supplies: PreToolUse SubagentHandback `agent_type` and `agent_transcript_path` are `exercised`
 (test_open_child_gate.py, test_coder_gate.py). The SubagentStop field names come from no captured event; when the event
@@ -197,15 +199,23 @@ def transcript_path_of(hook):
     return script_utils.agent_transcript_path(hook)
 
 
-def missing_review_reason(hook):
-    """REASON when the hook's agent is a /code fork that dispatched a coder for a phase and ran no review of it and
-    wrote no stop, else None. It does not check the event name."""
+def code_fork_transcript(hook):
+    """The transcript path of the hook's agent when it is a code-fork and the file exists, else None."""
     transcript_path = transcript_path_of(hook)
     if transcript_path is None or not os.path.isfile(transcript_path):
         return None
 
     agent_type = hook.get("agent_type") or loop_transcript.agent_meta(transcript_path).get("agentType")
     if agent_type != FORK_AGENT_TYPE:
+        return None
+    return transcript_path
+
+
+def missing_review_reason(hook):
+    """REASON when the hook's agent is a /code fork that dispatched a coder for a phase and ran no review of it and
+    wrote no stop, else None. It does not check the event name."""
+    transcript_path = code_fork_transcript(hook)
+    if transcript_path is None:
         return None
 
     try:

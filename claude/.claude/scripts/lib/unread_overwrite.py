@@ -194,7 +194,7 @@ def live_session_transcripts():
         if subagents_dir is None:
             continue
         for transcript in subagents_dir.glob(subagent_name):
-            agent_id = transcript.stem.removeprefix(script_utils.SUBAGENT_NAME_PREFIX)
+            agent_id = script_utils.subagent_id_from_transcript_name(transcript.name)
             found.append((transcript, f"subagent {agent_id} of {session_name}"))
     return found
 

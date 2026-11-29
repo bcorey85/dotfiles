@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1348 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
+1349 changes, 25 with a measured gain, 285 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [verify-log refuses a done close-pass row with open boxes](notes/2026-11-29-verify-log-refuses-a-done-close-pass-row-with-open.md).
+Latest change: 2026-11-29, [A /code run cannot end on a ticked close pass without /close-branch and ticked boxes](notes/2026-11-29-a-code-run-cannot-end-on-a-ticked-close-pass.md).
 
 ## Top gains
 

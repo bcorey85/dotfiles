@@ -3,7 +3,9 @@
 On Stop only, also block a main-session message that ends on a permission question for a reversible step
 (permission_question.py), and a main-session message that says the session will do, or is doing, a step it has not
 started (announced_step.py); send every reason that holds. On SubagentStop only, also block a /code fork that
-dispatched a coder for a phase and ran no review of it and wrote no stop (fork_review.py).
+dispatched a coder for a phase and ran no review of it and wrote no stop (fork_review.py), and a /code fork whose
+coder ticked a close pass with no /close-branch call in the run or with a counted criteria box open
+(fork_close_pass.py).
 
 A sentence claims staging when it says `<is|are|were|was|now|all|been|left|remain|remains|stay|stays> staged`,
 `I staged`, `I've staged` or `I have staged`, and holds no `not`, `no`, `nothing`, `none`, `never` or
@@ -46,6 +48,7 @@ import sys
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
 import announced_step
+import fork_close_pass
 import fork_review
 import permission_question
 import script_utils
@@ -272,6 +275,7 @@ def main():
             reasons.append(f'{announced_step.REASON} Flagged line: "{announced}"')
     if hook.get("hook_event_name") == "SubagentStop":
         reasons.append(guarded("fork_review", fork_review.missing_review_reason, hook))
+        reasons.append(guarded("fork_close_pass", fork_close_pass.close_pass_reason, hook))
 
     line = stop_block.block_line(reasons, message, show_reply=is_main_session)
     if line is not None:

@@ -16,6 +16,8 @@ verdict is done|partial|missing|failed-check|needs-manual|overridden|no-criterio
 an overridden row with no `signoff` are gaps. no-criterion is only for a `Comment #n` row: the comment adds or changes
 no criterion; any other row with it exits 2. `line` is an integer or a range like "12-20" (the first number is kept).
 A `done` row whose `item` starts with the Agent-run tag and has empty `evidence` exits 2.
+A `done` row that names a close-pass phase of the plan (`Phase N ... close pass`) exits 2 and writes nothing while
+that phase has an open counted box (`lib/close_pass_boxes.py`), or when the plan does not parse.
 Empty rows are an error unless --result NA, which logs a run row with no result and exits 3.
 --escapes-only logs the escape rows of a run that was already logged in full; an escape logged once is not logged again.
 A run with no gaps prints ASKS OPEN in place of CLEAN while the branch review of this tree logged an `ask` finding;
@@ -49,6 +51,7 @@ import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
+import close_pass_boxes
 import plan_format
 import reviewed_tree
 import script_utils
@@ -399,6 +402,40 @@ def open_review_asks(context):
     return context.get(vc.REVIEW_ASKS) or []
 
 
+close_pass_phases = vc.raising_verify_error(close_pass_boxes.close_pass_phases)
+
+
+def refuse_open_close_pass_rows(rows, context):
+    """Raise VerifyError for a `done` row that names a close-pass phase of the plan whose criteria boxes are open.
+    Fails closed when a `done` row has the close-pass shape and the plan does not parse; no plan or no such row
+    changes nothing."""
+    rows_by_number = {}
+    for row in rows:
+        if row["verdict"] != "done":
+            continue
+        number = close_pass_boxes.close_pass_row_number(str(row["item"]))
+        if number is not None:
+            rows_by_number[number] = row
+    if not rows_by_number or not context["plan"]:
+        return
+
+    plan_lines = read_source(context["plan"], "plan").splitlines()
+    plan_rel = context["planRel"]
+    phases = close_pass_phases(plan_lines, plan_rel)
+    for entry in phases:
+        row = rows_by_number.get(entry["number"])
+        if row is None:
+            continue
+        open_boxes = close_pass_boxes.open_criteria_boxes(plan_lines, entry)
+        if not open_boxes:
+            continue
+        box_lines = "\n".join(f"  {plan_rel}:{line} {text}" for line, text in open_boxes)
+        raise vc.VerifyError(
+            f"row `{log_text(row['item'], 120)}` is `done`, but the close pass has open criteria boxes:\n{box_lines}\n"
+            "  Inside /close-branch Step 5, leave the row out. Anywhere else (/verify-branch included), finish the "
+            "pass and tick the boxes, or send the row as `partial`.\n  Nothing was written")
+
+
 def log_rows(args, context, top):
     options, flags = parse_options(args, ("--rows", "--result", "--asks-ruled"), ("--escapes-only",))
     if "--rows" not in options:
@@ -419,6 +456,7 @@ def log_rows(args, context, top):
     require_current_review(context, top)
 
     rows = load_rows(options["--rows"])
+    refuse_open_close_pass_rows(rows, context)
     if not_applicable and rows:
         raise vc.VerifyError("--result NA takes empty rows: the gate had nothing to check")
     if not rows and not not_applicable:

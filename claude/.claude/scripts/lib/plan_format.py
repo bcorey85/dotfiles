@@ -394,24 +394,34 @@ def phase_at(spans, index):
     return next((section_id for section_id, section in spans if section["start"] <= index < section["end"]), None)
 
 
+def manual_level_after(manual_level, line, level):
+    """The level of the open Manual Verification heading after this heading line, or None when none is open: a
+    heading of that level or a higher one closes it, a deeper one stays inside it."""
+    if MANUAL_HEADING.match(line):
+        return level if manual_level is None else min(manual_level, level)
+    if manual_level is not None and level > manual_level:
+        return manual_level
+    return None
+
+
 def manual_heading_step(scan, line, level, name, number):
     """Moves the Manual Verification scan over one heading line: it opens, deepens or closes the section."""
     scan["last"] = None
     manual = MANUAL_HEADING.match(line)
+    if manual and level not in SECTION_LEVELS:
+        raise PlanFormatError(f"{name}:{number}: a Manual Verification heading must be level 3 or level "
+                              f"4 (`### Manual Verification` or `#### Manual Verification`): "
+                              f"{line.strip()[:80]}")
+    open_level = scan["section_level"] if scan["in_section"] else None
+    new_level = manual_level_after(open_level, line, level)
+    scan["in_section"] = new_level is not None
+    if new_level is not None:
+        scan["section_level"] = new_level
     if manual:
-        if level not in SECTION_LEVELS:
-            raise PlanFormatError(f"{name}:{number}: a Manual Verification heading must be level 3 or level "
-                                  f"4 (`### Manual Verification` or `#### Manual Verification`): "
-                                  f"{line.strip()[:80]}")
-        if not scan["in_section"] or level <= scan["section_level"]:
-            scan["section_level"] = level
-        scan["in_section"] = True
         scan["qualifier"] = manual.group(2)
         scan["deeper_heading"] = None
-    elif scan["in_section"] and level > scan["section_level"]:
+    elif new_level is not None:
         scan["deeper_heading"] = line.strip()[:80]
-    else:
-        scan["in_section"] = False
 
 
 def manual_line_step(scan, line, is_fenced, name, position):
@@ -685,13 +695,14 @@ def agreed_gate_env(root, plan_rel):
     return [next(iter(variants)) for variants in seen.values() if len(variants) == 1]
 
 
+CLOSE_PASS_SKILL = "/close-branch"
 CLOSING_TITLE_END = r"\b(?!\s*\w)"
 CLOSING_PHASES = [
     (re.compile(r"^Refactor pass" + CLOSING_TITLE_END, re.I), "/refactor +deep"),
     (re.compile(r"^Test audit" + CLOSING_TITLE_END, re.I), "/test-audit"),
     (re.compile(r"^Verify pass" + CLOSING_TITLE_END, re.I), "/verify-branch"),
-    (re.compile(r"^Recap" + CLOSING_TITLE_END, re.I), "/close-branch"),
-    (re.compile(r"^Close pass" + CLOSING_TITLE_END, re.I), "/close-branch"),
+    (re.compile(r"^Recap" + CLOSING_TITLE_END, re.I), CLOSE_PASS_SKILL),
+    (re.compile(r"^Close pass" + CLOSING_TITLE_END, re.I), CLOSE_PASS_SKILL),
 ]
 
 

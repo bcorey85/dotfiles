@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1351 changes
+1353 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [verify-log refuses a done close-pass row with open boxes](notes/2026-11-29-verify-log-refuses-a-done-close-pass-row-with-open.md) [script/verify-log, script/close-pass-boxes] verify-log --rows exits 2 and writes nothing for a done row that names a close-pass phase whose counted criteria boxes are open.
 * [Session start names each deny rule missing from the live settings](notes/2026-11-29-session-start-names-each-deny-rule-missing-from.md) [script/deny-rule-check] A deny rule that git tracks in the dotfiles settings and the live settings file lacks is named in the session at its start.
 * [The suite hook denies a full suite for a one-script change](notes/2026-11-29-the-suite-hook-denies-a-full-suite-for-a-one.md) [script/memory-cap-scope, script/inline-interpreter-hint, script/one-script-change] A full-suite Bash call in a toolkit checkout is denied while the uncommitted change is one script and its test file, and the text names the scoped run.
 * [The push path names a red CI run of the pushed branch and master](notes/2026-11-29-the-push-path-names-a-red-ci-run-of-the-pushed.md) [script/pull-keep-index, script/branch-ci, script/ci-run] pull_keep_index prints the latest CI conclusion of the checked-out branch and of the default branch after the pull, as advice.
@@ -102,6 +103,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [A /code run cannot end on a ticked close pass without /close-branch and ticked boxes](notes/2026-11-29-a-code-run-cannot-end-on-a-ticked-close-pass.md) [script/fork-close-pass, script/staged-claim-gate, script/coder-gate] A script check sends a /code fork back at SubagentStop and at SubagentHandback when a coder ticked a close-pass phase and the fork never ran /close-branch, or a counted criteria box is still open.
 * [herdr-worktree names the commits a base lacks](notes/2026-11-29-herdr-worktree-names-the-commits-a-base-lacks.md) [script/herdr-worktree] herdr-worktree prints how many commits of origin's default branch an explicit base lacks, and still creates the worktree.
 * [A frontend-only change runs the nested package's own check](notes/2026-11-29-a-frontend-only-change-runs-the-nested-package-check.md) [script/check-discovery, script/gate-commands] In a repo whose only package.json sits in a subfolder, a change of that folder's files discovers the folder's lint, type check and tests instead of no command.
 * [A lane starts from its branch's upstream tip](notes/2026-11-29-a-lane-starts-from-its-branch-s-upstream-tip.md) [script/herdr-worktree] herdr-worktree starts a lane from the upstream tip when the branch is behind it, and refuses a branch that is both behind and ahead.

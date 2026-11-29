@@ -6,7 +6,8 @@ branch-wide code review ran on the current tree (or on an earlier tree that a co
 and print the dispatches. Exit codes:
   0 ready   2 loud failure (no criteria, missing file, no base, empty diff, detached HEAD, unknown option,
      bad notes-paths list)
-  3 several task dirs: ask which   4 no plan found: ticket-only (fetch the ticket, rerun with --ticket-file)
+  3 several task dirs: ask which   4 no plan found: ticket-only (put the ticket at the path the message names,
+     then rerun with --ticket-file)
 A <dir> or its plan.md path with plan.md and acceptance-criteria.md but no ticket runs `plan-only` (a spec.md path
 resolves to its folder too).
 
@@ -112,21 +113,28 @@ def folder_of_plan_file(target, top):
 find_plan_in_dir = vc.raising_verify_error(plan_format.find_plan_in_dir)
 
 
+def ticket_only_steps(ticket_path, location_note=""):
+    """The exit-4 steps that put a ticket at `ticket_path`, from queue items or from a tracker."""
+    return ("no plan or task dir found. Ticket-only: when the ticket is one or more ~/agent-evals/queue items, run "
+            f"`python3 ~/.claude/scripts/tools/queue_ticket.py {ticket_path} <slug>...`; for any other ticket, fetch "
+            f"it per _shared/jira-ticket.md and write its raw fields to {ticket_path}{location_note}. Then rerun "
+            f"with --ticket-file {ticket_path}.")
+
+
 def ticket_file_advice(resolver, top):
-    """The exit-4 instruction for a ticket-only run: write the fetched ticket where the resolver's `--home` puts a
-    plan folder for `<KEY>`, the ticket key the caller fills in."""
+    """The exit-4 instruction for a ticket-only run: put the ticket where the resolver's `--home` puts a plan folder
+    for `<KEY>`, the name the caller fills in (the key note says which)."""
     home = vc.run(["bash", resolver, "--home", "<KEY>"], cwd=top)
     if home.returncode != 0:
-        return ("no plan or task dir found. Ticket-only: fetch the ticket per _shared/jira-ticket.md, write its "
-                f"raw fields to a ticket file, then rerun with --ticket-file <that file>. The resolver could not "
-                f"name a folder for it (exit {home.returncode}): {home.stderr.strip()}")
+        return (ticket_only_steps("<ticket file>") + f" The resolver could not name a folder for it "
+                f"(exit {home.returncode}): {home.stderr.strip()}")
     ticket_path = f"{home.stdout.strip()}/00-ticket.md"
     git_dir = vc.run(["git", "rev-parse", "--absolute-git-dir"], cwd=top, check=True).stdout.strip()
     reboot_note = ""
     if pathlib.Path(ticket_path).is_relative_to(git_dir):
         reboot_note = " (that folder is in the git dir, so it survives a reboot)"
-    return ("no plan or task dir found. Ticket-only: fetch the ticket per _shared/jira-ticket.md, write its "
-            f"raw fields to {ticket_path}{reboot_note}, then rerun with --ticket-file {ticket_path}.")
+    key_note = " (<KEY>: the ticket key, or the area plus the date when there is none)"
+    return ticket_only_steps(ticket_path, reboot_note + key_note)
 
 
 def resolve_inputs(target, ticket_file, top):

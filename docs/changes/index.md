@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1333 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1335 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [The memory-cap deny text teaches a test command that keeps the runner's exit code](notes/2026-11-28-the-memory-cap-deny-text-teaches-a-test-command.md).
+Latest change: 2026-11-28, [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md).
 
 ## Top gains
 

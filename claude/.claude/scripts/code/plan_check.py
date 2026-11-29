@@ -12,9 +12,10 @@
                                          the ticket cannot be read, or when a plan folder holds neither a ticket
                                          nor a plan file (`spec.md`, `plan.md` or one `*-05-plan.md`).
 
-`check` also reads the plan's base tree (plan_base.py): each check in TREE_CHECKS gets the plan and one PlanBase and
-returns CheckRows. Their failures print, then their not-read lines (each printed once), after every other row, and a
-failure exits 1. A plan with a phase-structure failure skips them. A repo with no item for a check is never read.
+`check` also reads the plan's base tree (plan_base.py): each check in TREE_CHECKS gets the plan lines, the parsed
+plan, the plan path and one PlanBase, and returns CheckRows. Their failures print, then their not-read lines (each
+printed once), after every other row, and a failure exits 1. A plan with a phase-structure failure skips them. A repo
+with no item for a check is never read.
 """
 import json
 import os
@@ -28,13 +29,14 @@ import full_check
 import plan_ban_check
 import plan_base
 import plan_format
+import plan_named_path_check
 import script_utils
 import standing_rulings
 from plan_verification import verification_format_failure
 
 USAGE = "usage: plan_check.py check [--final] <plan>\n       plan_check.py owner <plan>"
 # Each check is (plan_lines, plan, plan_path, base) -> CheckRows.
-TREE_CHECKS = (plan_ban_check.ban_rows,)
+TREE_CHECKS = (plan_ban_check.ban_rows, plan_named_path_check.named_path_rows)
 
 
 def expected_red_failure(plan_lines, plan_name, repo_dir):

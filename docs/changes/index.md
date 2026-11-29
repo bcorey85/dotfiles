@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1340 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1341 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [plan_check fails a ban grep that hits a file no phase lists](notes/2026-11-29-plan-check-fails-a-ban-grep-that-hits-a-file-no.md).
+Latest change: 2026-11-29, [plan_check fails a path marked new that the base tree holds](notes/2026-11-29-plan-check-fails-a-path-marked-new-that-the-base.md).
 
 ## Top gains
 

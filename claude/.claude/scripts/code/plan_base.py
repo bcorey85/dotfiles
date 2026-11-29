@@ -8,6 +8,7 @@ from typing import NamedTuple
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / "lib")]
 import git_tree_files
+import path_summary
 import script_utils
 from git_tree_files import GitTreeError
 
@@ -22,6 +23,11 @@ class CheckRows(NamedTuple):
 def not_read_line(plan_path, what, reason):
     """`<plan>: base tree not read: <what>: <reason>`, with the first line of the reason only."""
     return f"{plan_path}: base tree not read: {what}: {script_utils.first_line(reason)}"
+
+
+def located_row(plan_path, line, text):
+    """`<plan>:<line>: ` and the text, with the plan's words escaped to one printable line."""
+    return f"{plan_path}:{line}: {path_summary.printable_name(text)}"
 
 
 def base_not_read(plan_path, error, what="base commit"):

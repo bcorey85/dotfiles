@@ -473,6 +473,16 @@ class PlanCheckVerdictTest(unittest.TestCase):
         self.assertIn("matches `src/a.ts` in the base tree", rows[1])
         self.assertIn("ban not run on the base tree", rows[2])
 
+    def test_a_path_marked_new_that_the_base_tree_holds_fails_the_check(self):
+        self.commit_hit()
+        text = phase_plan(" ", " ", extra="")
+        text = text.replace("## Phase 1: First\n\n", "## Phase 1: First\n\nAdd `src/a.ts` (new) here.\n\n", 1)
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("`src/a.ts` is marked (new)", done.stdout)
+
     def test_a_plan_with_a_structure_failure_runs_no_tree_check(self):
         self.commit_hit()
         text = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n- [ ] Phase 2: Second (risk: low)\n\n"

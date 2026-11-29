@@ -26,7 +26,7 @@ import rg_arguments
 import script_utils
 import shell_statements
 from git_tree_files import GitTreeError
-from plan_base import CheckRows, base_not_read
+from plan_base import CheckRows, base_not_read, located_row
 from shell_command import split_command_steps
 from shell_command_words import plain_simple_command
 from shell_quoting import escapes_expansion_in_double_quotes, unquoted_matches
@@ -234,7 +234,7 @@ class BanRun:
 
     def row(self, item, text):
         """`<plan>:<line>: ` and the text, with the plan's words escaped to one printable line."""
-        return f"{self.plan_path}:{item.line}: {path_summary.printable_name(text)}"
+        return located_row(self.plan_path, item.line, text)
 
     def check_item(self, item):
         try:

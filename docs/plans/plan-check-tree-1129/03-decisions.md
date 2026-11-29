@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 20/20 resolved
+> Status: 21/21 resolved
 
 ## Queue
 
@@ -25,6 +25,7 @@
 - [x] D18. Phase 1 shared helpers — from the review loop
 - [x] D19. Tagged items — from the review loop
 - [x] D20. Phase 1 cap-reached review — from the review loop
+- [x] D21. Phase 2 sweep and row helper — from the review loop
 
 ## Resolved
 
@@ -147,6 +148,10 @@
 ### 20. Phase 1 cap-reached review
 - **Choice:** two open findings (the UNQUOTED_GROUPING comment, the `} from` subtest) applied as the review gave them. Ruled by this session, 2026-11-29, under the user's standing rule to fix a cap finding with no ask.
 - **Close:** these two edits (one comment, one test) had no loop review. The permission check denied the closing review's start, and it was not run again. agent-evals-c3-owner (a session, not the user) ruled on 2026-11-29 that Phase 1 closes on them and that /verify-branch's branch-wide review must read them.
+
+### 21. Phase 2 sweep and row helper
+- **Choice:** `located_row` in `plan_base.py` builds the located row for both checks, and `plan_base.py` and `plan_ban_check.py` join Phase 2's files. Ruled by this session, 2026-11-29.
+- **Sweep:** run as the check runs (finished phases skipped): 70 of 70 parsed, 0 rows. With every phase read as open: 65 of 65 parsed, 34 marks, 1 row, true: herdr-tools-1122 marks `tests/scripts/test_hunk_review_pane.py` new, and its own Plan Deviations say the phase was already on master at the rebase. 0 false. The census of decision 5 compared a different base for this plan (not traced).
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

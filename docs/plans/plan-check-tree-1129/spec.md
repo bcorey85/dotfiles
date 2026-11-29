@@ -17,7 +17,7 @@
 
 - [x] Phase 0: Contracts — frozen at plan approval — atomic: one entry reader, with every caller repointed, and the base tree (risk: high)
 - [x] Phase 1: Walking skeleton — a ban grep that hits an unlisted file fails the plan (risk: low)
-- [ ] Phase 2: A path marked new that exists fails the plan (risk: low)
+- [x] Phase 2: A path marked new that exists fails the plan (risk: low)
 - [ ] Phase 3: An importer outside the file list fails the plan — atomic: the moved tables and the import reader have no caller without the check (risk: low)
 - [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
@@ -393,7 +393,7 @@ Estimate: source 45 lines, tests 120.
 
 #### 1. Check and wiring
 
-**Files**: `claude/.claude/scripts/code/plan_named_path_check.py` (new), `claude/.claude/scripts/code/plan_check.py`
+**Files**: `claude/.claude/scripts/code/plan_named_path_check.py` (new), `claude/.claude/scripts/code/plan_check.py`, `claude/.claude/scripts/code/plan_base.py`, `claude/.claude/scripts/code/plan_ban_check.py`
 **Changes**: `named_path_rows(plan_lines, plan, plan_path, base) -> CheckRows`. For each open, non-closing phase, a marked path, leading `./` cut, that equals a path in `base.paths()` is a failure, unless it is in the `listed_tree_paths` of the phases earlier in Phase Status order, open or done: an uncommitted plan is compared with HEAD, which holds what earlier phases landed. Exact match only. No mark means no base access. `GitTreeError` gives `base_not_read`. Add it to `TREE_CHECKS`.
 
 #### 2. Tests and gates
@@ -403,7 +403,7 @@ Estimate: source 45 lines, tests 120.
 
 #### 3. Change note
 
-**Files**: `docs/changes/notes/2026-11-29-plan-check-marked-new-paths.md` (new), `docs/changes/`
+**Files**: `docs/changes/notes/2026-11-29-plan-check-fails-a-path-marked-new-that-the-base.md` (new), `docs/changes/`
 **Changes**: one note, plus the generated pages.
 
 ### Success Criteria
@@ -577,6 +577,7 @@ Verdicts are asserted at `plan_check.py check` by subprocess on real temp repos,
 - Phase 0: ruled by this session (criteria owner `session`), 2026-11-29: `tests/scripts/toolkit_paths.py` joins the file list, because the copied coder gate imports `expected_red`.
 - Phase 0: ruled by this session (criteria owner `session`), 2026-11-29: a scope is every other backticked word with no blank, a File line that names only a scope wraps, a glob folder names its files, and the change note keeps the name `build_changes.py new` gave it. Two notes that name moved code (2026-11-02, 2026-11-25) follow the move. See decision 17.
 - Phase 1: ruled by this session (criteria owner `session`), 2026-11-29: the review moved shared facts to their owners; those modules and their four test files join the file list. See decision 18.
+- Phase 2: ruled by this session (criteria owner `session`), 2026-11-29: `plan_base.py` and `plan_ban_check.py` join the file list for the shared row helper. See decision 21.
 
 ## References
 

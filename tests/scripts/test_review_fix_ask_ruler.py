@@ -1124,22 +1124,9 @@ class HeldAskTest(unittest.TestCase):
             self.assertNotIn("review_fix.py launch", output, decided_by)
         self.assertEqual(self.logged_outcomes(), logged_before)
 
-    def test_a_retry_naming_a_partly_held_packet_compares_with_its_own_answers_after_a_carried_ruling(self):
-        self.packet(ONE_ASK)
-        carried_id = self.stored_state()["packet_id"]
-        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[FIRST_ASK, USER_ONLY_SECOND_ASK]))
-        packet_id = self.stored_state()["packet_id"]
-        self.asks_done("--by", "session", "--packet", packet_id, "accepted", "held")
-        self.asks_done("--by", "session", "--packet", carried_id, "rejected:no")
-
-        code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
-
-        self.assertEqual(code, 0, output)
-        self.assertIn("already logged", output)
-
     def accept_the_current_packet_then_rule_the_carried_one(self, carried_outcome):
         """Answers `accepted held` on the current packet, then rules the carried packet. Returns the current id."""
-        self.packet(ONE_ASK)
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[THIRD_ASK]))
         carried_id = self.stored_state()["packet_id"]
         self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[FIRST_ASK, USER_ONLY_SECOND_ASK]))
         packet_id = self.stored_state()["packet_id"]
@@ -1149,6 +1136,28 @@ class HeldAskTest(unittest.TestCase):
 
     def test_a_retry_prints_its_fix_run_again_after_a_carried_rejection(self):
         packet_id = self.accept_the_current_packet_then_rule_the_carried_one("rejected:no")
+
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("already logged", output)
+        self.assertIn(self.stored_state()["asks_launch_line"], output)
+
+    def test_a_retry_is_refused_when_the_user_rejects_the_held_packet_after_a_carried_ruling(self):
+        packet_id = self.accept_the_current_packet_then_rule_the_carried_one("accepted")
+        self.asks_done("--by", "user", "--packet", f"{packet_id}-held", "rejected:no")
+
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("the findings file no longer holds this packet's asks", output)
+        self.assertNotIn("review_fix.py launch", output)
+
+    def test_a_retry_prints_its_fix_run_again_when_only_the_held_packet_was_ruled_since(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[FIRST_ASK, USER_ONLY_SECOND_ASK]))
+        packet_id = self.stored_state()["packet_id"]
+        self.asks_done("--by", "session", "--packet", packet_id, "accepted", "held")
+        self.asks_done("--by", "user", "--packet", f"{packet_id}-held", "rejected:no")
 
         code, output = self.run_script(["asks-done", "--by", "session", "--packet", packet_id, "accepted"])
 
@@ -1165,11 +1174,7 @@ class HeldAskTest(unittest.TestCase):
         self.assertNotIn("review_fix.py launch", output)
 
     def test_the_repeat_of_a_carried_ruling_prints_no_retry_sentence_when_the_held_call_was_partly_held(self):
-        self.packet(ONE_ASK)
-        carried_id = self.stored_state()["packet_id"]
-        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[FIRST_ASK, USER_ONLY_SECOND_ASK]))
-        self.asks_done("--by", "session", "--packet", self.stored_state()["packet_id"], "accepted", "held")
-        self.asks_done("--by", "session", "--packet", carried_id, "rejected:no")
+        self.accept_the_current_packet_then_rule_the_carried_one("rejected:no")
 
         code, output = self.run_script(["asks-done", "--by", "session", "rejected:no"])
 

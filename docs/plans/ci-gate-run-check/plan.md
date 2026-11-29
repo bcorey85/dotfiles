@@ -77,3 +77,4 @@ Commit: ci-gate: satisfied only by a green run on the reviewed head
 
 - Ruling (session agent-evals-6b, 2026-11-28, no criterion changed): the reword of the /code skill's `--ci-gate` resume sentence and its rule-anchors row stay out of this branch, with no rule-meter run; agent-evals-6b queues the resume gap and the `review_loop_script.py` docstring as one follow-up.
 - Ruling (session dotfiles-ci-gate-run-check, 2026-11-28, no criterion changed): the two findings left open at the review cap, the long docstring and the temp folders left by `fake_gh.py`, are accepted and fixed.
+- Ruling (session agent-evals-6b, 2026-11-28, no criterion changed): the push of the two refactor nits goes out on a branch review logged with `verify-log review`, then a green script-tests run on the pushed head ends the lane, with no closing /review and no second /refactor unless that review changes more than docs, comments or test wording.

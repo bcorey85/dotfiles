@@ -134,6 +134,10 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   the setting a second time is skipped and queued. Only the user switching the file off during one gate run reaches it,
   and no session hit it. The left-out-is-None fix stays, its test is not edited, and the case is a known limit in the
   change note.
+- Ruling (session agent-evals-6b, 2026-11-29, no criterion changed): the docs-only rule is accepted as narrowed in
+  `phase-2-draft.md` (the branch's newest run is green and the diff to it lists no workflow path), stricter than Phase 2
+  item 1. The section's opening paragraph (LB05, no local full suite with the setting on) ships metered as a third rule.
+  The change file's kind is `structured`. Detectors and scenarios wait for the agent-evals worktree that session names.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

@@ -472,7 +472,7 @@ def new_state(options, packet, packet_id):
     identity = {"skill": options.skill, "scope": options.scope, "lane": options.lane, "iter": packet["iter"],
                 "review_round": packet["review_round"], "spec_iter": packet["spec_iter"],
                 "fix_rounds": packet["fix_rounds"], "post_cap_passes": packet["post_cap_passes"],
-                "status": packet["status"], "branch": script_utils.current_branch(".") or "-",
+                "status": packet["status"], "branch": script_utils.branch_or_placeholder("."),
                 "source": options.source, "fixed_paths": fixed_paths,
                 "files_touched": [str(path) for path in packet["files_touched"]]}
     state = {key: identity[key] for key in PACKET_IDENTITY_KEYS}

@@ -82,7 +82,7 @@ def finding_asks(packet):
 def ask_context(repo, packet, run_info):
     """The run fields the ask rows share. lane and phase come from the /code run's record (run_info), which holds
     none when the run left no record: the rows then carry lane `none` and no phase."""
-    context = {"branch": script_utils.current_branch(repo) or "-", "lane": run_info.get("lane", "none"),
+    context = {"branch": script_utils.branch_or_placeholder(repo), "lane": run_info.get("lane", "none"),
                "scope": SCOPE_PHASE, "iter": packet["iter"], "review_round": packet["review_round"]}
     if run_info.get("phase"):
         context["phase"] = run_info["phase"]
@@ -286,15 +286,9 @@ def verified_phase_relay(call, asks, filed_at):
         return None, ruling_relay.relay_refusal_line(error)
 
 
-def may_reject_wanted(asks):
-    """Whether every user-only ask of `asks` is a wanted-change ask, which a session may reject itself."""
-    user_only_asks = [item for item in asks if item.get(USER_ONLY_KEY)]
-    return all(review_asks.is_wanted_change_ask(item) for item in user_only_asks)
-
-
 def instruction_for(asks):
     """The `rule_instruction` of `asks`, with the wanted-change flag computed."""
-    return rule_instruction(asks, may_reject_wanted(asks))
+    return rule_instruction(asks, review_asks.may_reject_wanted(asks))
 
 
 class OutcomeLog(NamedTuple):

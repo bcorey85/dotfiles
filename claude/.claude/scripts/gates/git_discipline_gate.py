@@ -28,7 +28,12 @@
      record passes, and so does a lone, placed `git push` of one plain branch (`<remote> <refspec>`), the command's
      only step besides a `cd` the gate follows, whose commits, none a merge, each change only notes paths
      (notes_only_push.py, the list read at the commit the push updates). A
-     denied push the gate could not place says which folder it judged
+     denied push the gate could not place says which folder it judged. A `git push` of the checked-out branch (no
+     refspec, or a source of HEAD, @ or that branch) is also denied while that branch holds an unruled phase ask
+     (push_asks.py); `gh pr create` is not checked for asks. Any other push form and a lone notes-only push pass;
+     the value word of an option the parsing owners cannot read is read as a remote or refspec, so such a push may
+     be judged either way. A batch that holds a user-only ask passes with a note to the model, and an unreadable
+     store with a line on stderr
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -62,6 +67,7 @@ import commit_pathspec
 import directory_emptying_deletes
 import docker_run_names
 import git_commit_calls
+import git_destructive_calls
 import hook_input
 import land_lane_calls
 import merge_in_progress
@@ -437,9 +443,14 @@ def run(raw):
 
     check_shared_clone_commit(command, calls, payload_cwd)
     check_land_lane(command)
-    check_push_reviewed(command, calls, payload_cwd)
+    judged_pushes = judged_push_folders(command, calls, payload_cwd)
+    check_push_reviewed(command, judged_pushes, payload_cwd)
+    push_notes = check_push_asks(command, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
+    if push_notes:
+        # Every rule has passed, so no denial follows this JSON line.
+        hook_input.emit_added_context("PreToolUse", "\n".join(push_notes))
 
 
 def check_land_lane(command):
@@ -586,15 +597,6 @@ def check_directory_emptying(command, payload_cwd):
                     f"can run `rm -r {shlex.quote(folder)}` themselves.")
 
 
-def opens_pull_request(command):
-    """True when a step of the command runs `gh pr create`."""
-    code = shell_statements.shell_code(command)
-    for words in shell_command.step_words(code):
-        if len(words) >= 3 and os.path.basename(words[0]) == "gh" and words[1:3] == ["pr", "create"]:
-            return True
-    return False
-
-
 def push_is_notes_only(command, call, payload_cwd):
     """True when the `git push` call is the command's only step besides a `cd` the gate follows and sends only notes
     paths (notes_only_push.py). An earlier step can commit after the hook reads HEAD, so a longer command, a command
@@ -620,25 +622,132 @@ def push_denial(directory, call):
     judged, and the form the gate can place."""
     base = reviewed_tree.newest_reviewable_base(directory)
     text = PUSH_UNREVIEWED_DENIED_WITH_BASE.format(base=base) if base else PUSH_UNREVIEWED_DENIED
+    return with_unplaced_note(text, directory, call)
+
+
+def with_unplaced_note(text, directory, call):
+    """`text`, and for a push the gate could not place, the folder it judged and the form it can place."""
     if call is None or call.placed:
         return text
-    return f"{text}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"
+    return f"{text.rstrip('.')}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"
 
 
-def check_push_reviewed(command, calls, payload_cwd):
-    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
-    A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
-    is judged at the hook's cwd, with no call."""
+def opens_pull_request(command):
+    """True when a step of the command runs `gh pr create`."""
+    code = shell_statements.shell_code(command)
+    for words in shell_command.step_words(code):
+        if len(words) >= 3 and os.path.basename(words[0]) == "gh" and words[1:3] == ["pr", "create"]:
+            return True
+    return False
+
+
+def judged_push_folders(command, calls, payload_cwd):
+    """The (folder, call) pairs rule 8 judges, computed once per command: each `git push` call with its folder, and
+    a `gh pr create` at the hook's cwd with no call."""
     judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
     if opens_pull_request(command):
         judged.append((payload_cwd, None))
-    for directory, call in judged:
+    return judged
+
+
+# The push options after which a push sends no checked-out branch alone: every branch, or a deletion.
+NO_BRANCH_PUSH_OPTIONS = (("--all", "--al"), ("--branches", "--b"), ("--mirror", "--m"), ("--delete", "--de"))
+TAGS_OPTION = ("--tags", "--ta")
+
+
+def refspecs_without_tag_pairs(refspecs):
+    """The refspecs with each `tag` word and the tag name after it dropped."""
+    kept = []
+    for index, refspec in enumerate(refspecs):
+        follows_tag = index > 0 and refspecs[index - 1] == "tag"
+        if refspec != "tag" and not follows_tag:
+            kept.append(refspec)
+    return kept
+
+
+def push_sends_checked_out_branch(call, folder):
+    """True for a `git push` with no refspec, or with a refspec whose source is HEAD, `@` or the branch checked out in
+    `folder` (`refs/heads/` and a leading `+` dropped). A deletion, `--all`, `--branches`, `--mirror`, a push that
+    sends only tags (`--tags` with no refspec, or `tag <name>` pairs) and another source pass. `--tags` and `tag
+    <name>` do not exempt a refspec listed beside them. Limit: the value word of an option that is not in
+    PUSH_VALUE_OPTIONS as spelled (a cluster `-uo x`, an abbreviation `--push-opt x`, `--recurse-submodules check`)
+    is read as the remote or a refspec."""
+    words = git_destructive_calls.push_arguments(call)
+    value_letters = shell_command.one_letter_options(git_destructive_calls.PUSH_VALUE_OPTIONS)
+    pushes_tags = False
+    for word in words:
+        if any(shell_command.is_long_prefix(word, *option) for option in NO_BRANCH_PUSH_OPTIONS):
+            return False
+        if shell_command.is_long_prefix(word, *TAGS_OPTION):
+            pushes_tags = True
+        if shell_command.is_short_cluster(word) and "d" in shell_command.flags_before_value(word, value_letters):
+            return False
+    all_refspecs = [word for word in words if not word.startswith("-")][1:]
+    if not all_refspecs:
+        return not pushes_tags
+    refspecs = refspecs_without_tag_pairs(all_refspecs)
+    branch = script_utils.current_branch(folder)
+    for refspec in refspecs:
+        source = refspec.partition(":")[0].lstrip("+").removeprefix("refs/heads/")
+        if source and source in ("HEAD", "@", branch):
+            return True
+    return False
+
+
+def check_push_reviewed(command, judged_pushes, payload_cwd):
+    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
+    A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
+    is judged at the hook's cwd, with no call."""
+    for directory, call in judged_pushes:
         state = reviewed_tree.push_review_state(directory)
         if state != reviewed_tree.PUSH_CHANGED:
             continue
         if call is not None and push_is_notes_only(command, call, payload_cwd):
             continue
         raise DenyError(push_denial(directory, call))
+
+
+def ask_folder(directory, call):
+    """The folder whose repo the ask check reads for a `git push`: the `--git-dir` holder a placed push names, else
+    `directory`; `--work-tree` does not choose the repo."""
+    if not call.placed:
+        return directory
+    git_dir_folder = git_dir_holder(call.git_dir)
+    if git_dir_folder is not None:
+        return git_dir_folder
+    return directory
+
+
+def check_push_asks(command, judged_pushes, payload_cwd):
+    """Rule 8, second part: a `git push` that sends the checked-out branch, when that branch holds an unruled phase
+    ask (push_asks.py). `gh pr create` and any other push form pass. A denial raises, except for a `git push` that
+    `push_is_notes_only` passes. Returns the notes of batches that hold a user-only ask, for the caller to hand on.
+    push_asks is imported only when the command sends the branch."""
+    judged = []
+    for directory, call in judged_pushes:
+        if call is None:
+            continue
+        folder = ask_folder(directory, call)
+        if push_sends_checked_out_branch(call, folder):
+            judged.append((directory, folder, call))
+    if not judged:
+        return []
+    gate_file = os.path.realpath(__file__)
+    gates_dir = os.path.dirname(gate_file)
+    scripts_dir = os.path.dirname(gates_dir)
+    sys.path.insert(0, os.path.join(scripts_dir, "review"))
+    import push_asks
+    notes = []
+    for directory, folder, call in judged:
+        standing = push_asks.asks_against_push(folder)
+        if standing.note and standing.note not in notes:
+            notes.append(standing.note)
+        if not standing.denial:
+            continue
+        if push_is_notes_only(command, call, payload_cwd):
+            continue
+        raise DenyError(with_unplaced_note(standing.denial, directory, call))
+    return notes
 
 
 def check_destructive(call):

@@ -24,7 +24,9 @@ Scripts live in `claude/.claude/scripts/`, tests in `tests/scripts/`.
 1. New `review/push_asks.py`, one function that takes the judged folder and returns what stands against a push of its
    checked-out branch: nothing, a denial text or a note text (a small NamedTuple). The gate asks it only for a call that
    sends the checked-out branch: a `git push` with no refspec, or with a refspec source of `HEAD`, `@` or that branch (a
-   leading `+` counts the same). `gh pr create` and a `git push` the gate cannot place are not checked for asks. Every other form passes: a deletion, a tag
+   leading `+` counts the same). `gh pr create`, a `git push` the gate cannot place and a `git push` after a `switch` or
+   HEAD-moving `checkout` earlier in the same command and folder (`git_destructive_calls.moves_head`) are not checked
+   for asks. Every other form passes: a deletion, a tag
    push, `--all`, `--branches`, `--mirror`, another source, and an option form the existing
    parsing owners cannot read.
    - The repo is `script_utils.repo_root(folder)`, the batch is `handback_store.unruled_phase_asks(str(repo))`. No
@@ -70,8 +72,8 @@ written by `handback_store.record_phase_asks_open` and ruled by `phase_asks.py`.
 
 #### Automated Verification
 
-- [ ] **Gate tests**: the cases above - `python3 tests/parallel_tests.py test_git_discipline_gate.py`
-- [ ] **Lint**: the changed files - `bash tests/lint.sh claude/.claude/scripts/gates/git_discipline_gate.py claude/.claude/scripts/review/push_asks.py tests/scripts/test_git_discipline_gate.py`
+- [x] **Gate tests**: the cases above - `python3 tests/parallel_tests.py test_git_discipline_gate.py`
+- [x] **Lint**: the changed files - `bash tests/lint.sh claude/.claude/scripts/gates/git_discipline_gate.py claude/.claude/scripts/review/push_asks.py tests/scripts/test_git_discipline_gate.py`
 
 ## Plan Deviations
 
@@ -109,3 +111,10 @@ written by `handback_store.record_phase_asks_open` and ruled by `phase_asks.py`.
   folder denied pushes of another repo, which AC4 forbids; 388 of 1617 recent home push calls are unplaced. This replaces
   the part of the earlier ruling that denied such a push with a note. The reviewed-tree check's handling of unplaced
   pushes stays as it is. No more narrowing: a new finding on the ask check that needs a ruling stops the lane.
+- Ruling by session agent-evals-6b, 2026-11-28 (criteria owner plan): a push after a `switch` or a HEAD-moving
+  `checkout` earlier in the same command and folder passes with no ask check, because the branch at the hook is not the
+  branch the push sends. AC1 and AC4 are reworded to say "the gate can place" covers the branch too. This overrides the
+  "No more narrowing" line above for these two criteria only; a further ruling on the ask check drops the branch from
+  this merge.
+- Ruling by session agent-evals-6b, 2026-11-28: the `push_sends_checked_out_branch` limit line names the accepted
+  passes: a `$(...)` or `$VAR` refspec, `:` (matching push) and a revision such as `HEAD~0`. No criterion changes.

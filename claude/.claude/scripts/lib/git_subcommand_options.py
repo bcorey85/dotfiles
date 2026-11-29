@@ -1,8 +1,8 @@
 """Option facts for git subcommands: false config values, the protected branch names,
 how `checkout`, `switch` and `restore` options take their values, and `--pathspec-from-file` (shared by
-checkout, restore and commit). The git discipline gate, git_destructive_calls.py and commit_pathspec.py
-import them from here. git's own options before the subcommand live in
-shell_command.git_options."""
+checkout, restore and commit), and the `refspecs_without_tag_pairs` push helper. The git discipline gate (which
+imports the refspec helper), git_destructive_calls.py and commit_pathspec.py import them from here. git's own
+options before the subcommand live in shell_command.git_options."""
 from shell_command import flags_before_value, is_long_prefix, is_short_cluster
 
 PROTECTED_BRANCHES = {"main", "master"}
@@ -65,10 +65,13 @@ def takes_separate_value(argument):
 
 
 def refspecs_without_tag_pairs(refspecs):
-    """The refspecs with each `tag` word and the tag name after it dropped."""
+    """The refspecs with each `tag` word and the tag name after it dropped, so `tag tag HEAD` keeps HEAD."""
     kept = []
-    for index, refspec in enumerate(refspecs):
-        follows_tag = index > 0 and refspecs[index - 1] == "tag"
-        if refspec != "tag" and not follows_tag:
-            kept.append(refspec)
+    index = 0
+    while index < len(refspecs):
+        if refspecs[index] == "tag":
+            index += 2
+            continue
+        kept.append(refspecs[index])
+        index += 1
     return kept

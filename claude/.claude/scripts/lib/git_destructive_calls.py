@@ -154,6 +154,25 @@ def switch_discards_changes(call):
     return any(discards_on_switch(option, value_letters) for option in options)
 
 
+def moves_head(call, names_tracked_path=lambda word: False):
+    """True for `switch` and for a `checkout` that names a branch or tree-ish and no path (`checkout other`, `checkout
+    -b new`, `checkout -`). `checkout -- f`, `checkout <tree> f`, `checkout <tree> -- f` and `checkout -p` read paths
+    and leave HEAD where it is. A call that is only `checkout <word>` is a path when `names_tracked_path(word)` says
+    so (the caller knows the folder), else a branch."""
+    if call.subcommand == "switch":
+        return True
+    if call.subcommand != "checkout" or "--" in call.arguments:
+        return False
+    options = call.arguments
+    if any(option == "-p" or is_long_prefix(option, "--patch", "--pa") for option in options):
+        return False
+    if checkout_names_paths(options, SWITCH_VALUE_LETTERS["checkout"]):
+        return False
+    if len(options) == 1 and names_tracked_path(options[0]):
+        return False
+    return any(not option.startswith("-") or option == "-" for option in options)
+
+
 def discards_whole_tree(call):
     """True for `checkout -f`, `switch -f` and `switch --discard-changes`, and for `checkout` or `restore` given a
     pathspec that names the whole work tree. `restore --staged .` only unstages, so it passes unless `--worktree` is

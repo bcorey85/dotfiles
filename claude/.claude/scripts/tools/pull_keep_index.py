@@ -318,14 +318,19 @@ def paths_differing_from_commit(repo, commit, blocking):
         read_tree = run_in_repo(repo, "read-tree", commit, env=env)
         if read_tree.returncode != 0:
             return None
-        # With no stat data `diff-files` lists every path until refreshed; a differing file exits 0.
-        refreshed = run_in_repo(repo, "--literal-pathspecs", "add", "--refresh", "--", *blocking, env=env)
+        # The paths go on stdin, so a long list cannot overflow the argument limit. With no stat data `diff-files`
+        # lists every unrefreshed path without hashing it, so only the refresh reads the blocking files; a differing
+        # file exits 0. `diff-files` takes no pathspec file, so its whole listing is cut down to `blocking`.
+        pathspecs = "".join(f"{name}\0" for name in blocking).encode("utf-8", "surrogateescape")
+        refreshed = run_in_repo(repo, "--literal-pathspecs", "add", "--refresh", "--pathspec-from-file=-",
+                                "--pathspec-file-nul", env=env, stdin=pathspecs)
         if refreshed.returncode != 0:
             return None
-        listed = run_in_repo(repo, "--literal-pathspecs", "diff-files", "--name-only", "-z", "--", *blocking, env=env)
+        listed = run_in_repo(repo, "diff-files", "--name-only", "-z", env=env)
         if listed.returncode != 0:
             return None
-        return {name for name in os.fsdecode(listed.stdout).split("\0") if name}
+        listed_names = {name for name in os.fsdecode(listed.stdout).split("\0") if name}
+        return listed_names & set(blocking)
 
 
 def blocker_inputs(repo, commit):

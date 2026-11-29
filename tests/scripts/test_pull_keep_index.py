@@ -1886,6 +1886,33 @@ class BlockingFilesTextTest(ImportedModuleTest):
         self.assertEqual(self.blocking_text(**failing), "")
 
 
+class PathsDifferingFromCommitTest(ImportedModuleTest):
+    def test_paths_go_on_stdin_and_only_the_differing_blocking_path_is_listed(self):
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        for name in ("same", "other", "unrelated"):
+            (folder / name).write_text(f"{name}\n")
+        subprocess.run(["git", "-C", str(folder), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(folder), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(folder), *identity, "commit", "-qm", "c"], check=True)
+        (folder / "other").write_text("changed\n")
+        (folder / "unrelated").write_text("changed too\n")
+        calls = []
+        real_run = self.module.run_in_repo
+
+        def recording_run(repo, *arguments, **keywords):
+            calls.append(arguments)
+            return real_run(repo, *arguments, **keywords)
+
+        with unittest.mock.patch.object(self.module, "run_in_repo", side_effect=recording_run):
+            differing = self.module.paths_differing_from_commit(str(folder), "HEAD", ["same", "other"])
+        self.assertEqual(differing, {"other"})
+        for arguments in calls:
+            self.assertNotIn("same", arguments, "a blocking path was passed in argv")
+            self.assertNotIn("other", arguments, "a blocking path was passed in argv")
+
+
 class PrintedCommandQuotingTest(ImportedModuleTest):
     """Every command the script prints for the user must survive a repo path or remote with a space."""
 

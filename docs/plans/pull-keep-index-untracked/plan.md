@@ -55,8 +55,8 @@ Size estimate: 40 lines of code, 90 lines of tests. Over 60 code lines outside t
 
 #### Automated Verification
 
-- [ ] **Script tests**: the cases above - `python3 tests/parallel_tests.py test_pull_keep_index.py`
-- [ ] **Lint**: the changed files - `bash tests/lint.sh claude/.claude/scripts/tools/pull_keep_index.py tests/scripts/test_pull_keep_index.py`
+- [x] **Script tests**: the cases above - `python3 tests/parallel_tests.py test_pull_keep_index.py`
+- [x] **Lint**: the changed files - `bash tests/lint.sh claude/.claude/scripts/tools/pull_keep_index.py tests/scripts/test_pull_keep_index.py`
 
 ## Plan Deviations
 

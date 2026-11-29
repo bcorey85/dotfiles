@@ -30,8 +30,9 @@
      (notes_only_push.py, the list read at the commit the push updates). A
      denied push the gate could not place says which folder it judged. A placed `git push` of the checked-out
      branch (no refspec, or a source of HEAD, @ or that branch) is also denied while that branch holds an unruled
-     phase ask (push_asks.py); `gh pr create` and a push the gate could not place are not checked for asks. Any
-     other push form and a lone notes-only push pass;
+     phase ask (push_asks.py); `gh pr create`, a push the gate could not place and a push after a `switch` or
+     HEAD-moving `checkout` earlier in the command and folder are not checked for asks. Any other push form and a
+     lone notes-only push pass;
      the value word of an option the parsing owners cannot read is read as a remote or refspec, so such a push may
      be judged either way. A batch that holds a user-only ask passes with a note to the model, and an unreadable
      store with a line on stderr
@@ -447,7 +448,7 @@ def run(raw):
     check_land_lane(command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
     check_push_reviewed(command, judged_pushes, payload_cwd)
-    push_notes = check_push_asks(command, judged_pushes, payload_cwd)
+    push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
     if push_notes:
@@ -646,8 +647,9 @@ def opens_pull_request(command):
 
 
 def judged_push_folders(command, calls, payload_cwd):
-    """The (folder, call) pairs rule 8 judges, computed once per command: each `git push` call with its folder, and
-    a `gh pr create` at the hook's cwd with no call."""
+    """The (folder, call) pairs the review half of rule 8 judges, computed once per command: each `git push` call with
+    its folder, and a `gh pr create` at the hook's cwd with no call. `check_push_asks` re-resolves each folder with
+    `repo_folder_of_call`, which honours `--git-dir`."""
     judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
     if opens_pull_request(command):
         judged.append((payload_cwd, None))
@@ -661,11 +663,12 @@ TAGS_OPTION = ("--tags", "--ta")
 
 def push_sends_checked_out_branch(call, folder):
     """True for a `git push` with no refspec, or with a refspec whose source is HEAD, `@` or the branch checked out in
-    `folder` (`refs/heads/` and a leading `+` dropped). A deletion, `--all`, `--branches`, `--mirror`, a push that
-    sends only tags (`--tags` with no refspec, or `tag <name>` pairs) and another source pass. `--tags` and `tag
-    <name>` do not exempt a refspec listed beside them. Limit: the value word of an option that is not in
-    PUSH_VALUE_OPTIONS as spelled (a cluster `-uo x`, an abbreviation `--push-opt x`, `--recurse-submodules check`)
-    is read as the remote or a refspec."""
+    `folder` (`refs/heads/`, `heads/` and a leading `+` dropped). A deletion, `--all`, `--branches`, `--mirror`, a push
+    that sends only tags (`--tags` with no refspec, or `tag <name>` pairs) and another source pass. `--tags` and `tag
+    <name>` do not exempt a refspec listed beside them. Limits: a `$(...)` or `$VAR` refspec, `:` (matching push) and
+    a revision such as `HEAD~0` pass; the value word of an option that is not in PUSH_VALUE_OPTIONS as spelled (a
+    cluster `-uo x`, an abbreviation `--push-opt x`, `--recurse-submodules check`) is read as the remote or a
+    refspec."""
     words = git_destructive_calls.push_arguments(call)
     value_letters = shell_command.one_letter_options(git_destructive_calls.PUSH_VALUE_OPTIONS)
     pushes_tags = False
@@ -683,7 +686,8 @@ def push_sends_checked_out_branch(call, folder):
     branch = script_utils.current_branch(folder)
     for refspec in refspecs:
         source = refspec.partition(":")[0].lstrip("+").removeprefix("refs/heads/")
-        if source and source in ("HEAD", "@", branch):
+        # A branch literally named `heads/x` still matches its own plain name.
+        if source and (source in ("HEAD", "@", branch) or source.removeprefix("heads/") == branch):
             return True
     return False
 
@@ -701,16 +705,41 @@ def check_push_reviewed(command, judged_pushes, payload_cwd):
         raise DenyError(push_denial(directory, call))
 
 
-def check_push_asks(command, judged_pushes, payload_cwd):
+def moved_head_before(call, calls, folder):
+    """True when a placed `switch` or HEAD-moving `checkout` runs before `call` in the same command and `folder`."""
+    for earlier in calls:
+        if earlier is call:
+            return False
+        if not earlier.placed:
+            continue
+        earlier_folder = repo_folder_of_call(earlier, earlier.directory)
+        if os.path.realpath(earlier_folder) != os.path.realpath(folder):
+            continue
+        if git_destructive_calls.moves_head(earlier, lambda word, where=earlier_folder: tracks_path(where, word)):
+            return True
+    return False
+
+
+def tracks_path(folder, word):
+    """True when `git ls-files` lists a tracked path for `word` (literal pathspec) in `folder`, a deleted file too. A
+    git failure reads as no."""
+    listed = script_utils.git_output(folder, "--literal-pathspecs", "ls-files", "--", word)
+    return bool(listed)
+
+
+def check_push_asks(command, calls, judged_pushes, payload_cwd):
     """Rule 8, second part: a `git push` that sends the checked-out branch, when that branch holds an unruled phase
-    ask (push_asks.py). `gh pr create`, a push the gate could not place and any other push form pass unchecked. A
-    denial raises, except for a `git push` that `push_is_notes_only` passes. Returns the notes of batches that hold a
-    user-only ask, for the caller to hand on. push_asks is imported only when the command sends the branch."""
+    ask (push_asks.py). `gh pr create`, a push the gate could not place, a push after a `switch` or HEAD-moving
+    `checkout` earlier in the command and folder, and any other push form pass unchecked. A denial raises, except for
+    a `git push` that `push_is_notes_only` passes. Returns the notes of batches that hold a user-only ask, for the
+    caller to hand on. push_asks is imported only when the command sends the branch."""
     judged = []
     for directory, call in judged_pushes:
         if call is None or not call.placed:
             continue
         folder = repo_folder_of_call(call, directory)
+        if moved_head_before(call, calls, folder):
+            continue
         if push_sends_checked_out_branch(call, folder):
             judged.append((folder, call))
     if not judged:

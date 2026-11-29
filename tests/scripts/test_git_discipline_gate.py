@@ -1294,10 +1294,51 @@ class PushUnruledAsksTest(GateCaseBase):
                     "git push --tags origin HEAD", "git push --tags origin feature", "git push origin HEAD tag v1",
                     "git push origin feature tag v1", "git push -o ci.skip origin", "git push --push-option=x",
                     "git push -o x origin feature", "git push --repo=origin",
-                    "git push --recurse-submodules=check origin")
+                    "git push --recurse-submodules=check origin", "git push origin heads/feature",
+                    "git push origin tag tag HEAD")
         for command in commands:
             with self.subTest(command=command):
                 self.assert_denied(command, self.DENIED, cwd=self.repo)
+
+    def test_a_push_of_a_branch_named_with_a_heads_prefix_is_denied_by_its_plain_name(self):
+        lane = self.repo_on("heads/x")
+        write_and_commit(lane, "app.py", "print('a')\n", "base")
+        open_phase_asks(lane, [PLAIN_ASK], "heads/x")
+        self.assert_denied("git push origin heads/x", self.DENIED, cwd=lane)
+
+    def test_a_push_after_a_switch_or_head_moving_checkout_in_the_same_folder_passes(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        commands = ("git switch other && git push origin HEAD", "git checkout other && git push",
+                    "git checkout -b new && git push -u origin HEAD", "git -C . switch other; git push",
+                    f"git -C {self.repo} checkout other && git -C {self.repo} push")
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_silent_pass(command)
+
+    def test_a_push_after_a_switch_from_another_branch_passes(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "other-branch")
+        self.assert_silent_pass("git switch feature && git push")
+
+    def test_a_push_after_a_path_checkout_or_before_a_switch_or_in_another_folder_is_denied(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        elsewhere = self.repo_on("feature")
+        commands = ("git checkout -- f && git push", "git checkout other -- f && git push",
+                    "git checkout -p other && git push", "git push && git switch other",
+                    f"git -C {elsewhere} switch other && git push", "git checkout app.py && git push")
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_denied(command, self.DENIED, cwd=self.repo)
+
+    def test_a_push_after_a_whole_tree_checkout_in_a_linked_worktree_is_denied(self):
+        linked = self.tmp / "linked"
+        git(self.repo, "worktree", "add", "-q", "-b", "lane2", str(linked))
+        open_phase_asks(linked, [PLAIN_ASK], "lane2")
+        self.assert_denied("git checkout . && git push", self.DENIED, cwd=linked)
+
+    def test_a_push_after_a_checkout_of_a_deleted_tracked_file_is_denied(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        (self.repo / "app.py").unlink()
+        self.assert_denied("git checkout app.py && git push", self.DENIED, cwd=self.repo)
 
     def test_a_push_with_a_two_word_recurse_submodules_value_is_a_known_unchecked_limit(self):
         # Known limit: `--recurse-submodules` is not in PUSH_VALUE_OPTIONS, so `check` is read as the remote and

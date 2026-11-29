@@ -547,6 +547,8 @@ class ExitCodeClauseTest(unittest.TestCase):
         self.assertIn(f"> {memory_cap_scope.CHECK_LOG} 2>&1", clause)
         self.assertIn("later call", clause)
         self.assertIn("tail", clause)
+        self.assertIn("later step", clause)
+        self.assertIn("can hide a failing exit", clause)
 
 
 class ForegroundFullSuiteTest(unittest.TestCase):

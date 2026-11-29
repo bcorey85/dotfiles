@@ -13,7 +13,7 @@ Queue item `memory-cap-deny-text-teaches-a-test-command-whose` (criteria owner `
 
 ## Phase Status
 
-- [ ] Phase 1: the deny texts teach a form that keeps the exit code (risk: low)
+- [x] Phase 1: the deny texts teach a form that keeps the exit code (risk: low)
 
 ## Phase 1: the deny texts teach a form that keeps the exit code
 
@@ -48,3 +48,4 @@ Bug: `DENY_TEXT` shows `<prefix> python3 -m unittest discover | tail -20`, which
 - Phase 1: ruling 4 (lane session, owner session, 2026-11-28): ask e257d49c4ece11b9 rejected; the path stays /tmp/check.log, and ruling 3 covers the overlap.
 - Phase 1: ruling 5 (lane session, owner session, 2026-11-28): the exit-3 test gets a `tail` stub that exits 0, and asserts the old `| tail -20` form exits 0 under the stubs.
 - Phase 1: ruling 6 (agent-evals-6b, relaying a user ruling, 2026-11-28): no local full suite; the script-tests GitHub run on the pushed hash is the suite result.
+- Phase 1: ruling 7 (lane session, owner session, 2026-11-28): the review ask on the repeat assertion in test_quality_check_cap.py is rejected; the assertion pins the gate as it is, and no allow decision changes here.

@@ -223,7 +223,7 @@ class QualityCheckCapTest(unittest.TestCase):
         self.post("pytest tests/y.py")
         self.assert_denied(self.pre(f"{capped_prefix} pytest tests/y.py"))
 
-    def test_the_deny_text_example_commands_run_twice(self):
+    def test_only_the_full_suite_deny_text_example_may_run_again_unchanged(self):
         named_module, full_suite = memory_cap_scope.EXAMPLE_COMMANDS
         for command in (named_module, full_suite):
             self.assert_allowed(self.pre(command))

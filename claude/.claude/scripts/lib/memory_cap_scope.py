@@ -54,15 +54,17 @@ LOG_REDIRECT = f"> {CHECK_LOG} 2>&1"
 EXAMPLE_COMMANDS = (f"{CAPPED_PREFIX} python3 -m unittest test_x {LOG_REDIRECT}",
                     f"{CAPPED_PREFIX} bash tests/run.sh {LOG_REDIRECT}")
 EXIT_CODE_CLAUSE = (f"Send the output to the log with `{LOG_REDIRECT}`, with no pipe and no later step, and read "
-                    f"the log in a later call: a pipe into tail or a later step in the same call hides a failing exit. "
+                    f"the log in a later call: a pipe into tail or a later step in the same call can hide a "
+                    f"failing exit. "
                     f"When another session may be running checks, use a log name of your own in place of the "
                     f"shared one.")
 DENY_TEXT = (f"A test run outside a memory cap can take all the memory on this machine and end every session on it. "
              f"Put `{CAPPED_PREFIX}` in front of the test program in each test step: the run must go in the "
              f"shared slice {TEST_SLICE}, which caps all test runs together. For example "
              f"`{EXAMPLE_COMMANDS[0]}` or `{EXAMPLE_COMMANDS[1]}` (in a main session the full suite needs "
-             f"run_in_background set to true). {EXIT_CODE_CLAUSE} "
-             f"A run that goes past {MEMORY_MAX} is then killed alone and your session survives.")
+             f"run_in_background set to true). "
+             f"A run that goes past {MEMORY_MAX} is then killed alone and your session survives. "
+             f"{EXIT_CODE_CLAUSE}")
 # systemd appends `.slice` to a slice name that lacks it.
 SHARED_SLICE_NAMES = {TEST_SLICE, TEST_SLICE.removesuffix(".slice")}
 # Every systemd-run option that takes its value as the next word (`systemd-run --help`); the program starts after them.

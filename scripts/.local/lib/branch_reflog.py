@@ -1,32 +1,40 @@
 """Read a branch's reflog to tell a commit a lane made itself from a fast-forward or a reset."""
 from __future__ import annotations
 
-import subprocess
+from worktree_git import HEADS_PREFIX, git
 
-from quiet_git import run_quiet_git
+OWN_COMMIT_PREFIXES = ("commit", "cherry-pick", "revert:", "am:")
+CLEAN_MERGE_MARK = ": Merge made by"
+REBASE_FINISH_PREFIX = "rebase (finish)"
 
-OWN_COMMIT_PREFIXES = ("commit", "cherry-pick")
 
-
-def reflog_subjects(folder, branch):
-    """The reflog subjects of refs/heads/<branch>, newest first, or None when git cannot read them (no such
-    branch, no reflog, git failed)."""
-    ref = f"refs/heads/{branch}"
-    try:
-        done = run_quiet_git(folder, "reflog", "show", "--format=%gs", ref)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if done.returncode != 0:
-        return None
-    return [line for line in done.stdout.splitlines() if line]
+def is_own_commit_subject(subject):
+    """True for the reflog subject of a commit, cherry-pick, revert, `git am` or clean merge made on the branch."""
+    return subject.startswith(OWN_COMMIT_PREFIXES) or CLEAN_MERGE_MARK in subject
 
 
 def has_own_commit(folder, branch):
-    """True when the branch's reflog holds a commit or cherry-pick made on it. False when the reflog cannot be
-    read or is empty, so the caller keeps what it would otherwise delete."""
-    if not branch:
+    """True when the branch's reflog holds a commit made on it that is still part of the branch: its hash is an
+    ancestor of the tip, or a finished rebase is newer than it (a rebase rewrites the hash). A commit the lane
+    reset away does not count. False when the reflog cannot be read or is empty, so the caller keeps what it
+    would delete."""
+    listed = git(folder, "reflog", "show", "--format=%H %gs", f"{HEADS_PREFIX}{branch}")
+    if listed.returncode != 0:
         return False
-    subjects = reflog_subjects(folder, branch)
-    if not subjects:
+    entries = [line.partition(" ") for line in listed.stdout.splitlines()]
+    if not entries:
         return False
-    return any(subject.startswith(OWN_COMMIT_PREFIXES) for subject in subjects)
+    tip = entries[0][0]
+    rebased_since = False
+    for commit_hash, _, subject in entries:
+        if subject.startswith(REBASE_FINISH_PREFIX):
+            rebased_since = True
+            continue
+        if not is_own_commit_subject(subject):
+            continue
+        if rebased_since:
+            return True
+        ancestry = git(folder, "merge-base", "--is-ancestor", commit_hash, tip)
+        if ancestry.returncode == 0:
+            return True
+    return False

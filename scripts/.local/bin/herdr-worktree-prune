@@ -100,10 +100,11 @@ the branch is on a head `git ls-remote --heads origin` lists now (else `not
 pushed`; a failed step is `cannot check`), untracked plan files go only when
 the branch is merged and, when the closing lane has an entry for this tree,
 that entry's base_commit is known and differs from the branch tip and the
-branch's reflog holds a commit of its own (no base_commit, a tip equal to it,
-or only fast-forwards, an unreadable reflog or a detached HEAD keeps them;
-with no entry for this tree merged is enough), another open lane entry keeps the tree, both
-herdr lists must answer.
+branch's reflog holds a commit, cherry-pick, revert, am or clean merge of its
+own that the tip still contains (an ancestor of it, or older than a finished
+rebase); no base_commit, a tip equal to it, only fast-forwards or resets, or
+an unreadable reflog keeps them; with no entry for this tree merged is
+enough. Another open lane entry keeps the tree, both herdr lists must answer.
 Never touched: refs/review-snapshots, refs/pull-keep-index, git gc, git
 worktree prune (a worktree whose folder is gone is kept, and `git worktree
 prune` clears its entry), git stash drop, git branch -D, any remote branch.
@@ -526,8 +527,8 @@ def has_closing_entry(world, tree):
 def plan_files_are_leftover(repo, world, tree):
     """True when the tree's untracked plan folder is leftover, not work: the branch is merged and, under the close
     rules, a closing lane entry for this tree (if there is one) records a base that differs from the tip and the
-    branch's reflog holds a commit of its own (a fast-forward alone leaves no commit of the lane's). With no
-    entry for this tree, merged is enough."""
+    branch's reflog holds a commit of its own that the tip still contains (a fast-forward or a reset leaves
+    none). With no entry for this tree, merged is enough."""
     _, verdict = merge_verdict_of(repo, world, tree)
     if verdict.target is None:
         return False

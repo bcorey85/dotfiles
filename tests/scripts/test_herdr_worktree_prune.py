@@ -2338,6 +2338,26 @@ class RemoveVerbTest(PruneTestCase):
         self.assertTrue(tree.exists())
         self.assertTrue(plan_file.exists())
 
+    def test_a_lane_that_reset_its_only_commit_away_keeps_its_plan_file_on_close(self):
+        tree = self.lab.lane("lane-a", commits=0)
+        base = self.lab.tip("feature/lane-a")
+        self.lab.open_lane("lane-a", tree, base_commit=base)
+        plan_file = self.add_plan_file(tree, "lane-a")
+        self.lab.git(tree, "add", "docs")
+        self.lab.git(tree, "commit", "-q", "-m", "plan")
+        self.lab.git(tree, "reset", "-q", "HEAD~1")
+        self.lab.commit(self.lab.main, "newer.txt")
+        self.lab.git(self.lab.main, "push", "-q", "origin", self.lab.default)
+        self.lab.git(tree, "merge", "-q", "--ff-only", f"origin/{self.lab.default}")
+        self.assertNotEqual(self.lab.tip("feature/lane-a"), base)
+
+        kept = self.remove(tree, "--lane", "lane-a")
+
+        self.assertEqual(kept.returncode, 1, kept.stdout)
+        self.assertIn("uncommitted changes", kept.stderr)
+        self.assertTrue(tree.exists())
+        self.assertTrue(plan_file.exists())
+
     def test_a_merged_lane_with_commits_has_its_plan_file_deleted_on_close(self):
         tree = self.lab.merged_lane("lane-a")
         self.lab.open_lane("lane-a", tree, base_commit=self.lab.root_commit())

@@ -28,11 +28,15 @@ class HasOwnCommitTest(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.commit("base.txt")
 
-    def git(self, *args):
+    def git_output(self, *args):
         env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         env.update(GIT_IDENTITY)
         done = subprocess.run(["git", "-C", str(self.repo), *args], env=env, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def git(self, *args):
+        self.git_output(*args)
 
     def commit(self, name):
         (self.repo / name).write_text("x\n")
@@ -62,6 +66,62 @@ class HasOwnCommitTest(unittest.TestCase):
         self.git("merge", "-q", "--ff-only", "main")
 
         self.assertFalse(branch_reflog.has_own_commit(self.repo, "lane"))
+
+    def test_a_latin_1_commit_message_still_counts(self):
+        message_file = self.repo / "message.txt"
+        message_file.write_bytes("caf\xe9 menu\n".encode("latin-1"))
+        self.git("switch", "-q", "-c", "lane")
+        (self.repo / "own.txt").write_text("x\n")
+        self.git("add", "own.txt")
+        self.git("commit", "-q", "-F", str(message_file))
+
+        self.assertTrue(branch_reflog.has_own_commit(self.repo, "lane"))
+
+    def test_a_commit_the_lane_reset_away_does_not_count(self):
+        self.git("switch", "-q", "-c", "lane")
+        self.commit("own.txt")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+
+        self.assertFalse(branch_reflog.has_own_commit(self.repo, "lane"))
+
+    def test_a_commit_rewritten_by_a_finished_rebase_counts(self):
+        self.git("switch", "-q", "-c", "lane")
+        self.commit("own.txt")
+        self.git("switch", "-q", "main")
+        self.commit("newer.txt")
+        self.git("switch", "-q", "lane")
+        self.git("rebase", "-q", "main")
+
+        self.assertTrue(branch_reflog.has_own_commit(self.repo, "lane"))
+
+    def test_a_revert_counts_as_a_commit_of_its_own(self):
+        self.commit("second.txt")
+        self.git("switch", "-q", "-c", "lane")
+        self.git("revert", "--no-edit", "HEAD")
+
+        self.assertTrue(branch_reflog.has_own_commit(self.repo, "lane"))
+
+    def test_a_clean_merge_counts_as_a_commit_of_its_own(self):
+        self.git("switch", "-q", "-c", "side")
+        self.commit("side.txt")
+        self.git("switch", "-q", "main")
+        self.commit("main.txt")
+        self.git("switch", "-q", "-c", "lane")
+        self.git("merge", "-q", "--no-edit", "side")
+
+        self.assertTrue(branch_reflog.has_own_commit(self.repo, "lane"))
+
+    def test_a_git_am_patch_counts_as_a_commit_of_its_own(self):
+        self.git("switch", "-q", "-c", "other")
+        self.commit("patched.txt")
+        patch_file = self.repo / "change.patch"
+        patch_text = self.git_output("format-patch", "-1", "--stdout")
+        patch_file.write_text(patch_text)
+        self.git("switch", "-q", "main")
+        self.git("switch", "-q", "-c", "lane")
+        self.git("am", "-q", str(patch_file))
+
+        self.assertTrue(branch_reflog.has_own_commit(self.repo, "lane"))
 
     def test_a_branch_that_does_not_exist_is_false(self):
         self.assertFalse(branch_reflog.has_own_commit(self.repo, "gone"))

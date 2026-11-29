@@ -1,0 +1,133 @@
+# Design Decisions — plan-check-tree-1129
+
+> Research: ./02-research.md
+> Status: 16/16 resolved
+
+## Queue
+
+- [x] D1. Which commit is the base tree
+- [x] D2. Which Automated Verification items check 1 runs
+- [x] D3. How check 1 runs `rg`
+- [x] D4. Which hits fail check 1
+- [x] D5. Path check: the marked-new half only
+- [x] D6. Importer check: which symbols and which importers
+- [x] D7. Importer check: files an earlier phase lists
+- [x] D8. What a check that cannot read its input does
+- [x] D9. Entry reader: new module, wrapped lines, folder and glob entries — from backend-architect
+- [x] D10. How the base tree is read and copied — from backend-architect
+- [x] D11. `rg` option list and shared word walk — from backend-architect
+- [x] D12. Ignore files and `rg` config in the copy — from backend-architect
+- [x] D13. Declared names and import statements — from backend-architect
+- [x] D14. Damage-path answers — from spec-criteria
+- [x] D15. Plan review round 1 — from plan-reviewer
+- [x] D16. Plan review round 2 — from plan-reviewer
+
+## Resolved
+
+### 1. Base tree
+- **Choice:** the parent of the commit that first added the plan file; `HEAD` when the plan is not committed. The check names the commit in its message. When the commit or its tree cannot be read, it prints one line that says so and does not fail.
+- **Reasoning:** the plan is written against that tree; a later check of the same plan then gives the same answer after a phase lands.
+- **Alternatives rejected:** the work tree (a landed phase makes its own new files "exist" and its deleted symbols vanish); `git merge-base` with the main branch (a repo can have no main branch by that name).
+- **Trade-off accepted:** files another branch lands after the plan are not seen.
+
+### 2. Items check 1 runs
+- **Choice:** only an item written as a literal `! rg ...`, in open phases that are not closing phases.
+- **Reasoning:** the Done when names `! rg`. Census: 153 search-ban items in 159 plans; 4 are literal `! rg`, 0 flagged. Worded bans (the other 149) gave mostly false hits outside the lists: a path outside the repo, an item that lists or counts matches, an item an agent runs; 1 or 2 look true.
+- **Alternatives rejected:** every search ban: stops sound plans.
+- **Trade-off accepted:** a worded ban with a surviving line is still found by review only.
+
+### 3. How `rg` runs
+- **Choice:** by argument list, no shell, standard input closed, with a timeout, in a temporary copy of the base tree. Output is the file names only. Never run: `--pre`, `--pre-glob`, `--hostname-bin`, `-z`/`--search-zip`, any shell operator, any expansion, a path outside the tree. `--no-config` is passed.
+- **Reasoning:** a plan can be copied from another place; only a search may run. `--pre` and `--hostname-bin` make `rg` start another program.
+- **Alternatives rejected:** run the item's text through a shell: runs whatever the plan holds.
+- **Trade-off accepted:** an item with those forms is printed as not run and does not fail.
+
+### 4. Hits that fail check 1
+- **Choice:** a hit in a file that no phase's `**File**:`/`**Files**:` entries name. A file any phase names is left alone.
+- **Reasoning:** the Done when. A file a phase lists is open to edit, so the ban can pass.
+- **Alternatives rejected:** require the same or an earlier phase: the Done when says "no phase lists".
+- **Trade-off accepted:** a listed file whose surviving line the phase does not remove is not flagged.
+
+### 5. Path check
+- **Choice:** a backticked path with `(new` directly after it, then `)`, `,`, `;`, `:` or the word file, module or script, that exists in the base tree fails. The absent-path half of the Done when and its test on row 10 are cut.
+- **Ruling:** cut ruled by agent-evals-c3-owner, 2026-11-29 (`plan_check.py owner` says `session`). The item's deletion claim (plan-reviewer existence lookups) falls with it, so that agent stays as it is.
+- **Reasoning, counts over 159 plans:** marked-new: 317 marks on an absent path, 0 on one that exists (0 true, 0 false). A looser mark (`— new`, `(create`) gave 4 hits, all false. Absent half as written: 858 of 2919 entry paths absent without a mark (509 after paths earlier phases create, 50 plans) and 745 rooted prose paths (556 exist in HEAD because the plan made them, 189 never, 43 plans); every one read is a new file with no mark, another repo's file, a shortened or alias prefix, an example, or a dotted name. Narrower rules: "Changes text says edit" 24 hits in 13 plans, 0 true; `path:line` citations 118 in 19 plans, 0 true; same basename elsewhere 54, 0 true; same-stem directory 0 hits of 1285 absent paths, but it fits one escape row only.
+- **Alternatives rejected:** the absent half as written: stops sound plans. A `(new)` mark required by the template: every plan in flight fails.
+- **Trade-off accepted:** a plan that names a file that is not there is still found by review.
+
+### 6. Importer check
+- **Choice:** symbols come from a Changes Required entry's text: backticked identifiers right after a delete, remove, drop, rename, re-sign or change-signature verb, with only articles and nouns (helper, type, function, ...) between; and `` `name(args)` `` followed by becomes, gains, loses or now takes. A list followed by `where`, `if`, `import` or `from` is left out. The symbol must be defined in one of that entry's files in the base tree. An importer is an import statement in another base file that names the symbol and the defining file's module stem (its folder for `index`, `mod` and `__init__`): Python, TypeScript/JavaScript (import and export-from) and Rust `use`. `docs/` is left out. Only open phases.
+- **Reasoning, counts over 159 plans:** first form, 143 rows, 5 (plan, phase, symbol) in 3 plans, 0 true: a noun phrase before the symbol, an "import" line dropped from a user of it, a local copy with the same name. With the definition rule: 172 listed symbols, 57 defined, 14 re-signed, 4 defined, 1 hit, 0 true (`install_skill`, dropped only "where it only fed labelling"). With the follow-word rule: 0 hits, 0 false; 11 lists left out.
+- **Reading of the escape rows** (one-line rows, no plan text): the check catches row 39 (deleted helpers and types) and row 45 (a hook's signature changes, a caller is off the list, when the plan writes the change in a form above). It catches row 2 only when the plan words the change as a re-sign or rename, and row 15 only when the test file imports a changed symbol; neither is counted as caught. It does not catch row 31 (state later phases read, no import) or row 46 (a file left with no importer). agent-evals-c3-owner, 2026-11-29: stop the item if it catches row 39 only; it does not.
+- **Alternatives rejected:** flag every reference, not only imports: common words hit everywhere.
+- **Trade-off accepted:** a Rust path call with no `use`, a `module.attr` use and a wildcard import are missed.
+
+### 7. Files an earlier phase lists
+- **Choice:** an importer in a file that phase or an earlier phase lists does not fail; a later phase that lists it does not excuse it.
+- **Ruling:** agent-evals-c3-owner, 2026-11-29 (owner `session`). A test pins both orders.
+- **Reasoning:** phase 1 moves the callers, phase 2 deletes the helper: a sound plan.
+- **Alternatives rejected:** that phase only: stops that plan.
+- **Trade-off accepted:** an earlier phase that lists the file for another reason hides a break.
+
+### 8. Input a check cannot read
+- **Choice:** one printed line that starts with the plan's path and says what was not read and why; exit code unchanged.
+- **Reasoning:** a check that cannot run says nothing about the plan, and a false failure stops a ticket.
+- **Alternatives rejected:** fail: a shallow clone or a missing `rg` stops every plan.
+- **Trade-off accepted:** on such a machine the checks are off, and say so.
+
+### 9. Entry reader
+- **Choice:** `FILE_ENTRY`, `file_entry_paths`, `_collect_entry_paths` and `required_structure` move from `plan_format` to a new `lib/plan_file_entries.py` with one per-entry reader (phase, lines, paths, marks, text); `file_entry_paths` derives from it and its callers are repointed. A wrapped `**Files**:` line counts to the end of the entry's list. In the new checks only, an entry that is a folder (`dir/`) or a glob lists the files below it.
+- **Reasoning:** `plan_format.py` is over 1000 lines, and a second grammar for entries is banned. The reader drops wrapped lines today (at least 2 real plans), which would make checks 1 and 3 stop sound plans.
+- **Alternatives rejected:** a new module over the private helper: two owners of one format.
+- **Trade-off accepted:** `expected_red` and `refactor_flow` read more paths from a wrapped entry. A corpus diff shows which.
+
+### 10. Base tree reads
+- **Choice:** `lib/git_tree_files.py`: list with `ls-tree -z`, read with `cat-file --batch`. The copy holds regular files only (no symlink, no submodule, no unsafe name). Built only when an open phase has an item to run. Checks 2 and 3 read git objects and make no copy.
+- **Reasoning:** no hooks, no smudge filters, no repo metadata, no links out of the copy. 23 MB took 0.1 s here; the largest repo on this machine is 17k files and 130 MB.
+- **Alternatives rejected:** `git worktree add` (writes repo metadata), `checkout-index` (runs filters), `git archive` (`export-ignore` drops files; Python 3.10 has no safe extraction), `git grep` (other regex and ignore rules than `rg`).
+- **Trade-off accepted:** a hit inside a symlinked file is not seen; an item that names one is printed as not run.
+
+### 11. `rg` options
+- **Choice:** the word walk and option table move from `gates/rg_path_gate.py` to `lib/rg_arguments.py`, used by both. Check 1 runs an item only when each option is on an allowlist; any other option, a dangling value or an absolute path prints not run.
+- **Reasoning:** an unknown option must never fail a plan, and `--files`, `--json`, `-f` and `--files-without-match` change what a result line means.
+- **Alternatives rejected:** a deny list: a new `rg` option that runs a program passes it.
+- **Trade-off accepted:** an item with a rare option is not run.
+
+### 12. Ignore files and config
+- **Choice:** an empty `.git` folder in the root of the copy, no `--no-require-git`, and `--no-config`.
+- **Reasoning:** the copy's own `.gitignore` applies and a `.gitignore` above the temp folder does not. A config file can name `--pre`.
+- **Alternatives rejected:** `--no-require-git`: reads ignore files above the copy.
+- **Trade-off accepted:** hidden folders the item does not name are not searched.
+
+### 13. Names and imports
+- **Choice:** `declared_names` and its tables move from `code/stale_prose.py` to `lib/declared_names.py`; import statements get `lib/import_statements.py`. A file is read only when `git grep -lzwF <symbol> <commit>` lists it.
+- **Reasoning:** one owner for "this line declares that name"; no module lists who imports a name.
+- **Alternatives rejected:** import `stale_prose` from a check: pulls a review script into plan checking.
+- **Trade-off accepted:** a moved module touches `stale_prose` and its tests.
+
+### 14. Damage-path answers
+- **Choice:** an `rg` error (exit 2) or timeout prints not run and passes. The copy has no size cap; each git call has a 60 s timeout, and a failure prints not read. A plan with grammar failures skips the new checks. A file that any phase lists excuses a ban hit, closing phases included. A path marked new that an earlier phase names is not flagged (an uncommitted plan is compared with `HEAD`, which holds landed phases).
+- **Reasoning:** a false failure stops a ticket; the present rows already fail a bad plan.
+- **Alternatives rejected:** fail on an `rg` error: the installed `rg` differs between machines.
+- **Trade-off accepted:** a ban with a bad regex is printed, not failed.
+
+### 15. Plan review round 1
+- **Choice:** an importer is matched by its resolved module path, not by the module's stem (this replaces the stem rule of decision 6): relative imports resolve against the importer's folder; another import matches by the tail of the defining file's path, and an import whose tail fits two base files is not flagged. A relative listed path never names a shorter tree path. A word `PATH_IN_BACKTICKS` accepts is a path, also with brackets; a scope ends in `/` or holds `*` or `?`. Every new module is on the gated lint list. A sweep runs from each plan's own repo and passes with zero false failure rows.
+- **Reasoning:** the stem rule reports an importer of a same-named module in another folder: 15 (symbol, stem) pairs under `~/dev` have two declaring files.
+- **Alternatives rejected:** keep the stem rule: stops sound plans.
+- **Trade-off accepted:** an ambiguous alias import is missed.
+
+### 16. Plan review round 2
+- **Choice:** an absolute or `~` word on a File line is a scope, read by the new checks only; `file_entry_paths` stays as it is. A one-segment folder names the root folder only. A `@name/...` import is a scoped package and gives no statement. A not-read line keeps the reason's first line.
+- **Reasoning:** 42 File-line words start with `/` or `~` and the path grammar reads none; a plan that names its file that way would fail a ban.
+- **Alternatives rejected:** widen `PATH_IN_BACKTICKS`: changes every caller.
+- **Trade-off accepted:** another repo's absolute folder can excuse this repo's folder of the same tail; an alias of `@` plus a word is missed; a one-segment import of an outside package with one lone local namesake that declares the same symbol is a false hit (467 read, 0 such).
+
+Decisions 2 to 16, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
+
+## Direction & Constraints
+
+- Every failure row starts with `<plan path>:<line>: `: `agents/spec-criteria.md` returns those rows unedited.
+- `lib/plan_format.py` is over 1000 lines: no new verb, route or state field there; each check gets its own module.
+- A check that fails a sound plan is worse than a miss.
+- No plan-reviewer or CLAUDE.md edits.

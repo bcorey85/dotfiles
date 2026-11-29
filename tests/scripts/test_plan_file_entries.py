@@ -5,11 +5,7 @@ import unittest
 
 import toolkit_paths
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = pathlib.Path(
-    os.environ.get("PLAN_FILE_ENTRIES_SCRIPT")
-    or REPO_ROOT / "claude" / ".claude" / "scripts" / "lib" / "plan_file_entries.py"
-)
+SCRIPT = pathlib.Path(os.environ.get("PLAN_FILE_ENTRIES_SCRIPT") or toolkit_paths.LIB_DIR / "plan_file_entries.py")
 sys.path.insert(0, str(SCRIPT.parent))
 sys.path.insert(1, str(toolkit_paths.LIB_DIR))
 import plan_file_entries as entries  # noqa: E402

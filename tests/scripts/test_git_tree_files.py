@@ -8,11 +8,7 @@ from unittest import mock
 
 import toolkit_paths
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = pathlib.Path(
-    os.environ.get("GIT_TREE_FILES_SCRIPT")
-    or REPO_ROOT / "claude" / ".claude" / "scripts" / "lib" / "git_tree_files.py"
-)
+SCRIPT = pathlib.Path(os.environ.get("GIT_TREE_FILES_SCRIPT") or toolkit_paths.LIB_DIR / "git_tree_files.py")
 sys.path.insert(0, str(SCRIPT.parent))
 sys.path.insert(1, str(toolkit_paths.LIB_DIR))
 import git_tree_files  # noqa: E402

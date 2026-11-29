@@ -584,6 +584,7 @@ Verdicts are asserted at `plan_check.py check` by subprocess on real temp repos,
 - Phase 1: ruled by this session (criteria owner `session`), 2026-11-29: the review moved shared facts to their owners; those modules and their four test files join the file list. See decision 18.
 - Phase 2: ruled by this session (criteria owner `session`), 2026-11-29: `plan_base.py` and `plan_ban_check.py` join the file list for the shared row helper. See decision 21.
 - Phase 3: ruled by the lane session (criteria owner `session`), 2026-11-29: the review loop's fix passes edited shared modules, which join the file list: `code/plan_base.py` (`open_phases`), `code/plan_ban_check.py` and `code/plan_named_path_check.py` (use it), `lib/code_text.py` (`blank_slash_comments`), `lib/git_tree_files.py` (`REGULAR_MODES`), `tests/scripts/test_code_text.py`. See decision 22.
+- Phase 0: ruled by the lane session (criteria owner `session`), 2026-11-29: `git_tree_files._git` is renamed `run_git`, and `plan_base.py` reads git through it. See decision 25.
 
 ## References
 

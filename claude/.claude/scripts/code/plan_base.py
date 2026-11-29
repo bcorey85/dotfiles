@@ -35,12 +35,11 @@ def base_not_read(plan_path, error, what="git read of the base"):
 
 
 def _rev_parse(repo_dir, rev, no_commit_message):
-    argv = ["git", "rev-parse", "--verify", "--quiet", rev]
-    finished = script_utils.run_or_raise(argv, GitTreeError, cwd=repo_dir, check=True, ok_codes=(0, 1),
-                                         timeout=git_tree_files.TIMEOUT_SECONDS)
+    argv = ["rev-parse", "--verify", "--quiet", rev]
+    finished = git_tree_files.run_git(repo_dir, argv, ok_codes=(0, 1))
     if finished.returncode == 1:
         raise GitTreeError(no_commit_message)
-    return finished.stdout.strip()
+    return finished.stdout.decode("utf-8", "replace").strip()
 
 
 class PlanBase:
@@ -68,10 +67,9 @@ class PlanBase:
             return head
 
         literal_path = f":(literal){relative.as_posix()}"
-        argv = ["git", "log", "--no-follow", "--root", "--diff-filter=A", "--format=%H", "--", literal_path]
-        finished = script_utils.run_or_raise(argv, GitTreeError, cwd=self.repo_dir, check=True,
-                                             timeout=git_tree_files.TIMEOUT_SECONDS)
-        added = finished.stdout.split()
+        argv = ["log", "--no-follow", "--root", "--diff-filter=A", "--format=%H", "--", literal_path]
+        finished = git_tree_files.run_git(self.repo_dir, argv)
+        added = finished.stdout.decode("utf-8", "replace").split()
         if not added:
             return head
         adding = added[-1]

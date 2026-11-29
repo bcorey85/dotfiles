@@ -8,10 +8,7 @@ from unittest import mock
 
 import toolkit_paths
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = pathlib.Path(
-    os.environ.get("PLAN_BASE_SCRIPT") or REPO_ROOT / "claude" / ".claude" / "scripts" / "code" / "plan_base.py"
-)
+SCRIPT = pathlib.Path(os.environ.get("PLAN_BASE_SCRIPT") or toolkit_paths.CODE_DIR / "plan_base.py")
 sys.path.insert(0, str(SCRIPT.parent))
 sys.path.insert(1, str(toolkit_paths.LIB_DIR))
 import plan_base  # noqa: E402
@@ -113,6 +110,19 @@ class PlanBaseTest(unittest.TestCase):
         with self.assertRaises(GitTreeError) as raised:
             plan_base.PlanBase(clone, clone / "plan.md").commit()
         self.assertIn("no readable parent", str(raised.exception))
+
+    def test_the_base_lookup_in_a_treeless_clone_is_not_read_and_fetches_nothing(self):
+        commit_files(self.repo, "one", {"a.py": "1\n"})
+        commit_files(self.repo, "plan", {"plan.md": "x\n"})
+        git(self.repo, "config", "uploadpack.allowFilter", "true")
+        clone = self.holder / "clone"
+        subprocess.run(["git", "clone", "-q", "--no-checkout", "--filter=tree:0", f"file://{self.repo}", str(clone)],
+                       check=True, capture_output=True)
+        before = git(clone, "count-objects", "-v")
+        with self.assertRaises(GitTreeError) as raised:
+            plan_base.PlanBase(clone, clone / "plan.md").commit()
+        self.assertIn("unable to read tree", str(raised.exception))
+        self.assertEqual(git(clone, "count-objects", "-v"), before)
 
     def test_a_repo_with_no_commit_raises(self):
         with self.assertRaises(GitTreeError) as raised:

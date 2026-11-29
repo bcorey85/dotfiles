@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 24/24 resolved
+> Status: 25/25 resolved
 
 ## Queue
 
@@ -29,6 +29,7 @@
 - [x] D22. Phase 3 shared edits — from the review loop
 - [x] D23. Phase 3 cap-reached review, second stop — from the review loop
 - [x] D24. Denied commit of the branch review fixes — from a permission denial
+- [x] D25. Branch-final /refactor asks — from smell-reviewer
 
 ## Resolved
 
@@ -169,6 +170,13 @@
 ### 24. Denied commit of the branch review fixes
 - **Block:** on 2026-11-29 the permission rule `Bash(git commit * -n *)` in the user's settings denied the commit call. The rule matched a `sed -n` chained after the commit; the commit itself skipped no hook. Cause read from the session record (source `userSettings`) and the settings file.
 - **Choice:** redo the commit once as its own call with named paths and hooks on, per the hook-block line of the user's global rules. Ruled by agent-evals-c3-owner, 2026-11-29. The second form was refused by change-file-check (no change file for the new not-read label); agent-evals-c3-owner ruled the same day to file it and commit it with the same files. Any other refusal stops the run. The branch-wide review and plan-verifier ran with the fixes uncommitted.
+
+### 25. Branch-final /refactor asks
+- **Choice:** `git_tree_files._git` becomes `run_git`, and `plan_base.py` looks the base up through it, so no read of the base tree fetches. Accepted.
+- **Reasoning:** in a treeless clone the `git log --diff-filter=A` call fetched while every tree read refused to; one owner now decides it.
+- **Choice:** `import_statements` keeps its own byte order mark cut. The ask to remove it is rejected: it drops a test.
+- **Trade-off accepted:** a treeless clone gives a not-read line where the base lookup fetched before.
+- Ruled by the lane session (criteria owner `session`), 2026-11-29. Neither changes a Done when line.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

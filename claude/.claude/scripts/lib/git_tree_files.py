@@ -21,7 +21,7 @@ class TreeFile(NamedTuple):
     path: str
 
 
-def _git(repo_dir, args, stdin=None, ok_codes=(0,)):
+def run_git(repo_dir, args, stdin=None, ok_codes=(0,)):
     env = dict(os.environ, GIT_NO_LAZY_FETCH="1")
     return script_utils.run_or_raise(["git", "-C", str(repo_dir), *args], GitTreeError, check=True, ok_codes=ok_codes,
                                      timeout=TIMEOUT_SECONDS, as_bytes=True, stdin=stdin, env=env)
@@ -29,7 +29,7 @@ def _git(repo_dir, args, stdin=None, ok_codes=(0,)):
 
 def list_files(repo_dir, commit):
     """Every blob, symlink and submodule entry of the commit's tree, in tree order."""
-    finished = _git(repo_dir, ["ls-tree", "-r", "-z", "--full-tree", commit])
+    finished = run_git(repo_dir, ["ls-tree", "-r", "-z", "--full-tree", commit])
     files = []
     for entry in finished.stdout.split(b"\0"):
         if not entry:
@@ -50,7 +50,7 @@ def read_blobs(repo_dir, oids):
         return {}
 
     stdin = ("\n".join(oids) + "\n").encode()
-    data = _git(repo_dir, ["cat-file", "--batch"], stdin=stdin).stdout
+    data = run_git(repo_dir, ["cat-file", "--batch"], stdin=stdin).stdout
     blobs = {}
     position = 0
     for oid in oids:
@@ -95,7 +95,7 @@ def files_naming(repo_dir, commit, word):
     """The sorted paths of the commit's text files, outside `docs/`, that hold `word` as a whole word."""
     argv = ["grep", "--no-color", "--no-recurse-submodules", "-lzwF", "-I", "-e", word]
     argv += [commit, "--", ".", ":(exclude)docs/"]
-    finished = _git(repo_dir, argv, ok_codes=(0, 1))
+    finished = run_git(repo_dir, argv, ok_codes=(0, 1))
     error_text = finished.stderr.strip()
     if error_text:
         raise GitTreeError(f"git grep printed an error, so its answer may be partial: {error_text}")

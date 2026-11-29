@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1343 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1344 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [The not-read line of plan check names the failed git read](notes/2026-11-29-the-not-read-line-of-plan-check-names-the-failed.md).
+Latest change: 2026-11-29, [The base lookup of plan check never fetches](notes/2026-11-29-the-base-lookup-of-plan-check-never-fetches.md).
 
 ## Top gains
 

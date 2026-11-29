@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1343 changes
+1344 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -99,6 +99,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [The base lookup of plan check never fetches](notes/2026-11-29-the-base-lookup-of-plan-check-never-fetches.md) [script/plan-check] plan_check.py check looks up a plan's base commit with lazy fetching off, so a treeless clone gets a not-read line and no fetch.
 * [The not-read line of plan check names the failed git read](notes/2026-11-29-the-not-read-line-of-plan-check-names-the-failed.md) [script/plan-check] plan_check.py check labels a failed git read of the base tree as a git read of the base, no longer always as the base commit.
 * [A wrapped Files entry in a plan lists every path on its wrapped lines](notes/2026-11-29-a-wrapped-files-entry-in-a-plan-lists-every-path.md) [script/plan-format] A File or Files entry that wraps onto lines starting with a backtick now lists every path on those lines, and the entry reader has its own module.
 * [Every criteria section of a ticket is read, not only the first](notes/2026-11-28-every-criteria-section-of-a-ticket-is-read-not.md) [script/plan-format, script/queue-ticket-text] A ticket with several criteria sections at one heading level now yields the items of every section, in document order. Before, only the first section was read and checked.

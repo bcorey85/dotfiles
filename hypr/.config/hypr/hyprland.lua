@@ -203,7 +203,7 @@ hl.config({
     input = {
         numlock_by_default = true,
         kb_layout  = "us,us",
-        kb_variant = "colemak,",
+        kb_variant = ",colemak",
         kb_model   = "",
         kb_options = "ctrl:nocaps",
         kb_rules   = "",

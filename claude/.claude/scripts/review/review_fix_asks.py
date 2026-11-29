@@ -48,10 +48,21 @@ from review_asks import (
     REJECT_MEANS,
     REJECTED,
     SESSION_CALL_OUTCOMES,
-    USER_RULED_KEY,
     rejected_ask_text,
 )
 from review_fix_deciders import ask_deciders, set_ask_decider, uniform_deciders
+from review_fix_findings_file import (
+    accepted_finding_texts,
+    ask_finding_lines,
+    ask_finding_text,
+    finding_ask_indexes,
+    findings_file_holds,
+    held_run_in_file,
+    holds_accepted_asks,
+    holds_stored_answers,
+    stored_finding_lines,
+    write_findings_file,
+)
 from review_fix_names import RUN_FOLDER_FINDINGS_NAME
 from review_fix_state import (
     ADD_DEVIATIONS_LINE,
@@ -62,8 +73,8 @@ from review_fix_state import (
     PENDING_LAUNCH_KEY,
     REVIEW_FIX_COMMAND,
     UsageError,
+    current_packet_ruled_last,
     has_unanswered_asks,
-    last_ruled_packet_id,
     load_fix_state,
     print_action,
     record_packet_asks_logged,
@@ -71,7 +82,6 @@ from review_fix_state import (
     save_fix_state,
 )
 from review_loop_findings import criteria_covered, plan_item_criteria_ids
-from ruled_change_text import SESSION_CLAUSE, UNNAMED_CLAUSE, USER_CLAUSE, changed_text
 from saved_handback import dispatched_repo, session_repo
 from script_utils import one_line, split_location
 
@@ -251,65 +261,6 @@ def record_unrecorded_relay(target, relayed, repo, new_indexes):
     recorded.extend(item.get("finding_id") for item in fresh_asks)
 
 
-def finding_ask_indexes(asks, outcomes):
-    """The indexes of the asks that go to the findings file: accepted or modified, and not a plan impact. A rejected
-    ask and an applied one (already in the tree) have no change to make."""
-    return [index for index, (item, outcome) in enumerate(zip(asks, outcomes, strict=True))
-            if outcome not in (REJECTED, APPLIED) and not is_plan_impact_ask(item)]
-
-
-def ruler_clause(decided_by):
-    """The clause that names who changed a modified ask: the user, the session, or no one when `decided_by` is None.
-    `ask_deciders` and `--by` refuse any other word, so none reaches here."""
-    if decided_by == plan_format.USER_RULING:
-        return USER_CLAUSE
-    if decided_by == plan_format.SESSION_RULING:
-        return SESSION_CLAUSE
-    return UNNAMED_CLAUSE
-
-
-def ask_finding_text(item, note=None, decided_by=None):
-    """The finding text of an accepted ask: its location, class tag and proposed change, plus the ruler's `note`
-    when the ask was modified (`decided_by` says who ruled), and the `acceptance_criteria:` ids of the question,
-    change and note. A plan-impact ask keeps its question because the text is stored as the ruled impact's
-    `finding_text`, which a later finding must equal word for word."""
-    question = one_line(item["question"], None)
-    change = one_line(item["change"], None)
-    # A converted ask's change is the finding line the user already accepted: it holds its own proposed change.
-    if item.get(USER_RULED_KEY):
-        if note is None:
-            return change
-        return changed_text(change, note, ruler_clause(decided_by))
-    if is_plan_impact_ask(item):
-        return f"{item['file_line']} {question} Proposed change: {change}"
-    # The question can hold a declined branch the user already ruled against; a coder that reads it may take it.
-    # The ids of the question, change and note stay for the ruled-impact match; the appended
-    # `acceptance_criteria:` line becomes the only source of ids, so it comes after the note.
-    text = f"{item['file_line']} [{item['class']}] Proposed change: {change}"
-    if note is not None:
-        text = changed_text(text, note, ruler_clause(decided_by))
-    ids = sorted(plan_format.criteria_ids(f"{question} {change} {note or ''}"))
-    if ids:
-        text += f" acceptance_criteria: {', '.join(ids)}"
-    return text
-
-
-def ask_finding_lines(asks, outcomes, notes, deciders):
-    """One findings-file item per accepted or modified ask that is not a plan impact, in the form
-    review_launch.read_findings_file reads. A modified ask carries its ruler's change in place of the proposed one."""
-    return ["- " + text for text in accepted_finding_texts(asks, outcomes, notes, deciders)]
-
-
-def accepted_finding_texts(asks, outcomes, notes, deciders):
-    """The finding text of each accepted or modified ask that is not a plan impact, as the findings file holds it.
-    `deciders` holds who ruled on each ask, in the order of `asks` (None for none)."""
-    texts = []
-    for index in finding_ask_indexes(asks, outcomes):
-        item, outcome, note = asks[index], outcomes[index], notes[index]
-        texts.append(ask_finding_text(item, note if outcome == MODIFIED else None, deciders[index]))
-    return texts
-
-
 def findings_covered_by_impact(state, impact_text):
     """The accepted finding texts of the packet in `state` whose criterion ids the ruled plan impact `impact_text`
     covers, so a ruling on the impact also settles those findings in a later fix run. [] when the packet holds no
@@ -460,33 +411,6 @@ def summary_line(target, asks, ask_counts, decided_by, failures, held=False, ret
     return summary
 
 
-def findings_file_text(finding_lines):
-    return "\n".join(finding_lines) + "\n"
-
-
-def write_findings_file(finding_lines):
-    """Writes the accepted asks to the findings file and returns its path."""
-    findings_file = review_fix_dir() / ASK_FINDINGS_NAME
-    findings_text = findings_file_text(finding_lines)
-    script_utils.write_text_atomically(findings_file, findings_text)
-    return findings_file
-
-
-def findings_file_holds(finding_lines):
-    """Whether the findings file holds exactly `finding_lines`. A missing file holds none."""
-    findings_file = review_fix_dir() / ASK_FINDINGS_NAME
-    if not findings_file.exists():
-        return False
-    return findings_file.read_text() == findings_file_text(finding_lines)
-
-
-def stored_finding_lines(state):
-    """The findings-file lines of the stored answers and deciders."""
-    finding_outcomes = approval_restore.finding_outcomes(state)
-    deciders = ask_deciders(state)
-    return ask_finding_lines(state["asks"], finding_outcomes, state["ask_notes"], deciders)
-
-
 def print_fix_run(target, findings_file, summary_lines):
     """Prints the fix run that applies the accepted asks in findings_file. A run that left no launch record prints
     the stored line from `no_record_launch_line`: `--iter`, the cap flags (`--fix-rounds`, `--post-cap-passes`), the
@@ -616,37 +540,27 @@ def print_done_again(state, all_held_call, launch_line, retryable):
         return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
     if all_held_call or not launch_line:
         return print_action("done", done_line, "Run nothing more.", *held_lines)
-    if retryable:
-        ruled_since = last_ruled_packet_id(state) != state["packet_id"]
-        replaced = not findings_file_holds(stored_finding_lines(state))
-        not_pending = launch_line != state.get(PENDING_LAUNCH_KEY)
-        later_run_printed = replaced and bool(state.get("last_asks_launch_line"))
-        if ruled_since and (not_pending or later_run_printed):
-            return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
-        if replaced:
-            raise UsageError("asks-done is a retry, and " + OTHER_FINDINGS_TEXT)
-    if not retryable and held_run_in_file(held_packet):
+    if run_was_replaced(state, held_packet, launch_line, retryable):
         return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
     return print_action("done", done_line, PRINTED_RUN_LINE, launch_line, *held_lines)
 
 
-def holds_stored_answers(packet):
-    """Whether packet has the logged outcomes and notes its findings-file lines are built from."""
-    return bool(packet.get("ask_outcomes")) and packet.get("ask_notes") is not None
-
-
-def holds_accepted_asks(packet):
-    """Whether the stored answers of packet put at least one ask in a findings file."""
-    return holds_stored_answers(packet) and bool(stored_finding_lines(packet))
-
-
-def held_run_in_file(held_packet):
-    """Whether the findings file holds the asks of the kept held packet's printed run."""
-    if held_packet is None or not held_packet.get("asks_launch_line"):
-        return False
-    if not holds_stored_answers(held_packet):
-        return False
-    return findings_file_holds(stored_finding_lines(held_packet))
+def run_was_replaced(state, held_packet, launch_line, retryable):
+    """Whether a later ruling replaced the findings file, so the run `launch_line` names must not print again. A
+    `retryable` call whose findings file no longer holds this packet's asks is refused unless another packet was
+    ruled last and the run is gone or a later run printed. Any other call asks whether the findings file holds the
+    kept held packet's asks."""
+    if not retryable:
+        return held_run_in_file(held_packet)
+    ruled_since = not current_packet_ruled_last(state)
+    replaced = not findings_file_holds(stored_finding_lines(state))
+    not_pending = launch_line != state.get(PENDING_LAUNCH_KEY)
+    later_run_printed = replaced and bool(state.get("last_asks_launch_line"))
+    if ruled_since and (not_pending or later_run_printed):
+        return True
+    if replaced:
+        raise UsageError("asks-done is a retry, and " + OTHER_FINDINGS_TEXT)
+    return False
 
 
 def mark_packet_answered(state, target):
@@ -655,10 +569,15 @@ def mark_packet_answered(state, target):
         state["stage"] = "done"
     else:
         state["waiting_packets"] = [kept for kept in state["waiting_packets"] if kept is not target]
-    state["last_asks_packet_id"] = target["packet_id"]
-    state["last_asks_launch_line"] = target.get("asks_launch_line")
-    state["last_ask_outcomes"] = target.get("ask_outcomes")
-    state["last_ask_notes"] = target.get("ask_notes")
+    record_last_ruled(state, target)
+
+
+def record_last_ruled(state, packet):
+    """Records in state that packet was the last one ruled: its id, launch line, outcomes and notes."""
+    state["last_asks_packet_id"] = packet["packet_id"]
+    state["last_asks_launch_line"] = packet.get("asks_launch_line")
+    state["last_ask_outcomes"] = packet.get("ask_outcomes")
+    state["last_ask_notes"] = packet.get("ask_notes")
 
 
 def answer_of(outcome, note):
@@ -740,21 +659,18 @@ def sync_pending_fix_run(state):
     """Rebuilds the findings file and the pending launch from the stored answers and deciders, or drops both when no
     ask is left to apply. Does not save. Returns the findings file, or None when it was dropped."""
     finding_lines = stored_finding_lines(state)
-    state["last_asks_packet_id"] = state["packet_id"]
-    state["last_ask_outcomes"] = state["ask_outcomes"]
-    state["last_ask_notes"] = state["ask_notes"]
     if not finding_lines:
         review_fix_dir().joinpath(ASK_FINDINGS_NAME).unlink(missing_ok=True)
         state.pop(PENDING_LAUNCH_KEY, None)
         state.pop("asks_launch_line", None)
-        state["last_asks_launch_line"] = None
+        record_last_ruled(state, state)
         return None
 
     findings_file = write_findings_file(finding_lines)
     launch_line = fix_run_launch_line(state, findings_file)
     state["asks_launch_line"] = launch_line
-    state["last_asks_launch_line"] = launch_line
     state[PENDING_LAUNCH_KEY] = launch_line
+    record_last_ruled(state, state)
     return findings_file
 
 
@@ -772,9 +688,8 @@ def correct_blocker(state):
         return ("the first asks-done still has unlogged asks. Finish it with the same plain asks-done call, "
                 "then run --correct.")
     findings_file = review_fix_dir() / ASK_FINDINGS_NAME
-    ruled_last = last_ruled_packet_id(state) == state["packet_id"]
-    has_stored_answers = state.get("ask_outcomes") is not None and state.get("ask_notes") is not None
-    other_asks_in_file = (findings_file.exists() and has_stored_answers
+    ruled_last = current_packet_ruled_last(state)
+    other_asks_in_file = (findings_file.exists() and holds_stored_answers(state)
                           and not findings_file_holds(stored_finding_lines(state)))
     # A kept packet with a launch line is a ruling that logged only partly: the last finished ruling can still be
     # this packet's while that packet's run replaced the file.
@@ -943,7 +858,7 @@ def repeat_done_asks(state, options):
         last_outcomes = state["last_ask_outcomes"]
         last_notes = state["last_ask_notes"]
         launch_line = state.get("last_asks_launch_line")
-    retryable = names_current or last_ruled_packet_id(state) == state["packet_id"]
+    retryable = names_current or current_packet_ruled_last(state)
     no_words_repeat = not options.outcome_words and (names_current or last_outcomes == [])
     repeats_held = no_words_repeat or repeats_all_held_call(state, options)
     if repeats_held and held_every_ask(state):

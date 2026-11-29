@@ -6,6 +6,7 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 import review_fix_asks
+import review_fix_findings_file
 import ruled_change_text
 from no_code_notes import NO_CODE_NOTES
 
@@ -111,7 +112,7 @@ class RuledNoteTest(unittest.TestCase):
                 text = review_fix_asks.ask_finding_text(ask, "Make no code change.", decided_by)
                 self.assertEqual(ruled_change_text.ruled_note(text), "Make no code change.")
                 self.assertTrue(ruled_change_text.is_no_code_finding(text), text)
-                clause = review_fix_asks.ruler_clause(decided_by)
+                clause = review_fix_findings_file.ruler_clause(decided_by)
                 self.assertTrue(text.endswith(f"{clause}{ruled_change_text.PLACE_MARKER}Make no code change."), text)
 
 

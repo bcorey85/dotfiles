@@ -1830,7 +1830,7 @@ class ReviewFixScriptTest(unittest.TestCase):
 
     def test_the_conditional_ask_list_skips_a_converted_ask_whose_change_holds_an_if(self):
         converted = {**ask_entry("conv", "src/a.ts:1", change="deny it if the flag is off"),
-                     review_fix_asks.USER_RULED_KEY: True}
+                     review_asks.USER_RULED_KEY: True}
         self.assertEqual(review_asks.conditional_ask_numbers([converted]), [])
 
     def test_the_ask_presentation_has_no_conditional_instruction_when_no_ask_is_conditional(self):
@@ -3555,7 +3555,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         import review_fix_asks
         finding = "README.md:1 the greeting is wrong. Proposed change: say hello"
         converted = {"question": "Apply it anyway?", "change": finding, "file_line": "README.md:1",
-                     review_fix_asks.USER_RULED_KEY: True}
+                     review_asks.USER_RULED_KEY: True}
 
         lines = review_fix_asks.ask_finding_lines([converted], ["accepted"], [""], ["user"])
 
@@ -3583,7 +3583,7 @@ class ReviewFixScriptTest(unittest.TestCase):
 
     def test_a_modified_converted_ask_keeps_the_users_change(self):
         ask = {"question": "the fix coder skipped it. Apply it anyway?", "change": "src/a.py:3 [bug] cap it",
-               "file_line": "src/a.py:3", "class": "bug", review_fix_asks.USER_RULED_KEY: True}
+               "file_line": "src/a.py:3", "class": "bug", review_asks.USER_RULED_KEY: True}
 
         texts = review_fix_asks.accepted_finding_texts([ask], ["modified"], ["cap at 5 instead"], ["user"])
 

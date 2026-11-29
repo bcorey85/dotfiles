@@ -173,10 +173,10 @@ def has_unanswered_asks(packet_state):
     return any(index not in logged for index in range(len(asks)))
 
 
-def last_ruled_packet_id(state):
-    """The id of the packet the last finished asks-done call ruled. A state saved by an older script has no key and
-    cannot say which packet was ruled last, so it reads as the current packet, even after a carried ruling."""
-    return state.get("last_asks_packet_id", state["packet_id"])
+def current_packet_ruled_last(state):
+    """Whether the last finished asks-done call ruled the current packet. A state saved by an older script has no
+    key and cannot say which packet was ruled last, so it reads as the current packet, even after a carried ruling."""
+    return state.get("last_asks_packet_id", state["packet_id"]) == state["packet_id"]
 
 
 def record_packet_asks_logged(packet_id):

@@ -559,13 +559,13 @@ class AskRulerTest(unittest.TestCase):
 
     def test_a_converted_ask_names_its_ruler_in_both_branches(self):
         converted = {"question": "Apply it anyway?", "change": "src/a.py:3 [bug] cap it",
-                     "file_line": "src/a.py:3", "class": "bug", review_fix_asks.USER_RULED_KEY: True}
+                     "file_line": "src/a.py:3", "class": "bug", review_asks.USER_RULED_KEY: True}
         cases = [("user", USER_SENTENCE), ("session", SESSION_SENTENCE), (None, NEUTRAL_SENTENCE)]
         for decided_by, sentence in cases:
             with self.subTest(decided_by=decided_by):
                 text = review_fix_asks.ask_finding_text(converted, "cap at 5", decided_by)
                 self.assertEqual(text, "src/a.py:3 [bug] cap it " + sentence + "cap at 5")
-                plain = review_fix_asks.ask_finding_text({**converted, review_fix_asks.USER_RULED_KEY: False,
+                plain = review_fix_asks.ask_finding_text({**converted, review_asks.USER_RULED_KEY: False,
                                                           "change": "cap it"}, "cap at 5", decided_by)
                 self.assertEqual(plain, "src/a.py:3 [bug] Proposed change: cap it " + sentence + "cap at 5")
 

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1329 changes
+1330 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -93,6 +93,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [land_lane gate denies the script behind launcher options](notes/2026-11-28-land-lane-gate-denies-the-script-behind-launcher.md) [script/git-discipline-gate, script/land-lane] The land_lane.py gate reads xargs, watch, flock and parallel past their listed options and denies a run of the script behind them; some forms still pass, and launched_command.py names the known limits. A denial that held before still holds, over-denials included.
 * [Push check refuses a push while the branch holds an unruled phase ask](notes/2026-11-28-push-check-refuses-a-push-while-the-branch-holds.md) [script/git-discipline-gate, script/push-asks] git push is denied while the checked-out branch, when it is what is pushed, holds a phase reviewer ask with no ruling, unless the open batch holds a user-only ask, which passes with a note.
 * [pull_keep_index names the untracked files that block a failed pull](notes/2026-11-28-pull-keep-index-names-the-untracked-files-that.md) [script/pull-keep-index] A failed pull or failed shared fast-forward now lists each untracked, not ignored file the incoming commit adds, with whether it matches the upstream copy.
 * [parallel_tests gives each test process an empty stdin](notes/2026-11-28-parallel-tests-gives-each-test-process-an-empty.md) [script/parallel-tests] parallel_tests starts each test process with a null stdin, so a test that reads stdin no longer waits on the runner's open stdin.

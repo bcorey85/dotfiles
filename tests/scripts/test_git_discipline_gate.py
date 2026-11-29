@@ -1927,6 +1927,59 @@ class LandLaneGateTest(GateCaseBase):
             with self.subTest(mention=mention):
                 self.assert_allowed(mention)
 
+    def assert_forms_denied(self, forms):
+        """Each form, with X standing for the script name, is denied with the land_lane reason."""
+        for form in forms:
+            command = form.replace("X", "land_lane.py")
+            with self.subTest(form=form):
+                reason = self.assert_denied(command, self.DENIED)
+                self.assertIn("only the user runs it, as a `!` line", reason)
+
+    def test_a_script_behind_launcher_options_is_denied(self):
+        self.assert_forms_denied((
+            "xargs -n 1 X my-lane", "watch -n 1 X my-lane", "xargs -n1 X", "xargs -0n 1 X", "xargs -rn1 X",
+            "xargs -I {} X {}", "xargs -I{} X {}", "xargs -i X {}", "xargs -in X", "xargs -e X", "xargs -l X",
+            "xargs --max-args 1 X", "xargs --max-args=1 X", "xargs --max-lines X", "xargs --replace X",
+            "xargs -a list X", "xargs -n 1 -- X", "xargs -P2 -n 1 X", "/usr/bin/xargs -n 1 tools/X",
+            "echo a | xargs -n 1 X", "timeout 5 xargs -n 1 X", "watch --interval 1 X", "watch --interval=1 X",
+            "watch -d X", "watch -dn X", "watch -d -n 1 X", "watch -x X", "parallel -j 4 X ::: a"))
+
+    def test_a_script_behind_flock_is_denied(self):
+        self.assert_forms_denied((
+            "flock /tmp/l X x", "flock -n /tmp/l X x", "flock -w 5 /tmp/l X", "flock -w5 /tmp/l X",
+            "flock -nE 7 /tmp/l X", "flock --timeout=5 /tmp/l X", "flock -- /tmp/l X", "flock /tmp/l -c 'X x'",
+            "flock /tmp/l --command 'python3 X x'", "flock /tmp/ssh X x", "flock eval X x"))
+
+    def test_a_launched_command_is_read_through_its_wrappers_and_text(self):
+        self.assert_forms_denied((
+            "xargs env X", "xargs timeout 5 X", "xargs watch -n 1 X", "xargs -n 1 bash -c 'X x'",
+            "xargs -n 1 hook-python X", "xargs -n 1 sh hook-python X", r"find . -exec env X {} \;",
+            "find . -execdir X {} +", "watch -n 1 'X x'", "watch 'python3 X x'", "watch -n 1 'bash -c \"X x\"'",
+            "watch -nx 'X x'", "watch -dx 'X x'", "watch rg 'a|X' docs", "parallel 'X {}' ::: a",
+            "bash -c 'xargs -n 1 X x'", 'eval "watch -n 1 X"', "parallel --unlisted v python3 X"))
+
+    def test_a_shell_text_behind_watch_or_parallel_is_denied(self):
+        self.assert_forms_denied((
+            "watch bash -c 'X x'", "watch -n 1 bash -c 'python3 X x'", "watch eval 'X x'", "watch -x eval 'X x'",
+            "watch -x bash -c 'python3 X x'", "watch --exec sh -c 'env X x'", "watch -tx bash -c 'timeout 5 X'",
+            "watch -xn 1 X", "watch -xn 1 bash -c 'X x'", "watch -n 1 -x bash -c 'X x'",
+            "parallel bash -c 'X {}' ::: a", "parallel -q bash -c 'X {}' ::: a",
+            "parallel --quote sh -c 'env X {}' ::: a", "parallel -kq bash -c 'X {}' ::: a",
+            "parallel -j 4 -q X ::: a", "parallel -q X :::: list"))
+
+    def test_a_launcher_that_only_names_the_script_passes(self):
+        mentions = (
+            'echo "xargs -n 1 X x"', "rg 'watch -n 1 X' docs", "xargs rg X", "xargs -n 1 rg X",
+            'xargs -n 1 echo "X x"', "watch -n 1 rg X", "watch -n 1 'rg X'", "watch 'echo \"python3 X\"'",
+            "watch bash -c 'rg X docs'", "watch -x bash -c 'rg X docs'", "watch -x rg 'a|X' docs",
+            "watch -x rg '(X)' docs", "watch --exec rg 'a;X' docs", "watch -tx rg 'a|X' docs",
+            "watch -xn 1 rg 'a|X' docs", "flock /tmp/l rg X", "flock /tmp/l -c 'rg X'",
+            "parallel -j 4 'rg X' ::: a", "parallel -q rg 'a|X' {} ::: docs", "parallel rg {} docs ::: 'a;X'",
+            "parallel rg {} docs :::+ 'a;X'", "parallel rg {} docs :::: 'a;X'", "parallel rg {} docs ::::+ 'a;X'")
+        for mention in mentions:
+            with self.subTest(mention=mention):
+                self.assert_allowed(mention.replace("X", "land_lane.py"))
+
 
 class SharedCloneCommitTest(GateCaseBase):
     """A commit with no `-- <paths>` in a shared clone takes the files peers staged."""

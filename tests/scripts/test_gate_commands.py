@@ -325,6 +325,16 @@ class PackageBinaryCommandTest(GateCommandsTestCase):
         self.assertEqual([], [command for command in commands if " exec " in command])
 
 
+class NestedPackageManagerTest(GateCommandsTestCase):
+    def test_a_package_folders_lock_file_picks_its_manager_over_the_roots(self):
+        package_json = json.dumps({"devDependencies": {"eslint": "9"}})
+        repo = self.new_repo({"pkg/pnpm-lock.yaml": "", "pkg/package.json": package_json, "pkg/src/a.ts": ""})
+
+        commands = gate_commands.derive_gate_commands(repo, "**File**: `pkg/src/a.ts`\n")
+
+        self.assertEqual(["pnpm -C pkg exec eslint {files:.ts}"], commands)
+
+
 class RootBinaryCommandsTest(GateCommandsTestCase):
     def test_a_root_package_runs_its_binaries_through_a_launcher_the_scope_reader_knows(self):
         package_json = json.dumps({"devDependencies": {"eslint": "9"}})

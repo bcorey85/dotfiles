@@ -29,3 +29,5 @@ Tests in `test_check_discovery.py`: the `FrontendInSubfolderTest` cases that exp
 - [x] The full-check tests still pass - `python3 tests/parallel_tests.py test_full_check.py`
 
 ## Plan Deviations
+
+- Item 4: an npm package's binary in a subfolder runs as `(cd <folder> && npm exec -- <tool>)` in place of being left out, and the phase gate (`gate_commands.script_package_commands`) picks a nested package's manager the same way. Both from the branch review; see 03-decisions.md.

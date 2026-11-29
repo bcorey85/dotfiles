@@ -12,6 +12,7 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.CODE_DIR))
 import check_discovery
+import check_scope
 
 FRONTEND_LINT = "npm --prefix frontend run lint"
 
@@ -214,7 +215,8 @@ class ChangedPathPartsTest(unittest.TestCase):
 
 
 class FrontendInSubfolderTest(unittest.TestCase):
-    # A Django repo whose only package.json sits in frontend/, so it has a Python part and no package part.
+    # A Django repo whose only package.json sits in frontend/: its root gives no package part, and a change under
+    # frontend/ gives one.
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -276,11 +278,23 @@ class FrontendInSubfolderTest(unittest.TestCase):
         (self.repo / "frontend" / "pnpm-lock.yaml").write_text("")
         self.assertEqual("pnpm -C frontend run lint", self.discovered_for(["frontend/src/App.tsx"]))
 
-    def test_npm_binary_steps_of_a_nested_package_are_left_out(self):
+    def test_npm_binary_steps_of_a_nested_package_run_in_the_package_folder(self):
         self.write_frontend_package(scripts={"lint": "eslint ."}, devDependencies={"vitest": "^2"})
         (self.repo / "frontend" / "tsconfig.json").write_text("{}")
 
-        self.assertEqual("npm --prefix frontend run lint", self.discovered_for(["frontend/src/App.tsx"]))
+        command = self.discovered_for(["frontend/src/App.tsx"])
+
+        self.assertEqual("npm --prefix frontend run lint && (cd frontend && npm exec -- tsc --noEmit) "
+                         "&& (cd frontend && npm exec -- vitest run)", command)
+
+    def test_an_npm_nested_package_with_tool_dependencies_and_no_scripts_gives_a_check(self):
+        self.write_frontend_package(devDependencies={"vitest": "^2"})
+
+        command = self.discovered_for(["frontend/src/App.tsx"])
+
+        self.assertEqual("(cd frontend && npm exec -- vitest run)", command)
+        self.assertEqual("whole", check_scope.command_check_scope(command, self.repo))
+        self.assertTrue(check_scope.runs_tests(command))
 
     def test_a_repo_with_its_own_test_command_runs_it_and_no_frontend_test_step(self):
         self.write_frontend_package(scripts={"lint": "eslint .", "test": "vitest run"})

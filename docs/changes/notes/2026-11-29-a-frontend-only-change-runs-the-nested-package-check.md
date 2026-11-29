@@ -6,7 +6,7 @@ description: "In a repo whose only package.json sits in a subfolder, a change of
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-29T08:22:00-06:00"}
 seq: 4
 kind: "fix"
-components: ["script/check-discovery"]
+components: ["script/check-discovery", "script/gate-commands"]
 evidence: ["judgment"]
 watches: []
 test: "tests/scripts/test_check_discovery.py::FrontendInSubfolderTest::test_a_frontend_package_gets_its_lint_type_check_and_test_steps_in_order"
@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`check_discovery.py` builds the package part from each changed nested package folder (sorted) when the root package gives no step. A path selects the folder unless it is a notes path, a Python path or a docs path that is not package source. The steps are the folder's lint script (else eslint), type-check script (else `tsc --noEmit` with a tsconfig) and tests (its `test` script, else the runner its dependencies name), run with the folder's own lock file's manager, else the root's. A repo that names its own test command gets no test step. An npm folder gets only its script steps. The step logic is shared with the root package (`package_steps`), and root commands are unchanged.
+`check_discovery.py` builds the package part from each changed nested package folder (sorted) when the root package gives no step. A path selects the folder unless it is a notes path, a Python path or a docs path that is not package source. The steps are the folder's lint script (else eslint), type-check script (else `tsc --noEmit` with a tsconfig) and tests (its `test` script, else the runner its dependencies name), run with the folder's own lock file's manager, else the root's. A repo that names its own test command gets no test step. An npm folder with no script for a step runs the tool as `(cd <folder> && npm exec -- <tool>)`. The phase gate (`gate_commands.py`) picks a nested package's manager by the same rule. The step logic is shared with the root package (`package_steps`), and root commands are unchanged.
 
 A change of notes paths or of docs paths that are not package source, including a Markdown file under the folder, and a Python file under the folder, discover the same command as before. A package source file (JS, TS, CSS, HTML or JSON) in a docs folder under the package selects the folder.
 

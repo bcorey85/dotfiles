@@ -57,6 +57,11 @@ def package_manager(folder):
     return lock_file_manager(folder) or DEFAULT_PACKAGE_MANAGER
 
 
+def nested_package_manager(repo_dir, package_dir):
+    """The package manager of the lock file in `package_dir`, else the repo root's."""
+    return lock_file_manager(package_dir) or package_manager(repo_dir)
+
+
 def package_script_command(manager, package_rel, arguments):
     # `<manager> [<folder flag> <dir>] <arguments>`: one simple command, with no `cd` before it.
     if not package_rel:
@@ -64,14 +69,29 @@ def package_script_command(manager, package_rel, arguments):
     return f"{manager} {check_scope.PACKAGE_FOLDER_FLAGS[manager]} {shlex.quote(package_rel)} {arguments}"
 
 
+def launched_binary(manager, binary_command):
+    # The manager's launcher and the binary: `exec -- tool ...`, `exec tool ...` or `run tool ...`.
+    launcher = " ".join(check_scope.PACKAGE_BINARY_LAUNCHERS[manager])
+    return f"{launcher} {binary_command}"
+
+
 def package_binary_command(manager, package_rel, binary_command):
     # A dependency's binary: `npm exec -- tool ...`, `pnpm exec tool ...` or `yarn run tool ...`, with the folder flag
     # in a package folder. None for npm in a subfolder: `npm --prefix <dir> exec` runs the binary in the caller's
-    # folder, not <dir>, so that package runs only through its scripts.
+    # folder, not <dir>. A caller that needs one simple command with no `cd` (the phase gate) runs that package only
+    # through its scripts; package_folder_binary_command changes into the folder instead.
     if manager == "npm" and package_rel:
         return None
-    launcher = " ".join(check_scope.PACKAGE_BINARY_LAUNCHERS[manager])
-    return package_script_command(manager, package_rel, f"{launcher} {binary_command}")
+    return package_script_command(manager, package_rel, launched_binary(manager, binary_command))
+
+
+def package_folder_binary_command(manager, package_rel, binary_command):
+    """The step that runs a dependency's binary in the package folder `package_rel`. For npm in a subfolder, where
+    `npm --prefix <dir> exec` runs the binary in the caller's folder, the step changes into the folder in a subshell."""
+    command = package_binary_command(manager, package_rel, binary_command)
+    if command:
+        return command
+    return f"(cd {shlex.quote(package_rel)} && {manager} {launched_binary(manager, binary_command)})"
 
 
 def crate_command(command, crate_rel):
@@ -103,7 +123,7 @@ def script_package_commands(repo_dir, package_dir, paths, derives_tests):
     scripts = package_json.get("scripts", {})
     dependencies = {**package_json.get("dependencies", {}), **package_json.get("devDependencies", {})}
     package_rel = script_utils.directory_relative_to(repo_dir, package_dir)
-    manager = package_manager(repo_dir)
+    manager = nested_package_manager(repo_dir, package_dir)
     relative_paths = [str((repo_dir / path).relative_to(package_dir)) for path in paths]
     commands = []
 

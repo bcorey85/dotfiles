@@ -14,8 +14,8 @@ file, tsconfig or HTML) belongs to the package part alone, unless it is a Python
 package.json steps gets that package part from each such changed folder, in sorted order: its lint script (else
 eslint), type-check script (else tsc with a tsconfig) and tests (its `test` script, else the runner its dependencies
 name; none when the repo names a test command of its own), run with the folder's own lock file's manager, else the
-root's. A step that runs an npm package's binary in a subfolder is left out. A notes path, a Python path and a docs
-path that is not package source select no folder.
+root's. An npm package's binary in a subfolder runs as `(cd <folder> && npm exec -- <tool>)`. A notes path, a Python
+path and a docs path that is not package source select no folder.
 Several parts run each on its own (lib/check_parts.py) and the run fails when any failed.
 None when the repo's files give no command."""
 import json
@@ -91,8 +91,7 @@ def own_test_command(repo_dir):
 def package_steps(package_dir, package_rel, program, guesses_tests):
     """The lint, type check and, when `guesses_tests`, the tests of the package in `package_dir`, in that order.
     `package_rel` is its folder relative to the repo ("" for the root package). The tests are the `test` script, else
-    the runner its dependencies name. A step with no command (a binary of an npm package in a subfolder) is left
-    out."""
+    the runner its dependencies name."""
     package = read_package_json(package_dir)
     if not package:
         return []
@@ -104,15 +103,14 @@ def package_steps(package_dir, package_rel, program, guesses_tests):
     if "lint" in scripts:
         steps.append(gate_commands.package_script_command(program, package_rel, "run lint"))
     elif "eslint" in dependencies:
-        steps.append(gate_commands.package_binary_command(program, package_rel, "eslint ."))
+        steps.append(gate_commands.package_folder_binary_command(program, package_rel, "eslint ."))
 
     typecheck_name = gate_commands.typecheck_script_name(scripts)
     if typecheck_name:
         steps.append(gate_commands.package_script_command(program, package_rel, f"run {typecheck_name}"))
     elif (package_dir / "tsconfig.json").is_file():
-        steps.append(gate_commands.package_binary_command(program, package_rel, "tsc --noEmit"))
+        steps.append(gate_commands.package_folder_binary_command(program, package_rel, "tsc --noEmit"))
 
-    steps = [step for step in steps if step]
     if not guesses_tests:
         return steps
 
@@ -124,8 +122,8 @@ def package_steps(package_dir, package_rel, program, guesses_tests):
     if not runner:
         return steps
 
-    runner_command = gate_commands.package_binary_command(program, package_rel, runner)
-    return [*steps, runner_command] if runner_command else steps
+    runner_step = gate_commands.package_folder_binary_command(program, package_rel, runner)
+    return [*steps, runner_step]
 
 
 def package_part_commands(repo_dir, guesses_tests):
@@ -135,21 +133,13 @@ def package_part_commands(repo_dir, guesses_tests):
     return package_steps(repo_dir, "", program, guesses_tests)
 
 
-def nested_package_manager(repo_dir, package_dir):
-    """The package manager of the lock file in `package_dir`, else the repo root's."""
-    folder_manager = gate_commands.lock_file_manager(package_dir)
-    if folder_manager:
-        return folder_manager
-    return gate_commands.package_manager(repo_dir)
-
-
 def nested_package_part_commands(repo_dir, package_folders, guesses_tests):
     """The steps of each folder in `package_folders` (each ending in `/`), in sorted folder order, as package_steps
     gives them for a package in a subfolder."""
     commands = []
     for folder in sorted(package_folders):
         package_dir = repo_dir / folder
-        program = nested_package_manager(repo_dir, package_dir)
+        program = gate_commands.nested_package_manager(repo_dir, package_dir)
         package_rel = folder.rstrip("/")
         commands.extend(package_steps(package_dir, package_rel, program, guesses_tests))
     return commands
@@ -264,10 +254,10 @@ def discovered_parts(repo_dir, changed_paths=None):
     package_folders = nested_package_folders(repo_dir, code_paths)
     package_commands = package_part_commands(repo_dir, guesses_tests)
     if not package_commands:
-        source_paths_changed = [path for path in code_paths
-                                if not source_paths.is_doc_path(path) or source_paths.is_package_path(path)]
-        step_folders = nested_package_folders(repo_dir, source_paths_changed)
-        package_commands = nested_package_part_commands(repo_dir, step_folders, guesses_tests)
+        step_source_paths = [path for path in code_paths
+                             if not source_paths.is_doc_path(path) or source_paths.is_package_path(path)]
+        step_package_folders = nested_package_folders(repo_dir, step_source_paths)
+        package_commands = nested_package_part_commands(repo_dir, step_package_folders, guesses_tests)
     parts = [CheckPart(PACKAGE_PART, package_commands),
              CheckPart(PYTHON_PART, python_part_commands(repo_dir, guesses_tests))]
     parts = [part for part in parts if part.commands]

@@ -312,6 +312,16 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertIn(f"{self.plan}:4: missing-section: Phase 2 is in Phase Status but the plan has no "
                       "'## Phase 2' section.", done.stdout)
 
+    def test_closing_phase_entries_with_no_section_fail_the_check(self):
+        self.plan.write_text("## Phase Status\n\n- [ ] Phase 1: Build\n- [ ] Phase 2: Verify pass\n"
+                             "- [ ] Phase 3: Close pass\n\n## Phase 1: Build\n\nbuild text\n")
+
+        done = self.run_plan_check("check", str(self.plan))
+
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn(f"{self.plan}:4: missing-section: Phase 2 is in Phase Status", done.stdout)
+        self.assertIn(f"{self.plan}:5: missing-section: Phase 3 is in Phase Status", done.stdout)
+
 
 def phase_plan(first_mark, second_mark, first_items="", second_items="", extra=""):
     return (f"## Phase Status\n\n- [{first_mark}] Phase 1: First (risk: low)\n"

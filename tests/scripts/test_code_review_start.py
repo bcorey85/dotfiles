@@ -824,6 +824,67 @@ class CodeReviewStartTest(unittest.TestCase):
         header = done.stdout.partition("\n\n")[0]
         self.assertIn("ci-gate: run-42", header.splitlines())
 
+    def test_a_skip_gate_option_writes_the_skip_gates_header_line(self):
+        done = self.start("--skip-gate", "full-check", "--dry-run")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        header = done.stdout.partition("\n\n")[0]
+        self.assertIn("skip-gates: full-check", header.splitlines())
+
+    def test_a_skip_gate_option_with_a_ci_gate_option_writes_both_header_lines(self):
+        done = self.start("--skip-gate", "full-check", "--ci-gate", "run-42", "--dry-run")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        header_lines = done.stdout.partition("\n\n")[0].splitlines()
+        self.assertIn("skip-gates: full-check", header_lines)
+        self.assertIn("ci-gate: run-42", header_lines)
+
+    def test_no_skip_gate_option_writes_no_skip_gates_line(self):
+        done = self.start("--dry-run")
+
+        self.assertNotIn("skip-gates:", done.stdout.partition("\n\n")[0])
+
+    def test_an_unknown_skip_gate_name_stops_naming_the_known_gates(self):
+        done = self.start("--skip-gate", "lint", "--dry-run")
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("'lint'", done.stderr)
+        self.assertIn("full-check", done.stderr)
+
+    def test_a_skip_gate_option_with_no_value_or_a_flag_as_value_prints_usage(self):
+        for args in (("--skip-gate",), ("--skip-gate", "--dry-run")):
+            with self.subTest(args=args):
+                done = self.start(*args)
+
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("code_review_start.py", done.stderr)
+                self.assertNotIn("is not a gate", done.stderr)
+
+    def test_a_repeated_skip_gate_option_is_written_once_and_an_unknown_second_name_stops(self):
+        done = self.start("--skip-gate", "full-check", "--skip-gate", "full-check", "--dry-run")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.partition("\n\n")[0].count("skip-gates:"), 1)
+        self.assertIn("skip-gates: full-check", done.stdout.partition("\n\n")[0].splitlines())
+
+        done = self.start("--skip-gate", "full-check", "--skip-gate", "lint", "--dry-run")
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("'lint'", done.stderr)
+
+    def test_a_detached_run_keeps_the_skip_gate_option_for_its_child(self):
+        self.commit_empty()
+        code_review_start = self.load_module()
+        environment = {**os.environ, "CLAUDE_CODE_SESSION_ID": "test-session"}
+
+        with mock.patch.object(code_review_start, "subprocess") as fake_subprocess:
+            fake_subprocess.Popen.return_value = mock.Mock(pid=4242)
+            self.run_main(code_review_start, ["--skip-gate", "full-check", "--detach"], environment)
+        child_command = fake_subprocess.Popen.call_args.args[0]
+
+        flag_index = child_command.index("--skip-gate")
+        self.assertEqual(child_command[flag_index + 1], "full-check")
+
     def test_no_ci_gate_option_writes_no_ci_gate_line(self):
         done = self.start("--dry-run")
 

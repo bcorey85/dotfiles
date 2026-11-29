@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1303 changes, 25 with a measured gain, 281 behavior changes that no intake metric reads.
+1327 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [The go-ahead covers any edit to the scripts CLAUDE.md, not only owner lines](notes/2026-11-28-the-go-ahead-covers-any-edit-to-the-scripts-claude.md).
+Latest change: 2026-11-28, [settings_hook refuses a CRLF settings file unchanged](notes/2026-11-28-settings-hook-refuses-a-crlf-settings-file.md).
 
 ## Top gains
 

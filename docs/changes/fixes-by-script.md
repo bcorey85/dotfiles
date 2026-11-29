@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-859 fix notes
+879 fix notes
 
 Recent: the 7 days up to 2026-11-28, the newest note.
 
@@ -15,18 +15,18 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | --- | --- | --- |
 | script/code-step | 177 | 6 |
 | script/review-loop-script | 82 | 13 |
-| script/review-fix | 79 | 7 |
-| script/handback | 59 | 3 |
+| script/review-fix | 80 | 8 |
+| script/handback | 60 | 4 |
 | script/review-commit-gate | 46 | 0 |
+| script/full-check | 36 | 8 |
 | script/review-loop-gate | 35 | 0 |
-| script/full-check | 34 | 6 |
+| script/review-loop | 34 | 17 |
+| script/coder-gate | 33 | 5 |
 | script/script-utils | 33 | 8 |
-| script/coder-gate | 32 | 4 |
-| script/review-loop | 32 | 15 |
-| script/plan-format | 31 | 7 |
-| script/quality-check-cap | 24 | 3 |
+| script/plan-format | 32 | 8 |
+| script/git-discipline-gate | 25 | 11 |
+| script/quality-check-cap | 25 | 4 |
 | script/shell-write-gate | 24 | 0 |
-| script/git-discipline-gate | 23 | 9 |
 | script/pull-keep-index | 22 | 10 |
 | script/staged-claim-gate | 21 | 8 |
 | skill/code | 21 | 3 |
@@ -38,8 +38,8 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/review-launch | 17 | 11 |
 | script/code-wait | 16 | 6 |
 | script/criteria-dry-run | 15 | 6 |
+| script/inline-interpreter-hint | 14 | 9 |
 | script/verify-log | 14 | 1 |
-| script/inline-interpreter-hint | 13 | 8 |
 | script/refactor-flow | 13 | 2 |
 | script/log-review-finding | 12 | 0 |
 | script/verify-common | 12 | 2 |
@@ -48,64 +48,66 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/log-escape | 11 | 1 |
 | script/comment-bloat-gate | 10 | 2 |
 | script/review-asks | 10 | 1 |
+| script/lane-status | 9 | 9 |
+| script/phase-asks | 9 | 4 |
+| script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
-| script/lane-status | 8 | 8 |
 | script/memory-cap-scope | 8 | 8 |
-| script/phase-asks | 8 | 3 |
 | script/phase-start | 8 | 5 |
 | script/review-fix-asks | 8 | 1 |
 | script/reviewer-dispatch | 8 | 3 |
 | script/herdr-phase-change | 7 | 3 |
 | script/log-review-metrics | 7 | 0 |
+| script/open-child-gate | 7 | 2 |
+| script/wait-loop-gate | 7 | 4 |
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 3 |
-| script/check-discovery | 6 | 3 |
+| script/agent-model-guard | 6 | 3 |
 | script/full-check-gate | 6 | 2 |
 | script/handback-store | 6 | 0 |
+| script/herdr-lane-resume | 6 | 6 |
+| script/herdr-worktree-prune | 6 | 5 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 3 |
-| script/open-child-gate | 6 | 1 |
 | script/parallel-tests | 6 | 1 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 6 |
 | script/review-loop-ruled | 6 | 5 |
 | script/reviewed-tree | 6 | 3 |
+| script/rg-path-gate | 6 | 3 |
 | script/shell-statements | 6 | 1 |
 | skill/eng-spec | 6 | 2 |
 | script/code-relay | 5 | 2 |
 | script/deferred-push-check | 5 | 0 |
+| script/fork-children | 5 | 5 |
 | script/format-changed | 5 | 1 |
 | script/format-files | 5 | 1 |
 | script/herdr-dev | 5 | 3 |
-| script/herdr-lane-resume | 5 | 5 |
 | script/herdr-worktree-watch | 5 | 4 |
+| script/hook-input | 5 | 3 |
 | script/run-sh | 5 | 1 |
 | script/session-pane | 5 | 5 |
 | script/test-run-output | 5 | 0 |
 | (no component) | 4 | 0 |
-| script/agent-model-guard | 4 | 1 |
 | script/bash-safety-gate | 4 | 0 |
-| script/fork-children | 4 | 4 |
-| script/herdr-worktree-prune | 4 | 3 |
+| script/fork-write-scope | 4 | 2 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 1 |
-| script/rg-path-gate | 4 | 1 |
 | script/source-paths | 4 | 0 |
-| script/wait-loop-gate | 4 | 1 |
 | agent/goal-blind-researcher | 3 | 0 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 3 |
 | script/calibration-guard | 3 | 1 |
 | script/code | 3 | 0 |
 | script/criteria-verdict | 3 | 0 |
-| script/fork-write-scope | 3 | 1 |
 | script/gate-commands | 3 | 0 |
-| script/hook-input | 3 | 1 |
 | script/hunk-review-pane | 3 | 3 |
 | script/lanes | 3 | 3 |
 | script/log-spec-run | 3 | 0 |
 | script/review-loop-comment-removal | 3 | 3 |
+| script/review-loop-findings | 3 | 1 |
 | script/review-scope | 3 | 0 |
+| script/settings-hook | 3 | 3 |
 | script/shell-command-words | 3 | 3 |
 | script/shell-quoting | 3 | 1 |
 | script/worktree-snapshot | 3 | 0 |
@@ -137,7 +139,6 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 2 |
 | script/review-loop-coder | 2 | 1 |
-| script/review-loop-findings | 2 | 0 |
 | script/rule-anchors | 2 | 1 |
 | script/ruled-change-text | 2 | 1 |
 | script/session-registry | 2 | 2 |
@@ -194,6 +195,8 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/human-turn-lookup | 1 | 1 |
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
+| script/land-lane | 1 | 1 |
+| script/lane-env | 1 | 1 |
 | script/ledger-hook | 1 | 0 |
 | script/lint | 1 | 1 |
 | script/log-agent-usage | 1 | 0 |
@@ -209,11 +212,13 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/post-merge | 1 | 1 |
 | script/process-group | 1 | 1 |
 | script/process-table | 1 | 1 |
+| script/pyrightconfig | 1 | 1 |
 | script/pytest-config | 1 | 0 |
 | script/questions-check | 1 | 0 |
 | script/refactor-log-input | 1 | 1 |
 | script/reply-json | 1 | 0 |
 | script/resolve-task-dir | 1 | 1 |
+| script/resume-review-gate | 1 | 1 |
 | script/review | 1 | 0 |
 | script/review-fix-names | 1 | 0 |
 | script/review-loop-docs-kind | 1 | 0 |
@@ -229,6 +234,7 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/shape-clones | 1 | 0 |
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |
+| script/spec-budget-gate | 1 | 1 |
 | script/stale-prose | 1 | 0 |
 | script/standing-rulings | 1 | 1 |
 | script/system-resources | 1 | 1 |
@@ -250,6 +256,7 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | shared/reviewer-calibration | 1 | 0 |
 | skill/adr | 1 | 1 |
 | skill/architect-core | 1 | 1 |
+| skill/coder-core | 1 | 1 |
 | skill/fix | 1 | 1 |
 | skill/orient | 1 | 1 |
 | skill/pr-comments | 1 | 0 |

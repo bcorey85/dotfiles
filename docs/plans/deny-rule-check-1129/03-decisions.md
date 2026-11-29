@@ -10,3 +10,5 @@ Every choice below was ruled by this lane session on 2026-11-29, under the orche
 - **D6 Broken live file.** Claude Code does not apply such a file, so its rules are not in force. The note says which file, and the rules only it held are named as missing.
 - **D7 No live settings.json.** The hook itself is wired there, so without it no session runs the check.
 - **D8 Fail open.** The check must never fail a session start; stderr keeps the failure visible to the hook log.
+- **Review stop, 2026-11-29, ruled by this lane session.** The review reached its cap after 2 fix rounds. Both docs findings and the owner-line wording were accepted and fixed in a resume; no criterion changed.
+- **D4 kept, 2026-11-29, ruled by this lane session under the brief.** A reviewer read in the Claude Code binary that the home config folder's `settings.local.json` is not user-wide. The brief names it as a live file, so a rule moved there stays no finding. Put to agent-evals-c3 in the final report.

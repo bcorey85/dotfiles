@@ -10,7 +10,7 @@ A new `gates/deny_rule_check.py` compares the live `permissions.deny` lists with
 
 ## Phase Status
 
-- [ ] Phase 1: The deny rule check (risk: low)
+- [x] Phase 1: The deny rule check (risk: low)
 
 ## Decisions
 
@@ -107,3 +107,6 @@ Reasons are in 03-decisions.md.
 Real files and a real git repo in a temporary folder; no mock of git. The hook runs by subprocess.
 
 ## Plan Deviations
+
+- 2026-11-29: Adopt plan change. Ruled by the session, not the user at 2026-11-29 08:39. No acceptance criterion changes, so the code wins. deny_rule_check.py `LIVE_FILE_NAMES` counts the user config folder's `settings.local.json` as live (D4); a reviewer reports Claude Code 2.1.332 does not read it as a user-wide file (not checked by a live session). If D4 is dropped, the check counts only the live `settings.json` and the moved-rule test is reversed.
+- 2026-11-29: Adopt plan change. Ruled by the session, not the user at 2026-11-29 08:39. Same finding as above (D4 assumed `settings.local.json` rules are in force; code at deny_rule_check.py:19 and 70-82 counts that file; acceptance criteria: none).

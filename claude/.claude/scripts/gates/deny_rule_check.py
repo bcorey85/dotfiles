@@ -73,7 +73,9 @@ def live_rules(live_folder):
     for file_name in LIVE_FILE_NAMES:
         file_path = pathlib.Path(live_folder) / file_name
         try:
-            rules.update(denied_rules(file_path.read_text(encoding="utf-8")))
+            settings_text = file_path.read_text(encoding="utf-8")
+            file_rules = denied_rules(settings_text)
+            rules.update(file_rules)
         except FileNotFoundError:
             continue
         except (OSError, UnicodeDecodeError, SettingsFormError):
@@ -95,8 +97,8 @@ def missing_rules_report(live_folder, clone_folder):
         return ""
     lines = []
     if missing:
-        lines.append(f"These deny rules are in the tracked settings ({clone_folder}/settings.json) and not in the live "
-                     f"settings files in {live_folder}:")
+        lines.append(f"Git tracks these deny rules for settings.json in {clone_folder} (HEAD, or its merge base with "
+                     f"origin/master), and the live settings files in {live_folder} lack them:")
     lines.extend(f"  - {rule}" for rule in missing)
     lines.extend(f"Not read as settings, so it holds no rules: {file_path}" for file_path in live.unreadable)
     lines.append("Tell the user about this. Change no settings file.")

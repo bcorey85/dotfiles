@@ -1,4 +1,4 @@
-"""Checks for deny_rule_check.py and its wiring into calibration_guard.py: a live deny rule that the tracked settings
+"""Checks for deny_rule_check.py and its wiring into calibration_guard.py: a deny rule that the tracked settings
 file holds and the live files lack is reported by name.
 
 Real files and a real git repo in a temporary folder; the hook runs by subprocess."""
@@ -17,7 +17,7 @@ sys.path.insert(0, str(toolkit_paths.GATES_DIR))
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import deny_rule_check
 
-RULES = ["Bash(rm -rf:*)", "Read(.env)", "Bash(sudo:*)"]
+RULES = ["Read(.env)", "Bash(rm -rf:*)", "Bash(sudo:*)"]
 SECRET = "hunter2-secret-value"
 GIT_IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
 LIVE_FILES = ("settings.json", "settings.local.json")
@@ -28,7 +28,10 @@ def settings_text(rules):
 
 
 class DenyRuleFixture(unittest.TestCase):
-    """A fixture clone whose claude/.claude/settings.json is tracked, and an empty live folder."""
+    """A fixture clone with no commit, and an empty live folder.
+
+    `commit_rules` makes its claude/.claude/settings.json tracked.
+    """
 
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -140,7 +143,7 @@ class ReportTest(DenyRuleFixture):
 
     def test_the_other_live_file_still_counts_when_one_is_broken(self):
         self.commit_rules(RULES)
-        self.write_live(RULES[:1])
+        self.write_live(RULES[1:2])
         (self.live / "settings.local.json").write_text("{")
         report = self.report()
         self.assertIn("  - Read(.env)\n", report)
@@ -177,11 +180,29 @@ class ReportTest(DenyRuleFixture):
         self.write_live(RULES[:2])
         self.assertIn("  - Bash(sudo:*)\n", self.report())
 
+    def test_head_rules_come_first_with_no_repeat_then_the_merge_base_extras(self):
+        published = self.commit_rules(RULES)
+        self.git("update-ref", "refs/remotes/origin/master", published)
+        self.commit_rules([*RULES, "Bash(new:*)"])
+        self.write_live([])
+        lines = [line for line in self.report().splitlines() if line.startswith("  - ")]
+        self.assertEqual(lines, [f"  - {rule}" for rule in [*RULES, "Bash(new:*)"]])
+
+    def test_a_rule_head_dropped_is_reported_after_the_rules_head_holds(self):
+        published = self.commit_rules(RULES)
+        self.git("update-ref", "refs/remotes/origin/master", published)
+        self.commit_rules([RULES[1], "Bash(new:*)"])
+        self.write_live([])
+        lines = [line for line in self.report().splitlines() if line.startswith("  - ")]
+        expected = [RULES[1], "Bash(new:*)", RULES[0], RULES[2]]
+        self.assertEqual(lines, [f"  - {rule}" for rule in expected])
+
     def test_no_env_value_or_other_key_reaches_the_output(self):
         self.commit_rules(RULES)
         self.write_live([])
         (self.live / "settings.local.json").write_text(json.dumps({"env": {"LOCAL_TOKEN": SECRET}}))
         report = self.report()
+        self.assertIn("  - Read(.env)\n", report)
         for text in (SECRET, "API_TOKEN", "LOCAL_TOKEN", "other-key", "model"):
             self.assertNotIn(text, report)
 
@@ -219,7 +240,7 @@ class CalibrationGuardWiringTest(DenyRuleFixture):
                             ignore=shutil.ignore_patterns("__pycache__"))
         self.guard = scripts / "gates" / "calibration_guard.py"
         self.commit_rules(RULES)
-        self.write_live(RULES[:1])
+        self.write_live(RULES[1:2])
 
     def run_guard(self, *args, config_dir=None, lock=None):
         environment = {key: value for key, value in os.environ.items()
@@ -244,6 +265,12 @@ class CalibrationGuardWiringTest(DenyRuleFixture):
     def test_the_live_flag_prints_nothing(self):
         finished = self.run_guard("--live")
         self.assertEqual((finished.returncode, finished.stdout), (1, ""))
+        self.assertEqual(finished.stderr, "")
+
+    def test_the_live_flag_prints_nothing_when_the_check_fails_to_import(self):
+        (self.guard.parent / "deny_rule_check.py").write_text("raise ImportError('broken')\n")
+        finished = self.run_guard("--live")
+        self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (1, "", ""))
 
     def test_a_broken_tracked_copy_fails_open_with_one_stderr_line(self):
         (self.tracked_folder / "settings.json").write_text("{")

@@ -70,9 +70,16 @@ CHECK_RUN_PREFIXES = [
 # These are the only prefixes after which naming a test root folder is no scope.
 PYTEST_RUN_PREFIXES = [["pytest"], ["python", *PYTEST_MODULE_WORDS]]
 UNITTEST_PREFIX = ["python", "-m", "unittest"]
-UNITTEST_SELECTION_FLAGS = ("-k", "-p", "--pattern")
+UNITTEST_NAME_FILTER_OPTIONS = ("-k",)
+UNITTEST_PATTERN_OPTIONS = ("-p", "--pattern")
+UNITTEST_START_OPTIONS = ("-s", "--start-directory")
+UNITTEST_FLAG_OPTIONS = {"-v", "--verbose", "-q", "--quiet", "-f", "--failfast", "-b", "--buffer", "-c", "--catch"}
+# The file patterns under which `unittest discover` still runs a whole folder's tests; any other pattern or a name
+# filter narrows the run to some of them.
+FULL_SUITE_PATTERNS = {"test*.py", "test_*.py"}
+UNITTEST_SELECTION_FLAGS = (*UNITTEST_NAME_FILTER_OPTIONS, *UNITTEST_PATTERN_OPTIONS)
 # `unittest discover` options that take the next word as their value, which is not a start directory or pattern.
-DISCOVER_VALUE_OPTIONS = {"-s", "-t", "--start-directory", "--top-level-directory"}
+DISCOVER_VALUE_OPTIONS = {*UNITTEST_START_OPTIONS, "-t", "--top-level-directory"}
 # The words that make any step a unittest run, wherever the step puts them.
 UNITTEST_MODULE_WORDS = ["-m", "unittest"]
 # A build always covers the whole package.

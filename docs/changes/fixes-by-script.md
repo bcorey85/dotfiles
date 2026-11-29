@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-896 fix notes
+897 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -37,8 +37,8 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/code-review-start | 17 | 5 |
 | script/review-launch | 17 | 9 |
 | script/code-wait | 16 | 4 |
+| script/inline-interpreter-hint | 16 | 10 |
 | script/criteria-dry-run | 15 | 5 |
-| script/inline-interpreter-hint | 15 | 9 |
 | script/verify-log | 14 | 1 |
 | script/herdr-worktree | 13 | 4 |
 | script/log-review-finding | 13 | 1 |
@@ -47,9 +47,9 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/check-output | 11 | 1 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 2 |
+| script/memory-cap-scope | 10 | 9 |
 | script/review-asks | 10 | 0 |
 | script/lane-status | 9 | 7 |
-| script/memory-cap-scope | 9 | 8 |
 | script/phase-asks | 9 | 2 |
 | script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
@@ -208,6 +208,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/merge-in-progress | 1 | 1 |
 | script/merged-ranges | 1 | 1 |
 | script/nvim-jump | 1 | 0 |
+| script/one-script-change | 1 | 1 |
 | script/owner-lines | 1 | 0 |
 | script/permission-question-gate | 1 | 1 |
 | script/phase-change-file | 1 | 1 |

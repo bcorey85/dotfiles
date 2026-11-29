@@ -676,6 +676,7 @@ class EntrylessCloseTest(HerdrLaneResumeTest):
         integration = self.root / "integration"
         self.git(self.main_checkout, "worktree", "add", str(integration), "-b", "integration")
         self.git(integration, "merge", "--no-ff", "--no-edit", "fork")
+        self.git(integration, "push", "origin", "integration")
         plan_folder = self.worktree / "docs" / "plans" / "fork"
         plan_folder.mkdir(parents=True)
         (plan_folder / "00-ticket.md").write_text("ticket\n")
@@ -708,7 +709,7 @@ exec "$REAL_PRUNE" "$@\"""")
 
         result = self.run_script("--close", NAME)
 
-        self.assert_refused_changing_nothing(result, "1 commits not on origin/master")
+        self.assert_refused_changing_nothing(result, "(not pushed): 1 commits not on any branch of origin")
 
     def test_entryless_close_of_a_squash_merged_branch_refuses_before_closing(self):
         self.git(self.main_checkout, "merge", "--squash", "fork")
@@ -718,7 +719,7 @@ exec "$REAL_PRUNE" "$@\"""")
 
         result = self.run_script("--close", NAME)
 
-        self.assert_refused_changing_nothing(result, "1 commits not on origin/master")
+        self.assert_refused_changing_nothing(result, "(not pushed): 1 commits not on any branch of origin")
 
     def test_entryless_close_of_a_merged_branch_with_a_stash_refuses_before_closing(self):
         self.merge_fork()
@@ -942,13 +943,13 @@ exec "$REAL_PRUNE" "$@\"""")
 
     def test_a_merge_check_that_cannot_run_refuses_and_changes_nothing(self):
         self.workspace_on(self.worktree)
-        # A merge-base that exits 128 is neither "merged" (0) nor "not merged" (1).
+        # An ls-remote that exits 128 says nothing about whether the branch is on origin.
         real_git = shutil.which("git")
-        write_stub(self.bin_dir / "git", f'[ "$3" = merge-base ] && exit 128\nexec {real_git} "$@"')
+        write_stub(self.bin_dir / "git", f'[ "$3" = ls-remote ] && exit 128\nexec {real_git} "$@"')
 
         result = self.run_script("--close", str(self.worktree))
 
-        self.assert_refused_changing_nothing(result, "git merge-base failed")
+        self.assert_refused_changing_nothing(result, "cannot tell whether the branch is on origin")
 
     def test_a_path_that_is_not_a_folder_refuses(self):
         result = self.run_script("--close", str(self.root / "missing" / "x"))

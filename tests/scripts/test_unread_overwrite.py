@@ -696,7 +696,8 @@ class UnreadOverwriteTest(unittest.TestCase):
                    "unchanged file text": self.result_with_content("r1", unchanged)}
         for label, result in results.items():
             with self.subTest(label):
-                self.assertIsNone(self.seen_by([call_line("r1", "Read", path, 30), result]), label)
+                lines = [call_line("r1", "Read", path, 30), result]
+                self.assertIsNone(self.seen_by(lines), label)
 
     def test_a_read_through_a_symlink_or_a_relative_spelling_does_not_count_when_bare(self):
         link = self.root / "link.md"
@@ -704,7 +705,8 @@ class UnreadOverwriteTest(unittest.TestCase):
         spellings = {"symlink": str(link), "relative": os.path.relpath(self.shared_log)}
         for label, spelling in spellings.items():
             with self.subTest(label):
-                self.assertIsNotNone(self.seen_by(bare_call("Read", spelling, 30, "r1")), label)
+                lines = bare_call("Read", spelling, 30, "r1")
+                self.assertIsNotNone(self.seen_by(lines), label)
 
     def test_a_transcript_that_vanishes_in_the_writer_lookup_is_skipped(self):
         first = self.transcript("first-id", [result_line(str(self.shared_log), 10, "write")])

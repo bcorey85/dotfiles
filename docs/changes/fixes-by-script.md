@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-879 fix notes
+880 fix notes
 
 Recent: the 7 days up to 2026-11-28, the newest note.
 
@@ -237,6 +237,7 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/spec-budget-gate | 1 | 1 |
 | script/stale-prose | 1 | 0 |
 | script/standing-rulings | 1 | 1 |
+| script/statusline-command | 1 | 1 |
 | script/system-resources | 1 | 1 |
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |

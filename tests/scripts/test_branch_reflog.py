@@ -28,10 +28,10 @@ class HasOwnCommitTest(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.commit("base.txt")
 
-    def git_output(self, *args):
+    def git_output(self, *args, cwd=None):
         env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         env.update(GIT_IDENTITY)
-        done = subprocess.run(["git", "-C", str(self.repo), *args], env=env, capture_output=True, text=True)
+        done = subprocess.run(["git", "-C", str(cwd or self.repo), *args], env=env, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
@@ -93,6 +93,39 @@ class HasOwnCommitTest(unittest.TestCase):
         self.git("rebase", "-q", "main")
 
         self.assertTrue(branch_reflog.has_own_commit(self.repo, "lane"))
+
+    def lane_clone_behind_main(self, *, own_commit):
+        """A clone of the repo on branch `lane`, with a commit of its own or none, while main moves on."""
+        clone = self.repo.parent / "clone"
+        self.git_output("clone", "-q", str(self.repo), str(clone), cwd=self.repo.parent)
+        self.git_output("switch", "-q", "-c", "lane", cwd=clone)
+        if own_commit:
+            (clone / "own.txt").write_text("x\n")
+            self.git_output("add", "own.txt", cwd=clone)
+            self.git_output("commit", "-q", "-m", "own", cwd=clone)
+        self.commit("newer.txt")
+        return clone
+
+    def test_a_commit_rewritten_by_pull_rebase_merges_counts(self):
+        clone = self.lane_clone_behind_main(own_commit=True)
+
+        self.git_output("pull", "-q", "--rebase=merges", "origin", "main", cwd=clone)
+
+        self.assertTrue(branch_reflog.has_own_commit(clone, "lane"))
+
+    def test_a_commit_rewritten_by_a_bare_pull_under_pull_rebase_counts(self):
+        clone = self.lane_clone_behind_main(own_commit=True)
+
+        self.git_output("-c", "pull.rebase=true", "pull", "-q", "origin", "main", cwd=clone)
+
+        self.assertTrue(branch_reflog.has_own_commit(clone, "lane"))
+
+    def test_a_fast_forward_by_pull_does_not_count(self):
+        clone = self.lane_clone_behind_main(own_commit=False)
+
+        self.git_output("pull", "-q", "--ff-only", "origin", "main", cwd=clone)
+
+        self.assertFalse(branch_reflog.has_own_commit(clone, "lane"))
 
     def test_a_revert_counts_as_a_commit_of_its_own(self):
         self.commit("second.txt")

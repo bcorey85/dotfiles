@@ -21,6 +21,17 @@ def copy_script_lib_modules(root, *module_names):
         shutil.copy(SCRIPT_LIB_DIR / module_name, lib_dir / module_name)
 
 
+def add_submodule(run_git, tree, source_folder):
+    """Commit a submodule `subm` into `tree`. `run_git(folder, *args)` runs git and raises on failure; the source
+    repository is created in `source_folder`."""
+    run_git(source_folder.parent, "init", "-q", "-b", "main", str(source_folder))
+    (source_folder / "s.txt").write_text("x\n")
+    run_git(source_folder, "add", "s.txt")
+    run_git(source_folder, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "s")
+    run_git(tree, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(source_folder), "subm")
+    run_git(tree, "commit", "-q", "-m", "add submodule")
+
+
 def write_stub(path, body):
     path.write_text("#!/bin/bash\n" + body + "\n")
     path.chmod(0o755)

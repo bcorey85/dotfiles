@@ -1001,6 +1001,18 @@ esac""")
         self.assertEqual(self.base_passed(), "HEAD")
         self.assertNotIn("behind and", finished.stderr)
 
+    def test_a_named_base_that_is_behind_origin_keeps_its_tip_and_is_not_refused(self):
+        self.track_origin_master()
+        self.advance_origin("master", 2)
+        tip_before = git_output(self.main_checkout, "rev-parse", "refs/heads/master")
+
+        finished = self.run_herdr_worktree(self.main_checkout, "--base", "master", "fix/new-thing")
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.base_passed(), "master")
+        self.assertEqual(git_output(self.main_checkout, "rev-parse", "refs/heads/master"), tip_before)
+        self.assertEqual(git_output(self.main_checkout, "rev-parse", "HEAD"), tip_before)
+
     def test_base_without_origin_head_prints_one_not_checked_note(self):
         self.add_origin_with_default_master()
         git(self.main_checkout, "remote", "set-head", "origin", "--delete")

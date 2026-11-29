@@ -433,6 +433,16 @@ class HerdrLaneSweepTest(unittest.TestCase):
 
         self.assertEqual(finished.stdout.splitlines(), ["kept lane-a: prune stuck"])
 
+    def test_a_close_that_fails_with_the_entry_present_but_the_worktree_gone_is_kept(self):
+        worktree = self.add_lane("lane-a")
+        self.commit_in(worktree)
+        self.merge_and_push("lane-a")
+        write_stub(self.bin_dir / "herdr-lane-resume", f'rm -rf {worktree}\necho "prune stuck" >&2\nexit 1')
+
+        finished = self.sweep()
+
+        self.assertEqual(finished.stdout.splitlines(), ["kept lane-a: prune stuck"])
+
     def test_a_close_that_fails_with_entry_and_worktree_gone_is_closed_with_the_detail(self):
         worktree = self.add_lane("lane-a")
         self.commit_in(worktree)

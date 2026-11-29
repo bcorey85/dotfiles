@@ -26,7 +26,7 @@ On 2026-11-27 two closes kept the named lane's own worktree (one branch dropped,
 
 ## Result
 
-All 15 tests of CloseRemovalTest fail on the old scripts and pass on the new ones.
+The 16 tests CloseRemovalTest had at 0dc5b55e9 fail on the scripts of d3355f7c6 and pass on the new ones. Five later tests (a merge into a local-only branch, a detached head, a submodule, an ignored and an untracked nested repository) pass on the new scripts and were not run on the old ones.
 
 ## Watch
 

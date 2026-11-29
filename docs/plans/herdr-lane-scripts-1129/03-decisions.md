@@ -197,6 +197,14 @@
 - **Alternatives rejected:** keeping the files on any close with no entry (conflicts with the shipped tests).
 - **Trade-off accepted:** an entry-less zero-commit lane still loses its untracked plan files, as on master; a lane entry with no base commit keeps its files and needs a hand removal. Amendment (session ruling, agent-evals-74, 2026-11-29): plan files go for a merged lane with an entry whose tip differs from the base and whose branch reflog holds a commit of its own that the tip still contains (a reflog subject for a commit, cherry-pick, revert, `am` or clean merge, whose hash is an ancestor of the tip or is older than a finished rebase); a lane that only fast-forwarded or reset its commit away, or whose reflog is absent or unreadable, keeps them. With no entry for this tree, merged is enough.
 
+### 29. Red list on d3355f7c6
+- **Choice:** the two Agent-run red lists (Phase 2 and Phase 4) are recorded here. Run on 2026-11-29: the tests of 0dc5b55e9 on the scripts of d3355f7c6, with the new library files added so that the test setup could copy them.
+- **Phase 2:** every test of spec Phase 2 not marked G fails: from_a_branch_behind_its_upstream, branch_ahead_and_behind, gone_upstream, failed_upstream_fetch, linked_worktree_caller, without_origin_head_a_non_lane_run, base_lacking_default_branch_commits, failed_default_branch_fetch, failed_fetch_with_no_last_known_ref, base_without_origin_head, unresolvable_base. The G tests pass.
+- **Phase 4:** all 16 tests of CloseRemovalTest at 0dc5b55e9 fail; none is a guard. The five tests added after it were not run on the old scripts.
+- **Reasoning:** Recorded by agent-evals-74, 2026-11-29.
+- **Alternatives rejected:** none.
+- **Trade-off accepted:** none.
+
 ## Direction & Constraints
 
 - All four items reproduce on d3355f7c6 (reproduction.md), so all four are built.

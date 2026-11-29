@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 import toolkit_paths
-from stubs import copy_sourced_libs, run_through_stow_symlink, write_stub
+from stubs import add_submodule, copy_sourced_libs, run_through_stow_symlink, write_stub
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HERDR_LANE_RESUME = pathlib.Path(os.environ.get("HERDR_LANE_RESUME", BIN_DIR / "herdr-lane-resume"))
@@ -1229,6 +1229,50 @@ class CloseRemovalTest(RealRepoCase):
         result = self.run_script("--close", NAME)
 
         self.assert_kept(result, "(not pushed)")
+
+    def test_a_lane_merged_only_into_a_local_integration_branch_is_kept_as_not_pushed(self):
+        integration = self.root / "integration"
+        self.git(self.main_checkout, "worktree", "add", str(integration), "-b", "integration")
+        self.git(integration, "merge", "--no-ff", "--no-edit", "fork")
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "(not pushed)")
+
+    def test_a_detached_lane_is_kept_and_nothing_changes(self):
+        self.push_fork()
+        self.git(self.worktree, "checkout", "-q", "--detach")
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "detached HEAD")
+
+    def test_a_lane_with_a_submodule_is_kept_and_nothing_changes(self):
+        add_submodule(self.git, self.worktree, self.root / "sub")
+        self.push_fork()
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "holds a submodule")
+
+    def test_a_lane_with_an_ignored_nested_repository_is_kept_and_nothing_changes(self):
+        (self.worktree / ".gitignore").write_text("vendor/\n")
+        self.git(self.worktree, "add", ".gitignore")
+        self.git(self.worktree, "commit", "-m", "ignore vendor")
+        self.push_fork()
+        self.git(self.root, "init", "-q", str(self.worktree / "vendor"))
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "holds an ignored nested repository")
+
+    def test_a_lane_with_an_untracked_nested_repository_is_kept_and_nothing_changes(self):
+        self.push_fork()
+        self.git(self.root, "init", "-q", str(self.worktree / "nested"))
+
+        result = self.run_script("--close", NAME)
+
+        self.assert_kept(result, "uncommitted changes")
 
     def test_a_lane_whose_remote_branch_was_deleted_is_kept(self):
         self.push_fork()

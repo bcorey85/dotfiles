@@ -36,14 +36,14 @@ Each such b is fetched once per main checkout per run (`git fetch --quiet
 origin <b>`); a failed fetch keeps that checkout's lanes, with the reason.
 
 A lane is closed by `herdr-lane-resume --close <name>`, run from this script's
-own folder. That command refuses a lane whose claude agent is working, closes
-the workspace, removes the entry and prunes. When it exits non-zero the lane is
-kept, with its stderr as the reason, unless its entry is gone by then: the close
-ran and only the prune after it failed, so the line is `closed <name> (prune:
-<reason>)`.
+own folder. That command refuses a lane whose claude agent is working or whose
+tree the prune would keep, closes the workspace, removes the worktree and then
+the entry. When it exits non-zero the lane is kept, with its stderr as the
+reason, unless its entry and its worktree folder are both gone by then (another
+close finished it): the line is then `closed <name> (<reason>)`.
 When the main checkout is on a branch other than origin's default, a lane
-merged only into `origin/<that branch>`, not yet into the local branch, keeps
-its worktree folder and branch.
+merged only into `origin/<that branch>`, not yet into the local branch, loses
+its worktree folder but keeps its local branch.
 
 The lane list is read with `$HERDR_LANES_CLI list`, run with the same Python as lane_list.py (default set by
 scripts/.local/lib/toolkit-tools.bash, read through scripts/.local/lib/lane_list.py).
@@ -234,10 +234,15 @@ def lane_entry_exists(name):
     return any(entry.get("name") == name for entry in entries)
 
 
-def close_lane(name):
-    """Run `herdr-lane-resume --close`; return ("closed", note or None) or ("kept", reason)."""
+def close_lane(lane):
+    """Run `herdr-lane-resume --close` for `lane`; return ("closed", note or None) or ("kept", reason).
+
+    A failed close counts as closed only when the lane's entry and worktree folder are both gone.
+    """
+    name = lane["name"]
     command = [str(BIN_DIR / "herdr-lane-resume"), "--close", name]
-    # No timeout: the close waits for agents and prunes, each step bounded by the callee; a kill would orphan the prune.
+    # No timeout: a kill during the removal can leave a partly removed tree. The callee bounds its waits
+    # for agents and processes, and each call to origin.
     try:
         finished = subprocess.run(command, capture_output=True, text=True, errors="replace")
     except (OSError, subprocess.SubprocessError) as error:
@@ -246,9 +251,8 @@ def close_lane(name):
         return "closed", None
     detail = "; ".join(line.strip() for line in finished.stderr.strip().splitlines())
     detail = detail or f"herdr-lane-resume exited {finished.returncode}"
-    # The close removes the entry before it prunes, so a gone entry means only the prune failed.
-    if not lane_entry_exists(name):
-        return "closed", f"prune: {detail}"
+    if not lane_entry_exists(name) and not pathlib.Path(lane["worktree"]).is_dir():
+        return "closed", detail
     return "kept", detail
 
 
@@ -265,7 +269,7 @@ def sweep_lane(lane, compare_refs):
         return f"kept {name}: {reason}"
     if seconds_left() <= 0:
         return f"kept {name}: {DEADLINE_REASON}"
-    outcome, detail = close_lane(name)
+    outcome, detail = close_lane(lane)
     if outcome == "closed" and detail is None:
         return f"closed {name}"
     if outcome == "closed":

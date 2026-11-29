@@ -54,12 +54,15 @@ After the panes (not when herdr gives no agent list), at most once per 10 minute
 starts herdr-lane-sweep from the folder of the path it was started by (the stowed link),
 which closes the lanes whose branch is merged.
 The sweep runs with no stdin and this script waits for it, because a systemd
-oneshot unit kills a child left running. The wait is capped at 300 s: the sweep runs in its own process group,
-which is killed on timeout. A lane killed before its entry was removed is finished by the next sweep; one killed
-during its prune keeps its worktree until the next `herdr-worktree-prune --apply` in that main checkout.
+oneshot unit kills a child left running. The wait is capped at 300 s: the sweep runs
+in its own process group, which is killed on timeout. A close killed before the
+removal keeps the worktree and the entry, and one killed after it keeps only the
+entry; the next sweep tries again. One killed during the removal can leave a partly
+removed tree, which the sweep then keeps.
 The last start is the mtime of ${XDG_STATE_HOME:-~/.local/state}/herdr-lane-sweep.stamp;
-the sweep's output replaces ${XDG_STATE_HOME:-~/.local/state}/herdr-lane-sweep.log. A sweep that fails or cannot start
-changes neither this script's stdout nor its exit code. Not run under tuios.
+the sweep's output replaces ${XDG_STATE_HOME:-~/.local/state}/herdr-lane-sweep.log.
+A sweep that fails or cannot start changes neither this script's stdout nor its
+exit code. Not run under tuios.
 """
 import contextlib
 import datetime

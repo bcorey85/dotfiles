@@ -2,7 +2,7 @@
 # Reopen a dead lane from its lane file, or close a finished one.
 #
 # Usage: herdr-lane-resume <name>
-#        herdr-lane-resume --close <name|path>
+#        herdr-lane-resume --close [--prune] <name|path>
 #   <name>      the lane's name: its worktree folder name, as herdr-worktree
 #               recorded it in ${XDG_STATE_HOME:-$HOME/.local/state}/herdr-lanes/<name>.json;
 #               a relative XDG_STATE_HOME is ignored.
@@ -14,36 +14,37 @@
 #               session id, an agent of any kind already runs in the worktree or a
 #               workspace is already open on it.
 #   --close     for a finished lane: refuse while a claude agent in the worktree
-#               is working; close the lane's workspace and wait up to
-#               HERDR_LANE_CLOSE_WAIT seconds (default 10) for its agents, of any
-#               kind, to leave; remove the lane entry; then run
-#               herdr-worktree-prune --apply in the lane's main checkout, which
-#               removes the merged, clean worktrees. A branch counts as merged when
-#               it sits in origin/<default>, in the main checkout's branch or in the
-#               branch of a linked worktree that is not prunable, detached or
-#               unborn (an integration branch; a tip equal to that branch's tip does
-#               not count). A linked worktree that is an open lane (`lanes.py list`)
-#               gives no credit, and none does when the lane list cannot be read.
-#               Untracked files under docs/plans/<lane>/ (<lane> is the last /
-#               segment of the lane's branch) of a merged branch do not keep the
-#               tree: the prune deletes them, then removes the worktree. Exits with
-#               the prune's exit code. Under tuios, which gives its workspaces no
-#               worktree, a workspace labelled <name> is also closed. An argument
+#               is working. A worktree folder that is gone: close the lane's
+#               workspaces and drop the entry. Otherwise `herdr-worktree-prune
+#               --check <worktree> --lane <name>` judges the tree by the close
+#               rules, and a keep refuses with its reason, changing nothing but the
+#               origin/<default> ref (also refused: the main checkout gone, the
+#               caller's directory inside the worktree). Then it closes the lane's
+#               workspaces, waits up to HERDR_LANE_CLOSE_WAIT seconds (default 10)
+#               for their agents, of any kind, to leave, runs `herdr-worktree-prune
+#               --remove <worktree> --lane <name> --wait <that many seconds>` in the
+#               main checkout (the same wait for the processes in the tree), and only
+#               then drops the lane entry. One wait value covers agents, then
+#               processes, so a stuck close spends at most about twice
+#               HERDR_LANE_CLOSE_WAIT in these waits, plus the time origin takes to
+#               answer. A clean tree whose commits are all on origin is removed,
+#               merged or not; the branch is kept unless merged. Prints what it
+#               removed. A removal that fails keeps the entry and names the rerun
+#               command. No other lane is touched, except with --prune before the
+#               name: it then runs herdr-worktree-prune --apply in the main checkout
+#               and exits with its exit code. Under tuios, which gives its workspaces
+#               no worktree, a workspace labelled <name> is also closed. An argument
 #               holding a / is a worktree path, anything else a lane name.
 #   entry-less  a name or path with no lane file entry closes too, when an open herdr
 #               workspace sits on that linked worktree path, or on exactly one linked
-#               worktree of that name (under tuios only a path works). Refuses, changing
-#               nothing but the origin/<default> ref, for the main checkout, several
-#               linked worktrees of that name, a working claude agent, or any tree that
-#               `herdr-worktree-prune --check <worktree>` would keep (a detached
-#               HEAD, the default branch, a branch merged into none of
-#               origin/<default>, the main checkout's branch and the branch of a
-#               linked worktree that is not prunable, detached, unborn or an open
-#               lane (a squash or rebase merge reads as unmerged),
-#               uncommitted changes other than a merged branch's untracked
-#               docs/plans/<lane>/ files, a submodule, a nested repo, a stash entry,
-#               a lock), or a check that fails; the message carries prune's reason.
-#               Otherwise the same close and prune, minus the entry remove.
+#               worktree of that name (under tuios only a path works). Refuses,
+#               changing nothing but the origin/<default> ref, for the main
+#               checkout, several linked worktrees of that name, a working claude
+#               agent, a caller inside the tree, or any tree that
+#               `herdr-worktree-prune --check <worktree>` would keep by the close
+#               rules (see that script), or a check that fails; the message carries
+#               prune's reason. Otherwise the same close and removal, minus the entry
+#               remove.
 #
 # herdr-dev and herdr-worktree-prune run from this script's own folder.
 # Exit 1: a stop above, or an unknown name (the known names are listed).
@@ -195,15 +196,23 @@ wait_for_agents_to_leave() {
             sleep 0.5
         fi
     done
-    echo "herdr-lane-resume: an agent still runs in $1; the prune will keep it" >&2
+    echo "herdr-lane-resume: an agent still runs in $1" >&2
 }
 
-# Print the seconds to wait for agents after a close. Called before any workspace closes,
-# so a bad value changes nothing.
+# Print the seconds to wait for agents, then processes, after a close. Called before any
+# workspace closes, so a bad value changes nothing.
 checked_close_wait() {
     local close_wait="${HERDR_LANE_CLOSE_WAIT:-10}"
-    [[ "$close_wait" =~ ^[0-9]+$ ]] || fail "HERDR_LANE_CLOSE_WAIT must be a whole number of seconds, got: $close_wait"
+    [[ "$close_wait" =~ ^[0-9]{1,6}$ ]] || fail "HERDR_LANE_CLOSE_WAIT must be a whole number of seconds of at most 6 digits, got: $close_wait"
     printf '%s\n' "$close_wait"
+}
+
+# Stops when a claude agent in worktree $1 is working. $2 names the subject in the message.
+refuse_working_agent() {
+    local wt="$1" subject="$2" working
+    working=$(working_agent_pane "$wt")
+    [ -z "$working" ] \
+        || fail "$subject has a working agent in pane $working; wait for it to finish, then rerun"
 }
 
 array_has() {
@@ -252,12 +261,13 @@ match_workspace_name() {
     fail "no lane named $name; known lanes: $names"
 }
 
-# Stops, changing nothing, unless herdr-worktree-prune --check (run from main checkout $2)
-# says the state of worktree $1 lets the prune remove it. The refusal carries prune's reason.
+# Stops, changing nothing but the origin/<default> ref, unless herdr-worktree-prune --check (run
+# from main checkout $2) says the state of worktree $1 lets the prune remove it. The refusal carries
+# prune's reason. $3, when given, is the lane being closed: prune waives that lane's own entry.
 prune_check_allows() {
-    local wt="$1" main_checkout="$2" verdict_json verdict code reason
+    local wt="$1" main_checkout="$2" lane="${3:-}" verdict_json verdict code reason
 
-    verdict_json=$(cd "$main_checkout" && "$bin_dir/herdr-worktree-prune" --check "$wt") \
+    verdict_json=$(cd "$main_checkout" && "$bin_dir/herdr-worktree-prune" --check "$wt" ${lane:+--lane "$lane"}) \
         || fail "herdr-worktree-prune --check $wt failed; nothing changed"
     verdict=$(jq -r '.verdict' <<<"$verdict_json") \
         || fail "herdr-worktree-prune --check printed an unexpected shape; nothing changed"
@@ -287,17 +297,65 @@ close_workspaces() {
     fi
 }
 
-# Run herdr-worktree-prune --apply in main checkout $1 and return its exit code.
-prune_main_checkout() {
-    local prune_status=0
-    (cd "$1" && "$bin_dir/herdr-worktree-prune" --apply) || prune_status=$?
-    return "$prune_status"
+# With --prune, run herdr-worktree-prune --apply in main checkout $1 and return its exit code.
+prune_when_asked() {
+    if [ "$prune_after_close" -eq 1 ]; then
+        (cd "$1" && "$bin_dir/herdr-worktree-prune" --apply)
+    fi
 }
 
-# Close a merged lane that has no lane file entry: worktree $1 is a linked worktree with an
-# open workspace and no working agent. Same sequence as close_lane minus the entry remove.
+# Run herdr-worktree-prune --remove of worktree $1 in main checkout $2, waiting $3 seconds for
+# its processes. $4, when given, is the lane being closed. Both streams pass through.
+remove_worktree() {
+    local wt="$1" main_checkout="$2" close_wait="$3" lane="${4:-}"
+    (cd "$main_checkout" && "$bin_dir/herdr-worktree-prune" --remove "$wt" --wait "$close_wait" ${lane:+--lane "$lane"})
+}
+
+# Stops, changing nothing, when the caller's directory is worktree $1 or below it. A caller
+# whose directory was removed is not inside.
+refuse_caller_inside() {
+    local wt="$1" caller_dir
+    caller_dir=$(pwd -P 2>/dev/null) || caller_dir=""
+    [ -n "$caller_dir" ] || return 0
+    case "$caller_dir/" in
+        "$wt"/*) fail "the caller's directory $caller_dir is inside $wt; leave it, then rerun; nothing changed" ;;
+    esac
+}
+
+# Close the workspaces on worktree $1 and remove it, after the checks that keep a working agent
+# and the caller's folder safe. $4 names the workspaces; $5 is the lane name, empty for a lane with no entry.
+close_and_remove() {
+    local wt="$1" main_checkout="$2" close_wait="$3" workspace_name="$4" lane="${5:-}"
+    local subject="$wt" kept="nothing was removed" closed_kept="nothing was removed"
+    local rerun="rerun herdr-worktree-prune --remove $wt in $main_checkout" workspace_ids
+
+    if [ -n "$lane" ]; then
+        subject="lane $lane"
+        kept="$LANE_CLOSE_KEPT and nothing was removed"
+        closed_kept="$LANE_CLOSE_KEPT"
+        rerun="rerun herdr-lane-resume --close $lane"
+    fi
+
+    refuse_caller_inside "$wt"
+    # The prune keeps what its own rules keep, so refuse before the workspace closes.
+    prune_check_allows "$wt" "$main_checkout" "$lane"
+    # The check waits on origin, so an agent and the workspaces may have changed meanwhile.
+    refuse_working_agent "$wt" "$subject"
+    workspace_ids=$(workspaces_on "$wt" "$workspace_name") || exit 1
+
+    close_workspaces "$wt" "$workspace_ids" "$close_wait" "$kept" "the workspaces are already closed and $closed_kept"
+    if ! remove_worktree "$wt" "$main_checkout" "$close_wait" "$lane"; then
+        if [ -n "$lane" ]; then
+            fail "the workspaces are closed and $LANE_CLOSE_KEPT; $rerun"
+        fi
+        fail "the workspaces are closed; $rerun"
+    fi
+}
+
+# Close a lane that has no lane file entry: worktree $1 is a linked worktree with an
+# open workspace and no working agent.
 entryless_close() {
-    local wt="$1" close_wait main_checkout name working workspace_ids
+    local wt="$1" close_wait main_checkout name workspace_ids
 
     close_wait=$(checked_close_wait) || exit 1
     [ -d "$wt" ] || fail "no lane file entry and no folder at $wt"
@@ -310,17 +368,12 @@ entryless_close() {
 
     name=$(basename "$wt")
     workspace_ids=$(workspaces_on "$wt" "$name") || exit 1
-    [ -n "$workspace_ids" ] || fail "no herdr workspace is open on $wt; nothing changed; if an earlier close left the worktree, run herdr-worktree-prune --apply in $main_checkout"
+    [ -n "$workspace_ids" ] || fail "no herdr workspace is open on $wt; nothing changed; to remove the worktree, run herdr-worktree-prune --remove $wt in $main_checkout"
 
-    working=$(working_agent_pane "$wt")
-    [ -z "$working" ] \
-        || fail "$wt has a working agent in pane $working; wait for it to finish, then rerun"
+    refuse_working_agent "$wt" "$wt"
 
-    # The prune keeps what its own rules keep, so refuse before the workspace closes.
-    prune_check_allows "$wt" "$main_checkout"
-
-    close_workspaces "$wt" "$workspace_ids" "$close_wait" "nothing was pruned" "the workspaces are already closed and nothing was pruned"
-    prune_main_checkout "$main_checkout"
+    close_and_remove "$wt" "$main_checkout" "$close_wait" "$name"
+    prune_when_asked "$main_checkout"
 }
 
 # Close the lane named or located by $1: a lane file entry takes the entry path, none takes
@@ -356,8 +409,32 @@ close_target() {
     entryless_close "$worktree"
 }
 
+LANE_CLOSE_KEPT="the lane entry is kept"
+
+# Drop lane $1's entry and say so. A failed remove stops the script with its exit code.
+drop_lane_entry() {
+    python3 "$lanes_cli" remove "$1" >/dev/null
+    echo "removed lane entry $1"
+}
+
+# The worktree folder of lane $1 is gone: close its workspaces and drop the entry. The prune
+# runs only with --prune and a main checkout.
+close_gone_lane() {
+    local name="$1" wt="$2" main_checkout="$3" close_wait="$4" workspace_ids
+
+    workspace_ids=$(workspaces_on "$wt" "$name")
+    close_workspaces "$wt" "$workspace_ids" "$close_wait" "$LANE_CLOSE_KEPT" "the workspaces are already closed and $LANE_CLOSE_KEPT"
+    echo "herdr-lane-resume: worktree $wt is already gone" >&2
+    drop_lane_entry "$name"
+    if [ -d "$main_checkout" ]; then
+        prune_when_asked "$main_checkout"
+    elif [ "$prune_after_close" -eq 1 ]; then
+        echo "herdr-lane-resume: main checkout $main_checkout is gone; nothing to prune" >&2
+    fi
+}
+
 close_lane() {
-    local name="$1" entry wt main_checkout working workspace_ids close_wait
+    local name="$1" entry wt main_checkout close_wait
 
     close_wait=$(checked_close_wait) || exit 1
 
@@ -366,28 +443,33 @@ close_lane() {
     main_checkout=$(jq -r '.main_checkout' <<<"$entry")
     [ ! -d "$wt" ] || wt=$(real_path "$wt")
 
-    working=$(working_agent_pane "$wt")
-    [ -z "$working" ] \
-        || fail "lane $name has a working agent in pane $working; wait for it to finish, then rerun"
+    refuse_working_agent "$wt" "lane $name"
 
-    workspace_ids=$(workspaces_on "$wt" "$name")
-    close_workspaces "$wt" "$workspace_ids" "$close_wait" "the lane entry is kept and nothing was pruned" "the workspaces are already closed and the lane entry is kept"
-
-    [ -d "$wt" ] || echo "herdr-lane-resume: worktree $wt is already gone; removing the entry" >&2
-    python3 "$lanes_cli" remove "$name" >/dev/null
-
-    if [ ! -d "$main_checkout" ]; then
-        echo "herdr-lane-resume: main checkout $main_checkout is gone; nothing to prune"
-        return 0
+    if [ ! -d "$wt" ]; then
+        close_gone_lane "$name" "$wt" "$main_checkout" "$close_wait"
+        return
     fi
-    prune_main_checkout "$main_checkout"
+    [ -d "$main_checkout" ] \
+        || fail "main checkout $main_checkout is gone, so $wt cannot be judged; nothing changed"
+    close_and_remove "$wt" "$main_checkout" "$close_wait" "$name" "$name"
+    drop_lane_entry "$name"
+    prune_when_asked "$main_checkout"
 }
+
+prune_after_close=0
 
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
     --close)
-        [ $# -eq 2 ] || fail "--close needs one lane name or worktree path"
-        close_target "$2"
+        shift
+        if [ "${1:-}" = "--prune" ]; then
+            prune_after_close=1
+            shift
+        fi
+        if [ $# -ne 1 ] || [[ "$1" == -* ]]; then
+            fail "usage: herdr-lane-resume --close [--prune] <name|path>"
+        fi
+        close_target "$1"
         ;;
     -*) echo "herdr-lane-resume: unknown option: $1" >&2; usage >&2; exit 1 ;;
     "") usage >&2; exit 1 ;;

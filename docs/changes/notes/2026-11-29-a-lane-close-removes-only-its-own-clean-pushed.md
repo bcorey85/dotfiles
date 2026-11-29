@@ -1,0 +1,38 @@
+---
+type: "Change"
+change_type: "changed"
+title: "A lane close removes only its own clean, pushed worktree"
+description: "herdr-lane-resume --close removes the named lane's worktree when it is clean and pushed, merged or not, and touches no other lane unless --prune is given."
+generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-29T05:03:47-06:00"}
+seq: 5
+kind: "fix"
+components: ["script/herdr-lane-resume", "script/herdr-worktree-prune", "script/herdr-lane-sweep"]
+evidence: ["test"]
+watches: []
+test: "tests/scripts/test_herdr_lane_resume.py::CloseRemovalTest::test_close_removes_a_dropped_pushed_lane_and_prints_path_branch_and_entry"
+asked: ""
+proof: []
+unmeasured: ""
+impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
+---
+
+## Change
+
+`herdr-worktree-prune --remove <path> [--lane <name>] [--wait <seconds>]` removes one worktree: it needs a clean tree and every commit on a head origin lists now, and checks again right before the removal. `--check` judges by the same close rules. `herdr-lane-resume --close` runs the check before it closes a workspace, then the removal, and only then drops the lane entry. It prints the path, the branch and the entry it removed. `--close --prune <name>` also runs the old sweep of merged worktrees. An unmerged branch is kept locally. `herdr-lane-sweep` says `closed` after a failed close only when the entry and the folder are both gone.
+
+## Evidence
+
+On 2026-11-27 two closes kept the named lane's own worktree (one branch dropped, one merged only into an integration branch), and the same sweep removed another lane's worktree and branch without saying so.
+
+## Result
+
+All 15 tests of CloseRemovalTest fail on the old scripts and pass on the new ones.
+
+## Watch
+
+Read the next close of a dropped lane: it prints the three removed items and no other worktree goes.
+
+## Back-out
+
+Revert the Phase 3 and Phase 4 commits together: the close calls `--remove`.
+

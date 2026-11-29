@@ -167,6 +167,18 @@
 - **Alternatives rejected:** none recorded.
 - **Trade-off accepted:** none.
 
+### 24. Phase 4 size
+- **Choice:** the Phase 1 to 4 size of product +829/-298 and tests +1451/-89 is accepted and Phase 4 goes on to review. Review and close fixes may reach product +900/-330; past that, cut or stop before adding.
+- **Reasoning:** Ruled by session agent-evals-c3-owner, 2026-11-29. Session-ruled, not user-ruled.
+- **Alternatives rejected:** none recorded.
+- **Trade-off accepted:** none.
+
+### 25. Phase 4 final fix pass
+- **Choice:** (a) the fix-launch packet's critical-blocker was a loop fault: the work tree holds the stub and test_entryless_close_closes_a_workspace_opened_during_the_check in tests/scripts/test_herdr_lane_resume.py, and the file's test run passes it. (b) One test was added to tests/scripts/test_herdr_lane_sweep.py beside the entry-and-worktree-gone close test: a close that exits non-zero with the entry present and the worktree folder gone prints `kept <name>: <detail>`. (c) Comments in herdr-lane-resume (line 22 and near 264) and herdr-lane-sweep (244) are rewrapped to the file's comment width, same words; herdr-wake-limited:58 was already at width and is unchanged. (d) The edit of docs/changes/notes/2026-11-24-herdr-lane-resume-close-closes-a-merged-lane-that.md (it names the renamed test) is right and stays.
+- **Reasoning:** Ruled by the lane session (fix/herdr-scripts-batch), 2026-11-29, inside the Done when lines. Session-ruled, not user-ruled.
+- **Alternatives rejected:** none recorded.
+- **Trade-off accepted:** none.
+
 ## Direction & Constraints
 
 - All four items reproduce on d3355f7c6 (reproduction.md), so all four are built.

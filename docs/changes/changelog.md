@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1342 changes
+1343 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -48,6 +48,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [A lane close removes only its own clean, pushed worktree](notes/2026-11-29-a-lane-close-removes-only-its-own-clean-pushed.md) [script/herdr-lane-resume, script/herdr-worktree-prune, script/herdr-lane-sweep] herdr-lane-resume --close removes the named lane's worktree when it is clean and pushed, merged or not, and touches no other lane unless --prune is given.
 * [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md) [skill/eng-spec] eng-spec phase 1 names the queue_ticket script for a ticket made of queue items, in place of a hand-written Source line.
 * [The go-ahead covers any edit to the scripts CLAUDE.md, not only owner lines](notes/2026-11-28-the-go-ahead-covers-any-edit-to-the-scripts-claude.md) [rule/global-claude-md] The global exception for the scripts CLAUDE.md widens from owner lines to the whole file: the orchestrating session's go-ahead covers any edit to it.
 * [agent-model-guard refuses a direct Agent dispatch of code-fork](notes/2026-11-28-agent-model-guard-refuses-a-direct-agent-dispatch.md) [script/agent-model-guard] agent-model-guard denies an Agent call with subagent_type code-fork, with or without a model, and names the Skill tool call to make instead.

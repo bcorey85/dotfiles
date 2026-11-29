@@ -7,7 +7,7 @@ okf_version: "0.2"
 
 1302 changes, 25 with a measured gain, 281 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-27, [asks-done takes a session ruling on a held-only packet](notes/2026-11-27-asks-done-and-phase-asks-take-a-session-ruling-on.md).
+Latest change: 2026-11-27, [asks-done keeps an all-held session call waiting for the user](notes/2026-11-27-asks-done-and-phase-asks-take-a-session-ruling-on.md).
 
 ## Top gains
 

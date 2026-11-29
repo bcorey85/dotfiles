@@ -1118,18 +1118,19 @@ class SessionRejectsWantedChangeTest(ScriptRunCase):
         self.assertNotIn("may reject a wanted change", phase_asks.instruction_for(mixed))
 
 
-class SessionRulesScriptsClaudeMdAskTest(ScriptRunCase):
-    """`--by session` rules only the asks a session may rule: a wanted-change ask it rejects."""
+class ExplicitBySessionTest(ScriptRunCase):
+    """An explicit `--by session` passes and is refused as the call with no `--by`."""
 
     def setUp(self):
         super().setUp()
+        # Rule the two asks the base setUp opens, so that the one ask a test opens is the only one waiting.
         self.run_script("rule", "accepted:a", "rejected:b")
 
     def open_one(self, open_ask, packet_key="loop-e:3"):
         handback_store.record_phase_asks_open(SESSION, self.repo_top, [open_ask], CONTEXT, packet_key)
 
-    def test_an_explicit_by_session_rejects_a_wanted_scripts_claude_md_ask_decided_by_the_session(self):
-        self.open_one(wanted_ask(owner_lines.SCRIPTS_CLAUDE_MD, "8aa295856f1a9f02", 1))
+    def test_a_rejection_of_a_wanted_change_is_logged_decided_by_the_session(self):
+        self.open_one(wanted_ask("CLAUDE.md", "8aa295856f1a9f02", 1))
         rows_before = len(self.outcome_rows())
 
         code, _, error = self.run_script("rule", "--by", "session", "rejected:leave it")

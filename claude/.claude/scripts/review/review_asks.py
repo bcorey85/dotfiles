@@ -410,9 +410,15 @@ def quoted_current_spans(item):
     repeats is read as the proposal and left out. A backtick span names code, not quoted text, and is left out."""
     change = str(item.get("change", ""))
     proposed = plan_format.ac_quotes(change)
-    question = item.get("question", "")
-    code_spans = {match.group()[1:-1] for match in message_text.BACKTICK_SPAN.finditer(question)}
-    return [span for span in plan_format.ac_quotes(question) if span not in proposed and span not in code_spans]
+    spans = []
+    for match in message_text.QUOTED_SPAN.finditer(item.get("question", "")):
+        if match.group().startswith("`"):
+            continue
+        span = match.group()[1:-1]
+        if not span.strip() or span in spans or span in proposed:
+            continue
+        spans.append(span)
+    return spans
 
 
 def read_collapsed_files(repo, file_names, finding_id, lines):
@@ -449,7 +455,7 @@ def stale_quote_lines(asks, repo):
         if not texts:
             continue
         for span in quoted_current_spans(item):
-            collapsed = " ".join(span.split())
+            collapsed = script_utils.one_line(span, None)
             if any(collapsed in text for text in texts):
                 continue
             lines.append(f"quoted text \"{span}\" not found in {', '.join(names)}")

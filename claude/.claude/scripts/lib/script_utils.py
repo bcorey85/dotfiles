@@ -1485,7 +1485,7 @@ def locations_named(text):
 def read_collapsed_text(file_path):
     """The text of the file with every run of whitespace collapsed to one space."""
     text = pathlib.Path(file_path).read_text()
-    return " ".join(text.split())
+    return one_line(text, None)
 
 
 # A backtick span that holds only a path or a location is a pointer, not a quotation.

@@ -26,7 +26,6 @@ from approval_asks_store import (
     approval_change,
     read_held_changes,
     read_saved_asks,
-    session_rules_approval_path,
     wanted_edit_target,
     wanted_entry,
     write_saved_asks,
@@ -66,6 +65,12 @@ def approval_only_paths(changed):
     asked about when it cannot be reverted, unless a ruling covers it (see `ask_for_approval_only_edits`,
     `keeps_owner_line_edit`)."""
     return [path for path in changed if PurePosixPath(path).name in PROMPT_MARKDOWN_NAMES]
+
+
+def session_rules_approval_path(path):
+    """True when an ask for the approval-only file `path` is ruled by the session, not only the user: the scripts
+    CLAUDE.md, for any edit to the whole file."""
+    return path == owner_lines.SCRIPTS_CLAUDE_MD
 
 
 def approval_ask_text(path):

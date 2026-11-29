@@ -33,7 +33,7 @@ def refuse_misplaced_held(state, target, outcomes, decided_by):
                             f"{review_asks.PLAIN_OUTCOMES_TEXT} or '{MODIFIED}:<the change>'")
     if problems:
         raise UsageError("\n".join(problems) + "\nNothing was logged.")
-    if target is not state and outcomes and all(outcome == HELD for outcome in outcomes):
+    if target is not state and all(outcome == HELD for outcome in outcomes):
         raise UsageError(f"packet {target['packet_id']} is a carried waiting packet: its asks wait for the user's "
                          f"`--by {plan_format.USER_RULING} --packet {target['packet_id']}` call, and a session "
                          f"call gives no `{HELD}` for them. Nothing was logged.")
@@ -65,6 +65,12 @@ def kept_held_packet(state):
         if packet["packet_id"] == held_id:
             return packet
     return None
+
+
+def held_every_ask(state):
+    """Whether the finished call on the state's current packet held every ask: its kept held packet waits and the
+    packet logged no outcome of its own. A later ruling on a carried packet does not change the answer."""
+    return kept_held_packet(state) is not None and state.get("ask_outcomes") == []
 
 
 def keep_held_packet(state, target, held_asks):

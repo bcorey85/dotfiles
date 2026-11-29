@@ -6,7 +6,6 @@ reads it, and a ruling on an approval ask (see `is_approval_ask`), accepted or r
 wanted-change entry."""
 import json
 
-import owner_lines
 import script_utils
 from ask_outcome_words import USER_ONLY_KEY
 from review_fix_names import APPROVAL_ASKS_NAME, HELD_APPROVAL_NAME, REVIEW_FIX_FOLDER
@@ -27,12 +26,6 @@ def approval_change(path):
     with an unknown base reaches it as
     `<file_line> [<class>] Proposed change: <change>`, so the change is the part that names the ask there."""
     return f"{CHANGE_PREFIX}{path}{CHANGE_SUFFIX}"
-
-
-def session_rules_approval_path(path):
-    """True when an ask for the approval-only file `path` is ruled by the session, not only the user: the scripts
-    CLAUDE.md, for any edit to the whole file."""
-    return path == owner_lines.SCRIPTS_CLAUDE_MD
 
 
 def approval_path_of_change(change):

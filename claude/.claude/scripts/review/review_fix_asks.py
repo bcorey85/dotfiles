@@ -27,6 +27,7 @@ from approval_asks_store import (
 from ask_outcome_words import HELD, USER_ONLY_KEY
 from handback import PLAN_IMPACT_STATUS, is_plan_impact_ask
 from held_asks import (
+    held_every_ask,
     held_packet_id,
     held_summary_lines,
     keep_held_packet,
@@ -594,19 +595,18 @@ def write_unprinted_fix_run(state, target, finding_lines, decided_by):
     return findings_file
 
 
-def print_done_again(state):
-    """A repeat asks-done of a finished call: every ask logged, or, after a call that held every ask, none. A
-    stored fix run is printed again: the first call may have been cut off before its launch line was run. The held
-    line is printed again too, as it gives the held packet's id and the user's call."""
-    last_outcomes = state.get("last_ask_outcomes")
+def print_done_again(state, all_held_call):
+    """A repeat asks-done of a finished call: every ask logged, or none when the call held every ask
+    (`all_held_call`). A stored fix run is printed again: the first call may have been cut off before its launch
+    line was run. The held line is printed again too, as it gives the held packet's id and the user's call."""
     done_line = "The ask outcomes were already logged."
-    if last_outcomes == []:
+    if all_held_call:
         done_line = "The call held every ask; nothing was ruled."
     held_lines = []
     held_packet = kept_held_packet(state)
     if held_packet is not None:
         held_lines = held_summary_lines(held_packet, state["packet_id"], retryable=True,
-                                        parent_has_plain_asks=bool(last_outcomes))
+                                        parent_has_plain_asks=bool(state.get("ask_outcomes")))
     launch_line = state.get("last_asks_launch_line")
     if not launch_line:
         return print_action("done", done_line, "Run nothing more.", *held_lines)
@@ -810,7 +810,6 @@ class Answers(NamedTuple):
     held_changes: HeldChanges | None
 
 
-# The keys of a packet's state that its held asks keep: the kept packet relaunches the same review run.
 NO_ASKS_WAITING_TEXT = "no asks are waiting. `asks-done` follows a packet that carried ask[] entries."
 
 
@@ -885,9 +884,10 @@ def repeat_done_asks(state, options):
     last_outcomes = state.get("last_ask_outcomes")
     if state.get("stage") != "done" or last_outcomes is None:
         raise UsageError(NO_ASKS_WAITING_TEXT)
+    repeats_held = not options.outcome_words or repeats_all_held_call(state, options)
+    if repeats_held and held_every_ask(state):
+        return print_done_again(state, all_held_call=True)
     if not last_outcomes:
-        if not options.outcome_words or repeats_all_held_call(state, options):
-            return print_done_again(state)
         held_packet = kept_held_packet(state)
         if held_packet is None:
             raise UsageError(NO_ASKS_WAITING_TEXT)
@@ -903,7 +903,7 @@ def repeat_done_asks(state, options):
     correctable = (correct_blocker(state) is None
                    and state.get("last_asks_launch_line") == state.get(PENDING_LAUNCH_KEY))
     refuse_changed_retry(state, logged, outcomes, notes, correctable)
-    return print_done_again(state)
+    return print_done_again(state, all_held_call=False)
 
 
 def is_retry_of_done_packet(state, waiting, options):

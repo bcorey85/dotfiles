@@ -9,7 +9,8 @@ whose condition is the pipeline passes, because the `;` or newline before `then`
 not read as a group: its arms are read as plain steps.
 A shell-heredoc body is read with the outer command's pipefail state.
 
-The rule fails open: its readers do not raise, and text they cannot split passes."""
+The rule fails open on text its readers cannot split, except that a `git commit` whose own arguments hold an unclosed
+quote is still refused; the shell rejects such a command."""
 import os
 
 import shell_pipelines

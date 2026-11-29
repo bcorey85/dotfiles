@@ -1228,6 +1228,12 @@ class PushUnruledAsksTest(GateCaseBase):
         self.assertNotIn("1 (", note)
         self.assertNotIn("--by user", note)
 
+    def test_a_push_with_a_note_followed_by_a_masked_commit_is_denied_in_one_object(self):
+        open_phase_asks(self.repo, [PLAIN_ASK, USER_ONLY_ASK], "feature")
+        command = "git push -u origin HEAD; a | tail && git commit -m x"
+        reason = self.reason_of(self.run_command(command, cwd=self.repo))
+        self.assertTrue(reason.startswith(MASKED_COMMIT_DENIED), reason)
+
     WANTED_ASK = wanted_ask("claude/.claude/settings.json", "3aa295856f1a9eee", 7)
 
     def push_note_for(self, asks):
@@ -1855,6 +1861,10 @@ class DirectoryEmptyingGateTest(GateCaseBase):
         reason = self.assert_denied("rm 's p/a'", self.DENIED, cwd=self.root)
         self.assertIn(f"rm -r '{spaced}'", reason)
 
+    def test_a_delete_keeps_its_text_before_a_masked_commit_rule(self):
+        reason = self.assert_denied("rm d/a d/b && a | tail && git commit -m x", self.DENIED, cwd=self.root)
+        self.assertIn(f"{self.DENIED} {self.folder} empties it:", reason)
+
     def test_the_last_delete_after_an_earlier_call_is_denied(self):
         self.assert_allowed("rm d/a", cwd=self.root)
         (self.folder / "a").unlink()
@@ -1880,6 +1890,9 @@ class UnnamedDockerRunGateTest(GateCaseBase):
 
     def test_a_named_run_passes(self):
         self.assert_allowed("docker run --name x image")
+
+    def test_a_run_keeps_its_text_before_a_masked_commit_rule(self):
+        self.assert_denied("docker run image && a | tail && git commit -m x", self.DENIED)
 
     def test_compose_and_exec_pass(self):
         self.assert_allowed("docker compose run web pytest")
@@ -2486,6 +2499,12 @@ class MaskedCommitGateTest(GateCaseBase):
             with self.subTest(command=command):
                 reason = self.assert_denied(command, MASKED_COMMIT_DENIED)
                 self.assertIn(MASKED_COMMIT_APPROVED_FORM, reason)
+
+    def test_the_deny_text_names_the_exit_code_and_the_pipefail_cost(self):
+        reason = self.assert_denied("a | tail && git commit -m x", MASKED_COMMIT_DENIED)
+        self.assertIn("the pipeline takes tail's or head's exit code", reason)
+        self.assertIn("can exit 141 and stop a good commit", reason)
+        self.assertLess(reason.index("rc=$?"), reason.index("set -o pipefail"))
 
     def test_the_approved_form_and_pipefail_pass(self):
         for command in ("a > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit -m x",

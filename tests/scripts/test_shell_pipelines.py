@@ -1,13 +1,13 @@
 """Checks for shell_pipelines.py: the steps of a command with group closers joined, a pipeline's last stage and the
 pipefail state at each step."""
 import os
-import pathlib
 import sys
 import unittest
 
 import toolkit_paths
 
-sys.path.insert(0, str(pathlib.Path(os.environ.get("SHELL_PIPELINES_LIB_DIR") or toolkit_paths.LIB_DIR)))
+LIB_DIR = os.environ.get("SHELL_PIPELINES_LIB_DIR") or toolkit_paths.LIB_DIR
+sys.path.insert(0, str(LIB_DIR))
 
 import shell_pipelines
 
@@ -159,6 +159,7 @@ class PipefailStatesTest(unittest.TestCase):
 
     def test_a_subshell_restores_the_state_when_it_closes(self):
         self.assertEqual(self.states_of("(set -o pipefail; b); a"), [False, True, False])
+        self.assertEqual(self.states_of("(set -o pipefail; (b)); a"), [False, True, False])
         self.assertEqual(self.states_of("(setopt pipefail); a"), [False, False])
 
     def test_a_brace_group_keeps_the_state(self):

@@ -84,10 +84,10 @@ agent-evals-74 lets the lane rule on recommended choices inside the Done when. T
 - **Trade-off accepted:** none.
 
 ### 10. D10 Unread text
-- **Choice:** the rule uses the readers that do not raise; text they cannot split passes this rule, with a comment that says it fails open. The gate's catch-all stays.
+- **Choice:** the rule uses the readers that do not raise. It fails open on text the readers cannot split, except that a `git commit` whose own arguments hold an unclosed quote is still refused (`a | tail && git commit -m 'x`); the shell rejects such a command. The gate's catch-all stays.
 - **Reasoning:** the catch-all denies on an exception, so a raising reader would deny unrelated commands.
-- **Alternatives rejected:** deny: unrelated Bash commands with odd quotes stop.
-- **Trade-off accepted:** an unreadable commit line passes this rule.
+- **Alternatives rejected:** refuse every unreadable line: a raising reader would deny unrelated commands.
+- **Trade-off accepted:** a commit hidden inside an unclosed quote passes (`a | tail && bash -c 'git commit`); the shell rejects that line too.
 
 ### 11. D11 Module layout
 - **Choice:** `lib/shell_pipelines.py` holds the last-stage and pipefail-state readers; `lib/masked_commit_pipelines.py` holds the tail/head and commit rule; the gate holds one thin check.
@@ -134,7 +134,7 @@ agent-evals-74 lets the lane rule on recommended choices inside the Done when. T
 ### Ruling on D16 and D17 (criteria owner: session)
 - agent-evals-74 (session ruling, not the user's), 2026-11-29: accepted. The shapes narrow AC1, and AC2 where they sit in a `&&` chain; the AC text stays. Shapes, 0 of 26,341 candidate commands each: `if x; then a | tail; else b; fi && C` and the `elif` form; a `for`, `while`, `until` or `if` after `!`, `time` or `|&`; a second end word in one step; a zsh short form; pipefail set on or around a `bash <<EOF` body. A partial mark on them at /verify-branch is logged as overridden with this sign-off, not done.
 - D15's shape stays refused, with its test. The docstring and the change note list each limit.
-- Not in that ruling, found after it: a `${...}` redirect target after an end word that holds a `;` or a blank before its `}`; a `case` arm. Sent to agent-evals-74.
+- Found after that ruling, then accepted by agent-evals-74 (session ruling, not the user's), 2026-11-29, on the same terms: a `${...}` redirect target after an end word that holds a `;` or a blank before its `}` (0 of 43,478 past commands); a `case` arm (2 of 43,478 hold a `case` with a piped tail and a commit, both rightly passed, 0 misread).
 
 ## Direction & Constraints
 
@@ -148,4 +148,6 @@ agent-evals-74 lets the lane rule on recommended choices inside the Done when. T
 - With pipefail on, `cmd | head` can exit 141, so the deny text leads with the rc form.
 - Criteria list: AC2 to AC6 (behavior drawn from the decisions) accepted by this lane session on 2026-11-29; the damage-path question on unreadable commit lines is D10. Coverage: 6 mapped, 0 fixed of 6.
 - 619 hits among 43,478 distinct Bash commands collected from transcript lines that mention git, commit and tail or head. The Stage 1 detector ran over 5,941 candidates of them, the Stage 2 one over the 17,231 whose text holds commit and tail or head; both gave the same 619, also with D12 to D14.
+- Ruling on D10 (this lane session, 2026-11-29): the code is right and D10's old wording was wrong; text the readers cannot split passes, except a `git commit` whose own arguments hold an unclosed quote, which is refused.
+- Ruling on three pipefail shapes under D14 (agent-evals-74, session ruling, not the user's, 2026-11-29): accepted as limits on the D16 and D17 terms; the AC text stays, and a partial mark on them is logged as overridden with this sign-off. 0 real hits each in 17,231 past commands with tail or head and commit: (1) `eval 'set -o pipefail'; a | tail && git commit` is refused (the eval text is read with its own state); (2) a false pass: `bash -c 'a | tail && git commit' -o pipefail` passes (words after the `-c` code are read as options of the shell); (3) `(set -o pipefail; case x in a) y;; esac; a | tail && git commit)` is refused (a case arm's `)` is counted as the group close). The docstring and the change note list each.
 - Accepted under D14 (this lane session, 2026-11-29): `set -opipefail`, `zsh --pipefail -c` and `options[pipefail]=on` stay refused; 0 in history, and the deny text names the form that passes.

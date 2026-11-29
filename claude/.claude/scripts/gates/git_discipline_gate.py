@@ -53,13 +53,17 @@
      a group, so one between the pipeline and the commit, a commit inside one, and a pipeline that ends one with
      the `&&` after it are refused too. Merge, cherry-pick and rebase pass, and so does a pipeline inside `$(...)`,
      a chain with `||` after the pipeline, an `if` whose condition is the pipeline, a commit in a shell-heredoc
-     body opened after the `&&`, a `case` command in the chain (unless `&&` steps join the pipeline to a commit
-     inside one of its arms), and text the readers cannot split. A shell-heredoc
+     body opened after the `&&`, and a `case` command in the chain (unless `&&` steps join the pipeline to a commit
+     inside one of its arms). Fails open on text its readers cannot split, except that a `git commit` whose own
+     arguments hold an unclosed quote is still refused; the shell rejects it. A shell-heredoc
      body is read with the outer shell's pipefail state, so `bash -o pipefail <<EOF` is refused and
      `set -o pipefail` before a `bash <<EOF` passes. A compound command is read by what each step starts with, so
      these read wrongly: `if x; then a | tail; else b; fi && C`, the `elif` form, a keyword after `!`, `time` or
      `|&`, a second end word in one step, and a zsh short form (`for f (a b) cmd`); so does a `${...}` redirect
-     target after an end word that holds a `;` or a blank right before its `}`, such as `done > ${a:-b }`
+     target after an end word that holds a `;` or a blank right before its `}`, such as `done > ${a:-b }`. Pipefail
+     is read wrongly in three shapes: set inside `eval '...'` it is not seen, and after a `case` arm's `)` inside a
+     `( )` group it is lost, so both are refused; `bash -c 'a | tail && git commit' -o pipefail` is a false pass,
+     because words after the `-c` code are read as options
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.
@@ -487,7 +491,8 @@ def check_land_lane(command):
 
 def check_masked_commit(command):
     """Rule 13: a `git commit` that runs only after the success of a pipeline into tail or head, with pipefail off.
-    Fails open on text its readers cannot split: such text passes this rule, and the catch-all in main() stays."""
+    Fails open on text its readers cannot split, except that a `git commit` whose own arguments hold an unclosed
+    quote is still refused; the shell rejects such a command. The catch-all in main() stays."""
     if not masked_commit_pipelines.has_masked_commit(command):
         return
     raise DenyError(MASKED_COMMIT_DENIED)

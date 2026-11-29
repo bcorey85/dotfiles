@@ -1,14 +1,14 @@
 """Checks for masked_commit_pipelines.py: a git commit that runs only after the success of a pipeline into tail or head,
 with pipefail off. The case table lives here; the gate tests wire the rule once."""
 import os
-import pathlib
 import shlex
 import sys
 import unittest
 
 import toolkit_paths
 
-sys.path.insert(0, str(pathlib.Path(os.environ.get("MASKED_COMMIT_LIB_DIR") or toolkit_paths.LIB_DIR)))
+LIB_DIR = os.environ.get("MASKED_COMMIT_LIB_DIR") or toolkit_paths.LIB_DIR
+sys.path.insert(0, str(LIB_DIR))
 
 import masked_commit_pipelines
 
@@ -148,10 +148,14 @@ NESTED_REFUSED = (
     "set -o pipefail; ssh h 'a | tail && git commit'",
     "a | tail && 2>/dev/null bash -c 'git commit'",
     "a | tail && ssh h 'cd x && git commit' 2>&1",
+    "zsh --pipefail -c 'a | tail && git commit'",
 )
 PIPEFAIL_OFF_PREFIXES = (
     "set -o pipefail; set +o pipefail; ",
     "(set -o pipefail; b); ",
+    "(set -o pipefail; (b)); ",
+    "set -opipefail; ",
+    "options[pipefail]=on; ",
     "setopt pipefail; unsetopt pipefail; ",
     "(setopt pipefail); ",
     "set -o nopipefail; ",
@@ -302,12 +306,15 @@ class MaskedCommitPipelinesTest(unittest.TestCase):
         for group in (NOT_LAST_STAGE_PASSED, NO_COMMIT_PASSED, DATA_PASSED):
             self.assert_all(with_commit(group), False)
 
-    def test_text_the_readers_cannot_split_passes_without_an_exception(self):
+    def test_text_the_readers_cannot_split_does_not_raise(self):
         self.assert_all(["echo 'x", ")", "} && " + COMMIT, "", "a | tail &&"], False)
+
+    def test_an_unclosed_quote_after_a_piped_check_is_refused(self):
+        self.assert_all(["a | tail && git commit -m 'x", 'a | tail && git commit -m "x'], True)
 
     def test_nested_code_is_read_to_the_depth_limit_only(self):
         command = "a | tail && " + COMMIT
-        for level in range(1, masked_commit_pipelines.NESTED_CODE_DEPTH + 1):
+        for level in range(1, 4):
             command = "bash -c " + shlex.quote(command)
             with self.subTest(level=level):
                 self.assertTrue(masked_commit_pipelines.has_masked_commit(command))
@@ -316,7 +323,7 @@ class MaskedCommitPipelinesTest(unittest.TestCase):
 
     def test_a_nested_commit_is_read_to_the_depth_limit_only(self):
         commit = COMMIT
-        for level in range(1, masked_commit_pipelines.NESTED_CODE_DEPTH + 1):
+        for level in range(1, 4):
             commit = "bash -c " + shlex.quote(commit)
             with self.subTest(level=level):
                 self.assertTrue(masked_commit_pipelines.has_masked_commit("a | tail && " + commit))

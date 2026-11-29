@@ -12,7 +12,7 @@ A pipeline takes the exit code of its last stage, so `check | tail -2 && git com
 ## Phase Status
 
 - [x] Phase 1: Refuse a commit guarded by a pipeline into tail or head (risk: high)
-- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -25,7 +25,7 @@ A pipeline takes the exit code of its last stage, so `check | tail -2 && git com
 7. PIPESTATUS after `&&` — denied; the `;` form passes.
 8. Informational pipelines — denied too.
 9. Position — last check, before the push-notes output.
-10. Unread text — passes this rule; the gate's catch-all stays.
+10. Unread text — fails open on text the readers cannot split, except a `git commit` whose own arguments hold an unclosed quote, which is refused; the gate's catch-all stays.
 11. Layout — `lib/shell_pipelines.py`, `lib/masked_commit_pipelines.py`, one thin check in the gate.
 12. Superseded by 15.
 15. Compound commands — a `for`, `while`, `until` or `if` command is read as a brace group in the chain check, so such a command between the pipeline and the commit, a commit in its body, and a pipeline that ends its body are refused. `case` is not read.
@@ -121,7 +121,7 @@ Contracts are folded in: this is one slice. `C` stands for `git commit -m x`. Wr
 - `OUTPUT_CUTTERS = frozenset({"tail", "head"})`, matched on the basename of the first last-stage word. `NESTED_CODE_DEPTH = 3`, one limit for both recursions.
 - `commits(step, depth)`: for each pipe part, a `git_call_starts` index whose `git_subcommand` is `commit`, or `nested_code_text` whose own steps commit (`depth - 1`).
 - `has_masked_commit(command, pipefail=False, depth=NESTED_CODE_DEPTH)`: True when a step whose last-stage word is in `OUTPUT_CUTTERS`, with pipefail off, has a later commit step that hangs on it: `runs_only_after_success(steps_from_pipeline, 0, commit_index - pipeline_index)`, where `steps_from_pipeline = steps[pipeline_index:]`, so an `||` before the pipeline does not count. Only commit steps after the pipeline are asked. Else, with depth left, the same over each pipe part's `nested_code_text`: a part with `shell_code_argument(words)` starts at `bool(pipefail_option(words))`, any other nested text at that step's state. One private helper per half.
-- A comment says the rule fails open: its readers do not raise, and text they cannot split passes.
+- A comment says the rule fails open: its readers do not raise, and text they cannot split passes, except a `git commit` whose own arguments hold an unclosed quote, which is refused.
 
 #### 3. The gate
 
@@ -130,7 +130,7 @@ Contracts are folded in: this is one slice. `C` stands for `git commit -m x`. Wr
 
 - `MASKED_COMMIT_DENIED`: "[git-discipline-gate] git commit after a pipeline into tail or head is blocked: the pipeline takes tail's or head's exit code, so the commit runs even when the command before the pipe failed. Run `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` instead. `set -o pipefail` before the pipeline passes too, but under it a command cut short by head can exit 141 and stop a good commit."
 - `check_masked_commit(command)`: early return unless `has_masked_commit`, then `raise DenyError`. Called in `run` after `check_docker_run_names`, before the push-notes output. A comment says rule 13 fails open on text its readers cannot split.
-- Docstring rule 13: "a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with pipefail off at that pipeline (masked_commit_pipelines.py); merge, cherry-pick and rebase pass, and so does a pipeline inside `$(...)`, a chain with `||` after the pipeline, a commit in a shell-heredoc body opened after the `&&`, a `case` command in the chain, and text the readers cannot split".
+- Docstring rule 13: "a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with pipefail off at that pipeline (masked_commit_pipelines.py); merge, cherry-pick and rebase pass, and so does a pipeline inside `$(...)`, a chain with `||` after the pipeline, a commit in a shell-heredoc body opened after the `&&`, a `case` command in the chain, and text the readers cannot split (except a `git commit` whose own arguments hold an unclosed quote)".
 
 #### 4. Rule tests
 
@@ -240,6 +240,8 @@ The case table sits at the rule module; the gate tests run the gate as a process
 ## Plan Deviations
 
 - 2026-11-29: the lane session rejected the Phase 1 run's reading of those `&&` steps as simple `&&` steps; AC2 (a commit that follows a guarded pipeline through two or more `&&` steps is refused) stands as written, and compound commands are read as groups (D15, supersedes D12). Pipefail in a shell-heredoc body: D16. The compound reading is rebuilt small after a review cap (D17).
+- 2026-11-29 (session ruling): D10 reworded: the rule fails open on text its readers cannot split, except a `git commit` whose own arguments hold an unclosed quote, which is refused; the rule 13 docstring and the check's comment carry that text.
+- 2026-11-29 (session ruling): `command_words` uses `step_words` (redirect words dropped, `ValueError` caught inside so it does not raise) in place of `command_after_wrappers(segment_words(text))`.
 
 ## References
 

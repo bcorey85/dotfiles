@@ -12,7 +12,7 @@ from shell_steps import group_closes, step_parts
 
 CLOSER_START = re.compile(r"[ \t\n]*[})]")
 # Reserved words at a step's start, where the step splitter has already left quoted text out.
-COMPOUND_OPENER = re.compile(r"([ \t\n({]*)(?:for|while|until|if)(?=[ \t\n(]|$)")
+LOOP_OR_IF_START = re.compile(r"([ \t\n({]*)(?:for|while|until|if)(?=[ \t\n(]|$)")
 BODY_START = re.compile(r"[ \t\n]*(?:do|then|else|elif)(?=[ \t\n(]|$)")
 END_WORD_START = re.compile(r"[ \t\n]*(?:done|fi)(?=[ \t\n;&|<>)}]|$)")
 # A flag word that ends in `o`: `-o`, `+o`, `-eo`, `-euo`. The next word names the option.
@@ -52,7 +52,7 @@ def compound_commands_as_groups(steps):
             else:
                 grouped.append((operator, closer))
             continue
-        opener = COMPOUND_OPENER.match(text)
+        opener = LOOP_OR_IF_START.match(text)
         if opener:
             text = "{ " + opener.group(1) + text[opener.end():]
         grouped.append((operator, text))

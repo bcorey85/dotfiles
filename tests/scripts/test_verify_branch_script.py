@@ -1011,6 +1011,7 @@ class PrepTest(VerifyBranchBase):
         self.assertEqual(done.returncode, 0, done.stderr)
         payload = done.stdout.split("subagent_type=plan-verifier", 1)[1]
         self.assertIn("  Ticket #1: Requirement alpha\n  Ticket #2: Requirement beta\n", payload)
+        self.assertIn("  Ticket #3: Criterion gamma\n", payload)
 
     def test_task_dir_without_spec_is_ticket_only(self):
         self.task_dir(spec=None, criteria=None)

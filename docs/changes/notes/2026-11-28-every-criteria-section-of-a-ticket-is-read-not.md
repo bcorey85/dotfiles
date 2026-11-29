@@ -46,8 +46,9 @@ machine hold more than one criteria section. All are at one level, and no one of
 
 ## Result
 
-The new tests fail on the old reader and pass on the new one, except the one that pins kept behavior: a criteria
-heading nested in a criteria section stops at its line.
+The new tests fail on the old reader and pass on the new one, except the four that pin kept behavior: a criteria
+heading nested in a criteria section stops at its line, a lower level is not parsed, the no-items error stays, and the
+queue item refuses a lower-level heading.
 
 A sweep over the 1,845 distinct texts of the ticket files and queue items on this machine found no text that parsed
 before and stops now: 1,716 parse on both readers. Only the 12 tickets change, to 2 to 16 criteria each.

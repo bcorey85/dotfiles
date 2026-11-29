@@ -14,7 +14,7 @@
 ## Phase Status
 
 - [x] Phase 1: The sections reader and its tests — single slice (risk: low)
-- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -28,6 +28,8 @@
 8. D8 Finished plans — left alone and listed in the change note.
 9. D9 A later section that does not parse — the existing `name:line:` error. Trade-off: a ticket that passes today on its first section alone stops, naming the bad line.
 10. D10 Same-level headings with different names — read together, in document order; the first Done when line names no heading text. Two existing tests change their expected value.
+11. D11 Old name in dated records — the change note and plan logs keep `criteria_heading_choice` on purpose.
+12. D12 Text before a section's first top-level item — stops with `name:line:` in every section that is read. The check lives in `top_level_items`, so `ticket_criteria` and `queue_ticket.py` share it.
 
 ## Approaches Considered and Not Taken
 
@@ -51,7 +53,7 @@ Five.
 
 ## External Contracts
 
-- `ticket_criteria(ticket_text, name)` (exercised): the signature, the `{number, label, text}` entries and the near-miss heading stop are unchanged. The list returned today is a prefix of the new list, so each recorded `Ticket #n` keeps its criterion.
+- `ticket_criteria(ticket_text, name)` (exercised): the signature, the `{number, label, text}` entries and the near-miss heading stop are unchanged. For a ticket that still parses (D9, D12), the list returned today is a prefix of the new list, so each recorded `Ticket #n` keeps its criterion.
 - Callers of the chooser: `ticket_criteria` (result changes) and `queue_ticket_text.criteria_span` (same result: the first section).
 - Callers of `ticket_criteria`:
   - `_ticket_labelled_texts` (changes): the review loop's quote guard covers more spans.
@@ -68,7 +70,7 @@ Walk the distinct heading levels from the highest. At each level, read every cri
 
 ## Dependencies
 
-None to install. Builds on `criteria_section_items`, `heading_level`, `AC_HEADING`, `NoCriteriaHeadingError` and `CRITERIA_HEADING_NAMES` in `lib/plan_format.py`, used as they are.
+None to install. Builds on `heading_level`, `AC_HEADING`, `NoCriteriaHeadingError` and `CRITERIA_HEADING_NAMES` in `lib/plan_format.py`, used as they are.
 
 ## Implementation Plan
 
@@ -87,7 +89,7 @@ A batch ticket yields the items of every same-level section, numbered in documen
 #### 1. The reader
 
 **File**: `claude/.claude/scripts/lib/plan_format.py`
-**Changes**: replace `criteria_heading_choice` with the function below; no alias of the old name stays. `ticket_criteria` keeps its near-miss loop, then flattens the sections' items in order and numbers them as it does now. Its docstring says that every section at the highest level that holds items is read, in document order, and that lower-level sections are not.
+**Changes**: replace `criteria_heading_choice` with the function below; no alias of the old name stays. `ticket_criteria` keeps its near-miss loop, then flattens the sections' items in order and numbers them as it does now. Its docstring says that every section at the highest level that holds items is read, in document order, and that lower-level sections are not. `top_level_items` raises PlanFormatError (`name:line`) on a line that holds a word and stands before a section's first top-level item (D12); `criteria_section_items` returns its result, so both readers get the check.
 
 ```python
 def criteria_sections(lines, name):
@@ -116,7 +118,7 @@ def criteria_sections(lines, name):
 #### 2. The queue-item reader
 
 **File**: `claude/.claude/scripts/lib/queue_ticket_text.py`
-**Changes**: `criteria_span` takes the first pair of `criteria_sections`. Its docstring says "the first criteria section `ticket_criteria` reads", and that `item_context` refuses any other. Nothing else changes; `tests/scripts/test_queue_ticket.py` passes unedited.
+**Changes**: `criteria_span` takes the first pair of `criteria_sections`. The module's own check for text before the first top-level item is deleted: `plan_format.top_level_items` raises it (D12). `criteria_span`'s docstring says "the first criteria section `ticket_criteria` reads", and that `item_context` refuses any other. Nothing else changes; `tests/scripts/test_queue_ticket.py` passes unedited.
 
 #### 3. Tests
 
@@ -128,6 +130,7 @@ def criteria_sections(lines, name):
 - `test_a_criteria_heading_nested_in_a_criteria_section_stops_naming_its_line`: subtests for bullets and prose outer sections. Passes before and after.
 - `test_an_empty_section_beside_a_filled_one_is_skipped`: empty first with two filled after it, numbered from 1. Fails before the change.
 - `test_a_bad_later_section_stops_naming_its_line`. Fails before the change.
+- `test_text_before_the_first_top_level_item_stops_naming_its_line`: subtests for indented items, indented prose, and indented text before a top-level item, in a later and a middle section (D12). Fails before the change.
 
 **File**: `tests/scripts/test_plan_finalization_checks.py`
 **Changes**: in `AcDriftTest`, `test_a_missing_criterion_of_a_second_section_fails_naming_its_number_and_text`, with inline ticket text of two sections and criteria text that holds only the first section's item. Assert exactly one row that holds `ticket criterion 2` and the text.
@@ -185,3 +188,7 @@ def criteria_sections(lines, name):
 ## Testing Strategy
 
 Reader tests use inline ticket text. The verify test runs the real `verify-prep` and `verify-log` by subprocess, through the file's existing helpers. Nothing is mocked. The level 2 preference test already there (`test_a_level_2_done_when_wins_over_an_earlier_level_3_acceptance_criteria`) stays unedited, and so does `test_the_first_heading_with_items_wins_when_the_earlier_one_is_empty`.
+
+## Plan Deviations
+
+- Phase 2, 2026-11-29, close pass (no criterion changes): assumed the first-item check stayed in queue_ticket_text.py -> found D12 moved it into plan_format; the spec text now says so.

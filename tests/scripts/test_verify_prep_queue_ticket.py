@@ -8,11 +8,13 @@ import sys
 import tempfile
 import unittest
 
+import test_queue_ticket
 import test_verify_branch_script as branch
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import plan_format
+import queue_ticket_text
 
 PLAN_CHECK = toolkit_paths.CODE_DIR / "plan_check.py"
 MODEL_AUTHOR = '{"by": "claude-code/claude-fable-5-2", "at": "2026-11-15T09:45:40-06:00"}'
@@ -317,6 +319,25 @@ class CriteriaSectionsTest(unittest.TestCase):
             with self.subTest(outer=shape):
                 self.assert_stops_at_line(text, 5)
 
+    def test_a_level_with_no_items_falls_through_to_the_next_lower_level(self):
+        text = "# T\n\n## Done when\n\n## Item A\n\n### Done when\n\n- a1\n\n## Item B\n\n### Done when\n\n- b1\n"
+
+        self.assertEqual([(1, "Ticket #1", "a1"), (2, "Ticket #2", "b1")], self.read(text))
+
+    def test_a_lower_level_is_not_parsed_when_a_higher_level_holds_items(self):
+        text = "# T\n\n## Done when\n\n- top one\n\n## Other\n\n### Acceptance Criteria\n\nstray prose\n"
+
+        self.assertEqual([(1, "Ticket #1", "top one")], self.read(text))
+
+    def test_a_heading_with_no_items_beside_a_lower_empty_one_is_not_a_missing_heading(self):
+        text = "# T\n\n### Requirements\n\n## Done when\n\n## Acceptance Criteria\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertNotIsInstance(raised.exception, plan_format.NoCriteriaHeadingError)
+        self.assertIn("heading `## Done when` has no criteria", str(raised.exception))
+
     def test_an_empty_section_beside_a_filled_one_is_skipped(self):
         text = "# T\n\n## Done when\n\n## Acceptance Criteria\n\n- a\n\n## Requirements\n\n- b\n"
 
@@ -326,6 +347,24 @@ class CriteriaSectionsTest(unittest.TestCase):
         text = "# T\n\n## Done when\n\n- a\n\n## Acceptance Criteria\n\nstray prose\n"
 
         self.assert_stops_at_line(text, 9)
+
+
+class QueueItemContextTest(unittest.TestCase):
+    ITEM_PATH = pathlib.Path("queue/bad.md")
+
+    def assert_item_stops(self, after, expected_text):
+        item_text = test_queue_ticket.queue_item("Bad", after=after)
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            queue_ticket_text.item_context(self.ITEM_PATH, item_text)
+
+        self.assertIn(expected_text, str(raised.exception))
+
+    def test_a_lower_level_criteria_heading_in_the_context_is_a_second_criteria_heading(self):
+        self.assert_item_stops("## Notes\n\n### Acceptance\n- extra\n", "second criteria heading")
+
+    def test_prose_under_a_later_criteria_heading_stops_the_item(self):
+        self.assert_item_stops("## Acceptance\nstray prose\n", "prose in the criteria section is not a list item")
 
 
 class OrdinaryPlanOwnerTest(unittest.TestCase):

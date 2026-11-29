@@ -1338,7 +1338,8 @@ def top_level_items(body, name="section", first_line=1):
     """Top-level list items of a section; wrapped and nested lines are folded into the item above.
 
     A line at column 0 that is not a list item but holds a word is prose the parse would drop: it raises
-    PlanFormatError with `name:line`. `first_line` is the file line number of body[0]."""
+    PlanFormatError with `name:line`. So does a line that holds a word and stands before the first top-level item, which
+    the item parse would also drop. `first_line` is the file line number of body[0]."""
     items = []
     for offset, line in enumerate(body):
         match = LISTITEM.match(line)
@@ -1348,6 +1349,9 @@ def top_level_items(body, name="section", first_line=1):
                                   f"so it would be skipped: {line.strip()[:80]} "
                                   "(make it a list item, or move it under another heading)")
         _fold_item_line(items, match, line)
+        if not items and re.search(r"\w", line):
+            raise PlanFormatError(f"{name}:{first_line + offset}: text stands before the first "
+                                  f"top-level criterion and would be dropped: {line.strip()[:80]}")
     return items
 
 
@@ -1382,29 +1386,15 @@ def paragraph_items(body, name="section", first_line=1):
 def criteria_section_items(lines, heading_index, name="ticket"):
     """The criteria under the heading at lines[heading_index]. Under a `Done when` heading, a section with prose and no
     list item at all is read as paragraphs (queue items write it that way). Any other section, and a `Done when`
-    section that holds a list item, is read by top_level_items, so prose beside bullets stops loudly. Text before the
-    section's first top-level item raises PlanFormatError (`name:line`)."""
+    section that holds a list item, is read by top_level_items, so prose beside bullets, or text before the
+    first item, stops loudly (PlanFormatError, `name:line`)."""
     body = section_body(lines, heading_index)
     first_line = heading_index + 2
     is_done_when = DONE_WHEN_HEADING.match(lines[heading_index]) is not None
     has_list_item = any(LISTITEM.match(line) for line in body)
     if is_done_when and not has_list_item:
         return paragraph_items(body, name, first_line)
-    items = top_level_items(body, name, first_line)
-    check_no_text_before_first_item(body, name, first_line)
-    return items
-
-
-def check_no_text_before_first_item(body, name, first_line):
-    """Raises PlanFormatError on the first line of `body` that holds a word and stands before its first top-level list
-    item: the item parse would drop it. `first_line` is the file line number of body[0]."""
-    for offset, line in enumerate(body):
-        match = LISTITEM.match(line)
-        if match and len(match.group(1)) < 2:
-            return
-        if re.search(r"\w", line):
-            raise PlanFormatError(f"{name}:{first_line + offset}: text stands before the first "
-                                  f"top-level criterion and would be dropped: {line.strip()[:80]}")
+    return top_level_items(body, name, first_line)
 
 
 def _fold_item_line(items, match, line):

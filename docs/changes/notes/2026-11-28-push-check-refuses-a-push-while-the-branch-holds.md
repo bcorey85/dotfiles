@@ -8,7 +8,7 @@ seq: 5
 kind: "fix"
 components: ["script/git-discipline-gate", "script/push-asks"]
 evidence: ["census"]
-watches: []
+watches: ["push-refuses-unruled-phase-asks"]
 test: "tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_plain_ask_denies_push_until_ruled_also_when_the_tree_is_reviewed, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_batch_with_a_user_only_ask_passes_with_a_note_that_never_offers_by_user, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_asks_of_another_branch_pass_silently, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_push_of_another_branch_passes_with_an_ask_on_the_checked_out_branch, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_an_unplaced_push_is_not_checked_for_asks, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_quoted_folder_push_of_another_repo_passes_with_no_output_when_the_cwd_repo_holds_an_ask, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_gh_pr_create_is_not_checked_for_asks_on_a_reviewed_tree, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_detached_head_push_is_denied_by_an_ask_stored_with_the_placeholder_branch, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_push_of_a_branch_named_with_a_heads_prefix_is_denied_by_its_plain_name, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_push_after_a_switch_or_head_moving_checkout_in_the_same_folder_passes, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_push_after_a_switch_from_another_branch_passes, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_push_after_a_path_checkout_or_before_a_switch_or_in_another_folder_is_denied, tests/scripts/test_git_discipline_gate.py::PushUnruledAsksTest::test_a_push_of_the_checked_out_branch_in_any_spelling_is_denied, tests/scripts/test_git_discipline_gate.py::PushNotesOnlyTest::test_a_notes_only_push_passes_with_a_plain_ask_open_on_the_branch"
 ---
 
@@ -28,7 +28,7 @@ A push with an unruled plain ask on its branch is denied and passes after the ru
 
 ## Watch
 
-The watch `push-refuses-unruled-phase-asks` reads the ruled share of phase reviewer asks by finding_id, and starts on the merge date. Its id joins `watches` at the merge, so this note does not list it yet. The closed watch `phase-asks-need-a-ruling-before-the-commit` holds the earlier readings (0.36 before the commit gate, 0.66 with it, 0.33 after its removal). Baselines for the new watch: 5 of 49 repo-branches with a push attempt and unruled asks, 1 of 49 denied.
+The watch `push-refuses-unruled-phase-asks` reads the ruled share of phase reviewer asks by finding_id, and starts on the merge date, 2026-11-28. The closed watch `phase-asks-need-a-ruling-before-the-commit` holds the earlier readings (0.36 before the commit gate, 0.66 with it, 0.33 after its removal). Baselines for the new watch: 5 of 49 repo-branches with a push attempt and unruled asks, 1 of 49 denied.
 
 ## Back-out
 

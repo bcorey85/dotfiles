@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1329 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1330 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [Push check refuses a push while the branch holds an unruled phase ask](notes/2026-11-28-push-check-refuses-a-push-while-the-branch-holds.md).
+Latest change: 2026-11-28, [The memory-cap deny text teaches a test command that keeps the runner's exit code](notes/2026-11-28-the-memory-cap-deny-text-teaches-a-test-command.md).
 
 ## Top gains
 

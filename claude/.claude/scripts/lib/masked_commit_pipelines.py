@@ -6,8 +6,7 @@ Owner of that rule. Import it; never read it a second way.
 A `for`, `while`, `until`, `select` or `if` command is read as a group (shell_pipelines.command_steps), so one between
 the pipeline and the commit, a commit inside one, and a pipeline that ends one with the `&&` after it are refused. An
 `if`, `while` or `until` whose condition is the pipeline passes, because the `;` or newline before `then` or `do` ends
-the chain. A `case` command is
-not read as a group: its arms are read as plain steps.
+the chain. A `case` command is not read as a group: its arms are read as plain steps.
 A shell-heredoc body is read with the outer command's pipefail state.
 
 The rule fails open on text its readers cannot split, except that a `git commit` whose own arguments hold an unclosed

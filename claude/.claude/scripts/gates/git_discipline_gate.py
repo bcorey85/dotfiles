@@ -69,10 +69,12 @@
      in a case pattern (`case $x in a|tail) y && git commit;; esac`) or in a glob (`ls *|head`), and
      `a | tail && { x; } > log; git commit` and `a | tail && y |& { z; } > log; git commit` (a `}` with a
      redirection is not seen as a group end). Also passed:
-     `bash -c "a | tail" && git commit` (the commit is not in the quoted code), pipefail set behind a failed `&&`
-     (`false && set -o pipefail; a | tail && git commit`: the `set` is read as run), a `||` inside `[[ ]]` ends
-     the chain (`a | tail && [[ p || q ]] && git commit` passes), and a commit inside `$(...)`,
-     backticks or `<(...)` after the pipeline (substitution text is not read for commits)
+     `bash -c "a | tail" && git commit` (the commit is not in the quoted code), a tail, a commit or a
+     `bash -c '...'` behind `systemd-run`, `flock`, `xargs`, `parallel`, `watch`, `npx`, `mise exec`, `direnv exec`,
+     `script -c` or `su -c`, pipefail set where the shell does not run it, behind a failed `&&`, after `true ||` or in
+     a function that is not called (`false && set -o pipefail; a | tail && git commit`: the `set` is read as run),
+     a `||` inside `[[ ]]` ends the chain (`a | tail && [[ p || q ]] && git commit` passes), and a commit
+     inside `$(...)`, backticks or `<(...)` after the pipeline (substitution text is not read for commits)
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.

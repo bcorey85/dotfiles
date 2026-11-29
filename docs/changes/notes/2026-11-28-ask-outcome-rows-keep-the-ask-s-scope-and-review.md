@@ -1,8 +1,8 @@
 ---
 type: "Change"
 change_type: "fixed"
-title: "Ask outcome rows keep the ask's scope, and review run rows carry the pass kind"
-description: "An ask's outcome row keeps the lane, scope and phase of the review loop run that filed the ask, and each review run row says in source which pass ran the reviewer."
+title: "Ask outcome rows keep the ask's scope, and review-loop run rows carry the pass kind"
+description: "An ask's outcome row keeps the lane, scope and phase of the review loop run that filed the ask, and each review-loop run row says in source which pass ran the reviewer."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-28T19:58:28-06:00"}
 seq: 1
 kind: "fix"
@@ -23,7 +23,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
   as before. No old row is rewritten.
 - `phase_asks.py` now reads `handback.SCOPE_PHASE` (its own copy is removed), and the `review_fix.py` header and
   `ask_context` docstring describe asks with no `row_identity`.
-- A review run row carries `source=round`, `last-pass` (the final read) or `fix-diff` (the scoped re-review).
+- Each review-loop run row carries `source=round`, `last-pass` (the final read) or `fix-diff` (the scoped re-review).
 
 ## Evidence
 

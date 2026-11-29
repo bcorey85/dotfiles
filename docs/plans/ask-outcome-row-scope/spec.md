@@ -14,7 +14,7 @@ Scripts live in `claude/.claude/scripts/review/`, tests in `tests/scripts/`.
   `review_loop_post_cap.py`, `review_loop_main.py`, the header comment of `skills/review/log-review-finding`,
   tests, one change file under `docs/changes/` (the main session writes it).
 - Out: `phase_asks.py`, `review_asks.py`, `review_fix.py`, `review_fix_asks.py`, `handback_store.py` (another session
-  edits them), every CLAUDE.md, `settings.json`, rows already in the ledger, agent-evals `bin/edit_watch.py`.
+  edits them; `phase_asks.py` and `review_fix.py` are out except the lines that Plan Deviations names), every CLAUDE.md, `settings.json`, rows already in the ledger, agent-evals `bin/edit_watch.py`.
 
 ## Phase Status
 
@@ -69,7 +69,7 @@ Size estimate: 45 lines of code, 120 lines of tests.
 - [ ] **Phase ask tests**: outcome rows - `python3 tests/parallel_tests.py test_phase_asks.py`
 - [ ] **Loop tests**: packet, stop row and run rows - `python3 tests/parallel_tests.py test_review_loop_script.py`
 - [ ] **Fix-induced tests**: the hand-built run row - `python3 tests/parallel_tests.py test_fix_induced.py`
-- [ ] **Suite**: the whole repo check - `bash tests/run.sh`
+- [ ] **Suite**: the script-tests CI run whose headSha is the pushed hash concludes success - `test "$(gh run list -w script-tests.yml -c "$(git rev-parse HEAD)" --json conclusion --jq '.[0].conclusion')" = success`
 - [ ] **Lint**: the changed files - `bash tests/lint.sh claude/.claude/scripts/review/handback.py claude/.claude/scripts/review/review_loop_script.py claude/.claude/scripts/review/review_loop_packet.py claude/.claude/scripts/review/review_loop_intake.py claude/.claude/scripts/review/review_loop_post_cap.py claude/.claude/scripts/review/review_loop_main.py tests/scripts/test_handback.py tests/scripts/test_review_fix_script.py tests/scripts/test_phase_asks.py tests/scripts/test_review_loop_script.py tests/scripts/test_fix_induced.py`
 
 #### Manual Verification
@@ -85,3 +85,7 @@ N/A (telemetry rows only)
 - Phase 1, 2026-11-28, ruling by land-orphaned-asks-done-lane (no criterion changes): the review's fix pass replaced the
   `SCOPE_PHASE` copy in `phase_asks.py` with `handback.SCOPE_PHASE`. Decision: keep it, so the word has one owner. It
   widens the ruling above by those two lines only.
+- Phase 1, 2026-11-28, ruling by land-orphaned-asks-done-lane (criteria owner: session): assumed `bash tests/run.sh`
+  runs on this machine → found an instruction, relayed by agent-evals-6b, not to run the full suite here. Decision:
+  AC5 and the Suite line become "the script-tests CI run whose headSha is the pushed hash concludes success".
+  CI runs the same `bash tests/run.sh`. The orchestrator holds no user sign-off for that instruction.

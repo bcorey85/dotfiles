@@ -6,7 +6,7 @@
 
 ### 1. Where the logged identity lives
 - **Choice:** on the ask entry (`row_identity`), put on every packet ask by the loop.
-- **Reasoning:** every ruling path already passes the ask entry to one writer, so no ruling script changes.
+- **Reasoning:** every ruling path already passes the ask entry to one writer, so no ruling script's behavior changes.
 - **Alternatives rejected:** read the ask row back from the ledger (the ledger is optional); align the scopes of the loop and the ruling scripts (the ask can be ruled by another session with its own context).
 - **Trade-off accepted:** asks in packets from before the change keep the old behavior.
 
@@ -24,5 +24,5 @@
 
 ## Direction & Constraints
 
-- The four files another session edits stay untouched.
+- `review_asks.py`, `review_fix_asks.py` and `handback_store.py` stay untouched; `phase_asks.py` and `review_fix.py` change only in the lines that the spec's Plan Deviations names.
 - The research was done in the lane session from the ledger and code, so no goal-blind research or architect ran.

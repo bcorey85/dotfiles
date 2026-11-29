@@ -37,6 +37,51 @@ def result_line(file_path, offset_seconds, kind):
                       separators=(",", ":"))
 
 
+def call_line(call_id, name, file_path, offset_seconds):
+    """One assistant transcript line holding a tool_use call of `name` on the path. The path is in the content block
+    and in `wireToolInputs`, as Claude Code writes it."""
+    tool_input = {"file_path": file_path}
+    block = {"type": "tool_use", "id": call_id, "name": name, "input": tool_input}
+    return json.dumps({"type": "assistant", "timestamp": stamp(offset_seconds),
+                       "message": {"role": "assistant", "content": [block]},
+                       "wireToolInputs": {call_id: tool_input}}, separators=(",", ":"), ensure_ascii=False)
+
+
+def bare_result_line(call_id, offset_seconds, **extra):
+    """One user transcript line holding a tool_result of the call, with no `toolUseResult` unless `extra` adds it.
+    `is_error` goes in the block; any other keyword goes on the line."""
+    block = {"tool_use_id": call_id, "type": "tool_result", "content": "ok"}
+    if "is_error" in extra:
+        block["is_error"] = extra.pop("is_error")
+    line = {"type": "user", "timestamp": stamp(offset_seconds), "message": {"role": "user", "content": [block]}}
+    line.update(extra)
+    return json.dumps(line, separators=(",", ":"), ensure_ascii=False)
+
+
+def bare_call(name, file_path, offset_seconds, call_id):
+    """The call line and the successful bare result line of one call, both stamped `offset_seconds`."""
+    return [call_line(call_id, name, file_path, offset_seconds), bare_result_line(call_id, offset_seconds)]
+
+
+def two_call_line(first_call, second_call):
+    """One assistant line holding the call block of `first_call` then that of `second_call`."""
+    both = json.loads(first_call)
+    second = json.loads(second_call)
+    both["message"]["content"].append(second["message"]["content"][0])
+    return json.dumps(both, separators=(",", ":"))
+
+
+def with_changes(line, **changes):
+    """`line` (JSON text) with the top-level keys of `changes` set; a value of None deletes the key."""
+    line_object = json.loads(line)
+    for key, value in changes.items():
+        if value is None:
+            del line_object[key]
+        else:
+            line_object[key] = value
+    return json.dumps(line_object, separators=(",", ":"), ensure_ascii=False)
+
+
 class UnreadOverwriteTest(unittest.TestCase):
     def setUp(self):
         temp_dir = tempfile.TemporaryDirectory()
@@ -430,6 +475,299 @@ class UnreadOverwriteTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "")
         self.assertIn("fork-write-scope: the unread-overwrite check crashed", result.stderr)
         self.assertIn("FileNotFoundError", result.stderr)
+
+    # Results that Claude Code records without `toolUseResult`, paired with their call by tool_use id.
+
+    def run_in_run_folder(self, lines, agent_id=None):
+        """Run a code-fork Write of a run-folder file. Returns the hook's completed process."""
+        run_folder = self.root / "repo" / "code-phase"
+        run_folder.mkdir(parents=True)
+        (run_folder.parent / "HEAD").write_text("ref: refs/heads/main\n")
+        handoff = run_folder / "handoff.txt"
+        handoff.write_text("old\n")
+        os.utime(handoff, (FILE_MTIME, FILE_MTIME))
+        escaped_path = json.dumps(str(handoff))[1:-1]
+        lines = [line.replace("@FILE@", escaped_path) for line in lines]
+        session = self.transcript("second-id", [] if agent_id else lines)
+        payload = {"tool_name": "Write", "agent_type": "code-fork",
+                   "tool_input": {"file_path": str(handoff), "content": "x"}, "transcript_path": str(session)}
+        if agent_id:
+            self.subagent_transcript(session, agent_id, lines)
+            payload["agent_id"] = agent_id
+        return self.run_raw(payload)
+
+    def test_a_code_fork_write_to_a_run_folder_file_it_read_after_its_own_write_is_allowed(self):
+        lines = bare_call("Write", "@FILE@", -1, "w1") + bare_call("Read", "@FILE@", 30, "r1")
+        for label, agent_id in {"subagent transcript": "abc", "transcript path only": None}.items():
+            with self.subTest(label):
+                self.setUp()
+                result = self.run_in_run_folder(lines, agent_id)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "", label)
+                self.assertEqual(result.stderr, "", label)
+
+    def seen_by(self, lines):
+        """The deny text of a Write of the shared log by a session whose transcript holds `lines`, else None."""
+        return self.run_hook(self.shared_log, self.transcript("second-id", lines))
+
+    def test_a_bare_read_result_alone_lets_the_write_through(self):
+        path = str(self.shared_log)
+        lines = bare_call("Write", path, -30, "w1") + bare_call("Read", path, 30, "r1")
+        self.assertIsNone(self.seen_by(lines))
+
+    def test_a_bare_write_or_edit_result_lets_the_write_through(self):
+        for name in ("Write", "Edit"):
+            with self.subTest(name):
+                lines = bare_call(name, str(self.shared_log), 0, "c1")
+                self.assertIsNone(self.seen_by(lines))
+
+    def test_the_bare_result_stamp_decides_not_the_call_stamp(self):
+        path = str(self.shared_log)
+        allowed = [call_line("c1", "Read", path, -30), bare_result_line("c1", 0)]
+        refused = [call_line("c1", "Read", path, 30), bare_result_line("c1", -30)]
+        self.assertIsNone(self.seen_by(allowed))
+        self.assertIsNotNone(self.seen_by(refused))
+
+    def test_a_pending_call_does_not_hide_an_earlier_bare_read(self):
+        path = str(self.shared_log)
+        lines = [*bare_call("Read", path, 30, "r1"), call_line("w1", "Write", path, 40)]
+        self.assertIsNone(self.seen_by(lines))
+
+    def test_a_bare_read_after_a_stale_recorded_read_lets_the_write_through(self):
+        path = str(self.shared_log)
+        lines = [result_line(path, -30, "read"), *bare_call("Read", path, 30, "r1")]
+        self.assertIsNone(self.seen_by(lines))
+
+    def test_a_refused_write_does_not_hide_an_earlier_bare_read(self):
+        path = str(self.shared_log)
+        refused = bare_result_line("w1", 40, toolUseResult="Error: refused", is_error=True)
+        lines = [*bare_call("Read", path, 30, "r1"), call_line("w1", "Write", path, 40), refused]
+        self.assertIsNone(self.seen_by(lines))
+
+    def test_a_repeat_line_between_call_and_result_does_not_hide_the_result(self):
+        path = str(self.shared_log)
+        repeat = with_changes(bare_result_line("r1", 30), type="api-request-blob")
+        lines = [call_line("r1", "Read", path, 30), repeat, bare_result_line("r1", 30)]
+        self.assertIsNone(self.seen_by(lines))
+
+    def test_a_second_call_on_one_line_is_paired_by_its_own_id(self):
+        path = str(self.shared_log)
+        other_path = str(self.root / "other.md")
+        other_call = call_line("other", "Read", other_path, 30)
+        mine_call = call_line("mine", "Read", path, 30)
+        call = two_call_line(other_call, mine_call)
+        other_lines = [call, bare_result_line("other", 30)]
+        mine_lines = [call, bare_result_line("mine", 30)]
+        self.assertIsNotNone(self.seen_by(other_lines))
+        self.assertIsNone(self.seen_by(mine_lines))
+
+    def test_a_bare_read_of_a_non_ascii_path_lets_the_write_through(self):
+        target = self.root / "é.md"
+        target.write_text("entries\n")
+        os.utime(target, (FILE_MTIME, FILE_MTIME))
+        target_path = str(target)
+        lines = bare_call("Read", target_path, 30, "r1")
+        second = self.transcript("second-id", lines)
+        self.assertIsNone(self.run_hook(target, second))
+
+    def test_a_file_changed_after_the_bare_read_is_refused_and_names_its_writer(self):
+        path = str(self.shared_log)
+        self.transcript("first-id", [result_line(path, 10, "write")])
+        reason = self.seen_by(bare_call("Read", path, -30, "r1"))
+        self.assertIn("first-id", reason)
+
+    def test_a_file_changed_by_a_bare_write_or_edit_result_names_its_writer(self):
+        for name in ("Write", "Edit"):
+            with self.subTest(name):
+                self.setUp()
+                path = str(self.shared_log)
+                self.transcript("first-id", bare_call(name, path, 10, "w1"))
+                reason = self.seen_by(bare_call("Read", path, -30, "r1"))
+                self.assertIsNotNone(reason)
+                self.assertIn("first-id", reason)
+
+    def test_a_stale_recorded_read_after_a_bare_read_is_refused(self):
+        path = str(self.shared_log)
+        lines = [*bare_call("Read", path, 30, "r1"), result_line(path, -30, "read")]
+        self.assertIsNotNone(self.seen_by(lines))
+
+    def test_a_bare_call_with_no_successful_result_is_refused(self):
+        path = str(self.shared_log)
+        call = call_line("r1", "Read", path, 30)
+        results = {
+            "no result": None,
+            "is_error": bare_result_line("r1", 30, is_error=True),
+            "string toolUseResult": bare_result_line("r1", 30, toolUseResult="Error: no"),
+            "null toolUseResult": bare_result_line("r1", 30, toolUseResult=None),
+            "is_error with a bad timestamp": with_changes(bare_result_line("r1", 30, is_error=True), timestamp="soon"),
+        }
+        for label, result in results.items():
+            with self.subTest(label):
+                second = self.transcript("second-id", [call] + ([result] if result else []))
+                process = self.run_raw({"tool_name": "Write", "tool_input": {"file_path": path, "content": "x"},
+                                        "transcript_path": str(second)})
+                self.assertEqual(process.returncode, 0, process.stderr)
+                self.assertIn("[unread-overwrite]", process.stdout, label)
+                self.assertEqual(process.stderr, "", label)
+
+    def test_repeat_lines_are_not_results(self):
+        path = str(self.shared_log)
+        for repeat_type in ("api-request-blob", "data-flow-records"):
+            with self.subTest(f"{repeat_type} as the result"):
+                lines = [call_line("r1", "Read", path, 30),
+                         with_changes(bare_result_line("r1", 30), type=repeat_type)]
+                self.assertIsNotNone(self.seen_by(lines))
+            with self.subTest(f"{repeat_type} as the call"):
+                lines = [with_changes(call_line("r1", "Read", path, 30), type=repeat_type),
+                         bare_result_line("r1", 30)]
+                self.assertIsNotNone(self.seen_by(lines))
+
+    def test_a_bare_result_of_another_tool_or_path_is_refused(self):
+        path = str(self.shared_log)
+        cases = {"Bash": ("Bash", path), "NotebookEdit": ("NotebookEdit", path),
+                 "another path": ("Read", str(self.root / "other.md"))}
+        for label, (name, call_path) in cases.items():
+            with self.subTest(label):
+                lines = bare_call(name, call_path, 30, "c1")
+                self.assertIsNotNone(self.seen_by(lines))
+
+    def test_a_bare_read_is_not_named_as_the_writer(self):
+        log_path = str(self.shared_log)
+        lines = bare_call("Read", log_path, 10, "r1")
+        self.transcript("first-id", lines)
+        reason = self.run_hook(self.shared_log, self.transcript("second-id", []))
+        self.assertIn("no live Claude session's Write, Edit or Bash edit record of it was found", reason)
+        self.assertNotIn("first-id", reason)
+
+    def test_a_main_session_with_a_recorded_read_does_not_load_script_utils(self):
+        path = str(self.shared_log)
+        pending_write = with_changes(call_line("w", "Write", path, 40), type="api-request-blob")
+        second = self.transcript("second-id", [call_line("r0", "Read", path, 20), result_line(path, 30, "read"),
+                                               pending_write])
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import unread_overwrite; "
+                "reason = unread_overwrite.unread_overwrite_reason(sys.argv[2], {'transcript_path': sys.argv[3]}); "
+                "print(reason is None, 'script_utils' in sys.modules, 'session_registry' in sys.modules)")
+        env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.config_dir))
+        process = subprocess.run([sys.executable, "-c", code, str(toolkit_paths.LIB_DIR), str(self.shared_log),
+                                  str(second)], capture_output=True, text=True, env=env, check=False)
+        self.assertEqual(process.stdout.strip(), "True False False", process.stderr)
+
+    def test_a_recorded_read_then_a_pending_call_lets_the_write_through(self):
+        path = str(self.shared_log)
+        refused = bare_result_line("w1", 40, toolUseResult="Error: refused", is_error=True)
+        cases = {"pending": [result_line(path, 30, "read"), call_line("w1", "Write", path, 40)],
+                 "refused": [result_line(path, 30, "read"), call_line("w1", "Write", path, 40), refused]}
+        for label, lines in cases.items():
+            with self.subTest(label):
+                self.assertIsNone(self.seen_by(lines), label)
+
+    def test_the_latest_call_decides_when_an_earlier_one_has_a_fresh_result(self):
+        path = str(self.shared_log)
+        cases = {
+            "two complete calls": [*bare_call("Read", path, 30, "r1"), *bare_call("Read", path, -30, "r2")],
+            "results out of order": [call_line("r1", "Read", path, 30), call_line("r2", "Read", path, -30),
+                                     bare_result_line("r2", -30), bare_result_line("r1", 30)],
+            "recorded read then a stale call": [result_line(path, 30, "read"), *bare_call("Read", path, -30, "r1")],
+        }
+        for label, lines in cases.items():
+            with self.subTest(label):
+                self.assertIsNotNone(self.seen_by(lines), label)
+
+    def test_a_call_made_before_the_recorded_result_is_not_paired_with_a_later_bare_result(self):
+        path = str(self.shared_log)
+        lines = [call_line("r1", "Read", path, -40), result_line(path, -30, "read"), bare_result_line("r1", 30)]
+        self.assertIsNotNone(self.seen_by(lines))
+
+    def test_two_reads_of_one_path_on_one_line_are_paired_by_their_own_ids(self):
+        path = str(self.shared_log)
+        first_call = call_line("a", "Read", path, 30)
+        second_call = call_line("b", "Read", path, 30)
+        call = two_call_line(first_call, second_call)
+        only_a = [call, bare_result_line("a", 30)]
+        a_fresh_b_stale = [call, bare_result_line("a", 30), bare_result_line("b", -30)]
+        self.assertIsNone(self.seen_by(only_a))
+        self.assertIsNotNone(self.seen_by(a_fresh_b_stale))
+
+    def test_an_integer_call_id_is_not_paired(self):
+        path = str(self.shared_log)
+        lines = [call_line(5, "Read", path, 30), bare_result_line(5, 30)]
+        self.assertIsNotNone(self.seen_by(lines))
+
+    def result_with_content(self, call_id, content):
+        result = json.loads(bare_result_line(call_id, 30))
+        result["message"]["content"][0]["content"] = content
+        return json.dumps(result, separators=(",", ":"))
+
+    def test_a_result_that_is_not_an_error_counts_whatever_its_content(self):
+        path = str(self.shared_log)
+        image = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}]
+        unchanged = "File unchanged since last read. The content from the earlier Read is still current."
+        results = {"is_error false": bare_result_line("r1", 30, is_error=False),
+                   "image blocks": self.result_with_content("r1", image),
+                   "unchanged file text": self.result_with_content("r1", unchanged)}
+        for label, result in results.items():
+            with self.subTest(label):
+                lines = [call_line("r1", "Read", path, 30), result]
+                self.assertIsNone(self.seen_by(lines), label)
+
+    def test_a_read_through_a_symlink_or_a_relative_spelling_does_not_count_when_bare(self):
+        link = self.root / "link.md"
+        link.symlink_to(self.shared_log)
+        spellings = {"symlink": str(link), "relative": os.path.relpath(self.shared_log)}
+        for label, spelling in spellings.items():
+            with self.subTest(label):
+                lines = bare_call("Read", spelling, 30, "r1")
+                self.assertIsNotNone(self.seen_by(lines), label)
+
+    def test_a_transcript_that_vanishes_in_the_writer_lookup_is_skipped(self):
+        path = str(self.shared_log)
+        first = self.transcript("first-id", [result_line(path, 10, "write")])
+        second = self.transcript("second-id", [])
+        real_stamp = unread_overwrite.last_result_stamp
+
+        def vanishing(transcript, file_path, kinds):
+            if pathlib.Path(transcript) == first:
+                raise FileNotFoundError(str(transcript))
+            return real_stamp(transcript, file_path, kinds)
+
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config_dir)}), \
+                mock.patch.object(unread_overwrite, "last_result_stamp", side_effect=vanishing):
+            reason = unread_overwrite.unread_overwrite_reason(path,
+                                                              {"transcript_path": str(second)})
+        self.assertIn("no live Claude session's Write", reason)
+        self.assertNotIn("could not be looked up", reason)
+
+    def test_a_bare_write_or_edit_names_its_writer(self):
+        for name in ("Write", "Edit"):
+            with self.subTest(name):
+                self.setUp()
+                first = self.transcript("first-id", [], modified=FILE_MTIME - 100)
+                lines = bare_call(name, str(self.shared_log), 10, "w1")
+                agent = self.subagent_transcript(first, "abc", lines)
+                os.utime(agent, (FILE_MTIME + 100, FILE_MTIME + 100))
+                reason = self.run_hook(self.shared_log, self.transcript("second-id", []))
+                self.assertIn("subagent abc of first-id", reason)
+
+    def test_a_bare_result_with_an_unreadable_timestamp_is_reported(self):
+        path = str(self.shared_log)
+        for label, change in {"missing": None, "number": 5, "unparseable": "soon"}.items():
+            with self.subTest(label):
+                result = with_changes(bare_result_line("r1", 30), timestamp=change)
+                second = self.transcript("second-id", [call_line("r1", "Read", path, 30), result])
+                process = self.run_raw({"tool_name": "Write", "tool_input": {"file_path": path, "content": "x"},
+                                        "transcript_path": str(second)})
+                self.assertEqual(process.returncode, 0, process.stderr)
+                self.assertEqual(process.stdout.strip(), "", label)
+                self.assertIn("the unread-overwrite check crashed", process.stderr)
+                self.assertIn(str(second), process.stderr)
+
+    def test_a_bare_writer_line_with_an_unreadable_timestamp_keeps_the_deny(self):
+        path = str(self.shared_log)
+        result = with_changes(bare_result_line("w1", 10), timestamp="soon")
+        first = self.transcript("first-id", [call_line("w1", "Write", path, 10), result])
+        reason = self.run_hook(self.shared_log, self.transcript("second-id", []))
+        self.assertIn("writer could not be looked up (TranscriptStampError", reason)
+        self.assertIn(str(first), reason)
 
 
 if __name__ == "__main__":

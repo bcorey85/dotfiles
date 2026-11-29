@@ -12,8 +12,8 @@ import types
 import unittest
 from unittest import mock
 
+import edit_transcripts
 import toolkit_paths
-import transcript_lines
 
 REVIEW_START = toolkit_paths.CODE_DIR / "code_review_start.py"
 PLAN = "\n".join([
@@ -687,11 +687,11 @@ class CodeReviewStartTest(unittest.TestCase):
         row = {"pid": os.getpid(), "sessionId": "other-session", "name": "lane-b", "cwd": str(self.repo)}
         (config / "sessions" / "other.json").write_text(json.dumps(row))
         (config / "projects" / "p" / "other-session.jsonl").write_text(
-            transcript_lines.edit_lines([self.repo / name for name in other_written]))
+            edit_transcripts.edit_lines([self.repo / name for name in other_written]))
         (config / "projects" / "p" / "test-session.jsonl").write_text("")
         subagents = config / "projects" / "p" / "test-session" / "subagents"
         subagents.mkdir(parents=True)
-        (subagents / "agent-coder.jsonl").write_text(transcript_lines.edit_lines([self.repo / "phase.py"]))
+        (subagents / "agent-coder.jsonl").write_text(edit_transcripts.edit_lines([self.repo / "phase.py"]))
         dirty = {}
         for name in dirty_files:
             (self.repo / name).write_text(f"{name}\n")

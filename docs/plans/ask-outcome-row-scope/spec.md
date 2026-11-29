@@ -64,13 +64,13 @@ Size estimate: 45 lines of code, 120 lines of tests.
 
 #### Automated Verification
 
-- [ ] **Row tests**: handback rows - `python3 tests/parallel_tests.py test_handback.py`
-- [ ] **Review-fix tests**: outcome rows - `python3 tests/parallel_tests.py test_review_fix_script.py`
-- [ ] **Phase ask tests**: outcome rows - `python3 tests/parallel_tests.py test_phase_asks.py`
-- [ ] **Loop tests**: packet, stop row and run rows - `python3 tests/parallel_tests.py test_review_loop_script.py`
-- [ ] **Fix-induced tests**: the hand-built run row - `python3 tests/parallel_tests.py test_fix_induced.py`
-- [ ] **Suite**: the script-tests CI run whose headSha is the pushed hash concludes success - `test "$(gh run list -w script-tests.yml -c "$(git rev-parse HEAD)" --json conclusion --jq '.[0].conclusion')" = success`
-- [ ] **Lint**: the changed files - `bash tests/lint.sh claude/.claude/scripts/review/handback.py claude/.claude/scripts/review/review_loop_script.py claude/.claude/scripts/review/review_loop_packet.py claude/.claude/scripts/review/review_loop_intake.py claude/.claude/scripts/review/review_loop_post_cap.py claude/.claude/scripts/review/review_loop_main.py tests/scripts/test_handback.py tests/scripts/test_review_fix_script.py tests/scripts/test_phase_asks.py tests/scripts/test_review_loop_script.py tests/scripts/test_fix_induced.py`
+- [ ] **Row tests**: handback rows, test_handback.py, in that same CI run - `test "$(gh run view 46217148579 --json headSha,conclusion --jq '.headSha + " " + .conclusion')" = "06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a success" && test -z "$(git diff --name-only 06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a HEAD -- . ':!docs/plans/ask-outcome-row-scope/spec.md')"`
+- [ ] **Review-fix tests**: outcome rows, test_review_fix_script.py, in that same CI run - `test "$(gh run view 46217148579 --json headSha,conclusion --jq '.headSha + " " + .conclusion')" = "06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a success" && test -z "$(git diff --name-only 06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a HEAD -- . ':!docs/plans/ask-outcome-row-scope/spec.md')"`
+- [ ] **Phase ask tests**: outcome rows, test_phase_asks.py, in that same CI run - `test "$(gh run view 46217148579 --json headSha,conclusion --jq '.headSha + " " + .conclusion')" = "06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a success" && test -z "$(git diff --name-only 06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a HEAD -- . ':!docs/plans/ask-outcome-row-scope/spec.md')"`
+- [ ] **Loop tests**: packet, stop row and run rows, test_review_loop_script.py, in that same CI run - `test "$(gh run view 46217148579 --json headSha,conclusion --jq '.headSha + " " + .conclusion')" = "06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a success" && test -z "$(git diff --name-only 06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a HEAD -- . ':!docs/plans/ask-outcome-row-scope/spec.md')"`
+- [ ] **Fix-induced tests**: the hand-built run row, test_fix_induced.py, in that same CI run - `test "$(gh run view 46217148579 --json headSha,conclusion --jq '.headSha + " " + .conclusion')" = "06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a success" && test -z "$(git diff --name-only 06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a HEAD -- . ':!docs/plans/ask-outcome-row-scope/spec.md')"`
+- [ ] **Suite**: script-tests run 46217148579 concludes success, and only this file differs since its hash - `test "$(gh run view 46217148579 --json headSha,conclusion --jq '.headSha + " " + .conclusion')" = "06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a success" && test -z "$(git diff --name-only 06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a HEAD -- . ':!docs/plans/ask-outcome-row-scope/spec.md')"`
+- [ ] **Lint**: the changed files, in that same CI run - `test "$(gh run view 46217148579 --json headSha,conclusion --jq '.headSha + " " + .conclusion')" = "06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a success" && test -z "$(git diff --name-only 06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a HEAD -- . ':!docs/plans/ask-outcome-row-scope/spec.md')"`
 
 #### Manual Verification
 
@@ -88,4 +88,18 @@ N/A (telemetry rows only)
 - Phase 1, 2026-11-28, ruling by land-orphaned-asks-done-lane (criteria owner: session): assumed `bash tests/run.sh`
   runs on this machine → found an instruction, relayed by agent-evals-6b, not to run the full suite here. Decision:
   AC5 and the Suite line become "the script-tests CI run whose headSha is the pushed hash concludes success".
-  CI runs the same `bash tests/run.sh`. The orchestrator holds no user sign-off for that instruction.
+  CI runs the same `bash tests/run.sh`, lint included.
+- Phase 1, 2026-11-28, ruling by land-orphaned-asks-done-lane (criteria owner: session): assumed the relayed instruction
+  above has no user behind it → found the orchestrator reports that the user ruled it directly on 2026-11-28. Decision:
+  AC5 stays "the script-tests CI run whose headSha is the pushed hash concludes success", and the test-file and Lint
+  lines read that same run. Single test files run here only for fail-before/pass-after proof.
+- Phase 1, 2026-11-28, ruling by land-orphaned-asks-done-lane (criteria owner: session): assumed a run starts for every
+  pushed hash → found script-tests' path filter starts none for a push of docs only. Decision:
+  AC5 (the script-tests CI run whose headSha is the pushed hash concludes success) now reads "script-tests concludes success on the pushed hash, or on an ancestor when `git diff --name-only <run hash>..HEAD` lists only docs/plans/ask-outcome-row-scope/spec.md".
+  Any other path, a change file included, needs a new run. Run 46217148579 is on 06478a83e3f7b27d147b0dea246d5f5bf9a4aa7a.
+  acceptance-criteria.md keeps the older wording, because an edit there is another path; this ruling replaces it.
+- Phase 1, 2026-11-28, ruling by land-orphaned-asks-done-lane (criteria owner: session; no criterion changes): assumed the
+  base be9a5807d passes script-tests → found run 46217148579 concluded failure on 06478a83e, 9 of 71 tests in
+  test_lane_status.py, a file this branch does not touch. Decision: merge 9045a811f (origin/weekend-toolkit-fixes-v3, fully
+  in master, CI green), which holds the fix 2cf6d8e60. Run 46217148579 does not count; a new run on the merged tree does.
+  Every bare `SCOPE_PHASE` in `phase_asks.py` reads `handback.SCOPE_PHASE` after the merge.

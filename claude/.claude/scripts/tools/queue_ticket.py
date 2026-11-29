@@ -40,9 +40,7 @@ def main(argv):
 
     ticket_path.parent.mkdir(parents=True, exist_ok=True)
     script_utils.write_text_atomically(ticket_path, text)
-    real_path = str(ticket_path.resolve())
-    record = json.dumps({**owner, "ticket": real_path})
-    print(record)
+    print(json.dumps(owner))
     return 0
 
 

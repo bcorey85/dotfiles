@@ -1568,6 +1568,21 @@ def queue_path_mentions(ticket_lines):
     return mentions
 
 
+def queue_source_path(source_value):
+    """The path word of a queue `Source:` value: the text before the first space."""
+    return source_value.split(" ")[0]
+
+
+def named_queue_items(ticket_lines):
+    """(line number, value) of every queue item the ticket names, in order: its queue `Source:` lines, then each
+    existing queue path named in free text that no `Source:` line names."""
+    queue_sources = queue_source_lines(ticket_lines)
+    source_paths = {queue_source_path(value) for _number, value in queue_sources}
+    new_mentions = [(number, value) for number, value in queue_path_mentions(ticket_lines)
+                    if value not in source_paths]
+    return queue_sources + new_mentions
+
+
 def queue_item_author(ticket_name, number, source_value):
     """The `generated.by` author of the queue item a `Source:` line or a free-text queue path names. Raises
     PlanFormatError (`ticket_name:line:`) naming the queue file and the expected form when the line, the file or its
@@ -1577,7 +1592,7 @@ def queue_item_author(ticket_name, number, source_value):
         raise PlanFormatError(f"{where} Source line `{source_value}` is not the queue form; expected "
                               f"`Source: {QUEUE_SOURCE_PREFIX}<slug>.md`, optionally followed by a space and text")
 
-    queue_file = pathlib.Path(source_value.split(" ")[0]).expanduser()
+    queue_file = pathlib.Path(queue_source_path(source_value)).expanduser()
     if not queue_file.is_file():
         raise PlanFormatError(f"{where} queue file {queue_file} does not exist; the Source line must name an "
                               "existing queue item (pull ~/agent-evals if the item was queued on another machine)")
@@ -1659,12 +1674,7 @@ def criteria_owner(ticket_path):
         author = queue_text_author(where, "queue item", ticket_text)
         return owner_record(ticket_path, author_owner(author), None)
 
-    ticket_lines = ticket_text.splitlines()
-    queue_sources = queue_source_lines(ticket_lines)
-    source_paths = {source_value.split(" ")[0] for _number, source_value in queue_sources}
-    new_mentions = [(number, value) for number, value in queue_path_mentions(ticket_lines)
-                    if value not in source_paths]
-    named_items = queue_sources + new_mentions
+    named_items = named_queue_items(ticket_text.splitlines())
     if named_items:
         return queue_sources_owner(ticket_path, ticket_name, named_items)
 

@@ -9,8 +9,6 @@ import tempfile
 import plan_format
 import script_utils
 
-PlanFormatError = plan_format.PlanFormatError
-
 TITLE_FORM = 'title: "<text>"'
 TICKET_CRITERIA_HEADING = "## Done when"
 # Line 1 is the title, line 2 is blank, so the first Source line is line 3.
@@ -31,14 +29,14 @@ def queue_item_title(item_path, item_text):
     expected = f"expected `{TITLE_FORM}`"
     raw_title = script_utils.frontmatter_value(item_text, "title")
     if raw_title is None:
-        raise PlanFormatError(f"{item_path}: no `title:` frontmatter key; {expected}")
+        raise plan_format.PlanFormatError(f"{item_path}: no `title:` frontmatter key; {expected}")
 
     try:
         title = json.loads(raw_title)
     except json.JSONDecodeError as error:
-        raise PlanFormatError(f"{item_path}: `title:` is not JSON ({error}); {expected}") from error
+        raise plan_format.PlanFormatError(f"{item_path}: `title:` is not JSON ({error}); {expected}") from error
     if not isinstance(title, str) or not title.split():
-        raise PlanFormatError(f"{item_path}: `title:` holds no text; {expected}")
+        raise plan_format.PlanFormatError(f"{item_path}: `title:` holds no text; {expected}")
     return " ".join(title.split())
 
 
@@ -63,7 +61,7 @@ def check_no_text_before_first_item(item_path, body, first_line):
         if starts_item:
             return
         if line.strip():
-            raise PlanFormatError(f"{item_path}:{first_line + offset}: text stands before the first "
+            raise plan_format.PlanFormatError(f"{item_path}:{first_line + offset}: text stands before the first "
                                   f"top-level criterion and would be dropped: {line.strip()[:80]}")
 
 
@@ -81,11 +79,12 @@ def item_context(item_path, item_text):
             continue
         where = f"{item_path}:{index + 1}:"
         if plan_format.AC_HEADING.match(line):
-            raise PlanFormatError(f"{where} second criteria heading `{line.strip()}`; the ticket holds one "
+            raise plan_format.PlanFormatError(f"{where} second criteria heading `{line.strip()}`; the ticket holds one "
                                   "criteria section, so fix the item")
         if plan_format.COMMENTS_HEADING.match(line):
-            raise PlanFormatError(f"{where} comments heading `{line.strip()}`; the ticket holds its own comments "
-                                  "section, so fix the item")
+            raise plan_format.PlanFormatError(
+                f"{where} comments heading `{line.strip()}`; the ticket holds its own comments section, "
+                "so fix the item")
         kept.append(line)
     return "\n".join(kept).strip("\n")
 
@@ -96,7 +95,7 @@ def read_queue_item(ticket_path, line_number, slug):
     form."""
     file_name = f"{slug}.md"
     if not re.fullmatch(plan_format.QUEUE_SLUG_FORM, file_name):
-        raise PlanFormatError(f"{ticket_path}:{line_number}: slug `{slug}` is not the queue form "
+        raise plan_format.PlanFormatError(f"{ticket_path}:{line_number}: slug `{slug}` is not the queue form "
                               f"`{plan_format.QUEUE_SLUG_FORM}` once `.md` is added")
 
     source = f"{plan_format.QUEUE_SOURCE_PREFIX}{file_name}"
@@ -107,8 +106,9 @@ def read_queue_item(ticket_path, line_number, slug):
     title = queue_item_title(item_path, item_text)
     title_heading = f"## {title}"
     if plan_format.AC_HEADING_LOOSE.match(title_heading) or plan_format.COMMENTS_HEADING.match(title_heading):
-        raise PlanFormatError(f"{item_path}: the title `{title}` would read as a criteria or comments heading in "
-                              "the ticket; rename the item")
+        raise plan_format.PlanFormatError(
+            f"{item_path}: the title `{title}` would read as a criteria or comments heading in the ticket; "
+            "rename the item")
     entries = plan_format.ticket_criteria(item_text, str(item_path))
     criteria = tuple(entry["text"] for entry in entries)
     return QueueItem(source, title, item_context(item_path, item_text), criteria)
@@ -137,9 +137,9 @@ def check_criteria(ticket_path, text, items):
 
     for position, (found, wanted) in enumerate(zip(read_back, expected, strict=False), 1):
         if found != wanted:
-            raise PlanFormatError(f"{ticket_path}: criterion {position} reads back as `{found}`, not the item's "
-                                  f"`{wanted}`")
-    raise PlanFormatError(f"{ticket_path}: the ticket reads {len(read_back)} criteria, the items hold "
+            raise plan_format.PlanFormatError(
+                f"{ticket_path}: criterion {position} reads back as `{found}`, not the item's `{wanted}`")
+    raise plan_format.PlanFormatError(f"{ticket_path}: the ticket reads {len(read_back)} criteria, the items hold "
                           f"{len(expected)}")
 
 
@@ -147,15 +147,15 @@ def check_sources(ticket_path, text, items):
     """Raises PlanFormatError naming each queue path that queue_source_lines or queue_path_mentions finds in the
     ticket text and no item given owns, and each item's path that neither finds."""
     lines = text.splitlines()
-    found = {value.split(" ")[0] for _number, value in plan_format.queue_source_lines(lines)}
-    found |= {value for _number, value in plan_format.queue_path_mentions(lines)}
+    named_items = plan_format.named_queue_items(lines)
+    found = {plan_format.queue_source_path(value) for _number, value in named_items}
     expected = {item.source for item in items}
     if found == expected:
         return
 
     problems = [f"extra source {source}" for source in sorted(found - expected)]
     problems += [f"missing source {source}" for source in sorted(expected - found)]
-    raise PlanFormatError(
+    raise plan_format.PlanFormatError(
         f"{ticket_path}: the sources the ticket names differ from the items given: "
         + "; ".join(problems)
         + " (an item's text may name a queue item only when that item is given too)"
@@ -164,13 +164,14 @@ def check_sources(ticket_path, text, items):
 
 def checked_owner(ticket_path, text, items):
     """The read-back of the ticket text: its criteria and sources equal the items', then its owner record, read from
-    the text written to a temp folder as the ticket file."""
+    the text written to a temp folder as the ticket file, with `ticket` set to the real ticket path."""
     check_criteria(ticket_path, text, items)
     check_sources(ticket_path, text, items)
     with tempfile.TemporaryDirectory() as folder:
         written = pathlib.Path(folder) / plan_format.TICKET_FILE_NAME
         written.write_text(text)
-        return plan_format.criteria_owner(written)
+        owner = plan_format.criteria_owner(written)
+    return {**owner, "ticket": str(pathlib.Path(ticket_path).resolve())}
 
 
 def build_ticket(ticket_path, slugs):
@@ -178,7 +179,7 @@ def build_ticket(ticket_path, slugs):
     seen = set()
     for slug in slugs:
         if slug in seen:
-            raise PlanFormatError(f"{ticket_path}: slug `{slug}` is given twice")
+            raise plan_format.PlanFormatError(f"{ticket_path}: slug `{slug}` is given twice")
         seen.add(slug)
 
     items = [read_queue_item(ticket_path, FIRST_SOURCE_LINE + index, slug) for index, slug in enumerate(slugs)]

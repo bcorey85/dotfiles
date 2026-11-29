@@ -59,6 +59,9 @@ if [ "$check" = 1 ]; then exec bash REAL --check "$@"; fi
 exec bash REAL "$@"
 """
 
+QUEUE_RULE = ("when the ticket is one or more ~/agent-evals/queue items, run "
+              "`python3 ~/.claude/scripts/tools/queue_ticket.py ")
+
 TICKET = """# LED-9: Thing
 
 ## Work
@@ -886,6 +889,10 @@ class PrepTest(VerifyBranchBase):
         git_ticket_path = f"{self.repo.resolve() / '.git'}/claude-plans/<KEY>/00-ticket.md"
         self.assertIn(git_ticket_path, done.stderr)
         self.assertIn(f"queue_ticket.py {git_ticket_path} <slug>...", done.stderr)
+        self.assertIn(f"{QUEUE_RULE}{git_ticket_path} <slug>...`", done.stderr)
+        self.assertIn(f"Then rerun with --ticket-file {git_ticket_path}.", done.stderr)
+        self.assertIn(f"fetch it per _shared/jira-ticket.md and write its raw fields to {git_ticket_path}",
+                      done.stderr)
         self.assertIn("(<KEY>: the ticket key, or the area plus the date when there is none)", done.stderr)
         self.assertIn("survives a reboot", done.stderr)
         self.assertIn("_shared/jira-ticket.md", done.stderr)
@@ -908,6 +915,10 @@ class PrepTest(VerifyBranchBase):
         docs_ticket_path = f"{self.repo.resolve()}/docs/plans/<KEY>/00-ticket.md"
         self.assertIn(docs_ticket_path, done.stderr)
         self.assertIn(f"queue_ticket.py {docs_ticket_path} <slug>...", done.stderr)
+        self.assertIn(f"{QUEUE_RULE}{docs_ticket_path} <slug>...`", done.stderr)
+        self.assertIn(f"Then rerun with --ticket-file {docs_ticket_path}.", done.stderr)
+        self.assertIn(f"fetch it per _shared/jira-ticket.md and write its raw fields to {docs_ticket_path}",
+                      done.stderr)
         self.assertNotIn("survives a reboot", done.stderr)
         self.assertIn("_shared/jira-ticket.md", done.stderr)
         self.assertEqual(done.stderr.count("(<KEY>: the ticket key"), 1)
@@ -922,6 +933,8 @@ class PrepTest(VerifyBranchBase):
 
         self.assertEqual(done.returncode, 4)
         self.assertIn("queue_ticket.py <ticket file> <slug>...", done.stderr)
+        self.assertIn(f"{QUEUE_RULE}<ticket file> <slug>...`", done.stderr)
+        self.assertIn("write its raw fields to <ticket file>. Then rerun", done.stderr)
         self.assertIn("with --ticket-file <ticket file>.", done.stderr)
         self.assertIn("(exit 7): no home here", done.stderr)
         self.assertIn("_shared/jira-ticket.md", done.stderr)

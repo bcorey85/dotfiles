@@ -10,6 +10,7 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import plan_format
+import queue_ticket_text
 
 SCRIPT = pathlib.Path(os.environ.get("QUEUE_TICKET_SCRIPT") or toolkit_paths.TOOLS_DIR / "queue_ticket.py")
 PLAN_CHECK = toolkit_paths.CODE_DIR / "plan_check.py"
@@ -43,10 +44,10 @@ class QueueTicketTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), str(target or self.target), *slugs], env=env,
                               capture_output=True, text=True)
 
-    def owner_of_written_ticket(self):
+    def owner_of_written_ticket(self, folder):
         env = {**os.environ, "HOME": str(self.home)}
-        (self.plan_folder / "spec.md").write_text("# Plan\n")
-        done = subprocess.run([sys.executable, str(PLAN_CHECK), "owner", str(self.plan_folder)], env=env,
+        (folder / "spec.md").write_text("# Plan\n")
+        done = subprocess.run([sys.executable, str(PLAN_CHECK), "owner", str(folder)], env=env,
                               capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
@@ -58,8 +59,10 @@ class QueueTicketTest(unittest.TestCase):
 
     def assert_stopped_and_nothing_written(self, done, expected_text):
         self.assertEqual(done.returncode, 2, done.stdout)
+        self.assertTrue(done.stderr.startswith("queue_ticket: "), done.stderr)
         self.assertIn(expected_text, done.stderr)
-        self.assertIn("nothing written", done.stderr)
+        self.assertIn("nothing written; fix the item or update ~/agent-evals, then rerun. "
+                      "Do not write the ticket by hand.", done.stderr)
         self.assertFalse(self.plan_folder.exists())
 
     def test_a_ticket_built_from_several_session_items_reads_session(self):
@@ -70,13 +73,15 @@ class QueueTicketTest(unittest.TestCase):
 
         self.assertEqual(done.returncode, 0, done.stderr)
         text = self.target.read_text()
-        self.assertTrue(text.startswith("# Zeta item; Alpha item\n"), text)
-        self.assertIn("\n\nSource: ~/agent-evals/queue/zeta.md\nSource: ~/agent-evals/queue/alpha.md\n\n", text)
-        self.assertLess(text.index("## Zeta item\n"), text.index("## Alpha item\n"))
+        self.assertEqual(text, "# Zeta item; Alpha item\n\n"
+                               "Source: ~/agent-evals/queue/zeta.md\nSource: ~/agent-evals/queue/alpha.md\n\n"
+                               "## Zeta item\n\n## Alpha item\n\n"
+                               "## Done when\n- first\n- second\n- third\n\n## Comments\n\nnone\n")
+        self.assertEqual(done.stdout.count("\n"), 1, done.stdout)
         written_owner = json.loads(done.stdout)
         self.assertEqual(written_owner["owner"], "session")
         self.assertEqual(written_owner["ticket"], str(self.target.resolve()))
-        self.assertEqual(self.owner_of_written_ticket()["owner"], "session")
+        self.assertEqual(self.owner_of_written_ticket(self.plan_folder)["owner"], "session")
 
     def test_a_ticket_built_from_one_item_carries_its_single_source_line_and_the_authors_owner(self):
         for author, owner in ((SESSION_AUTHOR, "session"), (HUMAN_AUTHOR, "user")):
@@ -87,8 +92,11 @@ class QueueTicketTest(unittest.TestCase):
                 done = self.run_tool("solo", target=target)
 
                 self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertEqual(target.read_text().count("Source: "), 1)
+                written = target.read_text()
+                self.assertEqual(written.count("Source: "), 1)
+                self.assertIn("\n\nSource: ~/agent-evals/queue/solo.md\n\n", written)
                 self.assertEqual(json.loads(done.stdout)["owner"], owner)
+                self.assertEqual(self.owner_of_written_ticket(target.parent)["owner"], owner)
 
     def test_a_human_item_keeps_the_ticket_user_whether_it_is_first_or_last(self):
         self.add_item("human", queue_item("Human", author=HUMAN_AUTHOR))
@@ -145,7 +153,7 @@ class QueueTicketTest(unittest.TestCase):
                 done = self.run_tool("bad")
 
                 self.assert_stopped_and_nothing_written(done, expected)
-                self.assertIn("bad.md:", done.stderr)
+                self.assertIn("bad.md:11: ", done.stderr)
 
     def test_an_existing_ticket_is_refused_and_left_byte_unchanged(self):
         self.add_item("one", queue_item("Item one"))
@@ -200,6 +208,56 @@ class QueueTicketTest(unittest.TestCase):
                 self.assert_stopped_and_nothing_written(done, expected)
                 named = slug if name == "bad slug" else f"{slug}.md"
                 self.assertIn(named, done.stderr)
+                if name.startswith("title") or name == "no title":
+                    self.assertIn('expected `title: "<text>"`', done.stderr)
+                if slug == "prose":
+                    self.assertIn("prose.md:9: ", done.stderr)
+
+    def test_an_existing_ticket_is_refused_before_any_item_is_read(self):
+        self.plan_folder.mkdir(parents=True)
+        self.target.write_text("kept\n")
+
+        done = self.run_tool("absent")
+
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("already exists", done.stderr)
+        self.assertNotIn("does not exist", done.stderr)
+
+    def test_an_item_with_a_bare_criteria_heading_stops(self):
+        self.add_item("bare", queue_item("Bare", criteria=""))
+
+        done = self.run_tool("bare")
+
+        self.assert_stopped_and_nothing_written(done, "has no criteria")
+
+    def test_a_title_with_a_line_break_reads_as_one_line_in_the_title_and_heading(self):
+        self.add_item("broken", queue_item("Two\n  lines"))
+
+        text = self.build("broken")
+
+        self.assertTrue(text.startswith("# Two lines\n"), text)
+        self.assertIn("\n## Two lines\n", text)
+
+    def test_check_sources_names_a_ticket_with_no_source_line(self):
+        item = queue_ticket_text.QueueItem("~/agent-evals/queue/solo.md", "Solo", "", ("first",))
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            queue_ticket_text.check_sources(self.target, "# Solo\n\n## Done when\n- first\n", [item])
+
+        self.assertIn("missing source ~/agent-evals/queue/solo.md", str(raised.exception))
+
+    def test_a_ticket_built_through_a_symlinked_folder_prints_the_resolved_path(self):
+        self.add_item("solo", queue_item("Solo"))
+        real_folder = self.home / "real"
+        real_folder.mkdir()
+        (self.home / "link").symlink_to(real_folder)
+        target = self.home / "link" / "00-ticket.md"
+
+        done = self.run_tool("solo", target=target)
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.count("\n"), 1, done.stdout)
+        self.assertEqual(json.loads(done.stdout)["ticket"], str((real_folder / "00-ticket.md").resolve()))
 
     def test_a_missing_item_says_to_pull_the_agent_evals_checkout(self):
         done = self.run_tool("absent")

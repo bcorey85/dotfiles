@@ -14,7 +14,7 @@ test: "tests/scripts/test_queue_ticket.py::QueueTicketTest::test_a_ticket_built_
 
 ## Change
 
-New `tools/queue_ticket.py` and `lib/queue_ticket_text.py` write a lane ticket from queue items: one Source line per item, each item's text under its title, one criteria list in item order. The script reads the ticket back and stops, with nothing written, when a criterion or a source differs from the items' own. `plan_format.criteria_heading_choice` is extracted from `ticket_criteria`, so the script and the plan reader share one heading choice. The `verify-prep` exit 4 message names the script for queue items, beside the tracker fetch.
+New `tools/queue_ticket.py` and `lib/queue_ticket_text.py` write a lane ticket from queue items: one Source line per item, each item's text under its title, one criteria list in item order. The script reads the ticket back and stops, with nothing written, when a criterion or a source differs from the items' own. `plan_format.criteria_heading_choice` is extracted from `ticket_criteria`, so the script and the plan reader share one heading choice. `plan_format.named_queue_items` and `plan_format.queue_source_path` are extracted from `criteria_owner`, so the script's source check and the owner reader count the same items. The `verify-prep` exit 4 message names the script for queue items, beside the tracker fetch.
 
 ## Evidence
 

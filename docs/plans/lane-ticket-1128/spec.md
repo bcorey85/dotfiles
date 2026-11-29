@@ -9,13 +9,13 @@
 
 ## Summary
 
-A new script, `queue_ticket.py`, writes a lane ticket from one or more agent-evals queue items, with one `Source:` line per item when the file is created. The two steps that lead a session to write such a ticket (the `verify-prep` exit 4 message and eng-spec phase 1) name the script, and the verify-branch exit table defers to that message.
+A new script, `queue_ticket.py`, writes a lane ticket from one or more agent-evals queue items, with one `Source:` line per item when the file is created. The two steps that lead a session to write such a ticket (the `verify-prep` exit 4 message and eng-spec phase 1) name the script, and the verify-branch exit table is unchanged (decision 10).
 
 ## Phase Status
 
 - [x] Phase 1: The queue-ticket script and the exit 4 message — contracts folded in, single slice (risk: low)
 - [x] Phase 2: eng-spec phase 1 names the script (risk: low)
-- [x] Phase 3: verify-branch exit row defers to the message (risk: low)
+- [x] Phase 3: verify-branch exit row, measured and dropped (risk: low)
 - [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
@@ -27,7 +27,7 @@ A new script, `queue_ticket.py`, writes a lane ticket from one or more agent-eva
 5. D6 Unreadable or missing item — stop with the file (and line), nothing written. Trade-off: some open items stop the script until their text is fixed.
 6. D7 (R1) Item context — copied under the item's title; the read-back stops when the sources found differ from the slugs given. Trade-off: an item whose text names another queued item stops the script.
 7. D8 Placement — a module in `lib/`, a thin tool in `tools/`.
-8. R2 verify-branch row 4 — "do what the message says", metered on its own.
+8. R2 verify-branch row 4 — "do what the message says", metered on its own: ALREADY, not shipped.
 9. R4 Text after the criteria — copied verbatim under the same title; a second criteria heading or a `## Comments` heading stops the script.
 10. R5 No meter effect — the edit is reverted and the wording criterion it served is retired; the Source-line behavior the ticket asks for must still verify.
 11. R3 Scenarios — a worktree of agent-evals on branch `meter/qt01`.
@@ -42,7 +42,7 @@ Three.
 
 ## Constraints
 
-- `lib/plan_format.py` does not change: it is over 1000 lines (exercised: 1820) and its owner logic stays as it is.
+- `lib/plan_format.py` (over 1000 lines, exercised: 1820) changes only by the extractions ruled in `03-decisions.md` (`criteria_heading_choice`, `named_queue_items`, `queue_source_path`); its owner logic stays as it is.
 - No edit to any CLAUDE.md file, `settings.json`, `orchestration.md` or `docs/plans/land-orphan-branches/00-ticket.md`.
 - No full suite on this machine (the user's ruling, 2026-11-28). The gate is the GitHub script-tests run on the pushed hash. Run touched test files only, under `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0`.
 - The branch is pushed once, after the last commit, so the push diff holds the script changes and script-tests runs on the head hash. A later prose-only push starts no run, so a late fix of prose goes in the same push as a script or test change, or the report names the hash that ran.
@@ -87,7 +87,7 @@ none
 
 ## Dependencies
 
-None to install. Builds on `plan_format` (`AC_HEADING`, `QUEUE_SLUG_FORM`, `QUEUE_SOURCE_PREFIX`, `queue_item_author`, `queue_source_lines`, `queue_path_mentions`, `ticket_criteria`, `criteria_owner`, `TICKET_FILE_NAME`) and `script_utils` (`frontmatter_value`, `write_text_atomically`).
+None to install. Builds on `plan_format` (`AC_HEADING`, `QUEUE_SLUG_FORM`, `QUEUE_SOURCE_PREFIX`, `queue_item_author`, `named_queue_items`, `queue_source_path`, `ticket_criteria`, `criteria_owner`, `TICKET_FILE_NAME`) and `script_utils` (`frontmatter_value`, `write_text_atomically`).
 
 ## Implementation Plan
 
@@ -111,7 +111,7 @@ A ticket built from queue items reads `session` from its first write when every 
 - `queue_item_title(item_path, item_text)`: the JSON-decoded `title` from the frontmatter, whitespace joined to one line. Missing, non-JSON or empty raises, naming the file and the form `title: "<text>"`.
 - `read_queue_item(ticket_path, line_number, slug)`: the slug must match `QUEUE_SLUG_FORM` as `<slug>.md`; `queue_item_author` checks the file (its missing-file message already says to pull agent-evals); criteria come from `ticket_criteria`; context is the text after the frontmatter with the criteria section (its heading to the next heading of the same or a higher level, the span `ticket_criteria` reads) cut out. A context that holds another criteria heading or a comments heading raises, naming the file and line.
 - `ticket_text(items)`: the layout above.
-- `checked_owner(ticket_path, text, items)`: the read-back. It raises when the criteria read from the text differ from the items' criteria in order, or when the set of sources (`queue_source_lines` plus `queue_path_mentions`) differs from the items' sources; the message names each extra or missing source. Then it reads `criteria_owner` from the text written to a temp folder as `TICKET_FILE_NAME`, and returns the record.
+- `checked_owner(ticket_path, text, items)`: the read-back. It raises when the criteria read from the text differ from the items' criteria in order, or when the set of sources (the paths of `named_queue_items`) differs from the items' sources; the message names each extra or missing source. Then it reads `criteria_owner` from the text written to a temp folder as `TICKET_FILE_NAME`, and returns the record with `ticket` set to the real ticket path.
 - `build_ticket(ticket_path, slugs)` returns `(text, owner)`. The same slug given twice raises.
 
 #### 2. Tool
@@ -151,6 +151,7 @@ In the success text `<KEY>` is followed once by the note `(<KEY>: the ticket key
 
 - [x] **Test-verified**: the queue-ticket cases pass — `python3 tests/parallel_tests.py test_queue_ticket.py`
 - [x] **Test-verified**: the exit-4 tests assert the script command and pass — `python3 tests/parallel_tests.py test_verify_branch_script.py`
+- [x] **Test-verified**: the printed tool path is a listed place — `python3 tests/parallel_tests.py test_toolkit_self_location.py`
 - [x] **Test-verified**: the owner reader is unchanged — `python3 tests/parallel_tests.py test_plan_format.py test_plan_check.py test_verify_prep_queue_ticket.py`
 - [x] **Lint-verified**: lint and complexity pass — `bash tests/lint.sh claude/.claude/scripts/lib/queue_ticket_text.py claude/.claude/scripts/tools/queue_ticket.py tests/scripts/test_queue_ticket.py tests/scripts/test_verify_branch_script.py claude/.claude/scripts/review/verify-prep`
 - [x] **Agent-run**: a sweep builds a ticket from every real queue item in memory and reports parsed N of M with the stops by cause; the four incident items (`herdr-restore-resumes-a-lane-claude-without-the`, `lanes-hand-settings-json-lines-as-prose-and-the`, `make-the-nvim-comment-skill-cc-user-invoked-only`, `pyright-reports-unresolved-toolkit-imports-after`) build one ticket that reads `session`.
@@ -194,11 +195,11 @@ A planned lane writes its ticket from queue items through the script.
 
 ---
 
-## Phase 3: verify-branch exit row defers to the message
+## Phase 3: verify-branch exit row, measured and dropped
 
 ### Overview
 
-The exit table no longer restates a Jira-only step that contradicts the message.
+The exit table row edit was metered (QT02 ALREADY) and dropped: no change ships (decision 10). The text below is the edit that was measured.
 
 ### Changes Required:
 
@@ -236,7 +237,7 @@ The exit table no longer restates a Jira-only step that contradicts the message.
 
 #### Automated Verification:
 
-- [ ] **Lint-verified**: lint passes on the changed scripts — `bash tests/lint.sh claude/.claude/scripts/lib/queue_ticket_text.py claude/.claude/scripts/tools/queue_ticket.py tests/scripts/test_queue_ticket.py tests/scripts/test_verify_branch_script.py claude/.claude/scripts/review/verify-prep`
+- [x] **Lint-verified**: lint passes on the changed scripts — `bash tests/lint.sh claude/.claude/scripts/lib/plan_format.py claude/.claude/scripts/lib/queue_ticket_text.py claude/.claude/scripts/tools/queue_ticket.py tests/scripts/test_queue_ticket.py tests/scripts/test_toolkit_self_location.py tests/scripts/test_verify_branch_script.py claude/.claude/scripts/review/verify-prep`
 - [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
 - [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; concentration counts are stated; the recap is delivered.
 

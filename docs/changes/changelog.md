@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1332 changes
+1333 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -47,6 +47,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [The go-ahead covers any edit to the scripts CLAUDE.md, not only owner lines](notes/2026-11-28-the-go-ahead-covers-any-edit-to-the-scripts-claude.md) [rule/global-claude-md] The global exception for the scripts CLAUDE.md widens from owner lines to the whole file: the orchestrating session's go-ahead covers any edit to it.
 * [agent-model-guard refuses a direct Agent dispatch of code-fork](notes/2026-11-28-agent-model-guard-refuses-a-direct-agent-dispatch.md) [script/agent-model-guard] agent-model-guard denies an Agent call with subagent_type code-fork, with or without a model, and names the Skill tool call to make instead.
 * [the last dense rules in coder-core, plan-format, reviewer-calibration and eng-spec become one-branch lists](notes/2026-11-27-the-last-dense-rules-in-coder-core-plan-format.md) [skill/coder-core, shared/plan-format, shared/reviewer-calibration, skill/eng-spec] coder-core's runner choice, acceptance_criteria and cause rules, plan-format's gate, Agent-run, rg-ban and Expected red rules, reviewer-calibration's plan-is-wrong and cannot-tell branches, 5-decisions step 13's record rules and 6b-review step 20's round rules and step 21's count definitions become lists, one branch per item, with every rule word kept.
 * [Retire branch-recap; close-branch holds the one recap template](notes/2026-11-27-retire-branch-recap-close-branch-holds-the-one.md) [skill/close-branch, skill/branch-recap] The branch-recap skill and its opencode command are deleted; close-branch Step 6 now holds the companion-branches step, and the Recap closing phase names /close-branch.

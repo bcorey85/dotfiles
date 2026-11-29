@@ -2,6 +2,7 @@
 
 Agents, skills, hooks, and rules for Claude Code. Stowed to `~/.claude/`.
 Why the agents have this shape: [docs/agent-evals.md](../../docs/agent-evals.md).
+How the toolkit itself gets better: [docs/improvement-loop.md](../../docs/improvement-loop.md).
 
 ## Telemetry: off by default
 

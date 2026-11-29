@@ -64,17 +64,17 @@ class ScopedTestRuns:
         if not left_out:
             return run
         note = f"{LEFT_OUT_BY_SETTING}: " + "; ".join(left_out)
-        if run.ran_nothing and not kept:
+        if not kept:
             return run._replace(result=f"not run ({note})")
         return run._replace(result=f"{run.result}; {note}")
 
     def commands_the_setting_keeps(self, test_commands):
-        """(the commands to run, the commands left out): with the suites-on-GitHub setting on, a test command that is
-        not targeted stays out."""
+        """(the commands to run, the commands left out): with the suites-on-GitHub setting on, a command that
+        `suites_on_github.may_run_locally` does not let through stays out."""
         if not suites_on_github.read_setting(self.suites_source).on:
             return list(test_commands), []
-        whole = [command for command in test_commands if suites_on_github.runs_whole_suite(command, self.repo)]
-        return [command for command in test_commands if command not in whole], whole
+        kept = [command for command in test_commands if suites_on_github.may_run_locally(command, self.repo)]
+        return kept, [command for command in test_commands if command not in kept]
 
     def phase_test_commands(self, gate_commands):
         """The test commands of the phase's gate: the caller's (the stale-prose check left out), else the ones derived

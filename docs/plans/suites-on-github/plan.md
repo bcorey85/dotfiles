@@ -39,9 +39,9 @@ Commit: suites-on-github: a user-level setting skips local full suites and lets 
 3. `full_check.run`: ci_run first, then the caller's skip, then the setting. The result is
    `not run (skipped by the suites-on-GitHub setting)`. The row keeps `skipped: true` and gains `skipped_by: setting`;
    its problem text is its own. No command starts.
-4. A repo with `Full suite: CI` keeps its local check, unless that command itself runs a full suite.
-5. The scoped and named test runs leave out each test command that is not targeted, and name it in the result. Base
-   runs start only for commands that ran, so none starts for a skipped one.
+4. A repo with `Full suite: CI` keeps its local check only when `suites_on_github.may_run_locally` holds for it.
+5. The scoped and named test runs leave out each command `may_run_locally` does not hold for, and name it in the result.
+   A command left out never reads as passed. Base runs start only for commands that ran, so none starts for a skipped one.
 6. Push rule 8, after PUSH_CHANGED and the notes check, lets one push through: the setting is on; the push is the sole
    git command, plain placement, plain flags; `origin`, to the checked-out branch's own name; from a linked worktree
    whose lane entry names that branch; the branch is not main or master, not origin's default (unknown refuses) and
@@ -67,8 +67,13 @@ Notes for the coder:
 - `full_check.py` holds 986 lines: keep it at 1000 or under. Its constant is `NOT_RUN_SETTING_SKIPPED`.
 - The host resolves the setting in `init_full_check_state` (`self.suites_setting = DEFAULT_SOURCE`, then read in
   `run_check`); `full_check_command` is empty when the setting skips the check, as for a caller's skip.
-- Whole-suite test for a command: `check_scope.runs_tests` and scope not targeted, or
-  `memory_cap_scope.foreground_full_suite` (it catches `bash tests/run.sh`). One helper, used by items 4 and 5.
+- `suites_on_github.may_run_locally`, one helper of at most 55 lines for items 4 and 5: a command runs only when each
+  step is a lint step or a named test step. Anything else, unrecognized lint included, is left out. A lint step starts
+  with `ruff check`, `eslint`, `mypy`, `pyright`, `tsc`, `shellcheck`, `cargo clippy` or `go vet`, bare or through `npx`
+  or `pnpm exec`. A named test step starts with a listed runner or the repo's `parallel_tests.py`, then, after only
+  `-q`, `-v` or `-x`, a test file (present, except for `parallel_tests.py`, which takes names). It has no assignment or
+  `env`, no folder word, no `@` word and no ignore, exclude or deselect flag. A package-manager or make script is left
+  out, lint and test. Programs are read by `memory_cap_scope.program_words`; no command parser is added.
 - Item 5 belongs in `scoped_run_within`. When each command is left out, the run is a `coder_gate.ScopedRun` with
   `gave_no_result` False and `ran_nothing` True.
 - Readers of the receipt row to test: `verify_common.full_check_state`, `capped_review.effective_status`,
@@ -109,3 +114,21 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   rule-meter-outside-claude-md lane.
 - Ruling (session agent-evals-6b, 2026-11-28, no criterion changed): one environment variable may force the setting
   off, set in one shared place for tests. It never turns the setting on. The `Full suite: CI` handling in item 4 stays.
+- Ruling (session agent-evals-6b, 2026-11-29, no criterion changed): keep the plan and its 460/900 line limits. The fix
+  pass's changes to check_scope.py, makefile_text.py and memory_cap_scope.py are reverted. The rule is inverted: a command
+  runs only on named conditions. This overturns the earlier reject of the rspec and phpunit finding; the rejects on
+  review_loop_script.py and the check_scope.py comment stand.
+- Ruling (session agent-evals-6b, 2026-11-29, no criterion changed): per-step judging, a test step names a present test
+  file, no folder word and no ignore, exclude or deselect flag. `-k`, dotted unittest, package and folder runs go to CI.
+- Ruling (session agent-evals-6b, 2026-11-29, no criterion changed): helper limit 55 lines. No assignment or `env`, only
+  `-q`, `-v` and `-x` before the file, no `@` word. Package-manager and make scripts are left out; this drops the lint
+  and typecheck script names ruled in on the same day, since AC1 outranks them. AC1 is judged on commands that a repo
+  config, plan, skill or coder on this machine really uses (dotfiles, agent-evals, agent-ledger-dev). A contrived command
+  that still runs a suite is a known limit in the change note, and a reviewer finding that only adds one is rejected.
+
+- 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
+
+  The ruling: agent-evals-6b 2026-11-29: plan and 460/900 kept; fix-pass parser reverted; may_run_locally runs a step only on named conditions
+
+  The disagreement:
+  PLAN-IMPACT: [plan-drift] the plan says "Size estimate: 230 lines of code, 450 lines of tests. Stop and report at more than twice that." `git diff ee1a5a263 --numstat` gives 628 added code lines (limit 460), 240 of them in check_scope.py, and 942 added test lines (limit 900). check_scope.py went from 928 to 1150 lines. The fixes above add more, so the orchestrating session must rule on the size before another pass.

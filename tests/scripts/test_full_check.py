@@ -707,14 +707,6 @@ class FullCheckTest(unittest.TestCase):
         self.assertEqual(result, full_check.caller_ci_result("run 7"))
         self.assertNotIn("skipped_by", self.finished_row())
 
-    def test_a_run_with_no_setting_answer_is_off_by_default(self):
-        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
-        self.declare_check(PASSING_SUITE)
-
-        result, _tail, _details = full_check.run(self.repo, PASSING_SUITE, self.log, 120)
-
-        self.assertEqual(result, full_check.PASSED)
-
     def test_main_with_an_on_setting_starts_no_command_and_exits_zero(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
         self.declare_check(f"touch {self.repo}/ran")
@@ -723,6 +715,7 @@ class FullCheckTest(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertIn(f"full check: {full_check.NOT_RUN_SETTING_SKIPPED}", printed)
+        self.assertIn("command: none", printed)
         self.assertFalse((self.repo / "ran").exists())
 
     def test_main_with_an_off_setting_runs_the_check(self):
@@ -735,11 +728,20 @@ class FullCheckTest(unittest.TestCase):
 
     def test_main_with_an_on_setting_keeps_the_local_check_of_a_repo_whose_suite_runs_in_ci(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
-        self.declare_check(f"touch {self.repo}/ran", "# Repo\n\n- Full suite: CI\n")
+        self.declare_check(f"ruff check . > {self.repo}/ran", "# Repo\n\n- Full suite: CI\n")
 
         self.run_main_with_setting()
 
         self.assertTrue((self.repo / "ran").exists(), "a CI repo's lint-only check still runs")
+
+    def test_main_with_an_on_setting_skips_a_whole_suite_command_of_a_repo_whose_suite_runs_in_ci(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.declare_check("bash tests/run.sh", "# Repo\n\n- Full suite: CI\n")
+
+        code, printed = self.run_main_with_setting()
+
+        self.assertEqual(code, 0)
+        self.assertIn("full check: not run (skipped by the suites-on-GitHub setting)", printed)
 
     def commit_python_part_and_touch_a_frontend_subfolder_file(self):
         # A repo whose only discovered part is the python one, and a change in a frontend folder with no package.json

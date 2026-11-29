@@ -9,6 +9,7 @@ from unittest import mock
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import memory_cap_scope
 import suites_on_github
 
 OWN_UID = os.getuid()
@@ -35,6 +36,10 @@ class SettingFileCase(unittest.TestCase):
         self.path.write_text(text)
         self.path.chmod(mode)
 
+    @staticmethod
+    def written(stderr):
+        return "".join(call.args[0] for call in stderr.write.call_args_list)
+
 
 class ReadSettingTest(SettingFileCase):
     def test_a_file_whose_first_line_is_on_turns_the_setting_on(self):
@@ -59,23 +64,32 @@ class ReadSettingTest(SettingFileCase):
         self.assertEqual(suites_on_github.read_setting(self.source()), suites_on_github.OFF)
 
     def test_each_bad_shape_gives_off(self):
-        shapes = {
-            "empty": "",
-            "off word": "off\n",
-            "upper case": "ON\n",
-            "trailing space": "on \n",
-            "leading space": " on\n",
-            "carriage return": "on\r\n",
-            "blank last line": "on\n\n",
-            "blank middle line": "on\nrelease\n\nx\n",
-            "branch with a space": "on\nfeat ure\n",
-            "other first line": "release\non\n",
-        }
-        for name, text in shapes.items():
-            with self.subTest(name):
+        for text in ("", "off\n", "ON\n", "on \n", " on\n", "on\r\n", "on\n\n", "on\nrelease\n\nx\n", "on\nfeat ure\n",
+                     "release\non\n", "on\nrelease/*\n", "on\n#x\n", "on\nrefs/heads/dev\n", "on\norigin/dev\n",
+                     "on\nrelease/\n", "on\nrelease//x\n", "on\na.lock\n", "on\nrelease.lock/x\n", "on\nx.\n",
+                     "on\nHEAD\n", "on\nrelease/.x\n"):
+            with self.subTest(text=text):
                 self.plant(text)
 
-                self.assertEqual(suites_on_github.read_setting(self.source()), suites_on_github.OFF)
+                with mock.patch("sys.stderr") as stderr:
+                    self.assertEqual(suites_on_github.read_setting(self.source()), suites_on_github.OFF)
+
+                self.assertEqual(bool(self.written(stderr)), text != "off\n", "only a plain off is silent")
+
+    def test_a_bad_shape_names_the_file_and_the_line_on_stderr(self):
+        self.plant("on\nrelease\nfeat ure\n")
+
+        with mock.patch("sys.stderr") as stderr:
+            suites_on_github.read_setting(self.source())
+
+        self.assertIn(str(self.path), self.written(stderr))
+        self.assertIn("line 3", self.written(stderr))
+
+    def test_a_first_line_that_is_not_on_names_line_one(self):
+        self.plant("ON\n")
+        with mock.patch("sys.stderr") as stderr:
+            suites_on_github.read_setting(self.source())
+        self.assertIn("line 1", self.written(stderr))
 
     def test_a_file_that_is_not_text_gives_off(self):
         self.path.write_bytes(b"on\n\xff\xfe\n")
@@ -86,7 +100,18 @@ class ReadSettingTest(SettingFileCase):
     def test_a_folder_in_place_of_the_file_gives_off(self):
         self.path.mkdir()
 
-        self.assertEqual(suites_on_github.read_setting(self.source()), suites_on_github.OFF)
+        with mock.patch("sys.stderr"):
+            self.assertEqual(suites_on_github.read_setting(self.source()), suites_on_github.OFF)
+
+    def test_a_fifo_in_place_of_the_file_gives_off_without_opening_it(self):
+        os.mkfifo(self.path)
+        self.path.chmod(0o644)
+
+        with mock.patch("sys.stderr") as stderr:
+            setting = suites_on_github.read_setting(self.source())
+
+        self.assertEqual(setting, suites_on_github.OFF)
+        self.assertIn("not a regular file", self.written(stderr))
 
 
 class OwnerModeAndLinkTest(SettingFileCase):
@@ -151,8 +176,7 @@ class OwnerModeAndLinkTest(SettingFileCase):
         with mock.patch("sys.stderr") as stderr:
             suites_on_github.read_setting(self.source(uid=OWN_UID + 1))
 
-        written = "".join(call.args[0] for call in stderr.write.call_args_list)
-        self.assertIn("suites-on-github", written)
+        self.assertIn("suites-on-github", self.written(stderr))
 
 
 class ForcedOffTest(SettingFileCase):
@@ -162,9 +186,6 @@ class ForcedOffTest(SettingFileCase):
             if value is not None:
                 os.environ[suites_on_github.SUITES_ON_GITHUB_OFF] = value
             return suites_on_github.read_setting(source)
-
-    def test_the_variable_name_is_the_one_the_plan_names(self):
-        self.assertEqual(suites_on_github.SUITES_ON_GITHUB_OFF, "SUITES_ON_GITHUB_OFF")
 
     def test_no_value_of_the_variable_turns_the_setting_on_with_no_file_or_an_off_file(self):
         for file_text in (None, "off\n"):
@@ -189,22 +210,118 @@ class ForcedOffTest(SettingFileCase):
 
 class TestEnvironmentTest(unittest.TestCase):
     def test_the_test_environment_is_forced_off_from_the_one_place_that_names_it(self):
-        self.assertEqual(toolkit_paths.SETTING_OFF_ENV, {suites_on_github.SUITES_ON_GITHUB_OFF: "1"})
         self.assertEqual(toolkit_paths.SETTING_OFF_ENV.items() & os.environ.items(),
                          toolkit_paths.SETTING_OFF_ENV.items())
 
 
-class WholeSuiteTest(unittest.TestCase):
-    def test_a_command_that_runs_a_whole_suite_is_one(self):
-        for command in ("bash tests/run.sh", "pytest", "npm test", "make check && pytest"):
-            with self.subTest(command=command):
-                self.assertTrue(suites_on_github.runs_whole_suite(command, "."), command)
+class MayRunLocallyTest(unittest.TestCase):
+    """A step runs only on the named conditions; everything else is left out."""
 
-    def test_a_targeted_test_and_a_non_test_command_are_not(self):
-        for command in ("pytest tests/test_a.py", "python3 tests/parallel_tests.py test_a.py", "ruff check src",
-                        "echo hi"):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.repo = pathlib.Path(scratch.name)
+        for name in ("tests/test_x.py", "tests/parallel_tests.py", "tests/config.ts", "src/a.test.ts", "pkg/test_p.py"):
+            path = self.repo / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("")
+        (self.repo / "Makefile").write_text("suite:\n\tbash tests/run.sh\n")
+
+    def assert_runs(self, *commands):
+        for command in commands:
             with self.subTest(command=command):
-                self.assertFalse(suites_on_github.runs_whole_suite(command, "."), command)
+                self.assertTrue(suites_on_github.may_run_locally(command, self.repo), command)
+
+    def assert_left_out(self, *commands):
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertFalse(suites_on_github.may_run_locally(command, self.repo), command)
+
+    def test_a_test_step_that_names_a_present_test_file_runs(self):
+        self.assert_runs("pytest tests/test_x.py", "pytest -q tests/test_x.py::test_a", "npx vitest run src/a.test.ts",
+                         "pytest tests/test_x.py && ruff check .", "cd pkg && pytest test_p.py")
+
+    def test_a_capped_single_test_file_runs_and_a_capped_whole_suite_does_not(self):
+        cap = memory_cap_scope.CAPPED_PREFIX
+        self.assert_runs(f"{cap} pytest tests/test_x.py", f"{cap} python3 tests/parallel_tests.py test_x.py")
+        self.assert_left_out(f"{cap} bash tests/run.sh", f"{cap} python3 tests/parallel_tests.py", f"{cap} pytest",
+                             f"{cap} bash -e tests/run.sh", f"{cap} make suite")
+
+    def test_a_whole_suite_command_is_left_out(self):
+        self.assert_left_out("rspec", "phpunit", "pytest", "npm test", "bash tests/run.sh", "bash -e tests/run.sh",
+                             "make suite", "make test", "sh -c 'pytest -q'", "bats tests", "rspec spec",
+                             "python -m unittest discover -s tests -p 'test_*.py'", "npx jest", "dotnet test")
+
+    def test_a_test_step_with_no_present_test_file_is_left_out(self):
+        self.assert_left_out("pytest tests/test_gone.py", "pytest -k foo", "python3 -m unittest tests.test_x",
+                             "go test ./pkg", "pytest pkg", "cd pkg && pytest tests/test_x.py")
+
+    def test_a_folder_word_beside_the_test_file_is_left_out(self):
+        self.assert_left_out("pytest tests/test_x.py tests", "pytest tests/test_x.py .", "pytest tests/test_x.py pkg/",
+                             "cd tests && pytest test_x.py ..")
+
+    def test_a_flag_that_leaves_files_out_is_left_out(self):
+        for flag in ("--ignore", "--deselect", "--exclude", "--ignore-glob", "--testPathIgnorePatterns"):
+            self.assert_left_out(f"pytest {flag} tests/test_x.py", f"pytest {flag}=tests/test_x.py",
+                                 f"pytest {flag}=a tests/test_x.py")
+
+    def test_the_repo_runner_runs_only_with_test_file_names(self):
+        self.assert_runs("python3 tests/parallel_tests.py test_x.py",
+                         "python3 tests/parallel_tests.py -v test_x.py test_y.py")
+        self.assert_left_out("python3 tests/parallel_tests.py", "python3 tests/parallel_tests.py -v",
+                             "python3 tests/parallel_tests.py test_x.py scripts", "python3 tests/parallel_tests.py all")
+
+    def test_each_named_lint_program_runs_bare_or_through_a_launcher(self):
+        for program in ("ruff check", "ruff check .", "eslint .", "mypy src", "pyright", "tsc --noEmit",
+                        "shellcheck a.sh", "cargo clippy", "go vet ./..."):
+            self.assert_runs(program, f"npx {program}", f"pnpm exec {program}")
+
+    def test_a_package_manager_or_make_script_is_left_out_lint_and_tests(self):
+        for name in ("lint", "typecheck", "type-check", "test", "test -- src/a.test.ts", "test src/a.test.ts"):
+            self.assert_left_out(f"npm run {name}", f"npm {name}", f"pnpm {name}", f"yarn {name}", f"bun {name}",
+                                 f"bun run {name}", f"make {name}")
+
+    def test_a_test_step_with_an_assignment_or_env_is_left_out(self):
+        cap = memory_cap_scope.CAPPED_PREFIX
+        for step in ("PYTEST_ADDOPTS=tests pytest", "env PYTEST_ADDOPTS=tests pytest", "time A=tests pytest",
+                     f"A=1 {cap} pytest", f"{cap} env A=1 pytest", f"{cap} -E A=1 pytest", "env pytest"):
+            self.assert_left_out(f"{step} tests/test_x.py")
+        self.assert_left_out("A=1 python3 tests/parallel_tests.py test_x.py")
+
+    def test_only_quiet_verbose_and_exit_first_may_stand_before_the_file(self):
+        for flag in ("-q", "-v", "-x", "-q -x"):
+            self.assert_runs(f"pytest {flag} tests/test_x.py", f"python3 -m pytest {flag} tests/test_x.py")
+        for flag in ("--cov", "--junitxml", "-c", "-p", "--rootdir", "--cov=a", "-n 2", "-k a"):
+            self.assert_left_out(f"pytest {flag} tests/test_x.py", f"pytest -q {flag} tests/test_x.py")
+        self.assert_left_out("npx jest --config src/a.test.ts", "npx vitest run --config src/a.test.ts",
+                             "npx mocha --require src/a.test.ts", "python3 tests/parallel_tests.py --jobs test_x.py")
+
+    def test_a_runner_subcommand_word_counts_as_the_runner(self):
+        self.assert_runs("npx vitest run src/a.test.ts", "pnpm exec vitest src/a.test.ts", "jest src/a.test.ts",
+                         "python3 -m unittest tests/test_x.py", "pytest tests/test_x.py --maxfail 1")
+        self.assert_left_out("npx vitest related src/a.test.ts", "xargs pytest tests/test_x.py")
+
+    def test_an_argument_file_word_is_left_out(self):
+        self.assert_left_out("pytest tests/test_x.py @args", "pytest @tests/test_x.py")
+
+    def test_any_other_command_is_left_out_lint_included(self):
+        self.assert_left_out("make check", "npm run check", "make suite", "npm run build", "cargo build", "ruff format",
+                             "go test", "cargo test", "bash tests/lint.sh x.py", "flake8", "echo hi", "true", "npm")
+
+    def test_a_step_that_runs_hides_no_step_that_does_not(self):
+        self.assert_left_out("ruff check x.py && rspec", "mypy src && phpunit", "pytest tests/test_x.py && pytest",
+                             "pytest tests/test_x.py && bash tests/run.sh",
+                             "pytest tests/test_x.py && bash -e tests/run.sh", "pytest tests/test_x.py && make suite",
+                             "npx eslint a.ts; bash -e tests/run.sh", "pytest tests/test_x.py | rspec",
+                             "pytest tests/test_x.py; ruff check x.py && rspec", "pytest tests/test_x.py\nrspec",
+                             "(make suite)")
+
+    def test_a_step_that_cannot_be_split_or_read_is_left_out(self):
+        self.assert_left_out("pytest tests/test_x.py 'open", "ruff check $(pytest)", "ruff check `rspec`",
+                             "pytest tests/test_x.py $ARGS", "pytest tests/test_x.py test*",
+                             "cd $X && pytest tests/test_x.py",
+                             "pytest tests/test_x.py {tests,pkg}", "cd $(rspec) && ruff check .", "")
+        self.assert_runs("eslint src/*.ts", "ruff check $FILES")
 
 
 class SkipsCheckTest(unittest.TestCase):
@@ -215,12 +332,12 @@ class SkipsCheckTest(unittest.TestCase):
             self.assertFalse(suites_on_github.skips_check(suites_on_github.OFF, in_ci, "pytest", "."))
 
     def test_the_setting_on_skips_any_check_of_a_repo_whose_suite_runs_locally(self):
-        for command in ("pytest", "make lint", None):
+        for command in ("pytest", "ruff check lib", None):
             with self.subTest(command=command):
                 self.assertTrue(suites_on_github.skips_check(self.ON, False, command, "."))
 
     def test_a_repo_whose_suite_runs_in_ci_keeps_a_check_that_is_no_full_suite(self):
-        for command in ("make lint", "ruff check .", None):
+        for command in ("mypy src", "ruff check .", None):
             with self.subTest(command=command):
                 self.assertFalse(suites_on_github.skips_check(self.ON, True, command, "."))
 

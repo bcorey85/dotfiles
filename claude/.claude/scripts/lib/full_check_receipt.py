@@ -15,10 +15,12 @@ Every row carries the `run_id` of one run and a `kind`:
             full suite to CI, or a caller ruled a CI run the test gate), satisfied (the run met the full check this
             phase owes: the command exited 0, there was no command to run, or a caller ruled a CI run the test gate
             (`not run (CI gate: <run>)`, only when lib/ci_run.py finds that the run verifies the tree; else
-            `...; not verified: <reason>` and unsatisfied), or a caller turned the check off
-            (`not run (skipped by the caller)`); a runner summary that reports failures voids an exit 0),
-            skipped (present, true, only on a run the caller turned off; the review loop's hand-back gate alone accepts
-            such a receipt, so every other reader treats it as not run: SKIPPED_PROBLEM), skipped_by (`setting` on a
+            `...; not verified: <reason>` and unsatisfied), or a caller or the suites-on-GitHub setting turned the check
+            off (`not run (skipped by the caller)`, `not run (skipped by the suites-on-GitHub setting)`); a runner
+            summary that reports failures voids an exit 0),
+            skipped (present, true, only on a run the caller or the setting turned off; the review loop's hand-back gate
+            alone accepts such a receipt, so every other reader treats it as not run:
+            SKIPPED_PROBLEM), skipped_by (`setting` on a
             skipped run the suites-on-GitHub setting turned off, absent on a caller's skip: SETTING_SKIPPED_PROBLEM),
             tree (the tree fingerprint after the check and its rewrites: the `tree:` line full_check prints), head (the
             commit HEAD named then; the fingerprint does not cover it), log (the check's log file as an absolute path,
@@ -131,7 +133,7 @@ def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied
                        skipped_by=""):
     """Write the finished row. `tree` is the fingerprint of the work tree after the check and its rewrites; `head` is
     the commit HEAD names when the row is written, which the fingerprint does not cover; `skipped` marks a run the
-    caller turned off and `skipped_by` names who; `notes_tree` is the same tree
+    caller or the setting turned off and `skipped_by` is `setting` for the latter; `notes_tree` is the same tree
     against `notes_base` with the notes paths left out, which a later commit of notes alone leaves as it is."""
     log_file = str(pathlib.Path(log).resolve()) if log else ""
     base = notes_base(repo)
@@ -160,8 +162,8 @@ def latest_run(repo):
 
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the
-    latest run, or None when it never finished). Reads the receipts file once. A run the caller skipped is valid only
-    with `accepts_skipped`; else SKIPPED_PROBLEM."""
+    latest run, or None when it never finished). Reads the receipts file once. A run the caller or the setting skipped
+    is valid only with `accepts_skipped`; else SKIPPED_PROBLEM, or SETTING_SKIPPED_PROBLEM for the setting's."""
     started, rows = latest_run(repo)
     if started is None:
         return "no full check has run in this work tree", None

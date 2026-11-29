@@ -1,47 +1,23 @@
 """lane_push.py: whether a `git push` is a lane pushing its own branch with the suites-on-GitHub setting on, and the
-sole-step test that push rule 8 shares with its notes-only exemption. Fails closed: any error refuses the exemption
-and names the gate on stderr."""
+sole-step test of a push that rule 8 shares with its notes-only exemption. Fails closed: any error refuses the
+exemption and names the gate on stderr."""
 import sys
 
 import git_calls
-import git_commit_calls
 import git_subcommand_options
 import lane_entries
 import notes_only_push
 import script_utils
-import shell_command
 import shell_statements
 import shell_steps
 import suites_on_github
+from git_commit_calls import is_sole_git_command
 
 REMOTE = "origin"
 
 
 class LanePushError(Exception):
     """A git failure while the push was judged."""
-
-
-def is_sole_git_command(command, payload_cwd):
-    """True when `command` runs exactly one command besides `cd`/`pushd`/`popd` steps, and that command is a plain
-    `git` call: no env assignment or wrapper before it (`GIT_DIR=`, `GIT_INDEX_FILE=`, `env`) and no command or
-    process substitution, so nothing can change the index or the target clone between the hook's read and the
-    commit or push. A `cd` the gate cannot read is not a sole step: the commit or push lands in a folder the hook's
-    cwd does not name.
-    Reads the same strip_stored_heredocs text as git_commit_dirs, so the lines of a body that cat or tee writes to a
-    file, or that a script run reads, are not read as steps; a command that stores one, such as `cat > f <<EOF`, is
-    still a step, and so is a `git commit -F - <<EOF` body line.
-    Raises ValueError on a command the step reader cannot parse."""
-    placed = git_commit_calls.commit_read_steps(command, payload_cwd)
-    if len(placed) != 1:
-        return False
-    only = placed[0]
-    if only.simple_command != only.words or only.words[0] != "git":
-        return False
-    if only.directory is None:
-        return False
-    has_substitution = bool(shell_command.substitution_bounds(only.step))
-    has_process_substitution = bool(shell_command.process_substitution_bounds(only.step))
-    return not has_substitution and not has_process_substitution
 
 
 def is_sole_push_step(command, payload_cwd):
@@ -87,11 +63,14 @@ def is_exempt_branch(branch, call, setting):
     default = script_utils.remote_default_branch(call.directory, LanePushError)
     if default is None:
         return False
+    # A local branch named `origin/x` makes git print `remotes/origin/x`: that is no reading of the default.
+    if not default.startswith(f"{REMOTE}/"):
+        return False
     default_name = default.removeprefix(f"{REMOTE}/")
     return name != default_name.lower()
 
 
-def lane_may_push(command, call, payload_cwd, source=suites_on_github.DEFAULT_SOURCE):
+def lane_may_push(command, call, payload_cwd, source):
     """True when the setting is on and the push is the sole git command, a plain push of the lane's own branch that is
     no protected, default or never-exempt branch. It records nothing as reviewed. Every error refuses."""
     try:

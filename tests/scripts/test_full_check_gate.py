@@ -301,11 +301,52 @@ class SuitesSettingTest(unittest.TestCase):
         host = SettingHost(self, self.folder)
         marker = host.repo / "ran"
 
-        run = host.scoped_run_within([f"touch {marker}", "bash tests/run.sh"], None)
+        run = host.scoped_run_within([f"ruff check . > {marker}", "bash tests/run.sh"], None)
 
         self.assertTrue(marker.exists())
         self.assertFalse(run.ran_nothing)
         self.assertIn("bash tests/run.sh", run.result)
+
+    def test_the_scoped_run_leaves_out_a_make_target_that_runs_the_suite(self):
+        host = SettingHost(self, self.folder)
+        marker = host.repo / "ran"
+        (host.repo / "Makefile").write_text(f"check: test\n\ntest:\n\ttouch {marker} && pytest\n")
+
+        run = host.scoped_run_within(["make check"], None)
+
+        self.assertFalse(marker.exists(), "the recipe must not start")
+        self.assertTrue(run.ran_nothing)
+
+    def test_a_red_kept_command_stays_red_and_the_note_names_the_command_left_out(self):
+        host = SettingHost(self, self.folder)
+        (host.repo / "test_red.py").write_text("raise AssertionError('red')\n")
+
+        run = host.scoped_run_within(["python3 -m unittest test_red.py", "bash tests/run.sh"], None)
+
+        self.assertFalse(run.ran_nothing)
+        self.assertFalse(run.gave_no_result)
+        self.assertEqual([failure[0] for failure in run.real_failures], ["python3 -m unittest test_red.py"])
+        self.assertTrue(run.result.endswith(f"{review_loop_scoped_tests.LEFT_OUT_BY_SETTING}: bash tests/run.sh"),
+                        run.result)
+
+    def test_a_ci_repo_keeps_a_lint_only_check_with_the_setting_on(self):
+        host = SettingHost(self, self.folder)
+        (host.repo / "CLAUDE.md").write_text("# Repo\n\n- Full suite: CI\n")
+        marker = host.repo / "ran"
+
+        host.run_check(f"ruff check . > {marker}")
+
+        self.assertTrue(marker.exists(), "a CI repo's lint-only check still runs")
+        self.assertNotEqual(host.full_check, full_check.NOT_RUN_SETTING_SKIPPED)
+
+    def test_a_ci_repo_skips_a_check_that_is_itself_a_whole_suite_with_the_setting_on(self):
+        host = SettingHost(self, self.folder)
+        (host.repo / "CLAUDE.md").write_text("# Repo\n\n- Full suite: CI\n")
+
+        host.run_check("bash tests/run.sh")
+
+        self.assertEqual(host.full_check, full_check.NOT_RUN_SETTING_SKIPPED)
+        self.assertEqual(host.full_check_command, "")
 
     def test_the_scoped_run_with_the_setting_off_leaves_nothing_out(self):
         host = SettingHost(self, self.folder, "off\n")

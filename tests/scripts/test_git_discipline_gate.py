@@ -1514,7 +1514,21 @@ class PushUnruledAsksTest(GateCaseBase):
         self.assert_allowed("git status", cwd=self.repo)
 
 
-class PushNotesOnlyTest(GateCaseBase):
+class RepoFilesCase(GateCaseBase):
+    """GateCaseBase plus helpers that write a file and commit it in a repo."""
+
+    def write(self, repo, name, content):
+        target = repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+
+    def commit_file(self, repo, name, content, message):
+        self.write(repo, name, content)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", message)
+
+
+class PushNotesOnlyTest(RepoFilesCase):
     """Rule 8 passes a push whose commits each change only notes paths, read against the branch the push updates.
     Worktree `lane_b` holds its own older review record and sits on an upstream that gained code from another clone,
     so its whole tree no longer matches the review."""
@@ -1551,16 +1565,6 @@ class PushNotesOnlyTest(GateCaseBase):
         subprocess.run(["git", "clone", "-q", "-b", self.BRANCH, str(self.origin), str(self.tmp / name)], check=True,
                        capture_output=True)
         return self.tmp / name
-
-    def write(self, repo, name, content):
-        target = repo / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content)
-
-    def commit_file(self, repo, name, content, message):
-        self.write(repo, name, content)
-        git(repo, "add", "-A")
-        git(repo, "commit", "-q", "-m", message)
 
     def commit_notes(self):
         self.commit_file(self.lane_b, "docs/notes.md", "# notes\n", "docs note")
@@ -1795,7 +1799,7 @@ class PushNotesOnlyTest(GateCaseBase):
         self.assertNotIn("could not read", reason)
 
 
-class LanePushTest(GateCaseBase):
+class LanePushTest(RepoFilesCase):
     """Rule 8 lets a lane push its own branch with the suites-on-GitHub setting on, so a CI run can exist before the
     review. The lane is a linked worktree on branch `lane` whose code changed since its recorded review; origin's
     default branch is `trunk`."""
@@ -1816,13 +1820,11 @@ class LanePushTest(GateCaseBase):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "trunk", str(origin)], check=True)
         seed = self.tmp / "seed"
         subprocess.run(["git", "init", "-q", "-b", "trunk", str(seed)], check=True)
-        self.set_identity(seed)
         self.commit_file(seed, "app.py", "print('a')\n", "base")
         git(seed, "remote", "add", "origin", str(origin))
         git(seed, "push", "-q", "origin", "trunk")
         self.main = self.tmp / "main"
         subprocess.run(["git", "clone", "-q", str(origin), str(self.main)], check=True, capture_output=True)
-        self.set_identity(self.main)
         git(self.main, "checkout", "-q", "--detach")
         self.lane = self.tmp / "lane_wt"
         git(self.main, "worktree", "add", "-q", "-b", self.BRANCH, str(self.lane), "trunk")
@@ -1830,20 +1832,6 @@ class LanePushTest(GateCaseBase):
         self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.lane))
         self.commit_file(self.lane, "lib/other.py", "y = 2\n", "unreviewed code")
         lane_entries.add_entry("lane", str(self.lane), str(self.main), self.BRANCH, "brief", "")
-
-    def set_identity(self, repo):
-        git(repo, "config", "user.email", "test@example.com")
-        git(repo, "config", "user.name", "Test")
-
-    def write(self, repo, name, content):
-        target = repo / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content)
-
-    def commit_file(self, repo, name, content, message):
-        self.write(repo, name, content)
-        git(repo, "add", "-A")
-        git(repo, "commit", "-q", "-m", message)
 
     def gate(self, command, source=None, cwd=None):
         """None when the gate lets the command through, else the denial text."""
@@ -1853,11 +1841,6 @@ class LanePushTest(GateCaseBase):
         except git_discipline_gate.DenyError as denied:
             return str(denied)
         return None
-
-    def denial_with_setting_off(self, command="git push origin lane", cwd=None):
-        text = self.gate(command, suites_setting_file.setting_source(self, "off\n"), cwd)
-        self.assertIsNotNone(text)
-        return text
 
     def test_the_fixture_state_is_changed(self):
         self.assertEqual(self.reviewed_tree.push_review_state(self.lane), self.reviewed_tree.PUSH_CHANGED)
@@ -1884,12 +1867,16 @@ class LanePushTest(GateCaseBase):
     def test_the_refusal_with_the_setting_on_for_another_push_is_the_refusal_with_it_off(self):
         command = "git push origin lane:other"
 
-        self.assertEqual(self.gate(command), self.denial_with_setting_off(command))
+        refused = self.gate(command, suites_setting_file.setting_source(self, "off\n"))
 
-    def test_a_forced_off_gate_refuses_a_good_file_and_a_command_prefix_opens_nothing(self):
+        self.assertIsNotNone(refused)
+        self.assertEqual(self.gate(command), refused)
+
+    def test_a_forced_off_gate_refuses_a_good_file(self):
         with unittest.mock.patch.dict(os.environ, {suites_on_github.SUITES_ON_GITHUB_OFF: "1"}):
             self.assertIsNotNone(self.gate(self.PUSH))
-            self.assertIsNotNone(self.gate(f"{suites_on_github.SUITES_ON_GITHUB_OFF}= {self.PUSH}"))
+
+    def test_a_command_prefix_that_names_the_variable_opens_nothing(self):
         self.assertIsNotNone(self.gate(f"{suites_on_github.SUITES_ON_GITHUB_OFF}= {self.PUSH}"))
         self.assertIsNotNone(self.gate(f"env {suites_on_github.SUITES_ON_GITHUB_OFF}=1 {self.PUSH}"))
 
@@ -1957,13 +1944,26 @@ class LanePushTest(GateCaseBase):
         self.assertIsNotNone(self.gate(self.PUSH))
 
     def test_origins_default_branch_and_the_protected_names_are_refused_even_in_a_lane(self):
-        for branch in ("trunk", "main", "master"):
+        for branch in ("trunk", "Trunk", "main", "master"):
             with self.subTest(branch=branch):
                 git(self.lane, "checkout", "-q", "-B", branch)
                 lane_entries.remove_entry("lane")
                 lane_entries.add_entry("lane", str(self.lane), str(self.main), branch, "brief", "")
 
                 self.assertIsNotNone(self.gate(f"git push origin {branch}"))
+
+    def test_a_local_branch_named_like_the_remote_default_does_not_open_the_default(self):
+        git(self.lane, "checkout", "-q", "-B", "trunk")
+        git(self.lane, "branch", "origin/trunk")
+        lane_entries.remove_entry("lane")
+        lane_entries.add_entry("lane", str(self.lane), str(self.main), "trunk", "brief", "")
+
+        self.assertIsNotNone(self.gate("git push origin trunk"))
+
+    def test_a_detached_head_in_the_lane_is_refused(self):
+        git(self.lane, "checkout", "-q", "--detach")
+
+        self.assertIsNotNone(self.gate("git push origin HEAD"))
 
     def test_an_unknown_default_branch_refuses(self):
         git(self.main, "remote", "set-head", "origin", "--delete")

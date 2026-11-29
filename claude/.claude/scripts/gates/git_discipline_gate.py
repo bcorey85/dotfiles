@@ -84,6 +84,7 @@ import shell_statements
 import suites_on_github
 import user_prompts
 from git_calls import REPO_ENVIRONMENT_NAMES, git_call, git_calls, git_dir_holder, is_linked_worktree
+from git_commit_calls import is_sole_git_command
 from git_destructive_calls import config_trigger_note, destructive_reason, is_force_push
 from git_subcommand_options import (
     CONFLICT_SHORTEST,
@@ -98,7 +99,6 @@ from git_subcommand_options import (
     takes_separate_value,
 )
 from hook_input import JqError, jq_get, jq_str
-from lane_push import is_sole_git_command
 from shell_command import (
     flags_before_value,
     is_long_prefix,

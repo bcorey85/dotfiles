@@ -1,6 +1,7 @@
 """git_commit_calls.py: whether a git call makes a commit, read from its words (git_call_commits) or its text
 (COMMITTING_CALL). The one owner of which subcommands commit and which flags stop them, and of the placement of
-each committing call in the directory it lands in (git_commit_dirs)."""
+each committing call in the directory it lands in (git_commit_dirs), and of whether a command is one plain git call
+(is_sole_git_command)."""
 import re
 from typing import NamedTuple
 
@@ -14,7 +15,9 @@ from shell_command import (
     git_options,
     is_git_word,
     options_before_separator,
+    process_substitution_bounds,
     runs_through_launcher,
+    substitution_bounds,
     value_letter_ends_cluster,
     without_flag_values,
     wrapper_moves_directory,
@@ -257,6 +260,29 @@ def commit_read_steps(command, start_dir):
     through this, so a command one parses the other parses too."""
     stored_cut = shell_statements.strip_stored_heredocs(command)
     return list(placed_commands(stored_cut, start_dir))
+
+
+def is_sole_git_command(command, payload_cwd):
+    """True when `command` runs exactly one command besides `cd`/`pushd`/`popd` steps, and that command is a plain
+    `git` call: no env assignment or wrapper before it (`GIT_DIR=`, `GIT_INDEX_FILE=`, `env`) and no command or
+    process substitution, so nothing can change the index or the target clone between the hook's read and the
+    commit or push. A `cd` the gate cannot read is not a sole step: the commit or push lands in a folder the hook's
+    cwd does not name.
+    Reads the same strip_stored_heredocs text as git_commit_dirs, so the lines of a body that cat or tee writes to a
+    file, or that a script run reads, are not read as steps; a command that stores one, such as `cat > f <<EOF`, is
+    still a step, and so is a `git commit -F - <<EOF` body line.
+    Raises ValueError on a command the step reader cannot parse."""
+    placed = commit_read_steps(command, payload_cwd)
+    if len(placed) != 1:
+        return False
+    only = placed[0]
+    if only.simple_command != only.words or only.words[0] != "git":
+        return False
+    if only.directory is None:
+        return False
+    has_substitution = bool(substitution_bounds(only.step))
+    has_process_substitution = bool(process_substitution_bounds(only.step))
+    return not has_substitution and not has_process_substitution
 
 
 def git_commit_dirs(command, start_dir, commit_call):

@@ -1,0 +1,39 @@
+---
+type: "Change"
+change_type: "added"
+title: "git-discipline gate refuses a commit a pipeline into tail guards"
+description: "The git-discipline gate denies a Bash command where a git commit runs only after the success of a pipeline that ends in tail or head with pipefail off, because the pipeline takes tail's exit code and the commit runs after a failed check. The approved form and pipefail pass."
+generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-29T02:24:16-06:00"}
+seq: 1
+kind: "fix"
+components: ["script/git-discipline-gate"]
+evidence: ["incident"]
+watches: []
+test: "tests/scripts/test_git_discipline_gate.py::MaskedCommitGateTest::test_a_commit_after_a_pipeline_into_tail_is_denied"
+asked: ""
+proof: []
+unmeasured: ""
+impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
+---
+
+## Change
+
+Rule 13 of the gate calls `masked_commit_pipelines.has_masked_commit`. A new `shell_pipelines.py` reads the steps of a command (group closers joined to the step before them), a pipeline's last stage and the pipefail state at each step. The rule denies a `git commit` that follows `&&` any number of steps after a pipeline into tail or head, in plain, paren and brace form and in nested shell text. A `for`, `while`, `until` or `if` command is read as a group, so one between the pipeline and the commit, a commit inside one, and a pipeline that ends one with the `&&` after it are denied; a `case` command is not read as a group: its arms are read as plain steps. The deny text names `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` as the approved form. `set -o pipefail` and `setopt pipefail` pass, and so do `emulate -o`, `shopt -so` and a shell's own `-o pipefail` before `-c`. `set -opipefail`, `zsh --pipefail -c` and `options[pipefail]=on` stay refused.
+
+Known limits, 0 in past commands each: `if x; then a | tail; else b; fi && git commit` and the `elif` form pass; a `for`, `while`, `until` or `if` after `!`, `time` or `|&`, a second end word in one step, a zsh short form, and a `${...}` redirect target after an end word that holds a `;` or a blank before its `}` are read wrongly; a shell-heredoc body is read with the outer shell's pipefail state; a pipeline inside `$(...)`, a chain with `||` after the pipeline and a commit in a shell-heredoc body opened after the `&&` pass; pipefail set inside `eval '...'` is not seen, and pipefail set in a `( )` group is lost after a `case` arm's `)`, so both are refused; `bash -c 'a | tail && git commit' -o pipefail` is a false pass, because words after the `-c` code are read as options.
+
+## Evidence
+
+Incident: three sightings of a commit that ran after a failed check piped into tail. A sweep of 631,221 distinct Bash commands from all transcripts read all of them without an exception and found 626 that the rule denies, about 50 of them informational pipelines.
+
+## Result
+
+Before the change the gate tests for the rule fail (5 errors in the deny test, 2 corpus rows allowed that must deny). With only the `check_masked_commit` call removed, the finished tests give 8 errors in 3 tests. After it the rule, reader, gate and replay tests pass.
+
+## Watch
+
+None.
+
+## Back-out
+
+Revert the commit.

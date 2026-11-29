@@ -27,7 +27,7 @@ All six new tests fail before the change and pass after:
 - `PathCharsTest`: PATH_CHARS lacked `$` and `+`.
 - `PathPatternsTest`: BARE_PATH, DOT_SLASH_PATH and LOCATION_ALONE cut a `$` or `+` path short, because PATH_CHARS lacked those characters.
 - `NamesPathSigilTest`: a root file counted as named inside `$id.ts`.
-- `PlanFormatPathCharsTest` (`test_plan_regexes_read_dollar_and_plus_paths`, `test_a_file_entry_on_a_dollar_path_names_that_path`): PATH_IN_BACKTICKS already read `+` but not `$`, and PLAN_CHANGE_MARK read neither, so a `**File**:` entry on a `$` path was missed and a `+` or `$` path before `PLAN-IMPACT` did not mark a plan change.
+- `PlanFormatPathCharsTest` (`test_plan_regexes_read_dollar_and_plus_paths`) and `EntryPathsTest` in `test_plan_file_entries.py` (`test_a_file_entry_on_a_dollar_path_names_that_path`): PATH_IN_BACKTICKS already read `+` but not `$`, and PLAN_CHANGE_MARK read neither, so a `**File**:` entry on a `$` path was missed and a `+` or `$` path before `PLAN-IMPACT` did not mark a plan change.
 
 ## Result
 

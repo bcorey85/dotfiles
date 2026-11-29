@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1338 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1339 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [Every criteria section of a ticket is read, not only the first](notes/2026-11-28-every-criteria-section-of-a-ticket-is-read-not.md).
+Latest change: 2026-11-29, [A wrapped Files entry in a plan lists every path on its wrapped lines](notes/2026-11-29-a-wrapped-files-entry-in-a-plan-lists-every-path.md).
 
 ## Top gains
 

@@ -15,7 +15,7 @@
 
 <!-- /code updates per phase. Source of truth for "which phase is next". Do not delete. -->
 
-- [ ] Phase 0: Contracts — frozen at plan approval — atomic: one entry reader, with every caller repointed, and the base tree (risk: high)
+- [x] Phase 0: Contracts — frozen at plan approval — atomic: one entry reader, with every caller repointed, and the base tree (risk: high)
 - [ ] Phase 1: Walking skeleton — a ban grep that hits an unlisted file fails the plan (risk: low)
 - [ ] Phase 2: A path marked new that exists fails the plan (risk: low)
 - [ ] Phase 3: An importer outside the file list fails the plan — atomic: the moved tables and the import reader have no caller without the check (risk: low)
@@ -169,7 +169,7 @@ class FileEntry(NamedTuple):
     start: int      # 0-based first line of the block
     end: int        # exclusive
     paths: tuple    # paths, as file_entry_paths reads them
-    scopes: tuple   # backticked folders (`dir/`), globs and absolute or `~` words of the same lines
+    scopes: tuple   # every other backticked word with no blank on the same lines
 
 class Listing(NamedTuple):
     paths: frozenset
@@ -185,14 +185,14 @@ def marked_new_paths(plan_lines, section): ...       # (line index, path) pairs 
 ```
 
 - Block: the lines between two headings of any level that hold at least one `FILE_ENTRY` line outside a fence. Path and list-state rules stay as they are.
-- Wrapped line: after a File line that named a path, a next line is part of it when the line before ended with `,` and this one, stripped, starts with a backtick. It repeats. Every path on it counts.
-- Scope: a backticked word with no blank that `PATH_IN_BACKTICKS` does not accept, and that ends in `/`, holds `*` or `?`, or starts with `/` or `~`. A word of the last kind with no trailing `/` and no `*` or `?` is an absolute file, matched by step 2 below. Read only on File, wrapped and list lines. A word `PATH_IN_BACKTICKS` accepts (`app/[id]/page.tsx`) is a path and never a scope. `file_entry_paths` never returns a scope.
+- Wrapped line: after a File line that named a path or a scope, a next line is part of it when the line before ended with `,` and this one, stripped, starts with a backtick. It repeats. Every path on it counts.
+- Scope: a backticked word with no blank that `PATH_IN_BACKTICKS` does not accept (a folder, a glob, an absolute or `~` path, an extensionless file such as `zsh/.zshrc`), with a `:12` or `:12-20` suffix cut. A word with no trailing `/` and no `*` or `?` is matched as a path by the steps below. Read only on File, wrapped and list lines. A word `PATH_IN_BACKTICKS` accepts (`app/[id]/page.tsx`) is a path and never a scope. `file_entry_paths` never returns a scope.
 - `listed_tree_paths` replaces a per-path test, because "shortened" depends on the tree. A listed path, leading `./` cut, names:
   1. the equal tree path, and then nothing else;
   2. when it starts with `/` or `~`: the longest tree path it ends with at a `/`, and nothing else;
   3. when it is relative, holds `/` and equals no tree path (shortened): every tree path that ends with `/` plus it.
   A relative listed path never names a tree path that is its own tail. A bare `name.ext` names the repo-root file only.
-- A folder scope names the files below it, by the same three steps on the folder with its trailing `/` cut, so a one-segment `components/` names the root folder only. A glob scope is compared literally first, then by `fnmatch.fnmatchcase` with each `[` escaped, as written and with each `**/` cut; `*` crosses `/`.
+- A folder scope names the files below it, by the same three steps on the folder with its trailing `/` cut, so a one-segment `components/` names the root folder only. A glob scope is compared literally first, then by `fnmatch.fnmatchcase` with each `[` escaped, as written and with each `**/` cut; `*` crosses `/`. A glob that ends in `/` (`packages/*/`) matches as the glob with `*` appended.
 - `entry_tree_paths` uses the same steps, and in step 3 takes the path only when exactly one tree path fits.
 - `marked_new_paths`: outside fences, `PATH_IN_BACKTICKS` then, case-insensitive, `[ \t]*\(new(?:[),;:]|\s+(?:file|module|script)\b)`.
 
@@ -252,7 +252,7 @@ Each result and the `GitTreeError` are kept, so git is asked once. `commit()` ru
 
 #### 5. Tests and gates
 
-**Files**: `tests/scripts/test_plan_file_entries.py` (new), `tests/scripts/test_git_tree_files.py` (new), `tests/scripts/test_plan_base.py` (new), `tests/scripts/test_plan_format.py`, `tests/lint.sh`
+**Files**: `tests/scripts/test_plan_file_entries.py` (new), `tests/scripts/test_git_tree_files.py` (new), `tests/scripts/test_plan_base.py` (new), `tests/scripts/test_plan_format.py`, `tests/scripts/toolkit_paths.py`, `tests/lint.sh`
 **Changes**: env vars `PLAN_FILE_ENTRIES_SCRIPT`, `GIT_TREE_FILES_SCRIPT`, `PLAN_BASE_SCRIPT`. One test moves out of `test_plan_format.py`: `test_a_file_entry_on_a_dollar_path_names_that_path`. The `PATH_IN_BACKTICKS` test beside it stays. Cases:
 - Entries: the wrapped shapes of `docs/plans/tests-gate-state/plan.md:21` and `docs/plans/toolkit-batch-3/plan.md:49`, copied in; a comma line followed by prose is not read; a folder, a glob, an absolute and a `~` path are in `scopes` only, and each names its tree path through `file_entries` and `listed_tree_paths`; `app/[id]/page.tsx` is in `paths` only; two entries in one section keep their own blocks; a fence ends a list; File text in Success Criteria stays out of an earlier block.
 - `required_structure`: files sorted and the deviation lines in order.
@@ -263,11 +263,11 @@ Each result and the `GitTreeError` are kept, so git is asked once. `commit()` ru
 - Git: real temp repo with a symlink, a submodule entry, a non-ASCII name and an executable; a missing object raises; a copy into a folder path that is a file raises; the copy holds no link and has `.git`.
 - Base: committed plan gives the parent; a later edit of the plan gives the same commit; uncommitted gives the HEAD id; a plan outside the repo gives the HEAD id; each result is a full id; root commit, depth-1 clone (`file://`), no commit, and no git on PATH each raise with their own reason.
 
-Add `lib/plan_file_entries.py`, `lib/git_tree_files.py` and `code/plan_base.py` to `codeFlowFiles`.
+Add `lib/plan_file_entries.py`, `lib/git_tree_files.py` and `code/plan_base.py` to `codeFlowFiles`. Add `plan_file_entries.py` to `CODER_GATE_LIB_MODULES` in `tests/scripts/toolkit_paths.py`: `expected_red` imports it.
 
 #### 6. Change note
 
-**Files**: `docs/changes/notes/2026-11-29-plan-file-entries-wrapped-lines.md` (new), `docs/changes/`
+**Files**: `docs/changes/notes/2026-11-29-a-wrapped-files-entry-in-a-plan-lists-every-path.md` (new), `docs/changes/`
 **Changes**: one `fix` note made with `build_changes.py new`, plus the generated pages.
 
 ### Success Criteria
@@ -568,6 +568,8 @@ Verdicts are asserted at `plan_check.py check` by subprocess on real temp repos,
 
 - Ticket #2: ruling by agent-evals-c3-owner, 2026-11-29 (criteria owner `session`): build only the marked-new half; the absent-path half and its row 10 test are cut. See decision 5.
 - Ticket #3: ruling by agent-evals-c3-owner, 2026-11-29: an importer listed by that phase or an earlier one does not fail; a later phase does not excuse it. See decision 7.
+- Phase 0: ruled by this session (criteria owner `session`), 2026-11-29: `tests/scripts/toolkit_paths.py` joins the file list, because the copied coder gate imports `expected_red`.
+- Phase 0: ruled by this session (criteria owner `session`), 2026-11-29: a scope is every other backticked word with no blank, a File line that names only a scope wraps, a glob folder names its files, and the change note keeps the name `build_changes.py new` gave it. Two notes that name moved code (2026-11-02, 2026-11-25) follow the move. See decision 17.
 
 ## References
 

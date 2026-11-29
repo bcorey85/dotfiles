@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 16/16 resolved
+> Status: 17/17 resolved
 
 ## Queue
 
@@ -21,6 +21,7 @@
 - [x] D14. Damage-path answers — from spec-criteria
 - [x] D15. Plan review round 1 — from plan-reviewer
 - [x] D16. Plan review round 2 — from plan-reviewer
+- [x] D17. Phase 0 review cap — from the review loop
 
 ## Resolved
 
@@ -123,7 +124,13 @@
 - **Alternatives rejected:** widen `PATH_IN_BACKTICKS`: changes every caller.
 - **Trade-off accepted:** another repo's absolute folder can excuse this repo's folder of the same tail; an alias of `@` plus a word is missed; a one-segment import of an outside package with one lone local namesake that declares the same symbol is a false hit (467 read, 0 such).
 
-Decisions 2 to 16, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
+### 17. Phase 0 review cap
+- **Choice:** a scope is every backticked word with no blank that the path grammar does not accept, line suffix cut. A File line that names only a scope wraps. A glob that ends in `/` matches with `*` appended. The two remaining cap findings (nested calls in a test file, one wrong sentence in the change note) are fixed with no ask. The change note keeps its generated name. Ruled by this session, 2026-11-29, inside the Done when lines.
+- **Reasoning:** a plan that lists `zsh/.zshrc` or `packages/*/` would fail a ban; a wider scope only removes failures.
+- **Measured:** old and new `file_entry_paths` over 262 of 262 plan files parsed: 2 phases gain paths, all from wrapped lines; none lost.
+- **Trade-off accepted:** a File-line word that is also a tree path tail lists that path too.
+
+Decisions 2 to 17, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 
 ## Direction & Constraints
 

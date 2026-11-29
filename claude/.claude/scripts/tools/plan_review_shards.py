@@ -21,6 +21,7 @@ import tempfile
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS_DIR / "lib")]
+import plan_file_entries
 import plan_format
 
 MAX_WHOLE_LINES = 400
@@ -60,7 +61,7 @@ def other_extract_section(plan, lines, omitted):
                      "These phases are reviewed in the other extract; do not review them here. "
                      f"Before you raise a gap that spans phases, grep the full plan: {plan.resolve()}", ""]
     for phase_id, section in omitted:
-        paths = sorted(plan_format.file_entry_paths(lines, section))
+        paths = sorted(plan_file_entries.file_entry_paths(lines, section))
         files = ", ".join(f"`{path}`" for path in paths) if paths else "none named"
         title = f": {section['title']}" if section["title"] else ""
         section_lines.append(f"- Phase {phase_id}{title} — files: {files}")

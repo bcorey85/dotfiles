@@ -44,6 +44,7 @@ import change_added_ranges
 import clone_pairs
 import handoff_files
 import numstat
+import plan_file_entries
 import plan_format
 import refactor_log_input
 import script_utils
@@ -190,7 +191,7 @@ def read_plan_text(plan_path, head, root):
 def print_plan_structure(plan_paths, head, root):
     for plan_path in plan_paths:
         plan_text = read_plan_text(plan_path, head, root)
-        structure = plan_format.required_structure(plan_text.splitlines())
+        structure = plan_file_entries.required_structure(plan_text.splitlines())
         print(f"## Plan-required structure (`{plan_path}`)")
         print("Files the plan's phases name:")
         for named_path in structure["files"]:

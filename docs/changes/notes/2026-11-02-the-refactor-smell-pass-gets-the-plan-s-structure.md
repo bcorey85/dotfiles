@@ -17,7 +17,7 @@ unmeasured: ""
 
 ## Change
 
-`plan_format.required_structure` returns the paths a plan's phases name in their `**File**:` / `**Files**:` entries and the non-blank lines of its `## Plan Deviations` section.
+`plan_file_entries.required_structure` returns the paths a plan's phases name in their `**File**:` / `**Files**:` entries and the non-blank lines of its `## Plan Deviations` section.
 
 `refactor_flow.py branch-prep` finds each plan under `docs/plans/*/spec.md` that the branch adds or changes, reads it at the head ref, and prints a `## Plan-required structure` block inside the smell-reviewer prompt: the named files, the deviation lines, and the rule that a finding that removes or reshapes them goes under `### Ask` with a `[plan-structure]` tag. Its `NEXT:` line sends every `### Ask` finding to the user and says to log a tagged one with `plan_structure: true`.
 

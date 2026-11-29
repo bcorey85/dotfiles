@@ -423,6 +423,27 @@ def subagent_entries(folder, report_torn=False):
         yield agent_id, transcript, agent_meta(transcript, report_torn)
 
 
+def own_tool_calls(transcript_path):
+    """The (tool name, input dict) of each call the transcript's own records make, oldest first. A torn byte reads as a
+    replacement character."""
+    calls = []
+    with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
+        for line in transcript:
+            record = script_utils.transcript_record(line)
+            if record is None or not script_utils.makes_own_calls(record):
+                continue
+            calls += script_utils.record_tool_calls(record)
+    return calls
+
+
+def children_named_by_meta(fork_transcript, fork_id, report_torn=True):
+    """The agent ids of the sibling transcripts whose meta names the code-fork as parent. `report_torn` is
+    agent_meta's."""
+    folder = pathlib.Path(fork_transcript).parent
+    entries = subagent_entries(folder, report_torn=report_torn)
+    return [agent_id for agent_id, _transcript, meta in entries if meta.get("parentAgentId") == fork_id]
+
+
 def finished_by_meta(transcript_path):
     """Whether the transcript's meta file says the subagent finished."""
     return bool(agent_meta(transcript_path).get("finished"))

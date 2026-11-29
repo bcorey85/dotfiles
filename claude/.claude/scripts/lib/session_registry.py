@@ -29,12 +29,14 @@ def sessions_dir():
     return pathlib.Path.home() / ".claude" / "sessions"
 
 
+def config_dir():
+    """The config folder: the one that holds the sessions folder."""
+    return sessions_dir().parent
+
+
 def projects_dir():
-    """The transcript folder: `$CLAUDE_CONFIG_DIR/projects`, else the home config's projects folder."""
-    override = config_dir_override()
-    if override is not None:
-        return override / "projects"
-    return pathlib.Path.home() / ".claude" / "projects"
+    """The transcript folder: `projects` in the config folder."""
+    return config_dir() / "projects"
 
 
 def session_transcripts(session_id):

@@ -1850,6 +1850,26 @@ class ForkHandbackTests(unittest.TestCase):
         for phrase in fork_transcript.REASON_PHRASES:
             self.assertIn(phrase, output["permissionDecisionReason"])
 
+    def test_a_code_fork_that_ran_no_review_and_ticked_a_close_pass_is_denied_for_both_reasons(self):
+        plan = self.repo / "docs" / "plans" / "p" / "spec.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text("# Plan\n\n## Phase Status\n\n- [x] Phase 1: Close pass (risk: high)\n\n"
+                        "## Phase 1: Close pass\n\n### Success Criteria\n\n- [x] done\n")
+        tick = fork_transcript.tool_record("Edit", {"file_path": str(plan), "old_string": "- [ ] Phase 1: Close pass",
+                                                    "new_string": "- [x] Phase 1: Close pass"})
+        self.transcript.write_text(fork_transcript.FIXTURE.read_text())
+        coder = self.root / "agent-c1.jsonl"
+        coder.write_text(fork_transcript.jsonl_text([tick]))
+        coder.with_suffix(".meta.json").write_text(json.dumps({"agentType": "coder", "parentAgentId": "f1"}))
+
+        done = self.fork_hook()
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        output = json.loads(done.stdout)["hookSpecificOutput"]
+        self.assertEqual("deny", output["permissionDecision"])
+        self.assertIn(fork_review.REASON, output["permissionDecisionReason"])
+        self.assertIn(f"ticked the close pass of {plan}", output["permissionDecisionReason"])
+
     def test_code_fork_handback_after_a_stop_md_write_passes(self):
         self.transcript.write_text(fork_transcript.fixture_text_with(fork_transcript.stop_write_record()))
 
@@ -1887,6 +1907,26 @@ class ForkHandbackTests(unittest.TestCase):
 
         self.assertEqual(2, done.returncode, done.stderr)
         self.assertIn("boom", done.stderr)
+
+    def test_a_crash_in_the_close_pass_check_passes_the_handback_with_a_stderr_line(self):
+        scripts = self.root / "scripts"
+        shutil.copytree(GATE_SCRIPT.parent.parent / "lib", scripts / "lib",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        (scripts / "code").mkdir()
+        copied_gate = scripts / "code" / "coder_gate.py"
+        shutil.copy(GATE_SCRIPT, copied_gate)
+        (scripts / "lib" / "fork_close_pass.py").write_text(
+            "def close_pass_reason(hook):\n    raise RuntimeError('boom')\n")
+        reviewed_text = fork_transcript.fixture_text_with(
+            fork_transcript.bash_record(fork_transcript.REVIEW_START_COMMAND),
+            fork_transcript.bash_record(fork_transcript.WAIT_REVIEW_COMMAND))
+        self.transcript.write_text(reviewed_text)
+
+        done = self.fork_hook(copied_gate)
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual("", done.stdout)
+        self.assertIn("fork_close_pass skipped: RuntimeError: boom", done.stderr)
 
 
 if __name__ == "__main__":

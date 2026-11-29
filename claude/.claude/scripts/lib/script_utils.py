@@ -1182,6 +1182,11 @@ def subagent_id_from_meta_name(file_name):
     return file_name.removeprefix(SUBAGENT_NAME_PREFIX).removesuffix(SUBAGENT_META_SUFFIX)
 
 
+def subagent_id_from_transcript_name(file_name):
+    """The agent id in the transcript file name `subagent_transcript_name` makes."""
+    return file_name.removeprefix(SUBAGENT_NAME_PREFIX).removesuffix(".jsonl")
+
+
 def sibling_transcript_path(agent_transcript, agent_id):
     """Where the transcript of the subagent `agent_id` sits beside `agent_transcript`, in the same folder."""
     return os.path.join(os.path.dirname(agent_transcript), subagent_transcript_name(agent_id))
@@ -1216,15 +1221,36 @@ def read_json_object(file, report_torn=False):
     through) or holds no object. A torn file is named on stderr only when `report_torn` is set, so a hook that reads
     state files stays quiet."""
     file = pathlib.Path(file)
-    try:
-        found = json.loads(file.read_text(encoding="utf-8"))
-    except OSError:
+    found, error = _load_json_file(file)
+    if isinstance(error, OSError):
         return {}
-    except ValueError as error:
+    if error is not None:
         if report_torn:
             print(f"read_json_object: {file} is not valid JSON, {type(error).__name__}: {error}", file=sys.stderr)
         return {}
     return found if isinstance(found, dict) else {}
+
+
+def _load_json_file(file):
+    """(parsed JSON, None) for `file`, or (None, the OSError or ValueError the read or parse raised)."""
+    try:
+        return json.loads(file.read_text(encoding="utf-8")), None
+    except (OSError, ValueError) as error:
+        return None, error
+
+
+def json_object_problem(file):
+    """Why `file` (a str or a Path) cannot be read as a JSON object, None when it can. The reader is the one
+    `read_json_object` uses."""
+    json_file = pathlib.Path(file)
+    found, error = _load_json_file(json_file)
+    if isinstance(error, FileNotFoundError):
+        return "file is missing"
+    if error is not None:
+        return f"{type(error).__name__}: {error}"
+    if not isinstance(found, dict):
+        return "file holds no JSON object"
+    return None
 
 
 def _transcript_tail(transcript_path, caller, unreadable=None):

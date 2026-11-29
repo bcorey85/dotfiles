@@ -96,6 +96,34 @@ class UnreadableRunTest(CiRunTestCase):
             self.assertIn("ran past", self.reason())
 
 
+class ReadGhJsonTest(CiRunTestCase):
+    def read(self, timeout=5):
+        return ci_run.read_gh_json(self.repo, ["run", "list", "--branch", "b"], timeout)
+
+    def test_the_parsed_value_comes_back_with_no_reason(self):
+        self.use_gh(stdout='[{"a": 1}]')
+        self.assertEqual(self.read(), ([{"a": 1}], ""))
+
+    def test_each_failure_is_a_reason_named_for_the_command_up_to_its_first_option(self):
+        cases = {
+            "non-zero exit": ({"stderr": "boom", "code": 2}, "gh run list exited 2: boom"),
+            "bad JSON": ({"stdout": "no"}, "gh run list printed no JSON"),
+            "past the limit": ({"sleep": 5}, "gh run list ran past 0.3 seconds"),
+        }
+        for name, (options, expected) in cases.items():
+            with self.subTest(name):
+                self.use_gh(**options)
+                value, why = self.read(timeout=0.3)
+                self.assertIsNone(value)
+                self.assertIn(expected, why)
+
+    def test_a_missing_gh_gives_a_reason_and_no_value(self):
+        fake_gh.patch_path_without_gh(self)
+        value, why = self.read()
+        self.assertIsNone(value)
+        self.assertIn("gh could not start", why)
+
+
 class RunIdTest(CiRunTestCase):
     def test_each_id_form_reaches_gh_with_its_id(self):
         texts = ("script-tests run 46218310372 on abc: success", "46218310372",

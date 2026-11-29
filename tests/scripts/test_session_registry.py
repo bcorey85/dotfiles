@@ -35,9 +35,11 @@ class SessionRegistryTest(unittest.TestCase):
     def test_the_folders_follow_the_config_dir_override_else_the_home_claude_folder(self):
         with tempfile.TemporaryDirectory() as fake_home:
             with unittest.mock.patch.dict(os.environ, {"HOME": fake_home, "CLAUDE_CONFIG_DIR": "/elsewhere/config"}):
+                self.assertEqual(session_registry.config_dir(), pathlib.Path("/elsewhere/config"))
                 self.assertEqual(session_registry.sessions_dir(), pathlib.Path("/elsewhere/config/sessions"))
                 self.assertEqual(session_registry.projects_dir(), pathlib.Path("/elsewhere/config/projects"))
             with unittest.mock.patch.dict(os.environ, {"HOME": fake_home, "CLAUDE_CONFIG_DIR": ""}):
+                self.assertEqual(session_registry.config_dir(), pathlib.Path(fake_home) / ".claude")
                 self.assertEqual(session_registry.sessions_dir(), pathlib.Path(fake_home) / ".claude" / "sessions")
                 self.assertEqual(session_registry.projects_dir(), pathlib.Path(fake_home) / ".claude" / "projects")
 

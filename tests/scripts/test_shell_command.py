@@ -59,6 +59,7 @@ from shell_command import (
     unwrap_docker,
     without_assignments,
     without_flag_values,
+    without_process_substitutions,
     without_redirection_words,
     without_substitution_bodies,
     without_substitutions,
@@ -481,6 +482,19 @@ class AndStepsTest(unittest.TestCase):
     def test_a_command_joined_only_by_and_gives_its_stripped_steps(self):
         self.assertEqual(["ruff check .", "pytest -q"], and_steps("ruff check . && pytest -q"))
 
+    def test_an_operator_inside_a_parenthesised_group_stays_in_its_step(self):
+        cases = {
+            "lint && (cd web && npm exec -- vitest run)": ["lint", "(cd web && npm exec -- vitest run)"],
+            "(cd web && npm test) && (cd api; pytest | tail || true)": ["(cd web && npm test)",
+                                                                       "(cd api; pytest | tail || true)"],
+            "(a && b) | c": None,
+            "(a && b) || c": None,
+            "'(' && x": ["'('", "x"],
+        }
+        for command, expected in cases.items():
+            with self.subTest(command):
+                self.assertEqual(expected, and_steps(command))
+
     def test_any_other_operator_gives_none(self):
         for command in ("a || b", "a | b", "a && b; c", "a & b"):
             with self.subTest(command):
@@ -513,6 +527,15 @@ class WithoutSubstitutionsTest(unittest.TestCase):
                  "$(a $(b)) c": "x c", "tee a*": "tee a*", "echo '$(ls)'": "echo '$(ls)'"}
         for text, expected in cases.items():
             self.assertEqual(without_substitutions(text), expected, text)
+
+
+class WithoutProcessSubstitutionsTest(unittest.TestCase):
+    def test_each_outermost_span_is_replaced_whole(self):
+        cases = {"diff <(a | head) b": "diff x b", "m < <(a | head -3)": "m < x", "t >(a; b) c": "t x c",
+                 "a <(b <(c)) d": "a x d", "echo '<(a | b)'": "echo '<(a | b)'", "a < b": "a < b",
+                 "a <(b": "a x"}
+        for text, expected in cases.items():
+            self.assertEqual(without_process_substitutions(text), expected, text)
 
 
 class RawWordsWithoutRedirectionsTest(unittest.TestCase):

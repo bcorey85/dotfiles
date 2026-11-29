@@ -630,11 +630,12 @@ class FullCheckTest(unittest.TestCase):
     def test_no_ci_run_makes_no_gh_call(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
         calls = self.repo / "gh-calls"
-        fake_gh.patch_path(self, calls_file=calls)
+        fake_gh.patch_path(self, args_file=calls)
         self.declare_check(PASSING_SUITE)
 
-        full_check.run(self.repo, PASSING_SUITE, self.log, 120)
+        result, _tail, _details = full_check.run(self.repo, PASSING_SUITE, self.log, 120)
 
+        self.assertEqual(result, full_check.PASSED)
         self.assertFalse(calls.exists())
 
     def test_a_caller_skip_runs_no_command_and_writes_a_satisfied_receipt(self):

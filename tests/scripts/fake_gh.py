@@ -31,14 +31,13 @@ def run_json(status="completed", conclusion="success", head_sha=""):
     return json.dumps({"status": status, "conclusion": conclusion, "headSha": head_sha})
 
 
-def patch_path(test, stdout="", stderr="", code=0, sleep=0, calls_file=None, body_prefix="", args_file=None):
+def patch_path(test, stdout="", stderr="", code=0, sleep=0, body_prefix="", args_file=None):
     """Start a patch that puts a fake `gh` first on PATH: it runs the shell lines in `body_prefix`,
-    touches `calls_file` when given, writes its arguments one per line to `args_file` when given,
-    prints `stdout` and `stderr`, sleeps, and exits `code`.
+    writes its arguments one per line to `args_file` when given, prints `stdout` and `stderr`, sleeps, and exits `code`.
     Returns the folder that holds the fake `gh`; `test` stops the patch and removes the folder at cleanup."""
     folder = pathlib.Path(tempfile.mkdtemp(prefix="fake-gh-"))
     test.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-    record = f"touch '{calls_file}'\n" if calls_file else ""
+    record = ""
     if args_file:
         record += f"printf '%s\\n' \"$@\" > '{args_file}'\n"
     body = (f"{body_prefix}{record}"
@@ -61,4 +60,3 @@ def patch_path_without_gh(test):
     patcher = mock.patch.dict(os.environ, {"PATH": folder})
     patcher.start()
     test.addCleanup(patcher.stop)
-    return patcher

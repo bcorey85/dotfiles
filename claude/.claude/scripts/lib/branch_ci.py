@@ -32,13 +32,11 @@ NO_VERDICT_CONCLUSIONS = ("cancelled", "neutral", "stale")
 SHORT_SHA_LENGTH = 9
 UNNAMED_WORKFLOW = "unnamed workflow"
 FALLBACK_DEFAULT_BRANCHES = ("master", "main")
-# `ssh://host/path`, `https://host/path`, `git://host/path`; `file://` is local.
-# `git@host:path`: text up to a colon, with no slash before it.
 # Text up to a colon, with no slash before it: covers `scheme://host/path` and the scp-like `git@host:path`.
 NETWORK_URL_PATTERN = re.compile(r"[^/:]+:")
 
 
-class DefaultBranchError(Exception):
+class BranchReadError(Exception):
     """Git failed while the checked-out branch or the default branch was read."""
 
 
@@ -131,9 +129,9 @@ def is_network_url(url):
 
 def default_branch(repo):
     """The default branch name: origin/HEAD, else origin/master, else origin/main, by local refs only; None when none
-    exists. Raises DefaultBranchError when the read of origin/HEAD fails; a fallback ref that git cannot read counts as
+    exists. Raises BranchReadError when the read of origin/HEAD fails; a fallback ref that git cannot read counts as
     missing."""
-    head = script_utils.remote_default_branch(repo, DefaultBranchError)
+    head = script_utils.remote_default_branch(repo, BranchReadError)
     if head:
         return head.removeprefix("origin/")
 
@@ -145,11 +143,11 @@ def default_branch(repo):
 
 
 def branches_to_check(repo):
-    """The checked-out branch, then the default branch when it differs. Raises DefaultBranchError when the read of
+    """The checked-out branch, then the default branch when it differs. Raises BranchReadError when the read of
     the checked-out branch or of origin/HEAD fails."""
     current = script_utils.current_branch(repo)
     if current is None:
-        raise DefaultBranchError("git branch --show-current failed")
+        raise BranchReadError("git branch --show-current failed")
 
     default = default_branch(repo)
     wanted = [current, default]
@@ -205,7 +203,7 @@ def ci_state_lines(repo):
 
     try:
         branches = branches_to_check(repo)
-    except DefaultBranchError as error:
+    except BranchReadError as error:
         return [not_read_line(str(error))]
 
     deadline = time.monotonic() + GH_TOTAL_SECONDS

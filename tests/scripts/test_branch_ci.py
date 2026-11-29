@@ -157,6 +157,22 @@ class RunLinesTest(BranchCiTestCase):
         self.assertEqual((self.folder / "env.log").read_text().split(), ["1", "1", "1", "1"])
         self.assertEqual((self.folder / "stdin.log").read_text(), "")
 
+    def test_a_network_origin_in_any_url_form_starts_gh(self):
+        for url in ("https://github.com/o/r.git", "ssh://git@github.com/o/r.git", "git://example.com/r.git",
+                    "git@github.com:o/r.git", "github.example.com:o/r.git"):
+            with self.subTest(url):
+                self.git("config", "remote.origin.url", url)
+                self.lines({"feature": [ENTRY(1)]})
+                self.assertEqual(self.calls[0], RUN_LIST_ARGUMENTS.format("feature"))
+
+    def test_a_detached_head_reads_only_the_default_branch(self):
+        self.git("checkout", "-q", "--detach")
+
+        found = self.lines({"feature": [ENTRY(1, conclusion="failure")], "master": [ENTRY(2)]})
+
+        self.assertEqual(found, ["CI on master: script-tests run 2 on abc123def concluded success."])
+        self.assertEqual(self.calls, [RUN_LIST_ARGUMENTS.format("master")])
+
 
 class NoLineTest(BranchCiTestCase):
     def test_a_local_origin_starts_no_gh(self):
@@ -167,14 +183,6 @@ class NoLineTest(BranchCiTestCase):
 
                 self.assertEqual(found, [])
                 self.assertEqual(self.calls, [])
-
-    def test_a_network_origin_in_any_url_form_starts_gh(self):
-        for url in ("https://github.com/o/r.git", "ssh://git@github.com/o/r.git", "git://example.com/r.git",
-                    "git@github.com:o/r.git", "github.example.com:o/r.git"):
-            with self.subTest(url):
-                self.git("config", "remote.origin.url", url)
-                self.lines({"feature": [ENTRY(1)]})
-                self.assertEqual(self.calls[0], RUN_LIST_ARGUMENTS.format("feature"))
 
     def test_no_origin_starts_no_gh(self):
         self.git("config", "--unset", "remote.origin.url")
@@ -239,16 +247,8 @@ class NotReadTest(BranchCiTestCase):
         self.assertEqual(len(found), 2)
         self.assertEqual(len(self.calls), 2)
 
-    def test_a_detached_head_reads_only_the_default_branch(self):
-        self.git("checkout", "-q", "--detach")
-
-        found = self.lines({"feature": [ENTRY(1, conclusion="failure")], "master": [ENTRY(2)]})
-
-        self.assertEqual(found, ["CI on master: script-tests run 2 on abc123def concluded success."])
-        self.assertEqual(self.calls, [RUN_LIST_ARGUMENTS.format("master")])
-
     def test_a_git_failure_on_the_default_branch_gives_one_line_and_no_gh_call(self):
-        error = branch_ci.DefaultBranchError("git symbolic-ref failed")
+        error = branch_ci.BranchReadError("git symbolic-ref failed")
         with mock.patch.object(branch_ci.script_utils, "remote_default_branch", side_effect=error):
             found = self.lines({"feature": [ENTRY(1)]})
 

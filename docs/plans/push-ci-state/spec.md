@@ -103,7 +103,7 @@ The stubbed gh stands in for GitHub. The GitHub script-tests run on the pushed h
 
 ## Plan Deviations
 
-See D10 to D17 in `03-decisions.md`.
+See D10 to D18 in `03-decisions.md`.
 
 ## References
 

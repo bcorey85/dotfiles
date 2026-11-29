@@ -22,7 +22,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Evidence
 
-Run against the old script with a stubbed `gh`, these tests in `test_pull_keep_index.py` failed: `test_a_failed_run_on_the_pushed_branch_is_named_after_the_pull_and_the_exit_is_0`, `test_a_failed_run_on_master_is_named_when_another_branch_is_pushed` and `test_the_pull_output_and_exit_code_do_not_depend_on_what_gh_answers`. `test_branch_ci.py` and `ReadGhJsonTest` in `test_ci_run.py` read a module and a function that did not exist. After the change `test_branch_ci.py`, `test_pull_keep_index.py`, `test_ci_run.py` and `test_land_lane.py` pass. The review added tests for the shared time limit, a detached HEAD, gh's empty stdin and a reader that raises. No test calls GitHub.
+Run against the old script with a stubbed `gh`, these tests in `test_pull_keep_index.py` failed: `test_a_failed_run_on_the_pushed_branch_is_named_after_the_pull_and_the_exit_is_0`, `test_a_failed_run_on_master_is_named_when_another_branch_is_pushed` and `test_the_pull_output_and_exit_code_do_not_depend_on_what_gh_answers`. `test_branch_ci.py` and `ReadGhJsonTest` in `test_ci_run.py` read a module and a function that did not exist. After the change `test_branch_ci.py`, `test_pull_keep_index.py`, `test_ci_run.py` and `test_land_lane.py` pass. The review added tests for the shared time limit, a detached HEAD, gh's empty stdin and a reader that raises; the branch-end refactor moved two tests and renamed one exception. No test calls GitHub.
 
 ## Result
 

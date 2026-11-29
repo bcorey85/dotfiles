@@ -889,7 +889,6 @@ def print_ci_state(repo):
         lines = [branch_ci.not_read_line(f"{type(error).__name__}: {error}")]
     for line in lines:
         print(f"pull_keep_index: {line}")
-    sys.stdout.flush()
 
 
 def run_pull(repo):

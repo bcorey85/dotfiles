@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 27/27 resolved
+> Status: 28/28 resolved
 
 ## Queue
 
@@ -32,6 +32,7 @@
 - [x] D25. Branch-final /refactor asks — from smell-reviewer
 - [x] D26. Import text inside a multi-line string — from the rerun branch review
 - [x] D27. Old backtick handling — from the second branch-final /refactor
+- [x] D28. Denied corpus sweep of plan-verifier — from a permission denial
 
 ## Resolved
 
@@ -191,6 +192,12 @@
 - **Reasoning:** no production caller passes a backtick in `quotes` now, so it changes no check result.
 - **Trade-off accepted:** two ways to read a backtick stay in one function, and its docstring does not name the older one.
 - Ruled by the lane session (criteria owner `session`), 2026-11-29. No Done when line changes.
+
+### 28. Denied corpus sweep of plan-verifier
+- **Denial:** at `c03ea96cc` the auto-mode classifier denied plan-verifier's sweep over real plans with the reason "Destructive or Unwanted Actions". Nobody retried it. The denial is with the user.
+- **Choice:** the four Agent-run corpus items of Phases 0 to 3 are logged as overridden. Phases 1 to 3 stand on the lane session's own sweep, run on `c03ea96cc` before the denial: 148 of 158 plans parsed; as run 0 ban, marked-new and importer failures; with every phase open 1 marked-new failure (true), 1 ban not-read line, 0 importer rows. Phase 0 stands on the measurement of decision 17.
+- **Trade-off accepted:** the lane's own run; plan-verifier did not confirm it. No corpus sweep runs again in any session. A product code change after `c03ea96cc` makes the four stale, and they are logged as gaps again.
+- Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

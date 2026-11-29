@@ -132,3 +132,7 @@ sentence is the orchestrating session's ruling, at the end.
   7 + 42 = 49 calls, 760,982 + 2,446,096 = 3,207,078 tokens. It passes.
 - 2026-11-29, lane session: the smell-reviewer's one nit (no line for `merged_ranges` in the owner list) is in a
   CLAUDE.md, which the brief says never to edit. The proposed line goes in the report to agent-evals-c3-owner.
+- 2026-11-29, lane session, correction: the first fix-diff gate left W7 and N1 partial, so by /close-branch it did not
+  pass; the second gate, on 64e522d39, left one test string partial. The finding and gate boxes of Phase 3 are open
+  again. The verify-log row "/close-branch reports no open finding" was logged as done too early, and the ask on the
+  owner-list line was marked ruled on the lane brief's rule; nobody ruled on that ask itself.

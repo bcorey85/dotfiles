@@ -218,8 +218,8 @@ A comma list and the space list print the same line. One bad part stops the call
 ### Success Criteria
 
 - [ ] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
-- [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
-- [x] The fix-diff gate passed
+- [ ] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
+- [ ] The fix-diff gate passed
 - [x] Every acceptance criterion mapped to a test or explicitly retired
 - [x] Concentration counts stated
 - [ ] Recap and smoke-test checklist delivered

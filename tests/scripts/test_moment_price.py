@@ -30,6 +30,7 @@ ONE_BLOCK_SESSION = "74021271-80fa-4df9-9ce4-9e067e2847ee"
 ONE_BLOCK_SINCE = "2026-11-22T14:55:31.043Z"
 ONE_BLOCK_UNTIL = "2026-11-22T14:55:33.322Z"
 ONE_BLOCK_ROWS = f"{LIVE_HEADER}2026-11-22T14:55:33.340Z\topus\t7\t3\t900\t40\t4228\n"
+QUERY_COLUMNS = "ts, model, input_tokens, cache_creation_tokens, cache_read_tokens, output_tokens, duration_ms"
 # Three requests whose blocks sit at 08.841, 11.119 and 11.531, and 15.260; rows are stamped at each request's end.
 THREE_REQUEST_SESSION = "830dde5d-1ee4-4874-8eda-2935f0fd379a"
 THREE_REQUEST_SINCE = "2026-11-08T23:51:08.841Z"
@@ -445,14 +446,20 @@ class MomentPriceTest(unittest.TestCase):
                     self.assertEqual(0, comma.returncode, comma.stderr)
                     self.assertEqual((spaced.returncode, spaced.stdout), (comma.returncode, comma.stdout))
 
+    def test_a_mixed_comma_and_space_list_names_each_range_in_the_label(self):
+        done = self.run_script("price", RETRO, "1-2,16-17", "5")
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertTrue(done.stdout.startswith("blocks 1-2, 16-17, 5-5 · "), done.stdout)
+
     def test_a_bad_part_of_a_comma_list_stops_the_call(self):
         cases = {
-            "bad text": ("1-2,abc,16-17", "'abc'"),
-            "empty part": ("1-2,,16-17", "''"),
-            "space in part": ("1-2, 16-17", "' 16-17'"),
-            "trailing comma": ("1-2,16-17,", "''"),
-            "reversed": ("1-2,17-16", "'17-16'"),
-            "missing block": ("1-2,9999-10000", "9999-10000"),
+            "bad text": ("1-2,abc,16-17", "'abc': expected a block range <first>-<last> or <n>"),
+            "empty part": ("1-2,,16-17", "'': expected a block range <first>-<last> or <n>"),
+            "space in part": ("1-2, 16-17", "' 16-17': expected a block range <first>-<last> or <n>"),
+            "trailing comma": ("1-2,16-17,", "'': expected a block range <first>-<last> or <n>"),
+            "reversed": ("1-2,17-16", "'17-16': the first block is after the last"),
+            "missing block": ("1-2,9999-10000", "block 9999 is not in the file (the range 9999-10000)"),
         }
         for name, (listed, named) in cases.items():
             with self.subTest(name):
@@ -541,6 +548,7 @@ class MomentPriceTest(unittest.TestCase):
         reversed_order = self.priced_json(*self.window_args(later, earlier))
         one_window = self.priced_json(*self.window_args(union))
 
+        self.assertEqual(f"{later[0]}..{later[1]}, {earlier[0]}..{earlier[1]}", reversed_order["label"])
         self.assertEqual({**in_order, "label": reversed_order["label"]}, reversed_order)
         self.assertEqual(1, in_order["minutes"])
         self.assertEqual(one_window["minutes"], in_order["minutes"])
@@ -562,11 +570,42 @@ class MomentPriceTest(unittest.TestCase):
 
         self.assertEqual((4, 20), (price["calls"], price["minutes"]))
 
+    def test_a_merged_range_across_midnight_stops_the_call(self):
+        export = self.timed_export("10:00", "00:05", "10:05", "00:10")
+
+        done = self.run_script("price", export, "1-3", "2-4")
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertEqual("moment_price price: 1-4: the range runs across midnight; split it at midnight\n",
+                         done.stderr)
+
+    def test_a_range_across_midnight_among_overlapping_ranges_names_that_range(self):
+        export = self.timed_export("23:50", "00:10", "23:55")
+
+        done = self.run_script("price", export, "1-2", "2-3")
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertEqual("moment_price price: blocks 1-2: the range runs across midnight; split it at midnight\n",
+                         done.stderr)
+
+    def test_a_comma_part_across_midnight_stops_the_call(self):
+        export = self.timed_export("09:00", "09:05", "23:50", "00:10")
+
+        done = self.run_script("price", export, "1-2,3-4")
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn("blocks 3-4: the range runs across midnight", done.stderr)
+
     def test_a_bad_range_among_good_ones_stops_the_call(self):
         export = self.timed_export("09:00", "09:05", "23:50", "00:10", "00:20", "00:25")
-        cases = {"bad text": "abc", "reversed": "2-1", "missing block": "9-10", "across midnight": "3-4"}
+        cases = {
+            "bad text": ("abc", "expected a block range <first>-<last> or <n>"),
+            "reversed": ("2-1", "the first block is after the last"),
+            "missing block": ("9-10", "block 9 is not in the file (the range 9-10)"),
+            "across midnight": ("3-4", "blocks 3-4: the range runs across midnight"),
+        }
         positions = {"last": ("1-2", None), "first": (None, "1-2"), "middle": ("1-2", "5-6")}
-        for name, bad in cases.items():
+        for name, (bad, reason) in cases.items():
             for position, (before, after) in positions.items():
                 with self.subTest(f"{name} {position}"):
                     ranges = [text for text in (before, bad, after) if text]
@@ -574,12 +613,13 @@ class MomentPriceTest(unittest.TestCase):
 
                     self.assertEqual((1, ""), (done.returncode, done.stdout))
                     self.assertIn(bad, done.stderr)
+                    self.assertIn(reason, done.stderr)
 
     def test_a_bad_window_among_good_ones_stops_before_the_ledger_runs(self):
         query_file = self.plant_rows(LIVE_ROWS)
         cases = {
-            "bad timestamp": ((SINCE, "notatime"), "notatime"),
-            "reversed": ((UNTIL, SINCE), f"{UNTIL}..{SINCE}"),
+            "bad timestamp": ((SINCE, "notatime"), "notatime", "expected an ISO timestamp"),
+            "reversed": ((UNTIL, SINCE), f"{UNTIL}..{SINCE}", "--since is after --until"),
         }
         first = self.FIRST_WINDOW
         positions = {
@@ -587,7 +627,7 @@ class MomentPriceTest(unittest.TestCase):
             "first": lambda bad: (bad, first),
             "middle": lambda bad: (first, bad, first),
         }
-        for name, (bad, label) in cases.items():
+        for name, (bad, label, reason) in cases.items():
             for position, place in positions.items():
                 with self.subTest(f"{name} {position}"):
                     done = self.run_script(*self.window_args(*place(bad)))
@@ -595,6 +635,7 @@ class MomentPriceTest(unittest.TestCase):
                     self.assertEqual((1, ""), (done.returncode, done.stdout))
                     self.assertFalse(query_file.exists())
                     self.assertIn(label, done.stderr)
+                    self.assertIn(reason, done.stderr)
 
     def test_a_window_with_no_rows_among_good_ones_stops_the_call(self):
         self.plant_rows(LIVE_ROWS)
@@ -617,10 +658,20 @@ class MomentPriceTest(unittest.TestCase):
                 done = self.run_script(*args)
 
                 self.assertEqual((2, ""), (done.returncode, done.stdout))
-                self.assertIn(f"got {since_count} --since and {until_count} --until", done.stderr)
+                self.assertIn(f"error: price --session <id> --since <ts> --until <ts>, one --until for each --since: "
+                              f"got {since_count} --since and {until_count} --until\n", done.stderr)
 
     def test_a_lone_since_or_until_keeps_its_usage_text(self):
         cases = {"since": ["--since", SINCE], "until": ["--until", UNTIL]}
+        for name, flag in cases.items():
+            with self.subTest(name):
+                done = self.run_script("price", "--session", "7f3a-2c", *flag)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertIn("error: price --session <id> --since <ts> --until <ts>\n", done.stderr)
+
+    def test_a_single_pair_with_an_empty_since_or_until_keeps_its_usage_text(self):
+        cases = {"empty since": ["--since", "", "--until", UNTIL], "empty until": ["--since", SINCE, "--until", ""]}
         for name, flag in cases.items():
             with self.subTest(name):
                 done = self.run_script("price", "--session", "7f3a-2c", *flag)
@@ -635,6 +686,57 @@ class MomentPriceTest(unittest.TestCase):
                 done = self.run_script(*self.window_args(self.FIRST_WINDOW, bad))
 
                 self.assertEqual((2, ""), (done.returncode, done.stdout))
+
+    def test_the_usage_check_comes_before_the_count_check(self):
+        session = ["price", "--session", "7f3a-2c"]
+        cases = {
+            "empty since among two": [*session, "--since", "", "--since", SINCE, "--until", UNTIL],
+            "target with unequal counts": [*session, "extra", "--since", SINCE, "--since", SINCE, "--until", UNTIL],
+        }
+        for name, args in cases.items():
+            with self.subTest(name):
+                done = self.run_script(*args)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertIn("error: price --session <id> --since <ts> --until <ts>\n", done.stderr)
+                self.assertNotIn("got ", done.stderr)
+
+    def test_a_bad_timestamp_is_named_before_a_bad_session_id(self):
+        done = self.run_script("price", "--session", "zz", "--since", "notatime", "--until", UNTIL)
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn("expected an ISO timestamp", done.stderr)
+        self.assertNotIn("expected a session id", done.stderr)
+
+    def test_an_empty_since_or_until_is_ignored_on_an_export_and_a_check(self):
+        cases = {"price with empty since": ["price", RETRO, "1-6", "--since", ""],
+                 "check with empty until": ["check", RETRO, "--until", ""]}
+        for name, args in cases.items():
+            with self.subTest(name):
+                done = self.run_script(*args)
+
+                self.assertEqual(0, done.returncode, done.stderr)
+
+    def test_a_bad_export_command_line_names_the_export_form(self):
+        cases = {
+            "export with since": ["price", RETRO, "1-6", "--since", SINCE],
+            "two ranges with since": ["price", RETRO, "1-2", "3-4", "--since", SINCE],
+            "export with until": ["price", RETRO, "1-6", "--until", UNTIL],
+            "price without a range": ["price", RETRO],
+        }
+        for name, args in cases.items():
+            with self.subTest(name):
+                done = self.run_script(*args)
+
+                self.assertEqual((2, ""), (done.returncode, done.stdout))
+                self.assertIn("error: price <export.md> <first>-<last>\n", done.stderr)
+
+    def test_a_user_only_range_alone_prices_zero_calls(self):
+        text = SESSION_LINE + "## Block 1 · 09:00 · opus · 1 / 2 / 3\n## Block 2 · 09:05 · user\n"
+
+        done = self.run_script("price", self.export(text), "2")
+
+        self.assertEqual((0, "blocks 2-2 · 0 calls · 0 min · 0 tokens\n"), (done.returncode, done.stdout))
 
     def test_a_user_only_range_among_good_ones_adds_no_calls(self):
         text = SESSION_LINE + "## Block 1 · 09:00 · opus · 1 / 2 / 3\n## Block 2 · 09:05 · user\n"
@@ -663,17 +765,67 @@ class MomentPriceTest(unittest.TestCase):
 
         query = query_file.read_text()
         self.assertEqual(0, done.returncode, done.stderr)
-        self.assertEqual(1, query.count("select "))
-        self.assertIn("and ((ts >= '2026-11-22T14:55:40.000Z'", query)
-        self.assertIn(") or (ts >= '2026-11-22T14:57:50.000Z'", query)
+        expected = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
+                    "and ((ts >= '2026-11-22T14:55:40.000Z' and ts <= '2026-11-22T15:56:00.000Z') "
+                    "or (ts >= '2026-11-22T14:57:50.000Z' and ts <= '2026-11-22T15:58:10.000Z')) order by ts")
+        self.assertEqual(expected, query)
+
+    FIRST_CLAUSE = "and ((ts >= '2026-11-22T14:55:40.000Z'"
+    SECOND_CLAUSE = ") or (ts >= '2026-11-22T14:57:50.000Z'"
+
+    def test_a_failing_ledger_stop_carries_the_query_of_every_window(self):
+        self.plant_ledger("echo broken >&2\nexit 3\n")
+
+        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn("session 7f3a-2c", done.stderr)
+        self.assertIn(self.FIRST_CLAUSE, done.stderr)
+        self.assertIn(self.SECOND_CLAUSE, done.stderr)
+
+    def test_a_bad_row_stop_carries_the_query_of_every_window(self):
+        self.plant_rows(f"{LIVE_HEADER}{FIRST_ROW_TS}\topus\t1\n")
+
+        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
+
+        self.assertEqual((1, ""), (done.returncode, done.stdout))
+        self.assertIn("ledger row 1", done.stderr)
+        self.assertIn('from: ledger query "select', done.stderr)
+        self.assertIn(self.FIRST_CLAUSE, done.stderr)
+        self.assertIn(self.SECOND_CLAUSE, done.stderr)
+
+    def test_json_of_one_range_keeps_its_text(self):
+        done = self.run_script("price", RETRO, "1-2", "--json")
+
+        expected = ('{\n  "label": "blocks 1-2",\n  "calls": 2,\n  "minutes": 1,\n  "tokens": 46650,\n'
+                    '  "models": {\n    "opus": {\n      "fresh": 5100,\n      "cache_read": 40800,\n'
+                    '      "output": 750\n    }\n  }\n}\n')
+        self.assertEqual((0, expected), (done.returncode, done.stdout))
+
+    def test_a_bad_single_range_keeps_its_stderr(self):
+        midnight = self.timed_export("23:50", "00:10")
+        cases = {
+            "not a range": (RETRO, "abc",
+                            "moment_price price: 'abc': expected a block range <first>-<last> or <n>\n"),
+            "reversed": (RETRO, "6-1", "moment_price price: '6-1': the first block is after the last; "
+                                       "expected <first>-<last> with first <= last\n"),
+            "missing block": (RETRO, "5-40", f"moment_price price: {RETRO}: block 40 is not in the file "
+                                             "(the range 5-40)\n"),
+            "across midnight": (midnight, "1-2", "moment_price price: blocks 1-2: the range runs across midnight; "
+                                                 "split it at midnight\n"),
+        }
+        for name, (export, range_text, expected) in cases.items():
+            with self.subTest(name):
+                done = self.run_script("price", export, range_text)
+
+                self.assertEqual((1, "", expected), (done.returncode, done.stdout, done.stderr))
 
     def test_one_window_keeps_the_query_text(self):
         query_file = self.plant_rows(LIVE_ROWS)
 
         self.run_script(*self.live_args())
 
-        columns = "ts, model, input_tokens, cache_creation_tokens, cache_read_tokens, output_tokens, duration_ms"
-        expected = (f"select {columns} from otel_api_request where session = '7f3a-2c' "
+        expected = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
                     "and ts >= '2026-11-22T14:55:42.777Z' and ts <= '2026-11-22T15:58:10.000Z' order by ts")
         self.assertEqual(expected, query_file.read_text())
 
@@ -682,8 +834,7 @@ class MomentPriceTest(unittest.TestCase):
 
         done = self.run_script(*self.live_args())
 
-        columns = "ts, model, input_tokens, cache_creation_tokens, cache_read_tokens, output_tokens, duration_ms"
-        sql = (f"select {columns} from otel_api_request where session = '7f3a-2c' "
+        sql = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
                "and ts >= '2026-11-22T14:55:42.777Z' and ts <= '2026-11-22T15:58:10.000Z' order by ts")
         expected = (f"moment_price price: no otel_api_request rows for session 7f3a-2c in the window {SINCE}..{UNTIL}; "
                     f'rows may not be collected yet; rerun after `ledger collect`; check with: ledger query "{sql}"\n')

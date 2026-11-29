@@ -22,7 +22,7 @@ Each block range argument of an export is split on `,`, and each part is read as
 
 ## Evidence
 
-Before the change `test_a_comma_list_prints_the_line_of_the_space_list` and `test_a_bad_part_of_a_comma_list_stops_the_call` failed: the comma list hit the range error. After the change `test_moment_price.py` passes (59 tests).
+Before the change `test_a_comma_list_prints_the_line_of_the_space_list` and 3 other comma-list tests failed: the comma list hit the range error. After the change `test_moment_price.py` passes (73 tests).
 
 ## Result
 
@@ -34,4 +34,4 @@ None.
 
 ## Back-out
 
-Revert the split on `,` in `export_selection` of `moment_price.py` and the two tests.
+Revert the split on `,` in `export_selection` of `moment_price.py` and the four comma-list tests.

@@ -126,3 +126,9 @@ sentence is the orchestrating session's ruling, at the end.
 - 2026-11-29, lane session: the split is on `,` with no trim. An empty part or a part with a space stops the call with
   that part's message.
 - Ruled (b) 2026-11-29 by the lane session under agent-evals-c3-owner's brief: the Phase 1 change note's evidence line reads "and 14 other new tests of this change in `test_moment_price.py` failed" (23 tests added, 15 fail on the old script); the earlier run note that kept the note as it is is withdrawn.
+- 2026-11-29, lane session: the close pass added tests, so the count in ruling (b) above is replaced: the Phase 1 change
+  note reads "and 19 other new tests of this change" (20 Phase 1 tests fail on the base script).
+- 2026-11-29, lane session: AC14 was run live on session 302dfd3b with windows 08:10 to 08:12 and 08:40 to 08:43 UTC:
+  7 + 42 = 49 calls, 760,982 + 2,446,096 = 3,207,078 tokens. It passes.
+- 2026-11-29, lane session: the smell-reviewer's one nit (no line for `merged_ranges` in the owner list) is in a
+  CLAUDE.md, which the brief says never to edit. The proposed line goes in the report to agent-evals-c3-owner.

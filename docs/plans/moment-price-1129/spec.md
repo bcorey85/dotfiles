@@ -126,7 +126,7 @@ Contracts are folded in: this is one slice. Write the tests first and record the
 | `test_a_request_in_two_touching_windows_is_counted_once` | first until equals second since |
 | `test_overlapping_block_ranges_count_a_block_once` | `RETRO 1-3 2-4` has the `1-4` totals and minutes; label `blocks 1-3, 2-4` |
 | `test_identical_ranges_count_once_and_the_label_shows_both` | export and live subtests |
-| `test_adjacent_block_ranges_read_fewer_minutes_than_one_range` | `1-3 4-6` and `1-6`: same tokens, fewer minutes |
+| `test_adjacent_block_ranges_read_fewer_minutes_than_one_range` | `1-2 3-4` and `1-4`: same tokens, fewer minutes |
 | `test_minutes_of_several_windows_round_once` | four 20 second windows print 1 min |
 | `test_ranges_on_two_days_with_the_same_clock_times_add_their_minutes` | inline export; two 10 min ranges print 20 |
 | `test_a_bad_range_among_good_ones_stops_the_call` | bad text, reversed, missing block, across midnight: exit 1, empty stdout, that range named |
@@ -134,7 +134,7 @@ Contracts are folded in: this is one slice. Write the tests first and record the
 | `test_a_window_with_no_rows_among_good_ones_stops_the_call` | names that window; the check query holds only its times |
 | `test_unequal_since_and_until_counts_exit_2` | 2/1, 1/2, 2/0 and 0/2; stderr holds both counts |
 | `test_a_lone_since_or_until_keeps_its_usage_text` | 1/0 and 0/1; today's text |
-| `test_an_empty_since_among_good_ones_exits_2` | exit 2 |
+| `test_an_empty_since_or_until_among_good_ones_exits_2` | empty since and empty until: exit 2 |
 | `test_a_user_only_range_among_good_ones_adds_no_calls` | exit 0; calls and tokens of the other range |
 | `test_ranges_in_any_order_sum_the_same` | `16-17 1-2`: same totals and JSON `models`; label in given order |
 | `test_json_of_several_ranges_has_the_same_five_keys` | exact key list |
@@ -155,14 +155,14 @@ Two short ranges far apart print one line that sums only those two. A block or r
 
 #### Automated Verification:
 
-- [ ] **Run-verified**: two block ranges print one line — `python3 claude/.claude/scripts/tools/moment_price.py price tests/scripts/fixtures/moment_price_retro_session.md 1-2 16-17`
-- [ ] **Test-verified**: the merge module and the script's old and new tests pass — `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_merged_ranges.py test_moment_price.py`
-- [ ] **Lint-verified**: no findings — `bash tests/lint.sh claude/.claude/scripts/tools/moment_price.py claude/.claude/scripts/lib/merged_ranges.py tests/scripts/test_moment_price.py tests/scripts/test_merged_ranges.py`
-- [ ] **Agent-run**: the change log is valid — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-moment-price-ranges/docs/changes`
+- [x] **Run-verified**: two block ranges print one line — `python3 claude/.claude/scripts/tools/moment_price.py price tests/scripts/fixtures/moment_price_retro_session.md 1-2 16-17`
+- [x] **Test-verified**: the merge module and the script's old and new tests pass — `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_merged_ranges.py test_moment_price.py`
+- [x] **Lint-verified**: no findings — `bash tests/lint.sh claude/.claude/scripts/tools/moment_price.py claude/.claude/scripts/lib/merged_ranges.py tests/scripts/test_moment_price.py tests/scripts/test_merged_ranges.py`
+- [x] **Agent-run**: the change log is valid — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-moment-price-ranges/docs/changes`
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: run `price --session` on a real recent session with two windows minutes apart; calls and tokens equal the two single-window calls when no request overlaps both.
+- [x] **Manual-verified**: run `price --session` on a real recent session with two windows minutes apart; calls and tokens equal the two single-window calls when no request overlaps both.
 
 ## Phase 2: A comma list of block ranges reads as the space list
 
@@ -200,10 +200,10 @@ A comma list and the space list print the same line. One bad part stops the call
 
 #### Automated Verification:
 
-- [ ] **Run-verified**: the comma list prints one line — `python3 claude/.claude/scripts/tools/moment_price.py price tests/scripts/fixtures/moment_price_retro_session.md 1-2,16-17`
-- [ ] **Test-verified**: the old and new script tests pass — `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_moment_price.py`
-- [ ] **Lint-verified**: no findings — `bash tests/lint.sh claude/.claude/scripts/tools/moment_price.py tests/scripts/test_moment_price.py`
-- [ ] **Agent-run**: the change log is valid — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-moment-price-ranges/docs/changes`
+- [x] **Run-verified**: the comma list prints one line — `python3 claude/.claude/scripts/tools/moment_price.py price tests/scripts/fixtures/moment_price_retro_session.md 1-2,16-17`
+- [x] **Test-verified**: the old and new script tests pass — `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_moment_price.py`
+- [x] **Lint-verified**: no findings — `bash tests/lint.sh claude/.claude/scripts/tools/moment_price.py tests/scripts/test_moment_price.py`
+- [x] **Agent-run**: the change log is valid — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-moment-price-ranges/docs/changes`
 
 #### Manual Verification:
 
@@ -218,10 +218,10 @@ A comma list and the space list print the same line. One bad part stops the call
 ### Success Criteria
 
 - [ ] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
-- [ ] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
-- [ ] The fix-diff gate passed
-- [ ] Every acceptance criterion mapped to a test or explicitly retired
-- [ ] Concentration counts stated
+- [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
+- [x] The fix-diff gate passed
+- [x] Every acceptance criterion mapped to a test or explicitly retired
+- [x] Concentration counts stated
 - [ ] Recap and smoke-test checklist delivered
 
 #### Automated Verification:

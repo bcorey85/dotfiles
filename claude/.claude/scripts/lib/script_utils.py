@@ -625,9 +625,9 @@ def commits_since(repo, commit):
 
 
 def tracks_path(folder, word):
-    """True when `git ls-files` lists a tracked path for `word` (literal pathspec) in `folder`, a deleted file too. A
-    git failure reads as no."""
-    listed = git_output(folder, "--literal-pathspecs", "ls-files", "--", word)
+    """True when `git ls-files` lists a tracked path for `word` in `folder`, a deleted file too. `word` is read as
+    `git checkout` reads it: a magic pathspec (`:/f`) or a glob (`docs/*.md`) counts. A git failure reads as no."""
+    listed = git_output(folder, "ls-files", "--", word)
     return bool(listed)
 
 

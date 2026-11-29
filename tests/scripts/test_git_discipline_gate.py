@@ -1309,7 +1309,12 @@ class PushUnruledAsksTest(GateCaseBase):
         open_phase_asks(self.repo, [PLAIN_ASK], "feature")
         commands = ("git switch other && git push origin HEAD", "git checkout other && git push",
                     "git checkout -b new && git push -u origin HEAD", "git -C . switch other; git push",
-                    f"git -C {self.repo} checkout other && git -C {self.repo} push")
+                    f"git -C {self.repo} checkout other && git -C {self.repo} push",
+                    "git checkout -bnew && git push", "git checkout -Bnew && git push",
+                    "git checkout --orphan=new && git push", "git checkout --detach && git push",
+                    "git checkout --det && git push", "git checkout -d && git push",
+                    "git checkout --detach HEAD && git push", "git checkout -d HEAD && git push",
+                    "git checkout - && git push", "git checkout -q other && git push")
         for command in commands:
             with self.subTest(command=command):
                 self.assert_silent_pass(command)
@@ -1321,9 +1326,15 @@ class PushUnruledAsksTest(GateCaseBase):
     def test_a_push_after_a_path_checkout_or_before_a_switch_or_in_another_folder_is_denied(self):
         open_phase_asks(self.repo, [PLAIN_ASK], "feature")
         elsewhere = self.repo_on("feature")
+        (self.repo / "docs").mkdir()
+        write_and_commit(self.repo, "docs/a.md", "a\n", "docs")
         commands = ("git checkout -- f && git push", "git checkout other -- f && git push",
                     "git checkout -p other && git push", "git push && git switch other",
-                    f"git -C {elsewhere} switch other && git push", "git checkout app.py && git push")
+                    f"git -C {elsewhere} switch other && git push", "git checkout app.py && git push",
+                    "git checkout -q app.py && git push", "git checkout --ours app.py && git push",
+                    "git checkout --theirs app.py && git push", "git checkout ':/app.py' && git push",
+                    "git checkout 'docs/*.md' && git push", "git checkout HEAD && git push",
+                    "git checkout @ && git push")
         for command in commands:
             with self.subTest(command=command):
                 self.assert_denied(command, self.DENIED, cwd=self.repo)
@@ -1332,7 +1343,10 @@ class PushUnruledAsksTest(GateCaseBase):
         linked = self.tmp / "linked"
         git(self.repo, "worktree", "add", "-q", "-b", "lane2", str(linked))
         open_phase_asks(linked, [PLAIN_ASK], "lane2")
-        self.assert_denied("git checkout . && git push", self.DENIED, cwd=linked)
+        for command in ("git checkout . && git push", "git checkout -q . && git push",
+                        "git checkout -f app.py && git push"):
+            with self.subTest(command=command):
+                self.assert_denied(command, self.DENIED, cwd=linked)
 
     def test_a_push_after_a_checkout_of_a_deleted_tracked_file_is_denied(self):
         open_phase_asks(self.repo, [PLAIN_ASK], "feature")

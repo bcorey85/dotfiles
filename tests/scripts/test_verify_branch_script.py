@@ -2250,15 +2250,8 @@ CLOSE_PASS_DONE_ROW = {"item": "Phase 2: close pass", "verdict": "done", "file":
                        "evidence": "e"}
 
 
-class ClosePassRowTest(VerifyBranchBase):
-    def setUp(self):
-        super().setUp()
-        self.task_dir(spec=CLOSE_PASS_SPEC)
-        self.assertEqual(self.prep().returncode, 0)
-        reviewed = self.log_review()
-        self.assertEqual(reviewed.returncode, 0, reviewed.stderr)
-        self.assertIn("REVIEW: ran", self.prep().stdout)
-        self.plan_path = self.repo / "docs" / "plans" / "LED-9-thing" / "spec.md"
+class ClosePassRowHelpers:
+    """Row logging and the neutral-row control, for a VerifyBranchBase test of a done close-pass row."""
 
     dump = LogTest.dump
 
@@ -2268,10 +2261,40 @@ class ClosePassRowTest(VerifyBranchBase):
     def rerun_prep(self):
         self.assertEqual(self.prep().returncode, 0)
 
+    def assert_logged_like_a_neutral_row(self, row):
+        """The row logs with the same stdout, stderr and exit code as a row of the same verdict whose item names no
+        close pass in its words, once the item text itself is put back."""
+        done = self.log_with(row)
+        self.rerun_prep()
+        neutral_item = row["item"].replace("close pass", "wrap-up")
+        if neutral_item == row["item"]:
+            neutral_item = f"{row['item']} again"
+        control = self.log_with({**row, "item": neutral_item})
+        self.assertEqual(control.returncode, done.returncode, done.stderr)
+        self.assertEqual(control.stdout.replace(neutral_item, row["item"]), done.stdout)
+        self.assertEqual(control.stderr.replace(neutral_item, row["item"]), done.stderr)
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertNotIn("open criteria boxes", done.stderr)
+        self.rerun_prep()
+
+
+class ClosePassRowTest(ClosePassRowHelpers, VerifyBranchBase):
+    def setUp(self):
+        super().setUp()
+        self.task_dir(spec=CLOSE_PASS_SPEC)
+        self.assertEqual(self.prep().returncode, 0)
+        reviewed = self.log_review()
+        self.assertEqual(reviewed.returncode, 0, reviewed.stderr)
+        self.assertIn("REVIEW: ran", self.prep().stdout)
+        self.plan_path = self.repo / "docs" / "plans" / "LED-9-thing" / "spec.md"
+
     def test_a_done_row_for_a_close_pass_with_an_open_box_exits_2_names_the_box_and_writes_nothing(self):
         done = self.log_with(CLOSE_PASS_DONE_ROW)
         self.assertEqual(done.returncode, 2)
-        self.assertIn("docs/plans/LED-9-thing/spec.md:20 `pytest` passes", done.stderr)
+        self.assertIn("row `Phase 2: close pass` is `done`", done.stderr)
+        listed = [line.strip() for line in done.stderr.splitlines()
+                  if line.startswith("  docs/plans/LED-9-thing/spec.md:")]
+        self.assertEqual(["docs/plans/LED-9-thing/spec.md:20 `pytest` passes"], listed)
         self.assertNotIn("manual box", done.stderr)
         self.assertNotIn("CI-verified", done.stderr)
         self.assertIn("Nothing was written", done.stderr)
@@ -2291,78 +2314,97 @@ class ClosePassRowTest(VerifyBranchBase):
         self.plan_path.write_text(REAL_CLOSE_PASS_SPEC)
         done = self.log_with(CLOSE_PASS_DONE_ROW)
         self.assertEqual(done.returncode, 2, done.stderr)
-        for box in ("Quality checks green on the touched test files", "Every reviewer finding fixed",
-                    "The fix-diff gate passed", "Every acceptance criterion mapped to a test",
-                    "Concentration counts stated", "Recap and smoke-test checklist delivered"):
-            self.assertIn(box, done.stderr)
+        spec_lines = REAL_CLOSE_PASS_SPEC.splitlines()
+        section_start = spec_lines.index("## Phase 2: Close pass")
+        expected = []
+        for line_number, line in enumerate(spec_lines, start=1):
+            if line_number <= section_start or not line.startswith("- [ ] "):
+                continue
+            if "**Agent-run**" in line:
+                continue
+            box_text = line.removeprefix("- [ ] ")
+            expected.append(f"docs/plans/LED-9-thing/spec.md:{line_number} {box_text}")
+        self.assertEqual(6, len(expected))
+        listed = [line.strip() for line in done.stderr.splitlines()
+                  if line.startswith("  docs/plans/LED-9-thing/spec.md:")]
+        self.assertEqual(expected, listed)
         self.assertNotIn("reports no open finding", done.stderr)
         self.assertEqual(self.verifier_rows(), [])
+        self.assertIsNot(self.context().get("logged"), True)
 
     def test_the_refusal_gives_each_caller_its_own_fix(self):
         stderr = self.log_with(CLOSE_PASS_DONE_ROW).stderr
         self.assertIn("Inside /close-branch Step 5, leave the row out", stderr)
+        self.assertEqual(1, stderr.count("leave the row out"))
+        self.assertNotIn("leave the row out", stderr.split("Anywhere else")[1])
         self.assertIn("Anywhere else (/verify-branch included), finish the pass and tick the boxes, or send the row "
                       "as `partial`", stderr)
 
     def test_ticked_boxes_and_only_exempt_open_boxes_log_done_as_before(self):
         self.plan_path.write_text(CLOSE_PASS_SPEC.replace("- [ ] `pytest` passes", "- [x] `pytest` passes"))
+        self.assert_logged_like_a_neutral_row(CLOSE_PASS_DONE_ROW)
         done = self.log_with(CLOSE_PASS_DONE_ROW)
-        self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("CLEAN", done.stdout)
         self.assertIn("verdicts: 7 items done=7", done.stdout)
 
     def test_a_plan_with_no_close_pass_logs_a_close_pass_row_as_before(self):
         self.plan_path.write_text(SPEC)
+        self.assert_logged_like_a_neutral_row(CLOSE_PASS_DONE_ROW)
         done = self.log_with(CLOSE_PASS_DONE_ROW)
-        self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("CLEAN", done.stdout)
 
     def test_a_close_pass_row_with_another_verdict_is_logged_as_before(self):
         for verdict in ("partial", "missing"):
             with self.subTest(verdict=verdict):
-                done = self.log_with({**CLOSE_PASS_DONE_ROW, "verdict": verdict})
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertNotIn("open criteria boxes", done.stderr)
-                self.assertIn(f"{verdict}=1", done.stdout)
-                self.rerun_prep()
+                self.assert_logged_like_a_neutral_row({**CLOSE_PASS_DONE_ROW, "verdict": verdict})
 
     def test_a_row_that_names_another_phase_or_only_mentions_a_close_pass_is_logged_as_before(self):
         items = ["Phase 1: build, before the close pass", "Phase 2: the fix-diff gate passed",
                  "AC2: second thing, checked before the close pass"]
         for item in items:
             with self.subTest(item=item):
-                done = self.log_with({**CLOSE_PASS_DONE_ROW, "item": item})
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertNotIn("open criteria boxes", done.stderr)
-                self.rerun_prep()
+                self.assert_logged_like_a_neutral_row({**CLOSE_PASS_DONE_ROW, "item": item})
 
     def test_a_numeric_item_on_a_done_row_is_logged_as_before(self):
         rows = json.loads(self.dump([{**CLOSE_PASS_DONE_ROW, "item": "5"}]))
         rows[0]["item"] = 5
         done = self.log("--rows", "-", stdin=json.dumps(rows))
+        self.rerun_prep()
+        control = self.log_with({**CLOSE_PASS_DONE_ROW, "item": "5"})
         self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(control.returncode, done.returncode, control.stderr)
+        self.assertEqual(control.stdout, done.stdout)
+        self.assertEqual(control.stderr, done.stderr)
         self.assertIn("CLEAN", done.stdout)
 
     def test_a_plan_that_does_not_parse_fails_with_the_parsers_line(self):
         self.plan_path.write_text(CLOSE_PASS_SPEC.replace("## Phase 2: Close pass", "## Phase 7: Other"))
         done = self.log_with(CLOSE_PASS_DONE_ROW)
         self.assertEqual(done.returncode, 2)
-        self.assertIn("docs/plans/LED-9-thing/spec.md:", done.stderr)
+        self.assertRegex(done.stderr, r"LED-9-thing/spec\.md:\d+: ")
+        self.assertNotIn("open criteria boxes", done.stderr)
+        self.assertIn("Phase 2 is in Phase Status but the plan has no '## Phase 2' section.", done.stderr)
         self.assertEqual(self.verifier_rows(), [])
 
+    def test_the_refusal_names_the_boxes_the_shared_reader_returns(self):
+        scripts = self.temp_root / "scripts"
+        toolkit_paths.scripts_copy_with_sentinel_boxes(SCRIPT_DIR.parent, scripts)
 
-class ClosePassRowWithoutPlanTest(VerifyBranchBase):
-    dump = LogTest.dump
+        done = subprocess.run([str(scripts / "review" / "verify-log"), "--rows", "-"], cwd=self.repo, env=self.env,
+                              capture_output=True, text=True, input=self.dump([CLOSE_PASS_DONE_ROW]))
 
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("docs/plans/LED-9-thing/spec.md:99 sentinel box", done.stderr)
+
+
+class ClosePassRowWithoutPlanTest(ClosePassRowHelpers, VerifyBranchBase):
     def test_a_done_close_pass_row_with_no_plan_is_logged_as_before(self):
         self.task_dir(spec=None, criteria=None)
         self.assertEqual(self.prep().returncode, 0)
         reviewed = self.log_review()
         self.assertEqual(reviewed.returncode, 0, reviewed.stderr)
         self.assertIn("REVIEW: ran", self.prep().stdout)
-        done = self.log("--rows", "-", stdin=self.dump([CLOSE_PASS_DONE_ROW]))
-        self.assertNotIn("open criteria boxes", done.stderr)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assert_logged_like_a_neutral_row(CLOSE_PASS_DONE_ROW)
 
 
 @unittest.skipUnless(toolkit_paths.REAL_PLANS_ENABLED, toolkit_paths.REAL_PLANS_SKIP_REASON)

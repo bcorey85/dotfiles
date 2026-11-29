@@ -83,6 +83,18 @@ def script_in(scripts_root, name):
     return found[0]
 
 
+SENTINEL_BOX_READER = '\n\ndef open_criteria_boxes(plan_lines, entry):\n    return [(99, "sentinel box")]\n'
+
+
+def scripts_copy_with_sentinel_boxes(source, target):
+    """Copy the scripts folder `source` to `target`, with the shared close-pass box reader replaced by one that
+    returns the single box `(99, "sentinel box")`. A gate run from the copy names that box only when it reads the
+    boxes through the shared reader."""
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
+    with open(pathlib.Path(target) / "lib" / "close_pass_boxes.py", "a", encoding="utf-8") as reader_file:
+        reader_file.write(SENTINEL_BOX_READER)
+
+
 # The env var that names the guard folder, so a reload or a child test process reuses it.
 LEDGER_GUARD_VARIABLE = "TOOLKIT_TEST_LEDGER_GUARD"
 # The exit code of the guard's `ledger`: EX_SOFTWARE, so a script that reaches it reports a failed ledger call.

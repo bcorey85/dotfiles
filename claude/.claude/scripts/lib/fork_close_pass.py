@@ -66,14 +66,17 @@ def coder_ticks(coder_transcript):
 
 
 def note_unreadable_metas(fork_transcript):
-    """A stderr line for each sibling subagent transcript whose meta file is missing, unreadable or not a JSON
-    object. Such an agent is never read as a child of the fork."""
+    """A stderr line for each sibling subagent whose meta file is missing, unreadable or not a JSON object, whether
+    or not its transcript is written. Such an agent is never read as a child of the fork."""
     folder = pathlib.Path(fork_transcript).parent
     transcript_pattern = script_utils.subagent_transcript_name("*")
-    for transcript in sorted(folder.glob(transcript_pattern)):
-        if transcript == pathlib.Path(fork_transcript):
-            continue
-        meta_file = transcript.with_suffix(script_utils.SUBAGENT_META_SUFFIX)
+    meta_pattern = script_utils.subagent_meta_name("*")
+    fork_meta = pathlib.Path(fork_transcript).with_suffix(script_utils.SUBAGENT_META_SUFFIX)
+    meta_files = {transcript.with_suffix(script_utils.SUBAGENT_META_SUFFIX)
+                  for transcript in folder.glob(transcript_pattern)}
+    meta_files.update(folder.glob(meta_pattern))
+    meta_files.discard(fork_meta)
+    for meta_file in sorted(meta_files):
         problem = script_utils.json_object_problem(meta_file)
         if problem:
             print(f"fork-close-pass: skipped {meta_file}: {problem}", file=sys.stderr)
@@ -83,7 +86,8 @@ def run_ticks(fork_transcript, fork_id):
     """The distinct Ticks of the coders whose meta file names the fork as parent, in the order read."""
     note_unreadable_metas(fork_transcript)
     ticks = {}
-    for agent_id in loop_transcript.children_named_by_meta(fork_transcript, fork_id):
+    child_ids = loop_transcript.children_named_by_meta(fork_transcript, fork_id, report_torn=False)
+    for agent_id in child_ids:
         coder_transcript = script_utils.sibling_transcript_path(fork_transcript, agent_id)
         agent_type = loop_transcript.agent_meta(coder_transcript).get("agentType")
         if not isinstance(agent_type, str) or not script_utils.CODERS.match(agent_type):

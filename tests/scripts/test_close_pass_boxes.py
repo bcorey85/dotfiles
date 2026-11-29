@@ -40,6 +40,7 @@ CLOSE_PASS_PLAN = """# Plan
 - [ ] `pytest` passes
   - [ ] nested box is not read
 - [ ] N/A: nothing to run
+- [ ] None: nothing to run
 * [ ] N/A: star bullet
 * [ ] **CI-verified**: star bullet
 -  [ ] N/A two spaces

@@ -409,21 +409,21 @@ def refuse_open_close_pass_rows(rows, context):
     """Raise VerifyError for a `done` row that names a close-pass phase of the plan whose criteria boxes are open.
     Fails closed when a `done` row has the close-pass shape and the plan does not parse; no plan or no such row
     changes nothing."""
-    numbers = {}
+    rows_by_number = {}
     for row in rows:
         if row["verdict"] != "done":
             continue
         number = close_pass_boxes.close_pass_row_number(str(row["item"]))
         if number is not None:
-            numbers[number] = row
-    if not numbers or not context["plan"]:
+            rows_by_number[number] = row
+    if not rows_by_number or not context["plan"]:
         return
 
     plan_lines = read_source(context["plan"], "plan").splitlines()
     plan_rel = context["planRel"]
     phases = close_pass_phases(plan_lines, plan_rel)
     for entry in phases:
-        row = numbers.get(entry["number"])
+        row = rows_by_number.get(entry["number"])
         if row is None:
             continue
         open_boxes = close_pass_boxes.open_criteria_boxes(plan_lines, entry)

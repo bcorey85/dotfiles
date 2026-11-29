@@ -14,7 +14,7 @@ test: "tests/scripts/test_fork_close_pass.py::ForkClosePassTests::test_a_ticked_
 
 ## Change
 
-lib/fork_close_pass.py reads the fork and its child coders, linked by parentAgentId. It reads box state through lib/close_pass_boxes.py. It fails open with a stderr line and keeps no state file.
+lib/fork_close_pass.py reads the fork and its child coders, linked by parentAgentId. It reads box state through lib/close_pass_boxes.py. It fails open with a stderr line, which names each unreadable meta file once, and keeps no state file.
 
 ## Evidence
 

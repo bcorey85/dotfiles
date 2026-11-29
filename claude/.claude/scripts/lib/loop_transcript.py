@@ -436,10 +436,11 @@ def own_tool_calls(transcript_path):
     return calls
 
 
-def children_named_by_meta(fork_transcript, fork_id):
-    """The agent ids of the sibling transcripts whose meta names the code-fork as parent."""
+def children_named_by_meta(fork_transcript, fork_id, report_torn=True):
+    """The agent ids of the sibling transcripts whose meta names the code-fork as parent. `report_torn` is
+    agent_meta's."""
     folder = pathlib.Path(fork_transcript).parent
-    entries = subagent_entries(folder, report_torn=True)
+    entries = subagent_entries(folder, report_torn=report_torn)
     return [agent_id for agent_id, _transcript, meta in entries if meta.get("parentAgentId") == fork_id]
 
 

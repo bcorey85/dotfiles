@@ -5,7 +5,7 @@ Usage: herdr-lane-sweep [-h|--help]
 
 A lane is a worktree that `herdr-worktree` started from a brief, with one entry under
 ${XDG_STATE_HOME:-$HOME/.local/state}/herdr-lanes/. herdr-worktree runs this
-sweep on every run, once its arguments and repo are checked, and herdr-wake-limited
+sweep on every run, once its arguments, repo and base are checked, and herdr-wake-limited
 starts it at most once every 10 minutes. It prints one line per lane on stdout:
 `closed <name>` or `kept <name>: <reason>`.
 

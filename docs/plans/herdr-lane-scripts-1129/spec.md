@@ -18,7 +18,7 @@ Four herdr lane defects are fixed. The four herdr test files pass with no networ
 - [x] Phase 2: Base gaps in herdr-worktree (risk: low)
 - [x] Phase 3: Prune `--remove`, the pushed module, `--check` by the close rules (risk: high)
 - [x] Phase 4: The close path and the sweep's reading (risk: high)
-- [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -404,7 +404,7 @@ A lane started from a branch behind its upstream starts from the upstream tip, o
 ## Plan Deviations
 
 - The test stub changed from a `herdr-api agent list` stderr stub to a `python3` shim; no acceptance criterion changes.
-- Phase 3 adds `scripts/.local/lib/worktree_plan_files.py` (plan-file helpers moved out of prune to keep it under 1000 lines; `untracked_plan_files` and `delete_plan_files` take the folder as an argument); no acceptance criterion changes.
+- Phase 3 adds `scripts/.local/lib/worktree_plan_files.py` (plan-file helpers moved out of prune to keep it under 1000 lines; `untracked_plan_files` and `delete_plan_files` take the tree and derive the plan folder through `plan_folder`); no acceptance criterion changes.
 - Phase 3 moves `Process`, `PROC_ROOT` and `LSOF_TIMEOUT_SECONDS` to `worktree_processes`; tests patch them there; no acceptance criterion changes.
 
 ## Out of Scope

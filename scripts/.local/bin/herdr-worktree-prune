@@ -847,7 +847,8 @@ def find_tree(worktrees, path):
     for tree in worktrees:
         if real(tree.path) == path_real:
             return tree
-    raise PruneError(f"{path} is not a worktree of this repository")
+    hint = "; if a removal stopped part way, delete the leftover folder by hand, then rerun"
+    raise PruneError(f"{path} is not a worktree of this repository{hint if os.path.isdir(path) else ''}")
 
 
 def check_path(repo, path, lane):

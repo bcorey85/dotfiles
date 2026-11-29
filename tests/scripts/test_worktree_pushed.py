@@ -15,7 +15,6 @@ from stubs import SCRIPT_LIB_DIR, write_stub
 LIB_FOLDER = pathlib.Path(os.environ.get("WORKTREE_LIB") or SCRIPT_LIB_DIR)
 sys.path.insert(0, str(LIB_FOLDER))
 
-import worktree_git  # noqa: E402
 import worktree_pushed  # noqa: E402
 
 REAL_GIT = shutil.which("git")
@@ -61,11 +60,22 @@ class PushedVerdictTest(unittest.TestCase):
         self.git(self.main, "checkout", "-q", "main")
         return tip
 
+    def advance_origin_branch(self, branch, name, tag=None, force=False):
+        """From a second clone, commit `name` on origin's `branch` (rewriting it when `force`), tagged `tag`."""
+        other = self.root / "other"
+        if not other.exists():
+            self.git(self.root, "clone", "-q", str(self.origin), str(other))
+        start = "origin/main" if force else f"origin/{branch}"
+        self.git(other, "checkout", "-q", "-B", branch, start)
+        (other / name).write_text("y\n")
+        self.git(other, "add", name)
+        self.git(other, "commit", "-q", "-m", name)
+        if tag:
+            self.git(other, "tag", tag)
+        self.git(other, "push", "-q", "--force", "--tags", "origin", branch)
+
     def verdict(self, branch, tip):
         return worktree_pushed.pushed_verdict(self.repo, branch, tip)
-
-    def tracking_refs(self):
-        return self.git(self.main, "for-each-ref", "refs/remotes")
 
     def test_a_fresh_branch_with_no_commits_is_pushed(self):
         tip = self.git(self.main, "rev-parse", "main")
@@ -102,17 +112,15 @@ class PushedVerdictTest(unittest.TestCase):
 
     def test_a_remote_branch_ahead_of_the_tip_is_pushed(self):
         tip = self.branch_with_commits("lane")
-        self.git(self.main, "checkout", "-q", "lane")
-        self.commit("more.txt")
         self.git(self.main, "push", "-q", "origin", "lane")
-        self.git(self.main, "checkout", "-q", "main")
+        self.advance_origin_branch("lane", "more.txt")
 
         self.assertEqual(self.verdict("lane", tip).unpushed_count, 0)
 
     def test_a_force_pushed_remote_branch_leaves_the_old_tip_unpushed(self):
         tip = self.branch_with_commits("lane")
         self.git(self.main, "push", "-q", "origin", "lane")
-        self.git(self.main, "push", "-q", "--force", "origin", "main:lane")
+        self.advance_origin_branch("lane", "rewritten.txt", force=True)
 
         self.assertEqual(self.verdict("lane", tip).unpushed_count, 1)
 
@@ -136,11 +144,25 @@ class PushedVerdictTest(unittest.TestCase):
     def test_no_tracking_ref_is_written(self):
         tip = self.branch_with_commits("lane")
         self.git(self.main, "push", "-q", "origin", "lane")
-        before = self.tracking_refs()
+        self.git(self.main, "fetch", "-q", "origin")
+        self.git(self.main, "config", "remote.origin.tagOpt", "--tags")
+        self.advance_origin_branch("lane", "more.txt", tag="v1")
+        before = self.git(self.main, "for-each-ref")
 
         self.verdict("lane", tip)
 
-        self.assertEqual(self.tracking_refs(), before)
+        self.assertEqual(self.git(self.main, "for-each-ref"), before)
+
+    def test_origin_without_the_own_branch_makes_no_fetch_call(self):
+        tip = self.branch_with_commits("lane")
+        log = self.root / "git.log"
+        self.stub_git(f'echo "$@" >> {log}\nexec {REAL_GIT} "$@"')
+
+        self.verdict("lane", tip)
+
+        calls = log.read_text().splitlines()
+        self.assertTrue(any("ls-remote" in call for call in calls), calls)
+        self.assertEqual([call for call in calls if " fetch " in f" {call} "], [])
 
     def test_an_unresolvable_tip_is_an_error(self):
         result = self.verdict("lane", "0" * 40)
@@ -222,11 +244,6 @@ class ParseHeadLineTest(unittest.TestCase):
                      f"{'a' * 40} refs/heads/x"):
             with self.subTest(line):
                 self.assertIsNone(worktree_pushed.parse_head_line(line))
-
-
-class FetchTimeoutTest(unittest.TestCase):
-    def test_the_timeout_constant_lives_in_the_git_module(self):
-        self.assertEqual(worktree_pushed.FETCH_TIMEOUT_SECONDS, worktree_git.FETCH_TIMEOUT_SECONDS)
 
 
 if __name__ == "__main__":

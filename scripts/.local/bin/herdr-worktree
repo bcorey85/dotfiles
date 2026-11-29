@@ -261,11 +261,11 @@ if [ -z "$base" ]; then
     # A lane carries this conversation's work on, so its base is HEAD, not origin's default branch;
     # start_from_upstream may move it to the upstream tip or refuse.
     if [ -z "$lane" ] && git remote get-url origin &>/dev/null; then
-        default_branch=$(default_ref_of "$checkout") || default_branch=""
-        if [ -n "$default_branch" ]; then
-            base="refs/remotes/$default_branch"
-            fetch_quietly "$checkout" origin "refs/heads/${default_branch#origin/}" \
-                || echo "herdr-worktree: fetch failed; branching off the local $default_branch" >&2
+        default_ref=$(default_ref_of "$checkout") || default_ref=""
+        if [ -n "$default_ref" ]; then
+            base="refs/remotes/$default_ref"
+            fetch_quietly "$checkout" origin "refs/heads/${default_ref#origin/}" \
+                || echo "herdr-worktree: fetch failed; branching off the local $default_ref" >&2
         else
             echo "herdr-worktree: origin/HEAD unset; using the branch checked out here (git remote set-head origin --auto fixes it)" >&2
         fi

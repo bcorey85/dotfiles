@@ -844,15 +844,17 @@ esac""")
         self.assertIn("not checked: origin/master is absent", finished.stderr)
         self.assertNotIn("fetch failed", finished.stderr)
 
-    def test_a_missing_compared_ref_after_a_failed_fetch_says_so_and_goes_on(self):
+    def test_the_comparison_fetch_never_prunes(self):
         self.add_origin_with_default_master()
-        git(self.root / "origin.git", "update-ref", "-d", "refs/heads/master")
-        git(self.main_checkout, "update-ref", "-d", "refs/remotes/origin/master")
+        git(self.main_checkout, "update-ref", "refs/remotes/origin/old", "HEAD")
+        real_git = shutil.which("git")
+        write_stub(self.bin_dir / "git", f'case " $* " in *" --prune "*) exit 1;; esac\nexec {real_git} "$@"')
 
         finished = self.run_herdr_worktree(self.main_checkout, "--base", "HEAD", "fix/new-thing")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertIn("not checked: origin/master is absent (fetch failed)", finished.stderr)
+        self.assertNotIn("fetch failed", finished.stderr)
+        git(self.main_checkout, "rev-parse", "--verify", "refs/remotes/origin/old")
 
     def test_the_advised_base_of_a_refused_lane_starts_from_the_upstream_tip_despite_a_same_named_tag(self):
         self.track_origin_master()
@@ -985,7 +987,7 @@ esac""")
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stderr.count("not checked"), 1, finished.stderr)
         self.assertEqual(finished.stderr.count("fetch failed"), 1, finished.stderr)
-        self.assertIn("origin/master", finished.stderr)
+        self.assertIn("not checked: origin/master is absent (fetch failed)", finished.stderr)
         self.assertTrue((self.root / "repo-new-thing").is_dir())
 
     def test_explicit_base_head_on_an_ahead_and_behind_branch_is_neither_moved_nor_refused(self):

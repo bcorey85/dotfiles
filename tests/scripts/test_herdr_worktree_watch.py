@@ -12,7 +12,7 @@ import time
 import unittest
 
 import toolkit_paths
-from stubs import run_through_stow_symlink, write_stub
+from stubs import SCRIPT_LIB_DIR, run_through_stow_symlink, write_stub
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HERDR_WORKTREE_WATCH = pathlib.Path(os.environ.get("HERDR_WORKTREE_WATCH", BIN_DIR / "herdr-worktree-watch"))
@@ -429,6 +429,16 @@ esac""")
         self.assertIn("server_unavailable", finished.stderr)
         self.assertNotIn("closed", finished.stderr)
         self.assertNotIn("notification", self.herdr_calls_text())
+
+    def test_capture_apart_with_a_failed_mktemp_returns_1_and_says_so(self):
+        write_stub(self.bin_dir / "mktemp", "exit 1")
+        library = SCRIPT_LIB_DIR / "capture-apart.bash"
+        env = {**os.environ, "PATH": f"{self.bin_dir}:{os.environ['PATH']}"}
+
+        finished = subprocess.run(["bash", "-c", 'source "$1"; capture_apart echo hi; echo "$?|$captured_err"', "bash",
+                                   str(library)], env=env, capture_output=True, text=True)
+
+        self.assertEqual(finished.stdout.strip(), "1|capture_apart: mktemp failed")
 
     def test_the_script_finds_its_library_when_run_through_a_stow_symlink(self):
         finished = run_through_stow_symlink(HERDR_WORKTREE_WATCH, self.root / "symlink-run")

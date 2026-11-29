@@ -179,6 +179,18 @@
 - **Alternatives rejected:** none recorded.
 - **Trade-off accepted:** none.
 
+### 26. Close pass test size
+- **Choice:** tests may grow to +1850 lines from d3355f7c6. All 22 under-pinned promises of the close pass are pinned in test files; the two product fixes stay inside the +900/-330 cap of decision 24. The tests that guard lost work come first. Past +1850 the loose-assertion fixes are merged or dropped, and what is left is listed in the report.
+- **Reasoning:** Ruled by session agent-evals-c3-owner, 2026-11-29. Session-ruled, not user-ruled.
+- **Alternatives rejected:** hold +1600 and pin only the first six.
+- **Trade-off accepted:** none.
+
+### 27. Close pass rulings
+- **Choice:** (1) the wait values (`--wait` and HERDR_LANE_CLOSE_WAIT) take at most 6 digits, so a huge number is refused in place of overflowing. (2) a leftover folder of a half-finished removal stays refused; the message names the recovery. (3) the spec's deviation line on the plan-file helpers names what the code takes: the tree.
+- **Reasoning:** Ruled by the lane session (fix/herdr-scripts-batch), 2026-11-29, inside the Done when lines. Session-ruled, not user-ruled.
+- **Alternatives rejected:** none recorded.
+- **Trade-off accepted:** none.
+
 ## Direction & Constraints
 
 - All four items reproduce on d3355f7c6 (reproduction.md), so all four are built.

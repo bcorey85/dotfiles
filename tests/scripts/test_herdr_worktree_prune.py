@@ -1606,7 +1606,7 @@ class BranchDeletionTest(PruneTestCase):
         repo = module.Repo(str(self.lab.main), "main", "origin/main", self.lab.tip("main"), str(self.root))
         tally = module.Tally()
 
-        with contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), encoding="utf-8")):
             load_lib_module("worktree_branches").delete_one_branch(repo, "main", tally)
             load_lib_module("worktree_branches").delete_one_branch(repo, "feature/lane-a", tally)
 
@@ -1805,8 +1805,11 @@ class CheckVerbTest(PruneTestCase):
         outside = self.check(tree)
         inside = json.loads(self.lab.prune("--check", str(tree), env={**self.lab.env, "TUIOS_SOCKET": "/x"}).stdout)
 
+        empty = json.loads(self.lab.prune("--check", str(tree), env={**self.lab.env, "TUIOS_SOCKET": ""}).stdout)
+
         self.assertEqual(outside["verdict"], "keep", outside)
         self.assertEqual(inside["verdict"], "remove", inside)
+        self.assertEqual(empty["verdict"], "keep", empty)
 
     def test_check_keeps_the_tree_when_a_herdr_list_does_not_answer(self):
         tree = self.lab.merged_lane("lane-a")
@@ -1968,6 +1971,7 @@ class RemoveVerbTest(PruneTestCase):
         finished = self.remove(tree, "--lane", "inner")
 
         self.assertEqual(finished.returncode, 1)
+        self.assertIn("(open lane): lane inner also names this worktree", finished.stderr)
         self.assertTrue(tree.exists())
 
     def test_two_entries_on_one_path_keep_the_tree_in_both_orders(self):
@@ -1981,7 +1985,8 @@ class RemoveVerbTest(PruneTestCase):
                 finished = self.remove(tree, "--lane", "lane-a")
 
                 self.assertEqual(finished.returncode, 1, finished.stderr)
-                self.assertIn("also names this worktree", finished.stderr)
+                self.assertIn("lane other also names this worktree; remove its entry (lanes.py remove other) first",
+                              finished.stderr)
                 self.assertTrue(tree.exists())
                 for name in (first, second):
                     self.lab.lanes("remove", name)
@@ -1990,11 +1995,13 @@ class RemoveVerbTest(PruneTestCase):
         tree = self.pushed_lane("lane-a")
         env = {**self.lab.env, "HERDR_LANES_CLI": str(self.root / "missing.py")}
 
-        finished = self.remove(tree, env=env)
+        for extra in ((), ("--lane", "lane-a")):
+            with self.subTest(extra):
+                finished = self.remove(tree, *extra, env=env)
 
-        self.assertEqual(finished.returncode, 1)
-        self.assertIn("(cannot check)", finished.stderr)
-        self.assertTrue(tree.exists())
+                self.assertEqual(finished.returncode, 1)
+                self.assertIn("(cannot check)", finished.stderr)
+                self.assertTrue(tree.exists())
 
     def test_trees_git_or_the_close_rules_refuse_are_kept(self):
         def locked(tree):
@@ -2026,19 +2033,26 @@ class RemoveVerbTest(PruneTestCase):
             self.lab.git(tree, "commit", "-q", "-m", "add submodule")
             self.lab.git(tree, "push", "-q", "origin", f"feature/{tree.name}")
 
-        rows = (("locked", locked, "locked"), ("detached", detached, "detached"),
+        def main_checkout(tree):
+            return self.lab.main
+
+        def folder_gone(tree):
+            shutil.rmtree(tree)
+
+        rows = (("main", main_checkout, "main checkout"), ("folder-gone", folder_gone, "folder gone"),
+                ("locked", locked, "locked"), ("detached", detached, "detached"),
                 ("stashed", stashed, "stash entry"), ("untracked-repo", nested, "uncommitted changes"),
                 ("dirty", dirty, "uncommitted changes"), ("ignored-nested", ignored_nested, "nested repo"),
                 ("submodule", submodule, "submodule"))
         for name, prepare, code in rows:
             with self.subTest(name):
                 tree = self.pushed_lane(f"lane-{name}")
-                prepare(tree)
+                tree = prepare(tree) or tree
 
                 finished = self.remove(tree)
 
                 self.assertEqual(finished.returncode, 1, finished.stdout)
-                self.assertTrue(tree.exists())
+                self.assertEqual(tree.exists(), name != "folder-gone")
                 self.assertTrue(finished.stderr.startswith(f"kept {tree} ({code}): "), finished.stderr)
 
     def test_a_tree_on_the_default_branch_is_kept(self):
@@ -2091,6 +2105,29 @@ class RemoveVerbTest(PruneTestCase):
         self.assertNotIn("note:", finished.stderr)
         self.assertNotIn("kept ", finished.stdout)
 
+    def test_a_caller_inside_the_tree_keeps_it(self):
+        tree = self.pushed_lane("lane-a")
+
+        finished = self.lab.prune("--remove", str(tree), cwd=tree)
+
+        self.assertEqual(finished.returncode, 1, finished.stdout)
+        self.assertIn("the command runs from this worktree", finished.stderr)
+        self.assertTrue(tree.exists())
+
+    def test_a_refused_git_removal_prints_failed_on_stderr_and_keeps_the_tree_and_branch(self):
+        tree = self.lab.merged_lane("lane-a")
+        write_stub(self.lab.bin_dir / "git", STUB_GIT_FAILING_ONE_REMOVAL)
+        self.lab.env.update({"FAIL_PATH": str(tree), "REAL_GIT": REAL_GIT})
+
+        finished = self.remove(tree)
+
+        self.assertEqual(finished.returncode, 1)
+        self.assertIn(f"failed  {tree}: git worktree remove refused", finished.stderr)
+        self.assertIn("fatal: simulated removal failure", finished.stderr)
+        self.assertNotIn("failed", finished.stdout)
+        self.assertTrue(tree.exists())
+        self.assertIn("feature/lane-a", self.lab.branches())
+
     def test_wait_lets_a_holder_leave(self):
         leaving = self.pushed_lane("lane-leaving")
         holder = subprocess.Popen(["sleep", "2"], cwd=str(leaving))
@@ -2121,30 +2158,67 @@ class RemoveVerbTest(PruneTestCase):
         self.assertTrue(tree.exists())
         self.assertTrue(finished.stderr.startswith(f"kept {tree} (process running): "), finished.stderr)
 
+    def remove_in_process(self, tree, **replaced):
+        """`--remove <tree> --wait 60` run in this process from the main checkout with the named script attributes
+        replaced: (exit code, stderr)."""
+        module = load_script_module()
+        previous_folder = os.getcwd()
+        self.addCleanup(os.chdir, previous_folder)
+        os.chdir(self.lab.main)
+        stderr_bytes = io.BytesIO()
+        stderr = io.TextIOWrapper(stderr_bytes, encoding="utf-8", write_through=True)
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(os.environ, self.lab.env))
+            for name, replacement in replaced.items():
+                stack.enter_context(mock.patch.object(module, name, replacement))
+            stack.enter_context(contextlib.redirect_stderr(stderr))
+            stack.enter_context(contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), encoding="utf-8")))
+            returned = module.main(["--remove", str(tree), "--wait", "60"])
+        return returned, stderr_bytes.getvalue().decode()
+
     def test_a_tree_dirtied_during_the_wait_is_kept(self):
         tree = self.pushed_lane("lane-a")
-        module = load_script_module()
         calls = []
 
         def dirty_the_tree_while_waiting(tree_path, seconds):
             calls.append((tree_path, seconds))
             (tree / "late.txt").write_text("late\n")
 
-        previous_folder = os.getcwd()
-        self.addCleanup(os.chdir, previous_folder)
-        os.chdir(self.lab.main)
-        stderr_bytes = io.BytesIO()
-        stderr = io.TextIOWrapper(stderr_bytes, encoding="utf-8", write_through=True)
-        with mock.patch.dict(os.environ, self.lab.env), \
-                mock.patch.object(module, "wait_for_processes_to_leave", dirty_the_tree_while_waiting), \
-                contextlib.redirect_stderr(stderr):
-            returned = module.main(["--remove", str(tree), "--wait", "60"])
+        returned, written = self.remove_in_process(tree, wait_for_processes_to_leave=dirty_the_tree_while_waiting)
 
-        written = stderr_bytes.getvalue().decode()
         self.assertEqual(len(calls), 1)
         self.assertEqual(returned, 1, written)
         self.assertTrue(written.startswith(f"kept {tree} (uncommitted changes): "), written)
         self.assertTrue((tree / "late.txt").exists())
+
+    def test_a_tree_that_vanishes_during_the_wait_exits_1_and_says_the_entry_is_gone(self):
+        tree = self.pushed_lane("lane-a")
+
+        def remove_the_tree_while_waiting(tree_path, seconds):
+            self.lab.git(self.lab.main, "worktree", "remove", "--force", str(tree))
+
+        returned, written = self.remove_in_process(tree, wait_for_processes_to_leave=remove_the_tree_while_waiting)
+
+        self.assertEqual(returned, 1, written)
+        self.assertIn("the worktree entry is gone", written)
+
+    def test_an_unreadable_process_list_ends_the_wait_and_keeps_the_tree_as_unchecked(self):
+        tree = self.pushed_lane("lane-a")
+        processes = load_lib_module("worktree_processes")
+        with mock.patch.object(processes, "read_processes", return_value=None) as read, \
+                mock.patch.object(processes.time, "sleep", side_effect=AssertionError("slept")):
+            processes.wait_for_processes_to_leave(str(tree), 60)
+        read.assert_called_once()
+
+        with mock.patch.object(processes, "read_processes") as read:
+            processes.wait_for_processes_to_leave(str(tree), 0)
+        read.assert_not_called()
+
+        returned, written = self.remove_in_process(tree, read_processes=lambda: None)
+
+        self.assertEqual(returned, 1, written)
+        self.assertTrue(written.startswith(f"kept {tree} (cannot check): "), written)
+        self.assertTrue(tree.exists())
 
     def test_an_undeletable_branch_warns_on_stderr_and_still_exits_0(self):
         tree = self.lab.merged_lane("lane-a")
@@ -2160,13 +2234,29 @@ class RemoveVerbTest(PruneTestCase):
         self.assertFalse(tree.exists())
         self.assertIn("warning: branch feature/lane-a stays:", finished.stderr)
 
-    def test_a_path_that_is_no_worktree_exits_1_and_bad_arguments_exit_2(self):
+    def test_a_path_that_is_no_worktree_exits_1(self):
         missing = self.remove(self.root / "nowhere")
         self.assertEqual(missing.returncode, 1)
         self.assertIn("is not a worktree of this repository", missing.stderr)
+        self.assertNotIn("delete the leftover folder", missing.stderr)
 
-        bad = self.lab.prune("--remove")
-        self.assertEqual(bad.returncode, 2)
+    def test_a_removal_that_stopped_part_way_names_the_leftover_folder_on_the_rerun(self):
+        tree = self.lab.lane("lane-a")
+        self.lab.commit(tree, ".gitignore", "vendor/\n")
+        self.lab.git(tree, "push", "-q", "origin", "feature/lane-a")
+        vendor = tree / "vendor"
+        vendor.mkdir()
+        (vendor / "kept.txt").write_text("x\n")
+        vendor.chmod(0o555)
+        self.addCleanup(vendor.chmod, 0o755)
+
+        first = self.remove(tree)
+        second = self.remove(tree)
+
+        self.assertEqual(first.returncode, 1, first.stderr)
+        self.assertEqual(second.returncode, 1)
+        self.assertIn("is not a worktree of this repository; if a removal stopped part way, delete the leftover "
+                      "folder by hand, then rerun", second.stderr)
 
     def test_untracked_plan_files_follow_the_merged_rule(self):
         pushed = self.pushed_lane("lane-pushed")
@@ -2177,6 +2267,7 @@ class RemoveVerbTest(PruneTestCase):
         self.assertEqual(kept.returncode, 1)
         self.assertIn("uncommitted changes", kept.stderr)
         self.assertTrue(pushed.exists())
+        self.assertTrue((plan / "spec.md").exists())
 
         merged = self.lab.merged_lane("lane-merged")
         merged_plan = merged / "docs" / "plans" / "lane-merged"

@@ -201,10 +201,10 @@ The gate refuses a `git commit` that follows `&&` after a pipeline whose last st
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the rule, the readers, the gate and the corpus — `python3 tests/parallel_tests.py test_shell_pipelines.py test_masked_commit_pipelines.py test_git_discipline_gate.py test_gate_replay.py`
-- [ ] **Lint-verified**: no findings — `bash tests/lint.sh claude/.claude/scripts/lib/shell_pipelines.py claude/.claude/scripts/lib/masked_commit_pipelines.py claude/.claude/scripts/gates/git_discipline_gate.py tests/scripts/test_shell_pipelines.py tests/scripts/test_masked_commit_pipelines.py tests/scripts/test_git_discipline_gate.py`
-- [ ] **Agent-run**: the change log is valid — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-piped-check-commit/docs/changes`
-- [ ] **CI-verified**: the GitHub script-tests run on the pushed hash is green
+- [x] **Test-verified**: the rule, the readers, the gate and the corpus — `python3 tests/parallel_tests.py test_shell_pipelines.py test_masked_commit_pipelines.py test_git_discipline_gate.py test_gate_replay.py`
+- [x] **Lint-verified**: no findings — `bash tests/lint.sh claude/.claude/scripts/lib/shell_pipelines.py claude/.claude/scripts/lib/masked_commit_pipelines.py claude/.claude/scripts/gates/git_discipline_gate.py tests/scripts/test_shell_pipelines.py tests/scripts/test_masked_commit_pipelines.py tests/scripts/test_git_discipline_gate.py`
+- [x] **Agent-run**: the change log is valid — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-piped-check-commit/docs/changes`
+- [x] **CI-verified**: the GitHub script-tests run on the pushed hash is green
 
 #### Manual Verification:
 
@@ -218,16 +218,16 @@ The gate refuses a `git commit` that follows `&&` after a pipeline whose last st
 
 ### Success Criteria
 
-- [ ] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
-- [ ] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
-- [ ] The fix-diff gate passed
-- [ ] Every acceptance criterion mapped to a test or explicitly retired
-- [ ] Concentration counts stated
-- [ ] Recap and smoke-test checklist delivered
+- [x] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
+- [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
+- [x] The fix-diff gate passed
+- [x] Every acceptance criterion mapped to a test or explicitly retired
+- [x] Concentration counts stated
+- [x] Recap and smoke-test checklist delivered
 
 #### Automated Verification:
 
-- [ ] **Agent-run**: `/close-branch` reports no open finding
+- [x] **Agent-run**: `/close-branch` reports no open finding
 
 #### Manual Verification:
 

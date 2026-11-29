@@ -200,7 +200,7 @@
 ### 29. Red list on d3355f7c6
 - **Choice:** the two Agent-run red lists (Phase 2 and Phase 4) are recorded here. Run on 2026-11-29: the tests of 0dc5b55e9 on the scripts of d3355f7c6, with the new library files added so that the test setup could copy them.
 - **Phase 2:** every test of spec Phase 2 not marked G fails: from_a_branch_behind_its_upstream, branch_ahead_and_behind, gone_upstream, failed_upstream_fetch, linked_worktree_caller, without_origin_head_a_non_lane_run, base_lacking_default_branch_commits, failed_default_branch_fetch, failed_fetch_with_no_last_known_ref, base_without_origin_head, unresolvable_base. The G tests pass.
-- **Phase 4:** all 16 tests of CloseRemovalTest at 0dc5b55e9 fail; none is a guard. The five tests added after it were not run on the old scripts.
+- **Phase 4:** all 16 tests of CloseRemovalTest at 0dc5b55e9 fail; none is a guard. Rerun the same day with the tests of 8f4f0a514: the five tests added after it (a_lane_merged_only_into_a_local_integration_branch, a_detached_lane, a_lane_with_a_submodule, a_lane_with_an_ignored_nested_repository, a_lane_with_an_untracked_nested_repository) fail too, so all 21 fail.
 - **Reasoning:** Recorded by agent-evals-74, 2026-11-29.
 - **Alternatives rejected:** none.
 - **Trade-off accepted:** none.

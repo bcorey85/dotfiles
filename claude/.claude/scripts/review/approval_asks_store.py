@@ -179,13 +179,6 @@ def read_saved_asks(repo):
     return saved.paths, saved.wanted
 
 
-def read_saved_identities(repo):
-    """The row identity saved for each approval-only path of `repo` whose ask was saved with one: path to {lane,
-    scope, phase when there is one}. A path saved with none is not in it. Raises ApprovalAsksFileError when the file
-    is damaged (see `read_saved_file`)."""
-    return read_saved_file(repo).identities
-
-
 def read_approval_paths(repo):
     """The saved approval-only paths of `repo`, each mapped to the blob id its edit is measured against; {} when none
     were saved. Raises ApprovalAsksFileError when the file is damaged (see `read_saved_asks`)."""

@@ -35,6 +35,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 - An approval or wanted-change ask saved for a later loop is saved with its `row_identity` in `approval-asks.json`, and
   a later loop that puts it back keeps the first run's lane, scope and phase on the packet entry and the outcome row,
   also across two resumes. An entry saved by an older version has no identity and takes the resuming run's.
+  A new ask on a path that a kept packet still holds takes its own run's identity.
 
 ## Evidence
 

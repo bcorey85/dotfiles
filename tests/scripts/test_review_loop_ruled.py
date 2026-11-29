@@ -588,7 +588,24 @@ class ApprovalAskResumeTest(unittest.TestCase):
 
         approval_asks_store.forget_ruled_approval_paths(self.repo, [ruled])
 
-        self.assertEqual(approval_asks_store.read_saved_identities(self.repo), {"AGENTS.md": self.PHASE_IDENTITY})
+        saved = approval_asks_store.read_saved_file(self.repo)
+        self.assertEqual(saved.identities, {"AGENTS.md": self.PHASE_IDENTITY})
+
+    def test_a_held_path_keeps_its_saved_identity_and_a_new_ask_on_it_takes_this_runs(self):
+        self.edit_claude_md()
+        phase_run = self.host_with_identity(self.PHASE_IDENTITY)
+        phase_run.revert_approval_edit = lambda path: False
+        phase_run.ask_for_approval_only_edits(["CLAUDE.md"], [])
+        self.hold_the_approval_ask()
+
+        resumed = self.host_with_identity(self.STANDALONE_IDENTITY)
+        resumed.resume_approval_asks([])
+        held_identities = approval_asks_store.read_saved_file(self.repo).identities
+        resumed.file_approval_ask("CLAUDE.md", approval_asks_store.UNKNOWN_BASE)
+
+        self.assertEqual(held_identities, {"CLAUDE.md": self.PHASE_IDENTITY}, "a held path with no new ask")
+        self.assertEqual(resumed.path_identities, {"CLAUDE.md": self.STANDALONE_IDENTITY})
+        self.assertEqual(self.packet_identities(resumed), [self.STANDALONE_IDENTITY])
 
     def test_a_ruled_unmarked_wanted_change_ask_leaves_the_saved_wanted_entry(self):
         target = approval_asks_store.wanted_edit_target(SCRIPTS_CLAUDE_MD)

@@ -272,6 +272,9 @@ class RuledFindings:
         self.kept_held_wanted = []
         # path -> base of each saved approval path that a kept held packet waits on; no ask is filed for it
         self.kept_held_bases = {}
+        # path -> the saved row identity of each path in `kept_held_bases`, kept apart from `path_identities` so a new
+        # ask this run files on the path takes this run's identity
+        self.kept_held_identities = {}
         # the texts of the findings the user accepted, which a fix-first run applies;
         # one on a sign-off line goes to handback_edits
         self.user_ruled = []
@@ -757,7 +760,8 @@ class RuledFindings:
         that packet restores the file from its base. Each path is saved with the row identity of the run that first
         filed its ask, and each wanted-change entry holds its own."""
         paths = {**self.kept_held_bases, **{path: self.approval_ask_bases[path] for path in self.approval_ask_paths}}
-        write_saved_asks(self.repo, paths, self.kept_held_wanted + self.wanted_entries, self.path_identities)
+        identities = {**self.kept_held_identities, **self.path_identities}
+        write_saved_asks(self.repo, paths, self.kept_held_wanted + self.wanted_entries, identities)
 
     def resume_approval_asks(self, findings):
         """At the start of a run: files again each approval ask an earlier run saved whose content still differs
@@ -782,7 +786,7 @@ class RuledFindings:
             if approval_change(path) in held_changes:
                 self.kept_held_bases[path] = base
                 if saved_identity:
-                    self.path_identities[path] = saved_identity
+                    self.kept_held_identities[path] = saved_identity
                 continue
             if path in ruled_paths:
                 continue

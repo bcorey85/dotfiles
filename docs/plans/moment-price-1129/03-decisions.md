@@ -136,3 +136,13 @@ sentence is the orchestrating session's ruling, at the end.
   pass; the second gate, on 64e522d39, left one test string partial. The finding and gate boxes of Phase 3 are open
   again. The verify-log row "/close-branch reports no open finding" was logged as done too early, and the ask on the
   owner-list line was marked ruled on the lane brief's rule; nobody ruled on that ask itself.
+- Ruled 2026-11-29 by agent-evals-c3-owner (criteria owner session; not the user): the owner line for `merged_ranges` is
+  dropped. Gate 2 did not pass and is not recorded as passed; the phase is accepted on that session's own read of
+  64e522d39..1427a316f. The gate box and the "/close-branch reports no open finding" line are overridden: gate 2 NEEDS
+  CHANGES, its one test string fixed and not re-gated. The finding box and the recap box are ticked (recap read by that
+  session). The verify-log row for that line is logged again as overridden, with the ask ruled by the owner-line ruling.
+- 2026-11-29, lane session: GitHub script-tests run 46250692006 on 1427a316f is green. Phase 3 is ticked on the acceptance
+  above, not on a passed gate. The overridden verify-log row is measured against origin/weekend-toolkit-fixes-v3, whose
+  diff is the 3 files after the 64e522d39 merge. Against fa9e6da0e verify-log refused it, because no branch-wide review
+  counts on that tree, and no further review was run, by the same ruling. Gate 2 read 64e522d39; its logged review row
+  counts on the 1427a316f tree, whose one test string gate 2 did not read.

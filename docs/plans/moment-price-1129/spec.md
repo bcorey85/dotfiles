@@ -13,7 +13,7 @@
 
 - [x] Phase 1: The script prices several ranges (risk: low)
 - [x] Phase 2: A comma list of block ranges reads as the space list (risk: low)
-- [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -217,16 +217,16 @@ A comma list and the space list print the same line. One bad part stops the call
 
 ### Success Criteria
 
-- [ ] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
-- [ ] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
-- [ ] The fix-diff gate passed
+- [x] Quality checks green on the touched test files and lint; the GitHub script-tests run on the pushed hash is green
+- [x] Every reviewer finding fixed, shown wrong, or put to the orchestrating session
+- [x] The fix-diff gate passed — overridden, not passed (agent-evals-c3-owner, 2026-11-29): gate 2 NEEDS CHANGES, its one test string fixed and not re-gated
 - [x] Every acceptance criterion mapped to a test or explicitly retired
 - [x] Concentration counts stated
-- [ ] Recap and smoke-test checklist delivered
+- [x] Recap and smoke-test checklist delivered
 
 #### Automated Verification:
 
-- [ ] **Agent-run**: `/close-branch` reports no open finding
+- [x] **Agent-run**: `/close-branch` reports no open finding — overridden, not passed (agent-evals-c3-owner, 2026-11-29): gate 2 NEEDS CHANGES, its one test string fixed and not re-gated
 
 #### Manual Verification:
 

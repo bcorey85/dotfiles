@@ -16,6 +16,12 @@
 - **AC11** — A live window with no overlapping requests stops the whole call, names that window, and gives the check query for that window alone.
 - **AC12** — A single range prints the same line, JSON, query and error messages as before the change.
 - **AC13** — Several live windows are read from the ledger with one query.
+- **AC15** — A comma list of block ranges prints the same line as the same ranges given with spaces.
+- **AC16** — One bad part of a comma list stops the whole call with that part's message and prints no line.
+
+## Rulings
+
+The second sentence of the first criterion (the hillclimb skill's price step) is overridden: cut by the ruling of agent-evals-c3-owner, 2026-11-29, recorded in `03-decisions.md` and the spec's `## Plan Deviations`. Its first sentence stands.
 
 ## Manual only
 

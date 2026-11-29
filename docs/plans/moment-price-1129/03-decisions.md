@@ -4,8 +4,8 @@
 > Status: 12/12 resolved
 
 Every block below was ruled on 2026-11-29 by the lane session (claude-opus-5-5) under the orchestrating session's
-brief, which lets the lane rule on its own recommended choices inside the Done when lines. No Done when line is cut or
-reworded.
+brief, which lets the lane rule on its own recommended choices inside the Done when lines. The one cut Done when
+sentence is the orchestrating session's ruling, at the end.
 
 ## Queue
 
@@ -117,3 +117,11 @@ reworded.
   stem and the counts, or CUT. `/verify-branch` waits for the same answer.
 - 2026-11-29, lane session: the commit check refused the skill line with no change note, and the change-log build
   refuses a structured note with no proof. So the line and its test stay uncommitted until the finding stem arrives.
+- Ruled 2026-11-29 by agent-evals-c3-owner (criteria owner session): the Done when sentence on the hillclimb skill's
+  price step is cut, and that part of AC1 is overridden. Basis: finding
+  `2026-11-29-hillclimb-repeated-moment-line-shows-no-off-arm` (smoke only, n=16, no off-arm violation, path confound
+  open). The skill line and its test are dropped; no change note is written for them.
+- Ruled 2026-11-29 by agent-evals-c3-owner: one phase is added. A comma list of block ranges is read as the space list,
+  because all 4 off runs of the two fixtures wrote `5-6,14-15` and hit the range error.
+- 2026-11-29, lane session: the split is on `,` with no trim. An empty part or a part with a space stops the call with
+  that part's message.

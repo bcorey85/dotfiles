@@ -7,12 +7,12 @@
 
 ## Summary
 
-`moment_price.py price` takes several ranges for one moment, block ranges of an export or `--since`/`--until` pairs of a session, and prints one summed line. It counts a block or request that two ranges share once, reads the ledger once, and stops the whole call when any range is bad. The hillclimb skill then says to pass one range per turn for a repeated moment.
+`moment_price.py price` takes several ranges for one moment, block ranges of an export or `--since`/`--until` pairs of a session, and prints one summed line. It counts a block or request that two ranges share once, reads the ledger once, and stops the whole call when any range is bad. A comma list of block ranges reads as the same ranges given with spaces.
 
 ## Phase Status
 
 - [x] Phase 1: The script prices several ranges (risk: low)
-- [ ] Phase 2: The hillclimb price step names one range per turn (risk: low)
+- [ ] Phase 2: A comma list of block ranges reads as the space list (risk: low)
 - [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
@@ -26,9 +26,10 @@
 7. JSON — the same five keys.
 8. Duplicate ranges — accepted, counted once, label shows both.
 9. Stop text — unchanged, each with its own range's text.
-10. Phase order — script first, skill line second.
+10. Phase order — script first, then the comma list; the skill line is cut (see Plan Deviations).
 11. Subagent requests in flight — no `agent_name` filter.
-12. Meter scenario — decided at the phase 2 stop.
+12. Meter scenario — the arms ran and the skill line was cut.
+13. Comma list — each export range argument is split on `,` before it is read.
 
 ## Approaches Considered and Not Taken
 
@@ -163,46 +164,50 @@ Two short ranges far apart print one line that sums only those two. A block or r
 
 - [ ] **Manual-verified**: run `price --session` on a real recent session with two windows minutes apart; calls and tokens equal the two single-window calls when no request overlaps both.
 
-## Phase 2: The hillclimb price step names one range per turn
+## Phase 2: A comma list of block ranges reads as the space list
 
 ### Overview
 
-The orchestrating session rules on the rule-meter arms after the line is written and before it is committed. No arm runs without its go-ahead.
+All 4 off runs of the rule-meter fixtures wrote `5-6,14-15` and hit the range error.
 
 ### Changes Required:
 
-#### 1. The skill line
+#### 1. The script
 
-**File**: `claude/.claude/skills/hillclimb/SKILL.md`
-**Changes**: one new bullet after the live-session bullet of the price step and before the `unpriced` bullet; nothing else changes:
+**File**: `claude/.claude/scripts/tools/moment_price.py`
+**Changes**: each range argument of an export is split on `,`, and each part is read, in order, by `select_range` as a range given alone. So `5-6,14-15` and `5-6 14-15` give the same line and the same JSON, and the two forms mix. A part that is empty, has a space, or is bad in any way that a lone range is bad stops the call with that part's own message. `select_range`, its messages and the single-range bytes do not change. The docstring usage names the comma form. `--since`/`--until` do not change.
 
-```markdown
-- A repeated moment: one call with one range per turn. Add a `<first>-<last>` for each turn of an export, or a `--since`/`--until` pair for each turn of a live session.
-```
+#### 2. Script tests
 
-#### 2. Its test
+**File**: `tests/scripts/test_moment_price.py`
+**Changes**: existing tests stay unedited. Add:
 
-**File**: `tests/scripts/test_toolkit_prose_facts.py`
-**Changes**: `test_the_hillclimb_price_step_passes_one_range_per_turn`: the price step's repeated-moment bullet names `<first>-<last>` and `--since`/`--until`, and the bullet asks for one range per turn.
+| Test | Assertion |
+| --- | --- |
+| `test_a_comma_list_prints_the_line_of_the_space_list` | `RETRO 1-2,16-17` has the stdout of `RETRO 1-2 16-17`, with and without `--json`; a mix (`1-2,16-17 5`) equals its space form |
+| `test_a_bad_part_of_a_comma_list_stops_the_call` | bad text, an empty part (`1-2,,16-17`, and a trailing comma), reversed, and missing block, each beside good parts: exit 1, empty stdout, stderr names the part and not the whole list |
 
 #### 3. Change file
 
-**File**: `docs/changes/` (a second note, and the pages `build_changes.py` rebuilds)
-**Changes**: the note for the skill line, with the arm counts in its Result once the arms run; until then it stays unwritten. With arms: `kind: structured`, components `skill/hillclimb`, `unmeasured` (no intake number reads hillclimb pricing), and `proof` the finding stem. The orchestrating session owns the run, the finding and the stem, because this lane never edits `~/agent-evals`. With a ruling of no arms: the orchestrating session's ruling also names the note's kind. The lane stops with the line uncommitted until either answer arrives; Phase 3 starts after it.
+**File**: `docs/changes/` (the note that `build_changes.py new` prints, and the pages it rebuilds)
+**Changes**: `python3 ~/agent-evals/bin/build_changes.py new "moment_price reads a comma list of block ranges" --by claude-code/claude-opus-5-5 --root /home/brandon/dotfiles-moment-price-ranges/docs/changes`. `kind: fix`, test `tests/scripts/test_moment_price.py::MomentPriceTest::test_a_comma_list_prints_the_line_of_the_space_list`, component `script/moment-price`. Rebuild with the same `--root`. Result holds the failed-before, passes-after run.
+
+Size estimate: about 5 script lines and 40 test lines.
 
 ### Success Criteria
 
-The price step tells the reader to pass one range per turn for a repeated moment, in both forms.
+A comma list and the space list print the same line. One bad part stops the call with its message and no line.
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the bullet is in the price step — `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_toolkit_prose_facts.py`
-- [ ] **Text-verified**: the bullet is present — `rg -q -F "one range per turn" claude/.claude/skills/hillclimb/SKILL.md`
-- [ ] **Lint-verified**: no findings — `bash tests/lint.sh tests/scripts/test_toolkit_prose_facts.py`
+- [ ] **Run-verified**: the comma list prints one line — `python3 claude/.claude/scripts/tools/moment_price.py price tests/scripts/fixtures/moment_price_retro_session.md 1-2,16-17`
+- [ ] **Test-verified**: the old and new script tests pass — `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_moment_price.py`
+- [ ] **Lint-verified**: no findings — `bash tests/lint.sh claude/.claude/scripts/tools/moment_price.py tests/scripts/test_moment_price.py`
+- [ ] **Agent-run**: the change log is valid — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-moment-price-ranges/docs/changes`
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: the orchestrating session's ruling on the rule-meter arms (arms run, or no arms and the note's kind) is recorded in `03-decisions.md`.
+- N/A (the tests run the script as a user does)
 
 ## Phase 3: Close pass
 
@@ -230,3 +235,7 @@ The price step tells the reader to pass one range per turn for a repeated moment
 ## Testing Strategy
 
 The script is tested as a subprocess with a stub `ledger` on PATH. The merge module is tested directly.
+
+## Plan Deviations
+
+- 2026-11-29, agent-evals-c3-owner ruling (criteria owner session): the Done when sentence "The hillclimb skill's price step says to pass one range per turn for a repeated moment." is cut, so the skill-line phase is dropped and that part of AC1 is overridden. Basis: finding `2026-11-29-hillclimb-repeated-moment-line-shows-no-off-arm` (smoke only, n=16, no off-arm violation, path confound open). The same ruling adds the comma-list phase (AC15, AC16).

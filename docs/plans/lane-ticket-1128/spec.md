@@ -14,7 +14,7 @@ A new script, `queue_ticket.py`, writes a lane ticket from one or more agent-eva
 ## Phase Status
 
 - [x] Phase 1: The queue-ticket script and the exit 4 message — contracts folded in, single slice (risk: low)
-- [ ] Phase 2: eng-spec phase 1 names the script (risk: low)
+- [x] Phase 2: eng-spec phase 1 names the script (risk: low)
 - [ ] Phase 3: verify-branch exit row defers to the message (risk: low)
 - [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
@@ -149,11 +149,11 @@ In the success text `<KEY>` is followed once by the note `(<KEY>: the ticket key
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the queue-ticket cases pass — `python3 tests/parallel_tests.py test_queue_ticket.py`
-- [ ] **Test-verified**: the exit-4 tests assert the script command and pass — `python3 tests/parallel_tests.py test_verify_branch_script.py`
-- [ ] **Test-verified**: the owner reader is unchanged — `python3 tests/parallel_tests.py test_plan_format.py test_plan_check.py test_verify_prep_queue_ticket.py`
-- [ ] **Lint-verified**: lint and complexity pass — `bash tests/lint.sh claude/.claude/scripts/lib/queue_ticket_text.py claude/.claude/scripts/tools/queue_ticket.py tests/scripts/test_queue_ticket.py tests/scripts/test_verify_branch_script.py claude/.claude/scripts/review/verify-prep`
-- [ ] **Agent-run**: a sweep builds a ticket from every real queue item in memory and reports parsed N of M with the stops by cause; the four incident items (`herdr-restore-resumes-a-lane-claude-without-the`, `lanes-hand-settings-json-lines-as-prose-and-the`, `make-the-nvim-comment-skill-cc-user-invoked-only`, `pyright-reports-unresolved-toolkit-imports-after`) build one ticket that reads `session`.
+- [x] **Test-verified**: the queue-ticket cases pass — `python3 tests/parallel_tests.py test_queue_ticket.py`
+- [x] **Test-verified**: the exit-4 tests assert the script command and pass — `python3 tests/parallel_tests.py test_verify_branch_script.py`
+- [x] **Test-verified**: the owner reader is unchanged — `python3 tests/parallel_tests.py test_plan_format.py test_plan_check.py test_verify_prep_queue_ticket.py`
+- [x] **Lint-verified**: lint and complexity pass — `bash tests/lint.sh claude/.claude/scripts/lib/queue_ticket_text.py claude/.claude/scripts/tools/queue_ticket.py tests/scripts/test_queue_ticket.py tests/scripts/test_verify_branch_script.py claude/.claude/scripts/review/verify-prep`
+- [x] **Agent-run**: a sweep builds a ticket from every real queue item in memory and reports parsed N of M with the stops by cause; the four incident items (`herdr-restore-resumes-a-lane-claude-without-the`, `lanes-hand-settings-json-lines-as-prose-and-the`, `make-the-nvim-comment-skill-cc-user-invoked-only`, `pyright-reports-unresolved-toolkit-imports-after`) build one ticket that reads `session`.
 - [ ] **CI-verified**: the GitHub script-tests run on the pushed hash is green.
 
 #### Manual Verification:
@@ -184,9 +184,9 @@ A planned lane writes its ticket from queue items through the script.
 
 #### Automated Verification:
 
-- [ ] **Prose-verified**: the rule names the script, present — `rg -U 'tools/queue_ticket\.py\s+<task\s+dir>/00-ticket\.md' claude/.claude/skills/eng-spec/phases/1-ticket.md`
-- [ ] **Test-verified**: toolkit prose facts pass — `python3 tests/parallel_tests.py test_toolkit_prose_facts.py test_guidance_rules.py`
-- [ ] **Agent-run**: QT01 runs 9 on and 9 off; the counts are in the change note. Not MOVES: the edit is reverted, the two boxes for it are closed as reverted, and the criterion is retired (decision 10).
+- [x] **Prose-verified**: the rule names the script, present — `rg -U 'tools/queue_ticket\.py\s+<task\s+dir>/00-ticket\.md' claude/.claude/skills/eng-spec/phases/1-ticket.md`
+- [x] **Test-verified**: toolkit prose facts pass — `python3 tests/parallel_tests.py test_toolkit_prose_facts.py test_guidance_rules.py`
+- [x] **Agent-run**: QT01 runs 9 on and 9 off; the counts are in the change note. Not MOVES: the edit is reverted, the two boxes for it are closed as reverted, and the criterion is retired (decision 10).
 
 #### Manual Verification:
 

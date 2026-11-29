@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1327 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1328 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [queue_ticket script builds a lane ticket with Source lines from queue items](notes/2026-11-28-queue-ticket-script-builds-a-lane-ticket-with.md).
+Latest change: 2026-11-28, [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md).
 
 ## Top gains
 

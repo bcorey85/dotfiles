@@ -27,8 +27,6 @@ FILED_AT_KEY = "filed_at"
 PLAN_IMPACT_FILED_AT_KEY = "plan_impact_filed_at"
 # Set by asks-done when it prints a fix run, cleared when that run launches. The fork-write gate reads it.
 PENDING_LAUNCH_KEY = "asks_launch_pending"
-# The state key that holds the id of the packet whose asks the findings file holds.
-FINDINGS_OWNER_KEY = "asks_findings_packet_id"
 # Set when a --correct call had a row fail and the stored answers leave no ask to apply (the pending launch was
 # dropped), so the retry is allowed with no pending launch.
 CORRECT_OPEN_KEY = "correct_open"

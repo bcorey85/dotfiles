@@ -147,7 +147,7 @@ from review_fix_asks import (
     relaunch_line,
     required_packet_repo,
 )
-from review_fix_names import FINDINGS_OWNER_KEY, PACKET_IDENTITY_KEYS
+from review_fix_names import PACKET_IDENTITY_KEYS
 from review_fix_plan_impacts import (
     APPLIED_ADOPT_LINE,
     APPLIED_KEEP_LINE,
@@ -485,8 +485,6 @@ def new_state(options, packet, packet_id):
                 state[key] = previous[key]
     if waiting_packets:
         state["waiting_packets"] = waiting_packets
-        if FINDINGS_OWNER_KEY in previous:
-            state[FINDINGS_OWNER_KEY] = previous[FINDINGS_OWNER_KEY]
     # A pending launch outlives a repeat of its own packet, and the packet that printed it while that packet waits:
     # only the launch clears it. A packet of another review run starts clean, or the stale flag would block that
     # run's stop write.

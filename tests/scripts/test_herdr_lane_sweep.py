@@ -422,7 +422,7 @@ class HerdrLaneSweepTest(unittest.TestCase):
         self.assertRegex(finished.stdout, r"^kept lane-a: fetch of origin/local-only failed")
         self.assertEqual(self.closed_calls(), [])
 
-    def test_a_close_that_fails_after_removing_the_entry_reports_the_lane_closed_with_the_prune_reason(self):
+    def test_a_close_that_fails_with_the_entry_gone_but_the_worktree_present_is_kept(self):
         worktree = self.add_lane("lane-a")
         self.commit_in(worktree)
         self.merge_and_push("lane-a")
@@ -431,7 +431,40 @@ class HerdrLaneSweepTest(unittest.TestCase):
 
         finished = self.sweep()
 
-        self.assertEqual(finished.stdout.splitlines(), ["closed lane-a (prune: prune stuck)"])
+        self.assertEqual(finished.stdout.splitlines(), ["kept lane-a: prune stuck"])
+
+    def test_a_close_that_fails_with_entry_and_worktree_gone_is_closed_with_the_detail(self):
+        worktree = self.add_lane("lane-a")
+        self.commit_in(worktree)
+        self.merge_and_push("lane-a")
+        write_stub(self.bin_dir / "herdr-lane-resume",
+                   f'python3 {LANES_CLI} remove "$2" >/dev/null\nrm -rf {worktree}\necho "prune stuck" >&2\nexit 1')
+
+        finished = self.sweep()
+
+        self.assertEqual(finished.stdout.splitlines(), ["closed lane-a (prune stuck)"])
+
+    def test_a_close_that_fails_with_the_entry_present_and_the_worktree_gone_is_kept(self):
+        worktree = self.add_lane("lane-a")
+        self.commit_in(worktree)
+        self.merge_and_push("lane-a")
+        write_stub(self.bin_dir / "herdr-lane-resume",
+                   f'rm -rf {worktree}\necho "prune stuck" >&2\nexit 1')
+
+        finished = self.sweep()
+
+        self.assertEqual(finished.stdout.splitlines(), ["kept lane-a: prune stuck"])
+
+    def test_a_kept_close_is_never_printed_as_closed(self):
+        worktree = self.add_lane("lane-a")
+        self.commit_in(worktree)
+        self.merge_and_push("lane-a")
+        write_stub(self.bin_dir / "herdr-lane-resume", 'echo "tree kept" >&2\nexit 1')
+
+        finished = self.sweep()
+
+        self.assertEqual(finished.stdout.splitlines(), ["kept lane-a: tree kept"])
+        self.assertNotIn("closed", finished.stdout)
 
     def test_a_close_that_fails_keeps_that_lane_with_its_reason_and_the_other_lanes_still_run(self):
         working = self.add_lane("lane-a")

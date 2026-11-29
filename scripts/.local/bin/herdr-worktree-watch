@@ -32,6 +32,8 @@ export PATH="$HOME/.local/bin:$PATH"
 # $0 is a stow symlink, so the library is found from the script's real path.
 # shellcheck source-path=SCRIPTDIR/../lib source=toolkit-tools.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/toolkit-tools.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=capture-apart.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/capture-apart.bash"
 
 [ $# -eq 5 ] || { echo "usage: herdr-worktree-watch <workspace id> <worktree> <main checkout> <claude pane> <parent session>" >&2; exit 1; }
 workspace="$1"
@@ -75,13 +77,13 @@ read_session() {
 # there is none or it belongs to another worktree. A failed lookup (a bad lane file, a name the lanes
 # command refuses, a missing command) is logged with the lanes command's own stderr.
 lane_entry_for_worktree() {
-    local reply lookup_error
-    if ! reply=$(python3 "$lanes_cli" get "$label" 2>&1); then
-        lookup_error=$reply
-        echo "lane $label: lane lookup failed: $lookup_error" >>"$log"
+    local status=0
+    capture_apart python3 "$lanes_cli" get "$label" || status=$?
+    if [ "$status" -ne 0 ]; then
+        echo "lane $label: lane lookup failed: ${captured_err:-$captured_out}" >>"$log"
         return 0
     fi
-    jq -c --arg wt "$worktree" 'select(.entry.worktree == $wt) | .entry // empty' <<<"$reply"
+    jq -c --arg wt "$worktree" 'select(.entry.worktree == $wt) | .entry // empty' <<<"$captured_out"
 }
 
 start_seconds=$SECONDS
@@ -125,7 +127,7 @@ fi
 # herdr writes its error JSON to stderr. A restarting server or a shim that
 # does not answer also exits non-zero, so only a workspace_not_found reply
 # means the workspace is closed.
-error_code=$(jq -r '.error.code // empty' <<<"$workspace_error" 2>/dev/null) || error_code=""
+error_code=$(jq -Rr 'fromjson? | .error.code? // empty' <<<"$workspace_error" 2>/dev/null) || error_code=""
 if [ "$error_code" != "workspace_not_found" ]; then
     echo "could not check workspace $workspace: ${workspace_error:-no reply from herdr-api}" >&2
     exit 1

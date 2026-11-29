@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-892 fix notes
+896 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -40,11 +40,11 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/criteria-dry-run | 15 | 5 |
 | script/inline-interpreter-hint | 15 | 9 |
 | script/verify-log | 14 | 1 |
+| script/herdr-worktree | 13 | 4 |
 | script/log-review-finding | 13 | 1 |
 | script/refactor-flow | 13 | 1 |
 | script/verify-common | 12 | 1 |
 | script/check-output | 11 | 1 |
-| script/herdr-worktree | 11 | 2 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 2 |
 | script/review-asks | 10 | 0 |
@@ -53,10 +53,12 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/phase-asks | 9 | 2 |
 | script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
+| script/herdr-lane-resume | 8 | 6 |
 | script/phase-start | 8 | 4 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
+| script/herdr-worktree-prune | 7 | 5 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
 | script/parallel-tests | 7 | 2 |
@@ -66,8 +68,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/agent-model-guard | 6 | 2 |
 | script/full-check-gate | 6 | 1 |
 | script/handback-store | 6 | 0 |
-| script/herdr-lane-resume | 6 | 4 |
-| script/herdr-worktree-prune | 6 | 4 |
+| script/herdr-worktree-watch | 6 | 3 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 3 |
 | script/pipe-shell-check | 6 | 0 |
@@ -83,7 +84,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/format-changed | 5 | 0 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 2 |
-| script/herdr-worktree-watch | 5 | 2 |
 | script/hook-input | 5 | 3 |
 | script/run-sh | 5 | 1 |
 | script/session-pane | 5 | 1 |
@@ -194,6 +194,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/gate-replay | 1 | 0 |
 | script/git-push-main-check | 1 | 0 |
 | script/git-raw-diff | 1 | 1 |
+| script/herdr-lane-sweep | 1 | 1 |
 | script/hook-local-row | 1 | 0 |
 | script/human-turn-lookup | 1 | 1 |
 | script/install-memory-sample | 1 | 1 |

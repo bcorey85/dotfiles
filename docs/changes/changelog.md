@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1341 changes
+1345 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -48,6 +48,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [A lane close removes only its own clean, pushed worktree](notes/2026-11-29-a-lane-close-removes-only-its-own-clean-pushed.md) [script/herdr-lane-resume, script/herdr-worktree-prune, script/herdr-lane-sweep] herdr-lane-resume --close removes the named lane's worktree when it is clean and pushed, merged or not, and touches no other lane unless --prune is given.
 * [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md) [skill/eng-spec] eng-spec phase 1 names the queue_ticket script for a ticket made of queue items, in place of a hand-written Source line.
 * [The go-ahead covers any edit to the scripts CLAUDE.md, not only owner lines](notes/2026-11-28-the-go-ahead-covers-any-edit-to-the-scripts-claude.md) [rule/global-claude-md] The global exception for the scripts CLAUDE.md widens from owner lines to the whole file: the orchestrating session's go-ahead covers any edit to it.
 * [agent-model-guard refuses a direct Agent dispatch of code-fork](notes/2026-11-28-agent-model-guard-refuses-a-direct-agent-dispatch.md) [script/agent-model-guard] agent-model-guard denies an Agent call with subagent_type code-fork, with or without a model, and names the Skill tool call to make instead.
@@ -96,6 +97,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [herdr-worktree names the commits a base lacks](notes/2026-11-29-herdr-worktree-names-the-commits-a-base-lacks.md) [script/herdr-worktree] herdr-worktree prints how many commits of origin's default branch an explicit base lacks, and still creates the worktree.
+* [A lane starts from its branch's upstream tip](notes/2026-11-29-a-lane-starts-from-its-branch-s-upstream-tip.md) [script/herdr-worktree] herdr-worktree starts a lane from the upstream tip when the branch is behind it, and refuses a branch that is both behind and ahead.
+* [The herdr test files pass with no network](notes/2026-11-29-the-herdr-test-files-pass-with-no-network.md) [script/herdr-lane-resume, script/herdr-worktree-watch] toolkit_paths.py sets MISE_OFFLINE unless the caller set it, and a warning on a helper's stderr no longer breaks a lane close or the worktree watch.
 * [moment_price reads a comma list of block ranges](notes/2026-11-29-moment-price-reads-a-comma-list-of-block-ranges.md) [script/moment-price] price reads 5-6,14-15 as 5-6 14-15, so a comma list no longer stops with a range error.
 * [moment_price sums several short ranges of one repeated moment](notes/2026-11-29-moment-price-sums-several-short-ranges-of-one.md) [script/moment-price, script/merged-ranges] price takes several block ranges or several --since/--until pairs and prints one line that counts each block, request and minute once.
 * [A subagent's Read, Write or Edit result with no toolUseResult counts in the unread-overwrite check](notes/2026-11-29-a-subagent-s-read-write-or-edit-result-with-no.md) [script/unread-overwrite, script/transcript-lines] The unread-overwrite check pairs a Read, Write or Edit call with its result line that has no toolUseResult, so a code-fork can rewrite a run-folder file it has read.

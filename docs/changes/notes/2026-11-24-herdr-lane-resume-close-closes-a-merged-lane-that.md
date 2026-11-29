@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-lane-resume"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_herdr_lane_resume.py::EntrylessCloseTest::test_entryless_close_by_name_closes_the_merged_workspace_and_prunes"
+test: "tests/scripts/test_herdr_lane_resume.py::EntrylessCloseTest::test_entryless_close_by_name_closes_the_merged_workspace_and_removes_the_tree"
 asked: ""
 proof: []
 unmeasured: ""

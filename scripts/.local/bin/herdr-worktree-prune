@@ -2,7 +2,8 @@
 """Remove finished linked git worktrees, and optionally merged local branches.
 
 Usage: herdr-worktree-prune [--apply] [--branches] [-h|--help]
-       herdr-worktree-prune --check <path>
+       herdr-worktree-prune --check <path> [--lane <name>]
+       herdr-worktree-prune --remove <path> [--lane <name>] [--wait <seconds>]
 
   (no option)  list only: one line per worktree it would remove (path, branch,
                size), one line per kept worktree with the reason, then totals.
@@ -21,20 +22,28 @@ Usage: herdr-worktree-prune [--apply] [--branches] [-h|--help]
                checked out, never the branch of a rebase or bisect in progress
                in a worktree whose folder exists (such a worktree shows as
                detached).
-
-  --check <path>
-               judge the one worktree at <path> by the conditions of its own
-               state (everything below except the current worktree, open lane,
-               process and herdr conditions, which a lane close clears itself).
-               Prints one JSON object on stdout and exits 0:
+  --check <path> [--lane <name>]
+               judge the worktree at <path> by the close rules (below), leaving
+               out what a close clears itself (the current worktree, a process
+               in it, a herdr workspace or agent on it). --lane names the lane
+               being closed: its entry for exactly this worktree is waived.
+               Without TUIOS_SOCKET a workspace with no checkout path labelled
+               with the folder name keeps the tree. Prints on stdout, exit 0:
                {"path", "branch", "verdict": "remove"|"keep", "code", "reason"}
-               (code and reason are null on remove). It runs the same start-up
-               fetch, and reads only the worktree list, the stashes and the lane list
-               (for the merge credit of linked branches). A path
-               that is not a worktree entry of the repo, and any start-up
-               failure, exit 1 with the message on stderr; a check that cannot
-               run is a keep with code `cannot check`. A call with no path or
-               extra arguments exits 2 with the usage.
+               (null code and reason on remove). A path that is no worktree of
+               the repo and any start-up failure exit 1; a check that cannot run
+               is a keep with code `cannot check`. A bad call exits 2.
+  --remove <path> [--lane <name>] [--wait <seconds>]
+               remove the worktree at <path> by the close rules, and nothing
+               else. --wait (whole seconds, default 0) waits for processes in
+               the tree to leave; nothing is killed. Once origin has answered,
+               every other condition is checked again right before the removal;
+               a tree whose branch or tip moved meanwhile is kept. stdout:
+               `removed <path>  [<branch>]  <size>`, then `deleted branch <b>`
+               or `branch <b> kept (not merged)`; a branch that cannot be
+               deleted warns on stderr. Exit 0: the tree is gone. Exit 1: kept
+               (`kept <path> (<code>): <reason>` on stderr), failed, or no such
+               worktree. Exit 2: a bad call.
 
 A branch is deleted with `git update-ref -d refs/heads/<name> <tip>` on the tip
 just checked as an ancestor of the compare ref, of the branch the main checkout
@@ -47,13 +56,14 @@ says so.
 Run it from the main checkout or any linked worktree of a repo. Every mode
 first runs `git fetch --quiet origin <default branch>` (list mode too: it
 updates only the remote-tracking ref origin/<default branch>) and compares with
-that ref. Worktree mode, --check and the delete check also accept the branch
-the main checkout has checked out and the branch of any linked worktree that
-is not prunable, detached or unborn (an integration branch). A linked worktree
-that is an open lane (`lanes.py list`) gives no credit, so an integration or
+that ref. Worktree mode, the delete check and the plan-file exception of
+--check and --remove also accept the branch the main checkout has checked out
+and the branch of any linked worktree that is not prunable, detached or unborn
+(an integration branch). A linked worktree that is an open lane
+(`lanes.py list`) gives no credit, so an integration or
 parent tree is never read as merged into a lane cut from it; when the lane
-list cannot be read, no linked branch gives credit (--check reads the list for
-this). --branches lists compare-merged branches only. They stop, remove
+list cannot be read, no linked branch gives credit (--check and --remove read
+the list too). --branches lists compare-merged branches only. They stop, remove
 nothing and exit 1 when there is no git repo, no origin remote, no
 refs/remotes/origin/HEAD (`git remote set-head origin --auto`) or origin
 cannot be fetched.
@@ -72,9 +82,9 @@ reason is printed:
   - git status is clean (ignored files do not count), no submodule, no nested
     repository at any depth inside an ignored folder. Exception, on a merged
     branch only: untracked files under docs/plans/<lane>/, where <lane> is the
-    last `/` segment of the branch name, do not count; --apply deletes exactly
-    those files, then runs the plain `git worktree remove`. Any other untracked
-    file, any modified or staged file keeps the tree;
+    last `/` segment of the branch name, do not count; --apply and --remove
+    delete exactly those files, then run the plain `git worktree remove`. Any
+    other untracked file, any modified or staged file keeps the tree;
   - no stash entry was made on its branch (an entry that names no branch counts
     when its first parent is the branch tip);
   - no live process has its working directory inside it;
@@ -84,6 +94,10 @@ reason is printed:
     run, a list that answered is asked again before each removal);
   - it is not, and is not inside, an open lane's worktree (`lanes.py list`;
     when the list cannot be read every tree is kept as `cannot check`).
+The close rules (--check, --remove) need no merge but a push: every commit of
+the branch is on a head `git ls-remote --heads origin` lists now (else `not
+pushed`; a failed step is `cannot check`), untracked plan files keep an unmerged
+branch's tree, another open lane entry keeps it, both herdr lists must answer.
 Never touched: refs/review-snapshots, refs/pull-keep-index, git gc, git
 worktree prune (a worktree whose folder is gone is kept, and `git worktree
 prune` clears its entry), git stash drop, git branch -D, any remote branch.
@@ -106,6 +120,7 @@ from worktree_branches import (
     prune_branches,
 )
 from worktree_git import (
+    FETCH_TIMEOUT_SECONDS,
     UNBORN_HEAD,
     PruneError,
     Repo,
@@ -120,15 +135,15 @@ from worktree_git import (
     run,
     show,
 )
+from worktree_plan_files import PlanFileDeletion, delete_plan_files, is_plan_file_entry, plan_folder
+from worktree_processes import Process, read_processes, wait_for_processes_to_leave
+from worktree_pushed import pushed_verdict
 
-PROC_ROOT = "/proc"
-FETCH_TIMEOUT_SECONDS = 120
 HERDR_TIMEOUT_SECONDS = 20
-LSOF_TIMEOUT_SECONDS = 60
-USAGE_LINE = "usage: herdr-worktree-prune [--apply] [--branches] [-h|--help] | --check <path>"
+USAGE_LINE = ("usage: herdr-worktree-prune [--apply] [--branches] [-h|--help] | --check <path> [--lane <name>] | "
+              "--remove <path> [--lane <name>] [--wait <seconds>]")
 SUBMODULE_MODE = "160000"
 REMOTE_HEAD_PREFIX = "refs/remotes/origin/"
-PLAN_ROOT = "docs/plans/"
 
 # Reason codes: the totals line counts kept trees by these.
 MAIN_CHECKOUT = "main checkout"
@@ -139,6 +154,7 @@ LOCKED = "locked"
 DETACHED = "detached"
 DEFAULT_BRANCH = "default branch"
 NOT_MERGED = "not merged"
+NOT_PUSHED = "not pushed"
 DIRTY = "uncommitted changes"
 SUBMODULE = "submodule"
 NESTED_REPO = "nested repo"
@@ -163,13 +179,6 @@ class Stash:
 
 
 @dataclasses.dataclass
-class Process:
-    pid: int
-    name: str
-    cwd: str
-
-
-@dataclasses.dataclass
 class Workspace:
     label: str
     checkout_path: str | None
@@ -179,7 +188,7 @@ class Workspace:
 class Herdr:
     workspaces: list[Workspace] | None
     agent_cwds: list[str] | None
-    note: str | None = None
+    problem: str | None = None  # why a list is None, bare (no `note: `)
 
 
 @dataclasses.dataclass
@@ -192,13 +201,38 @@ class World:
     herdr: Herdr
     notes: list[str]
     lanes: LaneRead
+    closing_lane: str | None = None  # the lane being closed: its own entry for this tree is waived
+
+
+@dataclasses.dataclass(frozen=True)
+class Wording:
+    """How a run says that a tree was kept: a `str.format` template over path, branch, code and reason, and the
+    stream. The `failed` lines use the stream too."""
+    kept_line: str
+    to_stderr: bool
+
+
+APPLY_WORDING = Wording("kept    {path}  [{branch}]  changed since the list: {reason}", False)
+REMOVE_WORDING = Wording("kept {path} ({code}): {reason}", True)
 
 
 @dataclasses.dataclass
 class RunState:
     """What one run remembers from one world to the next."""
+    checks: tuple  # the checks that judge each tree
+    closing_lane: str | None = None
+    wording: Wording = APPLY_WORDING
     herdr_failures: dict[str, str] = dataclasses.field(default_factory=dict)  # failed list name -> why
     printed_notes: set[str] = dataclasses.field(default_factory=set)
+
+    def say(self, text):
+        """A kept or failed line, on the stream the wording names (looked up now)."""
+        print(text, file=sys.stderr if self.wording.to_stderr else sys.stdout, flush=True)
+
+    def say_kept(self, tree, keep):
+        text = self.wording.kept_line.format(path=show(tree.path), branch=describe(tree), code=keep.code,
+                                             reason=keep.text)
+        self.say(text)
 
     def print_new_notes(self, notes):
         for note in notes:
@@ -266,65 +300,6 @@ def read_stashes(main_dir):
     return stashes
 
 
-# ---- processes ----
-
-def proc_is_usable():
-    try:
-        os.readlink(f"{PROC_ROOT}/{os.getpid()}/cwd")
-    except OSError:
-        return False
-    return True
-
-
-def process_name(pid):
-    try:
-        return pathlib.Path(f"{PROC_ROOT}/{pid}/comm").read_text().strip() or "?"
-    except OSError:
-        return "?"
-
-
-def processes_from_proc():
-    processes = []
-    for entry in os.listdir(PROC_ROOT):
-        if not entry.isdigit() or int(entry) == os.getpid():
-            continue
-        try:
-            target = os.readlink(f"{PROC_ROOT}/{entry}/cwd")
-        except OSError:
-            continue  # another user's process, or one that just ended
-        name = process_name(entry)
-        cwd = real(target)
-        processes.append(Process(int(entry), name, cwd))
-    return processes
-
-
-def processes_from_lsof():
-    """Process working directories from `lsof -a -d cwd -F pcn`, or None when lsof does not answer."""
-    asked = run(["lsof", "-a", "-d", "cwd", "-F", "pcn"], timeout=LSOF_TIMEOUT_SECONDS)
-    if asked.returncode != 0 and not asked.stdout:
-        return None
-    processes = []
-    pid = 0
-    name = "?"
-    for line in asked.stdout.splitlines():
-        field, value = line[:1], line[1:]
-        if field == "p" and value.isdigit():
-            pid, name = int(value), "?"
-        elif field == "c":
-            name = value
-        elif field == "n" and pid != os.getpid():
-            cwd = real(value)
-            processes.append(Process(pid, name, cwd))
-    return processes
-
-
-def read_processes():
-    """Every live process's real working directory, or None when neither /proc nor lsof can say."""
-    if proc_is_usable():
-        return processes_from_proc()
-    return processes_from_lsof()
-
-
 # ---- herdr ----
 
 def herdr_json(kind):
@@ -374,7 +349,7 @@ def ask_herdr_list(state, name, kind, read_answer):
 
 
 def read_herdr(state):
-    """Both herdr lists, each None when it failed; `note` names the failed lists and why.
+    """Both herdr lists, each None when it failed; `problem` names the failed lists and why.
 
     A list that answered is asked again on every call, so a workspace opened mid-run is seen."""
     workspaces = ask_herdr_list(state, "workspaces", "workspace", workspaces_from_json)
@@ -383,8 +358,8 @@ def read_herdr(state):
         return Herdr(workspaces, agent_cwds)
     names = " and ".join(state.herdr_failures)
     problems = "; ".join(state.herdr_failures.values())
-    note = f"note: herdr {names} were not checked ({problems})"
-    return Herdr(workspaces, agent_cwds, note)
+    problem = f"herdr {names} were not checked ({problems})"
+    return Herdr(workspaces, agent_cwds, problem)
 
 
 # ---- lanes ----
@@ -419,12 +394,12 @@ def take_world(repo, state):
                          "branch tip is its first parent")
     processes = read_processes()
     herdr = read_herdr(state)
-    if herdr.note is not None:
-        notes.append(herdr.note)
+    if herdr.problem is not None:
+        notes.append(f"note: {herdr.problem}")
     lanes = read_lanes()
     if lanes.worktrees is None:
         notes.append(f"note: open lanes were not checked ({lanes.problem})")
-    return World(worktrees, stashes, processes, herdr, notes, lanes)
+    return World(worktrees, stashes, processes, herdr, notes, lanes, state.closing_lane)
 
 
 def check_main(repo, world, tree):
@@ -475,17 +450,24 @@ def check_lane_open(repo, world, tree):
     # Fail closed: with the lane list unread, an open lane's tree cannot be told from a finished one.
     if world.lanes.worktrees is None:
         return Keep(CANNOT_CHECK, f"the lane list could not be read: {world.lanes.problem}")
-    name = open_lane_of(tree, world.lanes)
-    if name is not None:
-        return Keep(LANE_OPEN, f"lane {name} is open; herdr-lane-resume --close {name} closes it")
-    return None
+    name = open_lane_of(tree, world.lanes, world.closing_lane)
+    if name is None:
+        return None
+    if world.closing_lane is not None:
+        return Keep(LANE_OPEN, f"lane {name} also names this worktree; remove its entry (lanes.py remove {name}) first")
+    return Keep(LANE_OPEN, f"lane {name} is open; herdr-lane-resume --close {name} closes it")
 
 
-def open_lane_of(tree, lanes):
-    """The name of the open lane whose worktree holds the tree, or None. The lane list must have been read."""
+def open_lane_of(tree, lanes, closing_lane=None):
+    """The name of the open lane whose worktree holds the tree, or None. The lane list must have been read.
+
+    The entry named `closing_lane` is skipped when its worktree is exactly this tree."""
     tree_real = real(tree.path)
     for name, worktree in lanes.worktrees:
-        if inside(tree_real, real(worktree)):
+        worktree_real = real(worktree)
+        if name == closing_lane and worktree_real == tree_real:
+            continue
+        if inside(tree_real, worktree_real):
             return name
     return None
 
@@ -518,6 +500,22 @@ def check_merged(repo, world, tree):
     return Keep(NOT_MERGED, reason)
 
 
+def check_pushed(repo, world, tree):
+    verdict = pushed_verdict(repo, tree.branch, tree.head)
+    if verdict.error is not None:
+        return Keep(CANNOT_CHECK, f"cannot tell whether the branch is on origin: {verdict.error}")
+    if verdict.unpushed_count:
+        return Keep(NOT_PUSHED, f"{verdict.unpushed_count} commits not on any branch of origin")
+    return None
+
+
+def plan_files_are_leftover(repo, world, tree):
+    """True when the tree's branch is merged: its untracked plan folder is then leftover, not work."""
+    linked = credited_worktrees(world.worktrees, world.lanes)
+    verdict = merged_into(repo, tree.head, linked, tree.branch)
+    return verdict.target is not None
+
+
 def check_tree_state(repo, world, tree):
     """Dirty, submodule and ignored nested repo, from one git status and one ls-files."""
     status = git(tree.path, "status", "--porcelain=v1", "-z", "--untracked-files=all",
@@ -526,9 +524,10 @@ def check_tree_state(repo, world, tree):
         return Keep(CANNOT_CHECK, f"git status failed: {status.stderr.strip()}")
     entries = [entry for entry in status.stdout.split("\0") if entry]
     plan_entry_prefix = f"?? {plan_folder(tree)}"
-    # The tree's branch is already known merged here (check_merged runs first), so its plan folder is leftover.
+    has_plan_entries = any(is_plan_file_entry(entry, plan_entry_prefix) for entry in entries)
+    plan_files_go = has_plan_entries and plan_files_are_leftover(repo, world, tree)
     changes = [entry for entry in entries
-               if not entry.startswith("!! ") and not is_plan_file_entry(entry, plan_entry_prefix)]
+               if not entry.startswith("!! ") and not (plan_files_go and is_plan_file_entry(entry, plan_entry_prefix))]
     if changes:
         return Keep(DIRTY, f"uncommitted changes: {len(changes)} staged, modified or untracked entries")
     staged = git(tree.path, "ls-files", "-s", "-z")
@@ -542,52 +541,6 @@ def check_tree_state(repo, world, tree):
         if nested is not None:
             return Keep(NESTED_REPO, f"holds an ignored nested repository: {nested}")
     return None
-
-
-def is_plan_file_entry(entry, plan_entry_prefix):
-    """An untracked file under the plan folder. A directory entry (ending in `/`, a nested repo) is not one."""
-    return entry.startswith(plan_entry_prefix) and not entry.endswith("/")
-
-
-def plan_folder(tree):
-    """`docs/plans/<lane>/`, the folder a finished lane leaves untracked plan files in. <lane> is the last `/`
-    segment of the tree's branch."""
-    lane = tree.branch.rsplit("/", 1)[-1]
-    return f"{PLAN_ROOT}{lane}/"
-
-
-def untracked_plan_files(tree):
-    """The untracked files (relative to the tree, ignored ones left out) under the tree's plan folder, or the
-    reason they cannot be listed as a string."""
-    listed = git(tree.path, "ls-files", "--others", "--exclude-standard", "-z", "--", plan_folder(tree))
-    if listed.returncode != 0:
-        return f"git ls-files failed: {listed.stderr.strip()}"
-    return [name for name in listed.stdout.split("\0") if name]
-
-
-@dataclasses.dataclass
-class PlanFileDeletion:
-    deleted: list
-    failure: str | None
-
-
-def delete_plan_files(tree):
-    """Delete the untracked files under the tree's plan folder. Names the files removed and why it stopped, if so."""
-    names = untracked_plan_files(tree)
-    if isinstance(names, str):
-        return PlanFileDeletion([], names)
-    directories = [name for name in names if name.endswith("/")]
-    if directories:
-        return PlanFileDeletion([], f"it holds a nested repository: {directories[0]}")
-    tree_root = pathlib.Path(tree.path)
-    deleted = []
-    for name in names:
-        try:
-            (tree_root / name).unlink()
-        except OSError as error:
-            return PlanFileDeletion(deleted, f"cannot delete {name}: {error}")
-        deleted.append(name)
-    return PlanFileDeletion(deleted, None)
 
 
 def find_nested_repo(tree_path, ignored):
@@ -628,16 +581,44 @@ def check_process(repo, world, tree):
     return None
 
 
+def folder_name(tree):
+    return os.path.basename(tree.path.rstrip(os.sep))
+
+
+def carries_folder_name(workspace, folder):
+    """A workspace with no checkout path whose label is the folder's name: herdr names its workspaces so."""
+    return not workspace.checkout_path and workspace.label == folder
+
+
+def label_keep(workspace):
+    return Keep(HERDR, f"herdr workspace {workspace.label!r} carries this folder's name")
+
+
+def check_herdr_read(repo, world, tree):
+    """Fail closed: a herdr list that did not answer is unknown, never empty."""
+    if world.herdr.workspaces is not None and world.herdr.agent_cwds is not None:
+        return None
+    return Keep(CANNOT_CHECK, f"the herdr workspace or agent list could not be read: {world.herdr.problem}")
+
+
+def check_herdr_label(repo, world, tree):
+    folder = folder_name(tree)
+    for workspace in world.herdr.workspaces or []:
+        if carries_folder_name(workspace, folder):
+            return label_keep(workspace)
+    return None
+
+
 def check_herdr(repo, world, tree):
     tree_real = real(tree.path)
-    folder = os.path.basename(tree.path.rstrip(os.sep))
+    folder = folder_name(tree)
     for workspace in world.herdr.workspaces or []:
         if workspace.checkout_path:
             checkout_real = real(workspace.checkout_path)
             if inside(checkout_real, tree_real):
                 return Keep(HERDR, f"herdr workspace {workspace.label!r} is on this tree")
-        if not workspace.checkout_path and workspace.label == folder:
-            return Keep(HERDR, f"herdr workspace {workspace.label!r} carries this folder's name")
+        if carries_folder_name(workspace, folder):
+            return label_keep(workspace)
     for cwd in world.herdr.agent_cwds or []:
         cwd_real = real(cwd)
         if inside(cwd_real, tree_real):
@@ -649,12 +630,24 @@ CHECKS = (check_main, check_current, check_bare, check_folder, check_locked, che
           check_lane_open, check_merged, check_tree_state, check_stash, check_process, check_herdr)
 
 
-# Who or what is on a tree right now. A lane close clears these itself by closing the workspace.
-OCCUPANCY_CHECKS = (check_current, check_lane_open, check_process, check_herdr)
-TREE_STATE_CHECKS = tuple(check for check in CHECKS if check not in OCCUPANCY_CHECKS)
+# The close rules: a pushed branch, merged or not, in place of a merged one; herdr must answer.
+CLOSE_CHECKS = (check_main, check_current, check_bare, check_folder, check_locked, check_detached, check_default,
+                check_lane_open, check_pushed, check_tree_state, check_stash, check_process, check_herdr_read,
+                check_herdr)
+# What a lane close clears itself, by waiting and by closing the workspaces.
+CLOSE_CLEARS = (check_current, check_process, check_herdr)
 
 
-def evaluate(repo, world, tree, checks=CHECKS):
+def check_verb_checks(under_tuios):
+    """The close rules for `--check`: without what a close clears itself. A plain-herdr close never closes a
+    workspace that only carries the folder's name, so then that workspace keeps the tree."""
+    checks = tuple(check for check in CLOSE_CHECKS if check not in CLOSE_CLEARS)
+    if under_tuios:
+        return checks
+    return (*checks, check_herdr_label)
+
+
+def evaluate(repo, world, tree, checks):
     """The one place that decides: the Keep for the first failing condition, or None when the tree may go."""
     for check in checks:
         keep = check(repo, world, tree)
@@ -703,9 +696,10 @@ def describe(tree):
     return tree.branch if tree.branch else "(detached)"
 
 
-def plan_trees(repo, world):
-    """(tree, Keep or None) for every worktree, ordered by path."""
-    return [(tree, evaluate(repo, world, tree)) for tree in sorted(world.worktrees, key=lambda tree: tree.path)]
+def plan_trees(repo, world, state):
+    """(tree, Keep or None) for every worktree, ordered by path, judged by `state.checks`."""
+    return [(tree, evaluate(repo, world, tree, state.checks))
+            for tree in sorted(world.worktrees, key=lambda tree: tree.path)]
 
 
 def kept_breakdown(keeps):
@@ -738,33 +732,47 @@ def print_plan(repo, world, plan, state):
     return [tree for tree, _ in removable], len(keeps)
 
 
-def recheck(repo, tree, state):
-    """The Keep for `tree` judged on a fresh world, or None when it still may go.
+def recheck(repo, tree, state, checks):
+    """(Keep or None, tree, world): the Keep for `tree` judged by `checks` on a fresh
+    world, None when it still may go, and the tree as that world has it.
 
     A note of the fresh world that was not printed yet in this run is printed here."""
     world = take_world(repo, state)
     state.print_new_notes(world.notes)
     for current in world.worktrees:
         if current.path == tree.path:
-            return evaluate(repo, world, current), current
-    return Keep(VANISHED, "the worktree entry is gone"), tree
+            return evaluate(repo, world, current, checks), current, world
+    return Keep(VANISHED, "the worktree entry is gone"), tree, world
 
 
-def remove_one(repo, tree, tally, state):
+def recheck_after_network(repo, judged, state):
+    """The close run's second look: `check_pushed` can wait on origin for minutes, so the world is taken again and
+    judged without it. A tree whose branch or head moved is kept: the push verdict covers only `judged`."""
+    local_checks = tuple(check for check in state.checks if check is not check_pushed)
+    keep, fresh, world = recheck(repo, judged, state, local_checks)
+    if keep is None and (fresh.branch, fresh.head) != (judged.branch, judged.head):
+        keep = Keep(NOT_PUSHED, "the branch or its tip changed while origin was asked")
+    return keep, fresh, world
+
+
+def remove_one(repo, tree, tally, state, branch_warns_only=False):
     try:
-        keep, current = recheck(repo, tree, state)
+        keep, current, world = recheck(repo, tree, state, state.checks)
+        if keep is None and check_pushed in state.checks:
+            keep, current, world = recheck_after_network(repo, current, state)
+        leftover = keep is None and plan_files_are_leftover(repo, world, current)
     except PruneError as error:
-        print(f"failed  {show(tree.path)}: the re-check could not read git state: {error}", flush=True)
+        state.say(f"failed  {show(tree.path)}: the re-check could not read git state: {error}")
         tally.failed += 1
         return
     if keep is not None:
-        print(f"kept    {show(tree.path)}  [{describe(tree)}]  changed since the list: {keep.text}")
+        state.say_kept(tree, keep)
         tally.kept += 1
         return
     size = tree_size(current.path)
-    plan_files = delete_plan_files(current)
+    plan_files = delete_plan_files(current) if leftover else PlanFileDeletion([], None)
     if plan_files.failure is not None:
-        print(f"failed  {show(current.path)}: plan files stay: {plan_files.failure}", flush=True)
+        state.say(f"failed  {show(current.path)}: plan files stay: {plan_files.failure}")
         tally.failed += 1
         return
     removal = git(repo.main_path, "worktree", "remove", current.path)
@@ -772,37 +780,48 @@ def remove_one(repo, tree, tally, state):
         refused = f"failed  {show(current.path)}: git worktree remove refused"
         if plan_files.deleted:
             refused += f"; plan files already deleted: {', '.join(plan_files.deleted)}"
-        print(refused, flush=True)
+        state.say(refused)
         print(removal.stderr.strip(), file=sys.stderr)
         tally.failed += 1
         return
     tally.removed += 1
     tally.freed += size or 0
     print(f"removed {show(current.path)}  [{describe(current)}]  {human_size(size)}")
-    delete_branch_after_removal(repo, current, tally)
+    delete_branch_after_removal(repo, current, tally, branch_warns_only)
 
 
-def delete_branch_after_removal(repo, tree, tally):
+def delete_branch_after_removal(repo, tree, tally, warns_only=False):
+    """Delete the removed tree's branch. With `warns_only` (a close) a branch that stays is a stderr warning and an
+    unmerged one is said to be kept; otherwise it counts as failed."""
     try:
         linked = credited_worktrees(list_worktrees(repo.main_path), read_lanes())
     except PruneError as error:
-        print(f"failed  branch {tree.branch} stays: {error}. The worktree is gone.", flush=True)
-        tally.failed += 1
+        branch_stays(tree, f"{error}", tally, warns_only)
         return
     outcome = delete_branch(repo, tree.branch, linked)
+    if outcome.unmerged and warns_only:
+        print(f"branch {tree.branch} kept (not merged)")
+        return
     if outcome.failure is not None:
-        print(f"failed  branch {tree.branch} stays: {outcome.failure}. The worktree is gone.", flush=True)
-        tally.failed += 1
+        branch_stays(tree, outcome.failure, tally, warns_only)
         return
     print(f"deleted branch {tree.branch}")
     if outcome.warning is not None:
         print(outcome.warning)
 
 
+def branch_stays(tree, reason, tally, warns_only):
+    if warns_only:
+        print(f"warning: branch {tree.branch} stays: {reason}. The worktree is gone.", file=sys.stderr)
+        return
+    print(f"failed  branch {tree.branch} stays: {reason}. The worktree is gone.", flush=True)
+    tally.failed += 1
+
+
 def prune_worktrees(repo, apply):
-    state = RunState()
+    state = RunState(CHECKS)
     world = take_world(repo, state)
-    plan = plan_trees(repo, world)
+    plan = plan_trees(repo, world, state)
     removable, kept_count = print_plan(repo, world, plan, state)
     if not apply:
         return 0
@@ -816,53 +835,149 @@ def prune_worktrees(repo, apply):
 
 # ---- check mode ----
 
-def take_tree_world(repo):
-    """The world for the tree-state checks: the worktree list, the stashes and the lane list (for merge credit)."""
-    return World(list_worktrees(repo.main_path), read_stashes(repo.main_path), None, Herdr(None, None), [],
-                 read_lanes())
+def take_tree_world(repo, state):
+    """The world for --check: the worktree list, the stashes, the herdr lists and the lane list. No process read."""
+    return World(list_worktrees(repo.main_path), read_stashes(repo.main_path), None, read_herdr(state), [],
+                 read_lanes(), state.closing_lane)
 
 
-def check_path(repo, path):
-    """Print the JSON verdict of the worktree at `path`, judged on its own state."""
-    world = take_tree_world(repo)
+def find_tree(worktrees, path):
+    """The worktree entry at `path`, compared by real path."""
     path_real = real(path)
-    for tree in world.worktrees:
-        if real(tree.path) != path_real:
-            continue
-        keep = evaluate(repo, world, tree, TREE_STATE_CHECKS)
-        verdict = {"path": tree.path, "branch": tree.branch, "verdict": "remove", "code": None, "reason": None}
-        if keep is not None:
-            verdict.update({"verdict": "keep", "code": keep.code, "reason": keep.text})
-        print(json.dumps(verdict))
-        return 0
-    raise PruneError(f"{path} is not a worktree of this repository")
+    for tree in worktrees:
+        if real(tree.path) == path_real:
+            return tree
+    hint = "; if a removal stopped part way, delete the leftover folder by hand, then rerun"
+    raise PruneError(f"{path} is not a worktree of this repository{hint if os.path.isdir(path) else ''}")
+
+
+def check_path(repo, path, lane):
+    """Print the JSON verdict of the worktree at `path` by the close rules."""
+    under_tuios = bool(os.environ.get("TUIOS_SOCKET"))
+    checks = check_verb_checks(under_tuios)
+    state = RunState(checks, closing_lane=lane)
+    world = take_tree_world(repo, state)
+    tree = find_tree(world.worktrees, path)
+    keep = evaluate(repo, world, tree, state.checks)
+    verdict = {"path": tree.path, "branch": tree.branch, "verdict": "remove", "code": None, "reason": None}
+    if keep is not None:
+        verdict.update({"verdict": "keep", "code": keep.code, "reason": keep.text})
+    print(json.dumps(verdict))
+    return 0
+
+
+# ---- remove mode ----
+
+def remove_path(repo, path, lane, wait):
+    """Remove the one worktree at `path` by the close rules after waiting up to `wait` seconds for its processes."""
+    tree = find_tree(list_worktrees(repo.main_path), path)
+    wait_for_processes_to_leave(tree.path, wait)
+    state = RunState(CLOSE_CHECKS, closing_lane=lane, wording=REMOVE_WORDING)
+    tally = Tally()
+    remove_one(repo, tree, tally, state, branch_warns_only=True)
+    return 0 if tally.removed == 1 else 1
 
 
 # ---- command line ----
+
+class UsageError(Exception):
+    pass
+
+
+@dataclasses.dataclass
+class Command:
+    verb: str = "list"  # list | check | remove
+    apply: bool = False
+    branches: bool = False
+    path: str | None = None
+    lane: str | None = None
+    wait: int | None = None
+
+
+VERBS = {"--check": "check", "--remove": "remove"}
+
+
+MAX_WAIT_DIGITS = 6
+
+
+def parse_wait(text):
+    if not (text.isascii() and text.isdigit()) or len(text) > MAX_WAIT_DIGITS:
+        raise UsageError(f"--wait takes a whole number of seconds of at most {MAX_WAIT_DIGITS} digits, "
+                         f"not {text[:40]!r}")
+    return int(text)
+
+
+def pop_value(arg, rest, wanted):
+    """The word after `arg`. An empty word, or one that starts with `--`, is not a value."""
+    if not rest:
+        raise UsageError(f"{arg} takes {wanted}")
+    value = rest.pop(0)
+    if not value or value.startswith("--"):
+        raise UsageError(f"{arg} takes {wanted}, not {value!r}")
+    return value
+
+
+def read_option(command, arg, rest):
+    """Apply `arg` (and the value it takes, popped from `rest`) to `command`."""
+    if arg in VERBS:
+        if command.verb != "list":
+            raise UsageError("--check and --remove cannot be combined")
+        command.path = pop_value(arg, rest, "one path")
+        command.verb = VERBS[arg]
+    elif arg in ("--lane", "--wait"):
+        value = pop_value(arg, rest, "a value")
+        if arg == "--lane":
+            command.lane = value
+        else:
+            command.wait = parse_wait(value)
+    elif arg in ("--apply", "--branches"):
+        setattr(command, arg[2:], True)
+    elif command.verb != "list":
+        raise UsageError(f"--{command.verb} takes one path")
+    else:
+        raise UsageError(f"unknown argument: {arg}")
+
+
+def parse_command(argv):
+    command = Command()
+    rest = list(argv)
+    while rest:
+        read_option(command, rest.pop(0), rest)
+    if command.verb == "list":
+        if command.lane is not None or command.wait is not None:
+            raise UsageError("--lane and --wait go with --check or --remove")
+        return command
+    if command.apply or command.branches:
+        raise UsageError(f"--{command.verb} cannot be combined with --apply or --branches")
+    if command.verb == "check" and command.wait is not None:
+        raise UsageError("--wait goes with --remove")
+    return command
+
+
+def run_command(repo, command):
+    if command.verb == "check":
+        return check_path(repo, command.path, command.lane)
+    if command.verb == "remove":
+        return remove_path(repo, command.path, command.lane, command.wait or 0)
+    if command.branches:
+        return prune_branches(repo, command.apply)
+    return prune_worktrees(repo, command.apply)
+
 
 def main(argv):
     if "-h" in argv or "--help" in argv:
         print(__doc__.strip())
         return 0
-    checking = argv[:1] == ["--check"]
-    if checking and len(argv) != 2:
-        print("herdr-worktree-prune: --check takes one path", file=sys.stderr)
-        print(USAGE_LINE, file=sys.stderr)
-        return 2
-    unknown = [] if checking else [arg for arg in argv if arg not in ("--apply", "--branches")]
-    if unknown:
-        print(f"herdr-worktree-prune: unknown argument: {unknown[0]}", file=sys.stderr)
+    try:
+        command = parse_command(argv)
+    except UsageError as error:
+        print(f"herdr-worktree-prune: {error}", file=sys.stderr)
         print(USAGE_LINE, file=sys.stderr)
         return 2
     sys.stdout.reconfigure(errors="backslashreplace")
     sys.stderr.reconfigure(errors="backslashreplace")
     try:
-        repo = start_up()
-        if checking:
-            return check_path(repo, argv[1])
-        if "--branches" in argv:
-            return prune_branches(repo, "--apply" in argv)
-        return prune_worktrees(repo, "--apply" in argv)
+        return run_command(start_up(), command)
     except PruneError as error:
         print(f"herdr-worktree-prune: {error}", file=sys.stderr)
         return 1

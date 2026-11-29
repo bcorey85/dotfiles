@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1341 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1345 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [moment_price reads a comma list of block ranges](notes/2026-11-29-moment-price-reads-a-comma-list-of-block-ranges.md).
+Latest change: 2026-11-29, [A lane close removes only its own clean, pushed worktree](notes/2026-11-29-a-lane-close-removes-only-its-own-clean-pushed.md).
 
 ## Top gains
 

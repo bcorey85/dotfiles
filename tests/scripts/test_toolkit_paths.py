@@ -65,6 +65,26 @@ class ToolkitPathsTest(unittest.TestCase):
         )
 
 
+class MiseOfflineTest(unittest.TestCase):
+    def mise_offline_after_import(self, caller_value):
+        """MISE_OFFLINE as a fresh interpreter sees it after importing toolkit_paths; `unset` when it is unset."""
+        tests_dir = pathlib.Path(__file__).resolve().parent
+        env = {key: value for key, value in os.environ.items() if key != "MISE_OFFLINE"}
+        env["PYTHONPATH"] = str(tests_dir)
+        if caller_value is not None:
+            env["MISE_OFFLINE"] = caller_value
+        code = "import os, toolkit_paths; print(os.environ.get('MISE_OFFLINE', 'unset'))"
+        child = subprocess.run([sys.executable, "-c", code], env=env, cwd=tests_dir,
+                               capture_output=True, text=True, check=True)
+        return child.stdout.strip()
+
+    def test_import_sets_mise_offline_when_the_caller_did_not(self):
+        self.assertEqual("1", self.mise_offline_after_import(None))
+
+    def test_import_keeps_a_mise_offline_the_caller_set(self):
+        self.assertEqual("0", self.mise_offline_after_import("0"))
+
+
 class FirstPythonThatStartsTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

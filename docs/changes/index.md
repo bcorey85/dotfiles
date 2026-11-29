@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1341 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1342 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [moment_price reads a comma list of block ranges](notes/2026-11-29-moment-price-reads-a-comma-list-of-block-ranges.md).
+Latest change: 2026-11-29, [The push path names a red CI run of the pushed branch and master](notes/2026-11-29-the-push-path-names-a-red-ci-run-of-the-pushed.md).
 
 ## Top gains
 

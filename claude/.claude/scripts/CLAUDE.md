@@ -18,6 +18,7 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 - Full-check result and scope: `review/full_check.py` owns the result values. `lib/check_scope.py` owns whether a command is whole or targeted.
 - Whether a full check ran on the current tree: `lib/full_check_receipt.py` (`valid_receipt`, `receipt_problem`), written only by `review/full_check.py`. Never match a command's text or a result line to decide it.
 - Whether a named CI run verifies the reviewed tree (completed, successful, on HEAD's sha, work tree equal to HEAD apart from the log and the notes paths): `lib/ci_run.py` `unverified_reason`. Never read a CI run's text as proof.
+- The CI state of a branch by name: `lib/branch_ci.py` `report_lines`. A gh call that reads JSON: `lib/ci_run.py` `read_gh_json`.
 - Whether a logged branch review covers the current tree with no open ask: `review/verify_common.py` (`branch_review_covers`), from the saved verify context (`verify-log review` and `verify-log --asks-ruled`).
 - Test file and test path: `lib/source_paths.py` (`is_test_path`, `is_runnable_test_file`). The tests a command runs by name, and whether each is still in the tree: `lib/named_test_targets.py`; kept through a fix pass by `review/review_loop_named_tests.py`.
 - Test runner output: `lib/test_run_output.py`. Whether a check passed or could not run: `lib/check_output.py`.

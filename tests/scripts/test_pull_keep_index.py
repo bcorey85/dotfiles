@@ -13,6 +13,7 @@ import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import edit_transcripts
+import fake_gh
 from toolkit_paths import LIB_DIR, TOOLS_DIR
 
 SCRIPT = pathlib.Path(os.environ.get("PULL_KEEP_INDEX_SCRIPT") or TOOLS_DIR / "pull_keep_index.py")
@@ -1835,6 +1836,84 @@ class PullKeepIndexTest(unittest.TestCase):
 
             self.assertEqual(finished.returncode, 1, value)
             self.assertIn("PULL_KEEP_INDEX_LOCK_SECONDS", finished.stderr, value)
+
+    def use_github_origin(self):
+        """Name a github.com URL as origin; an insteadOf entry sends git to the local bare remote."""
+        url = "https://github.com/o/r.git"
+        self.git(self.repo, "config", "remote.origin.url", url)
+        self.git(self.repo, "config", f"url.{self.remote}.insteadOf", url)
+
+    def ci_lines(self, finished):
+        return [line for line in finished.stdout.splitlines() if line.startswith("pull_keep_index: CI")]
+
+    def test_a_failed_run_on_the_pushed_branch_is_named_after_the_pull_and_the_exit_is_0(self):
+        self.use_github_origin()
+        self.push_from_other_machine("h", "2\n")
+        failed = fake_gh.run_list_entry(46166654924, conclusion="failure", sha="675b9534d1111")
+        fake_gh.patch_path_by_branch(self, {"master": [failed]})
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.ci_lines(finished), [
+            "pull_keep_index: CI is red on master: script-tests run 46166654924 on 675b9534d concluded failure."])
+        self.assertEqual(finished.stdout.splitlines()[-1], self.ci_lines(finished)[-1])
+
+    def test_a_failed_run_on_master_is_named_when_another_branch_is_pushed(self):
+        self.use_github_origin()
+        self.git(self.repo, "checkout", "-q", "-b", "lane")
+        self.git(self.repo, "push", "-q", "-u", "origin", "lane")
+        answers = {"lane": [fake_gh.run_list_entry(8)],
+                   "master": [fake_gh.run_list_entry(7, conclusion="failure")]}
+        folder = fake_gh.patch_path_by_branch(self, answers)
+
+        finished = self.run_script()
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.ci_lines(finished), [
+            "pull_keep_index: CI on lane: script-tests run 8 on abc123def concluded success.",
+            "pull_keep_index: CI is red on master: script-tests run 7 on abc123def concluded failure."])
+        recorded = (folder / "calls.log").read_text().splitlines()
+        expected = "run list --branch {} --limit 20 --json databaseId,workflowName,status,conclusion,headSha"
+        self.assertEqual(recorded, [expected.format("lane"), expected.format("master")])
+
+    def test_the_pull_output_and_exit_code_do_not_depend_on_what_gh_answers(self):
+        baseline = self.run_script()
+        self.assertEqual(baseline.returncode, 0, baseline.stderr)
+        self.use_github_origin()
+        red = {"answers": {"master": [fake_gh.run_list_entry(7, conclusion="failure")]}}
+        failing = {"answers": {"master": ""}, "code": 1, "stderr": "boom"}
+        slow = {"answers": {"master": []}, "sleep": 10}
+        for name, options in {"red": red, "failing": failing, "slow": slow}.items():
+            with self.subTest(name):
+                fake_gh.patch_path_by_branch(self, **options)
+
+                finished = self.run_script()
+
+                self.assertEqual(finished.returncode, 0, finished.stderr)
+                pull_lines = [line for line in finished.stdout.splitlines() if "CI" not in line]
+                self.assertEqual(pull_lines, baseline.stdout.splitlines())
+                self.assertEqual(len(self.ci_lines(finished)), 1, finished.stdout)
+
+    def test_no_line_and_no_gh_for_a_local_origin_a_put_back_and_a_run_that_exits_1(self):
+        folder = fake_gh.patch_path_by_branch(self, {"master": [fake_gh.run_list_entry(7, conclusion="failure")]})
+        self.assertEqual(self.ci_lines(self.run_script()), [])
+
+        self.use_github_origin()
+        saved = self.make_saved_commit("g", "unstaged\n")
+        put_back = self.run_script("--put-back", saved)
+        self.assertEqual(put_back.returncode, 0, put_back.stderr)
+        self.assertEqual(self.ci_lines(put_back), [])
+
+        # A file where the ref's folder belongs makes the pull exit 1 before anything is set aside.
+        ref_folder = self.repo / ".git" / "refs" / "pull-keep-index"
+        shutil.rmtree(ref_folder, ignore_errors=True)
+        ref_folder.write_text("in the way\n")
+        self.write(self.repo, "g", "dirty\n")
+        stopped = self.run_script()
+        self.assertEqual(stopped.returncode, 1, stopped.stderr)
+        self.assertEqual(self.ci_lines(stopped), [])
+        self.assertFalse((folder / "calls.log").exists())
 
 
 class ImportedModuleTest(unittest.TestCase):

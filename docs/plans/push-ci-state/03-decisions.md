@@ -1,0 +1,17 @@
+# Decisions — push-ci-state
+
+Decided by the lane session fix/push-ci-state on 2026-11-29 unless a line names another.
+
+- D1 Where: `main` of pull_keep_index prints the lines after a pull that ended well, outside the lock. A run that exits 1 prints none: the chained push does not run. `--put-back` prints none.
+- D2 Which branches: the checked-out branch, then the default branch when it differs. The default branch is in the list because a red master was the missed case, and a lane push never names it. It is origin/HEAD, else origin/master, else origin/main, by local refs only.
+- D3 Which run: the newest run of each workflow, so a comment-triggered workflow on master cannot hide script-tests. No `--event` filter: some repos run CI on pull requests only. A skipped run is ignored: it ran nothing.
+- D4 A run still going, or cancelled, neutral or stale, gives no verdict: the line names it and the newest run of that workflow that has one.
+- D5 A repo with no origin remote, or a local-path or file:// origin, prints nothing and starts no gh. A host is not matched against github.com: a GitHub Enterprise host counts too, and gh decides.
+- D6 gh missing prints nothing (the work machine and repos with no Actions stay quiet). gh that exits non-zero, times out or prints another shape prints one plain line for the whole run, and no second gh call starts after it.
+- D7 Time: one limit of 6 seconds for all gh calls of a run.
+- D8 Output: stdout, one `pull_keep_index: ` line per workflow and branch. An unexpected exception prints one line and leaves the exit code as it is.
+- D9 `ci_run.read_run` and the new module share one helper in `ci_run.py` that runs gh and reads its JSON.
+- D10 One new lib module: the URL check and the grouping live in `branch_ci.py`. The coder's two extra modules went over the lane's bound and were folded in. Ruled by the lane session, 2026-11-29.
+- D11 Size: the diff is over twice the estimate (214 lines in the new module against 130 source lines in all, about 450 test lines against 250). Accepted: every part serves D1 to D9. Ruled by the lane session, 2026-11-29.
+- D12 A missing gh is found with `shutil.which` before any gh call, so `ci_run.py` needs no separate result for it. Ruled by the lane session, 2026-11-29.
+- D13 A cancelled, neutral or stale newest run with no verdict behind it, and a run still going in the same state, end with `no run among the last 20 of the branch has a verdict` in place of the plan's `none of the last 20 runs finished`: a cancelled run did finish. Ruled by the lane session, 2026-11-29.

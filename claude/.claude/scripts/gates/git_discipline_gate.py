@@ -28,9 +28,10 @@
      record passes, and so does a lone, placed `git push` of one plain branch (`<remote> <refspec>`), the command's
      only step besides a `cd` the gate follows, whose commits, none a merge, each change only notes paths
      (notes_only_push.py, the list read at the commit the push updates). A
-     denied push the gate could not place says which folder it judged. A `git push` of the checked-out branch (no
-     refspec, or a source of HEAD, @ or that branch) is also denied while that branch holds an unruled phase ask
-     (push_asks.py); `gh pr create` is not checked for asks. Any other push form and a lone notes-only push pass;
+     denied push the gate could not place says which folder it judged. A placed `git push` of the checked-out
+     branch (no refspec, or a source of HEAD, @ or that branch) is also denied while that branch holds an unruled
+     phase ask (push_asks.py); `gh pr create` and a push the gate could not place are not checked for asks. Any
+     other push form and a lone notes-only push pass;
      the value word of an option the parsing owners cannot read is read as a remote or refspec, so such a push may
      be judged either way. A batch that holds a user-only ask passes with a note to the model, and an unreadable
      store with a line on stderr
@@ -89,6 +90,7 @@ from git_subcommand_options import (
     discards_on_switch,
     is_orphan_option,
     is_pathspec_from_file,
+    refspecs_without_tag_pairs,
     restore_stages,
     takes_separate_value,
 )
@@ -622,14 +624,9 @@ def push_denial(directory, call):
     judged, and the form the gate can place."""
     base = reviewed_tree.newest_reviewable_base(directory)
     text = PUSH_UNREVIEWED_DENIED_WITH_BASE.format(base=base) if base else PUSH_UNREVIEWED_DENIED
-    return with_unplaced_note(text, directory, call)
-
-
-def with_unplaced_note(text, directory, call):
-    """`text`, and for a push the gate could not place, the folder it judged and the form it can place."""
     if call is None or call.placed:
         return text
-    return f"{text.rstrip('.')}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"
+    return f"{text}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"
 
 
 def opens_pull_request(command):
@@ -653,16 +650,6 @@ def judged_push_folders(command, calls, payload_cwd):
 # The push options after which a push sends no checked-out branch alone: every branch, or a deletion.
 NO_BRANCH_PUSH_OPTIONS = (("--all", "--al"), ("--branches", "--b"), ("--mirror", "--m"), ("--delete", "--de"))
 TAGS_OPTION = ("--tags", "--ta")
-
-
-def refspecs_without_tag_pairs(refspecs):
-    """The refspecs with each `tag` word and the tag name after it dropped."""
-    kept = []
-    for index, refspec in enumerate(refspecs):
-        follows_tag = index > 0 and refspecs[index - 1] == "tag"
-        if refspec != "tag" and not follows_tag:
-            kept.append(refspec)
-    return kept
 
 
 def push_sends_checked_out_branch(call, folder):
@@ -708,10 +695,8 @@ def check_push_reviewed(command, judged_pushes, payload_cwd):
 
 
 def ask_folder(directory, call):
-    """The folder whose repo the ask check reads for a `git push`: the `--git-dir` holder a placed push names, else
+    """The folder whose repo the ask check reads for a placed `git push`: the `--git-dir` holder it names, else
     `directory`; `--work-tree` does not choose the repo."""
-    if not call.placed:
-        return directory
     git_dir_folder = git_dir_holder(call.git_dir)
     if git_dir_folder is not None:
         return git_dir_folder
@@ -720,16 +705,16 @@ def ask_folder(directory, call):
 
 def check_push_asks(command, judged_pushes, payload_cwd):
     """Rule 8, second part: a `git push` that sends the checked-out branch, when that branch holds an unruled phase
-    ask (push_asks.py). `gh pr create` and any other push form pass. A denial raises, except for a `git push` that
-    `push_is_notes_only` passes. Returns the notes of batches that hold a user-only ask, for the caller to hand on.
-    push_asks is imported only when the command sends the branch."""
+    ask (push_asks.py). `gh pr create`, a push the gate could not place and any other push form pass unchecked. A
+    denial raises, except for a `git push` that `push_is_notes_only` passes. Returns the notes of batches that hold a
+    user-only ask, for the caller to hand on. push_asks is imported only when the command sends the branch."""
     judged = []
     for directory, call in judged_pushes:
-        if call is None:
+        if call is None or not call.placed:
             continue
         folder = ask_folder(directory, call)
         if push_sends_checked_out_branch(call, folder):
-            judged.append((directory, folder, call))
+            judged.append((folder, call))
     if not judged:
         return []
     gate_file = os.path.realpath(__file__)
@@ -738,7 +723,7 @@ def check_push_asks(command, judged_pushes, payload_cwd):
     sys.path.insert(0, os.path.join(scripts_dir, "review"))
     import push_asks
     notes = []
-    for directory, folder, call in judged:
+    for folder, call in judged:
         standing = push_asks.asks_against_push(folder)
         if standing.note and standing.note not in notes:
             notes.append(standing.note)
@@ -746,7 +731,7 @@ def check_push_asks(command, judged_pushes, payload_cwd):
             continue
         if push_is_notes_only(command, call, payload_cwd):
             continue
-        raise DenyError(with_unplaced_note(standing.denial, directory, call))
+        raise DenyError(standing.denial)
     return notes
 
 

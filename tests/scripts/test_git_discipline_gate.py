@@ -1433,12 +1433,15 @@ class PushUnruledAsksTest(GateCaseBase):
         self.assert_denied(f"cd {self.repo} && git push", self.DENIED, cwd=elsewhere)
         self.assert_allowed(f"cd {elsewhere} && git push", cwd=self.repo)
 
-    def test_an_unplaced_push_denied_by_an_ask_names_the_folder_judged(self):
+    def test_an_unplaced_push_is_not_checked_for_asks(self):
         open_phase_asks(self.repo, [PLAIN_ASK], "feature")
         command = f"lane={self.repo}; cd $lane && git push origin feature"
-        reason = self.assert_denied(command, self.DENIED, cwd=self.repo)
-        self.assertIn("could not read the folder this push runs in", reason)
-        self.assertIn(f"judged {self.repo.resolve()} instead", reason)
+        self.assert_silent_pass(command)
+
+    def test_a_quoted_folder_push_of_another_repo_passes_with_no_output_when_the_cwd_repo_holds_an_ask(self):
+        elsewhere = self.repo_on("feature")
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_silent_pass(f'git -C "{elsewhere}" push origin HEAD')
 
     def test_a_user_only_ask_with_criteria_that_are_no_strings_passes_and_names_the_gate_on_stderr(self):
         bad_ask = {**USER_ONLY_ASK, ask_outcome_words.CRITERIA_KEY: [1]}

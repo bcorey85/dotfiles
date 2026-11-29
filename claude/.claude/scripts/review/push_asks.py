@@ -69,8 +69,9 @@ def asks_against_push(folder):
     the repo has no unruled open row, or no ask of the row was made on the checked-out branch. A batch that holds a
     user-only ask gives a note, because a session cannot accept it and a denial could leave a lane stuck; any other
     batch gives a denial.
-    Fails open on purpose: a store or row that cannot be read prints a line naming the gate on stderr and gives
-    nothing, so a damaged store never stops a push."""
+    Fails open on purpose: a store directory that cannot be listed, or a damaged row of this repo, prints a line
+    naming the gate on stderr and gives nothing. An entry or line the store read skips is named on stderr, and the
+    rest is still judged."""
     repo = script_utils.repo_root(folder)
     if repo is None:
         return NOTHING

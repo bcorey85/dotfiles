@@ -9,8 +9,10 @@ Scripts live in `claude/.claude/scripts/`, tests in `tests/scripts/`.
 ## Scope
 
 - In: a new `review/push_asks.py`, `gates/git_discipline_gate.py` rule 8, tests in `test_git_discipline_gate.py`, one
-  change file under `docs/changes/`.
-- Out: `review/phase_asks.py`, `review/handback_store.py`, `lib/reviewed_tree.py`, the `code_wait.py` notice, any
+  change file under `docs/changes/`, the README line. Helper moves with no behavior change: `review/phase_asks.py` and
+  `review/review_asks.py` (`may_reject_wanted`), `lib/script_utils.py` and `review/review_fix.py`
+  (`branch_or_placeholder`), `lib/git_subcommand_options.py` (`refspecs_without_tag_pairs`).
+- Out: `review/handback_store.py`, `lib/reviewed_tree.py`, the `code_wait.py` notice, any
   CLAUDE.md file, `settings.json`.
 
 ## Phase Status
@@ -22,7 +24,7 @@ Scripts live in `claude/.claude/scripts/`, tests in `tests/scripts/`.
 1. New `review/push_asks.py`, one function that takes the judged folder and returns what stands against a push of its
    checked-out branch: nothing, a denial text or a note text (a small NamedTuple). The gate asks it only for a call that
    sends the checked-out branch: a `git push` with no refspec, or with a refspec source of `HEAD`, `@` or that branch (a
-   leading `+` counts the same). `gh pr create` is not checked for asks. Every other form passes: a deletion, a tag
+   leading `+` counts the same). `gh pr create` and a `git push` the gate cannot place are not checked for asks. Every other form passes: a deletion, a tag
    push, `--all`, `--branches`, `--mirror`, another source, and an option form the existing
    parsing owners cannot read.
    - The repo is `script_utils.repo_root(folder)`, the batch is `handback_store.unruled_phase_asks(str(repo))`. No
@@ -36,8 +38,8 @@ Scripts live in `claude/.claude/scripts/`, tests in `tests/scripts/`.
      each ask is ruled.
    - `PhaseAskRowError`, `OSError` and a row value of the wrong type (a list or object `branch`): print a line naming `git-discipline-gate` on stderr, and
      return nothing. A comment says it fails open on purpose.
-2. `git_discipline_gate.py`: `check_push_asks` judges the same folders as `check_push_reviewed` (one shared helper
-   lists them), after it, for every `push_review_state`. A denial raises `DenyError`, unless
+2. `git_discipline_gate.py`: `check_push_asks` judges the folders of placed pushes that `check_push_reviewed` judges (one
+   shared helper lists them), after it, for every `push_review_state`. An unplaced push passes with no ask check. A denial raises `DenyError`, unless
    `push_is_notes_only` passes the push. A note is handed to the model with `hook_input.emit_added_context`
    only after every other rule of the command passed, so stdout never holds two JSON lines. `push_asks` is imported
    inside the function, with the review folder on `sys.path`, so a Bash call that does not push never pays for it.
@@ -58,6 +60,8 @@ written by `handback_store.record_phase_asks_open` and ruled by `phase_asks.py`.
 - A mixed batch (a plain ask and a user-only ask): the push passes and the additionalContext note names the user-only
   ask, `phase_asks.py list` and the user; it holds no `--by user`.
 - `git push origin other` and any `gh pr create` with an ask on the checked-out branch pass.
+- A push placed only by a quoted folder of another repo (`git -C "<B>" push`) passes with no output, with an ask open on
+  the current folder's branch.
 - `--all` and `--mirror` pass from a linked worktree.
 - A command whose note stands and that another rule denies prints one JSON line, the denial.
 - An ask of another branch, and of another repo: the push passes with no output.
@@ -100,3 +104,8 @@ written by `handback_store.record_phase_asks_open` and ruled by `phase_asks.py`.
   `push-refuses-unruled-phase-asks` in its text; agent-evals-6b adds the id and the date at the merge. The watch half of
   the Done when stays open until then. The +130 overrun before the drop is accepted at +109 net. The `git push --m`
   finding on rule 7 is skipped: nobody has typed that form.
+- Ruling by session agent-evals-6b, 2026-11-28: option A on unplaced pushes. A `git push` the gate cannot place passes
+  with no ask check, so AC1 gains "that the gate can place" and AC4 names the form. Reason: judging it by the hook's
+  folder denied pushes of another repo, which AC4 forbids; 388 of 1617 recent home push calls are unplaced. This replaces
+  the part of the earlier ruling that denied such a push with a note. The reviewed-tree check's handling of unplaced
+  pushes stays as it is. No more narrowing: a new finding on the ask check that needs a ruling stops the lane.

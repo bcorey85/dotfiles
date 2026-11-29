@@ -13,6 +13,8 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.CODE_DIR))
 import check_discovery
 
+FRONTEND_LINT = "npm --prefix frontend run lint"
+
 
 def assert_lint_and_make_test_are_separate_parts(test, command):
     # A failing lint step must not skip the repo's own tests.
@@ -233,17 +235,122 @@ class FrontendInSubfolderTest(unittest.TestCase):
         subprocess.run([*git, "add", ".claude/notes-paths"], check=True)
         subprocess.run([*git, "commit", "-q", "-m", "notes paths"], check=True)
 
-    def test_a_frontend_file_with_a_plan_doc_discovers_no_backend_command(self):
-        paths = ["frontend/src/App.tsx", "docs/plans/x/plan.md"]
-        self.assertIsNone(self.discovered_for(paths))
+    def write_frontend_package(self, folder="frontend", **package):
+        (self.repo / folder).mkdir(parents=True, exist_ok=True)
+        (self.repo / folder / "package.json").write_text(json.dumps(package))
 
-    def test_other_files_of_the_frontend_folder_beside_a_plan_doc_discover_no_backend_command(self):
+    def test_a_frontend_file_with_a_plan_doc_discovers_the_frontend_command_and_no_backend_command(self):
+        paths = ["frontend/src/App.tsx", "docs/plans/x/plan.md"]
+        self.assertEqual(FRONTEND_LINT, self.discovered_for(paths))
+
+    def test_other_files_of_the_frontend_folder_beside_a_plan_doc_discover_the_frontend_command_only(self):
         paths = ["frontend/src/locales/en.json", "frontend/package-lock.json", "frontend/pnpm-lock.yaml",
                  "frontend/tsconfig.json", "frontend/index.html", "frontend/.eslintrc", "docs/plans/x/plan.md"]
         for path in paths[:-1]:
             with self.subTest(path=path):
+                self.assertEqual(FRONTEND_LINT, self.discovered_for([path]))
+        self.assertEqual(FRONTEND_LINT, self.discovered_for(paths))
+
+    def test_a_frontend_package_gets_its_lint_type_check_and_test_steps_in_order(self):
+        self.write_frontend_package(scripts={"lint": "eslint .", "typecheck": "tsc", "test": "vitest run"})
+
+        command = self.discovered_for(["frontend/src/App.tsx"])
+
+        self.assertEqual("npm --prefix frontend run lint && npm --prefix frontend run typecheck "
+                         "&& npm --prefix frontend test", command)
+
+    def test_a_frontend_package_without_scripts_gets_eslint_tsc_and_its_test_runner(self):
+        self.write_frontend_package(devDependencies={"eslint": "^9", "vitest": "^2"})
+        (self.repo / "frontend" / "pnpm-lock.yaml").write_text("")
+        (self.repo / "frontend" / "tsconfig.json").write_text("{}")
+
+        command = self.discovered_for(["frontend/src/App.tsx"])
+
+        self.assertEqual("pnpm -C frontend exec eslint . && pnpm -C frontend exec tsc --noEmit "
+                         "&& pnpm -C frontend exec vitest run", command)
+
+    def test_the_package_manager_is_the_folders_lock_file_else_the_roots(self):
+        (self.repo / "yarn.lock").write_text("")
+        self.assertEqual("yarn --cwd frontend run lint", self.discovered_for(["frontend/src/App.tsx"]))
+
+        (self.repo / "frontend" / "pnpm-lock.yaml").write_text("")
+        self.assertEqual("pnpm -C frontend run lint", self.discovered_for(["frontend/src/App.tsx"]))
+
+    def test_npm_binary_steps_of_a_nested_package_are_left_out(self):
+        self.write_frontend_package(scripts={"lint": "eslint ."}, devDependencies={"vitest": "^2"})
+        (self.repo / "frontend" / "tsconfig.json").write_text("{}")
+
+        self.assertEqual("npm --prefix frontend run lint", self.discovered_for(["frontend/src/App.tsx"]))
+
+    def test_a_repo_with_its_own_test_command_runs_it_and_no_frontend_test_step(self):
+        self.write_frontend_package(scripts={"lint": "eslint .", "test": "vitest run"})
+        (self.repo / "Makefile").write_text("test:\n\t@echo ok\n")
+
+        command = self.discovered_for(["frontend/src/App.tsx"])
+
+        self.assertIn("PART package exit", command)
+        self.assertIn("npm --prefix frontend run lint", command)
+        self.assertNotIn("npm --prefix frontend test", command)
+        self.assertIn("make test", command)
+        self.assertNotIn("manage.py", command)
+
+    def test_a_frontend_and_a_python_change_run_both_parts(self):
+        command = self.discovered_for(["frontend/src/App.tsx", "app/b.py"])
+
+        self.assertIn("npm --prefix frontend run lint", command)
+        self.assertIn("manage.py test", command)
+        self.assertIn("PART package exit", command)
+        self.assertIn("PART python exit", command)
+
+    def test_each_changed_package_folder_adds_its_steps_in_sorted_order(self):
+        self.write_frontend_package("admin", scripts={"lint": "eslint ."})
+
+        command = self.discovered_for(["frontend/src/App.tsx", "admin/main.ts"])
+
+        self.assertEqual("npm --prefix admin run lint && npm --prefix frontend run lint", command)
+
+    def test_a_notes_only_change_under_the_frontend_folder_selects_no_frontend_step(self):
+        self.commit_notes_paths("frontend/notes/\n")
+
+        command = self.discovered_for(["frontend/notes/x.md"])
+
+        self.assertNotIn("npm --prefix", command)
+        self.assertIn("manage.py test", command)
+
+    def test_a_folders_own_npm_lock_file_beats_the_roots_manager(self):
+        for root_lock in ("yarn.lock", "pnpm-lock.yaml"):
+            with self.subTest(root_lock=root_lock):
+                (self.repo / root_lock).write_text("")
+                (self.repo / "frontend" / "package-lock.json").write_text("")
+                self.assertEqual("npm --prefix frontend run lint", self.discovered_for(["frontend/src/App.tsx"]))
+                (self.repo / root_lock).unlink()
+
+    def test_a_docs_only_change_selects_no_frontend_step(self):
+        python_part_only = self.discovered_for([])
+        self.assertIn("manage.py test", python_part_only)
+        self.assertEqual(python_part_only, self.discovered_for(["docs/plans/x/plan.md"]))
+        for path in ("frontend/README.md", "frontend/docs/x.txt", "frontend/docs/g.md"):
+            with self.subTest(path=path):
                 self.assertIsNone(self.discovered_for([path]))
-        self.assertIsNone(self.discovered_for(paths))
+
+    def test_a_package_source_file_under_a_docs_folder_selects_its_folder(self):
+        (self.repo / "frontend" / "docs").mkdir()
+        (self.repo / "frontend" / "docs" / "Page.tsx").write_text("export default 1\n")
+
+        self.assertEqual(FRONTEND_LINT, self.discovered_for(["frontend/docs/Page.tsx"]))
+
+    def test_a_root_package_with_steps_wins_over_a_nested_package(self):
+        (self.repo / "package.json").write_text(json.dumps({"scripts": {"lint": "eslint ."}}))
+
+        self.assertEqual("npm run lint", self.discovered_for(["frontend/src/App.tsx"]))
+
+    def test_a_python_file_under_the_frontend_folder_selects_no_frontend_step(self):
+        self.assertEqual(self.discovered_for(["scripts/gen.py"]), self.discovered_for(["frontend/scripts/gen.py"]))
+
+    def test_a_frontend_package_with_nothing_to_run_discovers_none(self):
+        self.write_frontend_package()
+
+        self.assertIsNone(self.discovered_for(["frontend/src/App.tsx"]))
 
     def test_a_json_file_outside_the_frontend_folder_still_counts_for_the_python_part(self):
         self.assertIn("manage.py test", self.discovered_for(["templates/data.json"]))
@@ -259,7 +366,7 @@ class FrontendInSubfolderTest(unittest.TestCase):
 
         self.assertIsNotNone(command)
         self.assertIn("manage.py test", command)
-        self.assertIsNone(self.discovered_for(["frontend/src/App.tsx", "frontend/notes/x.md"]))
+        self.assertEqual(FRONTEND_LINT, self.discovered_for(["frontend/src/App.tsx", "frontend/notes/x.md"]))
 
     def test_a_deeper_package_folder_counts_for_the_package_part_alone(self):
         (self.repo / "apps" / "web").mkdir(parents=True)
@@ -276,11 +383,15 @@ class FrontendInSubfolderTest(unittest.TestCase):
         self.assertIn("manage.py test", command)
         self.assertNotIn("eslint", command)
 
-    def test_the_own_test_command_runs_when_the_change_touches_no_python_part(self):
+    def test_the_own_test_command_runs_beside_the_frontend_part_when_the_change_touches_no_python_part(self):
         (self.repo / "Makefile").write_text("test:\n\t@echo ok\n")
         paths = ["frontend/src/App.tsx", "docs/plans/x/plan.md"]
 
-        self.assertEqual("make test", self.discovered_for(paths))
+        command = self.discovered_for(paths)
+
+        self.assertIn("npm --prefix frontend run lint", command)
+        self.assertIn("make test", command)
+        self.assertNotIn("manage.py", command)
 
     def test_a_declared_notes_path_beside_a_frontend_file_does_not_widen_the_check(self):
         paths = ["frontend/src/App.tsx", "planning/x/plan.md"]
@@ -288,7 +399,7 @@ class FrontendInSubfolderTest(unittest.TestCase):
 
         self.commit_notes_paths("planning/\n")
 
-        self.assertIsNone(self.discovered_for(paths))
+        self.assertEqual(FRONTEND_LINT, self.discovered_for(paths))
 
     def test_a_change_of_declared_notes_paths_only_runs_every_part(self):
         self.commit_notes_paths("planning/\n")

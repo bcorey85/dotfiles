@@ -28,7 +28,7 @@ TEST_TARGET_FLAGS = ("--test", "--example", "--bench")
 CARGO_TARGET_FLAG = re.compile(r"--(?:test|bin|example|bench) \S+|\S+")
 UNKNOWN_FAMILY = "unknown"
 # The lock file that names a package manager, then the program that runs a package script.
-PACKAGE_MANAGERS = (("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"))
+PACKAGE_MANAGERS = (("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("package-lock.json", "npm"))
 DEFAULT_PACKAGE_MANAGER = "npm"
 TYPECHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "tsc"]
 PYTHON_RUNNERS = (("uv.lock", ["uv", "run"]), ("poetry.lock", ["poetry", "run"]), ("pdm.lock", ["pdm", "run"]),
@@ -44,12 +44,17 @@ def nearest_directory_with(repo_dir, rel_path, manifest_name):
     return manifest.parent if manifest else None
 
 
-def package_manager(repo_dir):
-    """The program that runs a package script, by the repo's lock file: pnpm-lock.yaml, yarn.lock, else npm."""
+def lock_file_manager(folder):
+    """The program the lock file in `folder` names (pnpm-lock.yaml, yarn.lock, package-lock.json), else None."""
     for lock_file, program in PACKAGE_MANAGERS:
-        if (repo_dir / lock_file).is_file():
+        if (folder / lock_file).is_file():
             return program
-    return DEFAULT_PACKAGE_MANAGER
+    return None
+
+
+def package_manager(folder):
+    """The program that runs a package script, by the lock file in the folder, else npm."""
+    return lock_file_manager(folder) or DEFAULT_PACKAGE_MANAGER
 
 
 def package_script_command(manager, package_rel, arguments):

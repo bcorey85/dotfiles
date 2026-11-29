@@ -6,13 +6,15 @@ CLAUDE.md that only adds or updates owner bullets (`owner_lines.owner_lines_only
 owner lines before the pass: it stays and is reported in the dropped asks. The host class holds asks, plan_impacts,
 resolved_texts, files_touched, repo and plan (the plan's path in repo, or ""), and provides `add_ask`. The mixin sets
 `owner_file_before` (the scripts CLAUDE.md text before the latest pass) and `owner_line_ruling` (the ruling read
-before it) on the host."""
+before it) on the host. The caller sets `row_identity` (the run's lane, scope and phase) before the run files an ask;
+each approval or wanted-change ask is saved with it and put back with it by a later run (`ask_identities`)."""
 import dataclasses
 import pathlib
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 import coder_report
+import handback
 import handback_store
 import hook_input
 import owner_lines
@@ -25,7 +27,7 @@ from approval_asks_store import (
     UNKNOWN_BASE,
     approval_change,
     read_held_changes,
-    read_saved_asks,
+    read_saved_file,
     wanted_edit_target,
     wanted_entry,
     write_saved_asks,
@@ -253,6 +255,12 @@ class RuledFindings:
         self.approval_ask_paths = []
         # path -> the blob id its edit is measured against
         self.approval_ask_bases = {}
+        # the row identity (lane, scope, phase) of this run, set by the caller; saved with each ask it files
+        self.row_identity = {}
+        # path -> the row identity of the run that first filed its approval ask (this run's, or a saved one)
+        self.path_identities = {}
+        # ask -> the row identity of the run that first filed it, for each approval or wanted-change ask on the list
+        self.ask_identities = {}
         self.approval_blobs = {}  # path -> blob id of each approval-only file before the latest coder pass
         # path -> the index entry of each approval-only file before the latest coder pass (None: not in the index)
         self.approval_index_entries = {}
@@ -269,6 +277,9 @@ class RuledFindings:
         self.kept_held_wanted = []
         # path -> base of each saved approval path that a kept held packet waits on; no ask is filed for it
         self.kept_held_bases = {}
+        # path -> the saved row identity of each path in `kept_held_bases`, kept apart from `path_identities` so a new
+        # ask this run files on the path takes this run's identity
+        self.kept_held_identities = {}
         # the texts of the findings the user accepted, which a fix-first run applies;
         # one on a sign-off line goes to handback_edits
         self.user_ruled = []
@@ -511,13 +522,14 @@ class RuledFindings:
             filed = self.file_wanted_ask(ask, path, line, finding.title) or filed
         return filed
 
-    def file_wanted_ask(self, ask, path, line, title):
+    def file_wanted_ask(self, ask, path, line, title, saved_identity=None):
         """Files `ask`, for the exact repo-relative `path` at `line` and the finding `title`, as an
         approval ask the loop saves. The ask's location is set from `path` and `line`, because the location parser
         reads no path with a space in a folder name. Nothing is filed when the list, or the asks saved for a kept held
         packet (`kept_held_wanted`), hold an ask for the same finding on the file already (a later round's pass
         edits the same file again, whatever the line), or when the session rejected the same ask (see
-        `rejected_by_title`). Returns whether it was filed."""
+        `rejected_by_title`). The ask takes the `saved_identity` of the run that first filed it, or this run's
+        `row_identity` when it has none. Returns whether it was filed."""
         if self.repeats_a_wanted_ask(path, title):
             return False
         ask = dataclasses.replace(ask, path=path, line=line)
@@ -526,7 +538,10 @@ class RuledFindings:
             return False
         self.add_ask(CODER_GATE, ask)
         self.mark_user_only(ask, path)
-        entry = wanted_entry(ask.text, ask_parts(ask.text).change, path, line, title)
+        identity = saved_identity or self.row_identity
+        if identity:
+            self.ask_identities[ask] = identity
+        entry = wanted_entry(ask.text, ask_parts(ask.text).change, path, line, title, identity)
         if entry not in self.wanted_entries:
             self.wanted_entries.append(entry)
         return True
@@ -724,6 +739,10 @@ class RuledFindings:
         if path not in self.approval_ask_paths:
             self.approval_ask_paths.append(path)
         self.approval_ask_bases.setdefault(path, base)
+        identity = self.path_identities.get(path) or self.row_identity
+        if identity:
+            self.path_identities[path] = identity
+            self.ask_identities[ask] = identity
 
     def drop_approval_asks(self, paths):
         """Takes back the approval asks filed for `paths`, whose edits a put-back removed, and saves the rest."""
@@ -743,9 +762,11 @@ class RuledFindings:
         """Saves the paths of the approval asks and the wanted-change asks on the list, so a run that dies
         before its packet leaves them for the resumed run. The paths of the asks a kept held packet waits on stay,
         with their bases, and so do the wanted-change entries it waits on (`kept_held_wanted`): the user's ruling on
-        that packet restores the file from its base."""
+        that packet restores the file from its base. Each path is saved with the row identity of the run that first
+        filed its ask, and each wanted-change entry holds its own."""
         paths = {**self.kept_held_bases, **{path: self.approval_ask_bases[path] for path in self.approval_ask_paths}}
-        write_saved_asks(self.repo, paths, self.kept_held_wanted + self.wanted_entries)
+        identities = {**self.kept_held_identities, **self.path_identities}
+        write_saved_asks(self.repo, paths, self.kept_held_wanted + self.wanted_entries, identities)
 
     def resume_approval_asks(self, findings):
         """At the start of a run: files again each approval ask an earlier run saved whose content still differs
@@ -754,8 +775,11 @@ class RuledFindings:
         committed, files no ask), and that no kept held packet waits on. It also files again the saved
         wanted-change asks (see `resume_wanted_asks`), reading their change. Rewrites both the saved paths and the
         saved wanted asks with the ones filed again, so a settled one leaves the file; a path or wanted-change ask a
-        kept held packet waits on stays saved (a path with its base). With nothing saved, writes nothing."""
-        saved, wanted = read_saved_asks(self.repo)
+        kept held packet waits on stays saved (a path with its base). Each ask filed again keeps the row identity
+        saved with it, from the run that first filed it; one saved with none takes this run's. With nothing saved,
+        writes nothing."""
+        saved_asks = read_saved_file(self.repo)
+        saved, wanted = saved_asks.paths, saved_asks.wanted
         if not saved and not wanted:
             return
         ruled_paths = self.approval_ruled_paths(findings)
@@ -763,8 +787,11 @@ class RuledFindings:
         held_changes = read_held_changes(self.repo)
         self.resume_wanted_asks(wanted, held_changes)
         for path, base in saved.items():
+            saved_identity = saved_asks.identities.get(path)
             if approval_change(path) in held_changes:
                 self.kept_held_bases[path] = base
+                if saved_identity:
+                    self.kept_held_identities[path] = saved_identity
                 continue
             if path in ruled_paths:
                 continue
@@ -774,6 +801,8 @@ class RuledFindings:
                 continue
             ask = parse_finding(approval_ask_text(path))
             if self.without_rejected([ask]):
+                if saved_identity:
+                    self.path_identities[path] = saved_identity
                 self.file_approval_ask(path, base)
         self.save_approval_paths()
 
@@ -785,7 +814,9 @@ class RuledFindings:
             if entry["change"] in held_changes:
                 self.kept_held_wanted.append(entry)
                 continue
-            self.file_wanted_ask(parse_finding(entry["text"]), entry["path"], entry["line"], entry["title"])
+            saved_identity = entry.get(handback.ROW_IDENTITY_KEY)
+            self.file_wanted_ask(parse_finding(entry["text"]), entry["path"], entry["line"], entry["title"],
+                                 saved_identity)
 
     def is_approval_ruling(self, finding):
         """True when the user ruled on `finding`, or a session accepted the approval ask for its path

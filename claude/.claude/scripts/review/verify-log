@@ -53,6 +53,7 @@ import plan_format
 import reviewed_tree
 import script_utils
 import verify_common as vc
+from review_scope_names import SCOPE_BRANCH_EXIT
 
 NO_CRITERION = "no-criterion"
 VERDICTS = ("done", "partial", "missing", "failed-check", "needs-manual", "overridden", NO_CRITERION)
@@ -217,7 +218,7 @@ def write_all(writes, cwd, after_write=None):
 
 
 def finding_prefix(context, gate):
-    return ["repo=" + context["repo"], "branch=" + context["branch"], "lane=verify", "scope=branch-exit",
+    return ["repo=" + context["repo"], "branch=" + context["branch"], "lane=verify", "scope=" + SCOPE_BRANCH_EXIT,
             "phase=-", "iter=0", "gate=" + gate]
 
 

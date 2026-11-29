@@ -43,7 +43,8 @@ def run_full_check(repo, out, check_command, gate_env=(), runner=None, log_name=
     calls. `runner` (full_check.run by default) is any function with run's check arguments, such as
     full_check.base_run, whose result this returns as it is. `left_out` (the Expected red entries the command leaves
     out), `source` (where an overriding command came from), `base` (the revision the diff that narrows the
-    discovered check is taken against) and `ci_run` (the caller's CI run that replaces the check) go to the runner
+    discovered check is taken against) and `ci_run` (the caller's CI run that replaces the check; the runner counts it
+    only when lib/ci_run.py finds that the run verifies the tree) go to the runner
     only when they hold some; `skipped` is the caller's turning the check off."""
     runner = runner or full_check.run
     assignments = script_utils.environment_from_assignments(gate_env)

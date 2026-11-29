@@ -105,6 +105,7 @@ from check_output import (
     normalized_log_line,
     tail_with_failing_tests,
 )
+from ci_run import unverified_reason
 from linked_installs import VENV_FOLDERS, holds_editable_install, import_path_enters_repo
 from number_masking import masked_numbers
 from test_run_output import MAX_RUNNER_SUMMARIES, runner_summaries
@@ -135,6 +136,8 @@ NOT_RUN_CI = "not run (CI)"
 NOT_RUN_TIMEOUT = "not run (timeout)"
 # The caller ruled that a CI run is the test gate: the result names that run.
 NOT_RUN_CALLER_CI_PREFIX = "not run (CI gate: "
+# Joins the CI-gate result and the reason the named run does not verify the tree.
+NOT_VERIFIED_SEPARATOR = "; not verified: "
 # The check could not run here: no program, a runner that cannot start, no package manifest, no test found, or a
 # package-manager or engine version mismatch.
 SETUP_FAULT = "setup fault"
@@ -152,9 +155,13 @@ TIMEOUT_NOTE = ("the full check ran past its time limit and did not finish, so n
 FAULT_NOTES = {NOT_RUN_NO_CHECK: NO_CHECK_NOTE, NOT_RUN_TIMEOUT: TIMEOUT_NOTE}
 
 
-def caller_ci_result(ci_run):
-    """The result of a run that a caller's ruling replaced with the CI run `ci_run`."""
-    return f"{NOT_RUN_CALLER_CI_PREFIX}{ci_run})"
+def caller_ci_result(ci_run, not_verified=""):
+    """The result of a run that a caller's ruling replaced with the CI run `ci_run`. The text in the parentheses stays
+    the caller's; `not_verified` (lib/ci_run.py's reason) is appended when the run does not verify the tree."""
+    result = f"{NOT_RUN_CALLER_CI_PREFIX}{ci_run})"
+    if not_verified:
+        return f"{result}{NOT_VERIFIED_SEPARATOR}{not_verified}"
+    return result
 
 
 def fault_note(result):
@@ -455,9 +462,11 @@ def record_changes(details, before, log):
 def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
         source=None, ci_run="", skipped=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
-    the receipt rows are written as a satisfied CI run and the result is caller_ci_result(ci_run). With `skipped` (the
-    caller turned the check off) no command runs either: a satisfied receipt marked `skipped` (only the review loop's
-    hand-back gate accepts it) and the result NOT_RUN_CALLER_SKIPPED.
+    lib/ci_run.py asks GitHub about the named run, the receipt row is satisfied only when the run is green on the
+    reviewed head and the work tree equals HEAD apart from the log and the notes paths, and the result is
+    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise. With `skipped` (the caller turned the
+    check off) no command runs either: a satisfied receipt marked `skipped` (only the review loop's hand-back
+    gate accepts it) and the result NOT_RUN_CALLER_SKIPPED.
 
     Returns (result, the log's last lines, details). The details hold `summaries` (the
     runner's own summary lines), `changed` (tracked files the command rewrote) and `created` (files it created), all
@@ -493,7 +502,9 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         return result, tail, details
 
     if ci_run:
-        return finish(caller_ci_result(ci_run), "", satisfied=True)
+        # Fail closed: the receipt is satisfied only when lib/ci_run.py finds that the run verifies the tree.
+        not_verified = unverified_reason(repo, ci_run, log)
+        return finish(caller_ci_result(ci_run, not_verified), "", satisfied=not not_verified)
 
     if skipped:
         return finish(NOT_RUN_CALLER_SKIPPED, "", satisfied=True, caller_skipped=True)

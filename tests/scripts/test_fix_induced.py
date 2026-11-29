@@ -113,7 +113,8 @@ class TelemetryWiringTest(unittest.TestCase):
     def finding_commands(self, iter_number, path, line, **extra):
         parsed = self.loop_script.parse_finding(f"`{path}:{line}` [bug] something is wrong")
         entry = {"finding": parsed, "disposition": "nit", "actioned": "none", "source": "", "spot": "s", **extra}
-        row = {"iter": iter_number, "gate": "code-reviewer", "loc": 1, "result": "PASS", "findings": [entry]}
+        row = {"iter": iter_number, "gate": "code-reviewer", "loc": 1, "result": "PASS", "source": "round",
+               "findings": [entry]}
         tallies = {"fix": 0, "ask": 0, "nit": 1, "blocker": 0, "fixed": 0, "skipped_fp": 0, "smells": 0,
                    "result": "PASS"}
         calls = []
@@ -124,7 +125,13 @@ class TelemetryWiringTest(unittest.TestCase):
         with mock.patch.object(self.loop_script, "log_call", side_effect=record):
             run = self.loop_script.TelemetryRun("sess", "lane", [], iter_number, tallies, [row], self.out)
             self.loop_script.write_telemetry("/repo", run)
+        self.run_commands = [cmd for cmd in calls if "kind=run" in cmd]
         return [cmd for cmd in calls if "kind=finding" in cmd]
+
+    def test_a_run_row_carries_the_pass_source(self):
+        self.finding_commands(1, "src/mod.py", 21)
+
+        self.assertIn("source=round", self.run_commands[0])
 
     def test_a_round_two_finding_in_the_fix_gets_yes_and_one_outside_gets_no(self):
         inside = self.finding_commands(2, "src/mod.py", 21)[0]

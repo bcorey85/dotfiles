@@ -7,27 +7,27 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-879 fix notes
+887 fix notes
 
 Recent: the 7 days up to 2026-11-28, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 6 |
-| script/review-loop-script | 82 | 13 |
+| script/review-loop-script | 83 | 14 |
 | script/review-fix | 80 | 8 |
-| script/handback | 60 | 4 |
+| script/handback | 61 | 5 |
 | script/review-commit-gate | 46 | 0 |
-| script/full-check | 36 | 8 |
+| script/full-check | 37 | 9 |
 | script/review-loop-gate | 35 | 0 |
 | script/review-loop | 34 | 17 |
 | script/coder-gate | 33 | 5 |
 | script/script-utils | 33 | 8 |
 | script/plan-format | 32 | 8 |
-| script/git-discipline-gate | 25 | 11 |
+| script/git-discipline-gate | 26 | 12 |
 | script/quality-check-cap | 25 | 4 |
 | script/shell-write-gate | 24 | 0 |
-| script/pull-keep-index | 22 | 10 |
+| script/pull-keep-index | 23 | 11 |
 | script/staged-claim-gate | 21 | 8 |
 | skill/code | 21 | 3 |
 | agent/review-loop | 20 | 0 |
@@ -38,10 +38,10 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/review-launch | 17 | 11 |
 | script/code-wait | 16 | 6 |
 | script/criteria-dry-run | 15 | 6 |
-| script/inline-interpreter-hint | 14 | 9 |
+| script/inline-interpreter-hint | 15 | 10 |
 | script/verify-log | 14 | 1 |
+| script/log-review-finding | 13 | 1 |
 | script/refactor-flow | 13 | 2 |
-| script/log-review-finding | 12 | 0 |
 | script/verify-common | 12 | 2 |
 | script/check-output | 11 | 2 |
 | script/herdr-worktree | 11 | 4 |
@@ -49,16 +49,17 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/comment-bloat-gate | 10 | 2 |
 | script/review-asks | 10 | 1 |
 | script/lane-status | 9 | 9 |
+| script/memory-cap-scope | 9 | 9 |
 | script/phase-asks | 9 | 4 |
 | script/check-discovery | 8 | 5 |
 | script/check-scope | 8 | 1 |
-| script/memory-cap-scope | 8 | 8 |
 | script/phase-start | 8 | 5 |
 | script/review-fix-asks | 8 | 1 |
 | script/reviewer-dispatch | 8 | 3 |
 | script/herdr-phase-change | 7 | 3 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
+| script/parallel-tests | 7 | 2 |
 | script/wait-loop-gate | 7 | 4 |
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 3 |
@@ -69,7 +70,6 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/herdr-worktree-prune | 6 | 5 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 3 |
-| script/parallel-tests | 6 | 1 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 6 |
 | script/review-loop-ruled | 6 | 5 |
@@ -212,9 +212,11 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/post-merge | 1 | 1 |
 | script/process-group | 1 | 1 |
 | script/process-table | 1 | 1 |
+| script/push-asks | 1 | 1 |
 | script/pyrightconfig | 1 | 1 |
 | script/pytest-config | 1 | 0 |
 | script/questions-check | 1 | 0 |
+| script/queue-ticket | 1 | 1 |
 | script/refactor-log-input | 1 | 1 |
 | script/reply-json | 1 | 0 |
 | script/resolve-task-dir | 1 | 1 |
@@ -237,6 +239,7 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/spec-budget-gate | 1 | 1 |
 | script/stale-prose | 1 | 0 |
 | script/standing-rulings | 1 | 1 |
+| script/statusline-command | 1 | 1 |
 | script/system-resources | 1 | 1 |
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |

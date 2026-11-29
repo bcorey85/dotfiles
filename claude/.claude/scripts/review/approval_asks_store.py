@@ -3,9 +3,14 @@ each path mapped to the blob id its edit is measured against (None when the file
 pre-pass content is not known), and the wanted-change asks ({text, change, path, line, title}: a finding's change
 on an approval-only file). The review loop writes it, a resumed loop
 reads it, and a ruling on an approval ask (see `is_approval_ask`), accepted or rejected, removes its path or its
-wanted-change entry."""
+wanted-change entry. Each ask also saves the `row_identity` ({lane, scope, phase when there is one}) of the run that
+filed it: a wanted-change entry holds it under `row_identity`, and the file holds the identity of each path under
+`identities`. A resumed run files the ask again with it, so the ask's rows keep the first run's lane, scope and
+phase. An entry saved with none has no identity, and the resumed run's own applies."""
 import json
+import typing
 
+import handback
 import script_utils
 from ask_outcome_words import USER_ONLY_KEY
 from review_fix_names import APPROVAL_ASKS_NAME, HELD_APPROVAL_NAME, REVIEW_FIX_FOLDER
@@ -58,8 +63,19 @@ class ApprovalAsksFileError(Exception):
 
 PATHS_KEY = "paths"
 WANTED_KEY = "wanted"
+IDENTITIES_KEY = "identities"
 WANTED_FIELDS = {"text": str, "change": str, "path": str, "line": int, "title": str}
 WANTED_SHAPE = "{" + ", ".join(WANTED_FIELDS) + "}"
+
+
+def is_row_identity(identity):
+    """True when `identity` is a saved row identity: a dict with a lane and a scope, and a phase when it has one,
+    all strings."""
+    if not isinstance(identity, dict):
+        return False
+    if not (isinstance(identity.get("lane"), str) and isinstance(identity.get("scope"), str)):
+        return False
+    return isinstance(identity.get("phase", ""), str)
 
 
 def wanted_edit_target(path):
@@ -85,29 +101,43 @@ def wanted_path_of_change(change):
     return path
 
 
-def wanted_entry(text, change, path, line, title):
-    """One saved wanted-change ask, in the shape `is_wanted_entry` checks."""
+def wanted_entry(text, change, path, line, title, row_identity=None):
+    """One saved wanted-change ask, in the shape `is_wanted_entry` checks. A `row_identity` (the lane, scope and phase
+    of the run that filed the ask) is saved under `row_identity`; none leaves the key out."""
     values = {"text": text, "change": change, "path": path, "line": line, "title": title}
-    return {name: values[name] for name in WANTED_FIELDS}
+    entry = {name: values[name] for name in WANTED_FIELDS}
+    if row_identity:
+        entry[handback.ROW_IDENTITY_KEY] = dict(row_identity)
+    return entry
 
 
 def is_wanted_entry(entry):
+    """True when `entry` holds each field of `WANTED_FIELDS`, and a `row_identity` that `is_row_identity` accepts when
+    it has one."""
     if not isinstance(entry, dict):
+        return False
+    if handback.ROW_IDENTITY_KEY in entry and not is_row_identity(entry[handback.ROW_IDENTITY_KEY]):
         return False
     return all(isinstance(entry.get(name), kind) for name, kind in WANTED_FIELDS.items())
 
 
-def read_saved_asks(repo):
-    """The saved asks of `repo` as (paths, wanted): `paths` maps each approval-only path to the blob id its edit is
-    measured against (None when the file was absent, `UNKNOWN_BASE` when the pre-pass content is not known);
-    `wanted` is a list of {text, change, path, line, title} for the wanted-change asks (each is a finding's change;
-    `path` is the exact repo-relative path and `title` the finding's title). Both are empty when nothing was saved.
-    The file holds {"paths": ..., "wanted": [...]}; an older file that is a flat object of path to blob id reads as
-    paths only. Raises ApprovalAsksFileError naming the file when it is damaged: a damaged file stops the run
-    rather than losing an ask."""
+class SavedAsks(typing.NamedTuple):
+    """paths: path to base blob id. wanted: the wanted-change entries. identities: path to the row identity of the
+    run that filed its ask, for the paths that have one."""
+
+    paths: dict
+    wanted: list
+    identities: dict
+
+
+def read_saved_file(repo):
+    """The saved asks of `repo` as SavedAsks; each part is empty when nothing was saved. The file holds
+    {"paths": ..., "wanted": [...], "identities": {...}}; an older file that is a flat object of path to blob id
+    reads as paths only, and one with no `identities` key reads with none. Raises ApprovalAsksFileError naming the
+    file when it is damaged: a damaged file stops the run rather than losing an ask."""
     saved = approval_paths_file(repo)
     if saved is None or not saved.exists():
-        return {}, []
+        return SavedAsks({}, [], {})
     try:
         contents = json.loads(saved.read_text())
     except ValueError as error:
@@ -117,15 +147,29 @@ def read_saved_asks(repo):
         ) from error
     if isinstance(contents, dict) and PATHS_KEY in contents:
         paths, wanted = contents[PATHS_KEY], contents.get(WANTED_KEY, [])
+        identities = contents.get(IDENTITIES_KEY, {})
     else:
-        paths, wanted = contents, []
+        paths, wanted, identities = contents, [], {}
     paths_ok = isinstance(paths, dict) and all(isinstance(base, (str, type(None))) for base in paths.values())
     wanted_ok = isinstance(wanted, list) and all(is_wanted_entry(entry) for entry in wanted)
-    if not (paths_ok and wanted_ok):
+    identities_ok = isinstance(identities, dict) and all(is_row_identity(value) for value in identities.values())
+    if not (paths_ok and wanted_ok and identities_ok):
         raise ApprovalAsksFileError(
-            f"{saved} must hold a JSON object with `paths` (path to blob id) and `wanted` (a list of "
-            f"{WANTED_SHAPE}); delete it or fix it")
-    return paths, wanted
+            f"{saved} must hold a JSON object with `paths` (path to blob id), `wanted` (a list of "
+            f"{WANTED_SHAPE}) and, optionally, `identities` (path to a {{lane, scope, phase}} object); delete it or "
+            f"fix it")
+    return SavedAsks(paths, wanted, identities)
+
+
+def read_saved_asks(repo):
+    """The saved asks of `repo` as (paths, wanted): `paths` maps each approval-only path to the blob id its edit is
+    measured against (None when the file was absent, `UNKNOWN_BASE` when the pre-pass content is not known);
+    `wanted` is a list of {text, change, path, line, title} for the wanted-change asks (each is a finding's change;
+    `path` is the exact repo-relative path and `title` the finding's title), each with a `row_identity` when it was
+    saved with one. Both are empty when nothing was saved. Raises ApprovalAsksFileError when the file is damaged (see
+    `read_saved_file`)."""
+    saved = read_saved_file(repo)
+    return saved.paths, saved.wanted
 
 
 def read_approval_paths(repo):
@@ -134,15 +178,18 @@ def read_approval_paths(repo):
     return read_saved_asks(repo)[0]
 
 
-def write_saved_asks(repo, paths, wanted):
+def write_saved_asks(repo, paths, wanted, identities=None):
     """Saves `paths` (path to base blob id, None for an absent file, or `UNKNOWN_BASE`) and `wanted` (the
     wanted-change entries, shaped as `read_saved_asks` describes), the asks of `repo` still waiting on the user, for a
-    resumed run to read."""
+    resumed run to read. `identities` maps a path to the row identity of the run that filed its ask; only the
+    identities of the paths in `paths` are saved."""
     saved = approval_paths_file(repo)
     if saved is None:
         return
+    saved_identities = {path: identity for path, identity in (identities or {}).items() if path in paths}
+    contents = {PATHS_KEY: paths, WANTED_KEY: wanted, IDENTITIES_KEY: saved_identities}
     saved.parent.mkdir(parents=True, exist_ok=True)
-    script_utils.write_text_atomically(saved, json.dumps({PATHS_KEY: paths, WANTED_KEY: wanted}))
+    script_utils.write_text_atomically(saved, json.dumps(contents))
 
 
 def user_only_changes(asks):
@@ -231,10 +278,10 @@ def forget_ruled_approval_paths(repo, asks):
     if not ruled_changes:
         return
     forget_held_changes(repo, ruled_changes)
-    saved, wanted = read_saved_asks(repo)
+    saved = read_saved_file(repo)
     # Matched on the change text, which is written from the exact filed path: parsing the path back out of the ask's
     # location drops a folder name that holds a space.
-    kept = {path: base for path, base in saved.items() if approval_change(path) not in ruled_changes}
-    kept_wanted = [entry for entry in wanted if entry["change"] not in ruled_changes]
-    if len(kept) != len(saved) or len(kept_wanted) != len(wanted):
-        write_saved_asks(repo, kept, kept_wanted)
+    kept = {path: base for path, base in saved.paths.items() if approval_change(path) not in ruled_changes}
+    kept_wanted = [entry for entry in saved.wanted if entry["change"] not in ruled_changes]
+    if len(kept) != len(saved.paths) or len(kept_wanted) != len(saved.wanted):
+        write_saved_asks(repo, kept, kept_wanted, saved.identities)

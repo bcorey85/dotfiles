@@ -624,6 +624,13 @@ def commits_since(repo, commit):
     return listing.splitlines()
 
 
+def tracks_path(folder, word):
+    """True when `git ls-files` lists a tracked path for `word` in `folder`, a deleted file too. `word` is read as
+    `git checkout` reads it: a magic pathspec (`:/f`) or a glob (`docs/*.md`) counts. A git failure reads as no."""
+    listed = git_output(folder, "ls-files", "--", word)
+    return bool(listed)
+
+
 def untracked_paths(directory):
     """Sorted untracked paths that .gitignore does not hide, relative to directory, or None when git fails."""
     listing = git_output(directory, "ls-files", "--others", "--exclude-standard", "-z")
@@ -791,6 +798,14 @@ def work_tree_top(path, timeout=None):
 def current_branch(cwd, timeout=None):
     """The checked-out branch name: "" on a detached HEAD, None when git fails."""
     return git_output(cwd, "branch", "--show-current", timeout=timeout)
+
+
+NO_BRANCH = "-"
+
+
+def branch_or_placeholder(cwd):
+    """The checked-out branch name as stored in ask rows: NO_BRANCH on a detached HEAD or when git fails."""
+    return current_branch(cwd) or NO_BRANCH
 
 
 def remote_ref_state(repo, remote, ref):

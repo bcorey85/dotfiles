@@ -91,6 +91,9 @@ ENTRY_TEXT_KEYS = {"fixed": ("finding",), "skipped_fp": ("item",), "held_unfixed
                    "no_code_ruling_broken": ("ruling", "file"), "against_ruling": ("ruling", "file", "kept")}
 # The file_line of a finding that names no file. Its row takes no line.
 UNLOCATED = "unlocated"
+SCOPE_PHASE = "phase"
+# An ask entry's mapping of the lane, scope and phase (when it has one) of the loop run that filed the ask.
+ROW_IDENTITY_KEY = "row_identity"
 # The field each status requires, and the word for its absence. cap-reached says "missing" when the key is absent.
 STATUS_REQUIRES = {PLAN_IMPACT_STATUS: ("plan_impact", "empty"), "critical-blocker": ("blockers", "empty"),
                    SETUP_FAULT_STATUS: ("blockers", "empty"), FIX_REMOVED_CHANGE: ("blockers", "empty"),
@@ -226,16 +229,34 @@ def claim_logged_ask_id(item, logged_rows):
     return None
 
 
+def ask_identity(context, item):
+    """The (lane, scope, phase) of an ask's rows. An ask that holds a `row_identity` keeps the lane, scope and phase of
+    the run that filed it. An identity of scope phase with no phase takes the context's phase; any other identity scope
+    never takes one. An ask with no identity reads all three from the context; phase is then None when it has none."""
+    identity = item.get(ROW_IDENTITY_KEY)
+    if not identity:
+        return context["lane"], context["scope"], context.get("phase")
+
+    lane = identity["lane"]
+    scope = identity["scope"]
+    if identity.get("phase"):
+        return lane, scope, identity["phase"]
+    if scope == SCOPE_PHASE:
+        return lane, scope, context.get("phase")
+    return lane, scope, None
+
+
 def ask_row_fields(context, item):
     """The log-review-finding fields that an ask's row and its outcome row share. context holds the run's branch, lane,
     scope, iter and review_round, and a phase when the run has one (the writer takes phase as a token, so a run with
-    none sends none). The row's iter is the last reviewer round; a state saved before review_round existed gives
-    iter."""
+    none sends none). The lane, scope and phase come from the ask's row_identity when it has one. The row's iter is the
+    last reviewer round; a state saved before review_round existed gives iter."""
     path, line = script_utils.split_location(item.get("file_line") or "-")
     location_fields = [f"file={path}"] if path == UNLOCATED else [f"file={path}", f"line={line}"]
-    phase_fields = [f"phase={context['phase']}"] if context.get("phase") else []
+    lane, scope, phase = ask_identity(context, item)
+    phase_fields = [f"phase={phase}"] if phase else []
     reviewer_round = context.get("review_round", context["iter"])
-    return [f"branch={context['branch']}", f"lane={context['lane']}", f"scope={context['scope']}", *phase_fields,
+    return [f"branch={context['branch']}", f"lane={lane}", f"scope={scope}", *phase_fields,
             f"iter={reviewer_round}", f"gate={item.get('gate', 'code-reviewer')}", "disposition=ask",
             f"class={item.get('class', 'other')}", *location_fields, "actioned=ask"]
 

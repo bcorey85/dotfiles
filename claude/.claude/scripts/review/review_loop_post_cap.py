@@ -7,6 +7,11 @@ CLASS_CLOSURE = "class closure"
 PROSE_REPAIR = "prose repair"
 SCOPED_REREVIEW = "scoped re-review"
 POST_CAP_KINDS = (FINAL_READ, CLASS_CLOSURE, PROSE_REPAIR, SCOPED_REREVIEW)
+REVIEW_ROUND = "review round"
+
+# The `source=` word of a run row, by the kind of the pass that ran a reviewer. The class closure and the prose repair
+# run no reviewer, so they have no word.
+LEDGER_SOURCES = {REVIEW_ROUND: "round", FINAL_READ: "last-pass", SCOPED_REREVIEW: "fix-diff"}
 
 
 def post_cap_kinds(text, separator):
@@ -27,16 +32,20 @@ class PostCapPasses:
     fix_rounds = 0
     # The kinds of the post-cap passes in run order. A tuple, replaced on each change, so no instance shares it.
     post_cap_passes = ()
+    # The kind of the pass that runs now. Never read from post_cap_passes: a relaunch seeds that.
+    pass_kind = REVIEW_ROUND
 
     def count_fix_round(self):
         """One reviewer-and-fix round of the walk."""
         self.next_round()
         self.fix_rounds += 1
+        self.pass_kind = REVIEW_ROUND
 
     def post_cap_round(self, kind):
         """One pass after the rounds, of `kind` (a kind constant of this module)."""
         self.next_round()
         self.post_cap_passes = (*self.post_cap_passes, kind)
+        self.pass_kind = kind
 
 
 def cap_summary_line(packet):

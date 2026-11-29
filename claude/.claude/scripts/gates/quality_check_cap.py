@@ -55,7 +55,7 @@ import hook_input
 import reviewed_tree
 import script_utils
 from hook_input import EMPTY_INPUT, JqError, cksum, exit_code_in_error_text, jq_field, jq_get, truthy
-from memory_cap_scope import program_after_systemd_run
+from memory_cap_scope import CHECK_LOG, LOG_REDIRECT, program_after_systemd_run
 from shell_command import (
     git_subcommand,
     parse_simple_commands,
@@ -103,10 +103,10 @@ DENY_TAIL = (" If it still fails after that batch fix, stop and ask the user. To
              "wrong, stop and tell the user what you were about to run.")
 DENY_TEXT = ("' already ran this session and nothing has been edited since. Re-running unchanged code cannot "
              "produce a different result. Read that run's whole output, fix every failure in one batch, then run "
-             "it once more with its output redirected to /tmp/check.log and read the WHOLE log." + DENY_TAIL)
+             f"it once more with its output redirected to {CHECK_LOG} and read the WHOLE log." + DENY_TAIL)
 CUT_DENY_TEXT = ("' already ran this session and nothing has been edited since, and that run's output went through "
                  "tail, head, grep or rg. Run it once more with no tail, head, grep or rg after it and its output "
-                 "sent to a file, `<check> > /tmp/check.log 2>&1`, with any file list written out rather than built "
+                 f"sent to a file, `<check> {LOG_REDIRECT}`, with any file list written out rather than built "
                  "by a `$( )` substitution. Read the WHOLE log, fix every failure in one batch, then run it once "
                  "more." + DENY_TAIL)
 CHAIN_DENY_TEXT = (" This call was denied as a whole because of that fragment alone: none of its other steps ran. "

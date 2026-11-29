@@ -67,6 +67,39 @@ class FileTimeoutTest(unittest.TestCase):
         self.assertEqual({"tests": 2, "files": 2, "failed_files": ["test_broken.py"]}, summary)
 
 
+STDIN_READING_TEST = """import sys
+import unittest
+
+
+class StdinReadingTest(unittest.TestCase):
+    def test_reads_stdin_to_its_end(self):
+        self.assertEqual("", sys.stdin.read())
+"""
+
+
+class WorkerStdinTest(unittest.TestCase):
+    def test_a_test_that_reads_stdin_ends_although_the_runner_stdin_stays_open(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        environment = dict(os.environ, REPO_ROOT=make_repo(self, {"test_reads_stdin.py": STDIN_READING_TEST}),
+                           SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"), TEST_FILE_TIMEOUT_SECONDS="10")
+        runner = subprocess.Popen([sys.executable, str(PARALLEL_TESTS)], env=environment, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(runner.stdout.close)
+        self.addCleanup(runner.stdin.close)
+        self.addCleanup(runner.wait)
+        self.addCleanup(runner.kill)
+
+        try:
+            runner.wait(timeout=40)
+        except subprocess.TimeoutExpired:
+            self.fail("the runner did not end while its stdin stayed open")
+
+        output = runner.stdout.read()
+        self.assertEqual(0, runner.returncode, output)
+        self.assertRegex(output, r"test_reads_stdin\.py .* OK")
+
+
 def make_repo(test_case, test_sources):
     repo = tempfile.TemporaryDirectory()
     test_case.addCleanup(repo.cleanup)

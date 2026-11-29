@@ -16,8 +16,8 @@ diff), disposition routing, one fix coder, re-review by every reviewer that file
 (the smell reviewer only past the size bar), the two-round cap, the full-check execution gate, the class-closure
 check, telemetry rows, and the hand-back packet.
 The full check runs through full_check.py and writes the full-check receipt. It runs the check
-full_check.resolved_check gives; it runs none in a repo with none or under a `ci-gate:` or
-`skip-gates: full-check` header.
+full_check.resolved_check gives; it runs none in a repo with none, under a `ci-gate:` or
+`skip-gates: full-check` header, or when the suites-on-GitHub setting leaves the check out.
 On a launch with `--gates-every-run` whose session's
 last hand-back for the repo stopped as `setup-fault`, held an environment-gap full check, or was itself an
 overridden run, the `--gate-command` test commands (stale-prose excluded) are the full check, each on its own;
@@ -31,6 +31,7 @@ module the repo declares as a dependency, or that exits 127 on a shell line that
 environment gap. None is a failure: the packet's `full_check` says
 `not run (CI)`, `not run (CI gate: <run>)`, `not run (CI gate: <run>); not verified: <reason>`,
 `not run (no check found; ...)`, `not run (skipped by the caller)`,
+`not run (skipped by the suites-on-GitHub setting)`,
 `not run (the change touches no part of the discovered check)`, `not run (timeout)`,
 `not run (check-command error: ...)`, `not run (environment gap: ...)` or, when the phase's Expected red lines
 leave out the whole check, `not run (expected red until Phase <id>[, <id>...])`. An exit 0 with no runner summary, or

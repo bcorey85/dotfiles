@@ -3260,7 +3260,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertFalse(marker.exists(), "the Quality check command must not run under a ci-gate header")
-        self.assertEqual(packet["full_check"], "not run (CI gate: run-42)")
+        self.assertEqual(packet["full_check"],
+                         "not run (CI gate: run-42); not verified: the text names no CI run id")
+        self.assertEqual(packet["status"], "converged")
         self.assertEqual(packet["full_check_command"], "")
 
     def test_a_skip_gates_header_runs_no_check_command_and_the_packet_reads_skipped(self):
@@ -3282,7 +3284,8 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual(packet["full_check"], "not run (CI gate: run-42)")
+        self.assertEqual(packet["full_check"],
+                         "not run (CI gate: run-42); not verified: the text names no CI run id")
 
     def test_an_unknown_skip_gates_name_stops_with_the_header_error(self):
         completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},

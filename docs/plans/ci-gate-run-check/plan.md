@@ -64,3 +64,4 @@ Commit: ci-gate: satisfied only by a green run on the reviewed head
 
 ## Plan Deviations
 
+- Ticket AC1, ruling (session, 2026-11-28, no criterion changed): the no-id packet tests in `test_review_loop_script.py` expect `; not verified: the text names no CI run id`, and the review still converges.

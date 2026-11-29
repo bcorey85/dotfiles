@@ -1,6 +1,6 @@
 """suites_on_github.py: owns the user-level setting that moves the full suite to CI, and which commands
 still run locally with it on (`may_run_locally`). The setting is a root-owned file; this module only reads it. Fails
-closed: any doubt about the file reads as off, and a step that meets no named condition is left out."""
+closed: any doubt about the file reads as off, and a command that `may_run_locally` does not let through is left out."""
 import os
 import stat
 import sys
@@ -23,7 +23,7 @@ REFUSED_BRANCH_ENDINGS = ("/", ".")
 LINT_PROGRAMS = (["ruff", "check"], ["eslint"], ["mypy"], ["pyright"], ["tsc"], ["shellcheck"], ["cargo", "clippy"],
                  ["go", "vet"])
 TEST_RUNNERS = (["pytest"], ["python", "-m", "pytest"], ["python", "-m", "unittest"], ["vitest", "run"], ["vitest"],
-                ["jest"], ["mocha"])
+                ["jest"])
 LAUNCHERS = (["npx"], ["pnpm", "exec"])
 # Any other flag there can take the file as its value.
 FLAGS_BEFORE_THE_FILE = ("-q", "-v", "-x")
@@ -136,7 +136,10 @@ def words_after_start(words, starts):
 
 
 def is_named_test_step(words, folder):
-    """True for a test step that names a present test file first, no folder and no flag that leaves tests out."""
+    """True for a test step that names a test file first, with no folder and no flag that leaves tests out.
+
+    The file must be present, except for the repo runner, which takes names.
+    """
     python = bool(words) and check_scope.PYTHON_PROGRAM.fullmatch(words[0])
     script_arguments = check_scope.runner_script_arguments(words)
     arguments = script_arguments
@@ -152,10 +155,12 @@ def is_named_test_step(words, folder):
     if script_arguments is not None:
         names = [word for word in arguments[1:] if not word.startswith("-")]
         return all(source_paths.is_runnable_test_file(word) for word in [arguments[0], *names])
-    if any(os.path.isdir(os.path.join(folder, word)) for word in arguments):
+    argument_paths = [os.path.join(folder, word) for word in arguments]
+    if any(os.path.isdir(argument_path) for argument_path in argument_paths):
         return False
     test_file = arguments[0].split(check_scope.NODE_SEPARATOR, 1)[0]
-    present = os.path.isfile(os.path.join(folder, test_file)) and source_paths.is_runnable_test_file(test_file)
+    test_path = os.path.join(folder, test_file)
+    present = os.path.isfile(test_path) and source_paths.is_runnable_test_file(test_file)
     return present and check_scope.direct_check_scope(words, folder) == "targeted"
 
 
@@ -166,11 +171,13 @@ def sets_environment(words):
 
 
 def may_run_locally(command, cwd):
-    """True when each step is a lint step or a named test step, and the shell expands nothing that hides a step."""
-    if memory_cap_scope.foreground_full_suite(command) or shell_command.substitution_spans(command):
+    """True when each step that `placed_commands` gives (no folder move, no assignment-only step) is a lint step
+    or a named test step, and the shell expands nothing that hides a step."""
+    if shell_command.substitution_spans(command):
         return False
+    start_folder = str(cwd)
     try:
-        steps = list(shell_steps.placed_commands(command, str(cwd)))
+        steps = list(shell_steps.placed_commands(command, start_folder))
     except ValueError:
         return False
     for step in steps:

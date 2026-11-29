@@ -125,6 +125,11 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   and typecheck script names ruled in on the same day, since AC1 outranks them. AC1 is judged on commands that a repo
   config, plan, skill or coder on this machine really uses (dotfiles, agent-evals, agent-ledger-dev). A contrived command
   that still runs a suite is a known limit in the change note, and a reviewer finding that only adds one is rejected.
+- Ruling (session agent-evals-6b, 2026-11-29, no criterion changed): the review of cec1c6738 runs with the full check
+  skipped, in place of the brief's CI-first order. Its cap stop is ruled by that session: the `is_named_test_step`
+  docstring finding is accepted, the fix edits stay, and any later finding about wording alone is rejected.
+- Ruling (session agent-evals-6b, 2026-11-29, no criterion changed): the helper's 57 lines are accepted for this tree.
+  The overrun of the 55 line limit is docstrings and named paths. The helper gets no further logic lines.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

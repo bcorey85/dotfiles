@@ -263,7 +263,8 @@ class MayRunLocallyTest(unittest.TestCase):
     def test_a_flag_that_leaves_files_out_is_left_out(self):
         for flag in ("--ignore", "--deselect", "--exclude", "--ignore-glob", "--testPathIgnorePatterns"):
             self.assert_left_out(f"pytest {flag} tests/test_x.py", f"pytest {flag}=tests/test_x.py",
-                                 f"pytest {flag}=a tests/test_x.py")
+                                 f"pytest {flag}=a tests/test_x.py", f"pytest tests/test_x.py {flag} x",
+                                 f"pytest tests/test_x.py {flag}=x")
 
     def test_the_repo_runner_runs_only_with_test_file_names(self):
         self.assert_runs("python3 tests/parallel_tests.py test_x.py",

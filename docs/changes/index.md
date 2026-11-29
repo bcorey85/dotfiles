@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1337 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1338 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [land_lane gate denies the script behind launcher options](notes/2026-11-28-land-lane-gate-denies-the-script-behind-launcher.md).
+Latest change: 2026-11-28, [Every criteria section of a ticket is read, not only the first](notes/2026-11-28-every-criteria-section-of-a-ticket-is-read-not.md).
 
 ## Top gains
 

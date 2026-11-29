@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-879 fix notes
+880 fix notes
 
 Recent: the 7 days up to 2026-11-28, the newest note.
 
@@ -215,6 +215,7 @@ Recent: the 7 days up to 2026-11-28, the newest note.
 | script/pyrightconfig | 1 | 1 |
 | script/pytest-config | 1 | 0 |
 | script/questions-check | 1 | 0 |
+| script/queue-ticket | 1 | 1 |
 | script/refactor-log-input | 1 | 1 |
 | script/reply-json | 1 | 0 |
 | script/resolve-task-dir | 1 | 1 |

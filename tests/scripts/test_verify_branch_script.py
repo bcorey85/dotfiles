@@ -885,7 +885,11 @@ class PrepTest(VerifyBranchBase):
         self.assertIn("--ticket-file", done.stderr)
         git_ticket_path = f"{self.repo.resolve() / '.git'}/claude-plans/<KEY>/00-ticket.md"
         self.assertIn(git_ticket_path, done.stderr)
+        self.assertIn(f"queue_ticket.py {git_ticket_path} <slug>...", done.stderr)
+        self.assertIn("(<KEY>: the ticket key, or the area plus the date when there is none)", done.stderr)
         self.assertIn("survives a reboot", done.stderr)
+        self.assertIn("_shared/jira-ticket.md", done.stderr)
+        self.assertEqual(done.stderr.count("(<KEY>: the ticket key"), 1)
         self.assertNotIn("<scratchpad>", done.stderr)
         ticket = self.temp_root / "NOPE-1-ticket.md"
         ticket.write_text(TICKET)
@@ -903,7 +907,25 @@ class PrepTest(VerifyBranchBase):
         self.assertEqual(done.returncode, 4)
         docs_ticket_path = f"{self.repo.resolve()}/docs/plans/<KEY>/00-ticket.md"
         self.assertIn(docs_ticket_path, done.stderr)
+        self.assertIn(f"queue_ticket.py {docs_ticket_path} <slug>...", done.stderr)
         self.assertNotIn("survives a reboot", done.stderr)
+        self.assertIn("_shared/jira-ticket.md", done.stderr)
+        self.assertEqual(done.stderr.count("(<KEY>: the ticket key"), 1)
+
+    def test_exit_4_names_a_ticket_file_placeholder_when_the_resolver_cannot_name_a_folder(self):
+        self.git("checkout", "-q", "-b", "NOPE-1-x")
+        resolver = self.temp_root / "stub-resolver"
+        resolver.write_text('#!/usr/bin/env bash\nif [ "$1" = "--home" ]; then echo "no home here" >&2; exit 7; fi\n'
+                            "exit 4\n")
+
+        done = self.prep(extra_env={"RESOLVE_TASK_DIR_SCRIPT": str(resolver)})
+
+        self.assertEqual(done.returncode, 4)
+        self.assertIn("queue_ticket.py <ticket file> <slug>...", done.stderr)
+        self.assertIn("with --ticket-file <ticket file>.", done.stderr)
+        self.assertIn("(exit 7): no home here", done.stderr)
+        self.assertIn("_shared/jira-ticket.md", done.stderr)
+        self.assertNotIn("<KEY>:", done.stderr)
 
     def git_dir_plan_folder(self, name):
         folder = self.repo / ".git" / "claude-plans" / name

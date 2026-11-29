@@ -96,3 +96,5 @@ Every choice below was ruled by the session agent-evals-c3-owner on 2026-11-28. 
 - Out of scope, queued by the orchestrator: `ticket_criteria` reads only the first criteria section of a ticket with several.
 - A scenario names no lane worktree path.
 - No full suite on this machine: the user's ruling of 2026-11-28. The test gate is the GitHub script-tests run on the pushed hash.
+- Ruled by session agent-evals-c3-owner, 2026-11-29: the ban on editing `lib/plan_format.py` is lifted for extracting the heading choice of `ticket_criteria` into `criteria_heading_choice`, for `criteria_span` to share, only.
+- Ruled by session agent-evals-c3-owner, 2026-11-29: the two cap-reached review findings of Phase 1 are fixed (check_criteria test restored with `- [ ] [x] foo`; title check uses `plan_format.AC_HEADING_LOOSE`), and standing for this lane: a capped review that leaves findings with no ask, where the run's own call is to fix them, is fixed and logged without another ruling.

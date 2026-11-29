@@ -1404,6 +1404,26 @@ def _fold_item_line(items, match, line):
         items[-1] += " " + line.strip()
 
 
+def criteria_heading_choice(lines, name):
+    """(heading index, items) of the criteria heading a ticket's criteria are read from: the first heading, by
+    (level, position), that holds items. Raises NoCriteriaHeadingError when there is no criteria heading and
+    PlanFormatError when none holds items."""
+    candidates = [i for i, line in enumerate(lines) if AC_HEADING.match(line)]
+    if not candidates:
+        raise NoCriteriaHeadingError(f"{name}: no criteria heading ({CRITERIA_HEADING_NAMES}) in "
+                                     "the ticket; refusing to treat zero criteria as a pass")
+    candidates.sort(key=lambda i: (heading_level(lines[i]), i))
+    for index in candidates:
+        items = criteria_section_items(lines, index, name)
+        if items:
+            return index, items
+    raise PlanFormatError(
+        f"{name}: heading `{lines[candidates[0]].strip()}` has no criteria "
+        "(no list item, and no paragraph under `Done when`); "
+        "refusing to treat zero criteria as a pass"
+    )
+
+
 def ticket_criteria(ticket_text, name="ticket"):
     """Criteria from a ticket (or legacy flat plan), numbered in order and labelled by source
     (`Ticket #2`): the ticket's own numbering, never an id from the criteria file. Raises PlanFormatError when none
@@ -1415,20 +1435,8 @@ def ticket_criteria(ticket_text, name="ticket"):
                 f"{name}:{number}: heading `{line.strip()}` is not a recognized criteria heading "
                 f"({CRITERIA_HEADING_NAMES}); rename it or what it holds is not read"
             )
-    candidates = [i for i, line in enumerate(lines) if AC_HEADING.match(line)]
-    if not candidates:
-        raise NoCriteriaHeadingError(f"{name}: no criteria heading ({CRITERIA_HEADING_NAMES}) in "
-                                     "the ticket; refusing to treat zero criteria as a pass")
-    candidates.sort(key=lambda i: (heading_level(lines[i]), i))
-    for index in candidates:
-        items = criteria_section_items(lines, index, name)
-        if items:
-            return [{"number": n, "label": f"Ticket #{n}", "text": text} for n, text in enumerate(items, 1)]
-    raise PlanFormatError(
-        f"{name}: heading `{lines[candidates[0]].strip()}` has no criteria "
-        "(no list item, and no paragraph under `Done when`); "
-        "refusing to treat zero criteria as a pass"
-    )
+    _index, items = criteria_heading_choice(lines, name)
+    return [{"number": n, "label": f"Ticket #{n}", "text": text} for n, text in enumerate(items, 1)]
 
 
 # The ticket's comments. A comment can add or change a criterion, so verify-prep lists each one as a label.

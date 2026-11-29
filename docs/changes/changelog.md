@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1326 changes
+1327 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [queue_ticket script builds a lane ticket with Source lines from queue items](notes/2026-11-28-queue-ticket-script-builds-a-lane-ticket-with.md) [script/queue-ticket] A new queue_ticket script builds a lane ticket from queue items and carries each item's Source line into the ticket.
 * [The code phase end asks two or three check-yourself questions with file lines](notes/2026-11-27-the-code-phase-end-asks-two-or-three-check.md) [skill/code] A /code phase stop block now carries two or three check-yourself questions about the phase's code, each ending on the path:line that answers it, written from the coder's WHY notes and the diff. No new agent and no change to the coder report.
 * [--skip-gate full-check turns the review loop's full check off; a check narrowed to no part reads its own result](notes/2026-11-27-skip-gate-full-check-turns-the-review-loop-s-full.md) [script/review-loop, script/full-check] The review loop launch takes --skip-gate full-check, which runs no full check and records it as skipped; a discovered check narrowed to no part reports its own result instead of the no-check one.
 * [suite_receipt dirty stops a merge into a checkout that holds changes the merge touches](notes/2026-11-26-suite-receipt-dirty-stops-a-merge-into-a-checkout.md) [script/suite-receipt] A pre-merge check names the staged, unstaged or untracked files the branch's merge would touch, prints the fix, exits 3 and starts no merge.

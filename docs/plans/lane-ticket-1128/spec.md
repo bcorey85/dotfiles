@@ -13,7 +13,7 @@ A new script, `queue_ticket.py`, writes a lane ticket from one or more agent-eva
 
 ## Phase Status
 
-- [ ] Phase 1: The queue-ticket script and the exit 4 message — contracts folded in, single slice (risk: low)
+- [x] Phase 1: The queue-ticket script and the exit 4 message — contracts folded in, single slice (risk: low)
 - [ ] Phase 2: eng-spec phase 1 names the script (risk: low)
 - [ ] Phase 3: verify-branch exit row defers to the message (risk: low)
 - [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)

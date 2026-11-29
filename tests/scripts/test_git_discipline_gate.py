@@ -28,6 +28,7 @@ import git_calls
 import git_discipline_gate
 import handback_store
 import lane_entries
+import lane_push
 import notes_only_push
 import suites_on_github
 
@@ -1923,6 +1924,15 @@ class LanePushTest(RepoFilesCase):
         for name, command in commands.items():
             with self.subTest(name):
                 self.assertIsNotNone(self.gate(command), command)
+                # Another gate rule may own the denial, so ask the lane rule itself.
+                push_calls = [call for call in git_calls.git_calls(command, str(self.lane))
+                              if call.subcommand == "push"]
+                if not command.startswith("gh "):
+                    self.assertTrue(push_calls, command)
+                for call in push_calls:
+                    may_push = lane_push.lane_may_push(command, call, str(self.lane),
+                                                       suites_setting_file.setting_source(self))
+                    self.assertFalse(may_push, command)
 
     def test_a_never_exempt_branch_is_refused_in_any_case(self):
         for listed in ("lane", "LANE", "Lane"):

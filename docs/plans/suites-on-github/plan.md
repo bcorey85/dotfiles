@@ -148,6 +148,9 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
 - Ruling (this lane session, 2026-11-29, no criterion changed): the review loop stopped on base 68723bc38, because v3
   does not merge cleanly into it. The review runs from 20fdf65e9, the v3 tip that was merged. That diff is wider: it
   holds the branch's whole change over v3, conflict resolutions included, and none of v3's own code.
+- Ruling (this lane session, 2026-11-29, no criterion changed): that review converged with two test fixes, 10 added
+  lines in test_git_discipline_gate.py. They make the refused-push test ask the lane rule itself. The branch's tests are
+  910 added lines against the limit of 900, and the overrun is accepted.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

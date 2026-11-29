@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 
+import fake_gh
 import fake_ledger
 import toolkit_paths
 
@@ -125,8 +126,16 @@ class FullCheckResultTest(unittest.TestCase):
 
     def test_the_user_lines_name_the_ci_run_a_caller_gated_on(self):
         packet = dict(self.packet("full-check-passed"))
-        packet["full_check"] = full_check.caller_ci_result("run-42")
-        self.assertIn("Full check: not run (CI gate: run-42)", handback.full_check_lines(packet))
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        repo = pathlib.Path(scratch.name)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        head = fake_gh.commit_in(repo)
+        patcher = fake_gh.patch_path(stdout=fake_gh.run_json(head_sha=head))
+        self.addCleanup(patcher.stop)
+        result, _tail, _details = full_check.run(repo, None, repo / "gate.log", 60, receipt=False, ci_run="run 42")
+        packet["full_check"] = result
+        self.assertIn("Full check: not run (CI gate: run 42)", handback.full_check_lines(packet))
 
 
 class ReviewFixPacketTest(unittest.TestCase):

@@ -11,6 +11,7 @@ import types
 import unittest
 from unittest import mock
 
+import fake_gh
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
@@ -90,6 +91,15 @@ class RealRunHost(full_check_gate.FullCheckSteps):
         return check_command
 
 
+def green_ci_host(test, folder):
+    """A RealRunHost whose repo holds a commit, with a fake gh that reports every run green on that commit."""
+    host = RealRunHost(folder)
+    head = fake_gh.commit_in(host.repo)
+    patcher = fake_gh.patch_path(stdout=fake_gh.run_json(head_sha=head))
+    test.addCleanup(patcher.stop)
+    return host
+
+
 class CallerCiRunTest(unittest.TestCase):
     def test_a_ci_run_goes_to_the_runner_only_when_set(self):
         out = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
@@ -121,13 +131,13 @@ class CallerCiRunTest(unittest.TestCase):
 
     def test_a_ci_run_wins_over_a_skipped_full_check_gate(self):
         folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
-        host = RealRunHost(folder)
-        host.ci_run = "run-42"
+        host = green_ci_host(self, folder)
+        host.ci_run = "run 42"
         host.skipped_gates = ("full-check",)
 
         host.run_check("true")
 
-        self.assertEqual(host.full_check, full_check.caller_ci_result("run-42"))
+        self.assertEqual(host.full_check, full_check.caller_ci_result("run 42"))
         self.assertEqual(host.full_check_command, "")
 
     def test_a_loop_step_that_skips_the_full_check_gate_runs_no_check_and_reads_skipped(self):
@@ -160,19 +170,19 @@ class CallerCiRunTest(unittest.TestCase):
 
     def test_a_loop_step_with_a_ci_run_reports_the_ci_gate_result_and_runs_no_check(self):
         folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
-        host = RealRunHost(folder)
-        host.ci_run = "run-42"
+        host = green_ci_host(self, folder)
+        host.ci_run = "run 42"
         marker = host.repo / "ran"
 
         host.run_check(f"touch {marker}")
 
-        self.assertEqual(host.full_check, full_check.caller_ci_result("run-42"))
+        self.assertEqual(host.full_check, full_check.caller_ci_result("run 42"))
         self.assertFalse(marker.exists(), "a CI-gated loop must not start a local check")
 
     def test_a_ci_gated_check_pass_still_lints_and_neither_repairs_nor_stops(self):
         folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
-        host = RealRunHost(folder)
-        host.ci_run = "run-42"
+        host = green_ci_host(self, folder)
+        host.ci_run = "run 42"
         linted = []
         host.lint_pass = lambda check_command: linted.append(check_command) or True
         host.repair = mock.Mock()
@@ -181,25 +191,25 @@ class CallerCiRunTest(unittest.TestCase):
         host.full_check_pass("exit 1")
 
         self.assertEqual(linted, ["exit 1"], "lint runs for a CI-gated review")
-        self.assertEqual(host.full_check, full_check.caller_ci_result("run-42"))
+        self.assertEqual(host.full_check, full_check.caller_ci_result("run 42"))
         host.repair.assert_not_called()
         host.stop.assert_not_called()
 
     def test_a_ci_gated_check_left_out_by_expected_red_still_marks_the_fix_untested(self):
         folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
-        host = RealRunHost(folder)
-        host.ci_run = "run-42"
+        host = green_ci_host(self, folder)
+        host.ci_run = "run 42"
         host.expected_red = [{"command": "exit 1", "until": "Phase 2"}]
 
         host.run_check(None)
 
-        self.assertEqual(host.full_check, full_check.caller_ci_result("run-42"))
+        self.assertEqual(host.full_check, full_check.caller_ci_result("run 42"))
         self.assertTrue(host.untested_fix)
 
     def test_a_ci_gated_run_with_a_real_check_and_no_expected_red_leaves_the_fix_as_it_was(self):
         folder = pathlib.Path(tempfile.mkdtemp(prefix="full-check-gate-test-"))
-        host = RealRunHost(folder)
-        host.ci_run = "run-42"
+        host = green_ci_host(self, folder)
+        host.ci_run = "run 42"
         host.untested_fix = False
 
         host.run_check("exit 1")

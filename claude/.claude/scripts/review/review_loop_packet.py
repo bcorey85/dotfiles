@@ -41,10 +41,12 @@ def finding_entry(finding):
     return {"finding": finding.text, "file_line": located(finding)}
 
 
-def ask_entry(ask, gate, finding_id, user_only=False):
+def ask_entry(ask, gate, finding_id, user_only=False, row_identity=None):
     question, change = ask_parts(ask.text)
     entry = {"question": question, "file_line": located(ask), "change": change, "gate": gate,
              "class": ask.finding_class}
+    if row_identity:
+        entry[handback.ROW_IDENTITY_KEY] = dict(row_identity)
     if finding_id:
         entry["finding_id"] = finding_id
     if user_only:
@@ -59,7 +61,7 @@ def ask_entry(ask, gate, finding_id, user_only=False):
 def ask_entries(outcome):
     """The packet's ask entries: each kept ask, then each dropped one with its drop reason."""
     asks = [ask_entry(ask, outcome["ask_gates"].get(ask, handback.DEFAULT_GATE), outcome["ask_ids"].get(ask),
-                      ask in outcome["user_only_asks"])
+                      ask in outcome["user_only_asks"], outcome["row_identity"])
             for ask in outcome["asks"]]
     dropped = outcome["dropped_asks"]
     return asks + [{"text": ask.text, "file_line": located(ask), "drop_reason": reason} for ask, reason in dropped]
@@ -118,7 +120,7 @@ EMPTY_OUTCOME = {
     "fix_rounds": 0, "post_cap_passes": [], "fixed": [], "skipped_fp": [], "held_unfixed": [], "blockers": [],
     "base_used": "", "given_base": "",
     "open_fixes": [], "asks": [], "ask_gates": {}, "user_only_asks": [], "dropped_asks": [], "ask_ids": {},
-    "ask_rows": [],
+    "ask_rows": [], "row_identity": {},
     "class_closure": "", "open_classes": [], "left_alone": [], "full_check": "", "full_check_command": "",
     "full_check_summaries": [],
     "check_changed": [], "check_rewrote_edited": [], "check_created": [], "files_touched": [], "nits": [],

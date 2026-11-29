@@ -5,9 +5,9 @@ handback.py, routes on status, renders the packet, logs the rows, posts the Aiki
 still judges.
 
   review_fix.py packet --skill review|fix [options] [< packet]
-      --scope branch-exit|standalone   scope of the ask rows (review passes branch-exit when it dispatched with base=)
-      --lane <lane>  lane of the ask and escape rows (default none for review, code for fix); `ledger registry` lists
-                     the allowed values
+      --scope branch-exit|standalone   scope of the rows of an ask with no row_identity (review: branch-exit with base=)
+      --lane <lane>  lane of those rows and the escape rows (default none for review, code for fix); `ledger registry`
+                     lists the allowed values
       --source conversation|cc|handoff (fix) where the findings came from; escapes log only for conversation
       --escape "file=<p>|class=<c>|severity=<s>|gate_missed=<g>|guard=<r>|desc=<one line>"   (fix, repeatable)
       --aikido "<path>:<line>=<comment_id>"                                                 (fix, repeatable)

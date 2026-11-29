@@ -88,12 +88,13 @@ class LoopRequest(typing.NamedTuple):
 
 
 def telemetry_scope_fields(header, caller):
-    """The `scope=` fields every telemetry row of this run carries."""
+    """The scope, and the phase of a code run whose header has one, that every run row, finding row and kept ask of
+    this run carries."""
     if caller != "code":
-        return ["scope=standalone"]
+        return {"scope": "standalone"}
     if header.get("phase"):
-        return ["scope=phase", f"phase={header['phase']}"]
-    return ["scope=phase"]
+        return {"scope": handback.SCOPE_PHASE, "phase": header["phase"]}
+    return {"scope": handback.SCOPE_PHASE}
 
 
 def later_phase_files(header):
@@ -202,7 +203,8 @@ def run_loop(request):
     and files_touched, updated in place as the loop goes. `request.reviewers` says who runs the reviewers."""
     header = request.header
     structure_pass_skipped = header.get("structure-pass") == "skip"
-    scope_fields = telemetry_scope_fields(header, header.get("caller", "code"))
+    run_scope = telemetry_scope_fields(header, header.get("caller", "code"))
+    scope_fields = [f"{key}={value}" for key, value in run_scope.items()]
     loop, check_command = build_loop(request)
     RUNNING.update(loop=loop, repo=request.repo)
     try:
@@ -243,7 +245,9 @@ def run_loop(request):
     run = TelemetryRun(request.session, header["lane"], scope_fields, loop.iter_count, loop.tallies, loop.run_rows,
                        request.out)
     ask_ids, ask_rows = write_telemetry(request.repo, run)
-    return loop.outcome(ask_ids, ask_rows)
+    outcome = loop.outcome(ask_ids, ask_rows)
+    outcome["row_identity"] = {"lane": header["lane"], **run_scope}
+    return outcome
 
 
 def stop_on_sigterm(_signal_number, _frame):

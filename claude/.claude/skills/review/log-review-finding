@@ -41,6 +41,10 @@
 #       same reviewer stay separable. Never collapse them.
 #
 #   kind=run ONLY
+#     source=round|last-pass|fix-diff   (review-loop run rows) the pass that ran the reviewer: a
+#       review round, the final read of the last fix pass when the round budget ended on it, or the
+#       scoped re-review of the repair passes (gate, lint, class closure, stale prose) that changed
+#       code after the last review round began.
 #     n_findings=<n>              0 for a silent run — the point of the row.
 #       n_findings=null stores JSON null: the dispatch ran and its report
 #       could not be counted. Never write 0 for a report that was not counted.

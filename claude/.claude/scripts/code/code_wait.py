@@ -224,9 +224,13 @@ def loop_dir(repo):
 
 
 def write_phase_run(repo, lane, phase, loop_folder=None, plan=None):
-    """Records the lane and phase of the phase review that code_review_start.py runs, where the ask rows read them,
-    the folder of its loop when it names one (`code_wait.py review` returns no other folder's packet), and the plan
-    path when the run has a plan (`phase_asks.record_open` reads the plan's criteria from it)."""
+    """Records the lane and phase of the phase review that code_review_start.py runs.
+    The rows of an ask with no row_identity read them (`handback.ask_identity`;
+    a phase identity with no phase takes the phase).
+    Records the folder of its loop when it names one (`code_wait.py review`
+    returns no other folder's packet).
+    Records the plan path when the run has a plan (`phase_asks.record_open`
+    reads the plan's criteria from it)."""
     folder = phase_dir(repo)
     folder.mkdir(exist_ok=True)
     record = {"lane": lane, "phase": phase}

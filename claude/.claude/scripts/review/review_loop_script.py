@@ -314,7 +314,7 @@ def write_telemetry(repo, run):
     for row in run.run_rows:
         log_call(repo, [logger, "kind=run", f"lane={run.lane}", *run.scope_fields, f"iter={row['iter']}",
                         f"gate={row['gate']}", f"n_findings={len(row['findings'])}", f"diff_loc={row['loc']}",
-                        f"result={row['result']}"])
+                        f"result={row['result']}", f"source={row['source']}"])
         fix_ranges = previous_fix_ranges(run.out, row["iter"]) if run.out and row["iter"] > 1 else {}
         row_ask_ids, row_ask_rows = log_row_findings(repo, run, row, fix_ranges)
         for ask, finding_id in row_ask_ids.items():

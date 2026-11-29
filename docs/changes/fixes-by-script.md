@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-897 fix notes
+898 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -182,6 +182,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/code-step-gates | 1 | 0 |
 | script/code-stop-record | 1 | 0 |
 | script/commit-pathspec | 1 | 1 |
+| script/deny-rule-check | 1 | 1 |
 | script/detach | 1 | 0 |
 | script/dirty-writers | 1 | 1 |
 | script/docker-run-names | 1 | 0 |

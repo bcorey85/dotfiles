@@ -1,0 +1,12 @@
+# Design Decisions — deny-rule-check-1129
+
+Every choice below was ruled by this lane session on 2026-11-29, under the orchestrating session's brief. No choice changes a Done when line.
+
+- **D1 Wiring: calibration_guard.py.** It prints plain text, which reaches the session as context, and it runs on every session start through hook-python. emit_orchestration.py prints one JSON document and skips agent seats. warn-skip-hooks.sh is bash, comes from another package, and prints a JSON systemMessage only on its own condition.
+- **D2 Clone: the module's real path.** `~/.claude` is a symlink into the dotfiles clone here; elsewhere stow links the scripts folder. Both resolve to the clone's `claude/.claude`. No path is hardcoded.
+- **D3 Tracked copy: HEAD and the merge base with origin/master.** HEAD alone misses a deletion that a local commit swept in. origin/master alone reports a rule another machine pushed and this clone has not pulled. A rule dropped on purpose is reported until its commit is pushed.
+- **D4 settings.local.json.** `.gitignore` excludes it, so it has no tracked copy. Its rules count as live, so a moved rule is not missing.
+- **D5 Live folder.** session_registry owns the config folder override.
+- **D6 Broken live file.** Claude Code does not apply such a file, so its rules are not in force. The note says which file, and the rules only it held are named as missing.
+- **D7 No live settings.json.** The hook itself is wired there, so without it no session runs the check.
+- **D8 Fail open.** The check must never fail a session start; stderr keeps the failure visible to the hook log.

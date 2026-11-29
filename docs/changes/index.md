@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1327 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
+1328 changes, 25 with a measured gain, 283 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-28, [parallel_tests gives each test process an empty stdin](notes/2026-11-28-parallel-tests-gives-each-test-process-an-empty.md).
+Latest change: 2026-11-28, [pull_keep_index names the untracked files that block a failed pull](notes/2026-11-28-pull-keep-index-names-the-untracked-files-that.md).
 
 ## Top gains
 

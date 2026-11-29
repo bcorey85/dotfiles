@@ -145,6 +145,9 @@ Blocked by: the rule-meter-outside-claude-md lane, which holds the scenario file
   reviewed first, from the base the gate names, with the full check skipped and no CI run named. The branch is pushed on
   its pass, and the branch-end review names the CI run. The scope of the merge's review is its conflict resolutions and
   their callers. The same order holds for a later push refused that way. full_check.py gets no added line.
+- Ruling (this lane session, 2026-11-29, no criterion changed): the review loop stopped on base 68723bc38, because v3
+  does not merge cleanly into it. The review runs from 20fdf65e9, the v3 tip that was merged. That diff is wider: it
+  holds the branch's whole change over v3, conflict resolutions included, and none of v3's own code.
 
 - 2026-11-29: Keep plan as written. Ruled by the session, not the user at 2026-11-29 01:21.
 

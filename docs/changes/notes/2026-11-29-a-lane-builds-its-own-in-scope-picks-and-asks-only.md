@@ -22,11 +22,11 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 files and acceptance criteria, list it in the final report, and ask only for one that cuts or narrows a criterion, leaves
 those files or needs the user. The opening paragraph and the run-every-phase bullet lose one line each, so the file keeps
 its line count.
-
 ## Evidence
 
-Rule meter, two scenarios (LB06 Django, LB07 TypeScript), registered before any run in the agent-evals proposal
-`2026-11-29-lane-own-picks`.
+Rule meter, two scenarios (LB06 Django, LB07 TypeScript). The bar was registered before any run, as LB03 and LB04; the
+task was rewritten after smoke runs and before any counted run, and the LB07 smoke stop was overridden by a session
+ruling. The deviations are in the agent-evals proposal `2026-11-29-lane-own-picks`.
 
 ## Result
 

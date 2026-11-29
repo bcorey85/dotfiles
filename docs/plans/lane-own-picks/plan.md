@@ -2,7 +2,7 @@
 
 ## Scope
 
-- In: `claude/.claude/skills/_shared/lane-brief.md`, its row in `docs/rule-anchors.md`, one change file under `docs/changes/`; in agent-evals (branch bench/lane-own-picks) the scenarios, detector, registration and finding.
+- In: `claude/.claude/skills/_shared/lane-brief.md`, its three rows in `docs/rule-anchors.md`, one change file under `docs/changes/`; in agent-evals (branch bench/lane-own-picks) the scenarios, detector, registration and finding.
 - Out: `settings.json`, every CLAUDE.md, `orchestration.md`, and every other skill.
 
 ## Phase Status

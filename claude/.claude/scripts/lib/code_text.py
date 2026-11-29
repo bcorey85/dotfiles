@@ -151,16 +151,62 @@ def line_without_comment(line):
     return line
 
 
-def blank_slash_comments(code, quotes="'\"`"):
+RUST_CHAR_LITERAL = re.compile(r"""'(?:[^'\\\n]|\\[^\n][^'\n]*)'""")
+RUST_RAW_STRING_OPEN = re.compile(r'(?<!\w)b?r(#*)"')
+
+
+def blank_text(text):
+    """text with each char but a newline replaced by a space."""
+    return "".join("\n" if char == "\n" else " " for char in text)
+
+
+def block_string_span(code, index, block_quotes, rust):
+    """(body start, body end, end) of the literal that starts at `index`, or None when none does there. The literal is
+    a string opened by a char of `block_quotes`, which runs past newlines to its unescaped close; with `rust` also a
+    raw string `r#"..."#`, and a char literal such as `'"'`, whose body is empty. An unclosed string runs to the end."""
+    if rust:
+        raw = RUST_RAW_STRING_OPEN.match(code, index)
+        if raw:
+            closing = '"' + raw.group(1)
+            close_at = code.find(closing, raw.end())
+            if close_at < 0:
+                return raw.end(), len(code), len(code)
+            return raw.end(), close_at, close_at + len(closing)
+        char_literal = RUST_CHAR_LITERAL.match(code, index)
+        if char_literal:
+            return char_literal.end(), char_literal.end(), char_literal.end()
+    quote = code[index]
+    if quote not in block_quotes:
+        return None
+    position = index + 1
+    while position < len(code):
+        if code[position] == "\\":
+            position += 2
+        elif code[position] == quote:
+            return index + 1, position, position + 1
+        else:
+            position += 1
+    return index + 1, len(code), len(code)
+
+
+def blank_slash_comments(code, quotes="'\"`", block_quotes="", rust=False):
     """code with each `//` and `/* */` comment outside a string replaced by spaces, newlines kept, so line numbers
-    hold. A quote in `quotes` opens a string that a backslash escapes in and a newline ends (a backtick string
-    runs on). An unclosed `/*` blanks to the end."""
+    hold. A quote in `quotes` opens a string that a backslash escapes in and a newline ends, and keeps its body. A
+    quote in `block_quotes` opens a string that runs past newlines to its unescaped close, and its body is blanked,
+    so text in it reads as neither comment nor code; with `rust`, a raw string `r#"..."#` is such a string, and a
+    char literal such as `'"'` opens none. An unclosed `/*` blanks to the end, and an unclosed block string likewise."""
     blanked = []
     quote = None
     index = 0
     while index < len(code):
         char = code[index]
         pair = code[index:index + 2]
+        span = None if quote else block_string_span(code, index, block_quotes, rust)
+        if span:
+            body_start, body_end, end = span
+            blanked.append(code[index:body_start] + blank_text(code[body_start:body_end]) + code[body_end:end])
+            index = end
+            continue
         if quote:
             blanked.append(char)
             if char == "\\" and index + 1 < len(code):

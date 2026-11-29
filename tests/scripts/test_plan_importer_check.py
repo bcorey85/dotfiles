@@ -302,6 +302,14 @@ class ImporterFalseHitTest(ImporterCase):
 
                 self.assert_passes(done)
 
+    def test_import_text_inside_a_template_literal_is_no_importer(self):
+        files = {"src/foo.ts": "export function foo() {}\n",
+                 "src/gen.test.ts": 'const code = `\nimport { foo } from "./foo"\n`;\n'}
+
+        done = self.verdict(files, "src/foo.ts", "Remove `foo`.\n")
+
+        self.assert_passes(done)
+
     def test_a_closing_phase_is_not_read(self):
         self.commit(TS_FILES)
         text = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n"

@@ -43,6 +43,24 @@ class BlankSlashCommentsTest(unittest.TestCase):
     def test_a_quote_outside_the_quotes_argument_opens_no_string(self):
         self.assertEqual(blank_slash_comments("it's // x", quotes='"'), "it's     ")
 
+    def test_a_block_quote_string_has_its_body_blanked_with_newlines_kept(self):
+        js = {"quotes": "'\"", "block_quotes": "`"}
+        plain = {"quotes": "", "block_quotes": '"'}
+        rust = {"quotes": "", "block_quotes": '"', "rust": True}
+        cases = {
+            "backtick body": ("a `b\nc` d // e", "a ` \n ` d     ", js),
+            "escaped backtick": ("`a\\`b` // c", "`    `     ", js),
+            "unclosed": ("x `a\nb", "x ` \n ", js),
+            "plain quote runs on": ('"a\nb" // c', '" \n "     ', plain),
+            "raw string": ('r#"a "q"\nb"# // c', 'r#"     \n "#     ', rust),
+            "raw string needs its hashes": ('r##"a"#b"## x', 'r##"    "## x', rust),
+            "char literal quote": ("'\"' // c\n\"a\"", "'\"'     \n\" \"", rust),
+            "word ending in r": ('bar"a" x', 'bar" " x', rust),
+        }
+        for shape, (text, expected, options) in cases.items():
+            with self.subTest(shape=shape):
+                self.assertEqual(blank_slash_comments(text, **options), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

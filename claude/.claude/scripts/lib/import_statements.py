@@ -2,6 +2,8 @@
 
 Reads Python `from ... import`, the JS family (`import`, `export ... from`, `require`) and Rust `use`. One reader per
 language gives ImportStatement rows; `imported_files` resolves a row against the module paths of a tree.
+JS and Rust text is read with comments and multi-line string bodies (JS template literals, Rust strings and raw
+strings) blanked, so import text inside them is no statement; a stray backtick or quote may hide later imports.
 Raises ImportReadError on text that does not parse. Needs `code_text` and `declared_names` of this folder."""
 import ast
 import pathlib
@@ -220,9 +222,9 @@ def import_statements(text, suffix):
         return []
     text = text.removeprefix(BOM)
     if language_name == JS:
-        text = code_text.blank_slash_comments(text)
+        text = code_text.blank_slash_comments(text, quotes="'\"", block_quotes="`")
     if language_name == RUST:
-        text = code_text.blank_slash_comments(text, quotes='"')
+        text = code_text.blank_slash_comments(text, quotes="", block_quotes='"', rust=True)
     return sorted(reader(text), key=lambda statement: statement.line)
 
 

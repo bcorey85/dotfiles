@@ -1,0 +1,38 @@
+---
+type: "Change"
+change_type: "fixed"
+title: "The importer check skips import text inside multi-line strings"
+description: "plan_check.py check no longer reads import text inside a JS template literal or a Rust multi-line or raw string as an importer."
+generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-29T05:40:14-06:00"}
+seq: 7
+kind: "fix"
+components: ["script/plan-check"]
+evidence: ["judgment"]
+watches: []
+test: "tests/scripts/test_plan_importer_check.py::ImporterFalseHitTest::test_import_text_inside_a_template_literal_is_no_importer"
+asked: ""
+proof: []
+unmeasured: ""
+impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
+---
+
+## Change
+
+The importer check blanked comments but kept string bodies, so an import line inside a JS template literal, or a Rust raw or multi-line string, failed a sound plan. Those bodies are now blanked with newlines kept.
+
+## Evidence
+
+The rerun branch review reproduced it at the command, decision 26 of `docs/plans/plan-check-tree-1129/03-decisions.md`. It found no real file of that shape.
+
+## Result
+
+The test above fails without the change, and six reader cases pin the strings. A stray backtick or quote hides later imports, which is a miss.
+
+## Watch
+
+—
+
+## Back-out
+
+Revert the change; import text inside a multi-line string reads as an import again.
+

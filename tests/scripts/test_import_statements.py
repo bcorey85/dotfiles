@@ -67,6 +67,35 @@ class CommentAndBomTest(unittest.TestCase):
             found = [sorted(item.names) for item in imports.import_statements(text, ".rs")]
             self.assertEqual(expected, found, label)
 
+    def test_import_text_inside_a_multi_line_string_is_no_statement(self):
+        cases = [
+            ("js template literal", ".ts", 'const code = `\nimport { foo } from "./foo"\n`\n'),
+            ("js comment after a regex with a backtick", ".ts",
+             'const a = /[`]/\n/* \nimport { foo } from "./foo"\n*/\n'),
+            ("js require in a template literal", ".ts", 'const a = `\nconst { foo } = require("./foo")\n`\n'),
+            ("rust raw string", ".rs", 'const S: &str = r#"\nuse crate::foo::bar;\n"#;\n'),
+            ("rust raw string with two hashes", ".rs", 'const S: &str = r##"\nuse crate::foo::bar;\n"##;\n'),
+            ("rust plain multi-line string", ".rs", 'const S: &str = "\nuse crate::foo::bar;\n";\n'),
+        ]
+        for label, suffix, text in cases:
+            with self.subTest(label):
+                self.assertEqual([], shapes(text, suffix))
+
+    def test_a_real_import_after_a_closed_string_is_read_on_its_own_line(self):
+        cases = [
+            ("js template literal", ".ts", 'const a = `x\n// y\n`;\n// z\nimport { foo } from "./foo"\n',
+             [(5, ["foo"], RELATIVE, 0, ("foo",))]),
+            ("rust raw string", ".rs", 'const S: &str = r#"\n"quoted"\n"#;\nuse crate::foo::bar;\n',
+             [(4, ["bar"], CRATE, 0, ("foo",))]),
+            ("rust char literal quote", ".rs", "const C: char = '\"';\nuse crate::foo::bar;\n",
+             [(2, ["bar"], CRATE, 0, ("foo",))]),
+            ("rust escaped quote in a string", ".rs", 'const S: &str = "a\\"b\nc";\nuse crate::foo::bar;\n',
+             [(3, ["bar"], CRATE, 0, ("foo",))]),
+        ]
+        for label, suffix, text, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(expected, shapes(text, suffix))
+
     def test_a_leading_bom_does_not_hide_the_first_line_in_any_language(self):
         cases = [(".py", "from app.util import f\n"), (".ts", "import { f } from './util';\n"),
                  (".rs", "use crate::util::f;\n")]

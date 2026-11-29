@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1344 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
+1345 changes, 25 with a measured gain, 284 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [The base lookup of plan check never fetches](notes/2026-11-29-the-base-lookup-of-plan-check-never-fetches.md).
+Latest change: 2026-11-29, [The importer check skips import text inside multi-line strings](notes/2026-11-29-the-importer-check-skips-import-text-inside-multi.md).
 
 ## Top gains
 

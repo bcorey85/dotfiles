@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 25/25 resolved
+> Status: 26/26 resolved
 
 ## Queue
 
@@ -30,6 +30,7 @@
 - [x] D23. Phase 3 cap-reached review, second stop — from the review loop
 - [x] D24. Denied commit of the branch review fixes — from a permission denial
 - [x] D25. Branch-final /refactor asks — from smell-reviewer
+- [x] D26. Import text inside a multi-line string — from the rerun branch review
 
 ## Resolved
 
@@ -177,6 +178,12 @@
 - **Choice:** `import_statements` keeps its own byte order mark cut. The ask to remove it is rejected: it drops a test.
 - **Trade-off accepted:** a treeless clone gives a not-read line where the base lookup fetched before.
 - Ruled by the lane session (criteria owner `session`), 2026-11-29. Neither changes a Done when line.
+
+### 26. Import text inside a multi-line string
+- **Choice:** the JS and Rust readers blank template literals, raw strings and multi-line strings, through options of `code_text.blank_slash_comments`.
+- **Reasoning:** such text failed a sound plan. Fixed under the user's instruction to fix a review finding with no ask. The no-shared-edits limit of decisions 22 and 23 is for Phase 3, and `import_statements` is the function's only caller.
+- **Trade-off accepted:** a stray backtick or quote hides later imports, which is a miss. The reviewer found 0 real cases in 23 JS/TS files under `~/dev`; Rust files were not scanned.
+- Ruled by the lane session (criteria owner `session`), 2026-11-29.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`review/review_fix_asks.py` `correct_blocker` lets `asks-done --correct` run when the packet has logged answers and no fix run was printed, until that packet's fix run launches. The first print removes a stale run-folder findings file and prints the launch line, which takes `--also-fix` for an open finding. The `correct_open` state key is gone. A retry with changed answers names `--correct --packet <id>`.
+`review/review_fix_asks.py` `correct_blocker` lets `asks-done --correct` run when the packet has logged answers and no fix run was printed, until that packet's fix run launches. The first print removes a stale run-folder findings file and prints the launch line, which takes `--also-fix` for an open finding. The `correct_open` state key is gone, and the owner line in `scripts/CLAUDE.md` no longer names it. A retry with changed answers names `--correct --packet <id>`.
 
 ## Evidence
 

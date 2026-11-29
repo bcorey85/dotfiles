@@ -42,3 +42,8 @@ In `tests/scripts/test_review_fix_script.py` (or a small new `tests/scripts/test
 #### Manual Verification
 
 None.
+
+## Plan Deviations
+
+- 2026-11-28: the `/code` review loop was ended by SIGTERM (exit 143) with no packet, after three rounds. It had started a local full suite, and the user ruled that day that the full suite runs on GitHub, not on this machine (relayed by agent-evals-6b and land-orphaned-asks-done-lane). The round 3 docs Fix was applied by hand, so a later `/review` covers the whole branch.
+- 2026-11-28: change 2's "Leave `claude/.claude/scripts/CLAUDE.md` alone" was replaced by land-orphaned-asks-done-lane's go-ahead to drop `correct_open` from its owner line.

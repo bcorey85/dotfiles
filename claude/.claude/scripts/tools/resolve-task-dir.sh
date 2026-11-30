@@ -5,7 +5,7 @@
 # docs/eng-specs/ is the pre-rename root; both are searched so repos that have
 # not migrated keep resolving. Drop the legacy root once none remain.
 #
-# A repo with no docs/plans keeps its plan folders in the git-dir root,
+# A repo with no docs/plans that also does not ignore docs/plans/<slug> keeps its plan folders in the git-dir root,
 # <git dir>/claude-plans/, where <git dir> is `git rev-parse --path-format=absolute --git-dir`
 # of the current folder (a linked worktree has its own). The root survives a reboot and adds
 # no file to the tracked tree. Lookups print docs/plans paths relative and git-dir paths absolute;
@@ -67,7 +67,7 @@ if [ "${1:-}" = "--home" ]; then
     printf '%s\n' "$top/$specs/$slug"
     exit 0
   fi
-  if [ -n "$top" ] && git -C "$top" check-ignore -q "$specs/$slug/spec.md"; then
+  if [ -n "$top" ] && git -C "$top" check-ignore -q "$specs/$slug/"; then
     printf '%s\n' "$top/$specs/$slug"
     exit 0
   fi

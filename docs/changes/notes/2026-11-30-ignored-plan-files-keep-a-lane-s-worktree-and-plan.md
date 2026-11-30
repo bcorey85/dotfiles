@@ -14,7 +14,7 @@ test: "tests/scripts/test_herdr_worktree_prune.py::RemoveVerbTest::test_a_pushed
 
 ## Change
 
-Plan folders are now git-ignored, so `git status` hid them from `herdr-worktree-prune` and a close deleted the only copy. The prune check now counts ignored files under the plan folder like untracked ones: they go only when the leftover rule holds. `resolve-task-dir.sh --home` prints `<top>/docs/plans/<slug>` when git ignores that path.
+Plan folders are now git-ignored, so `git status` hid them from `herdr-worktree-prune` and a close deleted the only copy. The prune check now lists every untracked and ignored file under `docs/plans/` once. A file in the lane's own plan folder (`docs/plans/<last segment of the branch>/`) goes only when the leftover rule holds, and a close names it on the "deleted plan files:" line. A file under any other folder of `docs/plans/`, or a nested repository there, keeps the tree whether or not the branch is merged, and the keep reason names the first few of those files. `resolve-task-dir.sh --home` prints `<top>/docs/plans/<slug>` when git ignores that path.
 
 ## Evidence
 

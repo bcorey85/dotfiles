@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -141,6 +142,12 @@ class HillclimbReadsCase(unittest.TestCase):
             out = self.run_script("next", run, group, "--quote", LONG_LINE if page == 1 else "x" * 40)
             self.assertEqual(out.returncode, 0, out.stderr)
         return out
+
+    def save_done(self, run, *groups, env=None):
+        """Save the done row of each group with no moment, so `check` can pass."""
+        for group in groups or ("t1",):
+            saved = self.run_script("moments", run, group, "--done", env=env)
+            self.assertEqual(saved.returncode, 0, saved.stderr)
 
     # ---- list -----------------------------------------------------------------------------------------------------
 
@@ -423,7 +430,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(header.returncode, 1)
         good = self.run_script("next", run, "t1", "--quote", "-", stdin=LONG_LINE + "\n")
         self.assertEqual(good.returncode, 0, good.stderr)
-        self.assertIn("is done", good.stdout)
+        self.assertIn("every page of group t1 was read; no moments list is saved", good.stdout)
 
     def test_a_refused_quote_prints_no_page_body(self):
         run, _ = self.start()
@@ -482,7 +489,10 @@ class HillclimbReadsCase(unittest.TestCase):
         total = self.page_total(listed)
         self.assertEqual(total, 4)
         done = self.read_all_pages(run, "t1", total)
-        self.assertEqual(done.stdout, "group t1 is done: every page was printed and quoted\n")
+        self.assertTrue(done.stdout.startswith("every page of group t1 was read; no moments list is saved\n"))
+        self.save_done(run)
+        again = self.run_script("next", run, "t1")
+        self.assertEqual(again.stdout, "group t1 is done: every page was printed and quoted\n")
         checked = self.run_script("check", run)
         self.assertEqual(checked.returncode, 0, checked.stdout)
         self.assertTrue(checked.stdout.startswith("read 1 of 1 transcripts, 4 of 4 pages, every read page quoted"))
@@ -579,6 +589,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn(f"{SESSION}.jsonl (top-level): unread pages 1 (group t1): no quote", unquoted.stdout)
         quoted = self.run_script("quote", run, f"{SESSION}.jsonl", "1", "--quote", LONG_LINE)
         self.assertEqual(quoted.returncode, 0, quoted.stderr)
+        self.save_done(run)
         passed = self.run_script("check", run)
         self.assertEqual(passed.returncode, 0, passed.stdout)
         self.assertTrue(passed.stdout.startswith("read 1 of 1 transcripts, 1 of 1 pages, every read page quoted"))
@@ -606,6 +617,7 @@ class HillclimbReadsCase(unittest.TestCase):
         run = self.run_script("list", env=env).stdout.split()[1]
         self.run_script("next", run, "t1")
         self.run_script("next", run, "t1", "--quote", LONG_LINE)
+        self.save_done(run)
         self.write(f"{SESSION}/subagents/agent-reader.jsonl", [user_row("later", "2099-01-01T00:00:00.000Z")])
         before = self.run_script("check", run, env=env).stdout
         listed = self.run_script("list", "--run", run, env=env)
@@ -629,6 +641,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.run_script("next", run, "t1")
         self.run_script("next", run, "t1", "--quote", LONG_LINE)
         self.write(f"{SESSION}/subagents/agent-old.jsonl", [user_row("before the window", "2026-11-29T09:00:00.000Z")])
+        self.save_done(run)
         quiet = self.run_script("check", run)
         self.assertEqual(quiet.returncode, 0, quiet.stdout)
         self.write(f"{SESSION}/subagents/agent-new.jsonl", [user_row("inside the window")])
@@ -771,6 +784,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.run_script("next", run, "t1", "--quote", LONG_LINE)
         late = assistant_row("written after the first list by the current session", "2099-01-01T00:00:00.000Z")
         append_row(self.project / f"{SESSION}.jsonl", late)
+        self.save_done(run)
         checked = self.run_script("check", run)
         self.assertEqual(checked.returncode, 0, checked.stdout)
 
@@ -784,6 +798,7 @@ class HillclimbReadsCase(unittest.TestCase):
         stored = self.project / SESSION / "tool-results" / name
         stored.parent.mkdir(parents=True)
         stored.write_text(LONG_LINE + "\n")
+        self.save_done(run)
         named = self.run_script("check", run)
         self.assertEqual(named.returncode, 0, named.stdout)
         unnamed = self.project / SESSION / "tool-results" / "other.txt"
@@ -825,6 +840,7 @@ class HillclimbReadsCase(unittest.TestCase):
         listed = self.run_script("list", env={**self.env, SESSION_ENV: SESSION})
         run = listed.stdout.split()[1]
         self.read_all_pages(run, "t1", self.page_total(listed))
+        self.save_done(run)
         checked = self.run_script("check", run)
         self.assertEqual(checked.returncode, 0, checked.stdout)
         self.assertRegex(checked.stdout, re.compile(r"^note: lane branch fix/gone: no session found$", re.MULTILINE))
@@ -877,6 +893,7 @@ class HillclimbReadsCase(unittest.TestCase):
         row = result_row(printed.stdout, stamp_at(10))
         append_row(self.project / f"{OTHER}.jsonl", row)
         self.run_script("next", run, "t1", "--quote", LONG_LINE, env=env)
+        self.save_done(run, env=env)
         checked = self.run_script("check", run, env=env)
         self.assertEqual(checked.returncode, 0, checked.stdout)
 
@@ -906,6 +923,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.append_to_reader(printed.stdout, 10)
         quoted = self.run_script("next", run, "t1", "--quote", LONG_LINE, env=env)
         self.assertEqual(quoted.returncode, 0, quoted.stderr)
+        self.save_done(run, env=env)
         again = self.run_script("check", run, env=env)
         self.assertEqual(again.returncode, 0, again.stdout)
 
@@ -922,6 +940,7 @@ class HillclimbReadsCase(unittest.TestCase):
         run, env, _print_id = self.reader_run([])
         later = self.run_script("show", run, f"{SESSION}.jsonl", "1", env=env)
         self.assertEqual(later.returncode, 0, later.stderr)
+        self.save_done(run, env=env)
         checked = self.run_script("check", run, env=env)
         self.assertEqual(checked.returncode, 0, checked.stdout)
 
@@ -964,6 +983,7 @@ class HillclimbReadsCase(unittest.TestCase):
     def test_pages_whose_reader_was_not_looked_up_count_read_with_one_note_line(self):
         run, listed = self.start()
         self.read_all_pages(run, "t1", self.page_total(listed))
+        self.save_done(run)
         checked = self.run_script("check", run)
         self.assertEqual(checked.returncode, 0, checked.stdout)
         self.assertTrue(checked.stdout.startswith("read 1 of 1 transcripts, 1 of 1 pages, every read page quoted\n"))
@@ -995,7 +1015,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn(CHANGED_LINE, needs.stdout)
         done = self.run_script("next", run, "t1", "--quote", CHANGED_LINE)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("is done", done.stdout)
+        self.assertIn("every page of group t1 was read", done.stdout)
 
     def test_check_with_several_groups_names_the_group_not_read(self):
         self.write(f"{SESSION}/subagents/agent-a1.jsonl", [user_row("sub"), assistant_row(SUB_LINE)])
@@ -1008,6 +1028,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("agent-a1.jsonl (unknown agent type): unread pages 1 (group s1): not printed", partial.stdout)
         self.run_script("next", run, "s1")
         self.run_script("next", run, "s1", "--quote", SUB_LINE)
+        self.save_done(run, "t1", "s1")
         done = self.run_script("check", run)
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertTrue(done.stdout.startswith("read 2 of 2 transcripts, 2 of 2 pages, every read page quoted"))
@@ -1046,9 +1067,101 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn(f"[stored result {name}]\n{LONG_LINE}\n", shown.stdout)
         quoted = self.run_script("quote", run, f"{SESSION}.jsonl", "1", "--quote", LONG_LINE)
         self.assertEqual(quoted.returncode, 0, quoted.stderr)
+        self.save_done(run)
         checked = self.run_script("check", run)
         self.assertEqual(checked.returncode, 0, checked.stdout)
         self.assertTrue(checked.stdout.startswith("read 1 of 1 transcripts, 1 of 1 pages, every read page quoted"))
+
+    def test_check_names_a_group_with_no_done_row_also_when_the_file_holds_a_mechanical_row(self):
+        run, _ = self.start()
+        self.run_script("next", run, "t1")
+        self.run_script("next", run, "t1", "--quote", LONG_LINE)
+        mechanical = {"record": "mechanical", "kind": "repeat", "harness": False, "line": "a printed line"}
+        (self.run_dir(run) / "moments.jsonl").write_text(json.dumps(mechanical) + "\n")
+        checked = self.run_script("check", run)
+        self.assertEqual(checked.returncode, 1, checked.stdout)
+        self.assertIn("group t1: no moments list is saved", checked.stdout)
+
+    def test_moments_refuses_a_quote_off_its_page_and_saves_nothing(self):
+        run, _ = self.start()
+        label = f"{SESSION}.jsonl"
+        good = {"kind": "repeat", "file": label, "page": 1, "row": 2, "times": "t", "target": "x", "what": "w",
+                "quote": LONG_LINE}
+        bad = {**good, "quote": "q" * 40}
+        lines = json.dumps(good) + "\n" + json.dumps(bad) + "\n"
+        refused = self.run_script("moments", run, "t1", stdin=lines)
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertFalse((self.run_dir(run) / "moments.jsonl").exists())
+        saved = self.run_script("moments", run, "t1", stdin=json.dumps(good) + "\n")
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        moments_file = self.run_dir(run) / "moments.jsonl"
+        self.assertIn(LONG_LINE, moments_file.read_text())
+        self.assertEqual(stat.S_IMODE(moments_file.stat().st_mode), 0o600)
+
+    def moment_line(self, **changes):
+        moment = {"kind": "repeat", "file": f"{SESSION}.jsonl", "page": 1, "row": 2, "times": "t", "target": "x",
+                  "what": "w", "quote": LONG_LINE, **changes}
+        return json.dumps(moment) + "\n"
+
+    def test_a_run_moment_must_match_a_reader_moment_and_takes_no_page_or_done(self):
+        run, _ = self.start()
+        self.run_script("moments", run, "t1", stdin=self.moment_line())
+        moments_file = self.run_dir(run) / "moments.jsonl"
+        before = moments_file.read_text()
+        for refused_line in (self.moment_line(page=None, quote="other " * 10), self.moment_line()):
+            refused = self.run_script("moments", run, "run", stdin=refused_line)
+            self.assertEqual(refused.returncode, 1, refused.stdout)
+        with_done = self.run_script("moments", run, "run", "--done", stdin=self.moment_line(page=None))
+        self.assertEqual(with_done.returncode, 1, with_done.stdout)
+        self.assertEqual(moments_file.read_text(), before)
+        accepted = self.run_script("moments", run, "run", stdin=self.moment_line(page=None))
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertEqual(len(moments_file.read_text().splitlines()), 2)
+
+    def test_a_moment_on_a_page_of_another_group_or_with_a_null_page_is_refused(self):
+        self.write(f"{SESSION}/subagents/agent-a1.jsonl", [user_row("sub"), assistant_row(SUB_LINE)])
+        run, _ = self.start()
+        wrong_group = self.run_script("moments", run, "s1", stdin=self.moment_line())
+        self.assertEqual(wrong_group.returncode, 1, wrong_group.stdout)
+        self.assertIn("group t1", wrong_group.stderr + wrong_group.stdout)
+        null_page = self.run_script("moments", run, "t1", stdin=self.moment_line(page=None))
+        self.assertEqual(null_page.returncode, 1, null_page.stdout)
+        self.assertFalse((self.run_dir(run) / "moments.jsonl").exists())
+
+    def test_done_is_refused_while_the_group_has_an_unread_page(self):
+        run, _ = self.start()
+        refused = self.run_script("moments", run, "t1", "--done")
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        moments_file = self.run_dir(run) / "moments.jsonl"
+        self.assertFalse(moments_file.exists() and moments_file.read_text().strip())
+
+    def test_check_prints_the_moments_and_kinds_lines_and_refuses_a_corrupt_file(self):
+        run, _ = self.start()
+        self.run_script("next", run, "t1")
+        self.run_script("next", run, "t1", "--quote", LONG_LINE)
+        self.run_script("moments", run, "t1", "--done", stdin=self.moment_line())
+        self.run_script("moments", run, "run", stdin=self.moment_line(page=None))
+        moments_file = self.run_dir(run) / "moments.jsonl"
+        for harness in (False, True):
+            mechanical = {"record": "mechanical", "kind": "repeat", "harness": harness, "line": "a line"}
+            with moments_file.open("a") as handle:
+                handle.write(json.dumps(mechanical) + "\n")
+        checked = self.run_script("check", run)
+        self.assertEqual(checked.returncode, 0, checked.stdout)
+        self.assertIn(f"moments: {moments_file}: t1 1, run 1", checked.stdout)
+        self.assertIn("kinds: repeat 2 (+1 mechanical); harness 1", checked.stdout)
+        with moments_file.open("a") as handle:
+            handle.write(json.dumps({"record": "bogus"}) + "\n")
+        corrupt = self.run_script("check", run)
+        self.assertNotEqual(corrupt.returncode, 0)
+        self.assertIn(f"{moments_file} line 6", corrupt.stdout + corrupt.stderr)
+
+    def test_a_moment_saved_twice_is_written_once(self):
+        run, _ = self.start()
+        self.run_script("moments", run, "t1", stdin=self.moment_line())
+        self.run_script("moments", run, "t1", stdin=self.moment_line())
+        moments_file = self.run_dir(run) / "moments.jsonl"
+        self.assertEqual(len(moments_file.read_text().splitlines()), 1)
 
     # ---- state and output ----------------------------------------------------------------------------------------
 

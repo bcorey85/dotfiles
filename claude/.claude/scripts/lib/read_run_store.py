@@ -1,10 +1,10 @@
 """read_run_store.py: the state files of one hillclimb read run, `<state home>/hillclimb-reads/<run id>/`.
 
 `run.json` holds the run's transcripts, groups and frozen shared hashes; `reads.jsonl` holds one row per page print,
-per accepted quote and per lost print. State holds ids, print ids, session ids, paths, sizes, offsets, hashes, agent
-types (a worker's holds its custom title's bracket), labels, time bounds, group names, page numbers and the process
-id and start time of a print's Bash call, never transcript text. Standard library, `script_utils` and
-`transcript_pages`."""
+per accepted quote and per lost print. Those two files hold ids, print ids, session ids, paths, sizes, offsets,
+hashes, agent types (a worker's holds its custom title's bracket), labels, time bounds, group names, page numbers and
+the process id and start time of a print's Bash call, and no transcript text. `moments.jsonl`
+(`reader_moments`) holds quotes. Standard library, `script_utils` and `transcript_pages`."""
 import json
 import re
 import uuid
@@ -139,7 +139,12 @@ def record_quote(run_id, item, page, quote, body):
 
 def read_log_rows(run_id):
     """The rows of `reads.jsonl`, in order. Raises RunStoreError for a line that is not a JSON object."""
-    rows_file = _reads_file(run_id)
+    return read_rows(_reads_file(run_id))
+
+
+def read_rows(rows_file):
+    """The rows of a JSON-lines state file, in order; [] when the file is absent. Raises RunStoreError for a line that
+    is not a JSON object."""
     try:
         text = rows_file.read_text(encoding="utf-8")
     except FileNotFoundError:

@@ -276,6 +276,24 @@ def text_similarity(first, second):
     return difflib.SequenceMatcher(None, first, second, autojunk=False).ratio()
 
 
+def piped_stdin_text():
+    """The text on stdin; empty when stdin is a terminal or closed."""
+    stream = sys.stdin
+    if stream is None or stream.isatty():
+        return ""
+    return stream.read()
+
+
+def split_new(entries, known):
+    """(entries equal to no known entry and no earlier entry of `entries`, how many entries were left out)."""
+    new_entries = []
+    for entry in entries:
+        if entry in known or entry in new_entries:
+            continue
+        new_entries.append(entry)
+    return new_entries, len(entries) - len(new_entries)
+
+
 def rounded_percent(part, total):
     """`part` as a whole percent of `total`, rounded half up; 0 when `total` is 0."""
     if total == 0:

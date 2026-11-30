@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-922 fix notes
+923 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -104,6 +104,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/criteria-verdict | 3 | 0 |
 | script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 2 |
+| script/hillclimb-reads | 3 | 3 |
 | script/hunk-review-pane | 3 | 1 |
 | script/log-spec-run | 3 | 0 |
 | script/review-loop-comment-removal | 3 | 2 |
@@ -132,7 +133,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/gate | 2 | 2 |
 | script/git-calls | 2 | 0 |
 | script/git-commit-calls | 2 | 1 |
-| script/hillclimb-reads | 2 | 2 |
+| script/hillclimb-waste | 2 | 2 |
 | script/hook-python | 2 | 0 |
 | script/human-turn-lookup | 2 | 2 |
 | script/land-lane | 2 | 2 |
@@ -207,7 +208,6 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/git-push-main-check | 1 | 0 |
 | script/git-raw-diff | 1 | 1 |
 | script/herdr-lane-sweep | 1 | 1 |
-| script/hillclimb-waste | 1 | 1 |
 | script/hook-local-row | 1 | 0 |
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
@@ -238,6 +238,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/queue-ticket | 1 | 1 |
 | script/queue-ticket-text | 1 | 1 |
 | script/reader-compaction | 1 | 1 |
+| script/reader-moments | 1 | 1 |
 | script/refactor-log-input | 1 | 0 |
 | script/reply-json | 1 | 0 |
 | script/resolve-task-dir | 1 | 1 |

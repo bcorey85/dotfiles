@@ -9,7 +9,7 @@ kind: "user-rule"
 components: ["skill/hillclimb", "script/hillclimb-reads", "script/transcript-pages", "script/page-groups", "script/reader-compaction"]
 evidence: ["tests", "judgment", "live check"]
 watches: []
-test: "tests/scripts/test_hillclimb_reads.py::HillclimbReadsCase::test_check_walk, tests/scripts/test_transcript_pages.py::PageTests::test_page_bodies_join_to_the_rendered_text, tests/scripts/test_read_run_store.py::StoreTests::test_read_needs_print_and_quote, tests/scripts/test_lane_sessions.py::LaneSessionTests::test_lane_found_from_call, tests/scripts/test_run_transcripts.py::RunTranscriptsTests::test_worker_and_bench, tests/scripts/test_page_groups.py::PageGroupsTests::test_every_page_is_in_exactly_one_group, tests/scripts/test_reader_compaction.py::FileVerdictTests::test_a_boundary_after_the_result_row_loses_the_print, tests/scripts/test_hillclimb_skill_text.py::HillclimbSkillTextTest::test_the_reader_brief_lists_exactly_the_mapped_waste_kinds"
+test: "tests/scripts/test_hillclimb_reads.py::HillclimbReadsCase::test_check_walk, tests/scripts/test_transcript_pages.py::PageTests::test_page_bodies_join_to_the_rendered_text, tests/scripts/test_read_run_store.py::StoreTests::test_read_needs_print_and_quote, tests/scripts/test_lane_sessions.py::LaneSessionTests::test_lane_found_from_call, tests/scripts/test_run_transcripts.py::RunTranscriptsTests::test_worker_and_bench, tests/scripts/test_page_groups.py::PageGroupsTests::test_every_page_is_in_exactly_one_group, tests/scripts/test_reader_compaction.py::FileVerdictTests::test_a_boundary_after_the_result_row_loses_the_print, tests/scripts/test_hillclimb_skill_text.py::HillclimbSkillTextTest::test_the_waste_step_sits_between_list_and_the_reader_launch"
 asked: "2026-11-29: the user asked that a hillclimb run read every transcript of its sessions, subagents included, whole, with no shortcut on cost"
 ---
 
@@ -99,7 +99,7 @@ The branch review after the runs changed the script: `check` names the group of 
 
 ### The user-correction line of the reader brief
 
-The main waste list gained a user-correction kind that the reader brief lacked, so the readers had no line for it. The brief now holds the same words. The runs above read the text before that line. `test_hillclimb_skill_text.py` fails when the main list gains a kind with no brief line and no mark that only the main list holds it. One kind carries that mark: a no-op rule line, since the main session reads the steering files itself. Some kinds have a brief line for only part of them, among them a hook block, a retry, a failed approach (the unchanged resend only) and a tool call that cost far more than it returned (the large result only).
+The main waste list gained a user-correction kind that the reader brief lacked, so the readers had no line for it. The brief then got the same words. The runs above read the text before that line. The main list was later removed: the kinds are only the waste lines of the reader brief, which hold each kind whole, the no-op rule line included.
 
 One synthetic session (1 transcript, 5 pages) with a planted correction (wrong table), a planted repeated instruction (how to start the tests) and a planted new request (a csv export). One Sonnet reader per arm, the same brief but for the line, 5 of 5 pages read and quoted in both:
 
@@ -112,7 +112,7 @@ One synthetic session (1 transcript, 5 pages) with a planted correction (wrong t
 | seconds | 51 | 48 |
 | fresh / cache read / output | 69,220 / 330,131 / 4,611 | 63,745 / 398,533 / 3,922 |
 
-Both arms found the correction and the repeat; the line makes each a moment of its own. n=1 per arm, so the 15 lines against 10 are not told apart from chance. Read by hand, most of the missing lines were merged into others (the direct test calls went from four lines to two), and one was lost: the claim that no caller changes the list. Backing out only the main list's kind also takes the brief line and its entry in the test.
+Both arms found the correction and the repeat; the line makes each a moment of its own. n=1 per arm, so the 15 lines against 10 are not told apart from chance. Read by hand, most of the missing lines were merged into others (the direct test calls went from four lines to two), and one was lost: the claim that no caller changes the list. Backing out only this kind takes the `correction` line of the reader brief and the report's line for corrections.
 
 ### The wrong-owner, model and stop lines of the reader brief
 

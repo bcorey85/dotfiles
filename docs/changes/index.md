@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1388 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1389 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-30, [hillclimb reads print whole pages, limit by bytes, one page per call](notes/2026-11-30-hillclimb-reads-print-whole-pages-limit-by-bytes.md).
+Latest change: 2026-11-30, [Hillclimb readers save their moments in the run's moments file](notes/2026-11-30-hillclimb-readers-save-their-moments-in-the-run-s.md).
 
 ## Top gains
 

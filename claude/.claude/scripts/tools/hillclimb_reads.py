@@ -8,11 +8,14 @@ and quoted, and refuse a run with an unread transcript.
   hillclimb_reads.py next <run> <group> [--quote TEXT]                 first unread page of a group (--quote -: stdin)
   hillclimb_reads.py show <run> <transcript> <page>                      one page; <run> <ref> [<part>]: a repeat
   hillclimb_reads.py quote <run> <transcript> <page> --quote TEXT        quote a page that `show` printed
-  hillclimb_reads.py check <run>                                         exit 0 only when every page was read
+  hillclimb_reads.py moments <run> <group> [--done]                      save the moment lines on stdin (JSON, one each)
+  hillclimb_reads.py check <run>                                         exit 0 only when every page was read and
+                                                                         each group has a moments list
 
 Nothing marks a page read except a print that reached stdout and a quote that is on that page. A Bash call prints one
 page: a second page in one call is a stop. Exit codes: 0 done, 1 a stop, 2 a bad command line. State is under
-`$XDG_STATE_HOME/hillclimb-reads/<run id>/` and holds no transcript text."""
+`$XDG_STATE_HOME/hillclimb-reads/<run id>/`: `run.json` and `reads.jsonl` hold no transcript text, `moments.jsonl`
+holds quotes."""
 import argparse
 import collections
 import datetime
@@ -31,8 +34,10 @@ import page_print
 import process_group
 import read_run_store
 import reader_compaction
+import reader_moments
 import run_rendering
 import run_transcripts
+import script_utils
 import session_registry
 import transcript_pages
 from transcript_time import epoch_of_timestamp
@@ -450,6 +455,20 @@ def print_next_page(run_id, entry, rendering, index, footer, quoted_page):
         raise CallAlreadyPrintedError(f"the quote for {quoted_page} is recorded; {error}") from None
 
 
+def group_read_text(run, run_id, group):
+    """What `next` prints when every page of the group was read: the done text when the group has its moments list,
+    else the command that saves it and the pages to read again with `show`."""
+    done = reader_moments.done_groups(reader_moments.load(run_id))
+    if group in done:
+        return f"group {group} is done: every page was printed and quoted\n"
+    lines = [f"every page of group {group} was read; no moments list is saved",
+             f"save it: {SCRIPT} moments {run_id} {group} --done  (the lines of any moment not saved yet on stdin)",
+             f"pages of the group, to read again with `show {run_id} <item> <page>`:"]
+    for item, first_page, last_page in run["groups"][group]:
+        lines.append(f"  {item} pages {first_page}-{last_page}")
+    return "\n".join(lines) + "\n"
+
+
 def cmd_next(args):
     run = read_run_store.load_run(args.run)
     if args.group not in run["groups"]:
@@ -464,7 +483,7 @@ def cmd_next(args):
         rows = read_run_store.index_rows(read_run_store.read_log_rows(args.run))
         target = next_target(pages, rows, not_held)
         if target is None:
-            return emit_result(f"group {args.group} is done: every page was printed and quoted\n")
+            return emit_result(group_read_text(run, args.run, args.group))
         entry, index, body = target
         label = run_rendering.entry_label(entry)
         is_printed = read_run_store.is_printed(rows, entry["item"], index + 1, body, not_held)
@@ -553,6 +572,100 @@ def cmd_quote(args):
         raise StopError(f"quote refused for page {args.page}: {problem}")
     read_run_store.record_quote(args.run, entry["item"], args.page, quote, body)
     return emit_result(f"quote accepted for page {args.page} of {run_rendering.entry_label(entry)}\n")
+
+
+def require_group_read(run_id, run, group, pages):
+    """Stop when a page of the group is unread, as `next` would judge it."""
+    run_rows = read_run_store.read_log_rows(run_id)
+    not_held = not_held_ids(reader_verdicts(run, run_rows))
+    rows = read_run_store.index_rows(run_rows)
+    target = next_target(pages, rows, not_held)
+    if target is None:
+        return
+    label = run_rendering.entry_label(target.entry)
+    raise StopError(f"group {group} has an unread page: page {target.page_index + 1} of {label}; "
+                    f"run `next {run_id} {group}` before --done")
+
+
+def reader_moment(run, group, bodies, number, moment):
+    """The moment with its file as a label, when its item exists, its page is in `group` and its quote is on the
+    page. `bodies` is {(item, page): body} of the group. `number` counts the moments of the call."""
+    entry = require_item(run, moment["file"])
+    label = run_rendering.entry_label(entry)
+    page = moment["page"]
+    if page is None:
+        raise StopError(f"moment {number}: page is null; only group {reader_moments.RUN_GROUP} takes a null page")
+    owner = page_groups.group_of_page(run["groups"], entry["item"], page)
+    if owner != group:
+        raise StopError(f"moment {number}: page {page} of {label} is in group {owner}, not group {group}")
+    body = bodies.get((entry["item"], page))
+    if body is None:
+        raise StopError(f"moment {number}: {label} has no page {page}")
+    if moment["quote"] not in body:
+        raise StopError(f"moment {number}: the quote is not an exact substring of page {page} of {label}")
+    return {**moment, "file": label}
+
+
+def reader_group_moments(run_id, run, group, moments, done):
+    """The checked moments of a reader's group; a stop when one fails or, with `done`, a page is unread."""
+    pages = group_pages(run, group)
+    bodies = {(page.entry["item"], page.page_index + 1): page.body for page in pages}
+    checked = []
+    for number, moment in enumerate(moments, 1):
+        checked.append(reader_moment(run, group, bodies, number, moment))
+    if done:
+        require_group_read(run_id, run, group, pages)
+    return checked
+
+
+def run_moment(run, saved_rows, number, moment):
+    """The moment of group `run` with its file as a label, when its (file, row, quote) is that of a reader's moment."""
+    if moment["page"] is not None:
+        raise StopError(f"moment {number}: page is {moment['page']}; group {reader_moments.RUN_GROUP} takes "
+                        "a null page")
+    entry = find_item(run, moment["file"])
+    label = moment["file"]
+    if entry is not None:
+        label = run_rendering.entry_label(entry)
+    if not reader_moments.matches_reader_moment(saved_rows, label, moment["row"], moment["quote"]):
+        raise StopError(f"moment {number}: no moment of a reader's group has file {label}, row {moment['row']} and "
+                        "this quote")
+    return {**moment, "file": label}
+
+
+def run_group_moments(run_id, run, moments, done):
+    """The checked moments of group `run`; a stop when one fails or `done` is given."""
+    if done:
+        raise StopError(f"group {reader_moments.RUN_GROUP} takes no --done: it has no pages to read")
+    saved_rows = reader_moments.load(run_id)
+    checked = []
+    for number, moment in enumerate(moments, 1):
+        checked.append(run_moment(run, saved_rows, number, moment))
+    return checked
+
+
+def saved_text(group, result, done):
+    text = f"saved {result.saved} moments for group {group} ({result.already_saved} already saved)"
+    if done:
+        text += f"; group {group} is done, {result.group_total} in all"
+    return text + "\n"
+
+
+def cmd_moments(args):
+    run = read_run_store.load_run(args.run)
+    group = args.group
+    if group != reader_moments.RUN_GROUP and group not in run["groups"]:
+        names = ", ".join([*run["groups"], reader_moments.RUN_GROUP])
+        raise StopError(f"run {args.run} has no group {group}; groups: {names}")
+    moments = reader_moments.parse_lines(script_utils.piped_stdin_text())
+    if not moments and not args.done:
+        raise StopError("no moment lines on stdin and no --done; give one JSON object per line, or --done")
+    if group == reader_moments.RUN_GROUP:
+        checked = run_group_moments(args.run, run, moments, args.done)
+    else:
+        checked = reader_group_moments(args.run, run, group, moments, args.done)
+    result = reader_moments.save(args.run, group, checked, args.done)
+    return emit_result(saved_text(group, result, args.done))
 
 
 def new_items_with_rows(run, candidates):
@@ -678,7 +791,13 @@ def assemble_tally(run, known, judgments):
     return CheckTally(problems, read_pages, total_pages, not_looked_up, unread_transcripts)
 
 
-def check_text(run, tally, transcripts, notes):
+def missing_moment_lists(run, moment_rows):
+    """The problem line of each group of the run that has no done row."""
+    done = reader_moments.done_groups(moment_rows)
+    return [f"group {group}: no moments list is saved" for group in run["groups"] if group not in done]
+
+
+def check_text(run, tally, transcripts, notes, moment_lines):
     """The text `check` prints: INCOMPLETE with the problems, or the done line."""
     read_transcripts = sum(1 for entry in transcripts if entry["item"] not in tally.unread_transcripts)
     count = (f"read {read_transcripts} of {len(transcripts)} transcripts, "
@@ -689,8 +808,8 @@ def check_text(run, tally, transcripts, notes):
     if look_up_line:
         note_lines.append(look_up_line)
     if tally.problems:
-        return "\n".join([f"INCOMPLETE: {count}", *note_lines, *tally.problems, bench]) + "\n"
-    return "\n".join([f"{count}, every read page quoted", *note_lines, bench]) + "\n"
+        return "\n".join([f"INCOMPLETE: {count}", *moment_lines, *note_lines, *tally.problems, bench]) + "\n"
+    return "\n".join([f"{count}, every read page quoted", *moment_lines, *note_lines, bench]) + "\n"
 
 
 def cmd_check(args):
@@ -718,8 +837,13 @@ def cmd_check(args):
         tally.problems.append(new_line(entry, args.run))
     if not tally.problems and not tally.total_pages:
         tally.problems.append("the run has no page to read")
+    moment_rows = reader_moments.load(args.run)
+    tally.problems.extend(missing_moment_lists(run, moment_rows))
     listed = run_rendering.counted_transcripts(run, summaries)
-    text = check_text(run, tally, listed + new_items, notes)
+    counts_line = reader_moments.counts_text(args.run, run["groups"], moment_rows)
+    kinds_line = reader_moments.kinds_text(moment_rows)
+    moment_lines = [counts_line, kinds_line]
+    text = check_text(run, tally, listed + new_items, notes, moment_lines)
     if tally.problems:
         emit_result(text)
         return STOPPED
@@ -769,12 +893,17 @@ def build_reads_parser():
     quoting.add_argument("transcript")
     quoting.add_argument("page", type=int)
     quoting.add_argument("--quote", required=True)
-    checking = commands.add_parser("check", help="exit 0 only when every page was read")
+    saving = commands.add_parser("moments", help="save the moment lines on stdin, one JSON object each")
+    saving.add_argument("run")
+    saving.add_argument("group")
+    saving.add_argument("--done", action="store_true")
+    checking = commands.add_parser("check", help="exit 0 only when every page was read and each group has a list")
     checking.add_argument("run")
     return parser
 
 
-VERBS = {"list": cmd_list, "next": cmd_next, "show": cmd_show, "quote": cmd_quote, "check": cmd_check}
+VERBS = {"list": cmd_list, "next": cmd_next, "show": cmd_show, "quote": cmd_quote, "moments": cmd_moments,
+         "check": cmd_check}
 
 
 def main(argv=None):

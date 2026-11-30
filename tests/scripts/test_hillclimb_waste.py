@@ -3,6 +3,7 @@ import json
 import os
 import pathlib
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,26 @@ class HillclimbWasteTests(unittest.TestCase):
         self.assertIn("moments: 3 (1 harness-caused)", result.stdout)
         # two calls of '{"command":"ls"}' (16 chars) and a result of "same" (4 chars): 40 chars
         self.assertIn("item ~10 tokens (chars/4), request: not read", toolkit_lines[1])
+
+    def test_two_runs_on_one_run_id_save_each_printed_moment_once(self):
+        file = self.root / "work.jsonl"
+        reference = {"type": "attachment", "timestamp": "2026-11-29T10:00:20.000Z",
+                     "attachment": {"type": "compact_file_reference", "filename": "/a", "displayPath": "a"}}
+        rows = [*call_rows("a", 0), *call_rows("b", 2), *call_rows("c", 6, command="ls -la /tmp"),
+                *call_rows("d", 8, command="ls -la /tmp"), reference]
+        file.write_text("".join(json.dumps(each) + "\n" for each in rows), encoding="utf-8")
+        self.make_run([file])
+        first = self.run_script(RUN_ID)
+        second = self.run_script(RUN_ID)
+        printed = [line for line in first.stdout.splitlines() if " | " in line]
+        self.assertEqual(len(printed), 3)
+        moments_file = self.root / "state" / "hillclimb-reads" / RUN_ID / "moments.jsonl"
+        saved = [json.loads(line) for line in moments_file.read_text().splitlines()]
+        self.assertEqual([row["line"] for row in saved if row["record"] == "mechanical"], printed)
+        self.assertEqual(len(saved), 3)
+        self.assertEqual(stat.S_IMODE(moments_file.stat().st_mode), 0o600)
+        self.assertTrue(first.stdout.endswith("(3 new, 0 already saved)\n"), first.stdout)
+        self.assertTrue(second.stdout.endswith("(0 new, 3 already saved)\n"), second.stdout)
 
     def test_a_moment_with_usage_prints_the_request_input_tokens(self):
         file = self.root / "work.jsonl"

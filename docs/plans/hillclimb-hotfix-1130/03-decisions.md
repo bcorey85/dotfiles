@@ -159,6 +159,11 @@ Every ruling below was made by agent-evals-c3 on 2026-11-30 (a session, not the 
 - **Later removal:** the review loop added two more tests, `test_a_repeat_part_and_a_page_in_one_bash_call_both_print` and `test_a_long_label_and_agent_type_are_capped_in_the_header_but_not_in_the_show_footer`; both were removed under the same ruling ("add no other test"), 2026-11-30. The code stays.
 - **Decided by:** session agent-evals-c3, 2026-11-30 (cap-reached review of Phase 1: two findings fixed as worded, five wording assertions and two unnamed tests deleted, `BASH_RESULT_BYTES` = 30,000 confirmed as settled by the spec).
 
+### 22. Cap-reached review of Phase 2
+- **Choice:** (1) The one remaining docs finding is accepted as worded: lines 102 and 115 of the 2026-11-29 hillclimb change note are edited. (2) The helpers `piped_stdin_text` and `split_new` in `lib/script_utils.py` and the `saved_handback.py` call stay. (3) The main session ran test_handback.py, test_hillclimb_reads.py, test_hillclimb_waste.py, test_hillclimb_skill_text.py and test_read_run_store.py on this tree: 333 tests, 0 failed. Both Manual Verification items of Phase 2 were run and passed by the main session. (4) Size: about 440 code lines against an estimate of 350, under twice.
+- **Reasoning:** the change note's present-tense claims were false after the diff; the helpers are shared owners already used by callers.
+- **Decided by:** session agent-evals-c3, 2026-11-30 (cap-reached review of Phase 2; add no test).
+
 ## Direction & Constraints
 
 - Criteria walk, 2026-11-30 (lane session, from facts, nothing cut): (1) groups never change under `list --run`; `page_groups.add_groups` keeps each group and only adds new ones, so saved moments stay valid and a new group needs its own list. (2) Two readers that save at once lose nothing: `append_jsonl` writes each row as one O_APPEND write. (3) A steering file's line count is the live one (D8); the report adds no flag for a file changed since the run. Coverage: 12 mapped, 0 fixed of 12; 7 manual only with reasons.

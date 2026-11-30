@@ -334,8 +334,13 @@ As agent-evals-15 reported it, the user ruled on 2026-11-28 that no test suite o
 - **gh JSON read (A1):** recorded, no code. `ci_run.read_gh_json` changes the failure messages and the environment of each gh call, and `gh_call` stays for the dispatch.
 - **Wording:** `github_run.py` and its owner line no longer claim to be the one reader of GitHub, because master has `ci_run.py` and `branch_ci.py`.
 - **Spec line 261 read with this entry:** `require_green_run(lane, remote, branch, sha, base)` is the gate's only source of the test result. `pull_keep_index.py` also prints CI lines from `branch_ci`, which change no exit code.
-- **Not edited, reported to agent-evals-b9:** `docs/improvement-loop.md` (new on master) says the user approves every merge, that `land_lane.py` runs the suite or takes a receipt, and that auto-merge is in progress. This branch makes those lines false once it lands.
+- **Not edited, reported to agent-evals-b9:** `docs/improvement-loop.md` (new on master) says the user approves every merge, that `land_lane.py` runs the suite or takes a receipt, and that auto-merge is in progress. This branch makes those lines false once it lands. Ruled by agent-evals-b9 (session), 2026-11-29: no edit in this lane; queued as `the-improvement-loop-page-still-says-the-user`.
 - **Recorded, no code:** `lib/launched_command.py`, part of the reader since the merge, is not on the excluded-file list; neither are the `shell_command*.py` files it stands on.
+
+### 44. Red run on 3b5bb57f3 — agent-evals-b9 (session), 2026-11-29
+- **Choice:** `tests/changed_scope.py` gains one `SIGNAL_BUT_NO_PROMPT_READ` line for `test_merge_gate_paths.py`. Any other growth still stops.
+- **Reasoning:** script-tests run 46333004630 failed only `test_prompt_reader_list.py`. `test_merge_gate_paths.py` names `rule-anchors.sh` as a string and reads no prompt.
+- **Recorded, no code:** `COMPLETED` and `SUCCESS` in `github_run.py` repeat `branch_ci.py` and literals in `ci_run.py`.
 
 ## Phase 0 test waiver (2026-11-28)
 

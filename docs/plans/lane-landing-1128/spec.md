@@ -197,7 +197,7 @@ The config parses; the owner sorts every excluded and outside path; notes paths 
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: add a line `tests/*` to a copy of the config and run `python3 claude/.claude/scripts/lib/merge_gate_paths.py check <copy>`; it exits 1 with `<copy>:<n>: entry 'tests/*' is not a normalized repo-root-relative literal...`.
+- [x] agent-verified: add a line `tests/*` to a copy of the config and run `python3 claude/.claude/scripts/lib/merge_gate_paths.py check <copy>`; it exits 1 with `<copy>:<n>: entry 'tests/*' is not a normalized repo-root-relative literal...`.
 
 ---
 
@@ -303,7 +303,7 @@ A lane inside the class with every check green lands; each failed check is print
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: run `python3 claude/.claude/scripts/tools/merge_gate.py --help` in this worktree; it prints the usage, steps and exit codes, exit 0.
+- [x] agent-verified: run `python3 claude/.claude/scripts/tools/merge_gate.py --help` in this worktree; it prints the usage, steps and exit codes, exit 0. — `python3 claude/.claude/scripts/tools/merge_gate.py --help` → printed `Usage: merge_gate.py <lane worktree> [--base master] [--remote origin]`, steps 1-7 and `Exit codes: 0 landed ... 4 pushed but the pull of the main checkout failed`; exit 0.
 
 ---
 
@@ -359,7 +359,7 @@ Rule 12 allows exactly the four allowed forms for a non-coder and denies every l
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: pipe `{"tool_name":"Bash","tool_input":{"command":"python3 ~/.claude/scripts/tools/land_lane.py /x"}}` into `python3 claude/.claude/scripts/gates/git_discipline_gate.py`; the deny names merge_gate.py.
+- [x] agent-verified: pipe a land_lane.py command into git_discipline_gate.py; the deny names merge_gate.py. — output `permissionDecision":"deny" ... land_lane.py pushes to master, so only the user runs it ... To land a lane branch, run `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`.`
 
 ---
 
@@ -400,6 +400,7 @@ The case table for the path rules lives in `test_merge_gate_paths.py` only. `tes
 - Phase 1 also changes `claude/.claude/scripts/lib/script_utils.py` (`agent_evals_dir`), `claude/.claude/scripts/gates/settled_lessons_hook.py` and `tests/scripts/test_script_utils.py` (agent-evals-15, 2026-11-28).
 - `github_run.py` reads `git remote get-url <remote>` and passes `--repo <url>` to `gh run list` and `gh workflow run`, so the run is read from the repo that was pushed to (agent-evals-15, 2026-11-28).
 - Phase 1 also changes `tests/changed_scope.py` (one `SIGNAL_BUT_NO_PROMPT_READ` entry) and `tests/scripts/test_toolkit_self_location.py` (one `ALLOWED_HITS` entry): run 46271338419 on 68df00d96 was red on both lists (agent-evals-b9, 2026-11-29).
+- Phase 3 also changes `tests/changed_scope.py` (a second `SIGNAL_BUT_NO_PROMPT_READ` entry, for `test_merge_gate_paths.py`): run 46333004630 on 3b5bb57f3 was red on that list (agent-evals-b9, 2026-11-29).
 - Phase 2 also changes `tests/scripts/test_toolkit_self_location.py` (two `ALLOWED_HITS` lines for the deny texts), and no shell module (the user, 2026-11-29).
 - `plain` in `gate_steps` is True only for the last step of a command that holds no quote, variable, redirection or pipe and has only `cd` to one literal word before it; `words[0]` is `python3` (agent-evals-b9 and the user, 2026-11-29).
 - `shell_command_words.word_names_command` replaces `names_script`, and `runs_script(command, SCRIPT_NAME)` replaces `runs_land_lane` (agent-evals-b9, 2026-11-29).

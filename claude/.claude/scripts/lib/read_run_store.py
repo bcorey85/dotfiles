@@ -152,17 +152,22 @@ def read_state_rows(rows_file):
         return []
     except OSError as error:
         raise RunStoreError(f"{rows_file} cannot be read: {error}") from error
-    rows = []
-    try:
-        numbered = list(script_utils.json_lines(text))
-    except script_utils.JsonLineError as error:
-        raise RunStoreError(f"{rows_file} line {error.number}: not JSON ({error.error}); expected one JSON object "
-                            "per line") from error
-    for number, row in numbered:
-        if not isinstance(row, dict):
-            raise RunStoreError(f"{rows_file} line {number}: expected one JSON object per line")
-        rows.append(row)
-    return rows
+    return [row for _, row in numbered_json_objects(text, rows_file, "one JSON object per line")]
+
+
+def numbered_json_objects(text, source, expected):
+    """(line number from 1, dict) for each non-blank line of `text`, split on newlines only. Raises RunStoreError
+    naming `source`, the line number and the `expected` form for a line that is not JSON or not an object."""
+    for number, line in enumerate(text.split("\n"), 1):
+        if not line.strip():
+            continue
+        try:
+            parsed = json.loads(line)
+        except ValueError as error:
+            raise RunStoreError(f"{source} line {number}: not JSON ({error}); expected {expected}") from error
+        if not isinstance(parsed, dict):
+            raise RunStoreError(f"{source} line {number}: not a JSON object; expected {expected}")
+        yield number, parsed
 
 
 def index_rows(rows):

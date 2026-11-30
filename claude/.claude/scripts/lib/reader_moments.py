@@ -37,18 +37,6 @@ class SaveResult(NamedTuple):
     group_total: int
 
 
-class KindCount(NamedTuple):
-    """The moment rows and the non-harness mechanical rows of one kind."""
-    moments: int
-    mechanical: int
-
-
-class KindCounts(NamedTuple):
-    """`KindCount` of each kind, sorted by kind, and the number of harness mechanical rows."""
-    by_kind: dict
-    harness: int
-
-
 def moments_file(run_id):
     """The path of the run's moments file."""
     return read_run_store.run_dir(run_id) / "moments.jsonl"
@@ -56,8 +44,6 @@ def moments_file(run_id):
 
 def _input_problem(found):
     """What is wrong with one parsed stdin line; None when it has the input form."""
-    if not isinstance(found, dict):
-        return "not a JSON object"
     if set(found) != set(INPUT_KEYS):
         return f"keys are {sorted(found)}"
     for key in TEXT_KEYS:
@@ -80,12 +66,9 @@ def _parse_line(number, found):
 
 
 def parse_moment_lines(text):
-    """The stdin lines of `text` as moment dicts with the input keys, blank lines left out. Raises MomentsError naming
-    the stdin line number and the expected form."""
-    try:
-        numbered = list(script_utils.json_lines(text))
-    except script_utils.JsonLineError as error:
-        raise MomentsError(f"stdin line {error.number}: not JSON ({error.error}); expected {INPUT_FORM}") from error
+    """The stdin lines of `text` as moment dicts with the input keys, blank lines left out. Raises RunStoreError
+    (MomentsError for a JSON object without the input form) naming the stdin line number and the expected form."""
+    numbered = read_run_store.numbered_json_objects(text, "stdin", INPUT_FORM)
     return [_parse_line(number, found) for number, found in numbered]
 
 
@@ -162,23 +145,6 @@ def counts_by_group(rows):
     return dict(sorted_counts)
 
 
-def counts_by_kind(rows):
-    """The KindCounts of `rows`: for each kind, sorted, its moment rows and its non-harness mechanical rows apart, and
-    the number of harness mechanical rows."""
-    moments = collections.Counter()
-    mechanical = collections.Counter()
-    harness = 0
-    for row in rows:
-        if row["record"] == MOMENT_RECORD:
-            moments[row["kind"]] += 1
-        elif row["record"] == MECHANICAL_RECORD and row["harness"]:
-            harness += 1
-        elif row["record"] == MECHANICAL_RECORD:
-            mechanical[row["kind"]] += 1
-    kinds = sorted(set(moments) | set(mechanical))
-    return KindCounts({kind: KindCount(moments[kind], mechanical[kind]) for kind in kinds}, harness)
-
-
 def matches_reader_moment(rows, file, row, quote):
     """Whether a moment row of a reader's group (any group but `run`) has this file label, row and quote. Mechanical
     rows are ignored."""
@@ -200,11 +166,20 @@ def counts_text(run_id, groups, rows):
 def kinds_text(rows):
     """The `check` line with the count of each kind, the mechanical rows of a kind in brackets, and the harness
     total."""
-    counts = counts_by_kind(rows)
+    moments = collections.Counter()
+    mechanical = collections.Counter()
+    harness = 0
+    for row in rows:
+        if row["record"] == MOMENT_RECORD:
+            moments[row["kind"]] += 1
+        elif row["record"] == MECHANICAL_RECORD and row["harness"]:
+            harness += 1
+        elif row["record"] == MECHANICAL_RECORD:
+            mechanical[row["kind"]] += 1
     parts = []
-    for kind, count in counts.by_kind.items():
-        part = f"{kind} {count.moments}"
-        if count.mechanical:
-            part += f" (+{count.mechanical} mechanical)"
+    for kind in sorted(set(moments) | set(mechanical)):
+        part = f"{kind} {moments[kind]}"
+        if mechanical[kind]:
+            part += f" (+{mechanical[kind]} mechanical)"
         parts.append(part)
-    return f"kinds: {', '.join(parts) or 'none'}; harness {counts.harness}"
+    return f"kinds: {', '.join(parts) or 'none'}; harness {harness}"

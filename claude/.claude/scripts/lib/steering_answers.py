@@ -62,15 +62,10 @@ def _line_numbers(found, key, count, number):
 
 
 def parse_answer_lines(text, marked):
-    """{file: answer} of the JSON lines in `text`. Raises AnswerError on any bad line; nothing is kept then."""
+    """{file: answer} of the JSON lines in `text`. Raises RunStoreError on any bad line (AnswerError for one that is
+    a JSON object); nothing is kept then."""
     answers = {}
-    try:
-        numbered = list(script_utils.json_lines(text))
-    except script_utils.JsonLineError as error:
-        raise AnswerError(f"answer line {error.number} is not JSON: {error.error}; expected {ANSWER_FORM}") from error
-    for number, found in numbered:
-        if not isinstance(found, dict):
-            raise AnswerError(f"answer line {number} is not a JSON object; expected {ANSWER_FORM}")
+    for number, found in read_run_store.numbered_json_objects(text, "answer", ANSWER_FORM):
         unknown = sorted(set(found) - ANSWER_KEYS)
         if unknown:
             raise AnswerError(f"answer line {number}: unknown key {', '.join(unknown)}; expected {ANSWER_FORM}")

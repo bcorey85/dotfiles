@@ -211,7 +211,7 @@ Readers save moments with quotes through a verb, `hillclimb_waste.py` saves its 
    - `_append_new(run_id, rows)`: the one writer. It creates the file with `os.open(..., O_CREAT, 0o600)` when absent, then `append_jsonl` for each row.
    - `save(run_id, group, moments, done)`: drops a moment equal to a saved one of the same group or an earlier one in the call, then writes the rest and the done row.
    - `save_mechanical(run_id, rows)`: writes each row that equals no saved mechanical row and no earlier row of the call; returns (written, already saved).
-   - `done_groups(rows)` from done rows only. `counts_by_group(rows)` from moment rows only, sorted. `counts_by_kind(rows)`: for each kind, sorted, moment rows and non-harness mechanical rows apart, plus the harness total.
+   - `done_groups(rows)` from done rows only. `counts_by_group(rows)` from moment rows only, sorted. `kinds_text(rows)` holds the tally: for each kind, sorted, moment rows and non-harness mechanical rows apart, plus the harness total (simplify, decision 25).
    - `matches_reader_moment(rows, file, row, quote)`: moment rows whose group is not `run`; mechanical rows are ignored.
 3. `hillclimb_reads.py` `cmd_moments`, in `build_reads_parser` and `VERBS`:
    - The group is in `run["groups"]` or is `run`. Stdin is read unless it is a tty. No lines and no `--done` is a stop. Nothing is saved when any line fails.

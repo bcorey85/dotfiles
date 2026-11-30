@@ -193,3 +193,11 @@ Ruled by session agent-evals-c3, 2026-11-30.
 - `/refactor simplify` runs on the added lines; opt-in picks go to agent-evals-c3.
 - No plan folder is untracked in this branch.
 - Log, 2026-11-30: the 11 other test-intent findings (of 12) were rejected and are logged skipped, per ruling of agent-evals-c3. The two accepted changes (SKILL.md replacement-reader sentence, unmeasured; `instructions` row of the steering test names a file that must be listed) were applied by the code run. The main session ran test_hillclimb_reads.py and test_hillclimb_skill_text.py: exit 0; lint exit 0; tests/duplicate_code.py exit 0.
+
+## 25. Simplify pass
+
+Ruled by session agent-evals-c3, 2026-11-30.
+
+- All three complexity findings are fixed in one coder pass: one JSON-lines generator in `read_run_store.py`; the kind tally in `kinds_text`; `map_name` returns a Path or None.
+- The error names the bad line. Which of two bad lines comes first is free.
+- `spec.md` Phase 2 step 2 is reworded to the tally in `kinds_text`. No new test.

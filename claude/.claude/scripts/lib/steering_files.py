@@ -108,14 +108,6 @@ def _is_untracked_claude_folder(resolved, real_home):
     return False
 
 
-class MappedName(NamedTuple):
-    """Where a loaded name sits: `path` is its main-checkout path (None when it is no toolkit steering file),
-    `left_out` the path of a toolkit file that sits in a git-ignored folder (None otherwise)."""
-
-    path: str | None
-    left_out: str | None
-
-
 class SteeringListing(NamedTuple):
     """The files `check` lists, and how many distinct loaded files it left out."""
 
@@ -124,28 +116,27 @@ class SteeringListing(NamedTuple):
 
 
 def map_name(name):
-    """Map a loaded `.md` file name to its main-checkout path. The one map of steering names."""
+    """The main-checkout Path of a loaded `.md` file name, in a git-ignored folder or not; None when it is no toolkit
+    steering file. The one map of steering names."""
     home = pathlib.Path.home()
     expanded = pathlib.Path(os.path.expanduser(name))
     if not expanded.is_absolute():
-        return MappedName(None, None)
+        return None
     mapped = _unworktree(expanded, home)
     try:
         resolved = mapped.resolve()
     except (OSError, RuntimeError):
-        return MappedName(None, None)
+        return None
     real_home = home.resolve()
     resolved = _unworktree(resolved, real_home)
     if resolved.suffix != ".md":
-        return MappedName(None, None)
+        return None
     for root in WORKTREE_ROOTS:
         if resolved.is_relative_to(real_home / root):
-            if _is_untracked_claude_folder(resolved, real_home):
-                return MappedName(None, str(resolved))
-            return MappedName(str(resolved), None)
+            return resolved
     if resolved.parent == real_home / ".claude" and CLAUDE_MD_NAME.fullmatch(resolved.name):
-        return MappedName(str(resolved), None)
-    return MappedName(None, None)
+        return resolved
+    return None
 
 
 class SteeringFacts:
@@ -168,9 +159,10 @@ class SteeringFacts:
 
     def listing(self):
         """The sorted main-root paths of the files named, and the count of distinct files left out."""
-        mapped = [map_name(name) for name in self.names]
-        files = sorted({found.path for found in mapped if found.path is not None})
-        left_out = {found.left_out for found in mapped if found.left_out is not None}
+        mapped = {map_name(name) for name in self.names} - {None}
+        real_home = pathlib.Path.home().resolve()
+        left_out = {found for found in mapped if _is_untracked_claude_folder(found, real_home)}
+        files = sorted(str(found) for found in mapped - left_out)
         return SteeringListing(files, len(left_out))
 
 

@@ -14,7 +14,7 @@ test: "tests/scripts/test_hillclimb_reads.py::HillclimbReadsCase::test_check_lis
 
 ## Change
 
-`hillclimb_reads.py check` prints the toolkit steering files the run loaded with their line counts and marks each over the line limit, and a count of git-ignored files it left out. The new `steering` verb reads one JSON line per file and exits 1 until each marked file has an answer. The line limit and count moved to `lib/steering_limit.py`, shared with the CLAUDE.md line-count gate. `script_utils.json_lines` is the shared reader of JSON lines. Eight functions of the hillclimb modules got names that no other script defines, as `tests/duplicate_code.py` requires.
+`hillclimb_reads.py check` prints the toolkit steering files the run loaded with their line counts and marks each over the line limit, and a count of git-ignored files it left out. The new `steering` verb reads one JSON line per file and exits 1 until each marked file has an answer. The line limit and count moved to `lib/steering_limit.py`, shared with the CLAUDE.md line-count gate. `read_run_store.numbered_json_objects` is the shared reader of JSON lines in the hillclimb modules. Eight functions of the hillclimb modules got names that no other script defines, as `tests/duplicate_code.py` requires.
 
 ## Evidence
 

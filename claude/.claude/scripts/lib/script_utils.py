@@ -285,29 +285,6 @@ def piped_stdin_text():
     return stream.read()
 
 
-class JsonLineError(ValueError):
-    """A line of JSON lines that does not parse: `number` is its 1-based line number, `error` the parse error."""
-
-    def __init__(self, number, error):
-        super().__init__(f"line {number}: {error}")
-        self.number = number
-        self.error = error
-
-
-def json_lines(text):
-    """(line number from 1, parsed value) for each non-blank line of `text`, split on newlines only.
-
-    Raises JsonLineError on the first line that is not JSON."""
-    for number, line in enumerate(text.split("\n"), 1):
-        if not line.strip():
-            continue
-        try:
-            parsed = json.loads(line)
-        except ValueError as error:
-            raise JsonLineError(number, error) from error
-        yield number, parsed
-
-
 def split_new(entries, known):
     """(entries equal to no known entry and no earlier entry of `entries`, how many entries were left out)."""
     new_entries = []

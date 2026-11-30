@@ -220,7 +220,9 @@ class ImageTests(unittest.TestCase):
 
     def test_url_image_keeps_its_url(self):
         row = user([{"type": "image", "source": {"type": "url", "url": "http://x.test/y.png"}}])
-        self.assertIn("http://x.test/y.png", pages.render_transcript(rows_bytes(row)).text)
+        raw = rows_bytes(row)
+        text = pages.render_transcript(raw).text
+        self.assertIn("http://x.test/y.png", text)
 
     def test_image_in_a_tool_result_is_named(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA" * 100}}
@@ -384,7 +386,9 @@ class AttachmentTests(unittest.TestCase):
 
     def test_attachment_row_without_attachment_or_rendered_prints_the_whole_record(self):
         row = {"type": "attachment", "timestamp": STAMP, "other": "value"}
-        self.assertIn('"other": "value"', pages.render_transcript(rows_bytes(row)).text)
+        raw = rows_bytes(row)
+        text = pages.render_transcript(raw).text
+        self.assertIn('"other": "value"', text)
 
 
 class RowFieldTests(unittest.TestCase):
@@ -516,7 +520,9 @@ class TextRowTests(unittest.TestCase):
 
     def test_last_prompt_prints_when_long(self):
         row = {"type": "last-prompt", "timestamp": STAMP, "lastPrompt": "p" * 70}
-        self.assertIn("lastPrompt: " + "p" * 70 + "\n", pages.render_transcript(rows_bytes(row)).text)
+        raw = rows_bytes(row)
+        text = pages.render_transcript(raw).text
+        self.assertIn("lastPrompt: " + "p" * 70 + "\n", text)
 
     def test_hashes_and_digests_of_a_transport_row_are_left_out(self):
         words = "words of the request " * 4

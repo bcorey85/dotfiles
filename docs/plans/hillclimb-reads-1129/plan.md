@@ -359,3 +359,6 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
   these sites.
 - Ruling by session dotfiles-hillclimb-reads, 2026-11-30: the branch-end smell check on c0065c466 read only the owned
   code changed since 8fa9fa2a7, the last pass, and found nothing.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-30: the branch review of 070cce0a1 found three more nested calls in
+  `test_transcript_pages.py`, each behind a `.text` read. They are fixed. A `len(line_of(row))` inside an expected list
+  stays: its outer call is a list item, not an argument.

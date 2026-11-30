@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-912 fix notes
+913 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -171,6 +171,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | rule/toolkit-script-rules | 1 | 0 |
 | script/accepted-failures | 1 | 0 |
 | script/agent-foreground | 1 | 0 |
+| script/agent-script-cap | 1 | 1 |
 | script/ansi-text | 1 | 0 |
 | script/approval-asks-store | 1 | 0 |
 | script/approval-restore | 1 | 0 |

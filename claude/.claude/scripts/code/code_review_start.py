@@ -17,8 +17,9 @@ merge-base), or the current HEAD when the record's head is an ancestor of it. A 
 replaced by `git merge-base HEAD <base>` before the merge fold, and a base with no shared history stops the run.
 When base..HEAD holds a merge commit,
 the loop's base is a synthetic commit (no ref) with each merged-in parent folded in, so the review diff leaves out
-what the merge brought; a merge that conflicts
-stops the run, naming it. The loop's base goes in the prompt's `base:` line. The loop folder is recorded
+what the merge brought; a merge that conflicts in a path that is no notes path (lib/notes_paths.py), or in no path
+git names, stops the run, naming it; a conflict only in notes paths takes the merged-in parent's side.
+The loop's base goes in the prompt's `base:` line. The loop folder is recorded
 in <git dir>/code-phase/run.json, where `code_wait.py review` checks it.
 
 The prompt header is: lane, repo, plan, phase, later-phase files and held files (with a holder recorded in

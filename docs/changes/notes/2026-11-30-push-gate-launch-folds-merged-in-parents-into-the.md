@@ -14,7 +14,7 @@ test: "tests/scripts/test_merge_free_base.py::NotesPathConflictTest::test_two_co
 
 ## Change
 
-The fold of a merged-in parent into the review base (`merge_free_base`) now takes the parent's side of each conflicted path when every conflicted path is a notes path. Before, any conflict stopped the launch. A conflict in any other path still stops it. phase_start's `ticked_since` also subtracts the phases done at `kept_head`, since a folded plan can now hold the parent's ticks.
+The fold of a merged-in parent into the review base (`merge_free_base`) now takes the parent's side of each conflicted path when every conflicted path is a notes path. Before, any conflict stopped the launch. A conflict in any other path still stops it. phase_start's `ticked_since` also subtracts the phases done at `kept_head`, since a folded plan can now lack a tick the branch made before `kept_head`.
 
 ## Evidence
 

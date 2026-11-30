@@ -213,6 +213,16 @@ class NotesPathConflictTest(unittest.TestCase):
         """Merges `side` into main with no content change, so folding it into the base re-creates the conflicts."""
         git(self.repo, "merge", "-q", "--no-ff", "-s", "ours", "-m", "merge side", "side")
 
+    def test_a_conflict_that_names_no_path_raises_with_git_stderr_or_a_fixed_message(self):
+        no_paths = merge_free_base.MergeTreeResult("t" * 40, [], [])
+        cases = [("", "git named no conflicted path"), ("  merge-tree said no\n", "merge-tree said no")]
+        for stderr, expected in cases:
+            with self.subTest(stderr=stderr):
+                with self.assertRaises(merge_free_base.MergeConflictError) as raised:
+                    merge_free_base.resolve_notes_conflicts(self.repo, "m" * 40, "p" * 40, no_paths, stderr)
+
+                self.assertIn(expected, str(raised.exception))
+
     def test_a_conflict_only_in_a_page_folds_with_the_parents_page_and_the_diff_holds_the_branchs_own_change(self):
         base = self.merge_with_conflict(PAGE)
 

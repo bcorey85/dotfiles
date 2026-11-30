@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1368 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1369 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [Hillclimb names a cut only with a work-log count](notes/2026-11-29-hillclimb-names-a-cut-only-with-a-work-log-count.md).
+Latest change: 2026-11-30, [Two or more questions to the user are marked, numbered and split](notes/2026-11-30-two-or-more-questions-to-the-user-are-marked.md).
 
 ## Top gains
 

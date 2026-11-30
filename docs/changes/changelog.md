@@ -7,9 +7,15 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1368 changes
+1369 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
+
+## Week of 2026-11-30
+
+### Added
+
+* [Two or more questions to the user are marked, numbered and split](notes/2026-11-30-two-or-more-questions-to-the-user-are-marked.md) [rule/global-claude-md] When one message puts two or more questions or decisions to the user, each starts on its own line with a question mark emoji and its number, the recommendation follows an arrow, and a rule line splits them, so the user sees each one without hunting in the text.
 
 ## Week of 2026-11-23
 

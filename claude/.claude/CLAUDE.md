@@ -35,6 +35,10 @@ When the repo's CLAUDE.md names an orchestrating session, a worker acts on that 
 
 Any edit to `claude/.claude/scripts/CLAUDE.md` is the exception: the orchestrating session's go-ahead covers the whole file.
 
+## Questions to the User
+
+When one message puts two or more questions or decisions to the user, start each on its own line with ❓ and its number, put ➡ before your recommendation, and put a `---` line between them.
+
 ## Compact instructions
 
 When you compact, keep decisions with their reasons, every measured number, open items in order, commit hashes, file paths, and the rules that bind the next step. Drop tool output and narrative.

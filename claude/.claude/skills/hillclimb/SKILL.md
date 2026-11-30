@@ -1,15 +1,15 @@
 ---
 name: hillclimb
-description: Reads one session and queues the Claude toolkit fixes (skills, agents, rules, hooks, gates, scripts, global CLAUDE.md) that would have made it go better. Fixes to the project repo the session worked in are listed in the report, never queued.
+description: Reads a session and its subagents, and queues the Claude toolkit fixes (skills, agents, rules, hooks, gates, scripts, global CLAUDE.md) that would have made it go better. Fixes to the project repo the session worked in are listed in the report, never queued.
 disable-model-invocation: true
 allowed-tools: [Bash, Read, Glob, Grep, Skill, Agent, mcp__ledger__search]
 ---
 
-# Hillclimb — fixes to the environment from one session
+# Hillclimb — fixes to the environment from a session and its subagents
 
 Every change to a skill, agent or log is the user's call: queue the candidates that clear the bar in `## Queue` and log each one you queued or skipped.
 
-Read one session, for waste first and then for what else went wrong, and propose changes to the Claude toolkit that would have made it go better.
+Read a session and its subagents, for waste first and then for what else went wrong, and propose changes to the Claude toolkit that would have made it go better.
 
 The toolkit is `~/dotfiles/claude/.claude/` (skills, agents, rules, hooks, `settings.json`, gates, scripts, the global CLAUDE.md) and `~/agent-evals/`. The queue is for toolkit fixes only. A candidate whose fix lands only in the project repo the session worked in (its code, tests, CI, project CLAUDE.md, project `.claude/skills/`) goes in the report's `Project repo` list. Never run `build_queue.py` for it.
 
@@ -26,7 +26,7 @@ $ARGUMENTS
 
 1. Run `python3 ~/.claude/scripts/tools/hillclimb_reads.py list`, with the session ids when you have them. It prints the run id, every transcript and the groups.
 2. Launch one `general-purpose` agent with `model: sonnet` for each group, up to 6 at a time. Its prompt is the reader brief below, whole, with the run id and the group filled in.
-3. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, launch one new reader on that group. When it names new transcripts, run `list --run <run>` and launch a reader on each new group. Then run `check` again.
+3. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, launch one new reader on that group. When it says an item is new or a page is in group `none`, run `list --run <run>` and launch a reader on each new group. Then run `check` again.
 4. Done when `check` exits 0. When it still exits 1 after one round of new readers, the run is incomplete.
 
 Never open a transcript of the run yourself, before or after `check`: no page, and no script, `jq` or `rg` over its file. When a moment needs more than its line gives, ask the reader that returned it with `SendMessage`.
@@ -177,8 +177,8 @@ The first line is the first line that `check` printed, unchanged. A run whose `c
 
 A log of every candidate, at most 7, in three lists. Every kind (waste, work defects, the rest) that has a candidate is in the log:
 
-- `Queued` and `Skipped`: toolkit candidates. Each list holds the waste first, then the rest, and each part is ordered by the `tokens` total of the price line, largest first; a line marked `unpriced` goes last in its part. In the rest, work defects come before the others. Each line: title, its row in the table above, the moment (index + quote), its price line, then the queue file written, or the reason it was skipped and the queue match. An environment finding has no moment: its price line is `unpriced: no moment`.
-- `Project repo`: fixes that land only in the project repo. Each line: title, the moment (index + quote), the file it would change. These are never queued.
+- `Queued` and `Skipped`: toolkit candidates. Each list holds the waste first, then the rest, and each part is ordered by the `tokens` total of the price line, largest first; a line marked `unpriced` goes last in its part. In the rest, work defects come before the others. Each line: title, its row in the table above, the moment (file, row and quote), its price line, then the queue file written, or the reason it was skipped and the queue match. An environment finding has no moment: its price line is `unpriced: no moment`.
+- `Project repo`: fixes that land only in the project repo. Each line: title, the moment (file, row and quote), the file it would change. These are never queued.
 
 Findings from reading the environment cite the file and line in place of a moment.
 

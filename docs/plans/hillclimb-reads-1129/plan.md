@@ -317,3 +317,8 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
   `check` names the group of each unread page, a run file with a bad shape is refused, and `cmd_check` is split. The
   import of the worker title from `review/review_loop_calls.py` is rejected (outside Scope). The review's edits to
   SKILL.md are put back, since the live runs read the text of 2076af1a2, and go to agent-evals-c3 as proposals.
+- Ruling by session agent-evals-c3, 2026-11-29: the SKILL.md wording the branch review proposed is taken in part, before
+  verify. Step 3 relists when `check` says an item is new or a page is in group `none`; the description, title and first
+  line say "a session and its subagents" and the lane condition stays in `## Input`; a moment is "file, row and quote".
+- Ruling by session agent-evals-c3, 2026-11-29: one test here fails when `review_loop_calls.py` no longer writes the
+  prefix `WORKER_TITLE_START` names; that script is not edited. The branch merges fix/hillclimb-bar at cbd7a5e29.

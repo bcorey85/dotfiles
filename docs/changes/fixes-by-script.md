@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-915 fix notes
+916 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -54,6 +54,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/herdr-lane-resume | 9 | 7 |
 | script/phase-asks | 9 | 2 |
 | script/check-scope | 8 | 0 |
+| script/parallel-tests | 8 | 2 |
 | script/phase-start | 8 | 4 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
@@ -61,7 +62,6 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/herdr-worktree-prune | 7 | 5 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
-| script/parallel-tests | 7 | 1 |
 | script/wait-loop-gate | 7 | 4 |
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 2 |
@@ -112,6 +112,8 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/settings-hook | 3 | 2 |
 | script/shell-command-words | 3 | 2 |
 | script/shell-quoting | 3 | 0 |
+| script/suite-receipt | 3 | 2 |
+| script/tests-run | 3 | 2 |
 | script/worktree-snapshot | 3 | 0 |
 | skill/stage | 3 | 1 |
 | agent/code-fork | 2 | 0 |
@@ -149,9 +151,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/shell-steps | 2 | 0 |
 | script/signoff-lines | 2 | 2 |
 | script/source-text | 2 | 1 |
-| script/suite-receipt | 2 | 1 |
 | script/sweep-scratchpads | 2 | 0 |
-| script/tests-run | 2 | 1 |
 | script/unread-overwrite | 2 | 2 |
 | script/user-prompts | 2 | 2 |
 | script/verify-branch | 2 | 0 |

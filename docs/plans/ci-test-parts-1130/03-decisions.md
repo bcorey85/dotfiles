@@ -63,3 +63,5 @@ All picks are by the lane session, 2026-11-30, inside the brief's files and crit
 - AC11 moved to Manual only, ruled by the orchestrating /code session, 2026-11-30 (criteria owner is `session`): a job list that differs between runners fails the final check loudly, and a unit test of directory order depends on the filesystem. No other criterion changed.
 - Note restore, ruled by session agent-evals-6b, 2026-11-30: restored lines 5 and 26 of the sharding-runner change note to their text before this lane; the note leaves the diff.
 - Close-pass test additions, checked against the bar by the lane session, 2026-11-30: the failing-part test of `run.sh` stays (a swallowed exit ships a red test as green), with its wording assertion cut; the split-file fixture assertion is cut.
+- `suite_receipt.py` docstring line 7, ruled by session agent-evals-6b, 2026-11-30: edited on this branch, that one line only; nothing queued.
+- `suite_parts.py` line 14 keeps its nested call, ruled by the lane session, 2026-11-30: a named folder before `sys.path.insert` fails ruff E402.

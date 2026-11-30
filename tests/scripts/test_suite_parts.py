@@ -62,7 +62,8 @@ class SuitePartsTest(unittest.TestCase):
     def test_the_parts_run_every_test_once_and_their_reports_check_to_the_single_run_total(self):
         self.assertEqual(self.run_statuses, [0] * PART_COUNT)
         for text in self.reports.values():
-            self.assertEqual(len(text.splitlines()), 1, "a report is one line")
+            lines = text.splitlines()
+            self.assertEqual(len(lines), 1, "a report is one line")
 
         finished = self.check(self.reports)
 

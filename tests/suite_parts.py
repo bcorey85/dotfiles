@@ -67,15 +67,18 @@ def run_part(spec, report_path):
         print(f"suite_parts.py: part {spec} ran no test", file=sys.stderr)
         status = 1
     report = part_report(index, count, per_file)
-    pathlib.Path(report_path).write_text(json.dumps(report, separators=(",", ":")) + "\n")
+    report_text = json.dumps(report, separators=(",", ":"))
+    pathlib.Path(report_path).write_text(report_text + "\n")
     return status
 
 
 def is_job_entry(job):
     if not isinstance(job, dict) or not isinstance(job.get("file"), str):
         return False
-    required = all(script_utils.is_int(job.get(key)) for key in ("shard", "shards", "ran"))
-    optional = all(job.get(key) is None or script_utils.is_int(job.get(key)) for key in ("total", "chosen"))
+    required_values = [job.get(key) for key in ("shard", "shards", "ran")]
+    optional_values = [job.get(key) for key in ("total", "chosen")]
+    required = all(script_utils.is_int(value) for value in required_values)
+    optional = all(value is None or script_utils.is_int(value) for value in optional_values)
     return required and optional
 
 
@@ -95,7 +98,6 @@ def read_report(text):
 
 
 def part_set_problems(reports):
-    # Problems with which parts the reports name: different part counts, absent, repeated, or empty parts.
     if not reports:
         return ["no readable part report"]
     counts = sorted({report["of"] for report in reports})
@@ -120,7 +122,8 @@ def job_key(job):
 
 def job_problems(reported_jobs):
     # Returns (problems, files whose job list is wrong). The reported jobs must be exactly build_jobs(), each once.
-    expected = collections.Counter(parallel_tests.build_jobs())
+    built_jobs = parallel_tests.build_jobs()
+    expected = collections.Counter(built_jobs)
     reported = collections.Counter(job_key(job) for job in reported_jobs)
     problems = []
     bad_files = set()

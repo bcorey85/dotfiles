@@ -1,15 +1,16 @@
 # Decisions: hillclimb queue bar and cut count
 
-- 2026-11-29, agent-evals-c3: HC14 and HC15 counts stand as read by hand, both readings reported. It did not reread
+- 2026-11-29, ruled by session agent-evals-c3: HC14 and HC15 counts stand as read by hand, both readings reported. It did not reread
   the replies. No effect is claimed for HC15 under the lenient reading, and three runs per arm is not proof either way.
-- 2026-11-29, agent-evals-c3: the queue-bar pair lands alone, ahead of the report pair.
-- 2026-11-29, session dotfiles-hillclimb-bar: correction of a record. The fix run
-  `review-script-20261129T212133-efac83` in agent-evals was launched by this lane's code-fork agent with
-  `--user-ruled 1 --user-ruled 2`. The user ruled on neither finding. Session dotfiles-hillclimb-bar ruled on both:
-  1. `bin/rule_meter_retro.py:14`: replace the PART_HEADING pattern. Accepted by the session.
-  2. `bin/test_rule_meter_hillclimb.py:685`: use the local `row` in two f-strings. Accepted by the session.
-  The wrong ruler stands in three records of that run, none of them edited: `launch.json` (`user_ruled`),
-  `prompt.txt` (`user-ruled`, `user-ruled-at`) and `coder-briefs/coder0/issues.txt` (items 1 and 2).
-  `ruling-correction.json` in the run's folder names them. The run ended with status
-  critical-blocker, its fix pass was put back and it gave no review credit. The credit of the branch comes from later
-  runs launched as session-ruled, with no user ruling in their launch records.
+- 2026-11-29, ruled by session agent-evals-c3: the queue-bar pair lands alone, ahead of the report pair.
+- 2026-11-29, ruled by the lane session dotfiles-hillclimb-bar: correction of a record. Two runs in agent-evals
+  recorded a decision of the lane session under the wrong owner. The user decided none of these:
+  1. Run `review-script-20261129T212133-efac83`, findings 1 and 2: `bin/rule_meter_retro.py:14`, replace the
+     PART_HEADING pattern; `bin/test_rule_meter_hillclimb.py:685`, use the local `row` in two f-strings. The wrong
+     owner stands in `launch.json`, `prompt.txt` and `coder-briefs/coder0/issues.txt`, none of them edited.
+     A correction file in the run's folder names them. The run ended critical-blocker and gave no review credit. Its
+     second fix pass (coder1) was put back; its first (coder0), which did both findings, was kept.
+  2. Run `review-script-20261129T211103-97f4a6`, `bin/rule_meter_hillclimb.py:92` stays as it is: the wrong owner
+     stands in the `flagged` line of `handoff.txt` and `prompt.txt`, and the reviewer requests that copied it. The
+     run ended cap-reached and gave no review credit.
+  The credit of the branch comes from later runs, none of them with a user entry in its launch record.

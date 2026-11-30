@@ -556,7 +556,7 @@ Add `lib/declared_names.py`, `lib/import_statements.py` and `code/plan_importer_
 - [x] **CI-verified**: the GitHub script-tests run on the pushed hash is green. No full suite runs on this machine.
   - run 46342609224 on `f5ec928cb`: success. Later commits of this close pass change only this plan folder.
 - [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or (an ask that changes a ticket AC) put to the user.
-  - branch review on `87006111c`: PASS, no finding; the fix-diff gate's two low findings are the scope comment (fixed) and the assertion kept by decision 37, a session ruling that changes no AC.
+  - branch review on `87006111c`: PASS, no finding; the fix-diff gate's two low findings are the scope comment (fixed) and the redundant assertion, put to the user and unanswered (decision 37).
 - [x] **Agent-run**: the fix-diff gate passed.
   - PASS WITH WARNINGS, 0 critical, high or medium findings, 385 targeted tests, 0 failed; scope in decision 36.
 - [x] **Agent-run**: every acceptance criterion is mapped to a test or explicitly retired.

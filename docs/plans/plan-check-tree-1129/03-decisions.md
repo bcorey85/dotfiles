@@ -271,10 +271,10 @@
 - **Earlier gate's ask:** whether a docstring-only edit of a production file makes decision 28's rows stale is answered by decision 30's Staleness line, which decisions 33 and 34 replace for later code.
 - Recorded by agent-evals-6b, 2026-11-29. No Done when line changes.
 
-### 37. The redundant assertion in `test_plan_ban_check.py` stays
-- **Amends:** decision 36, which calls its deletion an open ask for the user.
-- **Choice:** the `assertNotIn` at line 207 is kept. No test line is removed and no acceptance criterion changes.
-- Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. Not the user's ruling. No Done when line changes.
+### 37. The redundant assertion in `test_plan_ban_check.py`: recommendation, ask open
+- **Recommendation:** keep the `assertNotIn` at line 207. Keeping it removes no test line and changes no acceptance criterion.
+- **Status:** the ask of decision 36 stays open until the user answers; `verify-log` accepts only the user's ruling.
+- Recommended by agent-evals-c3-owner, a session, 2026-11-29. No ruling. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

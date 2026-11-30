@@ -185,32 +185,49 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(entry.paths, ("src/a.ts",))
         self.assertEqual(entry.scopes, ("lib/", "gen/"))
 
-    def test_a_list_bullet_keeps_its_other_paths_as_scopes_and_returns_only_the_first(self):
-        cases = {
-            "a comma": (["**Files**:", "- `src/a.ts`, `src/b.ts`: delete foo"], ("src/b.ts",)),
-            "an and": (["**Files**:", "- `src/c.ts` and `src/b.ts`"], ("src/b.ts",)),
-            "a wrapped bullet": (["**Files**:", "- `src/a.ts`,", "  `src/b.ts`, `lib/`: delete foo", "- `src/z.ts`"],
-                                 ("src/b.ts", "lib/")),
-        }
-        for name, (lines, expected_scopes) in cases.items():
-            with self.subTest(bullet=name):
-                found = entries.file_entries(lines, whole(lines))[0]
-                first = lines[1].split("`")[1]
-                self.assertEqual(found.paths[0], first)
-                self.assertNotIn(expected_scopes[0], found.paths)
-                self.assertCountEqual(found.scopes, expected_scopes)
-
-    def test_a_wrapped_bullet_ends_where_its_line_has_no_trailing_comma(self):
-        lines = ["**Files**:", "- `src/a.ts`,", "  `src/b.ts`", "  `src/c.ts`"]
-        found = entries.file_entries(lines, whole(lines))[0]
-        self.assertEqual(found.paths, ("src/a.ts",))
-        self.assertEqual(found.scopes, ("src/b.ts",))
-
     def test_a_word_with_no_letter_or_digit_is_never_a_scope(self):
-        lines = ["**Files**: `src/a.ts`, `*`, `**`, `?`, `**/*`"]
+        lines = ["**Files**: `src/a.ts`, `*`, `**`, `?`, `**/*`, `*:12`"]
         found = entries.file_entries(lines, whole(lines))[0]
         self.assertEqual(found.scopes, ())
-        self.assertEqual(entries.line_scopes("see `*` and `src/` and `v2*`"), ["src/", "v2*"])
+        self.assertEqual(entries.line_scopes("see `*` and `src/` and `v2*` and `*:12`"), ["src/", "v2*"])
+
+    def test_a_file_line_holding_only_a_star_still_wraps_onto_the_next_line(self):
+        cases = {
+            "a wrapped line": ["**Files**: `*`,", "`src/a.ts`"],
+            "a wrapped line before a bullet": ["**Files**: every `*`,", "  `src/a.ts`", "- `src/c.ts`"],
+        }
+        for name, lines in cases.items():
+            with self.subTest(shape=name):
+                self.assertEqual(entries.file_entry_paths(lines, whole(lines)), {"src/a.ts"})
+
+    def test_file_entry_paths_on_wrapped_and_listed_shapes(self):
+        cases = {
+            "unindented wrap": (["**Files**:", "- `src/a.ts`,", "`src/b.ts`: x", "- `src/c.ts`"], {"src/a.ts"}),
+            "star wrap": (["**Files**: `*`,", "`src/a.ts`"], {"src/a.ts"}),
+            "star bullet-file wrap then list": (["**Files**: every `*`,", "  `src/a.ts`", "- `src/c.ts`"],
+                                                {"src/a.ts"}),
+            "suffix star": (["**Files**: `src/a.ts`, `*:12`"], {"src/a.ts"}),
+            "two + dir": (["**Files**:", "- `src/a.ts`, `src/b.ts`, `lib/`"], {"src/a.ts"}),
+            "blank": (["**Files**:", "- `src/a.ts`,", "", "  `src/b.ts`"], {"src/a.ts"}),
+            "next bullet": (["**Files**:", "- `src/a.ts`,", "- `src/b.ts`", "  `src/c.ts`"],
+                            {"src/a.ts", "src/b.ts"}),
+            "fence": (["**Files**:", "- `src/a.ts`,", "```", "x", "```", "  `src/b.ts`"], {"src/a.ts"}),
+            "heading": (["**Files**:", "- `src/a.ts`,", "#### h", "  `src/b.ts`", "**File**: `z.ts`"],
+                        {"src/a.ts", "z.ts"}),
+            "fileline": (["**Files**:", "- `src/a.ts`,", "**File**: `src/q.ts`", "  `src/b.ts`"],
+                         {"src/a.ts", "src/q.ts"}),
+            "fileline comma": (["**Files**:", "- `src/a.ts`,", "**File**: `src/q.ts`,", "  `src/b.ts`"],
+                               {"src/a.ts", "src/b.ts", "src/q.ts"}),
+            "prose end": (["**Files**:", "- `src/a.ts`,", "  prose", "  `src/b.ts`"], {"src/a.ts"}),
+            "three": (["**Files**:", "- `src/a.ts`,", "  `src/b.ts`,", "  `src/c.ts`", "- `src/d.ts`"],
+                      {"src/a.ts", "src/d.ts"}),
+            "nested": (["**Files**:", "- `src/a.ts`,", "  - `src/b.ts`"], {"src/a.ts"}),
+            "filewrap then bullet": (["**Files**: `lib/`,", "  `gen/`,", "- `src/a.ts`, `src/b.ts`",
+                                      "- `src/c.ts`"], {"src/a.ts", "src/c.ts"}),
+        }
+        for name, (lines, expected) in cases.items():
+            with self.subTest(shape=name):
+                self.assertEqual(entries.file_entry_paths(lines, whole(lines)), expected)
 
     def test_listing_of_joins_sections(self):
         lines = ["**File**: `a/b.py`", "**Files**: `src/`", "**File**: `c/d.py`"]

@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 32/32 resolved
+> Status: 34/34 resolved
 
 ## Queue
 
@@ -38,6 +38,7 @@
 - [x] D31. Two function names the duplicate check refuses — from the GitHub run
 - [x] D32. The docstring over-claim and the three unblanked import shapes — from the branch review
 - [x] D33. The two entry-reader fixes of the v3 branch review — from the branch review
+- [x] D34. The bullet fix goes out and the lone-star fix is corrected — from the second branch review
 
 ## Resolved
 
@@ -241,6 +242,16 @@
 - **Staleness:** this replaces the last sentence of decision 28 for these two fixes only. The four Agent-run corpus rows are overridden as waived and unmeasured, not as verified. No sweep ran on this code; the sweep on `c03ea96cc` does not cover it; how many real plans the fixes change is unknown; the risk is accepted. The old sweep and a syntax-tree match are never cited as proof. The sweep stays denied: nobody runs it or a stand-in. Any later change to production code in this feature makes the four rows gaps again.
 - **AC16:** stays overridden, not passed. A plan with a lone `*` on a File line can now fail.
 - **Accepted:** `parent_folders` and `folders_of` move to `script_utils`; `not_read_line` of `lib/branch_ci.py` is renamed `ci_not_read_line`, because `plan_base` defines the same name. Both are rulings of agent-evals-6b, which agent-evals-c3-owner agreed to.
+- Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. Not the user's ruling. No Done when line changes.
+
+### 34. The bullet fix goes out and the lone-star fix is corrected
+- **Findings:** a second review of the code of decision 33 found that a prose path on a bullet became the entry's file, so a sound plan failed and a real hit could be excused; that `file_entry_paths` differed on 2 of 15 shapes; and that `*:12` still gave the scope `*`.
+- **Choice:** the bullet fix is reverted whole: scopes, wrap state, tests and text. It is a new entry form, which decision 29 bars with no count. A bullet's first path alone is read; `What We're NOT Doing` names the limit, not measured. An unread second file fails loudly and the author lists it on its own bullet.
+- **Choice:** the lone-star fix stays. The line suffix is cut before the letter-or-digit test, and a File line wraps on its unfiltered words. The 15 shapes are fixtures; each must give the same `file_entry_paths` as the merge commit `4496f781f`.
+- **Correction:** decision 33's choice of the first fix, and its sentence on `file_entry_paths`, no longer hold. Its text stays as written.
+- **Staleness:** the four Agent-run corpus rows stay overridden as waived and unmeasured, not verified, on the terms of decision 33. No sweep ran on this code.
+- **AC15:** narrowed to wrapped File lines, overridden, not passed in full. **AC16:** stays overridden as in decision 33.
+- **Next:** one review of `plan_file_entries`. A code finding there reverts the lone-star fix too and records it as a limit; no further fix.
 - Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. Not the user's ruling. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.

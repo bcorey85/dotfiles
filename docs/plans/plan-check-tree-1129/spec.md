@@ -144,6 +144,7 @@ Deviations from existing patterns:
 - Worded bans, plan-reviewer edits and CLAUDE.md edits.
 - Importers in Go, Java, Kotlin, Ruby, Vue and Svelte files.
 - A File-line word that is neither a path, a folder nor a `*`/`?` glob (`src/{a,b}.ts`, `src/a.ts#L3`): it names no file (decision 29).
+- A list bullet's paths after its first, and its wrapped lines: only a bullet's first path is read, so a sound plan can fail. How many real plans do so was not measured (decision 34).
 
 ### Acceptance Criteria
 
@@ -185,8 +186,8 @@ def marked_new_paths(plan_lines, section): ...       # (line index, path) pairs 
 ```
 
 - Block: the lines between two headings of any level that hold at least one `FILE_ENTRY` line outside a fence. Path and list-state rules stay as they are.
-- Wrapped line: after a File line that named a path or a scope, a next line is part of it when the line before ended with `,` and this one, stripped, starts with a backtick. It repeats. Every path on it counts. Under a list bullet, a bullet line that ends in `,` wraps the same way, and its continuation paths are scopes.
-- Scope: a backticked word with no blank and at least one letter or digit that `PATH_IN_BACKTICKS` does not accept (a folder, a glob, an absolute or `~` path, an extensionless file such as `zsh/.zshrc`), with a `:12` or `:12-20` suffix cut. A word with no trailing `/` and no `*` or `?` is matched as a path by the steps below. Read only on File, wrapped and list lines. A word `PATH_IN_BACKTICKS` accepts (`app/[id]/page.tsx`) is a path and never a scope. `file_entry_paths` never returns a scope.
+- Wrapped line: after a File line that named a path or a scope, a next line is part of it when the line before ended with `,` and this one, stripped, starts with a backtick. It repeats. Every path on it counts.
+- Scope: a backticked word with no blank that `PATH_IN_BACKTICKS` does not accept (a folder, a glob, an absolute or `~` path, an extensionless file such as `zsh/.zshrc`), with a `:12` or `:12-20` suffix cut, and at least one letter or digit left. A File line that holds only a word with none (`*`) still wraps. A word with no trailing `/` and no `*` or `?` is matched as a path by the steps below. Read only on File, wrapped and list lines. A word `PATH_IN_BACKTICKS` accepts (`app/[id]/page.tsx`) is a path and never a scope. `file_entry_paths` never returns a scope.
 - `listed_tree_paths` replaces a per-path test, because "shortened" depends on the tree. A listed path, leading `./` cut, names:
   1. the equal tree path, and then nothing else;
   2. when it starts with `/` or `~`: the longest tree path it ends with at a `/`, and nothing else;
@@ -590,6 +591,8 @@ Verdicts are asserted at `plan_check.py check` by subprocess on real temp repos,
 - Phase 2: ruled by this session (criteria owner `session`), 2026-11-29: `plan_base.py` and `plan_ban_check.py` join the file list for the shared row helper. See decision 21.
 - Phase 3: ruled by the lane session (criteria owner `session`), 2026-11-29: the review loop's fix passes edited shared modules, which join the file list: `code/plan_base.py` (`open_phases`), `code/plan_ban_check.py` and `code/plan_named_path_check.py` (use it), `lib/code_text.py` (`blank_slash_comments`), `lib/git_tree_files.py` (`REGULAR_MODES`), `tests/scripts/test_code_text.py`. See decision 22.
 - Phase 0: ruled by the lane session (criteria owner `session`), 2026-11-29: `git_tree_files._git` is renamed `run_tree_git` (decisions 25 and 31), and `plan_base.py` reads git through it. See decision 25.
+- AC15: recorded narrowing by agent-evals-c3-owner, 2026-11-29 (criteria owner `session`, a session ruling, not the user's): AC15 covers wrapped File lines, as Phase 0 builds it, and not a wrapped list bullet. Its row is overridden, not passed in full. See decision 34.
+- Phase 0: ruled by agent-evals-c3-owner, 2026-11-29 (criteria owner `session`): a word with no letter or digit is never a scope. See decisions 33 and 34.
 
 ## References
 

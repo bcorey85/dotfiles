@@ -122,19 +122,6 @@ class BanHitTest(BanCheckCase):
 
                 self.assertEqual((0, ""), (done.returncode, done.stdout), done.stderr)
 
-    def test_a_list_bullet_naming_two_files_lists_both(self):
-        self.commit_base()
-        bullets = {
-            "a comma": "\n- `src/thing.ts`, `src/index.ts`: delete `Thing`",
-            "an and": "\n- `src/index.ts` and `src/thing.ts`: delete `Thing`",
-            "a wrapped bullet": "\n- `src/thing.ts`,\n  `src/index.ts`: delete `Thing`",
-        }
-        for name, files in bullets.items():
-            with self.subTest(bullet=name):
-                done = self.check(self.ban_plan("-n Thing src", files))
-
-                self.assertEqual((0, ""), (done.returncode, done.stdout), done.stderr)
-
     def test_a_lone_star_in_prose_does_not_list_the_whole_tree(self):
         self.commit_base()
         files = "`src/thing.ts`, and every `*` of it"

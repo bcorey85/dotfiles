@@ -2,8 +2,7 @@
 
 Owner of the entry grammar: `**File**:` and `**Files**:` lines, a wrapped continuation line, the top-level bullets under
 a `**Files**:` line that names no path, the scopes (every other backticked word with no blank) on those lines, and
-the `(new)` marks. A bullet's first path is a path; its other paths, and those on its wrapped lines, are scopes, so
-the new checks read them and `file_entry_paths` does not return them.
+the `(new)` marks.
 `plan_format` holds the shared regexes and the phase spans; it never imports this module."""
 import fnmatch
 import re
@@ -36,19 +35,28 @@ def line_paths(line):
     return [match.group(1) for match in plan_format.PATH_IN_BACKTICKS.finditer(line)]
 
 
-def line_scopes(line):
-    """The backticked words with no blank that PATH_IN_BACKTICKS does not accept (a folder, a glob, an absolute or home
-    path, an extensionless file), with a trailing `:12`, `:12-20` or `:12,20` line suffix cut. A word with no letter or
-    digit (`*`, `**`, `?`, `**/*`) is prose, never a scope."""
-    scopes = []
+def unaccepted_words(line):
+    """The backticked words with no blank that PATH_IN_BACKTICKS does not accept, as written."""
+    words = []
     for word in script_utils.backticked_spans(line):
         if any(character.isspace() for character in word):
             continue
-        if not any(character.isalnum() for character in word):
-            continue
         if plan_format.PATH_IN_BACKTICKS.fullmatch(f"`{word}`"):
             continue
-        scopes.append(LINE_SUFFIX.sub("", word))
+        words.append(word)
+    return words
+
+
+def line_scopes(line):
+    """The backticked words with no blank that PATH_IN_BACKTICKS does not accept (a folder, a glob, an absolute or home
+    path, an extensionless file), with a trailing `:12`, `:12-20` or `:12,20` line suffix cut. A word with no letter or
+    digit once the suffix is cut (`*`, `**`, `?`, `**/*`, `*:12`) is prose, never a scope."""
+    scopes = []
+    for word in unaccepted_words(line):
+        cut_word = LINE_SUFFIX.sub("", word)
+        if not any(character.isalnum() for character in cut_word):
+            continue
+        scopes.append(cut_word)
     return scopes
 
 
@@ -60,7 +68,6 @@ class _Block:
         self.has_entry = False
         self.in_list = False
         self.wrapping = False
-        self.bullet_wrapping = False
 
     def _add(self, paths, scopes):
         self.paths.extend(path for path in paths if path not in self.paths)
@@ -69,22 +76,16 @@ class _Block:
     def reset_state(self):
         self.in_list = False
         self.wrapping = False
-        self.bullet_wrapping = False
 
     def feed(self, line):
         paths = line_paths(line)
         scopes = line_scopes(line)
         if FILE_ENTRY.match(line):
+            words = unaccepted_words(line)
             self.has_entry = True
             self._add(paths, scopes)
             self.in_list = not paths
-            self.wrapping = bool(paths or scopes) and line.rstrip().endswith(",")
-            self.bullet_wrapping = False
-            return
-        if self.wrapping and self.bullet_wrapping and line.strip().startswith("`"):
-            self._add([], (*scopes, *paths))
-            self.wrapping = line.rstrip().endswith(",")
-            self.bullet_wrapping = self.wrapping
+            self.wrapping = bool(paths or words) and line.rstrip().endswith(",")
             return
         if self.wrapping and line.strip().startswith("`"):
             self._add(paths, scopes)
@@ -92,16 +93,13 @@ class _Block:
             self.wrapping = line.rstrip().endswith(",")
             return
         self.wrapping = False
-        self.bullet_wrapping = False
         self.in_list = self._feed_list(line, paths, scopes)
 
     def _feed_list(self, line, paths, scopes):
         if not self.in_list:
             return False
         if plan_format.TOP_LEVEL_BULLET.match(line):
-            self._add(paths[:1], (*scopes, *paths[1:]))
-            self.wrapping = bool(paths or scopes) and line.rstrip().endswith(",")
-            self.bullet_wrapping = self.wrapping
+            self._add(paths[:1], scopes)
             return True
         ends_list = line.strip() and not line[:1].isspace()
         return not ends_list
@@ -148,8 +146,7 @@ def listing_of(plan_lines, sections):
 
 def file_entry_paths(plan_lines, section):
     """The paths a section's Changes Required entries name: every backticked path on a File line or a wrapped line,
-    and the first one of each top-level bullet in a list under a File line that names none (a bullet's other paths are
-    scopes, so they are never returned here). A repo-root `name.ext`
+    and the first one of each top-level bullet in a list under a File line that names none. A repo-root `name.ext`
     counts. Never a scope. An empty frozenset for a None section."""
     return listing_of(plan_lines, [section]).paths
 

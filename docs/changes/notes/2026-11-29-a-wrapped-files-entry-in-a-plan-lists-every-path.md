@@ -12,7 +12,7 @@ watches: []
 test: "tests/scripts/test_plan_file_entries.py::EntryPathsTest::test_a_wrapped_files_line_names_every_path_on_it"
 asked: ""
 proof: []
-unmeasured: ""
+unmeasured: "The lone-star fix was not measured on real plans."
 impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 ---
 
@@ -22,13 +22,13 @@ The entry reader did not read the wrapped lines of a File or Files line that nam
 
 ## Evidence
 
-Plans whose Files entry wraps over two lines were read by the old and the new reader: the new one adds only paths from the wrapped lines and loses none.
+Plans whose Files entry wraps over two lines were read by the old and the new reader: the new one adds only paths from the wrapped lines and loses none. The lone-star fix was not measured on real plans.
 
 ## Result
 
 `file_entry_paths` and `required_structure` live in `plan_file_entries`; `expected_red`, `plan_review_shards` and `refactor_flow` import them from there. Paths on wrapped lines are listed.
 
-A list bullet that names two files counts both for the ban and importer checks, also when the bullet wraps. A backticked word with no letter or digit, such as a lone `*`, is not a scope, so it no longer turns those checks off. The ban check names a backslash-escaped operator in its not-run reason.
+A backticked word with no letter or digit, such as a lone `*`, is not a scope, so it no longer turns the ban and importer checks off. The ban check names a backslash-escaped operator in its not-run reason.
 
 ## Watch
 

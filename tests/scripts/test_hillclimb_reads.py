@@ -601,6 +601,22 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("no row of the run's transcripts holds text to read", result.stderr)
 
+    def test_list_of_an_unreadable_transcript_names_it_gone_and_does_not_blame_the_window(self):
+        self.write(f"{SESSION}.jsonl", [user_row("hello")])
+        transcript = self.project / f"{SESSION}.jsonl"
+        transcript.chmod(0)
+        self.addCleanup(transcript.chmod, 0o644)
+        if os.access(transcript, os.R_OK):
+            self.skipTest("the file stays readable for this user")
+        result = self.run_script("list", SESSION, "--since", "2026-01-01T00:00:00Z")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"{SESSION}.jsonl top-level GONE", result.stdout)
+        self.assertNotIn("in the window", result.stderr)
+        run = result.stdout.split()[1]
+        checked = self.run_script("check", run)
+        self.assertEqual(checked.returncode, 1, checked.stdout)
+        self.assertIn(f"{SESSION}.jsonl (top-level): gone from the disk", checked.stdout)
+
     def test_list_with_one_window_bound_names_only_that_bound(self):
         self.write(f"{SESSION}.jsonl", [user_row("old", "2020-01-01T00:00:00.000Z")])
         since = self.run_script("list", SESSION, "--since", "2021-01-01T00:00:00Z")

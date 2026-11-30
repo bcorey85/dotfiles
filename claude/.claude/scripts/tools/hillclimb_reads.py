@@ -488,8 +488,11 @@ def new_run(args):
     return run, notes
 
 
-def require_pages(args, renderings):
-    """Stop a new run that has no page to read, before any state is written."""
+def require_pages(args, run, renderings):
+    """Stop a new run that has no page to read, before any state is written. A transcript with no rendering is gone or
+    unreadable, not empty: the run goes on, `list` shows it as GONE and `check` names it."""
+    if counted_transcripts(run, renderings):
+        return
     if any(rendering.spans for rendering in renderings.values()):
         return
     if args.since is None and args.until is None:
@@ -514,7 +517,7 @@ def cmd_list(args):
     else:
         run, notes = new_run(args)
         renderings = settle(run, freeze_shared=True)
-        require_pages(args, renderings)
+        require_pages(args, run, renderings)
     read_run_store.write_run(run["run_id"], run)
     if emit(list_text(run, renderings, notes)):
         return DONE

@@ -331,3 +331,6 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
   and row times in place of block times, a wording no live run loaded. No ask.
 - Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the last branch-end refactor found 1 repeated list, fixed:
   `ROW_META_KEYS` is the header keys and the unshown keys together, with the same members. No ask.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the review from 570cc5ac1 found 4 fixes, all fixed: a new run
+  whose transcript cannot be read is listed as GONE, not refused as empty. Ask rejected: both no-page guards count any
+  page, so a run whose only page is a stored file no row names passes them; no transcript of it is left unread.

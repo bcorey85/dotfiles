@@ -95,7 +95,7 @@ Every miss came from one 13-page group whose reader compacted at about 148,000 t
 
 Of 30,528 subagent transcripts on one machine, 839 compacted, and all 839 hold both rows that the script looks for.
 
-The branch review after the runs changed the script: `check` names the group of each unread page, and a malformed run file is refused. The branch-end refactor then joined repeated code, with no change in what the script does. No live run used that script text; the tests cover it. The SKILL.md lines that came after the runs (the description, title and first line, when step 3 lists a new group, and the moment's file, row and quote) were read by no synthetic run. No run at all loaded the last wording of its price line for a live session (the session id that `list` prints and the row times of the moment's line). The last branch-end refactor derives the list of row fields from two shorter lists, with the same members.
+The branch review after the runs changed the script: `check` names the group of each unread page, and a malformed run file is refused. The branch-end refactor then joined repeated code, with no change in what the script does. No synthetic run used that script text; the tests and the real session below (e39c9ed4b) cover it. The later script changes (8fa9fa2a7, the row-field lists; ce2e2d557, the GONE listing) were used by no live run and are covered by tests only. The SKILL.md lines that came after the runs (the description, title and first line, when step 3 lists a new group, and the moment's file, row and quote) were read by no synthetic run. No synthetic run loaded the last wording of its price line for a live session (the session id that `list` prints and the row times of the moment's line); the run on one real session below loaded it. The last branch-end refactor derives the list of row fields from two shorter lists, with the same members.
 
 ### The user-correction line of the reader brief
 
@@ -129,7 +129,7 @@ agent-evals-c3 ran the skill text of e39c9ed4b on one real session, and the old 
 
 The old text missed three toolkit events the new text named: a review loop that ended at its cap after 17 reviewers, first-round findings that contradicted each other, and a coder that edited the plan out of scope. The new text queued one item more than the old. The blind read found one small event the new text missed: a hook that printed the same `grep` warning 43 times. The comparer counts one of the 12 as a part find. Sizes are the comparer's judgment, and the old run is one run, so the numbers hold for this session only.
 
-Each of the 4 drafts in that run gave `--source` a `~/dotfiles/` path, which `build_queue.py new` refuses; the stub of `build_queue.py` in the bench let it pass. The step now says to give a repo-relative path. No run has read that wording.
+Each of the 5 drafts in the new-text run gave `--source` a `~/dotfiles/` path, which `build_queue.py new` refuses; the stub of `build_queue.py` in the bench let it pass. The 4 drafts of the old-text run gave repo-relative paths. The step now says to give a repo-relative path. No run has read that wording.
 
 ### Not run yet
 

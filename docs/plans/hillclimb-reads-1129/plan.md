@@ -343,3 +343,6 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
   with a correction: the two proof runs have their own 1.0M stop from agent-evals-c3 and used 132,965. The
   registration in `tests/changed_scope.py` stays, since that list names every test that reads a skill's text. The
   review's edit of the correction kind's own note is taken back: that note belongs to another change.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-30: the second review from e50b244fc filed one ask (how many
+  drafts gave a `~/dotfiles/` path). Applied: the bench's queue stub holds 5 drafts of the new text, all 5 with that
+  path, and 4 of the old text, all 4 repo-relative. e39c9ed4b holds the price-line wording, so its real run loaded it.

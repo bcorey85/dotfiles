@@ -67,3 +67,6 @@ Two tests, both through the command, with no ledger on `PATH`. Add no other.
 - Ruling by session agent-evals-06, 2026-11-30: compactions are named, not priced, and the label says so.
 - Ruling by session agent-evals-06, 2026-11-30: Phase 1 accepted at the review cap with no further round; the scope is
   widened to `strict_rows` and `TranscriptReadError` in `lib/transcript_lines.py` plus the change note.
+- Ruling by session agent-evals-06, 2026-11-30: the branch review's finding that `moment_price.py:309` is a third copy of
+  the compaction-boundary test is rejected. Another lane has committed edits in `lib/reader_compaction.py`, so a second
+  edit there risks a conflict.

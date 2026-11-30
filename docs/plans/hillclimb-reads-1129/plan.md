@@ -351,3 +351,11 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
   is not found. The no-op rule line stays in the main list only. Proof: one pair on d2c8298a8's text and the new text,
   stop at 1.0M fresh, reported as is. Final verify runs on the hash that holds these lines. Checked first: each page
   header names the transcript file and agent type, and each assistant row prints `model=`.
+- Sign-off by the user, 2026-11-30, relayed by agent-evals-c3, on AC7: the user accepted the one-session run
+  (script-memory-cap) as enough for AC7. The other five sessions are not run. AC7 is overridden with this sign-off.
+- Ruling by session agent-evals-c3, 2026-11-30: the branch review of a5ffbd209 found nested calls in test arguments in
+  `test_transcript_pages.py`, `test_run_transcripts.py`, `test_read_run_store.py` and `test_page_groups.py`. They are
+  fixed. The ruling on the third capped review of Phase 1 above says that finding is fixed: that did not hold for
+  these sites.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-30: the branch-end smell check on c0065c466 read only the owned
+  code changed since 8fa9fa2a7, the last pass, and found nothing.

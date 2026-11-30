@@ -39,7 +39,8 @@ class PageGroupsTests(unittest.TestCase):
                  ItemPages("c", "s", (1,) * 30)]
         groups = page_groups.add_groups({}, items)
         expected = [(entry.item, page) for entry in items for page in range(1, len(entry.page_chars) + 1)]
-        self.assertEqual(sorted(pages_of(groups)), sorted(expected))
+        group_pages = pages_of(groups)
+        self.assertEqual(sorted(group_pages), sorted(expected))
 
     def test_existing_groups_never_change_and_input_is_not_mutated(self):
         first = page_groups.add_groups({}, [ItemPages("a", "t", (5, 5))])

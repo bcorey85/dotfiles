@@ -71,7 +71,8 @@ class StoreTests(unittest.TestCase):
         store.record_print(self.run_id, ITEM, 1, BODY, "p1", "sess")
         rows = store.read_log_rows(self.run_id)
         self.assertEqual(rows[0]["hash"], hashlib.sha256(BODY.encode()).hexdigest())
-        self.assertEqual(store.unread_reason(store.index_rows(rows), ITEM, 1, BODY), store.NO_QUOTE)
+        printed_index = store.index_rows(rows)
+        self.assertEqual(store.unread_reason(printed_index, ITEM, 1, BODY), store.NO_QUOTE)
         store.record_quote(self.run_id, ITEM, 1, BODY[10:50], BODY)
         rows = store.index_rows(store.read_log_rows(self.run_id))
         self.assertIsNone(store.unread_reason(rows, ITEM, 1, BODY))
@@ -138,7 +139,8 @@ class StoreTests(unittest.TestCase):
         store.record_lost(self.run_id, row)
         lost = store.read_log_rows(self.run_id)[1]
         self.assertEqual((lost["kind"], lost["print_id"], lost["page"]), (store.LOST_ROW, "p1", 1))
-        self.assertEqual(len(store.new_print_id()), store.PRINT_ID_LENGTH)
+        print_id = store.new_print_id()
+        self.assertEqual(len(print_id), store.PRINT_ID_LENGTH)
         self.assertNotEqual(store.new_print_id(), store.new_print_id())
 
     def test_state_holds_no_quote_text(self):

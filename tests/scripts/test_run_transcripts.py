@@ -59,7 +59,8 @@ class RunTranscriptsTests(unittest.TestCase):
 
     def test_no_subagents(self):
         self.put(f"{PARENT}.jsonl", '{"type": "user"}\n')
-        self.assertEqual(len(run_transcripts.every_transcript_of(PARENT)), 1)
+        found = run_transcripts.every_transcript_of(PARENT)
+        self.assertEqual(len(found), 1)
 
     def test_worker_and_bench(self):
         self.put(f"{PARENT}.jsonl", '{"type": "user"}\n')
@@ -124,7 +125,8 @@ class RunTranscriptsTests(unittest.TestCase):
         self.put(f"{PARENT}/tool-results/inside.txt", "in")
         outside = self.put(f"{PARENT}/secret.txt", "out")
         self.assertEqual(run_transcripts.stored_file_paths(PARENT, "../secret.txt"), [])
-        self.assertEqual(run_transcripts.stored_file_paths(PARENT, str(outside)), [])
+        outside_name = str(outside)
+        self.assertEqual(run_transcripts.stored_file_paths(PARENT, outside_name), [])
         link = self.project / PARENT / "tool-results" / "link.txt"
         link.symlink_to(outside)
         self.assertEqual(run_transcripts.stored_file_paths(PARENT, "link.txt"), [])

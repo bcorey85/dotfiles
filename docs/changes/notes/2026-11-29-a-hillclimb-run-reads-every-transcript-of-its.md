@@ -137,7 +137,7 @@ Of the 18 lines of the d2c8298a8 arm, read by hand, 11 are their own line in the
 
 ### One real session
 
-agent-evals-c3 ran the skill text of e39c9ed4b on one real session, and the old text on the same one. The user ruled one session first; the runs on the other five are with the user, so the criterion on real sessions is partial. A fresh comparer judged the lists against a blind second read of the transcripts. It counted 17 real events of large or medium size, 13 of them in the toolkit.
+agent-evals-c3 ran the skill text of e39c9ed4b on one real session, and the old text on the same one. The user accepted this one run as enough for the criterion on real sessions (2026-11-30). A fresh comparer judged the lists against a blind second read of the transcripts. It counted 17 real events of large or medium size, 13 of them in the toolkit.
 
 | | old text | new text | blind second read |
 |---|---|---|---|
@@ -152,9 +152,9 @@ The old text missed three toolkit events the new text named: a review loop that 
 
 Each of the 5 drafts in the new-text run gave `--source` a `~/dotfiles/` path, which `build_queue.py new` refuses; the stub of `build_queue.py` in the bench let it pass. The 4 drafts of the old-text run gave repo-relative paths. The step now says to give a repo-relative path. No run has read that wording.
 
-### Not run yet
+### Not run
 
-The other five sessions, which wait on the user's ruling.
+The other five sessions. The user accepted the one-session run, so they are not run.
 
 ## Watch
 

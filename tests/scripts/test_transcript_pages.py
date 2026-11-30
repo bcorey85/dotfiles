@@ -57,7 +57,8 @@ class PageTests(unittest.TestCase):
         self.assertEqual("".join(bodies), text)
         for body in bodies:
             self.assertLessEqual(len(body), pages.PAGE_CHARS)
-            self.assertLessEqual(len(body.encode("utf-8")), pages.PAGE_BYTES)
+            body_bytes = body.encode("utf-8")
+            self.assertLessEqual(len(body_bytes), pages.PAGE_BYTES)
 
     def test_empty_text_has_no_page(self):
         self.assertEqual(pages.plain_rendering("").bodies(), [])
@@ -87,7 +88,9 @@ class PageTests(unittest.TestCase):
     def test_page_bodies_join_to_the_rendered_text(self):
         raw = rows_bytes(*[user(f"line {number} " + "w" * 5000) for number in range(20)])
         rendering = pages.render_transcript(raw)
-        self.assertEqual("".join(rendering.bodies()), rendering.text)
+        bodies = rendering.bodies()
+        joined_bodies = "".join(bodies)
+        self.assertEqual(joined_bodies, rendering.text)
 
 
 class EscapeTests(unittest.TestCase):
@@ -120,43 +123,57 @@ class EscapeTests(unittest.TestCase):
 class ConversationTests(unittest.TestCase):
     def test_user_text_and_result_print_whole(self):
         big = "r" * 50000
-        raw = rows_bytes(user("hello there"), result_row(big, timestamp=stamp_at(1)))
+        result_stamp = stamp_at(1)
+        raw = rows_bytes(user("hello there"), result_row(big, timestamp=result_stamp))
         rendering = pages.render_transcript(raw)
         self.assertIn("hello there", rendering.text)
         self.assertIn(big, rendering.text)
         self.assertEqual(len(rendering.spans), 4)
-        self.assertEqual("".join(rendering.bodies()), rendering.text)
+        bodies = rendering.bodies()
+        joined_bodies = "".join(bodies)
+        self.assertEqual(joined_bodies, rendering.text)
 
     def test_thinking_signature_dropped(self):
         thought = {"type": "thinking", "thinking": "pondering hard", "signature": "SIGSIGSIG" * 20}
-        rendering = pages.render_transcript(rows_bytes(assistant(thought)))
+        row = assistant(thought)
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertIn("pondering hard", rendering.text)
         self.assertNotIn("SIGSIG", rendering.text)
         self.assertEqual(rendering.left_out["signature"], [1, 180])
 
     def test_left_out_counts_rows_and_bytes_per_kind(self):
         thought = {"type": "thinking", "thinking": "t", "signature": "S" * 100}
-        rendering = pages.render_transcript(rows_bytes(assistant(thought, thought)))
+        row = assistant(thought, thought)
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.left_out["signature"], [1, 200], "two signatures in one row count one row")
 
     def test_signature_bytes_are_utf8_bytes_not_characters(self):
         thought = {"type": "thinking", "thinking": "t", "signature": "é" * 10}
-        rendering = pages.render_transcript(rows_bytes(assistant(thought)))
+        row = assistant(thought)
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.left_out["signature"], [1, 20])
 
     def test_usage_is_counted(self):
-        rendering = pages.render_transcript(rows_bytes(assistant({"type": "text", "text": "hi"},
-                                                                 usage={"input_tokens": 5})))
+        row = assistant({"type": "text", "text": "hi"}, usage={"input_tokens": 5})
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.left_out["usage"], [1, 19])
 
     def test_tool_use_input_prints_one_line_per_key(self):
         call = {"type": "tool_use", "name": "Bash", "input": {"command": "ls -la", "description": "list"}}
-        text = pages.render_transcript(rows_bytes(assistant(call))).text
+        row = assistant(call)
+        raw = rows_bytes(row)
+        text = pages.render_transcript(raw).text
         self.assertIn("[tool_use Bash]\ncommand: ls -la\ndescription: list\n", text)
 
     def test_tool_use_input_keeps_a_base64_key_that_is_model_text(self):
         call = {"type": "tool_use", "name": "T", "input": {"opts": {"base64": "this is model text not an image"}}}
-        text = pages.render_transcript(rows_bytes(assistant(call))).text
+        row = assistant(call)
+        raw = rows_bytes(row)
+        text = pages.render_transcript(raw).text
         self.assertIn("this is model text not an image", text)
 
     def test_error_result_is_marked(self):
@@ -187,7 +204,9 @@ class ConversationTests(unittest.TestCase):
         self.assertIn('"x": 1', text)
 
     def test_empty_body_row_has_no_ref(self):
-        rendering = pages.render_transcript(rows_bytes(assistant()))
+        row = assistant()
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.blocks, {})
         self.assertEqual(rendering.text, f"#1 {STAMP} assistant\n")
 
@@ -205,7 +224,9 @@ class ImageTests(unittest.TestCase):
 
     def test_image_in_a_tool_result_is_named(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA" * 100}}
-        text = pages.render_transcript(rows_bytes(result_row([image]))).text
+        row = result_row([image])
+        raw = rows_bytes(row)
+        text = pages.render_transcript(raw).text
         self.assertIn("[image image/png, 300 bytes, not printed]", text)
         self.assertNotIn("AAAA" * 100, text)
 
@@ -395,23 +416,31 @@ class RowFieldTests(unittest.TestCase):
         self.assertEqual(rendering.left_out["row field copy"], [1, len("hi")])
 
     def test_short_row_field_is_a_copy_only_when_it_equals_the_printed_text(self):
-        equal = pages.render_transcript(rows_bytes(user("hello there", extra="hello there")))
+        equal_row = user("hello there", extra="hello there")
+        equal_raw = rows_bytes(equal_row)
+        equal = pages.render_transcript(equal_raw)
         self.assertEqual(equal.left_out["row field copy"], [1, len("hello there")])
         self.assertEqual(equal.left_out["short row field"], [1, len("user")])
         for label, printed, field in (("a part of a printed text", "hello there", "there"),
                                       ("holds a printed text", "hello", "hello there")):
             with self.subTest(label):
-                rendering = pages.render_transcript(rows_bytes(user(printed, extra=field)))
+                row = user(printed, extra=field)
+                raw = rows_bytes(row)
+                rendering = pages.render_transcript(raw)
                 self.assertNotIn("row field copy", rendering.left_out, label)
                 self.assertEqual(rendering.left_out["short row field"], [1, len(field) + len("user")], label)
 
     def test_non_string_row_field_is_counted(self):
-        rendering = pages.render_transcript(rows_bytes(user("hi", numCols=80)))
+        row = user("hi", numCols=80)
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.left_out["non-text fields"], [1, 2])
 
     def test_message_and_block_ids_are_counted(self):
         block = {"type": "text", "text": "hi", "id": "blk"}
-        rendering = pages.render_transcript(rows_bytes(assistant(block, id="msg_01", stop_reason="end_turn")))
+        row = assistant(block, id="msg_01", stop_reason="end_turn")
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.left_out["ids"], [1, len("msg_01") + len("blk")])
         self.assertEqual(rendering.left_out["short row field"], [1, len("assistant") + len("end_turn")])
 
@@ -424,7 +453,9 @@ META_BYTES = sum(len(value) for value in META.values())
 class RowMetadataTests(unittest.TestCase):
 
     def test_conversation_row_counts_the_unshown_string_metadata(self):
-        rendering = pages.render_transcript(rows_bytes(user("hello", **META)))
+        row = user("hello", **META)
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.left_out["row metadata"], [1, META_BYTES])
         self.assertNotIn("/home/u/proj", rendering.text)
 
@@ -446,7 +477,9 @@ class RowMetadataTests(unittest.TestCase):
         self.assertEqual(rendering.left_out["custom-title"], [1, len(line_of(row))])
 
     def test_a_row_with_no_string_metadata_counts_none(self):
-        rendering = pages.render_transcript(rows_bytes(user("hello", isSidechain=False)))
+        row = user("hello", isSidechain=False)
+        raw = rows_bytes(row)
+        rendering = pages.render_transcript(raw)
         self.assertNotIn("row metadata", rendering.left_out)
 
 
@@ -498,7 +531,9 @@ class TextRowTests(unittest.TestCase):
     def test_transport_string_equal_to_a_printed_text_is_not_printed_again(self):
         words = "the prompt words " * 5
         row = {"type": "api-request", "timestamp": stamp_at(1), "prompt": words}
-        rendering = pages.render_transcript(rows_bytes(user(words), row))
+        words_row = user(words)
+        raw = rows_bytes(words_row, row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.text.count(words), 1)
 
 
@@ -506,7 +541,10 @@ class RowRuleTests(unittest.TestCase):
     def test_repeated_row_prints_a_pointer_that_names_the_first_row(self):
         raw = rows_bytes(user("dup text"), user("dup text"))
         rendering = pages.render_transcript(raw)
-        ref = pages.ref_of(hashlib.sha256(line_of(user("dup text"))).hexdigest())
+        dup_row = user("dup text")
+        dup_line = line_of(dup_row)
+        dup_digest = hashlib.sha256(dup_line).hexdigest()
+        ref = pages.ref_of(dup_digest)
         pointer = (f"[repeat row: same bytes as #1 · user · first line: 'dup text' · 9 characters · ref {ref} · "
                    "first printed on page 00001]\n")
         self.assertTrue(rendering.text.endswith(f"#2 {STAMP} user\n{pointer}"))
@@ -525,13 +563,22 @@ class RowRuleTests(unittest.TestCase):
         for size, printed in cases.items():
             with self.subTest(size):
                 block = "q" * size
-                rendering = pages.render_transcript(rows_bytes(user(block, stamp_at(0)), user(block, stamp_at(1))))
+                first_stamp = stamp_at(0)
+                second_stamp = stamp_at(1)
+                first_row = user(block, first_stamp)
+                second_row = user(block, second_stamp)
+                raw = rows_bytes(first_row, second_row)
+                rendering = pages.render_transcript(raw)
                 self.assertEqual(rendering.text.count(block), printed)
                 self.assertEqual(pages.REPEAT_MIN_CHARS, 400)
 
     def test_repeated_block_prints_once_with_pointer(self):
         block = "repeat me please\n" * 40
-        raw = rows_bytes(user(block, stamp_at(0)), user(block, stamp_at(1)))
+        first_stamp = stamp_at(0)
+        second_stamp = stamp_at(1)
+        first_row = user(block, first_stamp)
+        second_row = user(block, second_stamp)
+        raw = rows_bytes(first_row, second_row)
         rendering = pages.render_transcript(raw)
         digest = pages.text_hash(block)
         ref = pages.ref_of(digest)
@@ -543,8 +590,12 @@ class RowRuleTests(unittest.TestCase):
 
     def test_pointer_names_the_page_that_holds_the_first_print(self):
         block = "block text\n" * 50
-        raw = rows_bytes(user("a" * 30000, stamp_at(1)), user(block, stamp_at(2)), user("c" * 30000, stamp_at(3)),
-                         user(block, stamp_at(4)))
+        stamps = [stamp_at(number) for number in range(1, 5)]
+        first_row = user("a" * 30000, stamps[0])
+        first_block_row = user(block, stamps[1])
+        third_row = user("c" * 30000, stamps[2])
+        repeat_block_row = user(block, stamps[3])
+        raw = rows_bytes(first_row, first_block_row, third_row, repeat_block_row)
         rendering = pages.render_transcript(raw)
         bodies = rendering.bodies()
         match = re.search(r"\[repeat: .*first printed on page (\d+)\]", rendering.text)
@@ -580,14 +631,20 @@ class TimeAndWindowTests(unittest.TestCase):
         self.assertEqual(rendering.left_out["outside window"], [1, len(line_of(old))])
 
     def test_row_without_a_timestamp_takes_the_previous_rows_time(self):
-        raw = rows_bytes(user("a", stamp_at(7)), {"type": "strange", "x": 1})
+        stamp = stamp_at(7)
+        stamped_row = user("a", stamp)
+        raw = rows_bytes(stamped_row, {"type": "strange", "x": 1})
         rendering = pages.render_transcript(raw)
         self.assertIn(f"#2 {stamp_at(7)} strange\n", rendering.text)
 
     def test_row_with_a_timestamp_that_does_not_parse_takes_the_previous_rows_time(self):
         window = pages.Window(until=transcript_time.epoch_of_timestamp("2026-11-29T11:00:00.000Z"))
-        raw = rows_bytes(user("first", stamp_at(1)), user("middle row", "not-a-time"),
-                         {"type": "strange", "timestamp": "not-a-time"}, user("last", stamp_at(3)))
+        first_stamp = stamp_at(1)
+        last_stamp = stamp_at(3)
+        first_row = user("first", first_stamp)
+        middle_row = user("middle row", "not-a-time")
+        last_row = user("last", last_stamp)
+        raw = rows_bytes(first_row, middle_row, {"type": "strange", "timestamp": "not-a-time"}, last_row)
         rendering = pages.render_transcript(raw, window)
         self.assertIn("middle row", rendering.text)
         self.assertIn(f"#2 {stamp_at(1)} user\n", rendering.text)
@@ -597,25 +654,38 @@ class TimeAndWindowTests(unittest.TestCase):
     def test_head_row_takes_the_files_first_timestamp_so_until_keeps_it(self):
         head = {"type": "agent-setting", "agentSetting": "a"}
         window = pages.Window(until=transcript_time.epoch_of_timestamp("2026-11-29T11:00:00.000Z"))
-        rendering = pages.render_transcript(rows_bytes(head, user("hi")), window)
+        hi_row = user("hi")
+        raw = rows_bytes(head, hi_row)
+        rendering = pages.render_transcript(raw, window)
         self.assertNotIn("outside window", rendering.left_out)
         self.assertEqual(rendering.left_out["agent-setting"], [1, len(line_of(head))])
         self.assertIn(f"#1 {STAMP} agent-setting\n", rendering.text)
 
     def test_transcript_wholly_after_until_has_no_page(self):
         window = pages.Window(until=transcript_time.epoch_of_timestamp("2026-11-29T09:00:00.000Z"))
-        rendering = pages.render_transcript(rows_bytes(user("late")), window)
+        late_row = user("late")
+        raw = rows_bytes(late_row)
+        rendering = pages.render_transcript(raw, window)
         self.assertEqual((rendering.text, rendering.spans, rendering.first_time), ("", [], None))
         self.assertEqual(rendering.left_out["outside window"][0], 1)
 
     def test_first_and_last_time_are_those_of_the_rows_held(self):
-        rendering = pages.render_transcript(rows_bytes(user("a", stamp_at(1)), user("b", stamp_at(3))))
+        first_stamp = stamp_at(1)
+        last_stamp = stamp_at(3)
+        first_row = user("a", first_stamp)
+        last_row = user("b", last_stamp)
+        raw = rows_bytes(first_row, last_row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual((rendering.first_time, rendering.last_time), (stamp_at(1), stamp_at(3)))
 
 
 class RowSpanTests(unittest.TestCase):
     def test_page_inside_a_long_row_names_that_row(self):
-        rendering = pages.render_transcript(rows_bytes(user("hello"), user("x" * 60000, stamp_at(1))))
+        stamp = stamp_at(1)
+        short_row = user("hello")
+        long_row = user("x" * 60000, stamp)
+        raw = rows_bytes(short_row, long_row)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(len(rendering.spans), 4)
         self.assertEqual(rendering.row_span(0), (1, 2))
         self.assertEqual(rendering.row_span(1), (2, 2))
@@ -623,7 +693,10 @@ class RowSpanTests(unittest.TestCase):
 
     def test_page_that_begins_at_a_row_says_that_row(self):
         first = user("a" * 23956)
-        rendering = pages.render_transcript(rows_bytes(first, user("b" * 50, stamp_at(1))))
+        stamp = stamp_at(1)
+        second = user("b" * 50, stamp)
+        raw = rows_bytes(first, second)
+        rendering = pages.render_transcript(raw)
         self.assertEqual(rendering.spans[0][1], 23990, "the first row ends exactly where page one ends")
         self.assertEqual(rendering.row_span(0), (1, 1))
         self.assertEqual(rendering.row_span(1), (2, 2))

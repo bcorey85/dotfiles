@@ -11,7 +11,7 @@ The git discipline gate denies a coder's `git restore <paths>` or `git checkout 
 ## Phase Status
 
 - [x] Phase 1: The discard rule (risk: low)
-- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -135,10 +135,10 @@ New class `CoderDiscardTest(GateCaseBase)`. Fixture repo on `feature`: committed
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the test file passes, the new class and the changed index assertion included - `test -n "$(rg -l 'class CoderDiscardTest' tests/scripts/test_git_discipline_gate.py)" && systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_git_discipline_gate.py`
-- [ ] **Test-verified**: the old sentence is absent from the gate and the tests - `test -z "$(rg --hidden -l 'To discard worktree' claude tests)"`
-- [ ] **Agent-run**: the new class fails on the old gate: check out base `32ddbe512` of `claude/.claude/scripts` into the scratchpad with `git archive`, run the test file's `CoderDiscardTest` with `HOOK_SCRIPTS_DIR` set to its `gates` folder, and report which tests fail.
-- [ ] **CI-verified**: the GitHub script-tests run on the pushed hash is green (full suite and lint).
+- [x] **Test-verified**: the test file passes, the new class and the changed index assertion included - `test -n "$(rg -l 'class CoderDiscardTest' tests/scripts/test_git_discipline_gate.py)" && systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_git_discipline_gate.py`
+- [x] **Test-verified**: the old sentence is absent from the gate and the tests - `test -z "$(rg --hidden -l 'To discard worktree' claude tests)"`
+- [x] **Agent-run**: the new class fails on the old gate: check out base `32ddbe512` of `claude/.claude/scripts` into the scratchpad with `git archive`, run the test file's `CoderDiscardTest` with `HOOK_SCRIPTS_DIR` set to its `gates` folder, and report which tests fail.
+- [x] **CI-verified**: the GitHub script-tests run on the pushed hash is green (full suite and lint).
 
 #### Manual Verification:
 
@@ -156,9 +156,9 @@ New class `CoderDiscardTest(GateCaseBase)`. Fixture repo on `feature`: committed
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the gate's tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_git_discipline_gate.py`
-- [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
-- [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; the recap is delivered.
+- [x] **Test-verified**: the gate's tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_git_discipline_gate.py`
+- [x] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
+- [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; the recap is delivered.
 
 #### Manual Verification:
 

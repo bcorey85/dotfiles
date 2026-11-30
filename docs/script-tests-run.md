@@ -4,10 +4,10 @@ The workflow `.github/workflows/script-tests.yml` runs the suite as parts.
 
 ## How it is split
 
-- Job `part` is a matrix of six legs, one runner each. Leg I runs `bash tests/run.sh --part I/6 --report FILE`.
+- Job `part` is a matrix with one leg per entry, one runner each. Leg I of N runs
+  `bash tests/run.sh --part I/N --report FILE`.
 - `tests/suite_parts.py run` takes every Nth job of the job list, starting at the Ith. The list is `build_jobs()` in
   `tests/parallel_tests.py`: heaviest file first, then largest, then by name, so every runner computes the same list.
-- A part never reads the markdown-only scope, and writes no suite receipt.
 - Each leg writes its report, one line of JSON: the jobs it ran with their test counts. A leg that passes publishes it as the
   job output `part-I`.
 
@@ -28,7 +28,8 @@ The count N reaches the script through `strategy.job-total`.
 ## Refresh the heavy list and the shard counts
 
 - `HEAVY_FIRST` in `tests/parallel_tests.py` lists the slowest files in order of measured seconds per process. Take
-  the seconds from the per-file lines of the six part logs, where a sharded file's line is one process; in a single
-  run the line is the sum over its processes, so divide it by the file's `SHARDS` count. Then reorder the list.
+  the seconds from the per-file lines of the part logs, where a sharded file's line is one process while N is at
+  least its `SHARDS` count; in a single run the line is the sum over its processes, so divide it by the file's
+  `SHARDS` count. Then reorder the list.
 - `SHARDS` names the files that run as several processes; a process of a file must never run no test. Raise a file's
   count when it ends last, and keep every part under five minutes.

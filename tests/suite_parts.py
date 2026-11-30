@@ -23,7 +23,6 @@ REPORT_FORM = (
 
 
 def parse_part(spec):
-    # Returns (index, count), or None when the spec is not I/N with 1 <= I <= N.
     match = re.fullmatch(r"(\d+)/(\d+)", spec)
     if match is None:
         return None
@@ -81,7 +80,6 @@ def is_job_entry(job):
 
 
 def read_report(text):
-    # Returns the report in `text`, or None when it is not in REPORT_FORM.
     try:
         report = json.loads(text)
     except (TypeError, ValueError):

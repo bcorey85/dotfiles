@@ -9,10 +9,11 @@
 - **AC6** — A part whose tests do not pass exits non-zero.
 - **AC8** — `bash tests/run.sh --part I/N --report FILE` runs the same steps for that part, never reads the markdown-only scope, and records no suite receipt.
 - **AC10** — With no part named, `bash tests/run.sh` and `python3 tests/parallel_tests.py [files]` keep their output, exit codes, summary file and receipt.
-- **AC11** — Every runner computes the same job order, so no test file is dropped or run twice when the parts are on different machines.
 
 ## Manual only
 
+- **AC11** — Every runner computes the same job order, so no test file is dropped or run twice when the parts are on different machines.
+  Reason: a job list that differs between runners fails the final check loudly (job missing or reported twice), and a unit test of directory order depends on the filesystem.
 - **AC4** — Checking the reports fails when a part's report is unreadable, repeated, names a different part count, or when a part ran no test.
   Reason: the test bar of the toolkit script rules; read in the code and tried by hand.
 - **AC5** — Checking the reports fails when a test process ran fewer tests than it took, or when the files and shards in the reports differ from the full job list.

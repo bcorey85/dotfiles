@@ -36,7 +36,7 @@ FILE_TIMEOUT_SECONDS = float(os.environ.get("TEST_FILE_TIMEOUT_SECONDS") or 1200
 # How much nicer than the runner each test process runs.
 WORKER_NICENESS = 10
 # Files known to take minutes; each runs as this many processes, and the limit above applies to each process. The
-# file's printed seconds are the sum over its processes.
+# file's printed seconds are the sum over the processes that this run started.
 SHARDS = {
     "test_review_loop_script.py": 4,
     "test_review_fix_script.py": 4,

@@ -118,7 +118,7 @@ esac""")
         recorded = self.record_file.read_text()
         self.assertTrue(recorded.strip().endswith("parallel_tests.py"), recorded)
 
-    def run_with_receipt_stub(self, ruff_exit, run_arguments=()):
+    def run_with_receipt_stub(self, ruff_exit, run_arguments=(), parts_exit=0):
         """Runs run.sh with a python3 stub that answers the tree question with TREE1 and records the receipt call
         and the parts call."""
         write_stub(self.bin_dir / "ruff", f"exit {ruff_exit}")
@@ -126,7 +126,7 @@ esac""")
         write_stub(self.bin_dir / "python3", f"""case "$*" in
   *"suite_receipt.py tree"*) echo TREE1; exit 0 ;;
   *"suite_receipt.py record"*) echo "$*" >> {self.record_file}; exit 0 ;;
-  *"suite_parts.py"*) echo "$*" >> {self.record_file}; exit 0 ;;
+  *"suite_parts.py"*) echo "$*" >> {self.record_file}; exit {parts_exit} ;;
   *) exit 0 ;;
 esac""")
         bash_path = shutil.which("bash")
@@ -152,6 +152,11 @@ esac""")
         recorded = self.record_file.read_text()
         self.assertIn("suite_parts.py run 2/6 out.json", recorded)
         self.assertNotIn("suite_receipt.py", recorded)
+
+    def test_a_part_run_whose_tests_fail_exits_1(self):
+        finished = self.run_with_receipt_stub(0, ("--part", "2/6", "--report", "out.json"), parts_exit=1)
+
+        self.assertEqual(finished.returncode, 1)
 
 
 if __name__ == "__main__":

@@ -687,7 +687,7 @@ def correct_blocker(state):
         return ("the pending fix run is not the current packet's, so --correct can change no answers while it is "
                 f"pending: {pending_line}")
     if not pending_line and launch_line:
-        return "the fix run of this packet already launched, so --correct cannot change its answers."
+        return REPLACED_RUN_LINE
     if not pending_line and not state.get("ask_outcomes"):
         return "no answers are logged for this packet, so there is nothing to change."
     if not pending_line and holds_accepted_asks(state):

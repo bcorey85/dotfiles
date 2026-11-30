@@ -1391,6 +1391,24 @@ class HeldAskTest(unittest.TestCase):
                 self.assertIn(review_fix_asks.REPLACED_RUN_LINE, output)
                 self.assertNotIn("Run nothing more.", output)
 
+    def test_correct_on_a_fully_logged_packet_whose_run_was_replaced_prints_the_replaced_line(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[THIRD_ASK]))
+        carried_id = self.stored_state()["packet_id"]
+        self.packet(ONE_ASK)
+        current_id = self.stored_state()["packet_id"]
+        self.asks_done("--by", "session", "--packet", current_id, "accepted")
+        self.asks_done("--by", "session", "--packet", carried_id, "accepted")
+        state = self.stored_state()
+        del state[review_fix_asks.PENDING_LAUNCH_KEY]
+        self.state_file().write_text(json.dumps(state))
+
+        for words in (["--correct"], []):
+            with self.subTest(words=words):
+                code, output = self.run_script(["asks-done", *words, "--by", "session", "--packet", current_id,
+                                                "modified:cap at 5"])
+                self.assertEqual(code, 2, output)
+                self.assertIn(review_fix_asks.REPLACED_RUN_LINE, output)
+
     def test_correct_on_a_packet_whose_run_was_replaced_refuses_once_the_later_run_launched(self):
         current_id, _ = self.rule_current_then_carried_with_a_failed_row_on_the_current_packet()
         self.asks_done("--by", "session", "--packet", current_id, "accepted")

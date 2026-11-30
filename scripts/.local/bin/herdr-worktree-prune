@@ -145,7 +145,13 @@ from worktree_git import (
     run,
     show,
 )
-from worktree_plan_files import PlanFileDeletion, delete_plan_files, is_plan_file_entry, plan_folder
+from worktree_plan_files import (
+    PlanFileDeletion,
+    delete_plan_files,
+    is_ignored_plan_entry,
+    is_plan_file_entry,
+    plan_folder,
+)
 from worktree_processes import Process, read_processes, wait_for_processes_to_leave
 from worktree_pushed import pushed_verdict
 
@@ -547,11 +553,20 @@ def check_tree_state(repo, world, tree):
     if status.returncode != 0:
         return Keep(CANNOT_CHECK, f"git status failed: {status.stderr.strip()}")
     entries = [entry for entry in status.stdout.split("\0") if entry]
-    plan_entry_prefix = f"?? {plan_folder(tree)}"
-    has_plan_entries = any(is_plan_file_entry(entry, plan_entry_prefix) for entry in entries)
+    folder = plan_folder(tree)
+
+    def is_plan_entry(entry):
+        return is_plan_file_entry(entry, f"?? {folder}") or is_ignored_plan_entry(entry, folder)
+
+    has_plan_entries = any(is_plan_entry(entry) for entry in entries)
     plan_files_go = has_plan_entries and plan_files_are_leftover(repo, world, tree)
-    changes = [entry for entry in entries
-               if not entry.startswith("!! ") and not (plan_files_go and is_plan_file_entry(entry, plan_entry_prefix))]
+    changes = []
+    for entry in entries:
+        if is_plan_entry(entry):
+            if not plan_files_go:
+                changes.append(entry)
+        elif not entry.startswith("!! "):
+            changes.append(entry)
     if changes:
         return Keep(DIRTY, f"uncommitted changes: {len(changes)} staged, modified or untracked entries")
     staged = git(tree.path, "ls-files", "-s", "-z")

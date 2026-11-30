@@ -21,6 +21,15 @@ def is_plan_file_entry(entry, plan_entry_prefix):
     return entry.startswith(plan_entry_prefix) and not entry.endswith("/")
 
 
+def is_ignored_plan_entry(entry, folder):
+    """A `!! ` status entry for the plan folder, a file or folder inside it, or a folder that holds it
+    (such as an ignored `docs/plans/`)."""
+    if not entry.startswith("!! "):
+        return False
+    ignored = entry[3:]
+    return ignored.startswith(folder) or (ignored.startswith(PLAN_ROOT) and folder.startswith(ignored))
+
+
 def untracked_plan_files(tree):
     """The untracked files (relative to the tree, ignored ones left out) under the tree's plan folder, or the
     reason they cannot be listed as a string."""

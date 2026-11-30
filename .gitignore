@@ -2,7 +2,7 @@
 *.local.yml
 __pycache__/
 
-# Plan folders never ship: this repo is public, and new ones live in the git dir (resolve-task-dir.sh --home).
+# Plan folders never ship: this repo is public.
 /docs/plans/
 nvim/.config/nvim/lazy-lock.json
 

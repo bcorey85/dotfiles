@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-924 fix notes
+925 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -55,11 +55,11 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/phase-asks | 9 | 2 |
 | script/phase-start | 9 | 5 |
 | script/check-scope | 8 | 0 |
+| script/herdr-worktree-prune | 8 | 6 |
 | script/parallel-tests | 8 | 2 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
-| script/herdr-worktree-prune | 7 | 5 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
 | script/wait-loop-gate | 7 | 4 |
@@ -144,6 +144,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 1 |
+| script/resolve-task-dir | 2 | 2 |
 | script/review-loop-coder | 2 | 0 |
 | script/rule-anchors | 2 | 1 |
 | script/ruled-change-text | 2 | 0 |
@@ -242,7 +243,6 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/reader-compaction | 1 | 1 |
 | script/refactor-log-input | 1 | 0 |
 | script/reply-json | 1 | 0 |
-| script/resolve-task-dir | 1 | 1 |
 | script/resume-review-gate | 1 | 1 |
 | script/review | 1 | 0 |
 | script/review-fix-names | 1 | 0 |

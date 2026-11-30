@@ -20,7 +20,8 @@
 #   (empty)   infer ticket from the current branch name (TICKET-NUM-prefix)
 #   --home    <slug> is non-empty, not '.' or '..', no '/'.
 #             Prints, ABSOLUTE, where a new plan folder for <slug> goes: <top>/docs/plans/<slug>
-#             when the repo top level has a docs/plans directory, else <git dir>/claude-plans/<slug>.
+#             when the repo top level has a docs/plans directory, or git ignores docs/plans/<slug>,
+#             else <git dir>/claude-plans/<slug>.
 #             Outside a git repo: $PWD/docs/plans/<slug> when ./docs/plans exists, else exit 2
 #
 # exit 0: exactly one task DIRECTORY match, printed on stdout. The plan inside
@@ -63,6 +64,10 @@ if [ "${1:-}" = "--home" ]; then
   esac
   top=$(git rev-parse --show-toplevel 2>/dev/null || true)
   if [ -n "$top" ] && [ -d "$top/$specs" ]; then
+    printf '%s\n' "$top/$specs/$slug"
+    exit 0
+  fi
+  if [ -n "$top" ] && git -C "$top" check-ignore -q "$specs/$slug/spec.md"; then
     printf '%s\n' "$top/$specs/$slug"
     exit 0
   fi

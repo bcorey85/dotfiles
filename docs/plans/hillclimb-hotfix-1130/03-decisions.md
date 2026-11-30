@@ -179,3 +179,5 @@ Every ruling below was made by agent-evals-c3 on 2026-11-30 (a session, not the 
 - Each Bash call has its own POSIX session (`os.getsid(0)`), also in a pipe, a subshell and a nested `bash -c`. macOS is unchecked.
 - `docs/rule-anchors.md` names no hillclimb block (architect's search).
 - `T/test_hillclimb_reads.py:410-423` (bad quote reprints with exit 1) and `T/test_hillclimb_skill_text.py` (`BRIEF_LINES_BY_KIND`) assert what changes; both change with the code.
+
+Phase 3 Agent-run result, 2026-11-30: run d3b1d5ec36a3 over one LED-97 ticket session (2 pages, 1 reader). `check` before reading: exit 1, no steering list. After both pages were quoted and the moments list saved: exit 0, one file listed (49 lines, none over 150); the project's own CLAUDE.md is not listed. The marked-file half ran on a made-up transcript that names the live `hillclimb/SKILL.md`, because a search for a real session that loaded a file over 150 lines was denied by the permission classifier: `check` exit 0 and "OVER 150", `steering` exit 1 with no answer, exit 0 after the answer.

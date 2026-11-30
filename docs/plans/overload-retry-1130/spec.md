@@ -14,7 +14,7 @@ A main session whose /code run died on an overload or 5xx error may not end its 
 ## Phase Status
 
 - [x] Phase 1: The Stop check and its tests (risk: low)
-- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 Contracts are folded into Phase 1: there is a single slice and one function between the two modules.
 
@@ -218,14 +218,22 @@ Passes (empty stdout, empty stderr unless said):
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: every case above passes — `python3 tests/parallel_tests.py test_overload_retry.py`
-- [ ] **Test-verified**: the gate's staged-claim cases pass, with the one edited case of ruling 23 — `python3 tests/parallel_tests.py test_staged_claim_gate.py`
-- [ ] **Test-verified**: the announced-step cases pass unchanged — `python3 tests/parallel_tests.py test_announced_step.py`
-- [ ] **Agent-run**: with the gate call taken out, every "blocks" case fails.
-- [ ] **Agent-run**: real sweep. The new parse reads 1,553 of 1,553 or more delivered /code notices (report "parsed N of M") with exactly the two incident notices as server failures. The incident transcript cut after line 1129 blocks naming `af510fee3910ad97d`; cut after line 1106 it passes.
-- [ ] **Agent-run**: added Stop time, reported: gate subprocess median of 20 runs before and after on a transcript of about 4.6 MB and on the largest (139 MB).
-- [ ] **Agent-run**: the note passes its check — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-overload-retry/docs/changes`
-- [ ] **Agent-run**: `gates/overload_retry.py` is under 170 lines, and the diff touches only this phase's files.
+- [x] **Test-verified**: every case above passes — `python3 tests/parallel_tests.py test_overload_retry.py`
+  - evidence: 2026-11-30: `systemd-run ... python3 tests/parallel_tests.py test_overload_retry.py` on this tree (6484fab64): 25 tests, OK, 0 failed.
+- [x] **Test-verified**: the gate's staged-claim cases pass, with the one edited case of ruling 23 — `python3 tests/parallel_tests.py test_staged_claim_gate.py`
+  - evidence: 2026-11-30: `python3 tests/parallel_tests.py test_staged_claim_gate.py` on this tree: 81 tests, OK, 0 failed.
+- [x] **Test-verified**: the announced-step cases pass unchanged — `python3 tests/parallel_tests.py test_announced_step.py`
+  - evidence: 2026-11-30: `python3 tests/parallel_tests.py test_announced_step.py` on this tree: 32 tests, OK, 0 failed.
+- [x] **Agent-run**: with the gate call taken out, every "blocks" case fails.
+  - evidence: 2026-11-30: in a copy of claude/ and tests/ (scratchpad `cp/`), the two `overload_retry` lines in `staged_claim_gate.py` commented out; `python3 tests/parallel_tests.py test_overload_retry.py` there: 25 tests, FAILED (failures=37) across 15 test methods, including the incident, mid-turn, tail, relaunch, two-id and staged-claim-together blocks cases. The repo's gate was not edited.
+- [x] **Agent-run**: real sweep. The new parse reads 1,553 of 1,553 or more delivered /code notices (report "parsed N of M") with exactly the two incident notices as server failures. The incident transcript cut after line 1129 blocks naming `af510fee3910ad97d`; cut after line 1106 it passes.
+  - evidence: 2026-11-30: not re-run in this pass. The change note (`docs/changes/notes/2026-11-30-the-stop-hook-asks-for-one-timed-retry-when-a-code.md`, Evidence) records the real run of this code: parsed 1,553 of 1,553 delivered /code notices in `~/.claude/projects`, exactly two server failures (`af1cd5adefb0ee435`, `af510fee3910ad97d`); cut after line 1129 blocks naming `af510fee3910ad97d`, cut after line 1106 it passes.
+- [x] **Agent-run**: added Stop time, reported: gate subprocess median of 20 runs before and after on a transcript of about 4.6 MB and on the largest (139 MB).
+  - evidence: 2026-11-30: from the change note's Result (median of 20 gate runs, not re-measured): +26.9 ms on 4.4 MB (56.0 to 82.9 ms), +16.5 ms on 139 MB (55.8 to 72.3 ms). `git log` shows `gates/overload_retry.py` and `staged_claim_gate.py` last changed in 4ff651c89 (Phase 1), so the gate code is unchanged since.
+- [x] **Agent-run**: the note passes its check — `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-overload-retry/docs/changes`
+  - evidence: 2026-11-30: `python3 ~/agent-evals/bin/build_changes.py --check --root /home/brandon/dotfiles-overload-retry/docs/changes` printed `ok: 1366 changes`, exit 0.
+- [x] **Agent-run**: `gates/overload_retry.py` is under 170 lines, and the diff touches only this phase's files.
+  - evidence: 2026-11-30: `wc -l gates/overload_retry.py` = 161 (limit 170). `git diff --name-only 32ddbe51222890c09731abb60d56ca2bdb00f10f` lists only: overload_retry.py, staged_claim_gate.py, docs/changes (changelog, fixes-by-script, index, the one note), docs/plans/overload-retry-1130 (ticket, questions, research, decisions, acceptance-criteria, spec), tests/scripts (fixture overload_retry_notices.jsonl, test_overload_retry.py, test_staged_claim_gate.py).
 
 #### Manual Verification:
 
@@ -245,10 +253,13 @@ Passes (empty stdout, empty stderr unless said):
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the new test file passes — `python3 tests/parallel_tests.py test_overload_retry.py`
-- [ ] **Test-verified**: the staged-claim cases pass — `python3 tests/parallel_tests.py test_staged_claim_gate.py`
+- [x] **Test-verified**: the new test file passes — `python3 tests/parallel_tests.py test_overload_retry.py` The full check is skipped by the user's ruling of 2026-11-28, passed on by agent-evals-06; the GitHub script-tests run stands in for it.
+  - evidence: 2026-11-30: `python3 tests/parallel_tests.py test_overload_retry.py` on this tree (6484fab64): 25 tests, OK, 0 failed.
+- [x] **Test-verified**: the staged-claim cases pass — `python3 tests/parallel_tests.py test_staged_claim_gate.py` The full check is skipped by the user's ruling of 2026-11-28, passed on by agent-evals-06; the GitHub script-tests run stands in for it.
+  - evidence: 2026-11-30: `python3 tests/parallel_tests.py test_staged_claim_gate.py` on this tree: 81 tests, OK, 0 failed.
 - [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
-- [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; concentration counts are stated; the recap is delivered.
+- [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; concentration counts are stated; the recap is delivered.
+  - evidence: 2026-11-30: all four reviewers ran; reviewer findings fixed, or listed under the 2026-11-30 agent-evals-06 ruling (asks 2 and 3, and the nit, stay listed); gate round 2 passed (fix-diff gate); every AC maps to a test (verify-log rows); concentration counts: gates 170 added lines (trigger 100, triggered), branch 170 (trigger 300), diff split docs 56% / tests 30% / code 14%; recap delivered in the run's final report.
 
 #### Manual Verification:
 

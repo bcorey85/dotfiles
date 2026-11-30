@@ -650,7 +650,7 @@ class ItemJudgment(NamedTuple):
     not_looked_up: int
 
 
-def judge_item(run, entry, rendering, covered, rows, verdicts, not_held):
+def judge_rendered_item(run, entry, rendering, covered, rows, verdicts, not_held):
     """The ItemJudgment of one item's rendering (None: the item is gone)."""
     if rendering is None:
         line = f"{run_rendering.entry_label(entry)} ({entry['agent_type']}): gone from the disk since it was listed"
@@ -715,7 +715,7 @@ def cmd_check(args):
 
     def fold(entry, rendering):
         summaries[entry["item"]] = run_rendering.summarize(run, entry, rendering)
-        judgments[entry["item"]] = judge_item(run, entry, rendering, covered, rows, verdicts, not_held)
+        judgments[entry["item"]] = judge_rendered_item(run, entry, rendering, covered, rows, verdicts, not_held)
 
     run_rendering.page_pass(run, fold, named_by_new, include=lambda entry: entry["item"] in known)
     tally = assemble_tally(run, known, judgments)

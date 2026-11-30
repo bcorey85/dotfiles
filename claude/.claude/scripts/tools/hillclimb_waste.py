@@ -85,7 +85,7 @@ def scan_run(run):
     return RunScan(labelled, read, not_opened, unread, unread_steps, unreadable)
 
 
-def report_lines(scanned):
+def waste_report_lines(scanned):
     toolkit = [pair for pair in scanned.labelled if not pair[1].harness]
     harness = [pair for pair in scanned.labelled if pair[1].harness]
     lines = [*section_lines(TOOLKIT_SECTION, toolkit), *section_lines(HARNESS_SECTION, harness)]
@@ -110,7 +110,7 @@ def main(argv=None):
         print(f"{SCRIPT}: {error_text}", file=sys.stderr)
         return STOPPED
     scanned = scan_run(run)
-    report = "\n".join(report_lines(scanned))
+    report = "\n".join(waste_report_lines(scanned))
     print(transcript_pages.escape_text(report))
     for problem in scanned.unreadable:
         print(f"{SCRIPT}: cannot read {transcript_pages.escape_text(problem)}", file=sys.stderr)

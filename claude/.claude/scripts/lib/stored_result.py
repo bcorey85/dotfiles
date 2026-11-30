@@ -82,7 +82,7 @@ def result_texts(record):
     return texts
 
 
-def raw_text(part):
+def result_part_text(part):
     """The text of a tool_result part that is a string or a text item; None for any other part."""
     if isinstance(part, str):
         return part
@@ -97,5 +97,5 @@ def block_result_texts(content):
         return [content]
     if not isinstance(content, list):
         return []
-    texts = [raw_text(part) for part in content]
+    texts = [result_part_text(part) for part in content]
     return [text for text in texts if text is not None]

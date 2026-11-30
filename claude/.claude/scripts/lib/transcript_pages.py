@@ -533,7 +533,7 @@ class _Renderer:
             self._emit_block("tool_result", _json(content))
 
     def _tool_result_part(self, part):
-        text = stored_result.raw_text(part)
+        text = stored_result.result_part_text(part)
         if text is not None:
             self._emit_block("tool_result", text)
             if isinstance(part, dict):

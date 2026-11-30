@@ -19,6 +19,8 @@ test: "tests/scripts/test_hillclimb_waste.py::HillclimbWasteTests::test_a_run_pr
 
 `/hillclimb` runs it after `list` and before the readers, and takes each line as a moment. The skill's ban on opening a transcript by script names it as the one exception. The skill's `list` sentence now says that it prints each item that has a page or is gone, and a count of the rest. No line of the reader brief changed.
 
+Three functions are renamed, because the duplicate-code check refuses a name two toolkit files define: `judge_rendered_item`, `result_part_text` and `waste_report_lines`. Nothing they do changed.
+
 ## Evidence
 
 Readers were the only way to find waste a script can count.

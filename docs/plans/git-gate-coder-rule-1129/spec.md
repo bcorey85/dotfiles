@@ -29,6 +29,7 @@ The git discipline gate denies a coder's `git restore <paths>` or `git checkout 
 12. Another work tree — denied with its own cause (`--work-tree`).
 16. The path denies are removed — only the `--work-tree`, unplaced and failed-read denies stay.
 17. The failed-read deny names the rerun — its text gives `git -C <dir> ...` once the folder exists.
+18. The nine review asks — the `--work-tree` deny stays as it is; the eight WEAK test findings stay unfixed.
 
 ## Approaches Considered and Not Taken
 

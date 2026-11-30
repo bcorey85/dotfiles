@@ -1,7 +1,7 @@
 # Design Decisions — git-gate-coder-rule-1129
 
 > Research: ./02-research.md
-> Status: 17/17 resolved
+> Status: 18/18 resolved
 
 ## Queue
 
@@ -22,6 +22,7 @@
 - [x] 15. A path with an escaped character — accepted by the /code run 2026-11-29 and let stand by this lane session under agent-evals-06's 2026-11-29 ruling that an unknown case is denied with its cause (WITHDRAWN by agent-evals-06, 2026-11-30; see 16)
 - [x] 16. The path denies are removed — ruled by agent-evals-06, 2026-11-30
 - [x] 17. The failed-read deny names the rerun — ruled by agent-evals-06, 2026-11-30
+- [x] 18. The nine review asks — ruled by agent-evals-06, 2026-11-30
 
 ## Resolved
 
@@ -127,6 +128,13 @@
 - **Reasoning:** ruled by session agent-evals-06, 2026-11-30: AC7 asks the deny in an unreadable folder to name that form.
 - **Alternatives rejected:** listing the gap with AC7 partial.
 - **Trade-off accepted:** none.
+
+### 18. The nine review asks
+- **Choice:** the `--work-tree` deny stays as it is and does not name `git -C <dir> ...`. The eight WEAK test findings stay listed and unfixed (decision 17).
+- **Reasoning:** ruled by session agent-evals-06 as the criteria-owner session, 2026-11-30. The user ruled on none of the nine asks. `git -C <dir>` is not the same call as `--work-tree`, and the deny fails closed with a true cause.
+- **Record corrected:** the verify log on 61c646314 credited agent-evals-06 with a ruling on the ninth ask, the `--work-tree` one, before agent-evals-06 had ruled on it.
+- **Alternatives rejected:** naming `git -C <dir> ...` in the `--work-tree` deny.
+- **Trade-off accepted:** a coder denied under `--work-tree` gets no rerun form.
 
 ## Direction & Constraints
 

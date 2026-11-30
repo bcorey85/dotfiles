@@ -17,8 +17,11 @@ merge-base), or the current HEAD when the record's head is an ancestor of it. A 
 replaced by `git merge-base HEAD <base>` before the merge fold, and a base with no shared history stops the run.
 When base..HEAD holds a merge commit,
 the loop's base is a synthetic commit (no ref) with each merged-in parent folded in, so the review diff leaves out
-what the merge brought; a merge that conflicts
-stops the run, naming it. The loop's base goes in the prompt's `base:` line. The loop folder is recorded
+what the merge brought (a notes page on which a merged-in parent conflicts with the base folded so far can show page
+changes the base already held; see lib/merge_free_base.py); a
+merge that conflicts in a path that is no notes path (lib/notes_paths.py), or in no path git names, stops the run,
+naming it; a conflict only in notes paths takes the merged-in parent's side.
+The loop's base goes in the prompt's `base:` line. The loop folder is recorded
 in <git dir>/code-phase/run.json, where `code_wait.py review` checks it.
 
 The prompt header is: lane, repo, plan, phase, later-phase files and held files (with a holder recorded in
@@ -431,8 +434,10 @@ def read_scope(scope_file):
 
 def diff_base(repo, base_commit, base):
     """The commit the review diffs against: `base_commit`, or its merge base with HEAD when it is no ancestor of HEAD,
-    then a synthetic base that leaves out what merge commits of base..HEAD brought in. A base with no merge base, or a
-    merge that does not merge cleanly, stops the run."""
+    then a synthetic base that leaves out what merge commits of base..HEAD brought in (a notes page on which a
+    merged-in parent conflicts with the base folded so far can show page changes the base already held; see
+    lib/merge_free_base.py). A base with no
+    merge base, or a merge that conflicts in a path that is no notes path, or in no path git names, stops the run."""
     try:
         resolved = merge_free_base.resolve_base(repo, base_commit, base)
         return merge_free_base.merge_free_base(repo, resolved.used)

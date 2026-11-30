@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-916 fix notes
+917 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -33,8 +33,8 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | agent/review-loop | 20 | 0 |
 | script/shell-command | 19 | 2 |
 | script/verify-prep | 19 | 1 |
+| script/code-review-start | 18 | 5 |
 | skill/review | 18 | 1 |
-| script/code-review-start | 17 | 4 |
 | script/review-launch | 17 | 9 |
 | script/code-wait | 16 | 4 |
 | script/inline-interpreter-hint | 16 | 9 |
@@ -53,9 +53,9 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/check-discovery | 9 | 6 |
 | script/herdr-lane-resume | 9 | 7 |
 | script/phase-asks | 9 | 2 |
+| script/phase-start | 9 | 5 |
 | script/check-scope | 8 | 0 |
 | script/parallel-tests | 8 | 2 |
-| script/phase-start | 8 | 4 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |

@@ -1,6 +1,6 @@
 ---
 name: test-audit
-description: The cross-phase test gate: culls test spam and sweeps weak or absent assertions against the plan at branch scope; routes findings to /fix, reports its receipt line. `review [be|fe|fs|branch] [focus]` instead reviews a test suite for coverage gaps, weak assertions and stale tests. Use for "test audit", "review the tests", "test suite health", "coverage check", "cull the branch's tests".
+description: The cross-phase test gate: culls test spam and sweeps weak or absent assertions against the plan at branch scope; routes findings to /fix, reports its receipt line. `review [be|fe|fs|branch] [focus]` instead reviews a test suite for coverage gaps, weak assertions and stale tests. `cull-all <test paths>` judges every test in those paths, not only the branch's, and lists cuts for the user. Use for "test audit", "review the tests", "test suite health", "coverage check", "cull the branch's tests".
 allowed-tools: [Bash, Read, Glob, Grep, Agent, Skill]
 ---
 
@@ -8,7 +8,7 @@ allowed-tools: [Bash, Read, Glob, Grep, Agent, Skill]
 
 The one test question no phase answers locally: do the branch's tests, taken whole, pin intent without spam or loose oracles? Bug-pinning is not run here. Cull + weak only.
 
-If `$ARGUMENTS` starts with `review`, run **Review mode** below and skip the rest. Otherwise run the audit.
+If `$ARGUMENTS` starts with `review`, run **Review mode** below and skip the rest. If it starts with `cull-all`, run **Cull-all mode** below and skip the rest. Otherwise run the audit, which never deletes a test the branch did not add.
 
 Output: findings to `/fix`, a flywheel log row, a receipt line in its report.
 
@@ -79,11 +79,21 @@ Ad-hoc suite review, off the closing pipeline. Dispatch `test-reviewer` (omit `m
 3. Dispatch `frontend` or `backend` as one agent, `fullstack` as two in parallel. `branch` is one agent with scope `branch` (it diffs the merge-base itself) and reviews only branch-added or modified tests plus a cull check. Never run `branch` on a pipeline branch: this audit already judges those tests.
 4. Present the report and ask about dispatching coders for fixes. Log nothing.
 
+## Cull-all mode: `cull-all <test paths>`
+
+Only the user starts it: never from another skill, a finding or a red suite. No path given → list the test folders and ask; never default to the whole suite.
+
+1. Dispatch `test-intent-reviewer` (omit `model`) with `scope: cull-all`, one dispatch per test file, or per 100 tests of a larger file.
+2. Confirm each `CULL-COVERED` with `mutation-tester`, one at a time: its mutation, the survivor as the expected killing test, and a test command that runs the survivor alone. Have it run the test to cut under the same mutation too. The cut stands only when both fail, the survivor on an assertion about that behavior. A crash, or any other verdict, moves the test to keep.
+3. Give the user the list: confirmed covered cuts, then minor cuts with the failure each stops catching, then `UNSURE` as kept. Stop for the user's yes. Never aim for a count.
+4. After the yes, dispatch `coder` with the approved tests only, on a branch of their own. It deletes those tests and any helper or fixture nothing else uses. It changes no other test.
+5. Run the touched test files, then report the tests removed and the file run times before and after.
+
 ## What NOT to do
 
 - **Never edit code or tests** — findings route to `/fix`; this phase dispatches.
 - **Never `git add`, commit, or open a PR** — residue + recap are `/close-branch`'s.
-- **No bug-pinning half** — `scope: cull` only.
+- **No bug-pinning half** — `scope: cull`, or `scope: cull-all` in that mode.
 
 ## Arguments
 

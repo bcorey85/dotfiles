@@ -1,7 +1,7 @@
 """reader_compaction.py: which prints of a hillclimb run a compacted reader lost. A print id is in the page header, so
 it is in the tool_result row that carried the page to the reader. A print is lost when a `compact_boundary` system row
 or an `isCompactSummary` row follows that row in the same transcript file. The transcripts of a session are its
-top-level file and its subagent files (`run_transcripts.session_transcripts`). Standard library, `run_transcripts`,
+top-level file and its subagent files (`run_transcripts.every_transcript_of`). Standard library, `run_transcripts`,
 `read_run_store`, `script_utils` and `transcript_lines`."""
 import collections
 import re
@@ -40,7 +40,7 @@ def look_up(prints):
 
 
 def _session_verdicts(session, print_ids):
-    files = [transcript.path for transcript in run_transcripts.session_transcripts(session)]
+    files = [transcript.path for transcript in run_transcripts.every_transcript_of(session)]
     if not files:
         return dict.fromkeys(print_ids, NOT_LOOKED_UP)
     verdicts = dict.fromkeys(print_ids, NO_TRANSCRIPT_HOLDS)

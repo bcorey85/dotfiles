@@ -50,14 +50,14 @@ class RunTranscriptsTests(unittest.TestCase):
         self.put(f"{PARENT}/subagents/agent-1.jsonl", "{}\n")
         self.put(f"{PARENT}/subagents/agent-1.meta.json", '{"agentType": "coder"}')
         self.put(f"{PARENT}/subagents/agent-2.jsonl", "{}\n")
-        found = run_transcripts.session_transcripts(PARENT)
+        found = run_transcripts.every_transcript_of(PARENT)
         by_name = {item.path.name: item.agent_type for item in found}
         self.assertEqual(by_name, {f"{PARENT}.jsonl": run_transcripts.TOP_LEVEL, "agent-1.jsonl": "coder",
                                    "agent-2.jsonl": run_transcripts.UNKNOWN_AGENT_TYPE})
 
     def test_no_subagents(self):
         self.put(f"{PARENT}.jsonl", '{"type": "user"}\n')
-        self.assertEqual(len(run_transcripts.session_transcripts(PARENT)), 1)
+        self.assertEqual(len(run_transcripts.every_transcript_of(PARENT)), 1)
 
     def test_worker_and_bench(self):
         self.put(f"{PARENT}.jsonl", '{"type": "user"}\n')

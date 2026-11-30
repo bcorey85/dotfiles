@@ -47,20 +47,20 @@ class StoreTests(unittest.TestCase):
 
     def test_run_roundtrip_and_bad_id(self):
         store.write_run(self.run_id, {"a": 1})
-        self.assertEqual(store.read_run(self.run_id), {"a": 1})
+        self.assertEqual(store.load_run(self.run_id), {"a": 1})
         with self.assertRaises(store.RunStoreError):
-            store.read_run("../escape")
+            store.load_run("../escape")
         with self.assertRaises(store.RunStoreError):
-            store.read_run(store.new_run_id())
+            store.load_run(store.new_run_id())
 
     def test_read_needs_print_and_quote(self):
         self.assertEqual(store.unread_reason({}, ITEM, 1, BODY), store.NOT_PRINTED)
         store.record_print(self.run_id, ITEM, 1, BODY, "p1", "sess")
-        rows = store.read_rows(self.run_id)
+        rows = store.read_log_rows(self.run_id)
         self.assertEqual(rows[0]["hash"], hashlib.sha256(BODY.encode()).hexdigest())
         self.assertEqual(store.unread_reason(store.index_rows(rows), ITEM, 1, BODY), store.NO_QUOTE)
         store.record_quote(self.run_id, ITEM, 1, BODY[10:50], BODY)
-        rows = store.index_rows(store.read_rows(self.run_id))
+        rows = store.index_rows(store.read_log_rows(self.run_id))
         self.assertIsNone(store.unread_reason(rows, ITEM, 1, BODY))
         self.assertEqual(store.unread_reason(rows, ITEM, 1, BODY + " more"), store.CHANGED)
 
@@ -94,7 +94,7 @@ class StoreTests(unittest.TestCase):
         with (store.run_dir(self.run_id) / "reads.jsonl").open("a") as rows_file:
             rows_file.write("{broken\n")
         with self.assertRaises(store.RunStoreError) as raised:
-            store.read_rows(self.run_id)
+            store.read_log_rows(self.run_id)
         self.assertIn("line 2", str(raised.exception))
 
     def test_a_print_no_transcript_holds_does_not_count(self):
@@ -121,9 +121,9 @@ class StoreTests(unittest.TestCase):
 
     def test_record_lost_and_new_print_id(self):
         store.record_print(self.run_id, ITEM, 1, BODY, "p1", "sess")
-        row = store.read_rows(self.run_id)[0]
+        row = store.read_log_rows(self.run_id)[0]
         store.record_lost(self.run_id, row)
-        lost = store.read_rows(self.run_id)[1]
+        lost = store.read_log_rows(self.run_id)[1]
         self.assertEqual((lost["kind"], lost["print_id"], lost["page"]), (store.LOST_ROW, "p1", 1))
         self.assertEqual(len(store.new_print_id()), store.PRINT_ID_LENGTH)
         self.assertNotEqual(store.new_print_id(), store.new_print_id())

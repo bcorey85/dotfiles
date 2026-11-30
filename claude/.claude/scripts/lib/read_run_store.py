@@ -54,7 +54,7 @@ def write_run(run_id, run):
     script_utils.write_text_atomically(folder / "run.json", json.dumps(run, indent=1))
 
 
-def read_run(run_id):
+def load_run(run_id):
     """The run's `run.json` as a dict. Raises RunStoreError when the run is not there or does not parse."""
     run_file = run_dir(run_id) / "run.json"
     run = script_utils.read_json_object(run_file)
@@ -90,7 +90,7 @@ def record_quote(run_id, item, page, quote, body):
     script_utils.append_jsonl(run_dir(run_id) / "reads.jsonl", row)
 
 
-def read_rows(run_id):
+def read_log_rows(run_id):
     """The rows of `reads.jsonl`, in order. Raises RunStoreError for a line that is not a JSON object."""
     rows_file = run_dir(run_id) / "reads.jsonl"
     try:

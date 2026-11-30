@@ -269,3 +269,12 @@ Starts from the pushed hash of fix/hillclimb-bar that agent-evals-c3 sends; merg
   load a SKILL.md as it ships. The on-arm reports are read for waste first by price and a one-sighting waste with a
   toolkit cause queued; a run that loses either is a failure to report. The change file counts the queued candidates
   whose price line equals what `moment_price.py` prints for the same range.
+- Measured by session dotfiles-hillclimb-reads, 2026-11-29: the old s1 group, split in s1 and s2, read twice by Sonnet:
+  3 of 3 planted moments (C1, W7, C3) both times, 14 of 14 pages, no compaction. The reader is Sonnet.
+- Ruling by session agent-evals-c3, 2026-11-29: the live runs stop at 2 per arm per session, cut from 3, because the
+  fixture is at its ceiling in both arms and a third run cannot show a difference. The fresh cap stays 9M. The two scope
+  proofs stay, and there is no harder fixture before the merge. The change file says there is no gain in found moments
+  on these sessions, about 3 times the fresh tokens, and that the change adds proof that every page was read.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-29: CI run 46347915073 on 82a8fe135 had no failed test, but ruff
+  B008 and the duplicate-name check failed. Four functions are renamed (`load_run`, `read_log_rows`,
+  `every_transcript_of`, `build_reads_parser`) and the default window is a constant. `docs/plans` stays as it is.

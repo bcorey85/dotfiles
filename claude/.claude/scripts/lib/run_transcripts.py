@@ -66,7 +66,7 @@ class RunFiles:
     bench_bytes: int
 
 
-def session_transcripts(session_id):
+def every_transcript_of(session_id):
     """Every transcript of one session, top-level files first, each folder in path order."""
     found = []
     for top_file in session_registry.session_transcripts(session_id):
@@ -311,12 +311,12 @@ def collect_run_files(session_ids, heads, since_epoch=None):
     stored = []
     others = []
     for session_id in session_ids:
-        transcripts.extend(session_transcripts(session_id))
+        transcripts.extend(every_transcript_of(session_id))
         stored.extend(stored_results(session_id))
         others.extend(other_files(session_id))
     for worker in workers:
         agent_type = worker_agent_type(worker)
-        for item in session_transcripts(worker.session_id):
+        for item in every_transcript_of(worker.session_id):
             transcripts.append(item._replace(agent_type=agent_type) if item.top_level else item)
         stored.extend(stored_results(worker.session_id))
         others.extend(other_files(worker.session_id))

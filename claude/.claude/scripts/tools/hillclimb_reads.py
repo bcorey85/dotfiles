@@ -491,7 +491,7 @@ def cmd_list(args):
     if args.run is not None:
         if args.sessions or args.since is not None or args.until is not None:
             raise UsageError("`list --run` takes no session ids, --since or --until")
-        run = read_run_store.read_run(args.run)
+        run = read_run_store.load_run(args.run)
         files, notes = discover(run)
         add_discovered(run, files)
         renderings = settle(run, freeze_shared=False)
@@ -556,7 +556,7 @@ def require_rendering(run, entry, renderings):
 
 def reader_verdicts(rows):
     """{print id: verdict} for each print with no `lost` row, from a look at its reader. Writes nothing. `rows` is the
-    list from `read_rows`."""
+    list from `read_log_rows`."""
     prints = read_run_store.unlost_prints(rows)
     return reader_compaction.look_up(prints)
 
@@ -583,18 +583,18 @@ def next_target(rows, pages, not_held):
 
 
 def cmd_next(args):
-    run = read_run_store.read_run(args.run)
+    run = read_run_store.load_run(args.run)
     if args.group not in run["groups"]:
         raise StopError(f"run {args.run} has no group {args.group}; groups: {', '.join(run['groups'])}")
     members = {item for item, _first, _last in run["groups"][args.group]}
     renderings = render_run(run, members)
     pages = group_pages(run, args.group, renderings)
     quote = read_quote(args.quote)
-    run_rows = read_run_store.read_rows(args.run)
+    run_rows = read_run_store.read_log_rows(args.run)
     verdicts = reader_verdicts(run_rows)
     not_held = not_held_ids(verdicts)
     while True:
-        rows = read_run_store.index_rows(read_run_store.read_rows(args.run))
+        rows = read_run_store.index_rows(read_run_store.read_log_rows(args.run))
         target = next_target(rows, pages, not_held)
         if target is None:
             return emit_result(f"group {args.group} is done: every page was printed and quoted\n")
@@ -623,7 +623,7 @@ def require_page(run, entry, page):
 
 
 def cmd_show(args):
-    run = read_run_store.read_run(args.run)
+    run = read_run_store.load_run(args.run)
     entry = find_item(run, args.target)
     if entry is None:
         return show_repeat(run, args)
@@ -669,11 +669,11 @@ def find_ref_text(run, ref):
 
 
 def cmd_quote(args):
-    run = read_run_store.read_run(args.run)
+    run = read_run_store.load_run(args.run)
     entry = require_item(run, args.transcript)
     rendering = require_page(run, entry, args.page)
     body = rendering.bodies()[args.page - 1]
-    run_rows = read_run_store.read_rows(args.run)
+    run_rows = read_run_store.read_log_rows(args.run)
     not_held = not_held_ids(reader_verdicts(run_rows))
     rows = read_run_store.index_rows(run_rows)
     if not read_run_store.is_printed(rows, entry["item"], args.page, body, not_held):
@@ -749,7 +749,7 @@ def pages_not_looked_up(entry, rendering, rows, unread, verdicts, not_held):
 def look_up_readers(run_id):
     """Look up the reader of each print that has no `lost` row, append one `lost` row for each print a compaction
     followed, and return {print id: verdict}."""
-    rows = read_run_store.read_rows(run_id)
+    rows = read_run_store.read_log_rows(run_id)
     prints = read_run_store.unlost_prints(rows)
     verdicts = reader_compaction.look_up(prints)
     for print_row in prints:
@@ -759,7 +759,7 @@ def look_up_readers(run_id):
 
 
 def cmd_check(args):
-    run = read_run_store.read_run(args.run)
+    run = read_run_store.load_run(args.run)
     files, notes = discover(run)
     known = {entry["item"] for entry in run["items"]}
     new_entries = []
@@ -771,7 +771,7 @@ def cmd_check(args):
     renderings = render_settled(run, freeze_shared=False, named_by_new=named_by_new)
     verdicts = look_up_readers(args.run)
     not_held = not_held_ids(verdicts)
-    rows = read_run_store.index_rows(read_run_store.read_rows(args.run))
+    rows = read_run_store.index_rows(read_run_store.read_log_rows(args.run))
     covered = page_groups.covered_pages(run["groups"])
     problems = []
     read_pages = 0
@@ -830,7 +830,7 @@ def unread_line(entry, unread):
 
 # ---- command line -----------------------------------------------------------------------------------------------
 
-def build_parser():
+def build_reads_parser():
     parser = argparse.ArgumentParser(prog=SCRIPT, description=(__doc__ or "") + "\n\n" + HELP_NOTE,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -861,7 +861,7 @@ VERBS = {"list": cmd_list, "next": cmd_next, "show": cmd_show, "quote": cmd_quot
 
 
 def main(argv=None):
-    parser = build_parser()
+    parser = build_reads_parser()
     args = parser.parse_args(argv)
     try:
         return VERBS[args.command](args)

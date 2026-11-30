@@ -241,6 +241,9 @@ class Window:
         return self.until is None or epoch <= self.until
 
 
+OPEN_WINDOW = Window()
+
+
 @dataclasses.dataclass
 class Rendering:
     """One transcript as text. `row_starts` is (stream offset, line number) per row in the window; `left_out` maps a
@@ -288,7 +291,7 @@ def no_stored_files(name):
     return None
 
 
-def render_transcript(raw, window=Window(), shared_hashes=frozenset(), stored_text=no_stored_files):
+def render_transcript(raw, window=OPEN_WINDOW, shared_hashes=frozenset(), stored_text=no_stored_files):
     """The Rendering of transcript bytes. `stored_text(name)` gives a stored result's text by file name, or None."""
     renderer = _Renderer(window, shared_hashes, stored_text)
     renderer.read(raw)

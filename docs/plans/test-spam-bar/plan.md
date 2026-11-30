@@ -28,3 +28,7 @@ Source and contract: `00-ticket.md`, then `acceptance-criteria.md`. Agent prose 
 #### Automated Verification
 
 - [x] **Anchors**: no fault for the two prompts - `claude/.claude/scripts/tools/rule-anchors.sh check`
+
+## Plan Deviations
+
+- 2026-11-30, AC2 and Ticket #2 (session ruling by agent-evals-6b, owner of these session-written criteria, not the user's): the two planted bugs of the rule-meter arms are the planted-bug counts, and the change note on this branch is where they are reported before the landing. The message that hands over the landing line repeats them; no file on the branch can show that message, so it is not checked at branch end.

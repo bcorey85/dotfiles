@@ -14,7 +14,7 @@ test: "tests/scripts/test_code_launch_gate.py::CodeLaunchGateTest.test_a_second_
 
 ## Change
 
-A new PreToolUse hook on Skill denies a code launch (fresh or resume) on a plan whose code fork from the same session still runs. The deny names the fork's agent id and says to use SendMessage. To replace the fork, it says to SendMessage `stop`, run fork_children.py, TaskStop each agent it names, then TaskStop the fork.
+A new PreToolUse hook on Skill denies a code launch (fresh or resume) on a plan whose code fork from the same session still runs. The deny names the fork's agent id and says to use SendMessage. To replace the fork, it says to SendMessage `stop`, wait for the stop, run fork_children.py, TaskStop each agent it names, then TaskStop the fork.
 
 ## Evidence
 

@@ -2,11 +2,8 @@
 """PreToolUse hook on Skill: deny a `code` launch on a plan whose code fork from this session still runs.
 
 A second run on one plan works beside the first on the same files. The deny names the running fork's agent id and
-says to send the feedback to it with SendMessage, or to replace it: SendMessage it `stop`, wait for its stop, run
-fork_children.py with the fork's id (it names live agents and stops its /code review loop), TaskStop each agent it
-names (for a launch with no agent id yet, rerun it once it names one), then TaskStop the fork. It denies every time
-while the fork runs. A subagent's call is exempt, and so is a launch whose args do not start (after `resume` and `+`
-words) with a `.md` path.
+says how to message or replace it. It denies every time while the fork runs. A subagent's call is exempt, and so is
+a launch whose args do not start (after `resume` and `+` words) with a `.md` path.
 
 Fail-open: any error exits 0 with no decision and names the gate on stderr, because a false deny blocks a launch.
 """

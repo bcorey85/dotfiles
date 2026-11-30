@@ -9,7 +9,7 @@ kind: "user-rule"
 components: ["skill/hillclimb", "script/hillclimb-reads", "script/transcript-pages", "script/page-groups", "script/reader-compaction"]
 evidence: ["tests", "judgment", "live check"]
 watches: []
-test: "tests/scripts/test_hillclimb_reads.py::HillclimbReadsCase::test_check_walk, tests/scripts/test_transcript_pages.py::PageTests::test_page_bodies_join_to_the_rendered_text, tests/scripts/test_read_run_store.py::StoreTests::test_read_needs_print_and_quote, tests/scripts/test_lane_sessions.py::LaneSessionTests::test_lane_found_from_call, tests/scripts/test_run_transcripts.py::RunTranscriptsTests::test_worker_and_bench, tests/scripts/test_page_groups.py::PageGroupsTests::test_every_page_is_in_exactly_one_group, tests/scripts/test_reader_compaction.py::FileVerdictTests::test_a_boundary_after_the_result_row_loses_the_print"
+test: "tests/scripts/test_hillclimb_reads.py::HillclimbReadsCase::test_check_walk, tests/scripts/test_transcript_pages.py::PageTests::test_page_bodies_join_to_the_rendered_text, tests/scripts/test_read_run_store.py::StoreTests::test_read_needs_print_and_quote, tests/scripts/test_lane_sessions.py::LaneSessionTests::test_lane_found_from_call, tests/scripts/test_run_transcripts.py::RunTranscriptsTests::test_worker_and_bench, tests/scripts/test_page_groups.py::PageGroupsTests::test_every_page_is_in_exactly_one_group, tests/scripts/test_reader_compaction.py::FileVerdictTests::test_a_boundary_after_the_result_row_loses_the_print, tests/scripts/test_hillclimb_skill_text.py::HillclimbSkillTextTest::test_the_reader_brief_lists_exactly_the_mapped_waste_kinds"
 asked: "2026-11-29: the user asked that a hillclimb run read every transcript of its sessions, subagents included, whole, with no shortcut on cost"
 ---
 
@@ -96,6 +96,23 @@ Every miss came from one 13-page group whose reader compacted at about 148,000 t
 Of 30,528 subagent transcripts on one machine, 839 compacted, and all 839 hold both rows that the script looks for.
 
 The branch review after the runs changed the script: `check` names the group of each unread page, and a malformed run file is refused. The branch-end refactor then joined repeated code, with no change in what the script does. No live run used that script text; the tests cover it. The SKILL.md lines that came after the runs (the description, title and first line, when step 3 lists a new group, and the moment's file, row and quote) were read by no synthetic run. No run at all loaded the last wording of its price line for a live session (the session id that `list` prints and the row times of the moment's line). The last branch-end refactor derives the list of row fields from two shorter lists, with the same members.
+
+### The user-correction line of the reader brief
+
+The main waste list gained a user-correction kind that the reader brief lacked, so the readers had no line for it. The brief now holds the same words. The runs above read the text before that line. `test_hillclimb_skill_text.py` fails when the main list gains a kind with no brief line and no mark that only the main list holds it. Two kinds carry that mark: a no-op rule line, and a stop for the user or a ruling.
+
+One synthetic session (1 transcript, 5 pages) with a planted correction (wrong table), a planted repeated instruction (how to start the tests) and a planted new request (a csv export). One Sonnet reader per arm, the same brief but for the line, 5 of 5 pages read and quoted in both:
+
+| | without the line | with the line |
+|---|---|---|
+| correction | named inside a defect line on the wrong edit, quoting the edit | its own waste line, quoting the user |
+| repeated instruction | named only inside a defect line on a later test call | its own waste line, quoting the user |
+| new request | not listed; the edit made for it is a defect line | not listed; the edit made for it is a defect line |
+| lines | 15: 4 waste, 11 defect | 10: 6 waste, 4 defect |
+| seconds | 51 | 48 |
+| fresh / cache read / output | 69,220 / 330,131 / 4,611 | 63,745 / 398,533 / 3,922 |
+
+Both arms found the correction and the repeat; the line makes each a moment of its own. n=1 per arm, so the fewer defect lines with the line are not told apart from chance: the arm without it gave four lines to direct test calls, the arm with it one.
 
 ### Not run yet
 

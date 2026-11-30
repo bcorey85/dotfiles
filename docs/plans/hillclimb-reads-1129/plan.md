@@ -334,3 +334,6 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
 - Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the review from 570cc5ac1 found 4 fixes, all fixed: a new run
   whose transcript cannot be read is listed as GONE, not refused as empty. Ask rejected: both no-page guards count any
   page, so a run whose only page is a stored file no row names passes them; no transcript of it is left unread.
+- Ruling by session agent-evals-c3, 2026-11-30: the reader brief's waste list takes the user-correction line, in the words
+  of the main list. AC7 is claimed on the text before that line. Nothing else in the reading text changes. A new test
+  pins the two lists, with the kinds that only the main list holds named in it; the test nit of the last review stays.

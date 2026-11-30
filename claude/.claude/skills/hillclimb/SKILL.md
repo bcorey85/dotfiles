@@ -55,6 +55,7 @@ Waste, where tokens, calls or time bought nothing:
 - a review or fix round that changed nothing, or only wording
 - a poll, a sleep, a wait on work that was already done
 - a blocked or failed call sent again unchanged
+- the user corrected the session, repeated an instruction, or said a message was unclear; a new request is none of these
 
 Defects, where the work is wrong or its report is:
 

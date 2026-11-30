@@ -377,3 +377,5 @@ Real scripts run by subprocess on scratch repos, a stub `herdr-api`, and temp st
 2026-11-29, `relaying_row` (ruled by the lane session, kept by agent-evals-c3-owner, a session; no acceptance criterion changed): `human_turn_lookup.relaying_row` keeps its own lookup and does not reuse `session_registry.live_row`. The review asks on it are rejected.
 
 2026-11-29, decision-26 line (ruled by the user on 2026-11-29 in the pane of agent-evals-c3-owner, relayed by that session): the owner-check line above, whose first write the permission classifier denied, stays as it is.
+
+2026-11-29, merge smell pass (ruled by agent-evals-6b, a session, not the user; no acceptance criterion changed): `cut_off_turn.is_own_prompt_text` is the one test for the herdr-lane-continue prompt. `_is_own_prompt` and `human_turn_lookup.human_text` both call it, so a prompt that follows a reminder block is read the same way by both. The decision-26 line above stays as it is. `lane_status` uses `herdr_agents.is_waiting` in place of its own list of finished statuses.

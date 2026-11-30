@@ -221,6 +221,13 @@ class CutOffTurnTest(unittest.TestCase):
         self.check(NOT_JUDGED, {"own": [assistant("Done."), own]})
         self.assertEqual(own["uuid"], self.judge(assistant("Done."), own).uuid)
 
+    def test_the_commands_own_prompt_after_a_reminder_block_is_not_judged(self):
+        text = f"<system-reminder>note</system-reminder>\n{cut_off_turn.PROMPT_MARKER} go on"
+        own = typed(text)
+        self.check(NOT_JUDGED, {"reminder first": [assistant("Done."), own]})
+        self.assertTrue(cut_off_turn.is_own_prompt_text(text))
+        self.assertFalse(cut_off_turn.is_own_prompt_text("go on"))
+
     def test_the_commands_own_prompt_under_a_notification_is_cut_off(self):
         own = typed(f"{cut_off_turn.PROMPT_MARKER} go on")
         self.check(CUT_OFF, {"own": [assistant("Done."), own, notification()]})

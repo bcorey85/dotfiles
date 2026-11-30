@@ -130,8 +130,15 @@ def _is_compact_summary(record):
     return bool(record.get("isCompactSummary"))
 
 
+def is_own_prompt_text(text):
+    """True when the user's words in `text` (reminder and pasted blocks left out) start with PROMPT_MARKER."""
+    return user_prompts.user_words(text).lstrip().startswith(PROMPT_MARKER)
+
+
 def _is_own_prompt(record):
-    return _is_user(record) and _first_text(record).startswith(PROMPT_MARKER)
+    if not _is_user(record):
+        return False
+    return is_own_prompt_text("\n".join(loop_transcript.record_texts(record)))
 
 
 def is_passed(record):

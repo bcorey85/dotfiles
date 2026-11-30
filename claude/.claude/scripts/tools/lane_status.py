@@ -70,7 +70,6 @@ import system_resources
 EXIT_PROBLEMS = 1
 EXIT_FAILED = 2
 WORKING_STATUS = "working"
-FINISHED_STATUSES = ("idle", "done")
 CLAUDE_COMMAND = "claude"
 CHANGES_FLAG = "--changes"
 GIT_FLAG = "--git"
@@ -366,7 +365,7 @@ def finished_idle_text(lane, state, agents, process_rows):
     inside = herdr_agents.agents_in(lane["worktree"], agents)
     if not inside:
         return ""
-    if any(agent.get("agent_status") not in FINISHED_STATUSES for agent in inside):
+    if not all(herdr_agents.is_waiting(agent) for agent in inside):
         return ""
     return f", finished idle (Claude RSS {claude_rss_text(lane['worktree'], process_rows)})"
 

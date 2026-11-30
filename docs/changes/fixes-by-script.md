@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-910 fix notes
+911 fix notes
 
 Recent: the 7 days up to 2026-11-29, the newest note.
 
@@ -45,9 +45,9 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/refactor-flow | 13 | 1 |
 | script/verify-common | 12 | 1 |
 | script/check-output | 11 | 1 |
+| script/lane-status | 11 | 9 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 2 |
-| script/lane-status | 10 | 8 |
 | script/memory-cap-scope | 10 | 9 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 6 |
@@ -130,6 +130,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/git-calls | 2 | 0 |
 | script/git-commit-calls | 2 | 1 |
 | script/hook-python | 2 | 0 |
+| script/human-turn-lookup | 2 | 2 |
 | script/land-lane | 2 | 2 |
 | script/ledger-deferred | 2 | 0 |
 | script/log-escape-check | 2 | 0 |
@@ -186,6 +187,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/code-step-gates | 1 | 0 |
 | script/code-stop-record | 1 | 0 |
 | script/commit-pathspec | 1 | 1 |
+| script/cut-off-turn | 1 | 1 |
 | script/deny-rule-check | 1 | 1 |
 | script/detach | 1 | 0 |
 | script/dirty-writers | 1 | 1 |
@@ -202,7 +204,6 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/git-raw-diff | 1 | 1 |
 | script/herdr-lane-sweep | 1 | 1 |
 | script/hook-local-row | 1 | 0 |
-| script/human-turn-lookup | 1 | 1 |
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
 | script/lane-env | 1 | 1 |

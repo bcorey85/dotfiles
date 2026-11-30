@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1361 changes
+1362 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -109,6 +109,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Fixed
 
 * [A herdr-lane-continue prompt is no longer read as the user's ruling](notes/2026-11-29-a-herdr-lane-continue-prompt-is-no-longer-read-as.md) [shared/human-turn-lookup, script/herdr-lane-continue] human_turn_lookup refuses a human-origin turn whose text starts with the herdr-lane-continue marker, so ruling_relay no longer records that prompt as the user's ruling.
+* [one check decides the lane-continue prompt](notes/2026-11-29-one-check-decides-the-lane-continue-prompt.md) [script/cut-off-turn, script/human-turn-lookup, script/lane-status] cut_off_turn and human_turn_lookup now share one test for the herdr-lane-continue prompt, so a reminder block before the marker no longer splits them.
 * [A /code run cannot end on a ticked close pass without /close-branch and ticked boxes](notes/2026-11-29-a-code-run-cannot-end-on-a-ticked-close-pass.md) [script/fork-close-pass, script/staged-claim-gate, script/coder-gate] A script check sends a /code fork back at SubagentStop and at SubagentHandback when a coder ticked a close-pass phase and the fork never ran /close-branch, or a counted criteria box is still open.
 * [A lane records its owning session and the listing follows it](notes/2026-11-29-a-lane-records-its-owning-session-and-the-listing.md) [script/herdr-worktree, script/herdr-lane-resume, script/lane-status, script/lanes] The lane file stores the session id of the session that started the lane, herdr-lane-resume --reown rewrites it, and lane_status --git prints the owner's live name or orchestrator gone.
 * [herdr-worktree names the commits a base lacks](notes/2026-11-29-herdr-worktree-names-the-commits-a-base-lacks.md) [script/herdr-worktree] herdr-worktree prints how many commits of origin's default branch an explicit base lacks, and still creates the worktree.

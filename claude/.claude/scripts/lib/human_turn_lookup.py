@@ -79,10 +79,9 @@ def human_text(row):
     prompt = user_prompts.prompt_text(row)
     if prompt is None:
         return None
-    words = user_prompts.user_words(prompt)
-    if words.lstrip().startswith(cut_off_turn.PROMPT_MARKER):
+    if cut_off_turn.is_own_prompt_text(prompt):
         return None
-    return words
+    return user_prompts.user_words(prompt)
 
 
 def human_turns(transcript):

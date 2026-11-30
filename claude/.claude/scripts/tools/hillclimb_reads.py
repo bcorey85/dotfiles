@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hillclimb_reads.py: list every transcript of a hillclimb run that has a page or is gone, and count the rest,
-print each in pages with no text cut, record what was printed and quoted, and refuse a run with an
-unread transcript.
+print each in pages (image data and the rows counted as `left out` aside, no text is cut), record what was printed
+and quoted, and refuse a run with an unread transcript.
 
   hillclimb_reads.py list [<session id>...] [--since TS] [--until TS]    start a run (no id: this session and its lanes)
   hillclimb_reads.py list --run <id>                                   reprint a run, adding what appeared since

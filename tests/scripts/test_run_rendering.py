@@ -179,6 +179,19 @@ class StaleFileTests(RunRenderingCase):
         checked = self.run_script("check", run)
         self.assertIn(f"{gone}.jsonl (top-level): gone from the disk", checked.stdout)
 
+    def test_a_missing_transcript_stays_gone_with_a_window_and_reads_as_no_old_file(self):
+        gone, live = reads.session_id(1), reads.session_id(2)
+        self.write(f"{gone}.jsonl", self.in_window_rows())
+        self.write(f"{live}.jsonl", self.in_window_rows("a line of the live transcript"))
+        run, _text = self.listed(gone, live, "--since", WINDOW_START)
+        (self.project / f"{gone}.jsonl").unlink()
+        again = self.run_script("list", "--run", run)
+        self.assertIn(f"{gone}.jsonl top-level GONE", again.stdout)
+        self.assertNotIn("no row in the window", again.stdout)
+        checked = self.run_script("check", run)
+        self.assertIn(f"{gone}.jsonl (top-level): gone from the disk", checked.stdout)
+        self.assertNotIn("no row in the window", checked.stdout)
+
     def test_an_old_unnamed_stored_file_is_no_item_and_an_old_named_one_prints_in_its_row(self):
         session = reads.session_id(1)
         rows = [reads.user_row("hello", "2026-11-29T12:00:00.000Z"),
@@ -212,7 +225,8 @@ class CountLineTests(RunRenderingCase):
         self.assertRegex(text, re.compile(counts, re.MULTILINE))
         self.assertRegex(text, re.compile(r"^files that are not transcripts: 2, 12 bytes$", re.MULTILINE))
         self.assertNotIn("file that is not a transcript", text)
-        self.assertNotIn("no row in the window\n1.", text)
+        self.assertNotIn(f"{no_row}.jsonl", text)
+        self.assertNotIn(f"{unopened}.jsonl", text)
 
 
 if __name__ == "__main__":

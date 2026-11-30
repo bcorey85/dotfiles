@@ -142,9 +142,12 @@ class FailedPollTests(WasteCase):
         found = self.moments(rows, waste.POLL)
         self.assertEqual(len(found), 1)
 
-    def test_a_gap_over_120_seconds_is_no_poll(self):
-        rows = [*pair("a", "free -m", "1", 0), *pair("b", "free -m", "2", 130), *pair("c", "free -m", "3", 260)]
-        self.assertEqual(self.moments(rows, waste.POLL), [])
+    def test_a_gap_of_120_seconds_is_a_poll_and_121_is_not(self):
+        for gap, expected in ((120, 1), (121, 0)):
+            with self.subTest(gap=gap):
+                rows = [*pair("a", "free -m", "1", 0), *pair("b", "free -m", "2", gap),
+                        *pair("c", "free -m", "3", 2 * gap)]
+                self.assertEqual(len(self.moments(rows, waste.POLL)), expected)
 
     def test_changing_image_results_are_no_repeat(self):
         def image_result(call_id, data, second):
@@ -170,10 +173,6 @@ class FailedPollTests(WasteCase):
         not_started = pair("b", "sleep 300", "The command was not started: x", 4, True)
         self.assertEqual(self.moments(denied, waste.POLL), [])
         self.assertEqual(self.moments(not_started, waste.POLL), [])
-
-    def test_an_interrupted_sleep_is_no_poll(self):
-        interrupted = pair("a", "sleep 300", "[Request interrupted by user for tool use]", 0, True)
-        self.assertEqual(self.moments(interrupted, waste.POLL), [])
 
     def test_an_interrupted_sleep_is_one_harness_moment_and_no_poll(self):
         interrupted = pair("a", "sleep 300", "[Tool call interrupted: sleep 300]", 0, True)
@@ -272,10 +271,6 @@ class OversizedRereadTests(WasteCase):
         file.write_text(good + "not json\n" + "[1]\n" + good + '{"type": "user"', encoding="utf-8")
         scan = waste.transcript_moments(file, transcript_pages.OPEN_WINDOW)
         self.assertEqual(scan.unread_lines, 2)
-
-    def test_the_scan_counts_the_steps_not_read(self):
-        scan = self.scan(pair("a", "echo 1 > x; cat /f", "t", 0))
-        self.assertEqual(scan.unread_steps, 1)
 
 
 class DeliveryTests(WasteCase):

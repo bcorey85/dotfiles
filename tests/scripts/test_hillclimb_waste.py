@@ -19,10 +19,13 @@ def row(kind, second, content):
             "requestId": f"r{second}", "message": {"role": kind, "content": content}}
 
 
-def call_rows(call_id, second, command="ls"):
+def call_rows(call_id, second, command="ls", usage=None):
     use = {"type": "tool_use", "id": call_id, "name": "Bash", "input": {"command": command}}
     done = {"type": "tool_result", "tool_use_id": call_id, "content": "same", "is_error": False}
-    return [row("assistant", second, [use]), row("user", second + 1, [done])]
+    call_row = row("assistant", second, [use])
+    if usage:
+        call_row["message"]["usage"] = usage
+    return [call_row, row("user", second + 1, [done])]
 
 
 class HillclimbWasteTests(unittest.TestCase):
@@ -64,6 +67,18 @@ class HillclimbWasteTests(unittest.TestCase):
         self.assertIn("compact file reference", lines[harness_at + 1])
         self.assertIn("request: not read", result.stdout)
         self.assertIn("moments: 3 (1 harness-caused)", result.stdout)
+        # two calls of '{"command":"ls"}' (16 chars) and a result of "same" (4 chars): 40 chars
+        self.assertIn("item ~10 tokens (chars/4), request: not read", toolkit_lines[1])
+
+    def test_a_moment_with_usage_prints_the_request_input_tokens(self):
+        file = self.root / "work.jsonl"
+        usage = {"input_tokens": 100, "cache_read_input_tokens": 50}
+        rows = [*call_rows("a", 0, usage=usage), *call_rows("b", 2, usage=usage)]
+        file.write_text("".join(json.dumps(each) + "\n" for each in rows), encoding="utf-8")
+        self.make_run([file])
+        result = self.run_script(RUN_ID)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("request 300 input tokens (usage)", result.stdout)
 
     def test_an_unknown_run_exits_one_with_a_message(self):
         result = self.run_script("ffffffffffff")

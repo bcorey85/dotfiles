@@ -84,13 +84,8 @@ def _reader_operands(name, raw_operands, directory):
 
 def _option_words(words):
     """The words before a `--` that start with `-`, a lone `-` left out."""
-    options = []
-    for word in words:
-        if word == "--":
-            break
-        if word.startswith("-") and word != "-":
-            options.append(word)
-    return options
+    before_separator = shell_command.options_before_separator(words)
+    return [word for word in before_separator if word.startswith("-") and word != "-"]
 
 
 def _sed_effect(word):

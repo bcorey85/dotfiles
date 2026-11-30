@@ -24,7 +24,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
-* [Hillclimb list and check hold one transcript at a time and skip stale files](notes/2026-11-30-hillclimb-list-and-check-hold-one-transcript-at-a.md) [script/run-rendering, script/hillclimb-reads, script/lane-sessions, script/reader-compaction, script/run-transcripts] hillclimb_reads.py renders one transcript at a time, opens no transcript last written before the window, and prints count lines in place of a line for each item with no row and each other file.
+* [Hillclimb list and check hold one transcript at a time and skip stale files](notes/2026-11-30-hillclimb-list-and-check-hold-one-transcript-at-a.md) [script/run-rendering, script/hillclimb-reads, script/lane-sessions, script/reader-compaction, script/run-transcripts] hillclimb_reads.py renders one transcript at a time, renders no transcript last written before the window, and prints count lines in place of a line for each item with no row and each other file.
 * [A hillclimb page prints a result that quotes the stored mark once](notes/2026-11-30-a-hillclimb-page-prints-a-result-that-quotes-the.md) [script/transcript-pages, script/stored-result] The page renderer takes a tool result as stored only when its text starts with the stored tag and a header names the file, so a result that quotes the mark prints once.
 
 ## Week of 2026-11-23

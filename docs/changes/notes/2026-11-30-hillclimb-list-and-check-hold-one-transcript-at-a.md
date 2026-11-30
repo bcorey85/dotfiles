@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "fixed"
 title: "Hillclimb list and check hold one transcript at a time and skip stale files"
-description: "hillclimb_reads.py renders one transcript at a time, opens no transcript last written before the window, and prints count lines in place of a line for each item with no row and each other file."
+description: "hillclimb_reads.py renders one transcript at a time, renders no transcript last written before the window, and prints count lines in place of a line for each item with no row and each other file."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-30T09:47:57-06:00"}
 seq: 4
 kind: "fix"
@@ -14,7 +14,7 @@ test: "tests/scripts/test_run_rendering.py::OneRenderingAtATimeTests::test_no_tw
 
 ## Change
 
-`lib/run_rendering.py` holds the rendering of a hillclimb run and keeps the text of one transcript at a time. `list` and `check` open no transcript last written before `--since`; lane discovery and the reader look-up skip them too. A lane search reads at most 4 MiB of a file before it stops, and a note names each session where it stopped. `list` prints one count line for items with no row in the window and one for files that are not transcripts.
+`lib/run_rendering.py` holds the rendering of a hillclimb run and keeps the text of one transcript at a time. `list` and `check` render no transcript last written before `--since`. Lane discovery skips old fork parents and old copies of the session's own transcript; it searches an old lane file up to 4 MiB, and a forked lane's live file whole. A note names each session where a search stopped. `list` prints one count line for items with no row in the window and one for files that are not transcripts.
 
 ## Evidence
 
@@ -35,7 +35,7 @@ The window lists name the same items with pages, page counts, shared blocks and 
 
 ## Watch
 
-The lane-search notes of the next run: a lane whose branch lies past 4 MiB joins no run.
+The lane-search notes of the next run: a lane found only by its first branch, or by any branch in an old fork, joins no run when that branch lies past 4 MiB.
 
 ## Back-out
 

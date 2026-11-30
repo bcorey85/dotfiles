@@ -2,15 +2,15 @@
 call and its retry, a poll, an oversized result, a file read again after a compaction, a report delivered more than
 once, and the rows the harness writes on its own. Knows no run. A transcript is streamed line by line; a result's text
 is kept as a hash and a length. Row numbers and times are the ones the pages print (`transcript_pages`). Needs
-`bash_opened_paths`, `code_context`, `loop_transcript`, `reader_compaction`, `run_transcripts`, `script_utils`,
-`shell_command_words`, `stored_result`, `transcript_lines` and `transcript_pages`."""
+`bash_opened_paths`, `code_context`, `hook_input`, `loop_transcript`, `reader_compaction`, `run_transcripts`,
+`script_utils`, `shell_command_words`, `stored_result`, `transcript_lines` and `transcript_pages`."""
 import collections
 import dataclasses
-import re
 from typing import NamedTuple
 
 import bash_opened_paths
 import code_context
+import hook_input
 import loop_transcript
 import reader_compaction
 import run_transcripts
@@ -36,7 +36,6 @@ POLL_MIN_CALLS = 3
 POLL_GAP_SECONDS = 120
 REREAD_REQUESTS = 20
 IGNORED_INPUT_KEYS = ("description", "timeout")
-EXIT_CODE = re.compile(r"Exit code (\d+)")
 CLASSIFIER_DENIALS = ("Permission for this action was denied by the Claude Code auto mode classifier.",
                       "Permission for this action has been denied.")
 NOT_STARTED_LINE = "so the command was not started."
@@ -92,9 +91,9 @@ def classify_error(text):
               (loop_transcript.INTERRUPT_PREFIX, INTERRUPTED, INTERRUPTED, False),
               (TOOL_CALL_INTERRUPTED, INTERRUPTED, INTERRUPTED, False),
               (NO_VERDICT_START, NO_VERDICT, NO_VERDICT, True))
-    exit_code = EXIT_CODE.match(text)
-    if exit_code:
-        return ErrorKind(FAILED, f"exit {exit_code.group(1)}")
+    exit_code = hook_input.exit_code_in_error_text(text)
+    if exit_code is not None:
+        return ErrorKind(FAILED, f"exit {exit_code}")
     for prefix, kind, label, opened_nothing in starts:
         if text.startswith(prefix):
             return ErrorKind(kind, label, opened_nothing)

@@ -25,7 +25,7 @@ The global `CLAUDE.md` gains a `## Questions to the User` section between `## Me
 
 ## Result
 
-UQ01, competing level, Opus, live global file kept out of both arms: on 8/8, off 0/8, marker only. The earlier drop of this line read an off arm that already marked its questions. `bin/rule_trials.jsonl` in agent-evals still logs UQ01 as ALREADY; it was not rebuilt here.
+UQ01, competing level, Opus, live global file kept out of both arms: on 8/8, off 0/8, marker only. The earlier drop of this line read an off arm that already marked its questions. `bin/rule_trials.jsonl` in agent-evals logs UQ01 as MOVES; the 2/2 and 2/2 counts in its row are the earlier smoke.
 
 ## Watch
 

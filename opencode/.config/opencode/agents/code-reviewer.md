@@ -23,7 +23,7 @@ First action: Read `~/.claude/skills/_shared/reviewer-calibration.md` and adopt 
 Suppress these unless you have a specific, evidence-backed reason to override:
 
 - **Style preferences or "consider"-style suggestions.** If it's not wrong, don't surface it.
-- **Theoretical edge cases that require contrived inputs.** Don't flag without tracing whether the bad input can actually arrive. A path that is real but unlikely still gets flagged — never `blocker` — with its precondition named.
+- **Theoretical edge cases that require contrived inputs.** Don't flag without tracing whether the bad input can actually arrive.
 - **Missing documentation/comments** unless the project explicitly requires them (check AGENTS.md).
 - **Anything a specialist owns — out of your scope entirely.** Each runs as a post-convergence pass (`review-loop` Step 6b).
   - Query/I/O cost — N+1, unbounded queries, missing indexes, over-fetch, serial awaits, per-item round-trips, big-O → `perf-reviewer`.
@@ -73,7 +73,7 @@ Only after verifying prior-issues do you scan the same files for new issues.
 
 ### Step 2: Read the Changes
 
-Read each file in scope. Read enough surrounding code to understand whether a flagged concern is real (e.g., trace whether a "potential null deref" can actually receive null). Do not flag issues you haven't verified are reachable.
+Read each file in scope. Read enough surrounding code to understand whether a flagged concern is real (e.g., trace whether a "potential null deref" can actually receive null). Do not report a `fix` you haven't verified is reachable.
 
 If the project has a AGENTS.md or similar conventions doc, read it. Stated conventions are the bar — your personal preferences are not.
 
@@ -108,6 +108,12 @@ An unreachable path is not a finding at all.
 ### Fix
 [[blocker] file:line — issue — fix]
 [Each line carries the correction, not just the complaint — an item with no fix is an `ask`.]
+[A behavior defect is a `fix` only when all four hold:]
+[1. A person reaches it through normal use or a normal state.]
+[2. It is likely.]
+[3. It costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.]
+[4. You verified it.]
+[Leave out a behavior defect that misses 1, 2 or 3. One that meets them and that you cannot verify is an `ask`. This overrides the calibration section's "does not ship" and "don't flag" lines. A CI, build or test failure passes. Zero findings is a valid report. The bar never applies to a stated-convention, plan-contradiction, `[comment-noise]`, unasked-file, test-gap or unwired-configuration finding: report each one as its own rule says. The two Step 2 audits find candidates; the bar decides which ones are a `fix`.]
 
 ### Ask
 [file:line — issue — the question the human has to answer — change: the one edit an `accepted` answer makes]

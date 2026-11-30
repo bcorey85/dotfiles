@@ -21,7 +21,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
-* [73 low-value tests are deleted from three script test files](notes/2026-11-30-73-low-value-tests-are-deleted-from-three-script.md) [script/review-fix, script/git-discipline-gate, script/verify-prep] 73 tests the user approved for deletion are gone from the test files of review-fix, the git discipline gate and the verify-branch scripts.
+* [73 low-value tests are deleted from three script test files](notes/2026-11-30-73-low-value-tests-are-deleted-from-three-script.md) [script/review-fix, script/git-discipline-gate, script/verify-prep, script/verify-log] 73 tests the user approved for deletion are gone from the test files of review-fix, the git discipline gate and the verify-branch scripts.
 
 ## Week of 2026-11-23
 

@@ -6,7 +6,7 @@ description: "73 tests the user approved for deletion are gone from the test fil
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-30T09:36:43-06:00"}
 seq: 3
 kind: "user-rule"
-components: ["script/review-fix", "script/git-discipline-gate", "script/verify-prep"]
+components: ["script/review-fix", "script/git-discipline-gate", "script/verify-prep", "script/verify-log"]
 evidence: ["user rule", "tests"]
 watches: []
 test: ""

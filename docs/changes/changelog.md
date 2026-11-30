@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1371 changes
+1374 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -22,6 +22,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Added
 
 * [Each Claude Bash call runs in its own memory-capped scope](notes/2026-11-29-each-claude-bash-call-runs-in-its-own-memory.md) [script/agent-script-cap] zsh/.zshenv sources scripts/.local/lib/agent-script-cap.zsh, which moves the shell of each Claude Code Bash call into a transient systemd scope capped at 6G (AGENT_SCRIPT_MEMORY_MAX overrides) with no swap, so a script whose own memory passes the cap is killed alone.
+* [A hillclimb run reads every transcript of its sessions whole](notes/2026-11-29-a-hillclimb-run-reads-every-transcript-of-its.md) [skill/hillclimb, script/hillclimb-reads, script/transcript-pages, script/page-groups, script/reader-compaction] A script lists every transcript of a hillclimb run, subagents included, prints each in uncut pages, and refuses a run with a page that was not printed and quoted.
 * [herdr-lane-continue prompts each cut-off lane once](notes/2026-11-29-herdr-lane-continue-prompts-each-cut-off-lane-once.md) [script/herdr-lane-continue, script/herdr-wake-limited, shared/claude-pane-screen, shared/herdr-agents] After it prints every lane, herdr-lane-continue sends one prompt to each lane whose last turn was cut off, once per cut-off record, and skips a pane that shows a login line, the reset prompt or typed text.
 * [herdr-lane-continue lists each lane's last turn](notes/2026-11-29-herdr-lane-continue-lists-each-lane-s-last-turn.md) [script/herdr-lane-continue, shared/cut-off-turn] herdr-lane-continue prints one line per lane saying whether its Claude session's last turn was cut off, finished, an API error, interrupted or a pending question; it sends nothing to a pane.
 * [verify-log refuses a done close-pass row with open boxes](notes/2026-11-29-verify-log-refuses-a-done-close-pass-row-with-open.md) [script/verify-log, script/close-pass-boxes] verify-log --rows exits 2 and writes nothing for a done row that names a close-pass phase whose counted criteria boxes are open.
@@ -65,6 +66,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Hillclimb lists each time the user corrected the session](notes/2026-11-29-hillclimb-lists-each-time-the-user-corrected-the.md) [skill/hillclimb] The hillclimb skill lists each time the user corrected the session, repeated an instruction or said a message was unclear, with the steering line that failed; a line that exists becomes a check, a reword or a cut, never a second copy.
+* [Hillclimb prices only the candidates it queues and counts the skipped](notes/2026-11-29-hillclimb-prices-only-the-candidates-it-queues-and.md) [skill/hillclimb] The hillclimb skill prices only the candidates it queues, the report gives one skipped line with a count per reason, and a waste check with one line per waste kind replaces the mix check.
 * [Hillclimb names a cut only with a work-log count](notes/2026-11-29-hillclimb-names-a-cut-only-with-a-work-log-count.md) [skill/hillclimb] The hillclimb skill names a cut only with a work-log count behind it; with no rows, or no data-ingest folder, it says the work logs cannot answer and names no cut.
 * [Hillclimb queues a candidate only when it clears the triage bar](notes/2026-11-29-hillclimb-queues-a-candidate-only-when-it-clears.md) [skill/hillclimb] The hillclimb skill looks for waste first, queues a candidate only when it clears a triage bar (a waste moment with a toolkit cause seen once, a cut with a work-log count), skips a moment only one repo or a fleet of parallel sessions triggers, and names a ticket session as its main input.
 * [cut_off_turn reads pending calls newest first](notes/2026-11-29-cut-off-turn-reads-pending-calls-newest-first.md) [shared/cut-off-turn] pending_calls takes the records from the decided one on and scans for open calls newest first, so three helpers and the search for the decided record by identity go.

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1388 changes
+1389 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -146,6 +146,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [The toolkit now denies a second /code launch on a plan whose code-fork still runs](notes/2026-11-29-the-toolkit-now-denies-a-second-code-launch-on-a.md) [script/code-launch-gate] A Skill code launch on a plan whose code fork from the same session still runs is denied, with a message to use SendMessage.
 * [A coder's discard of uncommitted edits is denied](notes/2026-11-29-a-coder-s-discard-of-uncommitted-edits-is-denied.md) [agent/coder, script/git-discipline-gate] The git discipline gate now denies a coder's restore or checkout of paths that hold uncommitted edits, and tells the coder to undo its own edit with Edit.
 * [A herdr-lane-continue prompt is no longer read as the user's ruling](notes/2026-11-29-a-herdr-lane-continue-prompt-is-no-longer-read-as.md) [shared/human-turn-lookup, script/herdr-lane-continue] human_turn_lookup refuses a human-origin turn whose text starts with the herdr-lane-continue marker, so ruling_relay no longer records that prompt as the user's ruling.
 * [one check decides the lane-continue prompt](notes/2026-11-29-one-check-decides-the-lane-continue-prompt.md) [script/cut-off-turn, script/human-turn-lookup, script/lane-status] cut_off_turn and human_turn_lookup now share one test for the herdr-lane-continue prompt, so a reminder block before the marker no longer splits them.

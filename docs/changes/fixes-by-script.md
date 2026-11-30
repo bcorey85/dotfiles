@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-922 fix notes
+923 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -185,6 +185,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/ci-run | 1 | 1 |
 | script/clone-pairs | 1 | 0 |
 | script/close-pass-boxes | 1 | 1 |
+| script/code-launch-gate | 1 | 1 |
 | script/code-phase-start | 1 | 0 |
 | script/code-run-names | 1 | 1 |
 | script/code-step-gates | 1 | 0 |

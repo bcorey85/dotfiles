@@ -78,7 +78,7 @@ NO_LAUNCH_RECORD_ACTION = "launch-fix-run"
 STALE_RUN_FOLDER_FINDINGS_REMOVED = (
     f"An older {RUN_FOLDER_FINDINGS_NAME} in the run folder was removed; write a new one only if findings were "
     "deferred to this run.")
-PRINTED_RUN_LINE = "The first asks-done printed this fix run; run it now unless it already ran."
+PRINTED_RUN_LINE = "An earlier asks-done call prepared this fix run; run it now unless it already ran."
 
 
 def read_outcomes(argv, asks, allow_held=False):
@@ -578,11 +578,10 @@ def unprinted_deviation_lines(target, asks, outcomes, notes, decided_by):
     return deviation_lines
 
 
-def write_unprinted_fix_run(state, target, finding_lines, decided_by):
+def write_unprinted_fix_run(state, target, finding_lines):
     """Writes the findings file for a fix run not yet printed and returns its path, else None. The write comes
     before the latch: a failed write leaves the state unlatched, so a retry prints the run. The launch line also
     goes to the top of state as pending, until the launch of that run clears it."""
-    target.setdefault(ASKS_DECIDED_BY_KEY, uniform_deciders(target["asks"], decided_by))
     if not finding_lines or target.get("asks_redispatched"):
         return None
     findings_file = write_findings_file(finding_lines)
@@ -593,7 +592,7 @@ def write_unprinted_fix_run(state, target, finding_lines, decided_by):
     return findings_file
 
 
-def stale_findings_lines(target):
+def remove_stale_findings_lines(target):
     """Removes the fix-findings.md an earlier run left in the target's run folder, so the launch cannot read it. The
     summary line that says so, or no line when none was there."""
     run_repo = packet_repo(target.get("relaunch_args") or [])
@@ -673,7 +672,11 @@ def log_corrected_outcomes(state, indexes, outcomes, notes, decided_by, relayed=
     corrected_asks = [state["asks"][index] for index in indexes]
     touches_rejection = any(REJECTED in (state["ask_outcomes"][index], outcomes[index]) for index in indexes)
     needs_repo = touches_rejection or any(is_approval_ask(item) for item in corrected_asks)
-    repo = required_packet_repo(state.get("relaunch_args") or []) if needs_repo else None
+    kept_outcomes = approval_restore.outcomes_without_restored(
+        outcomes, approval_restore.saved_restored_indexes(state))
+    leaves_fix_run = bool(finding_ask_indexes(state["asks"], kept_outcomes))
+    needs_launch_repo = leaves_fix_run and not state.get("relaunch_args")
+    repo = required_packet_repo(state.get("relaunch_args") or []) if needs_repo or needs_launch_repo else None
     refuse_damaged_approval_paths(repo, corrected_asks)
     approval_restore.refuse_corrections_of_state(state, indexes, outcomes)
     for index in indexes:
@@ -728,8 +731,8 @@ def correct_blocker(state):
     pending_line = state.get(PENDING_LAUNCH_KEY)
     launch_line = state.get("asks_launch_line")
     if pending_line and pending_line != launch_line:
-        return ("the pending fix run belongs to an earlier packet whose answers are no longer kept, so "
-                "--correct cannot change them.")
+        return ("the pending fix run is not the current packet's, so --correct can change no answers while it is "
+                f"pending: {pending_line}")
     if not pending_line and launch_line:
         return "the fix run of this packet already launched, so --correct cannot change its answers."
     if not pending_line and not state.get("ask_outcomes"):
@@ -744,7 +747,7 @@ def correct_blocker(state):
 
 
 def refuse_unless_correctable(state, packet_id):
-    """Refuses --correct after the fix run launched, with a pending run of an earlier packet, with no logged answers,
+    """Refuses --correct after the fix run launched, with a pending run of another packet, with no logged answers,
     at stage plan-impact or redispatch, while the first asks-done has unlogged asks, or for another packet."""
     blocker = correct_blocker(state)
     if blocker:
@@ -792,7 +795,7 @@ def command_correct_asks(options):
     summary_lines = [f"Corrected {len(indexes)} ask outcome row(s)."]
     findings_file = sync_pending_fix_run(state)
     if findings_file and first_print:
-        summary_lines += stale_findings_lines(state)
+        summary_lines += remove_stale_findings_lines(state)
     if findings_file:
         state["asks_redispatched"] = True
     save_fix_state(state)
@@ -949,8 +952,10 @@ def command_asks_done(argv):
     repo = repo_for_outcomes(target.get("relaunch_args") or [], asks, outcomes)
     refuse_damaged_approval_paths(repo, asks)
     finding_outcomes = approval_restore.restore_for_asks_done(target, repo, outcomes)
-    finding_lines = ask_finding_lines(asks, finding_outcomes, notes, uniform_deciders(asks, decided_by))
-    findings_file = write_unprinted_fix_run(state, target, finding_lines, decided_by)
+    deciders = uniform_deciders(asks, decided_by)
+    finding_lines = ask_finding_lines(asks, finding_outcomes, notes, deciders)
+    target.setdefault(ASKS_DECIDED_BY_KEY, deciders)
+    findings_file = write_unprinted_fix_run(state, target, finding_lines)
 
     logged_now = log_fix_ask_outcomes(target, asks, outcomes, decided_by)
     ask_counts, failures = logged_now.ask_counts, logged_now.failures
@@ -970,7 +975,7 @@ def command_asks_done(argv):
         # Only the first print removes a fix-findings.md an earlier run left, so the launch cannot read it; a later
         # --correct print must keep the one the session wrote for this run. It runs before the save that latches
         # the print, so a crash between the two lets the retry remove it.
-        summary_lines += stale_findings_lines(target)
+        summary_lines += remove_stale_findings_lines(target)
 
     if not failures:
         mark_packet_answered(state, target)

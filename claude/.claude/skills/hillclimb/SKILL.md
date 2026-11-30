@@ -55,6 +55,9 @@ Waste, where tokens, calls or time bought nothing:
 - a review or fix round that changed nothing, or only wording
 - a poll, a sleep, a wait on work that was already done
 - a blocked or failed call sent again unchanged
+- a step in the wrong owner: the main session doing work a subagent, lane or script could own, or a hop that only relays
+- a model or context mismatch: Opus where Sonnet would do, an agent that re-reads context to do nothing
+- a stop for the user, or a stop for a ruling the session could make itself
 - the user corrected the session, repeated an instruction, or said a message was unclear; a new request is none of these
 
 Defects, where the work is wrong or its report is:

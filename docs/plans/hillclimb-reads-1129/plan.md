@@ -346,3 +346,8 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
 - Ruling by session dotfiles-hillclimb-reads, 2026-11-30: the second review from e50b244fc filed one ask (how many
   drafts gave a `~/dotfiles/` path). Applied: the bench's queue stub holds 5 drafts of the new text, all 5 with that
   path, and 4 of the old text, all 4 repo-relative. e39c9ed4b holds the price-line wording, so its real run loaded it.
+- Ruling by session agent-evals-c3, 2026-11-30: the brief's waste list gains three lines (a step in the wrong owner, a
+  model or context mismatch, a needless stop), because the main session may not open a page and a kind the brief lacks
+  is not found. The no-op rule line stays in the main list only. Proof: one pair on d2c8298a8's text and the new text,
+  stop at 1.0M fresh, reported as is. Final verify runs on the hash that holds these lines. Checked first: each page
+  header names the transcript file and agent type, and each assistant row prints `model=`.

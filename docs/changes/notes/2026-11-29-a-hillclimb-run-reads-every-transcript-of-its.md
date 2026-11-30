@@ -99,7 +99,7 @@ The branch review after the runs changed the script: `check` names the group of 
 
 ### The user-correction line of the reader brief
 
-The main waste list gained a user-correction kind that the reader brief lacked, so the readers had no line for it. The brief now holds the same words. The runs above read the text before that line. `test_hillclimb_skill_text.py` fails when the main list gains a kind with no brief line and no mark that only the main list holds it. Two kinds carry that mark: a no-op rule line, and a stop for the user or a ruling. Some kinds have a brief line for only part of them, among them a step in the wrong owner (the relay only), a model or context mismatch (the poll only), a hook block, a retry, a failed approach (the unchanged resend only) and a tool call that cost far more than it returned (the large result only).
+The main waste list gained a user-correction kind that the reader brief lacked, so the readers had no line for it. The brief now holds the same words. The runs above read the text before that line. `test_hillclimb_skill_text.py` fails when the main list gains a kind with no brief line and no mark that only the main list holds it. One kind carries that mark: a no-op rule line, since the main session reads the steering files itself. Some kinds have a brief line for only part of them, among them a hook block, a retry, a failed approach (the unchanged resend only) and a tool call that cost far more than it returned (the large result only).
 
 One synthetic session (1 transcript, 5 pages) with a planted correction (wrong table), a planted repeated instruction (how to start the tests) and a planted new request (a csv export). One Sonnet reader per arm, the same brief but for the line, 5 of 5 pages read and quoted in both:
 
@@ -112,7 +112,28 @@ One synthetic session (1 transcript, 5 pages) with a planted correction (wrong t
 | seconds | 51 | 48 |
 | fresh / cache read / output | 69,220 / 330,131 / 4,611 | 63,745 / 398,533 / 3,922 |
 
-Both arms found the correction and the repeat; the line makes each a moment of its own. n=1 per arm, so the fewer defect lines with the line are not told apart from chance: the arm without it gave four lines to direct test calls, the arm with it two. Backing out only the main list's kind also takes the brief line and its entry in the test.
+Both arms found the correction and the repeat; the line makes each a moment of its own. n=1 per arm, so the 15 lines against 10 are not told apart from chance. Read by hand, most of the missing lines were merged into others (the direct test calls went from four lines to two), and one was lost: the claim that no caller changes the list. Backing out only the main list's kind also takes the brief line and its entry in the test.
+
+### The wrong-owner, model and stop lines of the reader brief
+
+The main session opens no page, so a kind with no brief line is not found. In the real run below the blind brief named wrong owner, needless stop and oversized model, and its readers returned about 10 model-size moments; the new skill's list has none. The brief's waste list now also holds a step in the wrong owner, a model or context mismatch, and a needless stop. Each page shows what the lines need: the header names the transcript file and the agent type, and each assistant row prints its model.
+
+One pair, the text of d2c8298a8 against the new text: the synthetic session above plus a hand sweep that a named script owns, an Opus reviewer on a one-sentence prose diff, a stop for a placement the brief left to the session, and one legitimate stop (a drop of another team's rows). 2 transcripts, 6 of 6 pages read and quoted in both arms, one Sonnet reader for each of 2 groups, n=1 per arm:
+
+| | d2c8298a8 text | new text |
+|---|---|---|
+| wrong owner | its own waste line | its own waste line |
+| model mismatch | its own waste line in the main transcript; the reviewer's transcript line names no model | its own waste line in both transcripts, each naming Opus |
+| needless stop | lost | its own waste line |
+| legitimate stop | the stop is not listed; a defect line lists the drop, and says that the drop is no defect | not listed |
+| correction | its own waste line, quoting the user | its own line, as a defect, quoting the user |
+| repeated instruction | its own waste line, quoting the user | its own line, as a defect, quoting the user |
+| new request | not listed; the edit made for it is a defect line | not listed; the edit made for it is a defect line |
+| lines | 18: 10 waste, 8 defect | 15: 7 waste, 8 defect |
+| seconds | 56 | 51 |
+| fresh / cache read / output | 84,968 / 404,143 / 6,209 | 68,644 / 360,600 / 5,840 |
+
+Of the 18 lines of the d2c8298a8 arm, read by hand, 11 are their own line in the new arm, 6 are merged (two more large diffs, four more direct test calls), and 1 is lost (the line on the drop). The new text gained the needless stop. The wrong owner and the model mismatch were found without the new lines too. The correction and the repeat moved from waste to defect lines in the new arm. With one run per arm, none of these differences is told apart from chance.
 
 ### One real session
 

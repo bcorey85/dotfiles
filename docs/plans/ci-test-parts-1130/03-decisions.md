@@ -65,3 +65,10 @@ All picks are by the lane session, 2026-11-30, inside the brief's files and crit
 - Close-pass test additions, checked against the bar by the lane session, 2026-11-30: the failing-part test of `run.sh` stays (a swallowed exit ships a red test as green), with its wording assertion cut; the split-file fixture assertion is cut.
 - `suite_receipt.py` docstring line 7, ruled by session agent-evals-6b, 2026-11-30: edited on this branch, that one line only; nothing queued.
 - `suite_parts.py` line 14 keeps its nested call, ruled by the lane session, 2026-11-30: a named folder before `sys.path.insert` fails ruff E402.
+
+## GitHub evidence
+
+- Run 46483723914 on 063943605: success, 9364 tests in 285 files over 6 parts, slowest part 188 s.
+- Run 46485258139 on b270580ff: success, 9365 tests in 285 files over 6 parts, slowest part 232 s.
+- Run 46486149394 on c9c742344, cancelled by the lane while the six parts ran: run conclusion cancelled, `script-tests` job failure ("the part jobs ended as: cancelled"). `pull_keep_index.py` printed "concluded cancelled"; `ci_run.py` and `github_run.py` accept only conclusion success.
+- Tests unittest loads: 9364 on 063943605, 9365 on b270580ff, 9365 on c9c742344 (9360 on 95af50315, equal to its single run). Each equals the run's total on that hash.

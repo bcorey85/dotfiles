@@ -44,7 +44,7 @@ Exception: genuinely NO design decisions (exactly one reasonable approach) → s
 
 ## Placement
 
-Place new logic by what it knows, not by how many callers it has today. A function or inline block that would work unchanged on another module's data, because it takes plain values or any record and reads no module table or rule, goes in the repo's shared utility directory now: generic types, named for what it does, exported and tested there. If one step mixes generic work with a module rule, split it: the generic part goes to shared, the rule stays in the module.
+Place new logic by what it knows, not by how many callers it has today. A function or inline block that would work unchanged on another module's data, because it takes plain values or any record and reads no module table or rule, goes in the repo's shared utility directory now: generic types, named for what it does, exported there. If one step mixes generic work with a module rule, split it: the generic part goes to shared, the rule stays in the module.
 
 ## Reuse Map
 

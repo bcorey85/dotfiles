@@ -1,6 +1,6 @@
 ---
 name: test-intent-reviewer
-description: "Audits whether changed tests pin intent or implementation. Dispatched by /test-audit and /close-branch with scope: cull, or by the user with scope: bug-pinning."
+description: "Audits whether changed tests pin intent or implementation. Dispatched by /test-audit and /close-branch with scope: cull, by /test-audit cull-all with scope: cull-all, or by the user with scope: bug-pinning."
 model: opus
 tools: Bash, Read, Glob, Grep, LSP
 color: yellow
@@ -33,12 +33,13 @@ Always label each finding with its oracle strength: `spec-backed` or `derived-lo
 
 You will be given the exact list of changed files (test files + the source under test). Do not sweep the whole suite — that is `test-reviewer`'s job. For each changed test file, enumerate the assertions that were added or modified.
 
-**Your dispatcher names one of two halves. Run that half only.**
+**Your dispatcher names one scope. Run that scope only.**
 
 - **`scope: bug-pinning`** (explicit user dispatch, one phase's diff) — run Step 3. **Skip Steps 4 and 5 entirely** and omit their sections.
 - **`scope: cull`** (from `/test-audit` and `/close-branch`, the assembled branch diff) — run Steps 4 and 5. **Skip Step 3 entirely** and omit its section.
+- **`scope: cull-all`** (from `/test-audit cull-all`, a list of test files) — run Step 6 and report in its form. **Skip Steps 1, 3, 4 and 5** and the changed-test limit above.
 
-Scope missing from the dispatch → say so and run **both**.
+Scope missing from the dispatch → say so and run `bug-pinning` and `cull`, never `cull-all`.
 
 ## Step 3 — Audit each assertion against the oracle
 
@@ -62,7 +63,21 @@ Then the absence pass, for promises no assertion touches. Enumerate the plan's p
 
 Every WEAK finding cites the plan line it under-pins. **No plan citation → UNVERIFIABLE, not WEAK.** Recommended fix names the exact stronger assertion — route is `/fix`.
 
+## Step 6 — Cull all (`scope: cull-all` only)
+
+Judge every test in the files the dispatch lists, whoever added it. For each test, in order:
+
+1. Open the code it exercises. Name the `file:line` of the branch it checks and one mutation there that makes it fail. Cannot name both → `UNSURE`.
+2. It covers a criterion the test, the ticket or the plan names → `KEEP`.
+3. Another test, which you open and read, fails on the same mutation with the same input shape → `CULL-COVERED`, naming that survivor as `file:line`.
+4. The failure is reached in normal use, is likely, and loses work, writes a wrong record, crashes, ships a defect unseen or breaks security → `KEEP`.
+5. Otherwise → `CULL-MINOR`, naming the failure that will no longer be caught.
+
+Never name a survivor that you cull. Never propose folding tests into a table. Report one line per test: `test file:line | verdict | code file:line | mutation | survivor or failure`.
+
 ## Output Format
+
+`scope: cull-all`: Step 6's lines only, with a count per verdict.
 
 ```
 ## Test-Intent Audit

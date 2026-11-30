@@ -34,9 +34,16 @@ The user will specify a scope via arguments. Interpret it as follows:
 
 **Step 1: Map test files to source files.** Find the scope's test files and the source files that should be tested; build the map of which source modules have tests and which do not.
 
-**Step 2: Coverage gaps.** Untested modules, untested public functions, and untested branches of tested functions. Business logic, state transitions, data transformations, and conditional logic must be tested; simple CRUD, pass-through code, data classes, constants, and pure config are not gaps.
+**Step 2: Coverage gaps.** A missing test is a `fix` only when all four hold:
 
-**Step 3: Test quality.** Weak assertions (the test passes but proves nothing), brittle tests (break on a harmless refactor), stale tests (no longer match the source), and missing test patterns (negative, idempotency, state-transition).
+1. A person reaches the failure it would catch through normal use or a normal state.
+2. That failure is likely.
+3. It costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.
+4. No existing test catches it: you read the nearest test, and the bullet says what it misses.
+
+Leave out every other gap. A missing case, row, assertion or fixture in an existing test meets the same bar: never ask for one to make a test more complete. Zero gaps is a valid report. An acceptance criterion, a ticket line or a plan test strategy that no test checks is a gap whatever its cost. The bar never applies to Steps 3b and 3c.
+
+**Step 3: Test quality.** Weak assertions (the test passes but proves nothing), brittle tests (break on a harmless refactor) and stale tests (no longer match the source). Report a weak assertion only when the bug it lets through meets 1 to 3 of Step 2, or when it leaves an acceptance criterion, a ticket line or a plan test strategy unchecked.
 
 **Step 3b: Assertions against the spec.** When you are given acceptance criteria, a ticket or a plan, read every expected value against them: each reason, status, error, message, boundary and post-condition a test pins. The acceptance criteria outrank the ticket and plan. An assertion that contradicts them is a `fix` finding even when the code passes it: change it to what they say. An assertion on a detail they all leave open is an `ask`: keep the assertion and name the open question.
 
@@ -59,7 +66,7 @@ Every finding MUST include the specific file path and line numbers so a coder ag
 
 ### Coverage Gaps in Business Logic
 
-- fix: [source file:line — function/method name, what is not tested, why it matters]
+- fix: [source file:line — function/method name, the failure, how a person reaches it, what it costs, the nearest test and what it misses]
 
 ### Assertions the Spec Does Not Support
 
@@ -77,10 +84,6 @@ Every finding MUST include the specific file path and line numbers so a coder ag
 ### CULL: Dead / Low-Value Tests (branch scope only)
 
 - fix: [test file:line — test name, which cull shape it matches, deletion recommendation]
-
-### Missing Edge Cases and Error Paths
-
-- fix: [source file:line — function name, missing cases, example test scenarios]
 
 ### Brittle Tests
 

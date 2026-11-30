@@ -44,6 +44,20 @@ Of the plan's examples, both `free -m` polls, four of its nine re-reads, the fil
 
 484 tests in ten files pass.
 
+Reader tokens on that window, Sonnet readers, read from the readers' own transcripts (fresh is input plus cache creation). How the before figure was counted is not recorded.
+
+| | readers | pages | fresh | cache read |
+|---|---|---|---|---|
+| before | 28 | 195 | 2.4M | 15.9M |
+| after, every reader | 24 | 124 of 127 | 2.02M | 13.81M |
+| after, without the stopped t7 reader | 23 | 124 of 127 | 1.97M | 13.58M |
+
+The after run is incomplete: `check` exits 1 with 10 of 10 transcripts and 124 of 127 pages read.
+
+- Reader t7 stopped at page 17 of 23 and gave no cause. Its report ended with the `stopped at page` line the brief requires and did not claim done. A second reader on t7 read pages 17 to 23. The first one's moments are kept.
+- The reader on shared1 read nothing. The run was listed with the base code and names 5 shared blocks that the new pages no longer hold, so `next` stopped with "gone from the disk". The base code has the same stop. The 3 pages left in that group are unread, and no second reader was started on it.
+- The second t7 reader saw page 17 cut: `next` with no quote reprints a page with exit 1, and the harness showed 10,040 characters of it. The first reader had read that page whole.
+
 ## Watch
 
 The `shell steps not read` count of the next run: a re-read through a step the shell reader cannot split makes no moment.

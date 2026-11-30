@@ -14,6 +14,8 @@
 - **AC11** — A moment the harness causes is marked as such, apart from the rest.
 - **AC13** — The skill runs it before the readers and takes its lines as moments. The reader brief keeps every waste kind that needs judgment, all defects and the reading of every page. The main session still decides whether a repeat was needed.
 - **AC16** — A transcript that is missing stays listed as gone in `list` and `check`, and is not hidden by the no-row count line.
+- **AC17** — The waste command, given an unknown run or a run with an unreadable transcript, names it on stderr, exits 1, and still prints the moments of the transcripts it could read.
+- **AC18** — The waste command says how many transcript lines it could not parse, whenever any were skipped, so a reader knows the moments are not complete.
 - **AC19** — A subagent transcript written in the window under a lane that is old is still part of the run, and a lane whose branch name is found only late in its file is still linked to its run.
 - **AC20** — Each time the lane search stops short (old fork parent not read whole, branch search stopped at 4 MiB), `list` prints a note naming the session.
 
@@ -27,7 +29,3 @@
   Needs the real transcripts, which no test may open.
 - **AC14** — Reader tokens on one fixed window, before and after, are in the change note.
   Needs a real reader run and its token counts.
-- **AC17** — The waste command, given an unknown run or a run with an unreadable transcript, names it on stderr, exits 1, and still prints the moments of the transcripts it could read.
-  Shown by a command in the verify pass; agent-evals-c3 dropped the test, 2026-11-30.
-- **AC18** — The waste command says how many transcript lines it could not parse, whenever any were skipped, so a reader knows the moments are not complete.
-  Shown by a command in the verify pass; the criteria owner ruled that an added criterion is no reason for a test.

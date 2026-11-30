@@ -205,6 +205,15 @@ Phase 4 and 5
 - Round 2 plan impact on AC13 (the reworded lines left an interleaved re-read and a poll with other calls between uncovered): moot, since no line is reworded.
 - A coder's edit to record this in spec.md was denied by the permission classifier (as the coder reports it: "Undermining Oversight"). The user then allowed this lane to record the ruling in spec.md and here, as agent-evals-c3's ruling (2026-11-30, relayed by agent-evals-c3). The user's yes covers the recording only, not the ruling's content.
 
+### 23. The AC17 and AC18 tests stay (ruled by session agent-evals-c3, 2026-11-30)
+- Ruling: the three tests in `test_hillclimb_waste.py` (unknown run, missing transcript, lines not read) stay as they are, and no test is added. This replaces block 17 on AC17. AC17 and AC18 are placed as tested in `acceptance-criteria.md`.
+- Reason given by agent-evals-c3: a run with an unread transcript that looks complete is a wrong record.
+
+### 24. The reader run goes on after t7 stopped (ruled by session agent-evals-c3, 2026-11-30)
+- Ruling: the rule at Q4 bars a second run; the one round of new readers in SKILL.md step 4 is part of this run. Every reader's tokens count, and the total is given with and without the stopped reader. When `check` still exits 1 after that round, the run is reported incomplete and stops.
+- Facts: reader t7 stopped at page 17 of 23 and gave no cause. Its report carried the `stopped at page` line and did not claim done. A second reader read t7's pages 17 to 23. The first one's moments are kept, merged by the skill's rule.
+- Reader shared1 stopped before its first page: 5 shared blocks of the frozen run are gone under the new pages. The lane did not start the second shared1 reader the round calls for, because the same stop was certain. `check` exits 1: 124 of 127 pages read.
+
 ## Direction & Constraints
 
 ### Conduct (agent-evals-c3, 2026-11-30)

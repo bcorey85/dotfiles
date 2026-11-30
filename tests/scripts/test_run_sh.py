@@ -118,17 +118,19 @@ esac""")
         recorded = self.record_file.read_text()
         self.assertTrue(recorded.strip().endswith("parallel_tests.py"), recorded)
 
-    def run_with_receipt_stub(self, ruff_exit):
-        """Runs run.sh with a python3 stub that answers the tree question with TREE1 and records the receipt call."""
+    def run_with_receipt_stub(self, ruff_exit, run_arguments=(), parts_exit=0):
+        """Runs run.sh with a python3 stub that answers the tree question with TREE1 and records the receipt call
+        and the parts call."""
         write_stub(self.bin_dir / "ruff", f"exit {ruff_exit}")
         self.record_file = self.bin_dir / "recorded"
         write_stub(self.bin_dir / "python3", f"""case "$*" in
   *"suite_receipt.py tree"*) echo TREE1; exit 0 ;;
   *"suite_receipt.py record"*) echo "$*" >> {self.record_file}; exit 0 ;;
+  *"suite_parts.py"*) echo "$*" >> {self.record_file}; exit {parts_exit} ;;
   *) exit 0 ;;
 esac""")
         bash_path = shutil.which("bash")
-        return subprocess.run([bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)},
+        return subprocess.run([bash_path, str(SCRIPT), *run_arguments], env={"PATH": str(self.bin_dir)},
                               capture_output=True, text=True, timeout=30)
 
     def test_the_run_records_its_receipt_on_the_tree_taken_at_the_start_with_the_run_exit(self):
@@ -142,6 +144,19 @@ esac""")
                 self.assertIn("--tree TREE1", recorded)
                 self.assertIn(expected_exit, recorded, "a failed lint makes the receipt a failed run")
                 self.assertIn("--summary ", recorded)
+
+    def test_a_part_run_calls_the_parts_runner_with_the_part_and_records_no_receipt(self):
+        finished = self.run_with_receipt_stub(0, ("--part", "2/6", "--report", "out.json"))
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        recorded = self.record_file.read_text()
+        self.assertIn("suite_parts.py run 2/6 out.json", recorded)
+        self.assertNotIn("suite_receipt.py", recorded)
+
+    def test_a_part_run_whose_tests_fail_exits_1(self):
+        finished = self.run_with_receipt_stub(0, ("--part", "2/6", "--report", "out.json"), parts_exit=1)
+
+        self.assertEqual(finished.returncode, 1)
 
 
 if __name__ == "__main__":

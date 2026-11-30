@@ -29,8 +29,19 @@ permissions:
   contents: read
 
 jobs:
-  script-tests:
+  part:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    outputs:
+      part-1: ${{ steps.report.outputs.part-1 }}
+      part-2: ${{ steps.report.outputs.part-2 }}
+      part-3: ${{ steps.report.outputs.part-3 }}
+      part-4: ${{ steps.report.outputs.part-4 }}
+      part-5: ${{ steps.report.outputs.part-5 }}
+      part-6: ${{ steps.report.outputs.part-6 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -47,5 +58,34 @@ jobs:
       - name: Link ~/.claude to the repo config, as install does
         run: ln -s "$GITHUB_WORKSPACE/claude/.claude" "$HOME/.claude"
 
-      - name: Run script tests
-        run: bash tests/run.sh
+      - name: Run one part of the script tests
+        run: bash tests/run.sh --part ${{ matrix.part }}/${{ strategy.job-total }} --report "$RUNNER_TEMP/part-report.json"
+
+      - name: Publish the part report
+        id: report
+        run: echo "part-${{ matrix.part }}=$(cat "$RUNNER_TEMP/part-report.json")" >> "$GITHUB_OUTPUT"
+
+  script-tests:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every part succeeded
+        env:
+          PART_RESULT: ${{ needs.part.result }}
+        run: |
+          if [ "$PART_RESULT" != "success" ]; then
+            echo "the part jobs ended as: $PART_RESULT" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Check that the parts ran every test once
+        env:
+          PART_REPORTS: ${{ toJSON(needs.part.outputs) }}
+        run: printf '%s' "$PART_REPORTS" | python3 tests/suite_parts.py check

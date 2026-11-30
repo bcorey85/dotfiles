@@ -27,7 +27,7 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 
 ## Callers and events
 
-- Before you change a script's output, exit code or arguments, search the toolkit for every caller: skills, agents, hooks, other scripts and `settings.json`. Test that each caller still reads the new output.
+- Before you change a script's output, exit code or arguments, search the toolkit for every caller: skills, agents, hooks, other scripts and `settings.json`. Check that each caller still reads the new output.
 - For a hook script, capture one real event of each type that it reads, and keep it as a fixture. Write the code against the captured fields. Never assume that a field holds a result at that event: an agent launch event fires before the agent finishes.
 
 ## The ledger is optional
@@ -38,7 +38,7 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 ## Changes during a run
 
 - List each way that the input or the state can change while a run is open: the main session adds a phase or a step, the user edits the file, a step runs twice, the branch changes. Write a route only for a change that a session reported. Send every other change to one fallback stop that names the state and the recovery command.
-- Every verb ends with a next command, a stop with a reason, or done. Test a step script with a walk over every state and verb, not one happy path. The walk fails when a path repeats a step or never ends.
+- Every verb ends with a next command, a stop with a reason, or done. Test a step script with one walk over the normal path and one walk for each route a session reported. A walk fails when it repeats a step or never ends.
 
 ## Size
 
@@ -51,6 +51,8 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 
 - Put the tests in `~/dotfiles/tests/scripts/test_<script>.py`. Each test file reads the script path from one environment variable that defaults to the script in the tree the tests sit in. Run the tests from the worktree that holds the draft, before hand-over.
 - Run a changed test file through `python3 tests/parallel_tests.py <test file name>`, never through `python3 -m unittest` alone: the runner caps the workers and keeps each run inside a 600 s tool call.
-- Add a test that fails without the change. Copy each real input shape that broke into a fixture.
+- Add a test only for a bug a person will likely hit in normal use that loses work, writes a wrong record, crashes or ships a defect unseen, and that no existing test catches. It fails without the change. Any other fix gets no test code at all.
+- A new case, row, assertion, branch or fixture in an existing test meets the same bar. A test checks one behavior: never grow one to hold another fix.
+- Test the command a caller runs. Never test a private helper or a message's wording.
 - Before hand-over, run the draft over every real input that you collected and report "parsed N of M". Name each failure as a bad input or a script gap. For the plan format, `REAL_PLANS=1 bash tests/run.sh` runs that sweep over `~/dev`; the default run never reads `~/dev`.
 - Before you say that the change is done, run the tests the Quality check line of `~/dotfiles/CLAUDE.md` names for it: one script's change runs its own test file, not the full suite.

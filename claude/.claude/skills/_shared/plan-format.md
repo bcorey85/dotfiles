@@ -17,7 +17,10 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
   - stops before it and names the condition;
   - unless the task text already holds the release (who sent it, when, and their words verbatim): then the phase starts in one step and the coder packet carries that evidence.
 - A phase moved to another ticket is marked `- [-] Phase N: <title> — moved to <KEY>`. A `## Plan Deviations` line names `Phase N` and `<KEY>` with the user's sign-off (who and when). `/code` never runs it, and `/verify-branch` does not check it.
-- A plan lists a rule's case table as tests at one layer only. Each other entry point that applies the rule gets one wiring test, never the case table again.
+- Each ticket acceptance criterion that a unit test can practically check gets at least one test in the plan. A criterion that only an integration or end-to-end test can check gets that test. One that no test can check is listed under `## Manual only` in `acceptance-criteria.md` with the reason, and its phase's Manual Verification holds the scenario. A phase with no behavior keeps its checks in Automated Verification.
+- A plan names any other test only for a failure that a person reaches through normal use or a normal state, that is likely, and that costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.
+- Every other behavior of a phase is stated in Changes Required and gets no test. A test checks one behavior: a second input on the same path is not a test, and a case table never holds one that the bar leaves out. The exact value where a rule flips, such as an upload of exactly the size limit, is a behavior of its own: it gets a test when a wrong result there meets the bar.
+- A rule is tested at one layer. Each other entry point that applies it gets at most one wiring test.
 - Phases are VERTICAL slices (each independently verifiable end-to-end),
   never horizontal layers.
 - Keep each phase signable in one sitting — past ~8–10 semantic files (churn excluded), split on a natural seam into dependency-ordered slices, unless splitting loses end-to-end verifiability; then append `— atomic: <why>`.
@@ -131,7 +134,7 @@ A test covers a criterion by its behavior, never by a marker: it asserts at the 
 **File**: `path/to/file.ts`
 **Changes**: [specific changes, with code blocks to add/modify]
 
-List the test files the phase adds or changes too — the coder writes the phase's tests and asserts what Success Criteria and the acceptance criteria state.
+List the test files the phase adds or changes too, if any — the coder writes the tests the plan names and asserts what Success Criteria and the acceptance criteria state.
 
 ### Success Criteria
 
@@ -142,7 +145,7 @@ criteria to tests.
 #### Automated Verification:
 
 - [ ] **Build-verified**: build succeeds with zero errors — `<project build cmd>`
-- [ ] **Test-verified**: [specific test name/pattern] passes — `<project test cmd>`
+- [ ] **Test-verified**: [a test the bar in Format rules allows] passes — `<project test cmd>`
 - [ ] **Lint/type-verified**: no new errors — `<project lint/typecheck cmd>`
 
 <!-- Only when this phase leaves a Quality check step failing until a later phase: -->
@@ -160,7 +163,7 @@ Expected red: `<Quality check step>` until Phase <later id>
 
 ## Testing Strategy
 
-[Approach only. A unit that MUST be tested needs a behavior in Success Criteria or an acceptance criterion.]
+[Approach only.]
 
 ## Plan Deviations
 

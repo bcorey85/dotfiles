@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-918 fix notes
+921 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -22,8 +22,8 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 5 |
 | script/review-loop | 34 | 9 |
+| script/script-utils | 34 | 7 |
 | script/plan-format | 33 | 5 |
-| script/script-utils | 33 | 6 |
 | script/git-discipline-gate | 30 | 14 |
 | script/quality-check-cap | 25 | 3 |
 | script/pull-keep-index | 24 | 5 |
@@ -33,8 +33,8 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | agent/review-loop | 20 | 0 |
 | script/shell-command | 19 | 2 |
 | script/verify-prep | 19 | 1 |
+| script/code-review-start | 18 | 5 |
 | skill/review | 18 | 1 |
-| script/code-review-start | 17 | 4 |
 | script/review-launch | 17 | 9 |
 | script/code-wait | 16 | 4 |
 | script/inline-interpreter-hint | 16 | 9 |
@@ -53,15 +53,15 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/check-discovery | 9 | 6 |
 | script/herdr-lane-resume | 9 | 7 |
 | script/phase-asks | 9 | 2 |
+| script/phase-start | 9 | 5 |
 | script/check-scope | 8 | 0 |
-| script/phase-start | 8 | 4 |
+| script/parallel-tests | 8 | 2 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/herdr-worktree-prune | 7 | 5 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
-| script/parallel-tests | 7 | 1 |
 | script/wait-loop-gate | 7 | 4 |
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 2 |
@@ -112,6 +112,8 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/settings-hook | 3 | 2 |
 | script/shell-command-words | 3 | 2 |
 | script/shell-quoting | 3 | 0 |
+| script/suite-receipt | 3 | 2 |
+| script/tests-run | 3 | 2 |
 | script/worktree-snapshot | 3 | 0 |
 | skill/stage | 3 | 1 |
 | agent/code-fork | 2 | 0 |
@@ -149,9 +151,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/shell-steps | 2 | 0 |
 | script/signoff-lines | 2 | 2 |
 | script/source-text | 2 | 1 |
-| script/suite-receipt | 2 | 1 |
 | script/sweep-scratchpads | 2 | 0 |
-| script/tests-run | 2 | 1 |
 | script/transcript-pages | 2 | 2 |
 | script/unread-overwrite | 2 | 2 |
 | script/user-prompts | 2 | 2 |

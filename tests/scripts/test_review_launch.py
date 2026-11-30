@@ -712,6 +712,49 @@ class ReviewLaunchTest(unittest.TestCase):
         self.assertEqual(self.prompt_base(), reviewed)
         self.assertEqual(sorted(self.changed_since(self.prompt_base())), ["later.txt", "reviewed.txt"])
 
+    def newest_reviewable_base(self, home_environment):
+        with mock.patch.dict(os.environ, home_environment):
+            return reviewed_tree.newest_reviewable_base(self.repo.resolve())
+
+    def write_repo_file(self, name, text):
+        target = self.repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        self.git(self.repo, "add", "--", name)
+
+    def test_the_push_gates_base_is_launchable_after_a_fix_and_a_master_merge_with_a_resolved_page_conflict(self):
+        page = "docs/changes/changelog.md"
+        self.write_repo_file(page, "orig\n")
+        self.git(self.repo, "commit", "-q", "-m", "add the generated page")
+        self.git(self.repo, "checkout", "-q", "-b", "master-side")
+        self.write_repo_file("master_code.txt", "master's code\n")
+        self.write_repo_file(page, "master\n")
+        self.git(self.repo, "commit", "-q", "-m", "master moves")
+        self.git(self.repo, "checkout", "-q", "-")
+        self.write_repo_file(page, "base\n")
+        self.git(self.repo, "commit", "-q", "-m", "the reviewed page edit")
+        reviewed = self.head_sha()
+        home_environment = self.record_review()
+        self.write_repo_file("fix.txt", "the fix\n")
+        self.write_repo_file(page, "branch\n")
+        self.git(self.repo, "commit", "-q", "-m", "the fix")
+        conflicted = subprocess.run(["git", "merge", "--no-ff", "--no-commit", "master-side"], cwd=self.repo,
+                                    env={**os.environ, **GIT_ENV}, capture_output=True, text=True, check=False)
+        self.assertEqual(conflicted.returncode, 1, conflicted.stdout + conflicted.stderr)
+        self.write_repo_file(page, "master\n")
+        self.git(self.repo, "commit", "-q", "-m", "merge master")
+
+        fold = subprocess.run(["git", "merge-tree", "--write-tree", reviewed, "master-side"], cwd=self.repo,
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(fold.returncode, 1, "folding master-side into the reviewed base must conflict on the page")
+
+        push_gate_base = self.newest_reviewable_base(home_environment)
+        done = self.run_launch("--base", push_gate_base, edit_readme=False, env_overrides=home_environment)
+
+        self.assertEqual(push_gate_base, reviewed)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.changed_since(self.prompt_base()), ["fix.txt"])
+
     def test_a_bare_launch_on_a_clean_head_a_converged_review_covered_stops_with_an_empty_scope(self):
         # A merge HEAD, so that a fall-through from the reviewed state to the merge rule would launch.
         self.commit_merge()

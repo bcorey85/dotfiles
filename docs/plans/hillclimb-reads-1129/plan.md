@@ -210,6 +210,36 @@ Starts from the pushed hash of fix/hillclimb-bar that agent-evals-c3 sends; merg
    the rest; its first line is the count line of `check`. An incomplete run queues nothing.
 3. Live runs on two synthetic sessions, after agent-evals-c3 agrees to the cost; counts and tokens in the change file.
 
+### Launch commands of the live runs
+
+Both arms run the same command; only the skill file differs. `agent-evals-c3` repeats it on a real session after the
+branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, a fresh `git init` folder.
+
+1. Skill file: off arm `git show 017e06c21:claude/.claude/skills/hillclimb/SKILL.md`, on arm the branch's file. Write it
+   to `<work>/.claude/skills/hillclimb/SKILL.md`, with `~/agent-evals/` replaced by `<out>/agent-evals/` (a stub
+   `bin/build_queue.py`: `prior` prints `no match`, any other verb saves its input and prints a file name), and in the
+   on arm the `hillclimb_reads.py` path replaced by the tree's. Copy `toolkit-writing` beside it. The synthetic runs
+   also replaced the `moment_price.py` path by a stub ledger; a real session needs none.
+2. Config folder: `rule_meter_config.meter_config_dir(rule_meter.LOGIN_FILE)` of agent-evals, with the sessions' project
+   folders copied to its `projects/`.
+3. Environment: no `CLAUDE_CODE_SESSION*` variable, `AGENT_EVALS_BENCH_RUN=1`, `CLAUDE_CONFIG_DIR=<that folder>`,
+   `XDG_STATE_HOME=<out>/state`, working folder `<work>`, inside
+   `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0`.
+4. Command, with `<mcp.json>` naming only the ledger server (`ledger mcp`, `HOME` set to the home that holds its data):
+
+   ```
+   claude -p "/hillclimb <session ids>
+
+   Also write every moment you found, queued or not and over any limit of the report, to <out>/moments.md: one line
+   each, with the transcript file or session, what went wrong, and the name of the function, file, test or command it
+   is about. Write the report itself to <out>/report.md too." --model claude-opus-5-5 --setting-sources project
+   --strict-mcp-config --mcp-config <mcp.json> --add-dir <out>
+   --allowedTools "Bash,Read,Write,Glob,Grep,Skill,Agent,mcp__ledger__search,mcp__ledger__session"
+   --permission-mode auto --output-format stream-json --verbose > <out>/stream.jsonl
+   ```
+5. The scope proofs run `claude -p "/hillclimb" --resume <session id>` with the same flags and no
+   `mcp__ledger__session`.
+
 #### Automated Verification
 
 - [ ] **Verbs**: still pass after the merge - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_hillclimb_reads.py`

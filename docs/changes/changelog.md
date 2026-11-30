@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1375 changes
+1376 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [A plan names a test only for a criterion or a likely, costly failure](notes/2026-11-30-a-plan-names-a-test-only-for-a-criterion-or-a.md) [skill/eng-spec, skill/architect-core] A plan names at least one test for each acceptance criterion a unit test can check, and any other test only for a failure that is reached in normal use, likely and costly.
 * [A new test needs a likely, costly failure](notes/2026-11-30-a-test-needs-a-likely-costly-failure.md) [agent/test-reviewer, agent/coder, skill/coder-core] The coder writes a test, and the test-reviewer asks for one, only for an acceptance criterion, a plan-named test, or a failure that is reached in normal use, likely and costly; a new row or case in an existing test meets the same bar.
 * [A go-ahead covers landing a dotfiles lane through merge_gate.py](notes/2026-11-30-a-go-ahead-covers-landing-a-dotfiles-lane-through.md) [rule/global-claude-md] The global go-ahead sentence, the dotfiles CLAUDE.md merge line and the improvement-loop page now say that merge_gate.py lands a dotfiles lane with no user step.
 

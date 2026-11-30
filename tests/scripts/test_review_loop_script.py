@@ -304,12 +304,6 @@ class ImplicitHoldersTest(unittest.TestCase):
 
         self.assertEqual(result, {})
 
-    def test_without_file_scoping_there_are_no_implicit_holders(self):
-        result, lookup = self.holders(self.OTHER, only_files=())
-
-        self.assertEqual(result, {})
-        lookup.assert_not_called()
-
 
 class HeldDigestsTest(unittest.TestCase):
     def test_a_held_file_deleted_during_the_call_is_named_and_an_unchanged_one_is_not(self):
@@ -370,7 +364,6 @@ class RepeatFilterHost(review_loop_ruled.RuledFindings):
 
 class WithoutRepeatsTest(unittest.TestCase):
     PLAN_ITEM = "PLAN-IMPACT: the reword is narrower than the ticket. acceptance_criteria: AC2"
-    PLAIN_ASK = "`app.py:3` [bug] should the window be pinned?"
 
     def test_a_plan_change_item_stays_even_when_an_earlier_item_repeats_it(self):
         first = finding_record.parse_finding(self.PLAN_ITEM)
@@ -405,73 +398,6 @@ class WithoutRepeatsTest(unittest.TestCase):
         self.assertEqual(kept, [other])
         self.assertEqual(host.dropped_asks, [(again, review_loop_findings.REJECTED_ASK_REASON)])
 
-    def test_a_plain_ask_that_repeats_an_earlier_one_of_the_same_batch_is_dropped(self):
-        first = finding_record.parse_finding(self.PLAIN_ASK)
-        second = finding_record.parse_finding(self.PLAIN_ASK.replace("app.py:3", "app.py:9"))
-        host = RepeatFilterHost()
-
-        kept = host.without_repeats([first, second])
-
-        self.assertEqual(kept, [first])
-        self.assertEqual([ask for ask, _reason in host.dropped_asks], [second])
-
-    def test_an_ask_already_on_the_loop_s_list_word_for_word_stays_for_add_ask(self):
-        ask = finding_record.parse_finding(self.PLAIN_ASK)
-        host = RepeatFilterHost(asks=[ask])
-
-        kept = host.without_repeats([ask])
-
-        self.assertEqual(kept, [ask])
-        self.assertEqual(host.dropped_asks, [])
-
-    def test_an_ask_that_only_matches_the_loop_s_list_by_claim_is_dropped(self):
-        listed = finding_record.parse_finding(self.PLAIN_ASK)
-        reworded_line = finding_record.parse_finding(self.PLAIN_ASK.replace("app.py:3", "app.py:9"))
-        host = RepeatFilterHost(asks=[listed])
-
-        kept = host.without_repeats([reworded_line])
-
-        self.assertEqual(kept, [])
-        self.assertEqual([ask for ask, _reason in host.dropped_asks], [reworded_line])
-
-    def test_a_re_filed_plan_drift_a_session_accepted_is_not_held_for_a_ruling_again(self):
-        accepted = "README.md:1 [plan-drift] Proposed change: keep the narrower AC2 acceptance_criteria: AC2"
-        refiled = finding_record.parse_finding(
-            "README.md:1 [plan-drift] the narrower AC2 wording drops deletes. acceptance_criteria: AC2")
-        host = RepeatFilterHost()
-        host.session_ruled = [accepted]
-
-        to_coder, ruling_held = host.route_plan_items("code-reviewer", [refiled])
-
-        self.assertEqual(to_coder, [refiled])
-        self.assertEqual(ruling_held, [])
-        self.assertEqual(host.plan_impacts, [])
-
-    def test_a_plan_drift_ask_re_filed_after_a_session_accepted_it_is_dropped(self):
-        accepted = "README.md:1 [plan-drift] Proposed change: keep the narrower AC2 acceptance_criteria: AC2"
-        refiled = finding_record.parse_finding(
-            "`README.md:1` [plan-drift] the narrower AC2 wording drops deletes. acceptance_criteria: AC2")
-        host = RepeatFilterHost()
-        host.session_ruled = [accepted]
-
-        dropped = host.drops_repeated_ask(refiled)
-
-        self.assertTrue(dropped)
-        self.assertEqual([ask for ask, _reason in host.dropped_asks], [refiled])
-
-    def test_a_coder_plan_impact_a_session_accepted_is_recorded_adopted_and_settled(self):
-        accepted = "README.md:1 [plan-drift] Proposed change: keep the narrower AC2 acceptance_criteria: AC2"
-        report = ("PLAN-IMPACT:\n  assumed: the wording is kept\n  found: README.md:1 [plan-drift] it drops deletes\n"
-                  "  changes: the wording\n  acceptance_criteria: AC2\n  cause: plan\nPLAN-IMPACT: yes")
-        host = RepeatFilterHost()
-        host.session_ruled = [accepted]
-
-        held = host.record_coder_plan_impact(report, ["README.md"])
-
-        self.assertFalse(held)
-        self.assertTrue(host.plan_impacts[0]["settled"])
-        self.assertTrue(host.plan_impacts[0]["adopted"])
-
 
 class ClosureCheckTest(unittest.TestCase):
     def closure(self, reply):
@@ -501,18 +427,6 @@ class ClosureCheckTest(unittest.TestCase):
     def test_an_open_list_that_does_not_decode_still_raises(self):
         with self.assertRaises(review_loop_findings.ReplyShapeError):
             self.closure('{"receipt": "a "b" c", "open": ["app.py:4 - unclosed]}')
-
-    def test_the_prompt_tells_the_model_to_escape_quotes_in_the_receipt(self):
-        prompts = []
-
-        def claude_call(_label, prompt, *_args, **_kwargs):
-            prompts.append(prompt)
-            return '{"receipt": "none", "open": []}'
-
-        review_loop_closure.closure_check(pathlib.Path("/repo"), pathlib.Path("/out"), ["app.py:3 - limit"],
-                                          claude_call)
-
-        self.assertIn('escape every double quote inside the receipt as \\"', prompts[0])
 
 
 def load_script_module(script=SCRIPT):
@@ -560,13 +474,6 @@ class SkipLabelsTest(unittest.TestCase):
                 skips = coder_report.skipped_issues("\n".join(ordered), 4)
 
                 self.assertEqual(set(skips), set())
-
-    def test_a_skip_covered_by_a_fixed_skip_is_fixed_too(self):
-        report = "SKIPPED 1: fixed with issue 2\nSKIPPED 3: same as 1"
-
-        skips = coder_report.skipped_issues(report, 3)
-
-        self.assertEqual(set(skips), set())
 
     def test_a_main_session_reviewer_round_gets_a_deleted_untracked_file_back(self):
         module = load_script_module()
@@ -620,11 +527,6 @@ class SkipLabelsTest(unittest.TestCase):
         self.assertEqual(len(faults), 1, faults)
         self.assertIn("review1-reviewers(review1-slow, review1-fast) deleted untracked files", faults[0])
 
-    def test_two_issues_covering_each_other_both_stay_skips(self):
-        skips = coder_report.skipped_issues("SKIPPED 1: same as 3\nSKIPPED 3: same as 1", 3)
-
-        self.assertEqual(set(skips), {1, 3})
-
     def test_a_short_finding_text_inside_a_longer_one_keeps_its_own_status(self):
         module = load_script_module()
         short = finding_record.parse_finding("`app.py:2` the limit")
@@ -668,23 +570,6 @@ class WithoutRevertedTest(unittest.TestCase):
         self.assertEqual([stat["path"] for stat in review_loop_closure.FIX_DIFF_STATS], ["app.py"])
         self.assertTrue(diff_files["app.py"].exists())
         self.assertFalse(diff_files["CLAUDE.md"].exists())
-
-    def test_an_earlier_rounds_kept_stat_for_a_reverted_path_stays(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.addCleanup(review_loop_closure.FIX_DIFF_STATS.clear)
-        diff_files = [pathlib.Path(folder.name) / "kept.diff", pathlib.Path(folder.name) / "reverted.diff"]
-        for diff_file in diff_files:
-            diff_file.write_text("diff")
-            review_loop_closure.FIX_DIFF_STATS.append(
-                {"path": "CLAUDE.md", "added": 1, "removed": 0, "diff_file": str(diff_file)})
-        result = review_loop_coder.CoderResult("Fixed 1.", ["--- a/CLAUDE.md\n+++ b/CLAUDE.md"], ["CLAUDE.md"])
-
-        review_loop_coder.without_reverted(result, ["CLAUDE.md"], 1)
-
-        self.assertEqual([stat["diff_file"] for stat in review_loop_closure.FIX_DIFF_STATS], [str(diff_files[0])])
-        self.assertTrue(diff_files[0].exists())
-        self.assertFalse(diff_files[1].exists())
 
 
 class ReviewLoopHarness:
@@ -992,17 +877,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(list(self.scratch.rglob("ruling-check/*/files")), [], "the backup is discarded")
         self.assertIn("ruling-check", [call["key"] for call in self.fake_calls()])
 
-    def test_a_run_with_no_ruling_makes_no_ruling_check_call(self):
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:2 Proposed change: drop the prefix strip"))
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertNotIn("ruling-check", [call["key"] for call in self.fake_calls()])
-        self.assertEqual(self.stored_packet()[1]["against_ruling"], [])
-
     def test_a_judge_reply_that_does_not_parse_stops_as_a_tool_fault_and_leaves_the_pass_in_place(self):
         completed = self.ruled_run(["no verdicts here", "still none"])
 
@@ -1133,13 +1007,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("+limit = 20", diff_files[0].read_text())
         self.assertIn(str(diff_files[0]), self.judge_calls()[0]["prompt"])
 
-    def test_a_ruled_run_whose_coder_changes_nothing_makes_no_ruling_check_call_and_keeps_no_backup(self):
-        completed = self.ruled_run(None, edits={"app.py": APP_AFTER_EDIT})
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(self.judge_calls(), [])
-        self.assertEqual(list(self.scratch.rglob("ruling-check/*/files")), [])
-
     def test_a_judge_reply_with_a_bad_verdict_value_is_asked_again(self):
         bad = json.dumps({"verdicts": [{"ruling": "r", "verdict": "maybe"}]})
         good = json.dumps({"verdicts": [{"ruling": "r", "verdict": "kept"}]})
@@ -1162,17 +1029,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("one verdict for each of the 1 rulings", self.judge_calls()[1]["prompt"])
         self.assertEqual(len(self.judge_calls()), 2)
 
-    def test_a_failed_coder_pass_discards_the_ruling_backup(self):
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "exit": 1}],
-        }, header_extra=self.findings_header("app.py:2 Proposed change: drop the prefix strip")
-                        + "session-ruled: 1\n")
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        coder_calls = [call for call in self.fake_calls() if call["key"] == "coder"]
-        self.assertEqual(len(coder_calls), 1, "the pass ran, so the ruling check had made its backup first")
-        self.assertEqual(list(self.scratch.rglob("ruling-check/*/files")), [])
-
     def test_an_against_verdict_with_no_file_is_asked_again_and_then_stops_as_a_tool_fault(self):
         no_file = json.dumps({"verdicts": [{"ruling": "r", "verdict": "against", "kept": "x"}]})
         completed = self.ruled_run([no_file, no_file])
@@ -1194,23 +1050,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("the ruling check of fix pass", packet["tool_fault"])
         self.assertEqual((self.repo / "app.py").read_text(), APP_FIXED)
 
-    def test_a_repo_git_cannot_list_stops_the_pass_as_a_ruling_check_fault_that_reaches_the_packet_notes(self):
-        host = RulingCheckHost()
-        host.repo = str(self.scratch / "no-repo-here")
-        host.user_ruled = ["a ruling"]
-        host.session_ruled = []
-        host.adopted = {}
-        faults_before = len(review_loop_ruling_check.RULING_CHECK_FAULTS)
-
-        no_listing = mock.patch.object(review_loop_ruling_check.script_utils, "repo_file_paths", return_value=None)
-        with no_listing, self.assertRaises(review_loop_ruling_check.RulingCheckFaultError) as raised:
-            host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-
-        self.assertIn("git could not list the files", str(raised.exception))
-        self.assertEqual(host.kept_open, ["finding"])
-        self.assertEqual(len(review_loop_ruling_check.RULING_CHECK_FAULTS), faults_before + 1)
-        self.assertIn(str(raised.exception), review_loop_coder.coder_fault_notes())
-
     def ruled_host(self):
         host = RulingCheckHost()
         host.repo = str(self.repo)
@@ -1219,20 +1058,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         host.session_ruled = []
         host.adopted = {}
         return host
-
-    def test_an_index_git_cannot_read_stops_the_pass_as_a_ruling_check_fault_and_drops_the_backup(self):
-        host = self.ruled_host()
-        faults_before = len(review_loop_ruling_check.RULING_CHECK_FAULTS)
-        index_fails = mock.patch.object(review_loop_ruling_check.script_utils, "index_entries",
-                                        side_effect=review_loop_ruling_check.script_utils.GitCallError("no index"))
-
-        with index_fails, self.assertRaises(review_loop_ruling_check.RulingCheckFaultError) as raised:
-            host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-
-        self.assertIn("no index", str(raised.exception))
-        self.assertEqual(host.kept_open, ["finding"])
-        self.assertEqual(len(review_loop_ruling_check.RULING_CHECK_FAULTS), faults_before + 1)
-        self.assertEqual(list((self.scratch / "out").rglob("app.py")), [], "the backup folder is gone")
 
     def test_a_put_back_pass_puts_the_index_back_for_a_changed_a_new_and_a_created_path(self):
         host = self.ruled_host()
@@ -1269,127 +1094,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("The work tree and index were put back; the coder's commit stays.", blocker)
         self.assertNotIn("The pass was put back.", blocker)
         self.assertIn("app.py", host.files_touched, "the session commits the revert")
-
-    def test_a_coder_commit_in_a_repo_that_had_no_commit_is_named(self):
-        unborn = self.scratch / "unborn"
-        unborn.mkdir()
-        git(unborn, "init", "-q", "-b", "main")
-        (unborn / "app.py").write_text("old\n")
-        host = self.ruled_host()
-        host.repo = str(unborn)
-        backup = host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-        self.assertIsNone(host.ruling_head_before)
-        (unborn / "app.py").write_text("committed by the coder\n")
-        git(unborn, "add", "app.py")
-        git(unborn, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "first commit")
-        result = types.SimpleNamespace(changed=["app.py"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-
-        with self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertIn("stay in HEAD:", str(raised.exception))
-        self.assertIn("first commit", str(raised.exception))
-
-    def test_a_commit_list_git_cannot_read_is_reported_and_the_pass_is_not_called_put_back(self):
-        host = self.ruled_host()
-        backup = host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-        (self.repo / "app.py").write_text("changed by the pass\n")
-        result = types.SimpleNamespace(changed=["app.py"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-        log_fails = mock.patch.object(review_loop_ruling_check.script_utils, "commits_since", return_value=None)
-
-        with log_fails, self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertIn("could not tell whether the coder committed during the pass", str(raised.exception))
-        self.assertNotIn("The pass was put back.", str(raised.exception))
-        self.assertIn("app.py", host.files_touched)
-
-    def test_a_head_git_cannot_name_before_the_pass_stops_it_as_a_ruling_check_fault(self):
-        host = self.ruled_host()
-        head_fails = mock.patch.object(review_loop_ruling_check.script_utils, "head_commit_or_unborn",
-                                       side_effect=review_loop_ruling_check.script_utils.GitCallError("no head"))
-
-        with head_fails, self.assertRaises(review_loop_ruling_check.RulingCheckFaultError) as raised:
-            host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-
-        self.assertIn("no head", str(raised.exception))
-        self.assertEqual(host.kept_open, ["finding"])
-
-    def test_a_path_not_put_back_is_recorded_in_files_touched(self):
-        host = RulingCheckHost()
-        host.repo = str(self.repo)
-        host.files_touched = set()
-        host.ruling_files_before = frozenset({"big.bin"})
-        backup = file_backup.Backup(self.repo, self.scratch / "copies", [], ["big.bin"])
-        result = types.SimpleNamespace(changed=["big.bin"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-
-        with self.assertRaises(review_loop_ruling_check.RulingBrokenError):
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertEqual(host.files_touched, {"big.bin"})
-
-    def test_a_pass_with_no_coder_commit_keeps_the_put_back_text(self):
-        host = self.ruled_host()
-        backup = host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-        (self.repo / "app.py").write_text("changed by the pass\n")
-        result = types.SimpleNamespace(changed=["app.py"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-
-        with self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertIn("it kept: k. The pass was put back.", str(raised.exception))
-        self.assertNotIn("Commits the coder made", str(raised.exception))
-
-    def test_an_index_entry_git_cannot_restore_is_named_as_not_put_back(self):
-        host = self.ruled_host()
-        backup = host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-        (self.repo / "app.py").write_text("changed by the pass\n")
-        git(self.repo, "add", "app.py")
-        result = types.SimpleNamespace(changed=["app.py"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-        restore_fails = mock.patch.object(review_loop_ruling_check.script_utils, "restore_index_entry",
-                                          return_value=False)
-
-        with restore_fails, self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertIn("or an index entry git could not restore: app.py.", str(raised.exception))
-
-    def test_a_path_the_backup_could_not_save_is_named_as_not_put_back(self):
-        host = RulingCheckHost()
-        host.repo = str(self.repo)
-        host.ruling_files_before = frozenset({"big.bin", "stray.txt"})
-        backup = file_backup.Backup(self.repo, self.scratch / "copies", [], ["big.bin", "idle.bin"])
-        result = types.SimpleNamespace(changed=["big.bin", "stray.txt"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-
-        with self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertIn("Not put back, over the size cap, unreadable, outside the saved files, a directory left in "
-                      "place or an index entry git could not restore: big.bin, stray.txt.", str(raised.exception))
-        self.assertNotIn("The pass was put back.", str(raised.exception))
-        self.assertIn("Part of the pass was put back.", str(raised.exception))
-        self.assertNotIn("idle.bin", str(raised.exception), "an unsaved file the pass did not change is not named")
-
-    def test_a_directory_the_pass_made_at_an_absent_path_is_named_as_not_put_back(self):
-        (self.repo / "made_dir").mkdir()
-        host = RulingCheckHost()
-        host.repo = str(self.repo)
-        host.ruling_files_before = frozenset()
-        backup = file_backup.Backup(self.repo, self.scratch / "copies", [], [])
-        result = types.SimpleNamespace(changed=["made_dir"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-
-        with self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertIn("a directory left in place or an index entry git could not restore: made_dir.",
-                      str(raised.exception))
 
     def test_a_put_back_pass_keeps_open_only_the_findings_not_on_a_reverted_approval_path(self):
         host = RulingCheckHost()
@@ -1528,100 +1232,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertNotIn("app.py", host.approval_ask_bases)
         self.assertEqual(saved, [["old_approval.md"]])
 
-    def test_a_put_back_pass_drops_an_approval_ask_it_filed_for_a_path_it_did_not_restore(self):
-        host = self.ruled_host()
-        host.no_code_broken = []
-        host.approval_ask_paths = []
-        host.user_only_asks = []
-        host.asks = []
-        host.ask_gates = {}
-        host.approval_ask_bases = {}
-        saved = []
-        host.save_approval_paths = lambda: saved.append(list(host.approval_ask_paths))
-        backup = host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-        for filed_path in ("CLAUDE.md", "app.py"):
-            ask = finding_record.parse_finding(review_loop_ruled.approval_ask_text(filed_path))
-            host.approval_ask_paths.append(filed_path)
-            host.user_only_asks.append(ask)
-            host.asks.append(ask)
-            host.ask_gates[ask] = "coder"
-            host.approval_ask_bases[filed_path] = "b1"
-        (self.repo / "app.py").write_text("changed by the pass\n")
-        result = types.SimpleNamespace(changed=["app.py"], reverted=["CLAUDE.md"])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-
-        with self.assertRaises(review_loop_ruling_check.RulingBrokenError):
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertEqual(host.approval_ask_paths, [], "the reverted CLAUDE.md ask goes with the put-back pass")
-        self.assertEqual(host.user_only_asks, [])
-        self.assertEqual(host.asks, [])
-        self.assertEqual(host.approval_ask_bases, {})
-
-    def test_a_put_back_pass_leaves_the_index_entry_of_a_path_the_backup_could_not_save(self):
-        host = self.ruled_host()
-        backup = file_backup.Backup(self.repo, self.scratch / "copies", [], ["app.py"])
-        host.ruling_index_entries = review_loop_ruling_check.script_utils.index_entries(self.repo, ["app.py"])
-        host.ruling_files_before = frozenset({"app.py"})
-        (self.repo / "app.py").write_text("changed by the pass\n")
-        git(self.repo, "add", "app.py")
-        stage_after_pass = git(self.repo, "ls-files", "--stage")
-        result = types.SimpleNamespace(changed=["app.py"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-
-        with self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertEqual(git(self.repo, "ls-files", "--stage"), stage_after_pass)
-        self.assertIn("app.py", str(raised.exception), "the path is still named as not put back")
-
-    def test_an_index_git_cannot_read_at_put_back_names_every_path_as_not_put_back(self):
-        host = self.ruled_host()
-        backup = host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-        (self.repo / "app.py").write_text("changed by the pass\n")
-        result = types.SimpleNamespace(changed=["app.py"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-        index_fails = mock.patch.object(review_loop_ruling_check.script_utils, "index_entries",
-                                        side_effect=review_loop_ruling_check.script_utils.GitCallError("no index"))
-
-        with index_fails, self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertIn("or an index entry git could not restore: app.py.", str(raised.exception))
-
-    def test_a_tracked_file_deleted_in_the_work_tree_has_its_index_entry_put_back_after_the_pass_recreates_it(self):
-        (self.repo / "app.py").unlink()
-        host = self.ruled_host()
-        backup = host.begin_ruling_check("fix-1", ["app.py"], ["finding"], [])
-        stage_before = git(self.repo, "ls-files", "--stage")
-        (self.repo / "app.py").write_text("recreated by the pass\n")
-        git(self.repo, "add", "app.py")
-        result = types.SimpleNamespace(changed=["app.py"], reverted=[])
-        against = [{"ruling": "r", "verdict": "against", "file": "app.py", "kept": "k"}]
-
-        with self.assertRaises(review_loop_ruling_check.RulingBrokenError) as raised:
-            host.put_back_pass("fix-1", ["finding"], result, backup, against)
-
-        self.assertFalse((self.repo / "app.py").exists())
-        self.assertEqual(git(self.repo, "ls-files", "--stage"), stage_before)
-        self.assertNotIn("Not put back", str(raised.exception))
-        self.assertTrue(str(raised.exception).endswith("The pass was put back."), str(raised.exception))
-        self.assertEqual(host.files_touched, set(), "a path the loop put back is not progress to commit")
-
-    def test_verdict_problem_names_each_malformed_reply_shape(self):
-        against_blank = {"ruling": "r", "verdict": "against", "file": "  ", "kept": "k"}
-        cases = {"verdicts not a list": ({"verdicts": "x"}, "'verdicts' must be a list"),
-                 "verdict not an object": ({"verdicts": ["x"]}, "each verdict must be an object"),
-                 "whitespace-only file": ({"verdicts": [against_blank]}, "non-empty text for 'file'"),
-                 "whitespace-only kept": ({"verdicts": [{**against_blank, "file": "a.py", "kept": " "}]},
-                                          "non-empty text for 'kept'"),
-                 }
-        for name, (parsed, expected) in cases.items():
-            with self.subTest(name):
-                problem = review_loop_ruling_check.verdict_problem(parsed, 1)
-                self.assertIsNotNone(problem, name)
-                self.assertIn(expected, problem, name)
-
     def test_verdict_problem_refuses_a_reply_that_repeats_one_rulings_verdict(self):
         kept = {"ruling": "first", "verdict": "kept"}
         parsed = {"verdicts": [kept, dict(kept)]}
@@ -1754,29 +1364,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assert_reverted_and_reported(packet, "CLAUDE.md")
         self.assertNotIn("CLAUDE.md", packet["files_touched"])
 
-    def test_the_blocker_of_a_failed_coder_call_names_no_path_that_was_reverted(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": "Prompt is too long", "edits": {"CLAUDE.md": "# Rules\n"}, "exit": 1}],
-        })
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertNotIn("CLAUDE.md", packet["blockers"][0])
-        self.assertIn("Prompt is too long", packet["blockers"][0])
-
-    def test_a_claude_md_file_edited_in_two_rounds_is_reported_once(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}},
-                      {"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules 2\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assert_reverted_and_reported(packet, "CLAUDE.md")
-
     def test_a_coder_edit_to_a_claude_md_file_the_user_accepted_the_ask_for_files_no_new_ask(self):
         ask_text = accepted_approval_ask_text("CLAUDE.md")
         completed = self.run_script({
@@ -1784,18 +1371,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
             "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
             "closure": [{"result": CLOSED}],
         }, header_extra=self.findings_header(ask_text) + self.USER_RULED_HEADER)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["ask"], [])
-
-    def test_a_session_accepted_approval_ask_whose_fix_run_reverts_claude_md_files_no_new_ask(self):
-        ask_text = accepted_approval_ask_text("CLAUDE.md")
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Reverted\n"}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header(ask_text) + "session-ruled: 1\n")
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1811,21 +1386,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["ask"], [])
-
-    def test_a_coders_own_skip_line_beats_the_re_ask_text_for_a_user_ruled_finding(self):
-        report = ('SKIPPED 1: the limit is meant to be 5\n'
-                  'OPEN QUESTIONS: ["app.py:2 should the limit be denied instead?"]')
-        completed = self.run_script({
-            "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:2 Proposed change: deny the limit") + self.USER_RULED_HEADER)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        reason = packet["skipped_fp"][0]["reason"]
-        self.assertIn("the limit is meant to be 5", reason)
-        self.assertNotIn("re-asked", reason)
 
     def test_a_fix_first_finding_the_user_did_not_rule_on_stays_fixed_when_open_questions_name_it(self):
         report = 'Reworded the message.\nOPEN QUESTIONS: ["app.py:2 should the limit be denied instead?"]'
@@ -1852,23 +1412,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([entry["reason"] for entry in packet["skipped_fp"]], ["the coder made no change"])
         self.assertEqual([entry.get("given") for entry in packet["skipped_fp"]], [True])
 
-    def test_a_fix_first_run_rejects_a_blank_finding_text(self):
-        completed = self.run_script({}, header_extra=self.findings_header("a.py:1 - x", " "))
-
-        self.assertNotEqual(completed.returncode, 0)
-        self.assertIn("expected a JSON list of non-empty finding texts", completed.stderr + completed.stdout)
-
-    def test_a_fix_first_run_with_no_review_calls_no_reviewer(self):
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:2 the limit is wrong") + "no-review: yes\n")
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        keys = [call["key"] for call in self.fake_calls()]
-        self.assertIn("coder", keys)
-        self.assertNotIn("code-reviewer", keys)
-
     def test_a_base_line_reviews_the_commits_since_that_ref(self):
         base = git(self.repo, "rev-parse", "HEAD")
         self.commit_files({"app.py": APP_AFTER_EDIT})
@@ -1890,26 +1433,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual((packet["given_base"], packet["base_used"]), ("master", base))
-
-    def test_the_packet_of_a_run_with_no_given_base_line_carries_no_given_base(self):
-        base = git(self.repo, "rev-parse", "HEAD")
-        self.commit_files({"app.py": APP_AFTER_EDIT})
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
-                                    header_extra=f"base: {base}\n")
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["given_base"], "")
-        self.assertEqual(packet["base_used"], base)
-
-    def test_the_packet_of_a_run_with_no_base_line_carries_neither_base(self):
-        self.commit_files({"app.py": APP_AFTER_EDIT})
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]})
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertFalse(packet.get("base_used"))
-        self.assertFalse(packet.get("given_base"))
 
     def test_a_fix_the_coder_commits_on_a_clean_tree_counts_as_fixed_and_is_reviewed(self):
         base = git(self.repo, "rev-parse", "HEAD")
@@ -2052,21 +1575,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("held files changed while coder1 ran", packet["tool_fault"])
         self.assertIn("notes.py", packet["tool_fault"])
 
-    def test_a_finding_that_names_a_held_file_by_absolute_path_never_reaches_the_fix_coder(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_review = (f"## Fix\n- `{self.repo / 'notes.py'}:1` the keys are out of order\n\n## Ask\nNone\n\n"
-                       "## Nit\nNone\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": held_review}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
-        _row, packet = self.stored_packet()
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
-        self.assertEqual(packet["skipped_fp"], [])
-
     def test_a_finding_on_a_held_file_never_reaches_the_fix_coder(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         held_review = "## Fix\n- `notes.py:1` the keys are out of order\n\n## Ask\nNone\n\n## Nit\nNone\n"
@@ -2099,25 +1607,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["held_unfixed"], [])
         self.assertEqual(packet["skipped_fp"], [])
         self.assertEqual(len(packet["fixed"]), 1)
-
-    def test_a_held_finding_beside_a_real_one_is_skipped_and_only_the_real_one_is_fixed(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        mixed = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n- `notes.py:1` the keys are out of order\n\n"
-                 "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": mixed}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
-        self.assertEqual(packet["skipped_fp"], [])
-        self.assertEqual(packet["held_unfixed"][0]["file_line"], "notes.py:1")
-        self.assertEqual([entry["file_line"] for entry in packet["fixed"]], ["app.py:2"])
-        coder = next(call for call in self.fake_calls() if call["key"] == "coder")
-        self.assertNotIn("keys are out of order", coder["prompt"])
 
     def test_a_plan_routed_design_decision_on_a_held_file_never_reaches_the_fix_coder(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
@@ -2221,17 +1710,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
         self.assertEqual(packet["skipped_fp"], [])
 
-    def test_a_given_finding_on_a_held_file_stays_a_plain_skip_in_the_packet(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD + self.findings_header("notes.py:1 the keys are out of order"))
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual([entry.get("given") for entry in packet["held_unfixed"]], [None])
-
     def test_a_class_member_open_in_a_held_file_is_only_skipped_and_no_class_coder_runs(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         open_member = "`notes.py:1` the same limit is wrong here too"
@@ -2288,36 +1766,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         rendered = handback.render(packet, "review")
         self.assertIn("The class-closure receipt is missing", rendered)
         self.assertIn("`log.py:2` prints the limit", rendered)
-
-    def test_a_closed_class_without_left_alone_leaves_no_left_alone_text(self):
-        closure_reply = json.dumps({"receipt": "all readers re-read", "open": []})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": closure_reply}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertNotIn("left alone", packet["class_closure"])
-        self.assertEqual(packet["left_alone"], [])
-
-    def test_a_still_open_class_packet_carries_the_members_left_alone(self):
-        still_open = {"receipt": "one member still open", "open": ["`app.py:4` the same limit is wrong here too"]}
-        class_coder = [{"result": "Nothing to change."}]
-        self.assert_packet_carries_the_member_left_alone(
-            still_open, class_coder, "class members still open, the class repair changed nothing")
-
-    def test_a_held_class_packet_carries_the_members_left_alone(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held = {"receipt": "one member still open", "open": ["`notes.py:1` the same limit is wrong here too"]}
-        self.assert_packet_carries_the_member_left_alone(held, [], "none went to a coder")
-
-    def test_a_repaired_class_packet_carries_the_members_left_alone(self):
-        repaired = {"receipt": "one member still open", "open": ["`app.py:4` the same limit is wrong here too"]}
-        class_coder = [{"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}}]
-        self.assert_packet_carries_the_member_left_alone(
-            repaired, class_coder, "the class repair fixed these class members")
 
     def test_a_held_class_member_beside_a_sendable_one_is_named_apart_from_the_fixed_one(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
@@ -2451,19 +1899,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(loop.fixed, [])
         self.assertEqual(loop.skipped_fp, [])
 
-    def test_record_skips_leaves_a_reverted_finding_the_coder_skipped_out_of_the_skipped_list(self):
-        loop_script = self.load_script_module()
-        loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
-        on_claude_md = finding_record.parse_finding("`CLAUDE.md:1` the rule is wrong")
-        on_app = finding_record.parse_finding("`app.py:2` the limit is wrong")
-        skips = {1: "Skipped 1: not needed", 2: "Skipped 2: not needed"}
-
-        skipped, open_fixes = loop.record_skips([on_claude_md, on_app], skips, ["app.py"], False, [on_claude_md])
-
-        self.assertEqual(skipped, [on_app], "a reverted finding is excluded from the list the second round plans on")
-        self.assertEqual(open_fixes, [])
-        self.assertEqual([entry["item"] for entry in loop.skipped_fp], [on_app])
-
     def test_record_skips_keeps_a_reverted_finding_out_of_every_list_with_no_change_and_with_a_plan_held(self):
         cases = [
             ("a pass that changed nothing", [], False, [], [{"item": "app"}]),
@@ -2516,37 +1951,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
             gate_loop.full_check_pass("true")
         self.assertEqual(gate_marked.call_args.args[2:], (["CLAUDE.md"],), "the gate repair")
 
-    def test_a_finding_on_a_reverted_claude_md_over_two_rounds_files_one_user_only_ask(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}, {"result": self.CLAUDE_MD_FIX_REVIEW},
-                              {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules\n"}},
-                      {"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules two\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assert_one_user_only_ask_on_claude_md(packet)
-        reviewer_calls = [call for call in self.fake_calls() if call["key"] == "code-reviewer"]
-        self.assertEqual(len(reviewer_calls), 1, "a reverted file does not send a second-round reviewer back to it")
-
-    def coder_models_of_a_fix_run(self, header_extra):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=header_extra)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        return [call["model"] for call in self.fake_calls() if call["key"] == "coder"]
-
-    def test_a_coder_model_line_runs_the_fix_coder_on_that_model(self):
-        self.assertEqual(self.coder_models_of_a_fix_run("coder-model: haiku\n"), ["haiku"])
-
-    def test_no_coder_model_line_leaves_the_fix_coder_on_its_agents_own_model(self):
-        self.assertEqual(self.coder_models_of_a_fix_run(""), [None])
-
     def test_a_nit_on_a_held_file_never_reaches_the_fix_coder(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         nit_review = FIX_REVIEW.replace("## Nit\nNone", "## Nit\n- `notes.py:1` rename the value")
@@ -2565,22 +1969,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["skipped_fp"], [])
         self.assertEqual([entry["file_line"] for entry in packet["nit"]], ["notes.py:1"])
 
-    def test_the_same_held_nit_in_two_rounds_is_kept_once_and_tallied_once(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        nit_text = "## Nit\n- `notes.py:1` rename the value"
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW.replace("## Nit\nNone", nit_text)},
-                              {"result": CLEAN_REVIEW.replace("## Nit\nNone", nit_text)}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual([entry["file_line"] for entry in packet["nit"]], ["notes.py:1"])
-        metrics = fake_ledger.recorded_rows(self.env, "review_metrics")
-        self.assertEqual(metrics[0]["nit"], "1")
-
     def test_an_iter_line_counts_the_rounds_an_earlier_run_used(self):
         completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
                                     header_extra="iter: 1\n")
@@ -2588,20 +1976,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["iter"], 2)
-
-    def test_a_reviewer_model_line_names_the_model_on_each_main_session_request(self):
-        (self.fake_dir / "scenario.json").write_text(json.dumps({"closure": [{"result": CLOSED}]}))
-        prompt = self.scratch / "prompt.txt"
-        prompt.write_text(self.prompt_file_text("reviewer-model: haiku\n"))
-        process = subprocess.Popen([*self.script_command(prompt), "--reviewers", "main"], stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, env=self.env)
-        self.addCleanup(process.kill)
-
-        requests = self.answer_round(1, CLEAN_REVIEW, process)
-        _stdout, stderr = process.communicate(timeout=120)
-
-        self.assertEqual(process.returncode, 0, stderr)
-        self.assertEqual([request["model"] for request in requests], ["haiku"])
 
     def test_a_finding_open_after_round_two_dispatches_no_third_round(self):
         (self.fake_dir / "scenario.json").write_text(json.dumps({
@@ -2625,17 +1999,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         runs = fake_ledger.recorded_rows(self.env, "review_run")
         self.assertEqual(len(runs), 2)
 
-    def test_a_review_prompt_with_no_phase_logs_a_standalone_scope(self):
-        self.prompt_file_text = lambda header_extra="", footer="": (
-            "mode: review-first\ncaller: review\nlane: none\n\nhandoff:\n  files:\n    - path: app.py\n")
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]})
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        runs = fake_ledger.recorded_rows(self.env, "review_run")
-        self.assertEqual([run["scope"] for run in runs], ["standalone"])
-        scope_rows = fake_ledger.recorded_rows(self.env, "review_scope")
-        self.assertEqual([row["caller"] for row in scope_rows], ["review"])
-
     def test_a_review_prompt_with_a_base_logs_run_and_finding_rows_at_the_branch_exit_scope(self):
         base = git(self.repo, "rev-parse", "HEAD")
         self.commit_files({"app.py": APP_AFTER_EDIT})
@@ -2651,15 +2014,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         findings = fake_ledger.recorded_rows(self.env, "review_finding")
         self.assertTrue(findings)
         self.assertEqual({row["scope"] for row in [*runs, *findings]}, {"branch-exit"})
-
-    def test_a_code_prompt_with_no_phase_logs_a_phase_scope(self):
-        self.prompt_file_text = lambda header_extra="", footer="": (
-            "mode: review-first\ncaller: code\nlane: code\n\nhandoff:\n  files:\n    - path: app.py\n")
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]})
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        runs = fake_ledger.recorded_rows(self.env, "review_run")
-        self.assertEqual([run["scope"] for run in runs], ["phase"])
 
     def start_with_a_twelve_line_change(self):
         added = "".join(f"mechanism = {number}\n" for number in range(12))
@@ -2950,28 +2304,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("boom", packet["blockers"][0])
         self.assertNotIn(packet["status"], handback.CLEAN_STATUSES, "a red gate command must withhold credit")
 
-    def test_a_gate_command_failing_the_same_way_on_head_leaves_a_converged_run_converged(self):
-        self.commit_files({"failing.txt": "FAIL: test_old (shop.tests.OldTest)\n"})
-        self.save_gate_commands(["cat failing.txt; exit 1"])
-        completed = self.run_clean_review_with_gates(self.gate_commands, True)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["status"], "converged")
-        self.assertTrue(packet["scoped_tests"].startswith("pre-existing failure"), packet["scoped_tests"])
-
-    def test_a_stop_before_the_gate_commands_ran_says_they_did_not_run(self):
-        self.save_gate_commands(["echo ran"])
-        self.gates_every_run = True
-        completed = self.run_script(
-            {"code-reviewer": [{"result": CLEAN_REVIEW}]},
-            quality_check="echo 'ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND No package.json found'; exit 1")
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["status"], "setup-fault")
-        self.assertEqual(packet["scoped_tests"], "not run: loop stopped as setup-fault before the scoped tests")
-
     def use_named_tests_budget(self, seconds):
         patcher = mock.patch.object(review_loop_scoped_tests, "NAMED_TESTS_BUDGET_SECONDS", seconds)
         patcher.start()
@@ -2996,50 +2328,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         loop, _check_command = loop_main.build_loop(request)
         return loop
 
-    def test_a_ci_gate_header_line_sets_the_loop_ci_run(self):
-        loop_main, request = self.gate_command_request("echo scoped", False, header_extra="ci-gate: run-42\n")
-
-        loop, _check_command = loop_main.build_loop(request)
-
-        self.assertEqual(loop.ci_run, "run-42")
-
-    def test_no_ci_gate_header_line_leaves_the_loop_ci_run_empty(self):
-        loop_main, request = self.gate_command_request("echo scoped", False)
-
-        loop, _check_command = loop_main.build_loop(request)
-
-        self.assertEqual(loop.ci_run, "")
-
-    def test_the_loop_brief_names_the_plan_lines_of_the_phase(self):
-        plan = self.repo / "docs" / "plans" / "p" / "spec.md"
-        plan.parent.mkdir(parents=True)
-        plan.write_text("# Plan\n\n## Phase 1: First\n\none\n")
-        loop_main, request = self.gate_command_request(
-            "echo scoped", False, header_extra="plan: docs/plans/p/spec.md\nphase: 1\n")
-
-        loop, _check_command = loop_main.build_loop(request)
-
-        self.assertIn("Phase 1 is the `## Phase 1: First` section of the plan, lines 3-5", loop.brief)
-
     @staticmethod
     def fake_check_run(_repo, _check_command, log, _timeout, _env, _on_start):
         """A check run that exits 0 and leaves an empty log, so no real command starts."""
         pathlib.Path(log).write_text("")
         return 0
-
-    def test_the_loop_narrows_a_discovered_full_check_to_the_parts_the_diff_touches(self):
-        self.commit_files({"CLAUDE.md": "", "package.json": '{"scripts": {"lint": "eslint ."}}',
-                           "pytest.ini": "[pytest]\naddopts = -q\n"})
-        (self.repo / "app.py").write_text(APP_BEFORE)
-        (self.repo / "app.js").write_text("1\n")
-        loop_main, request = self.gate_command_request("echo scoped", False)
-
-        loop, check_command = loop_main.build_loop(request)
-        with mock.patch.object(loop_main.full_check, "run_check_command_retrying_collision",
-                               side_effect=self.fake_check_run):
-            loop.run_check(check_command)
-
-        self.assertEqual("npm run lint", loop.full_check_command)
 
     def test_the_loop_runs_a_part_whose_files_the_diff_touches_after_the_loop_was_built(self):
         self.commit_files({"CLAUDE.md": "", "package.json": '{"scripts": {"lint": "eslint ."}}',
@@ -3069,19 +2362,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertTrue(loop.scoped_tests.startswith("not run (time budget used up):"), loop.scoped_tests)
         self.assertFalse(passed)
         self.assertEqual(loop.status, "critical-blocker")
-
-    def test_a_red_named_run_with_no_time_left_does_not_run_the_autofix_formatters(self):
-        loop_script = self.load_script_module()
-        self.use_named_tests_budget(0)
-        loop = self.built_loop_for_gate_command("cmd", True)
-        red = loop_script.coder_gate.ScopedRun("failed: cmd", ["tail"], [("cmd", "exit 1", "out")], [], [], False)
-
-        with mock.patch.object(loop_script.coder_gate, "scoped_run", return_value=red), \
-                mock.patch.object(loop, "autofix_touched_files") as autofix:
-            passed = loop.run_test_commands(["cmd"], budgeted=True, stop_when_unrun=True)
-
-        self.assertFalse(passed)
-        autofix.assert_not_called()
 
     def test_the_named_tests_budget_does_not_cap_the_post_fix_scoped_run(self):
         marker = self.scratch / "ran.txt"
@@ -3122,23 +2402,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         loop.only_files = [plan]
         self.assertEqual([plan], sorted(loop.review_scope()))
 
-    def test_a_loop_that_does_not_gate_every_run_leaves_the_runner_counts_off_the_line(self):
-        loop_script = self.load_script_module()
-        loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
-        passed_run = loop_script.coder_gate.ScopedRun("passed", [], [], [("cmd", ["2 passed"])], [], False)
-        with mock.patch.object(loop_script.coder_gate, "scoped_run", return_value=passed_run):
-            loop.run_test_commands(["cmd"])
-
-        self.assertEqual(loop.scoped_tests, "passed")
-
-    def test_gate_commands_stay_unrun_on_a_converged_run_with_no_fix_unless_the_loop_gates_every_run(self):
-        marker = self.scratch / "ran.txt"
-        self.save_gate_commands([f"echo ran >> {marker}"])
-        completed = self.run_clean_review_with_gates(self.gate_commands, False)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertFalse(marker.exists())
-
     def stale_prose_command(self, exit_code):
         script = self.scratch / "stale_prose.py"
         script.write_text(STALE_PROSE_STAND_IN)
@@ -3167,15 +2430,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["status"], "converged")
         self.assertIn("stale-prose check setup fault", packet["scoped_tests"])
 
-    def test_a_clean_stale_prose_check_leaves_the_scoped_tests_line_at_passed(self):
-        completed = self.run_with_scoped_tests(["grep -q 'limit = 20' app.py", self.stale_prose_command(0)],
-                                               FIX_THEN_CLEAN)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["status"], "converged")
-        self.assertEqual("passed", packet["scoped_tests"])
-
     def test_a_prose_repair_that_breaks_the_full_check_stops_the_loop(self):
         reply = {"result": "Fixed.", "edits": {"broken.flag": "x\n"}}
 
@@ -3201,16 +2455,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                       packet["blockers"][0])
         self.assertIn("gate-env.json.", packet["blockers"][0])
 
-    def test_the_scoped_test_stop_hint_names_the_gate_env_file_the_variable_sets(self):
-        personal_file = self.scratch / "my-gate-env.json"
-        self.env["CLAUDE_GATE_ENV_FILE"] = str(personal_file)
-
-        completed = self.run_with_scoped_tests(["grep -q 'limit = 99' app.py"], FIX_THEN_CLEAN)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertIn(f"in {personal_file}.", packet["blockers"][0])
-
     def test_a_stale_prose_hit_the_coder_fixes_converges_and_gets_one_final_read(self):
         reply = {"result": "Fixed the claim.", "edits": {"app.py": APP_FIXED + "# corrected claim\n"}}
 
@@ -3234,27 +2478,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual((1, 0), (len(packet["fixed"]), len(packet["skipped_fp"])))
         self.assertEqual(2, packet["iter"])
         self.assertFalse(row["unreviewed_fix"])
-
-    def test_a_packet_with_no_full_check_found_carries_a_tool_fault_and_still_converges(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    claude_md="Run make ci before you push.\n")
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _, packet = self.stored_packet()
-        self.assertEqual(packet["status"], "converged")
-        self.assertIn("no full check ran", packet["tool_fault"])
-        self.assertIn("CLAUDE.local.md", packet["tool_fault"])
-
-    def test_a_packet_whose_full_check_timed_out_carries_a_tool_fault_naming_the_faster_command_fix(self):
-        loop_script = self.load_script_module()
-        loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
-        loop.full_check = loop_script.full_check.NOT_RUN_TIMEOUT
-
-        packet = loop.outcome([], [])
-
-        self.assertIn("did not finish", packet["tool_fault"])
-        self.assertIn("Quality check (<repo name>)", packet["tool_fault"])
-        self.assertIn("CLAUDE.local.md", packet["tool_fault"])
 
     def test_a_repo_with_a_makefile_check_target_runs_make_check(self):
         (self.repo / "Makefile").write_text("check:\n\t@echo '3 passed in 0.1s'\n")

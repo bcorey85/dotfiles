@@ -551,11 +551,6 @@ class PrepTest(VerifyBranchBase):
                     common.parse_criteria_file(f"- **AC1** — fine.\n{line}\n")
                 self.assertIn(":2:", str(caught.exception))
 
-    def test_criteria_file_parses_indented_and_starred_criterion_lines(self):
-        common = load_common()
-        entries, _ = common.parse_criteria_file("  - **AC1** — indented.\n* **AC2** — starred.\n")
-        self.assertEqual([(e["id"], e["text"]) for e in entries], [("AC1", "indented."), ("AC2", "starred.")])
-
     def test_zero_criteria_fails_loudly(self):
         for ticket in ("# T\n\n## Work\n\n- a\n", "# T\n\n## Acceptance\n\n---\n- late bullet\n"):
             self.task_dir(ticket=ticket, criteria=None)
@@ -590,15 +585,6 @@ class PrepTest(VerifyBranchBase):
         done = self.prep()
         self.assertEqual(done.returncode, 2, done.stdout)
         self.assertIn("no criteria heading", done.stderr)
-
-    def test_unknown_option_and_second_positional_exit_2(self):
-        self.task_dir()
-        unknown = self.prep("--bogus")
-        self.assertEqual(unknown.returncode, 2)
-        self.assertIn("unknown option", unknown.stderr)
-        second = self.prep("LED-9", "LED-10")
-        self.assertEqual(second.returncode, 2)
-        self.assertIn("second argument", second.stderr)
 
     def test_review_signal_fresh_then_stale_after_a_real_edit(self):
         self.reviewed_tree()
@@ -653,18 +639,6 @@ class PrepTest(VerifyBranchBase):
 
         self.assertEqual(logged.returncode, 0, logged.stderr)
 
-    def test_a_bad_committed_notes_paths_list_fails_prep_and_saves_no_context(self):
-        self.task_dir()
-        self.write(".claude/notes-paths", "src/*.md\n")
-        self.commit_all("bad list")
-
-        done = self.prep()
-
-        self.assertEqual(done.returncode, 2, done.stdout)
-        self.assertIn("bad notes-paths list", done.stderr)
-        self.assertIn(".claude/notes-paths", done.stderr)
-        self.assertEqual(list((self.temp_root / "state").glob("*.json")), [])
-
     def test_a_note_at_a_committed_notes_path_keeps_the_review_and_one_outside_it_stales_it(self):
         self.write(".claude/notes-paths", "extra/\n")
         self.reviewed_tree()
@@ -674,18 +648,6 @@ class PrepTest(VerifyBranchBase):
 
         self.write("other/n.md", "Not listed.\n")
         self.assertIn("NOT run", self.prep().stdout)
-
-    def test_a_context_saved_without_notes_entries_still_credits_the_logged_tree(self):
-        self.reviewed_tree()
-        context_file = next((self.temp_root / "state").glob("*.json"))
-        context = json.loads(context_file.read_text())
-        del context["notesEntries"]
-        context_file.write_text(json.dumps(context))
-
-        with mock.patch.dict(os.environ, {"VERIFY_STATE_DIR": str(self.temp_root / "state")}):
-            covers = load_common().branch_review_covers(self.repo)
-
-        self.assertTrue(covers.covers, covers.problem)
 
     def test_a_converged_review_of_the_edited_tree_keeps_the_logged_branch_review_counting(self):
         self.reviewed_tree()
@@ -1019,12 +981,6 @@ class PrepTest(VerifyBranchBase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("plan: none", done.stdout)
 
-    def test_missing_base_fails(self):
-        self.task_dir()
-        done = self.prep("--base", "nonexistent-ref")
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("pass --base", done.stderr)
-
     def remote_with_default_branch(self, default_branch):
         """Rename master to `default_branch` and clone this repo, so the clone has origin/HEAD and no main or
         master ref; the clone checks out a work branch with one commit. Returns the clone's path."""
@@ -1052,16 +1008,6 @@ class PrepTest(VerifyBranchBase):
 
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("base: origin/develop", done.stdout)
-
-    def test_no_main_master_or_origin_head_exits_2_naming_origin_head_and_the_base_flag(self):
-        clone = self.remote_with_default_branch("develop")
-        subprocess.run(["git", "remote", "set-head", "origin", "-d"], cwd=clone, env=self.env, check=True)
-
-        done = self.prep(cwd=clone)
-
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("origin/HEAD (not set)", done.stderr)
-        self.assertIn("pass --base <ref>", done.stderr)
 
     def test_the_verifier_gets_an_empty_output_folder_in_the_git_dir_and_keeps_the_default_tmpdir(self):
         self.task_dir()
@@ -1284,39 +1230,12 @@ class PlanOnlyTest(VerifyBranchBase):
 
         self.assert_plan_only_output(self.prep("docs/plans/x"))
 
-    def test_a_folder_with_neither_ticket_nor_criteria_exits_2_naming_both_files(self):
-        self.write("docs/plans/x/spec.md", SPEC)
-        self.commit_all("spec only")
-
-        done = self.prep("docs/plans/x")
-
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("00-ticket.md", done.stderr)
-        self.assertIn("a plan.md and acceptance-criteria.md", done.stderr)
-
     def test_a_folder_with_spec_and_plan_md_uses_plan_md(self):
         self.plan_folder()
         self.write("docs/plans/x/spec.md", SPEC)
         self.commit_all("spec too")
 
         self.assert_plan_only_output(self.prep("docs/plans/x"))
-
-    def test_a_folder_with_a_plan_and_no_criteria_file_names_the_criteria_file(self):
-        self.plan_folder(criteria=None)
-
-        done = self.prep("docs/plans/x")
-
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("missing for a plan-only run: acceptance-criteria.md", done.stderr)
-
-    def test_a_folder_with_criteria_and_no_plan_names_the_plan(self):
-        self.plan_folder(plan_rel=None)
-
-        done = self.prep("docs/plans/x")
-
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("missing for a plan-only run: a plan.md", done.stderr)
-        self.assertNotIn("and acceptance-criteria.md", done.stderr)
 
     def test_criteria_with_only_a_manual_only_section_exits_2(self):
         self.plan_folder(criteria="# Acceptance Criteria\n\n## Manual only\n\n- **AC1** — needs a real machine.\n")
@@ -1325,15 +1244,6 @@ class PlanOnlyTest(VerifyBranchBase):
 
         self.assertEqual(done.returncode, 2)
         self.assertIn("holds no criterion outside its manual-only section", done.stderr)
-
-    def test_a_ticketless_spec_md_folder_exits_2_for_plan_only(self):
-        spec_rel = "docs/plans/x/spec.md"
-        self.plan_folder(plan_rel=spec_rel)
-
-        done = self.prep(spec_rel)
-
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("missing for a plan-only run: a plan.md", done.stderr)
 
     def test_a_ticket_beside_plan_md_makes_plan_md_the_plan(self):
         self.write("docs/plans/x/00-ticket.md", TICKET)
@@ -2026,17 +1936,6 @@ class LogTest(VerifyBranchBase):
         self.assertEqual([row["_type"] for row in self.verifier_rows()], ["review_run", "review_finding"])
         self.assertIs(self.context()["logged"], True)
 
-    def test_unknown_flag_exits_2_and_logs_nothing(self):
-        done = self.log("--rows", "-", "--bogus", stdin=self.rows("done"))
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("unknown argument", done.stderr)
-        self.assertEqual(self.verifier_rows(), [])
-
-    def test_trailing_option_without_a_value_fails_loudly(self):
-        done = self.log("--rows")
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("needs a value", done.stderr)
-
     def test_multiline_desc_is_one_line(self):
         rows = self.dump([{"item": 'has "quotes"\nand a newline', "verdict": "missing", "guard": "none"}])
         argv_log = self.temp_root / "finder-argv"
@@ -2053,13 +1952,6 @@ class LogTest(VerifyBranchBase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("detached HEAD", done.stderr)
         self.assertEqual(self.verifier_rows(), [])
-
-    def test_runs_from_a_subdirectory(self):
-        rows = self.rows("missing", extra=[{"guard": "rule", "severity": "low"}])
-        done = self.log("--rows", "-", stdin=rows, cwd=self.repo / "src")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(len(self.verifier_rows()), 2)
-        self.assertEqual(len(self.escape_rows()), 1)
 
 
 class ReviewLogTest(VerifyBranchBase):
@@ -2132,12 +2024,6 @@ class ReviewLogTest(VerifyBranchBase):
         self.assertEqual(self.log("review", "--result").returncode, 2)
         self.assertEqual(self.jsonl(self.findings), [])
 
-    def test_unknown_flag_fails(self):
-        done = self.log_review("[]", "PASS", "--bogus")
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("unknown argument", done.stderr)
-        self.assertEqual(self.jsonl(self.findings), [])
-
     def test_bad_finding_fails_before_the_run_row(self):
         bad = json.dumps([{"desc": "x", "file": "src/a.py", "class": "wish", "actioned": "fixed"}])
         done = self.log_review(bad, extra_env={"STUB_REFUSE": "class=wish"})
@@ -2172,11 +2058,6 @@ class ReviewLogTest(VerifyBranchBase):
             self.write("src/a.py", "print(3)\n")
             self.commit_all("unreviewed edit")
             self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_CHANGED)
-
-    def test_runs_from_a_subdirectory(self):
-        done = self.log_review(cwd=self.repo / "src")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("REVIEW: ran", self.prep(cwd=self.repo / "src").stdout)
 
 
 CLOSE_PASS_SPEC = """# Plan

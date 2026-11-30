@@ -6,7 +6,7 @@ description: "`/test-audit cull-all <test paths>` judges every test in the given
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-30T09:10:00-06:00"}
 seq: 1
 kind: "user-rule"
-components: ["agent/test-intent-reviewer", "skill/test-audit"]
+components: ["agent/mutation-tester", "agent/test-intent-reviewer", "skill/test-audit"]
 evidence: ["user rule", "rule meter"]
 watches: []
 test: ""
@@ -34,4 +34,4 @@ Read the report of the first `cull-all` run for the share of covered cuts that t
 
 ## Back-out
 
-Remove the cull-all section of the skill, Step 6 and the scope lines of `test-intent-reviewer` and its opencode port.
+Remove the cull-all section of the skill, Step 6 and the scope lines of `test-intent-reviewer`, the `cull-all CULL-COVERED` words of `mutation-tester`, and the opencode ports of both agents.

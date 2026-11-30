@@ -15,7 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
-* [test-audit has a cull-all mode for tests older than the branch](notes/2026-11-30-test-audit-has-a-cull-all-mode.md) [agent/test-intent-reviewer, skill/test-audit] `/test-audit cull-all <test paths>` judges every test in the given files, confirms each covered cut with a mutation and deletes only what the user approves; the default audit still deletes only tests the branch added.
+* [test-audit has a cull-all mode for tests older than the branch](notes/2026-11-30-test-audit-has-a-cull-all-mode.md) [agent/mutation-tester, agent/test-intent-reviewer, skill/test-audit] `/test-audit cull-all <test paths>` judges every test in the given files, confirms each covered cut with a mutation and deletes only what the user approves; the default audit still deletes only tests the branch added.
 
 ### Changed
 

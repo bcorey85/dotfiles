@@ -432,7 +432,7 @@ def read_scope(scope_file):
 def diff_base(repo, base_commit, base):
     """The commit the review diffs against: `base_commit`, or its merge base with HEAD when it is no ancestor of HEAD,
     then a synthetic base that leaves out what merge commits of base..HEAD brought in. A base with no merge base, or a
-    merge that does not merge cleanly, stops the run."""
+    merge that conflicts in a path that is no notes path, or in no path git names, stops the run."""
     try:
         resolved = merge_free_base.resolve_base(repo, base_commit, base)
         return merge_free_base.merge_free_base(repo, resolved.used)

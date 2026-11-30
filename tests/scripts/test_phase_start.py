@@ -747,6 +747,72 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(self.start_json()["head"], head)
         self.assertIn("phase 1 of docs/plans/x/plan.md was ticked", done.stderr)
 
+    def test_a_phase_ticked_at_the_kept_head_is_no_new_tick_when_the_folded_base_lacks_the_tick(self):
+        self.commit_plan(" ", "the plan")
+        folded_base = git(self.repo, "rev-parse", "HEAD")
+        self.commit_plan("x", "phase 1, ticked before the kept head")
+        kept_head = git(self.repo, "rev-parse", "HEAD")
+        (self.repo / "mine.py").write_text("# a later change\n")
+        git(self.repo, "commit", "-q", "-am", "a commit that ticks nothing")
+        module = self.load_phase_start_module()
+
+        with mock.patch.object(module, "own_tick_base", return_value=folded_base):
+            ticked = module.ticked_since(self.repo, kept_head)
+
+        self.assertIsNone(ticked)
+
+    def write_plan(self, first_line, second_mark=" "):
+        plan_file = self.repo / "docs/plans/x/plan.md"
+        plan_file.parent.mkdir(parents=True, exist_ok=True)
+        plan_file.write_text(f"## Phase Status\n\n{first_line}\n- [{second_mark}] Phase 2: second (risk: low)\n\n"
+                             "## Phase 1: first\n")
+        git(self.repo, "add", "docs")
+
+    def kept_head_before_a_merge_that_conflicts_on_the_plan(self, kept_first_line, after_kept_second_mark,
+                                                            resolved_first_line):
+        """Commits a plan, a side branch that edits its first status line and a main branch that edits the same
+        line (the commit returned as the kept head), then a commit that sets the second phase's mark and a merge of
+        the side branch whose plan conflict is resolved to `resolved_first_line` with that mark."""
+        main_branch = git(self.repo, "rev-parse", "--abbrev-ref", "HEAD")
+        self.write_plan("- [ ] Phase 1: first (risk: low)")
+        git(self.repo, "commit", "-q", "-m", "the plan")
+        git(self.repo, "checkout", "-q", "-b", "side")
+        self.write_plan("- [ ] Phase 1: first renamed (risk: low)")
+        git(self.repo, "commit", "-q", "-m", "the side edit")
+        git(self.repo, "checkout", "-q", main_branch)
+        self.write_plan(kept_first_line)
+        git(self.repo, "commit", "-q", "-m", "the kept head")
+        kept_head = git(self.repo, "rev-parse", "HEAD")
+        self.write_plan(kept_first_line, after_kept_second_mark)
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "after the kept head")
+        merged = subprocess.run(["git", "-C", str(self.repo), "merge", "--no-ff", "--no-commit", "side"],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(merged.returncode, 1, merged.stdout + merged.stderr)
+        self.write_plan(resolved_first_line, after_kept_second_mark)
+        git(self.repo, "commit", "-q", "-m", "merge side")
+        return kept_head
+
+    def test_a_tick_made_before_the_kept_head_is_no_new_tick_after_a_merge_that_conflicts_on_the_plan(self):
+        kept_head = self.kept_head_before_a_merge_that_conflicts_on_the_plan(
+            "- [x] Phase 1: first (risk: low)", " ", "- [x] Phase 1: first renamed (risk: low)")
+        module = self.load_phase_start_module()
+        folded_base = module.own_tick_base(self.repo, kept_head)
+
+        done_in_base, _ = module.done_phase_numbers(self.repo, folded_base, "docs/plans/x/plan.md")
+        ticked = module.ticked_since(self.repo, kept_head)
+
+        self.assertEqual(done_in_base, set(), "the fold must take the merged-in parent's unticked plan")
+        self.assertIsNone(ticked)
+
+    def test_a_tick_made_after_the_kept_head_is_found_after_a_merge_that_conflicts_on_the_plan(self):
+        kept_head = self.kept_head_before_a_merge_that_conflicts_on_the_plan(
+            "- [ ] Phase 1: first main (risk: low)", "x", "- [ ] Phase 1: first renamed (risk: low)")
+        module = self.load_phase_start_module()
+
+        ticked = module.ticked_since(self.repo, kept_head)
+
+        self.assertEqual(ticked, ("docs/plans/x/plan.md", "2"))
+
     def test_resume_after_a_commit_that_ticks_phase_2_with_phase_1_already_done_starts_a_new_record_at_head(self):
         self.commit_plan("x", "the plan, phase 1 already ticked")
         self.phase_start()
@@ -807,6 +873,22 @@ class PhaseStartTest(unittest.TestCase):
         self.assertIn("docs/plans/x/plan.md:4", done.stderr)
         self.assertIn("Rewrite it as `- [ ] Phase <id>: <title>`", done.stderr)
         self.assertNotIn("was ticked", done.stderr)
+
+    def test_resume_names_a_bad_phase_status_line_once_when_the_plan_is_a_changed_status_file(self):
+        plan_file = self.repo / "docs/plans/x/plan.md"
+        plan_file.parent.mkdir(parents=True)
+        plan_file.write_text("## Phase Status\n\n- [ ] Phase 1: first (risk: low)\n- [x] no phase number here\n")
+        git(self.repo, "add", "docs")
+        git(self.repo, "commit", "-q", "-m", "a plan with a bad status line")
+        started_from = self.phase_start().stdout.strip()
+        plan_file.write_text(plan_file.read_text() + "- [x] Phase 2: second (risk: low)\n")
+        git(self.repo, "commit", "-q", "-am", "a new ticked line after the bad one")
+
+        done = self.phase_start_with("--resume")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.start_json()["head"], started_from)
+        self.assertEqual(done.stderr.count("docs/plans/x/plan.md:4"), 1, done.stderr)
 
     def other_repo_with_recorded_stop(self):
         """A second repo whose run folder holds this session's recorded stop; the home is a temp folder."""

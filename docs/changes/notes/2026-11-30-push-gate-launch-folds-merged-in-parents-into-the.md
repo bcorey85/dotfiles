@@ -1,0 +1,33 @@
+---
+type: "Change"
+change_type: "fixed"
+title: "The review base fold takes the merged-in side of notes-path conflicts"
+description: "A review launch accepts the push gate's base when a merged-in parent conflicts with it only in notes paths."
+generated: {"by": "claude-code/claude-sonnet-5-5", "at": "2026-11-30T05:41:08-06:00"}
+seq: 1
+kind: "fix"
+components: ["shared/merge-free-base", "script/code-review-start", "script/phase-start"]
+evidence: ["census"]
+watches: []
+test: "tests/scripts/test_merge_free_base.py::NotesPathConflictTest::test_two_conflicting_pages_each_take_the_parents_side"
+---
+
+## Change
+
+The fold of a merged-in parent into the review base (`merge_free_base`) now takes the parent's side of each conflicted path when every conflicted path is a notes path. Before, any conflict stopped the launch. A conflict in any other path still stops it. phase_start's `ticked_since` also subtracts the phases done at `kept_head`, since a folded plan can now hold the parent's ticks.
+
+## Evidence
+
+A replay of seven merge shapes: the shapes where a generated page conflicted failed on master and on weekend-toolkit-fixes-v3; with the change all seven launch on the gate's base.
+
+## Result
+
+A review launch accepts the base the push gate names after a master merge whose only fold conflicts are in notes paths. A fold conflict in a code file still refuses.
+
+## Watch
+
+-
+
+## Back-out
+
+Revert the change to the three scripts and their tests.

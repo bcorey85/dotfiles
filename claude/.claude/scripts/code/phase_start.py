@@ -232,19 +232,26 @@ def changed_status_files(repo, base):
 
 def ticked_since(repo, kept_head):
     """(path, phase number) of the first phase that is done at HEAD and was not done at the merge-free base of
-    `kept_head`, in a `.md` file the branch's own commits changed; None when no phase was ticked. A changed file whose
-    Phase Status does not parse is named on stderr with its line and the expected form, and gives None (the record is
-    kept, never reset on a partial parse)."""
+    `kept_head` or at `kept_head` itself (a notes-path plan that conflicts in a fold takes the merged-in parent's side
+    in the base, so a tick the branch made before `kept_head` is read from `kept_head`), in a `.md` file the branch's
+    own commits changed; None when no phase was ticked. A changed file whose Phase Status does not parse is named on
+    stderr with its line and the expected form, and gives None (the record is kept, never reset on a partial parse)."""
     base = own_tick_base(repo, kept_head)
     first_tick = None
     parse_failed = False
     for markdown_path in changed_status_files(repo, base):
         done_before, failures_before = done_phase_numbers(repo, base, markdown_path)
+        done_at_kept_head, failures_kept = set(), []
+        if base != kept_head:
+            done_at_kept_head, failures_kept = done_phase_numbers(repo, kept_head, markdown_path)
         done_now, failures_now = done_phase_numbers(repo, "HEAD", markdown_path)
-        for failure in failures_before + failures_now:
+        all_failures = failures_before + failures_kept + failures_now
+        distinct_failures = {(failure["line"], failure["detail"]) for failure in all_failures}
+        for line, detail in sorted(distinct_failures):
+            print(f"phase_start: {markdown_path}:{line}: {detail}", file=sys.stderr)
+        if distinct_failures:
             parse_failed = True
-            print(f"phase_start: {markdown_path}:{failure['line']}: {failure['detail']}", file=sys.stderr)
-        newly_done = sorted(done_now - done_before)
+        newly_done = sorted(done_now - done_before - done_at_kept_head)
         if newly_done and first_tick is None:
             first_tick = markdown_path, newly_done[0]
     if parse_failed:

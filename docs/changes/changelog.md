@@ -7,9 +7,15 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1365 changes
+1366 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
+
+## Week of 2026-11-30
+
+### Fixed
+
+* [The review base fold takes the merged-in side of notes-path conflicts](notes/2026-11-30-push-gate-launch-folds-merged-in-parents-into-the.md) [shared/merge-free-base, script/code-review-start, script/phase-start] A review launch accepts the push gate's base when a merged-in parent conflicts with it only in notes paths.
 
 ## Week of 2026-11-23
 

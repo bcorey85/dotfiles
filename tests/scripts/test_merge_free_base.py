@@ -18,9 +18,19 @@ def git(repo, *args):
     return done.stdout.strip()
 
 
+def stage_file(repo, name, text):
+    """Writes `text` at `name` and stages it; a None text removes the file and stages that."""
+    if text is None:
+        git(repo, "rm", "-q", "-f", "--", name)
+        return
+    target = repo / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    git(repo, "add", "--", name)
+
+
 def commit_file(repo, name, text):
-    (repo / name).write_text(text)
-    git(repo, "add", name)
+    stage_file(repo, name, text)
     git(repo, "commit", "-q", "-m", f"add {name}")
 
 
@@ -151,6 +161,208 @@ class MergeFreeBaseTest(unittest.TestCase):
             merge_free_base.merge_free_base(self.repo, self.base)
 
         self.assertIn("fatal: bad object", str(raised.exception))
+
+
+PAGE = "docs/changes/changelog.md"
+
+
+def commit_files(repo, files):
+    """Commits `files`, a name to text map; a None text deletes the file."""
+    for name, text in files.items():
+        stage_file(repo, name, text)
+    git(repo, "commit", "-q", "-m", "commit " + ", ".join(files))
+
+
+class NotesPathConflictTest(unittest.TestCase):
+    """A merged-in parent whose conflict is only in notes paths folds in with the parent's side of each."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = pathlib.Path(folder.name).resolve()
+        git(self.repo, "init", "-q", "-b", "main")
+
+    def merge_with_conflict(self, page, side_page_text="side\n", code_conflict=False, extra_pages=()):
+        """The review base. `main` edits `page` (the base), then commits phase.py; `side`, forked before the base,
+        edits `page` too (or deletes it when side_page_text is None); main merges side with the page conflict
+        resolved to side's version. Each of `extra_pages` conflicts the same way."""
+        commit_files(self.repo, {page: "base\n", "shared.py": "base\n", **dict.fromkeys(extra_pages, "base\n")})
+        git(self.repo, "checkout", "-q", "-b", "side")
+        side_files = {page: side_page_text, "side.py": "side\n", **dict.fromkeys(extra_pages, "side\n")}
+        main_files = {page: "main\n", **dict.fromkeys(extra_pages, "main\n")}
+        if code_conflict:
+            side_files["shared.py"] = "side\n"
+            main_files["shared.py"] = "main\n"
+        commit_files(self.repo, side_files)
+        git(self.repo, "checkout", "-q", "main")
+        commit_files(self.repo, main_files)
+        review_base = git(self.repo, "rev-parse", "HEAD")
+        commit_files(self.repo, {"phase.py": "phase\n"})
+        merged = subprocess.run(["git", "-C", str(self.repo), "merge", "--no-ff", "--no-commit", "side"],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(merged.returncode, 1, merged.stdout + merged.stderr)
+        stage_file(self.repo, page, side_page_text)
+        for extra in extra_pages:
+            stage_file(self.repo, extra, "side\n")
+        if code_conflict:
+            stage_file(self.repo, "shared.py", "resolved\n")
+        git(self.repo, "commit", "-q", "-m", "merge side")
+        return review_base
+
+    def merge_side_keeping_main(self):
+        """Merges `side` into main with no content change, so folding it into the base re-creates the conflicts."""
+        git(self.repo, "merge", "-q", "--no-ff", "-s", "ours", "-m", "merge side", "side")
+
+    def test_a_conflict_only_in_a_page_folds_with_the_parents_page_and_the_diff_holds_the_branchs_own_change(self):
+        base = self.merge_with_conflict(PAGE)
+
+        review_base = merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertEqual(git(self.repo, "diff", "--name-only", review_base).splitlines(), ["phase.py"])
+        self.assertEqual(git(self.repo, "show", f"{review_base}:{PAGE}"), "side")
+
+    def test_the_repos_own_index_is_left_as_it_was(self):
+        base = self.merge_with_conflict(PAGE)
+        index_before = git(self.repo, "ls-files", "--stage")
+
+        merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertEqual(git(self.repo, "ls-files", "--stage"), index_before)
+
+    def test_a_page_the_parent_deleted_is_deleted_in_the_review_base(self):
+        base = self.merge_with_conflict(PAGE, side_page_text=None)
+
+        review_base = merge_free_base.merge_free_base(self.repo, base)
+
+        listed = git(self.repo, "ls-tree", "-r", "--name-only", review_base).splitlines()
+        self.assertNotIn(PAGE, listed)
+        self.assertEqual(git(self.repo, "diff", "--name-only", review_base).splitlines(), ["phase.py"])
+
+    def assert_page_folds(self, page):
+        base = self.merge_with_conflict(page)
+
+        review_base = merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertEqual(git(self.repo, "-c", "core.quotepath=off", "diff", "--name-only",
+                             review_base).splitlines(), ["phase.py"])
+        self.assertEqual(git(self.repo, "show", f"{review_base}:{page}"), "side")
+
+    def test_a_nested_page_name_folds(self):
+        self.assert_page_folds("docs/a/b/c/changelog.md")
+
+    def test_a_non_ascii_page_name_folds(self):
+        self.assert_page_folds("docs/déjà vu/页面 \"quoted\".md")
+
+    def test_a_path_the_committed_notes_list_names_counts_as_a_page(self):
+        page = "generated/overview.md"
+        commit_files(self.repo, {".claude/notes-paths": "generated/\n"})
+        base = self.merge_with_conflict(page)
+
+        review_base = merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertEqual(git(self.repo, "diff", "--name-only", review_base).splitlines(), ["phase.py"])
+
+    def test_a_code_file_conflict_beside_a_page_conflict_still_raises_naming_both(self):
+        base = self.merge_with_conflict(PAGE, code_conflict=True)
+
+        with self.assertRaises(merge_free_base.MergeConflictError) as raised:
+            merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertIn("shared.py", str(raised.exception))
+        self.assertIn(PAGE, str(raised.exception))
+
+    def test_a_markdown_file_outside_docs_and_the_list_is_no_page(self):
+        base = self.merge_with_conflict("README.md")
+
+        with self.assertRaises(merge_free_base.MergeConflictError) as raised:
+            merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertIn("README.md", str(raised.exception))
+
+    def test_a_code_conflict_git_lists_no_stage_entry_for_raises_beside_a_page_conflict(self):
+        same_text = "one\ntwo\nthree\nfour\n"
+        commit_files(self.repo, {"src/x.py": same_text, "src/y.py": same_text + "y\n", PAGE: "orig\n"})
+        git(self.repo, "checkout", "-q", "-b", "side")
+        commit_files(self.repo, {"src/new.py": "new\n", PAGE: "side\n"})
+        git(self.repo, "checkout", "-q", "main")
+        commit_files(self.repo, {"a/x.py": same_text, "b/y.py": same_text + "y\n", "src/x.py": None,
+                                 "src/y.py": None, PAGE: "main\n"})
+        base = git(self.repo, "rev-parse", "HEAD")
+        commit_files(self.repo, {"phase.py": "phase\n"})
+        self.merge_side_keeping_main()
+        folded = subprocess.run(["git", "-C", str(self.repo), "merge-tree", "--write-tree", "-z",
+                                 "--allow-unrelated-histories", base, "side"], capture_output=True, text=True,
+                                check=False)
+        merge_result = merge_free_base.parse_merge_tree(folded.stdout)
+        staged_paths = {entry.path for entry in merge_result.entries}
+        code_paths = [path for path in merge_result.conflict_paths if path.split("/")[0] == "src"]
+        self.assertTrue(code_paths, "git must name a src conflict in its messages")
+        self.assertFalse(staged_paths & set(code_paths), "git must list no stage entry for the src conflict")
+
+        with self.assertRaises(merge_free_base.MergeConflictError) as raised:
+            merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertIn(code_paths[0], str(raised.exception))
+
+    def test_a_page_the_branch_renamed_takes_the_parents_version_at_the_new_name(self):
+        lines = "".join(f"line {number}\n" for number in range(1, 9))
+        commit_files(self.repo, {PAGE: lines})
+        git(self.repo, "checkout", "-q", "-b", "side")
+        side_text = lines.replace("line 1\n", "side line\n")
+        commit_files(self.repo, {PAGE: side_text})
+        git(self.repo, "checkout", "-q", "main")
+        renamed = "docs/changes/renamed.md"
+        commit_files(self.repo, {renamed: lines.replace("line 1\n", "main line\n"), PAGE: None})
+        base = git(self.repo, "rev-parse", "HEAD")
+        commit_files(self.repo, {"phase.py": "phase\n"})
+        self.merge_side_keeping_main()
+
+        review_base = merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertEqual(git(self.repo, "show", f"{review_base}:{renamed}"), side_text.rstrip("\n"))
+
+    def test_a_fold_run_from_a_subfolder_takes_a_root_page_from_the_parent(self):
+        base = self.merge_with_conflict(PAGE)
+        subfolder = self.repo / "sub"
+        subfolder.mkdir()
+
+        review_base = merge_free_base.merge_free_base(subfolder, base)
+
+        self.assertEqual(git(self.repo, "show", f"{review_base}:{PAGE}"), "side")
+        self.assertEqual(git(self.repo, "diff", "--name-only", review_base).splitlines(), ["phase.py"])
+
+    def test_a_fold_run_from_a_subfolder_refuses_a_code_page_named_like_a_notes_page(self):
+        page = "pkg/docs/changes/p.md"
+        base = self.merge_with_conflict(page)
+
+        with self.assertRaises(merge_free_base.MergeConflictError) as raised:
+            merge_free_base.merge_free_base(self.repo / "pkg", base)
+
+        self.assertIn(page, str(raised.exception))
+
+    def test_a_folder_outside_any_work_tree_raises_a_git_error(self):
+        with tempfile.TemporaryDirectory() as outside, self.assertRaises(merge_free_base.MergeBaseGitError):
+            merge_free_base.merge_free_base(pathlib.Path(outside), "HEAD")
+
+    def test_two_conflicting_pages_each_take_the_parents_side(self):
+        other = "docs/changes/other.md"
+        base = self.merge_with_conflict(PAGE, extra_pages=(other,))
+
+        review_base = merge_free_base.merge_free_base(self.repo, base)
+
+        self.assertEqual(git(self.repo, "show", f"{review_base}:{PAGE}"), "side")
+        self.assertEqual(git(self.repo, "show", f"{review_base}:{other}"), "side")
+        self.assertEqual(git(self.repo, "diff", "--name-only", review_base).splitlines(), ["phase.py"])
+
+    def test_a_code_conflict_beside_two_pages_names_each_path_once(self):
+        other = "docs/changes/other.md"
+        base = self.merge_with_conflict(PAGE, code_conflict=True, extra_pages=(other,))
+
+        with self.assertRaises(merge_free_base.MergeConflictError) as raised:
+            merge_free_base.merge_free_base(self.repo, base)
+
+        for path in ("shared.py", PAGE, other):
+            self.assertEqual(str(raised.exception).count(path), 1, f"{path} in: {raised.exception}")
 
 
 class ResolveBaseTest(unittest.TestCase):

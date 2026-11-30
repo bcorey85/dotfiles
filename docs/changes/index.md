@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1365 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1366 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [Each Claude Bash call runs in its own memory-capped scope](notes/2026-11-29-each-claude-bash-call-runs-in-its-own-memory.md).
+Latest change: 2026-11-30, [The review base fold takes the merged-in side of notes-path conflicts](notes/2026-11-30-push-gate-launch-folds-merged-in-parents-into-the.md).
 
 ## Top gains
 

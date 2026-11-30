@@ -7,6 +7,7 @@ import typing
 import script_utils
 from review_loop_docs_kind import docs_kind
 from review_loop_findings import UNLOCATED, near_title, plan_change_items
+from review_loop_post_cap import LEDGER_SOURCES
 
 ABSENT_FILE_REASON = "the file is not in the tree"
 
@@ -94,7 +95,9 @@ class ReviewIntake:
         """The run row of one review. A fix starts `actioned: none`; fix_round sets it once the coder returns. A
         finding this reviewer filed in an earlier round, in the same file with the same disposition and the same or
         near title, updates that round's entry and stays off this row, wherever its line moved."""
-        reported = [{"finding": item, "disposition": "fix", "actioned": "none", "source": "round"} for item in fixes]
+        pass_source = LEDGER_SOURCES[self.pass_kind]
+        reported = [{"finding": item, "disposition": "fix", "actioned": "none", "source": pass_source}
+                    for item in fixes]
         reported += [{"finding": item, "disposition": "ask", "actioned": "ask", "source": ""}
                      for item in parsed["ask"] + design]
         reported += [{"finding": item, "disposition": "nit", "actioned": "none", "source": ""}
@@ -106,7 +109,7 @@ class ReviewIntake:
 
         loc = sum(self.files[path][0] for path in owned if path in self.files)
         return {"iter": self.iter_count, "gate": agent, "loc": loc, "result": parsed["assessment"] or "PASS",
-                "findings": findings}
+                "source": pass_source, "findings": findings}
 
     def file_finding(self, agent, finding, findings):
         """Files one reported finding. A refiling updates its earlier entry; a new finding gets a spot and joins
@@ -132,8 +135,10 @@ class ReviewIntake:
 
     def refile(self, earlier, finding):
         """Updates an earlier round's entry from the same finding filed again, keeping its spot. The label is set
-        again from this round's diff, class and line."""
+        again from this round's diff, class and line. The entry keeps the source word of the pass that first filed it,
+        so a fix a round found and the final read reports again stays `round`."""
         finding["spot"] = earlier["spot"]
+        finding["source"] = earlier["source"]
         if finding["disposition"] == "ask":
             finding["finding"] = earlier["finding"]
         finding["docs_kind"] = docs_kind(self.repo, self.docs_added, finding["finding"])

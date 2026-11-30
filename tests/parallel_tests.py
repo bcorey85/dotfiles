@@ -206,6 +206,7 @@ def run_job_in_slot(job, environment, report_folder):
     process = subprocess.Popen(
         command,
         cwd=str(REPO_ROOT),
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

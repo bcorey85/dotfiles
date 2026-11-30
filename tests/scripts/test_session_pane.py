@@ -57,7 +57,7 @@ class SessionPaneSenderTest(SessionPaneTestCase):
         finished = self.run_sender(env_session_id="s-env")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(json.loads(finished.stdout), {"name": "orchestrator"})
+        self.assertEqual(json.loads(finished.stdout), {"name": "orchestrator", "session_id": "s-env"})
 
     def test_with_no_environment_id_the_name_comes_from_the_current_panes_session(self):
         self.register_session("s-pane", "pane-orchestrator")
@@ -66,7 +66,7 @@ class SessionPaneSenderTest(SessionPaneTestCase):
         finished = self.run_sender()
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(json.loads(finished.stdout), {"name": "pane-orchestrator"})
+        self.assertEqual(json.loads(finished.stdout), {"name": "pane-orchestrator", "session_id": "s-pane"})
 
     def test_no_source_giving_a_name_exits_1_with_a_reason_on_stdout(self):
         cases = (
@@ -91,7 +91,7 @@ class SessionPaneSenderTest(SessionPaneTestCase):
         finished = self.run_sender(env_session_id="unknown")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(json.loads(finished.stdout), {"name": "pane-orchestrator"})
+        self.assertEqual(json.loads(finished.stdout), {"name": "pane-orchestrator", "session_id": "s-pane"})
 
     def test_a_failed_herdr_api_call_exits_2_and_the_reason_names_the_call(self):
         cases = (

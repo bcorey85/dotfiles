@@ -7,7 +7,8 @@
 - a discard of the whole work tree: `checkout -f`, `switch -f` or `--discard-changes`, `checkout -- .`, `restore .`;
 - `--no-verify` on a commit, push or merge, or hooks turned off by `-c core.hooksPath=...`, a `--config-env
   core.hooksPath=<VAR>` key or a GIT_CONFIG_* assignment.
-The one owner of those rules; the git discipline gate applies them in a main checkout.
+The one owner of those rules; the git discipline gate applies the rules listed above in a main checkout.
+Also whether a `switch` or `checkout` moves HEAD (`moves_head`), read by rule 8's ask check in any checkout.
 
 Flags are read from the call's arguments after git's own options are dropped, so `git -C d reset -q --hard` and
 `git --no-pager push -f origin x` read as `reset` and `push`."""
@@ -122,10 +123,9 @@ def pathspecs_of(call):
     return [argument for argument in call.arguments if not argument.startswith("-")]
 
 
-def checkout_names_paths(options, value_letters):
-    """True when a `checkout` with no `--` names a tree-ish and a path (`checkout -f feature file.txt`), or reads its
-    paths from `--pathspec-from-file`: that is a path checkout, not a discard of the whole work tree. The branch name
-    after `-b`, `-B` or `--orphan`, and the value of an option that takes a separate word, are no paths."""
+def checkout_words(options, value_letters):
+    """The words of a `checkout` that are not options, with the value of each option that takes a separate word (the
+    branch name after `-b`, `-B` or `--orphan`, `--conflict <style>`) dropped. A bare `-` stays."""
     def takes_next_word(argument):
         if value_letter_ends_cluster(argument, value_letters):
             return True
@@ -133,10 +133,32 @@ def checkout_names_paths(options, value_letters):
             return "=" not in argument
         return takes_separate_value(argument)
 
+    words = without_flag_values(options, takes_value=takes_next_word)
+    return [word for word in words if not word.startswith("-") or word == "-"]
+
+
+def checkout_names_paths(options, value_letters):
+    """True when a `checkout` with no `--` names a tree-ish and a path (`checkout -f feature file.txt`), or reads its
+    paths from `--pathspec-from-file`: that is a path checkout, not a discard of the whole work tree. The branch name
+    after `-b`, `-B` or `--orphan`, and the value of an option that takes a separate word, are no paths."""
     if any(is_pathspec_from_file(option) for option in options):
         return True
-    words = without_flag_values(options, takes_value=takes_next_word)
-    return len([word for word in words if not word.startswith("-")]) > 1
+    words = checkout_words(options, value_letters)
+    return len([word for word in words if word != "-"]) > 1
+
+
+def creates_or_detaches(options, value_letters):
+    """True when a `checkout` option makes a branch (`-b`, `-B`, `--orphan`, also joined as `-bnew`) or detaches HEAD
+    (`--detach` and its abbreviations, `-d`): either moves HEAD whatever words follow."""
+    for option in options:
+        if is_orphan_option(option) or is_long_prefix(option, "--detach", "--d"):
+            return True
+        if not is_short_cluster(option):
+            continue
+        flags = flags_before_value(option, value_letters)
+        if "d" in flags or len(flags) < len(option) - 1:
+            return True
+    return False
 
 
 def switch_discards_changes(call):
@@ -152,6 +174,35 @@ def switch_discards_changes(call):
     if call.subcommand == "checkout" and checkout_names_paths(options, value_letters):
         return False
     return any(discards_on_switch(option, value_letters) for option in options)
+
+
+def moves_head(call, names_tracked_path):
+    """True for `switch` and for a `checkout` that names a branch or tree-ish and no path (`checkout other`, `checkout
+    -b new`, `checkout -bnew`, `checkout --detach`, `checkout -`). `checkout -- f`, `checkout <tree> f`, `checkout
+    <tree> -- f`, `checkout -p`, `checkout --ours f` and `checkout HEAD` read paths or stay and leave HEAD where it
+    is. A call with one word left after its options is a path when `names_tracked_path(word)` says so (the caller
+    knows the folder), else a branch."""
+    if call.subcommand == "switch":
+        return True
+    if call.subcommand != "checkout" or "--" in call.arguments:
+        return False
+    options = call.arguments
+    value_letters = SWITCH_VALUE_LETTERS["checkout"]
+    if any(option == "-p" or is_long_prefix(option, "--patch", "--pa") for option in options):
+        return False
+    if checkout_names_paths(options, value_letters):
+        return False
+    if creates_or_detaches(options, value_letters):
+        return True
+    for option in options:
+        if is_long_prefix(option, "--ours", "--ou") or is_long_prefix(option, "--theirs", "--th"):
+            return False
+    words = checkout_words(options, value_letters)
+    if words in (["HEAD"], ["@"]):
+        return False
+    if len(words) == 1 and words[0] != "-" and names_tracked_path(words[0]):
+        return False
+    return bool(words)
 
 
 def discards_whole_tree(call):

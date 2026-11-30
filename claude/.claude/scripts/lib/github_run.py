@@ -1,5 +1,5 @@
-"""github_run.py: the one reader of GitHub for the merge gate and land_lane. Owner of "a green script-tests run for
-this commit". Import it; never read a run, a check or a status of GitHub another way.
+"""github_run.py: the wait for GitHub of the merge gate and land_lane. Owner of "a green script-tests run for
+this commit". Import it; never wait for that run another way. A run a caller names is read by ci_run.py.
 
 `require_green_run(lane, remote, branch, sha, base)` pushes `<sha>:refs/heads/<branch>` to the remote (never forced),
 then waits for the newest push or workflow_dispatch run of script-tests.yml on that sha. It returns a summary phrase

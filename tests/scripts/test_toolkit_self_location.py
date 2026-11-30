@@ -70,6 +70,7 @@ ALLOWED_HITS = [
     ("scripts/gates/git_discipline_gate.py", "python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>", PRINTED),
     ("scripts/gates/git_discipline_gate.py", "merge_gate.py runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
     ("scripts/review/reviewer_dispatch.py", "WAIT_COMMAND = ", PRINTED),
+    ("scripts/review/verify-prep", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
     ("scripts/telemetry/log-escape", "Run the ratchet (", PRINTED),
     ("scripts/telemetry/log-escape", "Pick the label from", PRINTED),
     ("scripts/telemetry/log-escape-check", 'mkdir -p "$HOME/.claude"', LEDGER_DIR),

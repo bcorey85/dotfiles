@@ -54,19 +54,21 @@ After the panes (not when herdr gives no agent list), at most once per 10 minute
 starts herdr-lane-sweep from the folder of the path it was started by (the stowed link),
 which closes the lanes whose branch is merged.
 The sweep runs with no stdin and this script waits for it, because a systemd
-oneshot unit kills a child left running. The wait is capped at 300 s: the sweep runs in its own process group,
-which is killed on timeout. A lane killed before its entry was removed is finished by the next sweep; one killed
-during its prune keeps its worktree until the next `herdr-worktree-prune --apply` in that main checkout.
+oneshot unit kills a child left running. The wait is capped at 300 s: the sweep runs
+in its own process group, which is killed on timeout. A close killed before the
+removal keeps the worktree and the entry, and one killed after it keeps only the
+entry; the next sweep tries again. One killed during the removal can leave a partly
+removed tree, which the sweep then keeps.
 The last start is the mtime of ${XDG_STATE_HOME:-~/.local/state}/herdr-lane-sweep.stamp;
-the sweep's output replaces ${XDG_STATE_HOME:-~/.local/state}/herdr-lane-sweep.log. A sweep that fails or cannot start
-changes neither this script's stdout nor its exit code. Not run under tuios.
+the sweep's output replaces ${XDG_STATE_HOME:-~/.local/state}/herdr-lane-sweep.log.
+A sweep that fails or cannot start changes neither this script's stdout nor its
+exit code. Not run under tuios.
 """
 import contextlib
 import datetime
 import json
 import os
 import pathlib
-import re
 import signal
 import subprocess
 import sys
@@ -78,35 +80,13 @@ sys.path.insert(0, str(toolkit_lib))
 import api_error_stop
 import herdr_agents
 import script_utils
+from claude_pane_screen import holds_limit_reset_prompt, input_may_hold_text, login_expired_line, read_visible
+from herdr_agents import herdr_api
 
-PHRASES = ("your usage limit has reset", "press enter to continue")
-VISIBLE_LINES = "15"
-BOTTOM_LINES = 6
-LOGIN_BOTTOM_LINES = 10
 SWEEP_INTERVAL_SECONDS = 600
 SWEEP_TIMEOUT_SECONDS = 300
 RESUME_PROMPT = ("Your last turn stopped on an API error that has now cleared. "
                  "Go on with the task from where it stopped.")
-# A whole line: plain words, then the hint. Quotes, prompts or other text around
-# the phrase mean a pane is discussing it, not showing it.
-LOGIN_LINE = re.compile(r"^(?:[●⎿]\s*)?[A-Za-z][A-Za-z ]* · Please run /login$")
-
-# Claude's input line: `> text`, `❯ text`, or either inside the box's side borders (`│ > text │`).
-INPUT_LINE = re.compile(r"^(?:│\s*)?[>❯](?:\s+(?P<typed>.*?))?\s*(?:│)?$")
-# The hint Claude shows in an empty input line.
-INPUT_PLACEHOLDER_START = 'Try "'
-
-
-def herdr_api(*args):
-    """Return herdr-api's stdout, or None when herdr gives no answer."""
-    try:
-        answer = subprocess.run(["herdr-api", *args], capture_output=True,
-                                text=True, timeout=herdr_agents.HERDR_CALL_TIMEOUT_SECONDS)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if answer.returncode != 0:
-        return None
-    return answer.stdout
 
 
 def claude_agents_with_panes():
@@ -116,43 +96,6 @@ def claude_agents_with_panes():
     except herdr_agents.PaneCallError:
         return None
     return [agent for agent in agents if agent.get("pane_id")]
-
-
-def is_waiting(agent):
-    """True when herdr reports the pane idle or done."""
-    return agent.get("agent_status") in ("idle", "done")
-
-
-def holds_limit_reset_prompt(text):
-    """True when the prompt's lines sit at the bottom of the screen. Lines are joined with spaces, so a phrase a
-    narrow pane wrapped still matches, and a pane that only quotes the phrases higher up does not."""
-    lines = [line for line in text.splitlines() if line.strip()]
-    bottom = " ".join(" ".join(lines[-BOTTOM_LINES:]).split()).lower()
-    return all(phrase in bottom for phrase in PHRASES)
-
-
-def login_expired_line(text):
-    """The first whole login-expired line among the bottom lines of the screen, else None."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    for line in lines[-LOGIN_BOTTOM_LINES:]:
-        if LOGIN_LINE.match(line):
-            return line
-    return None
-
-
-def input_may_hold_text(text):
-    """True when Claude's input line, the last prompt-marker line on the screen, holds typed text, or when the screen
-    shows no input line at all (the input is unknown, so nothing may be sent). An empty line and the placeholder hint
-    (`Try "..."`) are not typed text; the box's side borders are ignored."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    marker_lines = [line for line in lines if INPUT_LINE.match(line)]
-    if not marker_lines:
-        return True
-    typed_group = INPUT_LINE.match(marker_lines[-1]).group("typed")
-    typed = (typed_group or "").strip()
-    if not typed:
-        return False
-    return not typed.startswith(INPUT_PLACEHOLDER_START)
 
 
 def read_id_list(id_file):
@@ -259,7 +202,7 @@ def handle_pane(agent, noticed, under_tuios, screen_handled):
     whose screen read failed, or whose input line holds typed text, or that shows no input line, goes into
     screen_handled, so the API-error pass leaves it alone."""
     pane_id = agent["pane_id"]
-    screen = herdr_api("agent", "read", pane_id, "--source", "visible", "--lines", VISIBLE_LINES)
+    screen = read_visible(pane_id)
     if screen is None:
         # A failed read says nothing about the pane: keep its announced state, and send no resume prompt this run.
         screen_handled.add(pane_id)
@@ -385,7 +328,7 @@ def main():
     all_agents = claude_agents_with_panes()
     if all_agents is None:
         return 0
-    agents = [agent for agent in all_agents if is_waiting(agent)]
+    agents = [agent for agent in all_agents if herdr_agents.is_waiting(agent)]
     # tuios shares the noticed file with herdr but lists other pane ids, so a
     # tuios run must not read or rewrite it.
     under_tuios = bool(os.environ.get("TUIOS_SOCKET"))
@@ -407,7 +350,7 @@ def main():
     for agent in all_agents:
         # A pane that is working again after its prompt is not listed idle or done, but its entry stays kept
         # while its transcript still ends on the error.
-        may_prompt = is_waiting(agent) and agent["pane_id"] not in screen_handled
+        may_prompt = herdr_agents.is_waiting(agent) and agent["pane_id"] not in screen_handled
         entry = resume_stopped_pane(agent, resumed, legacy_uuids, now, may_prompt)
         if entry == script_utils.TRANSCRIPT_UNREADABLE:
             keep_all_entries = True

@@ -1,4 +1,6 @@
 """Checks for git_discipline_gate.py, the PreToolUse(Bash) hook enforcing the git rules in its docstring."""
+import contextlib
+import io
 import json
 import os
 import pathlib
@@ -9,16 +11,26 @@ import tempfile
 import unittest
 import unittest.mock
 
+import fake_ledger
+import isolated_state
 import receipt_repo
+import suites_setting_file
 import toolkit_paths
-from merge_fixtures import git, start_conflicted_merge
+from merge_fixtures import git, start_conflicted_merge, write_and_commit
+from test_phase_asks import GIT_ENV, SECOND_ID, SESSION, ask, user_only_ask, wanted_ask
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.GATES_DIR))
+sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 
+import ask_outcome_words
 import git_calls
 import git_discipline_gate
+import handback_store
+import lane_entries
+import lane_push
 import notes_only_push
+import suites_on_github
 
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR")
                       or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
@@ -45,6 +57,9 @@ class GateCaseBase(unittest.TestCase):
 
     def run_raw(self, stdin, cwd, env_extra=None):
         env = {"PATH": os.environ["PATH"], "HOME": str(self.tmp), "TMPDIR": str(self.tmp)}
+        if os.environ.get("HANDBACK_STORE_DIR"):
+            env["HANDBACK_STORE_DIR"] = os.environ["HANDBACK_STORE_DIR"]
+        env.update(toolkit_paths.SETTING_OFF_ENV)
         env.update(env_extra or {})
         return subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True,
                               env=env, cwd=str(cwd))
@@ -1076,9 +1091,7 @@ class PushReviewedTreeTest(GateCaseBase):
     def credit_capped_review_of_a_plan_finding(self):
         """Store a cap-reached hand-back whose only open finding names a plan file, with a valid full-check receipt
         for the tree, and credit it as the dispatch of this repo."""
-        sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
         import handback
-        import handback_store
 
         store_patch = unittest.mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": str(self.tmp / "store")})
         store_patch.start()
@@ -1106,9 +1119,7 @@ class PushReviewedTreeTest(GateCaseBase):
                            cwd=self.repo)
 
     def test_push_passes_after_a_merge_commit_and_a_converged_review_whose_fix_is_committed_unchanged(self):
-        sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
         import handback
-        import handback_store
 
         store_patch = unittest.mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": str(self.tmp / "store")})
         store_patch.start()
@@ -1146,7 +1157,398 @@ class PushReviewedTreeTest(GateCaseBase):
         self.assert_allowed("gh pr create --fill", cwd=self.repo)
 
 
-class PushNotesOnlyTest(GateCaseBase):
+PHASE_ASKS_SCRIPT = toolkit_paths.REVIEW_DIR / "phase_asks.py"
+PLAIN_ASK = ask("Should the cap be 3?", SECOND_ID, 9)
+USER_ONLY_ASK = user_only_ask("claude/.claude/settings.json", "2bb295856f1a9eee", 4)
+
+
+def open_phase_asks(repo, asks, branch, packet_key="loop-a:2"):
+    """Open one batch of `asks` made on `branch` for `repo`, the way a phase review opens it. A second call with
+    another `packet_key` carries the unruled asks of the first into the same batch."""
+    context = {"branch": branch, "lane": "code", "scope": "phase", "iter": 2, "review_round": 2, "phase": "1"}
+    repo_top = str(pathlib.Path(repo).resolve())
+    handback_store.record_phase_asks_open(SESSION, repo_top, [dict(item) for item in asks], context, packet_key)
+
+
+class PushUnruledAsksTest(GateCaseBase):
+    """Rule 8 refuses a push while the checked-out branch holds an unruled phase ask, and passes a batch that holds a
+    user-only ask with a note."""
+
+    DENIED = "[git-discipline-gate] 1 unruled phase review ask(s) are open in "
+
+    def setUp(self):
+        super().setUp()
+        isolated_state.isolate_state_root(self)
+        store_patch = unittest.mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": str(self.tmp / "store"),
+                                                            "CLAUDE_CODE_SESSION_ID": SESSION})
+        store_patch.start()
+        self.addCleanup(store_patch.stop)
+        self.ledger_env = fake_ledger.install(self.tmp)
+        self.repo = self.repo_on("feature")
+        write_and_commit(self.repo, "app.py", "print('a')\n", "base")
+
+    def rule_asks(self, repo):
+        """Rule the one open ask of `repo` accepted, through phase_asks.py as the session does."""
+        handback_store.record(SESSION, "dispatch", repo=str(pathlib.Path(repo).resolve()), no_review=False)
+        handback_store.record(SESSION, "handback", status="converged", message="", tree=None)
+        environment = {**os.environ, **GIT_ENV, **self.ledger_env, "CLAUDE_TOOLKIT_TELEMETRY": "1"}
+        done = subprocess.run(["python3", "-I", str(PHASE_ASKS_SCRIPT), "rule", "accepted:a reason"], cwd=str(repo),
+                              text=True, capture_output=True, env=environment)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def note_of(self, finished):
+        self.assertEqual((finished.returncode, finished.stderr), (0, ""))
+        lines = finished.stdout.splitlines()
+        self.assertEqual(len(lines), 1, finished.stdout)
+        output = json.loads(lines[0])["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "PreToolUse")
+        self.assertNotIn("permissionDecision", output)
+        return output["additionalContext"]
+
+    def test_a_plain_ask_denies_push_until_ruled_also_when_the_tree_is_reviewed(self):
+        reviewed_tree = load_reviewed_tree()
+        self.assertTrue(reviewed_tree.record_reviewed("review-session", self.repo))
+        self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_REVIEWED)
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        reason = self.assert_denied("git push -u origin HEAD", self.DENIED, cwd=self.repo)
+        self.assertIn(ask_outcome_words.LIST_COMMAND, reason)
+        self.assertIn(str(self.repo.resolve()), reason)
+
+        self.rule_asks(self.repo)
+
+        self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
+
+    def test_gh_pr_create_is_not_checked_for_asks_on_a_reviewed_tree(self):
+        reviewed_tree = load_reviewed_tree()
+        self.assertTrue(reviewed_tree.record_reviewed("review-session", self.repo))
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_silent_pass("gh pr create --fill")
+
+    def test_a_batch_with_a_user_only_ask_passes_with_a_note_that_never_offers_by_user(self):
+        open_phase_asks(self.repo, [PLAIN_ASK, USER_ONLY_ASK], "feature")
+        note = self.note_of(self.run_command("git push -u origin HEAD", cwd=self.repo))
+        self.assertTrue(note.startswith("[git-discipline-gate]"), note)
+        self.assertIn(f"2 ({ask_outcome_words.APPROVAL_REASON})", note)
+        self.assertIn(ask_outcome_words.LIST_COMMAND, note)
+        self.assertIn("hand those asks to the user", note)
+        self.assertIn("after the user gave it", note)
+        self.assertNotIn("1 (", note)
+        self.assertNotIn("--by user", note)
+
+    def test_a_push_with_a_note_followed_by_a_masked_commit_is_denied_in_one_object(self):
+        open_phase_asks(self.repo, [PLAIN_ASK, USER_ONLY_ASK], "feature")
+        command = "git push -u origin HEAD; a | tail && git commit -m x"
+        reason = self.reason_of(self.run_command(command, cwd=self.repo))
+        self.assertTrue(reason.startswith(MASKED_COMMIT_DENIED), reason)
+
+    WANTED_ASK = wanted_ask("claude/.claude/settings.json", "3aa295856f1a9eee", 7)
+
+    def push_note_for(self, asks):
+        open_phase_asks(self.repo, asks, "feature")
+        return self.note_of(self.run_command("git push -u origin HEAD", cwd=self.repo))
+
+    def test_a_note_for_a_batch_of_a_wanted_change_ask_offers_the_session_reject(self):
+        note = self.push_note_for([self.WANTED_ASK])
+        self.assertIn(ask_outcome_words.SESSION_MAY_REJECT_WANTED, note)
+
+    def test_a_note_for_a_batch_of_a_wanted_ask_and_an_approval_ask_does_not_offer_the_session_reject(self):
+        note = self.push_note_for([self.WANTED_ASK, USER_ONLY_ASK])
+        self.assertNotIn(ask_outcome_words.SESSION_MAY_REJECT_WANTED, note)
+
+    def test_a_note_for_a_plain_ask_and_an_approval_ask_does_not_offer_the_session_reject(self):
+        note = self.push_note_for([PLAIN_ASK, USER_ONLY_ASK])
+        self.assertNotIn(ask_outcome_words.SESSION_MAY_REJECT_WANTED, note)
+
+    def test_a_note_and_a_denial_by_another_rule_print_the_denial_alone(self):
+        open_phase_asks(self.repo, [USER_ONLY_ASK], "feature")
+        reason = self.assert_denied("git push -u origin HEAD && docker run alpine true",
+                                    "[git-discipline-gate]", cwd=self.repo)
+        self.assertIn("--name", reason)
+
+    def assert_silent_pass(self, command="git push -u origin HEAD"):
+        self.assert_allowed(command, cwd=self.repo)
+
+    def test_asks_of_another_branch_pass_silently(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "other-branch")
+        self.assert_silent_pass()
+
+    def test_asks_of_another_repo_pass_silently(self):
+        elsewhere = self.repo_on("feature")
+        open_phase_asks(elsewhere, [PLAIN_ASK], "feature")
+        self.assert_silent_pass()
+
+    def test_a_batch_carried_from_another_branch_denies_and_counts_the_asks_of_the_branch(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "other-branch", packet_key="loop-a:1")
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature", packet_key="loop-a:2")
+        reason = self.assert_denied("git push -u origin HEAD",
+                                    "[git-discipline-gate] 2 unruled phase review ask(s) are open in ",
+                                    cwd=self.repo)
+        self.assertIn("1 of them made on branch feature", reason)
+
+    def test_a_detached_head_push_is_denied_by_an_ask_stored_with_the_placeholder_branch(self):
+        git(self.repo, "checkout", "-q", "--detach")
+        open_phase_asks(self.repo, [PLAIN_ASK], "-")
+        self.assert_denied("git push -u origin HEAD", "[git-discipline-gate]", cwd=self.repo)
+
+    def test_a_push_of_another_branch_passes_with_an_ask_on_the_checked_out_branch(self):
+        git(self.repo, "branch", "other")
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        for command in ("git push origin other", "git push origin refs/heads/other:other",
+                        "git push -o feature origin other"):
+            with self.subTest(command=command):
+                self.assert_silent_pass(command)
+
+    def test_a_push_of_the_checked_out_branch_in_any_spelling_is_denied(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        commands = ("git push", "git push origin", "git push origin HEAD", "git push origin HEAD:other",
+                    "git push origin @", "git push origin feature",
+                    "git push origin refs/heads/feature:other", "git push -u origin feature",
+                    "git push --tags origin HEAD", "git push --tags origin feature", "git push origin HEAD tag v1",
+                    "git push origin feature tag v1", "git push -o ci.skip origin", "git push --push-option=x",
+                    "git push -o x origin feature", "git push --repo=origin",
+                    "git push --recurse-submodules=check origin", "git push origin heads/feature",
+                    "git push origin tag tag HEAD")
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_denied(command, self.DENIED, cwd=self.repo)
+
+    def test_a_push_of_a_branch_named_with_a_heads_prefix_is_denied_by_its_plain_name(self):
+        lane = self.repo_on("heads/x")
+        write_and_commit(lane, "app.py", "print('a')\n", "base")
+        open_phase_asks(lane, [PLAIN_ASK], "heads/x")
+        self.assert_denied("git push origin heads/x", self.DENIED, cwd=lane)
+
+    def test_a_push_after_a_switch_or_head_moving_checkout_in_the_same_folder_passes(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        commands = ("git switch other && git push origin HEAD", "git checkout other && git push",
+                    "git checkout -b new && git push -u origin HEAD", "git -C . switch other; git push",
+                    f"git -C {self.repo} checkout other && git -C {self.repo} push",
+                    "git checkout -bnew && git push", "git checkout -Bnew && git push",
+                    "git checkout --orphan=new && git push", "git checkout --detach && git push",
+                    "git checkout --det && git push", "git checkout -d && git push",
+                    "git checkout --detach HEAD && git push", "git checkout -d HEAD && git push",
+                    "git checkout - && git push", "git checkout -q other && git push")
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_silent_pass(command)
+
+    def test_a_push_after_a_switch_from_another_branch_passes(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "other-branch")
+        self.assert_silent_pass("git switch feature && git push")
+
+    def test_a_push_after_a_path_checkout_or_before_a_switch_or_in_another_folder_is_denied(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        elsewhere = self.repo_on("feature")
+        (self.repo / "docs").mkdir()
+        write_and_commit(self.repo, "docs/a.md", "a\n", "docs")
+        commands = ("git checkout -- f && git push", "git checkout other -- f && git push",
+                    "git checkout -p other && git push", "git push && git switch other",
+                    f"git -C {elsewhere} switch other && git push", "git checkout app.py && git push",
+                    "git checkout -q app.py && git push", "git checkout --ours app.py && git push",
+                    "git checkout --theirs app.py && git push", "git checkout ':/app.py' && git push",
+                    "git checkout 'docs/*.md' && git push", "git checkout HEAD && git push",
+                    "git checkout @ && git push")
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_denied(command, self.DENIED, cwd=self.repo)
+
+    def test_a_push_after_a_whole_tree_checkout_in_a_linked_worktree_is_denied(self):
+        linked = self.tmp / "linked"
+        git(self.repo, "worktree", "add", "-q", "-b", "lane2", str(linked))
+        open_phase_asks(linked, [PLAIN_ASK], "lane2")
+        for command in ("git checkout . && git push", "git checkout -q . && git push",
+                        "git checkout -f app.py && git push"):
+            with self.subTest(command=command):
+                self.assert_denied(command, self.DENIED, cwd=linked)
+
+    def test_a_push_after_a_checkout_of_a_deleted_tracked_file_is_denied(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        (self.repo / "app.py").unlink()
+        self.assert_denied("git checkout app.py && git push", self.DENIED, cwd=self.repo)
+
+    def test_a_push_with_a_two_word_recurse_submodules_value_is_a_known_unchecked_limit(self):
+        # Known limit: `--recurse-submodules` is not in PUSH_VALUE_OPTIONS, so `check` is read as the remote and
+        # the push passes unchecked. Adding the option there flips this test.
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_silent_pass("git push --recurse-submodules check origin")
+
+    def test_a_forced_push_of_the_checked_out_branch_from_a_linked_worktree_is_denied(self):
+        linked = self.tmp / "linked"
+        git(self.repo, "worktree", "add", "-q", "-b", "lane2", str(linked))
+        open_phase_asks(linked, [PLAIN_ASK], "lane2")
+        for command in ("git push origin +HEAD", "git push origin +lane2", "git push origin +HEAD:other"):
+            with self.subTest(command=command):
+                self.assert_denied(command, self.DENIED, cwd=linked)
+
+    def test_an_all_or_mirror_push_passes_from_a_linked_worktree(self):
+        linked = self.tmp / "linked"
+        git(self.repo, "worktree", "add", "-q", "-b", "lane2", str(linked))
+        open_phase_asks(linked, [PLAIN_ASK], "lane2")
+        for command in ("git push --all origin", "git push --mirror origin", "git push --m origin"):
+            with self.subTest(command=command):
+                finished = self.run_command(command, cwd=linked)
+                self.assertEqual((finished.returncode, finished.stdout), (0, ""), finished.stderr)
+
+    def test_a_deletion_a_tag_push_and_an_all_branches_push_pass(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        commands = ("git push --delete origin feature", "git push origin -d feature", "git push origin :feature",
+                    "git push --tags origin", "git push origin tag v1", "git push origin refs/tags/v1",
+                    "git push origin tag feature", "git push origin tag HEAD",
+                    "git push --branches origin",
+                    "git push origin 'feat*:feat*'",
+                    "git push --del origin feature", "git push --tag origin", "git push --br origin",
+                    "git push --b origin")
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_silent_pass(command)
+
+    def test_two_pushes_in_one_command_deny_when_either_sends_the_checked_out_branch(self):
+        git(self.repo, "branch", "other")
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_silent_pass("git push origin other; git push --tags origin")
+        for command in ("git push origin other; git push origin HEAD", "git push origin HEAD; git push origin other"):
+            with self.subTest(command=command):
+                self.assert_denied(command, self.DENIED, cwd=self.repo)
+
+    def test_a_denial_of_a_push_from_another_cwd_names_the_repo(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        reason = self.assert_denied(f"cd {self.repo} && git push", self.DENIED, cwd=self.tmp)
+        self.assertIn(str(self.repo.resolve()), reason)
+
+    def test_two_pushes_of_one_user_only_batch_give_the_note_once(self):
+        open_phase_asks(self.repo, [USER_ONLY_ASK], "feature")
+        note = self.note_of(self.run_command("git push -u origin HEAD && git push origin feature", cwd=self.repo))
+        self.assertEqual(note.count("[git-discipline-gate] note:"), 1, note)
+
+    def test_a_push_whose_folder_holds_a_user_only_ask_and_a_push_whose_folder_holds_a_plain_ask_denies(self):
+        elsewhere = self.repo_on("feature")
+        open_phase_asks(self.repo, [USER_ONLY_ASK], "feature")
+        open_phase_asks(elsewhere, [PLAIN_ASK], "feature")
+        command = f"cd {self.repo} && git push; cd {elsewhere} && git push"
+        reason = self.assert_denied(command, self.DENIED, cwd=self.tmp)
+        self.assertIn(str(elsewhere.resolve()), reason)
+
+    def test_a_push_naming_another_repo_by_git_dir_only_is_judged_by_that_repos_asks(self):
+        elsewhere = self.repo_on("feature")
+        call = f"git --git-dir={elsewhere}/.git push origin HEAD"
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_silent_pass(call)
+        open_phase_asks(elsewhere, [PLAIN_ASK], "feature")
+        self.assert_denied(call, self.DENIED, cwd=self.repo)
+
+    def test_work_tree_does_not_choose_the_repo_a_push_is_judged_by(self):
+        elsewhere = self.repo_on("feature")
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        for call in (f"git --work-tree={elsewhere} push origin HEAD",
+                     f"git --git-dir={self.repo}/.git --work-tree={elsewhere} push origin HEAD"):
+            with self.subTest(call=call):
+                self.assert_denied(call, self.DENIED, cwd=self.repo)
+
+    def test_work_tree_naming_a_repo_with_an_ask_does_not_deny_a_push_of_the_cwd_repo(self):
+        elsewhere = self.repo_on("feature")
+        open_phase_asks(elsewhere, [PLAIN_ASK], "feature")
+        for call in (f"git --work-tree={elsewhere} push origin HEAD",
+                     f"git --git-dir={self.repo}/.git --work-tree={elsewhere} push origin HEAD"):
+            with self.subTest(call=call):
+                self.assert_silent_pass(call)
+
+    def test_a_push_naming_another_repo_by_git_dir_and_work_tree_is_judged_by_that_repos_asks(self):
+        elsewhere = self.repo_on("feature")
+        call = f"git --git-dir={elsewhere}/.git --work-tree={elsewhere} push origin HEAD"
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_silent_pass(call)
+        open_phase_asks(elsewhere, [PLAIN_ASK], "feature")
+        self.assert_denied(call, self.DENIED, cwd=self.repo)
+
+    def store_row(self, **changes):
+        """Write one open row of the repo into the store, with `changes` over a well-formed row."""
+        store = self.tmp / "store"
+        store.mkdir(exist_ok=True)
+        row = {"kind": handback_store.PHASE_ASKS_OPEN, "repo": str(self.repo.resolve()), "ts": 1,
+               "asks": [dict(PLAIN_ASK)], "contexts": [{"branch": "feature"}], "packet_keys": ["k"], **changes}
+        (store / "row.jsonl").write_text(json.dumps(row) + "\n")
+
+    def assert_passes_naming_the_gate(self):
+        finished = self.run_command("git push -u origin HEAD", cwd=self.repo)
+        self.assertEqual((finished.returncode, finished.stdout), (0, ""), finished.stderr)
+        self.assertIn("[git-discipline-gate]", finished.stderr)
+
+    def test_a_damaged_store_row_of_the_repo_passes_and_names_the_gate_on_stderr(self):
+        store = self.tmp / "store"
+        store.mkdir()
+        damaged = {"kind": handback_store.PHASE_ASKS_OPEN, "repo": str(self.repo.resolve())}
+        (store / "damaged.jsonl").write_text(json.dumps(damaged) + "\n")
+        self.assert_passes_naming_the_gate()
+
+    def test_a_row_with_a_context_that_is_no_object_passes_and_names_the_gate_on_stderr(self):
+        for context in (None, "x"):
+            with self.subTest(context=context):
+                self.store_row(contexts=[context])
+                self.assert_passes_naming_the_gate()
+
+    def test_a_row_with_a_context_branch_that_is_no_string_passes_and_names_the_gate_on_stderr(self):
+        for branch in (["feature"], {"name": "feature"}, 1):
+            with self.subTest(branch=branch):
+                self.store_row(contexts=[{"branch": branch}])
+                self.assert_passes_naming_the_gate()
+
+    def test_a_push_is_judged_in_the_folder_a_cd_leaves(self):
+        elsewhere = self.repo_on("feature")
+        write_and_commit(elsewhere, "app.py", "print('b')\n", "base")
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_denied(f"cd {self.repo} && git push", self.DENIED, cwd=self.tmp)
+        self.assert_denied(f"cd {self.repo} && git push", self.DENIED, cwd=elsewhere)
+        self.assert_allowed(f"cd {elsewhere} && git push", cwd=self.repo)
+
+    def test_an_unplaced_push_is_not_checked_for_asks(self):
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        command = f"lane={self.repo}; cd $lane && git push origin feature"
+        self.assert_silent_pass(command)
+
+    def test_a_quoted_folder_push_of_another_repo_passes_with_no_output_when_the_cwd_repo_holds_an_ask(self):
+        elsewhere = self.repo_on("feature")
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_silent_pass(f'git -C "{elsewhere}" push origin HEAD')
+
+    def test_a_user_only_ask_with_criteria_that_are_no_strings_passes_and_names_the_gate_on_stderr(self):
+        bad_ask = {**USER_ONLY_ASK, ask_outcome_words.CRITERIA_KEY: [1]}
+        self.store_row(asks=[bad_ask])
+        self.assert_passes_naming_the_gate()
+
+    def test_a_store_path_that_is_a_file_passes_and_names_the_gate_on_stderr(self):
+        (self.tmp / "store").write_text("not a directory")
+        self.assert_passes_naming_the_gate()
+
+    def test_an_unreadable_store_entry_passes_and_names_the_gate_on_stderr(self):
+        self.store_row()
+        entry = self.tmp / "store" / "row.jsonl"
+        entry.chmod(0)
+        self.addCleanup(entry.chmod, 0o644)
+        if os.access(entry, os.R_OK):
+            self.skipTest("file permissions do not stop this user from reading")
+        self.assert_passes_naming_the_gate()
+
+    def test_a_repo_with_no_asks_and_a_command_that_does_not_push_pass(self):
+        self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
+        open_phase_asks(self.repo, [PLAIN_ASK], "feature")
+        self.assert_allowed("git status", cwd=self.repo)
+
+
+class RepoFilesCase(GateCaseBase):
+    """GateCaseBase plus helpers that write a file and commit it in a repo."""
+
+    def write(self, repo, name, content):
+        target = repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+
+    def commit_file(self, repo, name, content, message):
+        self.write(repo, name, content)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", message)
+
+
+class PushNotesOnlyTest(RepoFilesCase):
     """Rule 8 passes a push whose commits each change only notes paths, read against the branch the push updates.
     Worktree `lane_b` holds its own older review record and sits on an upstream that gained code from another clone,
     so its whole tree no longer matches the review."""
@@ -1184,16 +1586,6 @@ class PushNotesOnlyTest(GateCaseBase):
                        capture_output=True)
         return self.tmp / name
 
-    def write(self, repo, name, content):
-        target = repo / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content)
-
-    def commit_file(self, repo, name, content, message):
-        self.write(repo, name, content)
-        git(repo, "add", "-A")
-        git(repo, "commit", "-q", "-m", message)
-
     def commit_notes(self):
         self.commit_file(self.lane_b, "docs/notes.md", "# notes\n", "docs note")
         self.commit_file(self.lane_b, "notes/more.md", "# more\n", "listed note")
@@ -1212,6 +1604,14 @@ class PushNotesOnlyTest(GateCaseBase):
         self.assert_allowed(f"# note\n{self.push}", cwd=self.tmp)
         self.assert_allowed(f"cd {self.lane_b}\n\ngit push -q origin HEAD:{self.BRANCH}", cwd=self.tmp)
         self.assert_allowed(f"({self.push})", cwd=self.tmp)
+
+    def test_a_notes_only_push_passes_with_a_plain_ask_open_on_the_branch(self):
+        store_patch = unittest.mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": str(self.tmp / "store")})
+        store_patch.start()
+        self.addCleanup(store_patch.stop)
+        self.commit_notes()
+        open_phase_asks(self.lane_b, [PLAIN_ASK], self.BRANCH)
+        self.assert_allowed(self.push, cwd=self.tmp)
 
     def test_a_code_commit_is_denied_with_the_unchanged_text(self):
         self.commit_notes()
@@ -1419,6 +1819,204 @@ class PushNotesOnlyTest(GateCaseBase):
         self.assertNotIn("could not read", reason)
 
 
+class LanePushTest(RepoFilesCase):
+    """Rule 8 lets a lane push its own branch with the suites-on-GitHub setting on, so a CI run can exist before the
+    review. The lane is a linked worktree on branch `lane` whose code changed since its recorded review; origin's
+    default branch is `trunk`."""
+
+    BRANCH = "lane"
+    PUSH = "git push origin lane"
+
+    def setUp(self):
+        super().setUp()
+        self.reviewed_tree = load_reviewed_tree()
+        state = self.tmp / "state"
+        patched = unittest.mock.patch.dict(os.environ, {"HOME": str(self.tmp), "XDG_STATE_HOME": str(state),
+                                                        "HANDBACK_STORE_DIR": str(self.tmp / "store")})
+        patched.start()
+        self.addCleanup(patched.stop)
+        os.environ.pop(suites_on_github.SUITES_ON_GITHUB_OFF, None)
+        origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "trunk", str(origin)], check=True)
+        seed = self.tmp / "seed"
+        subprocess.run(["git", "init", "-q", "-b", "trunk", str(seed)], check=True)
+        self.commit_file(seed, "app.py", "print('a')\n", "base")
+        git(seed, "remote", "add", "origin", str(origin))
+        git(seed, "push", "-q", "origin", "trunk")
+        self.main = self.tmp / "main"
+        subprocess.run(["git", "clone", "-q", str(origin), str(self.main)], check=True, capture_output=True)
+        git(self.main, "checkout", "-q", "--detach")
+        self.lane = self.tmp / "lane_wt"
+        git(self.main, "worktree", "add", "-q", "-b", self.BRANCH, str(self.lane), "trunk")
+        self.write(self.lane, "lib/new.py", "x = 1\n")
+        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.lane))
+        self.commit_file(self.lane, "lib/other.py", "y = 2\n", "unreviewed code")
+        lane_entries.add_entry("lane", str(self.lane), str(self.main), self.BRANCH, "brief", "")
+
+    def gate(self, command, source=None, cwd=None):
+        """None when the gate lets the command through, else the denial text."""
+        raw = json.dumps({"cwd": str(cwd or self.lane), "tool_input": {"command": command}})
+        try:
+            git_discipline_gate.run(raw, suites_source=source or suites_setting_file.setting_source(self))
+        except git_discipline_gate.DenyError as denied:
+            return str(denied)
+        return None
+
+    def test_the_fixture_state_is_changed(self):
+        self.assertEqual(self.reviewed_tree.push_review_state(self.lane), self.reviewed_tree.PUSH_CHANGED)
+
+    def test_a_lane_pushes_its_own_branch_with_the_setting_on(self):
+        for command in ("git push origin lane", "git push -u origin lane", "git push -q origin HEAD",
+                        "git push origin HEAD:lane", "git push origin lane:refs/heads/lane",
+                        f"cd {self.lane} && git push origin lane"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.gate(command))
+
+    def test_a_lane_push_from_another_folder_passes_through_git_c(self):
+        self.assertIsNone(self.gate(f"git -C {self.lane} push origin lane", cwd=self.tmp))
+
+    def test_the_same_pushes_are_refused_with_the_setting_off_or_absent(self):
+        absent = suites_on_github.Source(str(self.tmp / "no-such-file"), os.getuid(), str(self.tmp))
+        for source in (suites_setting_file.setting_source(self, "off\n"), absent):
+            with self.subTest(source=source.path):
+                text = self.gate(self.PUSH, source)
+
+                self.assertIsNotNone(text)
+                self.assertTrue(text.startswith("[git-discipline-gate] code changed since the last review"), text)
+
+    def test_the_refusal_with_the_setting_on_for_another_push_is_the_refusal_with_it_off(self):
+        command = "git push origin lane:other"
+
+        refused = self.gate(command, suites_setting_file.setting_source(self, "off\n"))
+
+        self.assertIsNotNone(refused)
+        self.assertEqual(self.gate(command), refused)
+
+    def test_a_forced_off_gate_refuses_a_good_file(self):
+        with unittest.mock.patch.dict(os.environ, {suites_on_github.SUITES_ON_GITHUB_OFF: "1"}):
+            self.assertIsNotNone(self.gate(self.PUSH))
+
+    def test_a_command_prefix_that_names_the_variable_opens_nothing(self):
+        self.assertIsNotNone(self.gate(f"{suites_on_github.SUITES_ON_GITHUB_OFF}= {self.PUSH}"))
+        self.assertIsNotNone(self.gate(f"env {suites_on_github.SUITES_ON_GITHUB_OFF}=1 {self.PUSH}"))
+
+    def test_a_push_that_is_not_the_sole_plain_push_of_the_own_branch_is_refused(self):
+        commands = {
+            "other branch": "git push origin other",
+            "other destination": "git push origin lane:other",
+            "other remote": "git push fork lane",
+            "force": "git push --force origin lane",
+            "force with lease": "git push --force-with-lease origin lane",
+            "plus refspec": "git push origin +lane",
+            "all": "git push --all origin",
+            "tags": "git push --tags origin",
+            "delete": "git push --delete origin lane",
+            "no operands": "git push",
+            "second command": "git push origin lane && echo done",
+            "earlier command": "echo hi; git push origin lane",
+            "substitution": "git push origin $(echo lane)",
+            "git dir": f"git --git-dir={self.lane}/.git push origin lane",
+            "config": "git -c push.default=upstream push origin lane",
+            "pull request": "gh pr create --fill",
+            "master": "git push origin master",
+            "upper case remote": "git push ORIGIN lane",
+        }
+        for name, command in commands.items():
+            with self.subTest(name):
+                self.assertIsNotNone(self.gate(command), command)
+                # Another gate rule may own the denial, so ask the lane rule itself.
+                push_calls = [call for call in git_calls.git_calls(command, str(self.lane))
+                              if call.subcommand == "push"]
+                if not command.startswith("gh "):
+                    self.assertTrue(push_calls, command)
+                for call in push_calls:
+                    may_push = lane_push.lane_may_push(command, call, str(self.lane),
+                                                       suites_setting_file.setting_source(self))
+                    self.assertFalse(may_push, command)
+
+    def test_a_never_exempt_branch_is_refused_in_any_case(self):
+        for listed in ("lane", "LANE", "Lane"):
+            with self.subTest(listed=listed):
+                source = suites_setting_file.setting_source(self, f"on\nrelease\n{listed}\n")
+
+                self.assertIsNotNone(self.gate(self.PUSH, source))
+
+    def test_a_branch_not_listed_stays_exempt(self):
+        source = suites_setting_file.setting_source(self, "on\nrelease\n")
+
+        self.assertIsNone(self.gate(self.PUSH, source))
+
+    def test_a_main_checkout_is_refused(self):
+        git(self.main, "checkout", "-q", "-b", "feature")
+        self.write(self.main, "lib/new.py", "x = 1\n")
+        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.main))
+        self.commit_file(self.main, "lib/other.py", "y = 2\n", "unreviewed code")
+
+        self.assertIsNotNone(self.gate("git push origin feature", cwd=self.main))
+
+    def test_a_worktree_with_no_lane_entry_is_refused(self):
+        lane_entries.remove_entry("lane")
+
+        self.assertIsNotNone(self.gate(self.PUSH))
+
+    def test_a_lane_entry_that_names_another_branch_is_refused(self):
+        lane_entries.remove_entry("lane")
+        lane_entries.add_entry("lane", str(self.lane), str(self.main), "other", "brief", "")
+
+        self.assertIsNotNone(self.gate(self.PUSH))
+
+    def test_a_branch_whose_name_differs_only_in_case_is_another_branch(self):
+        self.assertIsNotNone(self.gate("git push origin HEAD:Lane"))
+        lane_entries.remove_entry("lane")
+        lane_entries.add_entry("lane", str(self.lane), str(self.main), "LANE", "brief", "")
+
+        self.assertIsNotNone(self.gate(self.PUSH))
+
+    def test_origins_default_branch_and_the_protected_names_are_refused_even_in_a_lane(self):
+        for branch in ("trunk", "Trunk", "main", "master"):
+            with self.subTest(branch=branch):
+                git(self.lane, "checkout", "-q", "-B", branch)
+                lane_entries.remove_entry("lane")
+                lane_entries.add_entry("lane", str(self.lane), str(self.main), branch, "brief", "")
+
+                self.assertIsNotNone(self.gate(f"git push origin {branch}"))
+
+    def test_a_local_branch_named_like_the_remote_default_does_not_open_the_default(self):
+        git(self.lane, "checkout", "-q", "-B", "trunk")
+        git(self.lane, "branch", "origin/trunk")
+        lane_entries.remove_entry("lane")
+        lane_entries.add_entry("lane", str(self.lane), str(self.main), "trunk", "brief", "")
+
+        self.assertIsNotNone(self.gate("git push origin trunk"))
+
+    def test_a_detached_head_in_the_lane_is_refused(self):
+        git(self.lane, "checkout", "-q", "--detach")
+
+        self.assertIsNotNone(self.gate("git push origin HEAD"))
+
+    def test_an_unknown_default_branch_refuses(self):
+        git(self.main, "remote", "set-head", "origin", "--delete")
+
+        self.assertIsNotNone(self.gate(self.PUSH))
+
+    def test_an_error_refuses_and_names_the_gate_on_stderr(self):
+        (lane_entries.lanes_dir() / "lane.json").write_text("not json")
+        stderr = io.StringIO()
+
+        with contextlib.redirect_stderr(stderr):
+            text = self.gate(self.PUSH)
+
+        self.assertIsNotNone(text)
+        self.assertIn("[git-discipline-gate]", stderr.getvalue())
+
+    def test_a_lane_push_records_nothing_as_reviewed(self):
+        before = self.reviewed_tree.push_review_state(self.lane)
+
+        self.assertIsNone(self.gate(self.PUSH))
+
+        self.assertEqual(self.reviewed_tree.push_review_state(self.lane), before)
+
+
 class DirectoryEmptyingGateTest(GateCaseBase):
     """Rule 9: plain `rm` calls that cover every entry of a directory read as the recursive delete split up."""
 
@@ -1472,6 +2070,10 @@ class DirectoryEmptyingGateTest(GateCaseBase):
         reason = self.assert_denied("rm 's p/a'", self.DENIED, cwd=self.root)
         self.assertIn(f"rm -r '{spaced}'", reason)
 
+    def test_a_delete_keeps_its_text_before_a_masked_commit_rule(self):
+        reason = self.assert_denied("rm d/a d/b && a | tail && git commit -m x", self.DENIED, cwd=self.root)
+        self.assertIn(f"{self.DENIED} {self.folder} empties it:", reason)
+
     def test_the_last_delete_after_an_earlier_call_is_denied(self):
         self.assert_allowed("rm d/a", cwd=self.root)
         (self.folder / "a").unlink()
@@ -1497,6 +2099,9 @@ class UnnamedDockerRunGateTest(GateCaseBase):
 
     def test_a_named_run_passes(self):
         self.assert_allowed("docker run --name x image")
+
+    def test_a_run_keeps_its_text_before_a_masked_commit_rule(self):
+        self.assert_denied("docker run image && a | tail && git commit -m x", self.DENIED)
 
     def test_compose_and_exec_pass(self):
         self.assert_allowed("docker compose run web pytest")
@@ -1556,12 +2161,102 @@ class LandLaneGateTest(GateCaseBase):
             "cat <<'EOF'\npython3 tools/land_lane.py my-lane\nEOF",
             'git log --grep "python3 tools/land_lane.py"',
             "xargs rg land_lane.py",
+            "flock /tmp/l xargs rg land_lane.py",
             "bash -c 'echo land_lane.py'",
             "sh ~/.claude/scripts/tools/hook-python claude/.claude/scripts/tools/other.py land_lane.py",
         )
         for mention in mentions:
             with self.subTest(mention=mention):
                 self.assert_allowed(mention)
+
+    def assert_forms_denied(self, forms):
+        """Each form, with X standing for the script name, is denied with the land_lane reason."""
+        for form in forms:
+            command = form.replace("X", "land_lane.py")
+            with self.subTest(form=form):
+                reason = self.assert_denied(command, self.DENIED)
+                self.assertIn("only the user runs it, as a `!` line", reason)
+
+    def test_a_script_behind_launcher_options_is_denied(self):
+        self.assert_forms_denied((
+            "xargs -n 1 X my-lane", "watch -n 1 X my-lane", "xargs -n1 X", "xargs -0n 1 X", "xargs -rn1 X",
+            "xargs -I {} X {}", "xargs -I{} X {}", "xargs -i X {}", "xargs -in X", "xargs -e X", "xargs -l X",
+            "xargs --max-args 1 X", "xargs --max-args=1 X", "xargs --max-lines X", "xargs --replace X",
+            "xargs -a list X", "xargs -n 1 -- X", "xargs -P2 -n 1 X", "/usr/bin/xargs -n 1 tools/X",
+            "echo a | xargs -n 1 X", "timeout 5 xargs -n 1 X", "watch --interval 1 X", "watch --interval=1 X",
+            "watch -d X", "watch -dn X", "watch -d -n 1 X", "watch -x X", "parallel -j 4 X ::: a"))
+
+    def test_a_script_behind_flock_is_denied(self):
+        self.assert_forms_denied((
+            "flock /tmp/l X x", "flock -n /tmp/l X x", "flock -w 5 /tmp/l X", "flock -w5 /tmp/l X",
+            "flock -nE 7 /tmp/l X", "flock --timeout=5 /tmp/l X", "flock -- /tmp/l X", "flock /tmp/l -c 'X x'",
+            "flock /tmp/l --command 'python3 X x'", "flock /tmp/ssh X x", "flock eval X x"))
+
+    def test_a_launched_command_is_read_through_its_wrappers_and_text(self):
+        self.assert_forms_denied((
+            "xargs env X", "xargs timeout 5 X", "xargs watch -n 1 X", "xargs -n 1 bash -c 'X x'",
+            "xargs -n 1 hook-python X", "xargs -n 1 sh hook-python X", r"find . -exec env X {} \;",
+            "find . -execdir X {} +", "watch -n 1 'X x'", "watch 'python3 X x'", "watch -n 1 'bash -c \"X x\"'",
+            "watch -nx 'X x'", "watch -dx 'X x'", "watch rg 'a|X' docs", "parallel 'X {}' ::: a",
+            "bash -c 'xargs -n 1 X x'", 'eval "watch -n 1 X"', "parallel --unlisted v python3 X"))
+
+    def test_a_shell_text_behind_watch_or_parallel_is_denied(self):
+        self.assert_forms_denied((
+            "watch bash -c 'X x'", "watch -n 1 bash -c 'python3 X x'", "watch eval 'X x'", "watch -x eval 'X x'",
+            "watch -x bash -c 'python3 X x'", "watch --exec sh -c 'env X x'", "watch -tx bash -c 'timeout 5 X'",
+            "watch -xn 1 X", "watch -xn 1 bash -c 'X x'", "watch -n 1 -x bash -c 'X x'",
+            "parallel bash -c 'X {}' ::: a", "parallel -q bash -c 'X {}' ::: a",
+            "parallel --quote sh -c 'env X {}' ::: a", "parallel -kq bash -c 'X {}' ::: a",
+            "parallel -j 4 -q X ::: a", "parallel -q X :::: list"))
+
+    def test_a_launcher_that_only_names_the_script_passes(self):
+        mentions = (
+            'echo "xargs -n 1 X x"', "rg 'watch -n 1 X' docs", "xargs rg X", "xargs -n 1 rg X",
+            'xargs -n 1 echo "X x"', "watch -n 1 rg X", "watch -n 1 'rg X'", "watch 'echo \"python3 X\"'",
+            "watch bash -c 'rg X docs'", "watch -x bash -c 'rg X docs'", "watch -x rg 'a|X' docs",
+            "watch -x rg '(X)' docs", "watch --exec rg 'a;X' docs", "watch -tx rg 'a|X' docs",
+            "watch -xn 1 rg 'a|X' docs", "flock /tmp/l rg X", "flock /tmp/l -c 'rg X'",
+            "parallel -j 4 'rg X' ::: a", "parallel -q rg 'a|X' {} ::: docs", "parallel rg {} docs ::: 'a;X'",
+            "parallel rg {} docs :::+ 'a;X'", "parallel rg {} docs :::: 'a;X'", "parallel rg {} docs ::::+ 'a;X'")
+        for mention in mentions:
+            with self.subTest(mention=mention):
+                self.assert_allowed(mention.replace("X", "land_lane.py"))
+
+    def test_over_denials_of_bare_and_nested_launchers_are_denied(self):
+        self.assert_forms_denied((
+            "flock X rg x", "watch 'cat tools/X'", "xargs rg -e python3 X", "flock /tmp/l xargs -a X cat",
+            "flock /tmp/l -c 'flock X rg x'", "xargs -a X cat"))
+
+    def test_launcher_forms_that_run_something_else_pass(self):
+        forms = ("watch -n 1 'cat tools/X'", "xargs -r rg X", "xargs -0 rg X", "xargs -in rg X",
+                 "watch --differences rg X", "flock /tmp/l -- X")
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form.replace("X", "land_lane.py"))
+
+    def test_cut_off_launcher_commands_that_run_nothing_pass(self):
+        forms = ("xargs -n", "flock f -c", "watch -n", "parallel -q")
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form)
+
+    def test_a_script_behind_each_listed_value_option_is_denied(self):
+        xargs_options = [
+            "-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s", "-J", "-R", "-S", "--arg-file", "--delimiter",
+            "--max-args", "--max-procs", "--max-chars", "--process-slot-var"]
+        watch_options = ["-n", "-q", "-s", "--interval", "--equexit", "--shotsdir"]
+        flock_options = ["-w", "-E", "--timeout", "--wait", "--conflict-exit-code", "--start", "--length"]
+        parallel_options = [
+            "-j", "-P", "-N", "-n", "-L", "-I", "-a", "-S", "-d", "-C", "-E", "-s", "-U", "--jobs", "--max-procs",
+            "--max-replace-args", "--max-args", "--arg-file", "--sshlogin", "--sshloginfile", "--delimiter",
+            "--colsep", "--max-chars", "--delay", "--timeout", "--joblog", "--results", "--workdir", "--wd",
+            "--tmpdir", "--load", "--memfree", "--retries", "--halt", "--tagstring", "--block", "--nice", "--env",
+            "--header", "--recstart", "--recend"]
+        forms = [f"xargs {option} 4 X" for option in xargs_options]
+        forms += [f"watch {option} 4 X" for option in watch_options]
+        forms += [f"flock {option} 5 /tmp/l X" for option in flock_options]
+        forms += [f"parallel {option} 4 X ::: a" for option in parallel_options]
+        self.assert_forms_denied(forms)
 
 
 class MergeGateRuleTest(GateCaseBase):
@@ -2090,6 +2785,50 @@ class SharedCloneCommitTest(GateCaseBase):
                 finished = self.run_in(command, shared, shared)
                 reason = self.reason_of(finished)
                 self.assertTrue(reason.startswith(AMEND_DENIED_PREFIX), reason)
+
+
+MASKED_COMMIT_DENIED = "[git-discipline-gate] git commit after a pipeline into tail or head is blocked"
+MASKED_COMMIT_APPROVED_FORM = "`cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit`"
+
+
+class MaskedCommitGateTest(GateCaseBase):
+    """Rule 13: the case table is in test_masked_commit_pipelines.py; these tests wire the rule into the gate."""
+
+    def test_a_commit_after_a_pipeline_into_tail_is_denied(self):
+        for command in ("a | tail -2 && git commit -m x",
+                        "python3 build_changes.py | tail -2 && python3 merge_built_page.py --check . "
+                        "&& git commit -m x",
+                        "(a | tail) && git commit -m x", "{ a | tail; } && git commit -m x",
+                        "a | head -3 && git commit -m x"):
+            with self.subTest(command=command):
+                reason = self.assert_denied(command, MASKED_COMMIT_DENIED)
+                self.assertIn(MASKED_COMMIT_APPROVED_FORM, reason)
+
+    def test_the_deny_text_names_the_exit_code_and_the_pipefail_cost(self):
+        reason = self.assert_denied("a | tail && git commit -m x", MASKED_COMMIT_DENIED)
+        self.assertIn("the pipeline takes tail's or head's exit code", reason)
+        self.assertIn("can exit 141 and stop a good commit", reason)
+        self.assertLess(reason.index("rc=$?"), reason.index("set -o pipefail"))
+
+    def test_the_approved_form_and_pipefail_pass(self):
+        for command in ("a > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit -m x",
+                        "set -o pipefail; a | tail -2 && git commit -m x",
+                        "setopt pipefail; a | tail -2 && git commit -m x",
+                        "a | tail; git commit -m x",
+                        "bash -o pipefail -c 'a | tail && git commit -m x'",
+                        "echo 'a | tail && git commit -m x'"):
+            with self.subTest(command=command):
+                self.assert_allowed(command)
+
+    def test_turning_pipefail_off_again_is_denied(self):
+        for command in ("set -o pipefail; set +o pipefail; a | tail && git commit -m x",
+                        "setopt pipefail; unsetopt pipefail; a | tail && git commit -m x"):
+            with self.subTest(command=command):
+                self.assert_denied(command, MASKED_COMMIT_DENIED)
+
+    def test_an_earlier_rule_keeps_its_own_text(self):
+        self.assert_denied("git stash | tail && git commit -m x", "[git-discipline-gate] git stash is blocked")
+        self.assert_denied("a | tail && git commit -m x", COMMIT_ON_MAIN, branch="main")
 
 
 if __name__ == "__main__":

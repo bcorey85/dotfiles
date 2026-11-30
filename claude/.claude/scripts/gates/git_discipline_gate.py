@@ -27,8 +27,16 @@
      every tree a converged review recorded for that repo (reviewed_tree.push_review_state); a repo with no review
      record passes, and so does a lone, placed `git push` of one plain branch (`<remote> <refspec>`), the command's
      only step besides a `cd` the gate follows, whose commits, none a merge, each change only notes paths
-     (notes_only_push.py, the list read at the commit the push updates). A
-     denied push the gate could not place says which folder it judged
+     (notes_only_push.py, the list read at the commit the push updates), and so does a lane's lone plain push of
+     its own branch with the user's suites-on-GitHub setting on (lane_push.py), which records nothing as reviewed. A
+     denied push the gate could not place says which folder it judged. A placed `git push` of the checked-out
+     branch (no refspec, or a source of HEAD, @ or that branch) is also denied while that branch holds an unruled
+     phase ask (push_asks.py); `gh pr create`, a push the gate could not place and a push after a `switch` or
+     HEAD-moving `checkout` earlier in the command and folder are not checked for asks. Any other push form and a
+     lone notes-only push pass;
+     the value word of an option the parsing owners cannot read is read as a remote or refspec, so such a push may
+     be judged either way. A batch that holds a user-only ask passes with a note to the model, and an unreadable
+     store with a line on stderr
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -45,12 +53,40 @@
      a coder; the reader is land_lane.py's: a run it does not see (such as through a variable, a substitution, env
      -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed
      script still runs AC18's checks, an altered copy or environment need not.
+ 13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
+     pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until`, `select` or `if`
+     command is read as a group, so one between the pipeline and the commit, a commit inside one, and a pipeline
+     that ends one with the `&&` after it are refused too. Merge, cherry-pick and rebase pass, and so does a
+     pipeline inside `$(...)`, backticks, `<(...)` or `>(...)`, a chain with `||` after the pipeline, an `if`,
+     `while` or `until` whose condition is the pipeline, a commit in a shell-heredoc body opened after the `&&`,
+     and a `case` command in the chain (unless
+     `&&` steps join the pipeline to a commit inside one of its arms). Fails open on text its readers cannot
+     split, except that a `git commit` whose own arguments hold an unclosed quote is still refused; the shell
+     rejects it. A shell-heredoc body is read with the outer shell's pipefail state, so
+     `bash -o pipefail <<EOF` is refused and `set -o pipefail` before a `bash <<EOF` passes. A compound command is
+     read by what each step starts with, so these read wrongly: `if x; then a | tail; else b; fi && C`, the `elif`
+     form, a keyword after `!`, `time` or `|&`, a second end word in one step, and a zsh short form
+     (`for f (a b) cmd`); so does a `${...}` redirect target after an end word that holds a `;` or a blank right
+     before its `}`, such as `done > ${a:-b }`. Pipefail is read wrongly in three shapes: set
+     inside `eval '...'` it is not seen, and after a `case` arm's `)` inside a `( )` group it is lost, so both
+     are refused; `bash -c 'a | tail && git commit' -o pipefail` is a false pass, because words after the `-c`
+     code are read as options. Also refused wrongly: an unquoted `|tail` or `|head` in a `[[ =~ ]]`,
+     in a case pattern (`case $x in a|tail) y && git commit;; esac`) or in a glob (`ls *|head`), and
+     `a | tail && { x; } > log; git commit` and `a | tail && y |& { z; } > log; git commit` (a `}` with a
+     redirection is not seen as a group end). Also passed:
+     `bash -c "a | tail" && git commit` (the commit is not in the quoted code), a tail, a commit or a
+     `bash -c '...'` behind `systemd-run`, `flock`, `xargs`, `parallel`, `watch`, `npx`, `mise exec`, `direnv exec`,
+     `script -c` or `su -c`, pipefail set where the shell does not run it, behind a failed `&&`, after `true ||` or in
+     a function that is not called (`false && set -o pipefail; a | tail && git commit`: the `set` is read as run),
+     a `||` inside `[[ ]]` ends the chain (`a | tail && [[ p || q ]] && git commit` passes), and a commit
+     inside `$(...)`, backticks or `<(...)` after the pipeline (substitution text is not read for commits)
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.
 
 Denies with PreToolUse decision JSON. Fails closed on internal error.
 """
+import functools
 import itertools
 import json
 import os
@@ -66,8 +102,11 @@ import commit_pathspec
 import directory_emptying_deletes
 import docker_run_names
 import git_commit_calls
+import git_destructive_calls
 import hook_input
 import land_lane_calls
+import lane_push
+import masked_commit_pipelines
 import merge_in_progress
 import notes_only_push
 import reviewed_tree
@@ -75,9 +114,10 @@ import script_utils
 import shared_clones
 import shell_command
 import shell_statements
-import shell_steps
+import suites_on_github
 import user_prompts
 from git_calls import REPO_ENVIRONMENT_NAMES, git_call, git_calls, git_dir_holder, is_linked_worktree
+from git_commit_calls import is_sole_git_command
 from git_destructive_calls import config_trigger_note, destructive_reason, is_force_push
 from git_subcommand_options import (
     CONFLICT_SHORTEST,
@@ -87,6 +127,7 @@ from git_subcommand_options import (
     discards_on_switch,
     is_orphan_option,
     is_pathspec_from_file,
+    refspecs_without_tag_pairs,
     restore_stages,
     takes_separate_value,
 )
@@ -140,6 +181,11 @@ UNPLACED_PUSH_NOTE = ("The gate could not read the folder this push runs in, or 
                       "folder it is sure of. To have it judge the repo you push from, run "
                       "`git -C <literal path> push <remote> <refspec>`, with an unquoted literal path, no variable "
                       "and no other step.")
+MASKED_COMMIT_DENIED = ("[git-discipline-gate] git commit after a pipeline into tail or head is blocked: the pipeline "
+                        "takes tail's or head's exit code, so the commit runs even when the command before the pipe "
+                        "failed. Run `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` instead. "
+                        "`set -o pipefail` before the pipeline passes too, but under it a command cut short by head "
+                        "can exit 141 and stop a good commit.")
 
 
 class DenyError(Exception):
@@ -401,7 +447,7 @@ def check_autostash(command, calls):
                     f"{MERGE_WITH_WORK_UNCOMMITTED}")
 
 
-def run(raw):
+def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
     try:
         payload = payload_of(raw)
         command = command_of(payload)
@@ -441,9 +487,15 @@ def run(raw):
 
     check_shared_clone_commit(command, calls, payload_cwd)
     check_land_lane(payload, command)
-    check_push_reviewed(command, calls, payload_cwd)
+    judged_pushes = judged_push_folders(command, calls, payload_cwd)
+    check_push_reviewed(command, judged_pushes, payload_cwd, suites_source)
+    push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
+    check_masked_commit(command)
+    if push_notes:
+        # Every rule has passed, so no denial follows this JSON line.
+        hook_input.emit_added_context("PreToolUse", "\n".join(push_notes))
 
 
 def check_land_lane(payload, command):
@@ -473,6 +525,24 @@ def check_land_lane(payload, command):
                     "in the command but a plain `cd <dir>` before it.")
 
 
+def check_masked_commit(command):
+    """Rule 13: a `git commit` that runs only after the success of a pipeline into tail or head, with pipefail off.
+    Fails open on text its readers cannot split, except that a `git commit` whose own arguments hold an unclosed
+    quote is still refused; the shell rejects such a command. The catch-all in main() stays."""
+    if not masked_commit_pipelines.has_masked_commit(command):
+        return
+    raise DenyError(MASKED_COMMIT_DENIED)
+
+
+def repo_folder_of_call(call, directory):
+    """The folder whose repo and index a call reads: the `--git-dir` holder it names, else `directory`;
+    `--work-tree` does not choose the repo or index."""
+    holder = git_dir_holder(call.git_dir)
+    if holder is not None:
+        return holder
+    return directory
+
+
 def bare_commit_in_shared_clone(call, directory, sole_step=None):
     """True when `call` is a `git commit` that is bare per `commit_pathspec.is_bare_commit` and lands in a shared
     clone: its `--git-dir` is judged in place of `directory`. False for such a commit that ends an open merge
@@ -481,9 +551,7 @@ def bare_commit_in_shared_clone(call, directory, sole_step=None):
     earlier step of a longer command may stage a peer's file after the hook reads the index."""
     if call.subcommand != "commit" or not commit_pathspec.is_bare_commit(call.arguments):
         return False
-    git_dir_folder = git_dir_holder(call.git_dir)
-    # The index is $GIT_DIR/index: --work-tree does not choose it.
-    folder = directory if git_dir_folder is None else git_dir_folder
+    folder = repo_folder_of_call(call, directory)
     if not shared_clones.is_shared_clone(folder):
         return False
     if sole_step is None or commit_pathspec.sweeps_whole_index(call.arguments):
@@ -519,30 +587,6 @@ def is_bare_shared_commit(words, directory, sole_step):
         # leaves `call.directory` at the last folder the gate could read.
         return bare_commit_in_shared_clone(call, call.directory, exempt_sole_step)
     return bare_commit_in_shared_clone(call, directory, exempt_sole_step)
-
-
-def is_sole_git_command(command, payload_cwd):
-    """True when `command` runs exactly one command besides `cd`/`pushd`/`popd` steps, and that command is a plain
-    `git` call: no env assignment or wrapper before it (`GIT_DIR=`, `GIT_INDEX_FILE=`, `env`) and no command or
-    process substitution, so nothing can change the index or the target clone between the hook's read and the
-    commit or push. A `cd` the gate cannot read is not a sole step: the commit or push lands in a folder the hook's
-    cwd does not name.
-    Reads the same strip_stored_heredocs text as git_commit_dirs, so the lines of a body that cat or tee writes to a
-    file, or that a script run reads, are not read as steps; a command that stores one, such as `cat > f <<EOF`, is
-    still a step, and so is a `git commit -F - <<EOF` body line.
-    Raises ValueError on a command the step reader cannot parse: check_shared_clone_commit calls it only after
-    git_commit_dirs has parsed the command, and push_is_notes_only catches the error."""
-    placed = git_commit_calls.commit_read_steps(command, payload_cwd)
-    if len(placed) != 1:
-        return False
-    only = placed[0]
-    if only.simple_command != only.words or only.words[0] != "git":
-        return False
-    if only.directory is None:
-        return False
-    has_substitution = bool(shell_command.substitution_bounds(only.step))
-    has_process_substitution = bool(shell_command.process_substitution_bounds(only.step))
-    return not has_substitution and not has_process_substitution
 
 
 def check_shared_clone_commit(command, calls, payload_cwd):
@@ -608,31 +652,12 @@ def check_directory_emptying(command, payload_cwd):
                     f"can run `rm -r {shlex.quote(folder)}` themselves.")
 
 
-def opens_pull_request(command):
-    """True when a step of the command runs `gh pr create`."""
-    code = shell_statements.shell_code(command)
-    for words in shell_command.step_words(code):
-        if len(words) >= 3 and os.path.basename(words[0]) == "gh" and words[1:3] == ["pr", "create"]:
-            return True
-    return False
-
-
 def push_is_notes_only(command, call, payload_cwd):
     """True when the `git push` call is the command's only step besides a `cd` the gate follows and sends only notes
     paths (notes_only_push.py). An earlier step can commit after the hook reads HEAD, so a longer command, a command
     or process substitution anywhere in the command or a command the step reader cannot parse answers False and
     keeps the whole-tree check."""
-    code = shell_statements.shell_code(command)
-    if shell_statements.code_spans(code):
-        return False
-    try:
-        is_sole = is_sole_git_command(code, payload_cwd)
-        has_wordless_step = shell_steps.has_wordless_command(code)
-    except ValueError as error:
-        # Fails closed: a command the step reader rejects keeps the whole-tree check.
-        print(f"[git-discipline-gate] push step not read: {error}", file=sys.stderr)
-        return False
-    if not is_sole or has_wordless_step:
+    if not lane_push.is_sole_push_step(command, payload_cwd):
         return False
     return notes_only_push.pushes_only_notes(call)
 
@@ -647,20 +672,126 @@ def push_denial(directory, call):
     return f"{text}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"
 
 
-def check_push_reviewed(command, calls, payload_cwd):
-    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
-    A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
-    is judged at the hook's cwd, with no call."""
+def opens_pull_request(command):
+    """True when a step of the command runs `gh pr create`."""
+    code = shell_statements.shell_code(command)
+    for words in shell_command.step_words(code):
+        if len(words) >= 3 and os.path.basename(words[0]) == "gh" and words[1:3] == ["pr", "create"]:
+            return True
+    return False
+
+
+def judged_push_folders(command, calls, payload_cwd):
+    """The (folder, call) pairs the review half of rule 8 judges, computed once per command: each `git push` call with
+    its folder, and a `gh pr create` at the hook's cwd with no call. `check_push_asks` re-resolves each folder with
+    `repo_folder_of_call`, which honours `--git-dir`."""
     judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
     if opens_pull_request(command):
         judged.append((payload_cwd, None))
-    for directory, call in judged:
+    return judged
+
+
+# The push options after which a push sends no checked-out branch alone: every branch, or a deletion.
+NO_BRANCH_PUSH_OPTIONS = (("--all", "--al"), ("--branches", "--b"), ("--mirror", "--m"), ("--delete", "--de"))
+TAGS_OPTION = ("--tags", "--ta")
+
+
+def push_sends_checked_out_branch(call, folder):
+    """True for a `git push` with no refspec, or with a refspec whose source is HEAD, `@` or the branch checked out in
+    `folder` (`refs/heads/`, `heads/` and a leading `+` dropped). A deletion, `--all`, `--branches`, `--mirror`, a push
+    that sends only tags (`--tags` with no refspec, or `tag <name>` pairs) and another source pass. `--tags` and `tag
+    <name>` do not exempt a refspec listed beside them. Limits: a `$(...)` or `$VAR` refspec, `:` (matching push) and
+    a revision such as `HEAD~0` pass; the value word of an option that is not in PUSH_VALUE_OPTIONS as spelled (a
+    cluster `-uo x`, an abbreviation `--push-opt x`, `--recurse-submodules check`) is read as the remote or a
+    refspec."""
+    words = git_destructive_calls.push_arguments(call)
+    value_letters = shell_command.one_letter_options(git_destructive_calls.PUSH_VALUE_OPTIONS)
+    pushes_tags = False
+    for word in words:
+        if any(shell_command.is_long_prefix(word, *option) for option in NO_BRANCH_PUSH_OPTIONS):
+            return False
+        if shell_command.is_long_prefix(word, *TAGS_OPTION):
+            pushes_tags = True
+        if shell_command.is_short_cluster(word) and "d" in shell_command.flags_before_value(word, value_letters):
+            return False
+    all_refspecs = [word for word in words if not word.startswith("-")][1:]
+    if not all_refspecs:
+        return not pushes_tags
+    refspecs = refspecs_without_tag_pairs(all_refspecs)
+    branch = script_utils.current_branch(folder)
+    for refspec in refspecs:
+        source = refspec.partition(":")[0].lstrip("+").removeprefix("refs/heads/")
+        # A branch literally named `heads/x` still matches its own plain name.
+        if source and (source in ("HEAD", "@", branch) or source.removeprefix("heads/") == branch):
+            return True
+    return False
+
+
+def check_push_reviewed(command, judged_pushes, payload_cwd, suites_source=suites_on_github.DEFAULT_SOURCE):
+    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
+    A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
+    is judged at the hook's cwd, with no call. With the suites-on-GitHub setting on, so does a lane's plain push of its
+    own branch (lane_push.py)."""
+    for directory, call in judged_pushes:
         state = reviewed_tree.push_review_state(directory)
         if state != reviewed_tree.PUSH_CHANGED:
             continue
         if call is not None and push_is_notes_only(command, call, payload_cwd):
             continue
+        if call is not None and lane_push.lane_may_push(command, call, payload_cwd, suites_source):
+            continue
         raise DenyError(push_denial(directory, call))
+
+
+def moved_head_before(call, calls, folder):
+    """True when a placed `switch` or HEAD-moving `checkout` runs before `call` in the same command and `folder`."""
+    for earlier in calls:
+        if earlier is call:
+            return False
+        if not earlier.placed:
+            continue
+        earlier_folder = repo_folder_of_call(earlier, earlier.directory)
+        if os.path.realpath(earlier_folder) != os.path.realpath(folder):
+            continue
+        names_tracked_path = functools.partial(script_utils.tracks_path, earlier_folder)
+        if git_destructive_calls.moves_head(earlier, names_tracked_path):
+            return True
+    return False
+
+
+def check_push_asks(command, calls, judged_pushes, payload_cwd):
+    """Rule 8, second part: a `git push` that sends the checked-out branch, when that branch holds an unruled phase
+    ask (push_asks.py). `gh pr create`, a push the gate could not place, a push after a `switch` or HEAD-moving
+    `checkout` earlier in the command and folder, and any other push form pass unchecked. A denial raises, except for
+    a `git push` that `push_is_notes_only` passes. Returns the notes of batches that hold a user-only ask, for the
+    caller to hand on. push_asks is imported only when the command sends the branch."""
+    judged = []
+    for directory, call in judged_pushes:
+        if call is None or not call.placed:
+            continue
+        folder = repo_folder_of_call(call, directory)
+        if moved_head_before(call, calls, folder):
+            continue
+        if push_sends_checked_out_branch(call, folder):
+            judged.append((folder, call))
+    if not judged:
+        return []
+    gate_file = os.path.realpath(__file__)
+    gates_dir = os.path.dirname(gate_file)
+    scripts_dir = os.path.dirname(gates_dir)
+    sys.path.insert(0, os.path.join(scripts_dir, "review"))
+    import push_asks
+    notes = []
+    for folder, call in judged:
+        standing = push_asks.asks_against_push(folder)
+        if standing.note and standing.note not in notes:
+            notes.append(standing.note)
+        if not standing.denial:
+            continue
+        if push_is_notes_only(command, call, payload_cwd):
+            continue
+        raise DenyError(standing.denial)
+    return notes
 
 
 def check_destructive(call):

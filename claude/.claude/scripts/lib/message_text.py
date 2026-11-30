@@ -4,9 +4,7 @@ import re
 from script_utils import closed_fence_indexes
 
 # A span in double quotes (straight or curly) or backticks on one line.
-BACKTICK_PATTERN = r"`[^`\n]*`"
-BACKTICK_SPAN = re.compile(BACKTICK_PATTERN)
-QUOTED_SPAN = re.compile(r'"[^"\n]*"|“[^”\n]*”|' + BACKTICK_PATTERN)
+QUOTED_SPAN = re.compile(r'"[^"\n]*"|“[^”\n]*”|`[^`\n]*`')
 
 
 BLOCKQUOTE_LINE = re.compile(r"^\s*>")

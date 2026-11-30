@@ -24,7 +24,9 @@
                                   MAX_GATE_AGE_SECONDS.
                                   A /code fork (agent type code-fork) is not a coder: the hook denies its hand-back
                                   while its transcript shows a coder dispatch with no review and no stop.md write
-                                  after it (fork_review.py), and reads no gate file.
+                                  after it (fork_review.py), or a close pass its coders ticked with no /close-branch
+                                  call in the run or with a counted criteria box open (fork_close_pass.py), and reads
+                                  no gate file.
   coder_gate.py bash-hook         PreToolUse hook on Bash: refuses a coder's whole-package check
 
 A command may hold {files}, or {files:.ts,.tsx} to keep only those suffixes, and {tests} or {tests:.ts,.tsx} to keep
@@ -86,6 +88,7 @@ release_import_guard = import_guard.guard("coder-gate", __name__, tool=guarded_t
 import check_output
 import check_scope
 import collision_retry
+import fork_close_pass
 import fork_review
 import gate_env
 import hook_input
@@ -875,15 +878,26 @@ def _run_gate_under_lock(gate_file, checked_gate, event, hook_started):
         return report
 
 
+def close_pass_reason_or_none(event):
+    # Fail-open: a crash of the close-pass check passes with a line on stderr, unlike the review check beside it.
+    try:
+        return fork_close_pass.close_pass_reason(event)
+    except Exception as error:
+        print(f"coder-gate: fork_close_pass skipped: {type(error).__name__}: {error}", file=sys.stderr)
+        return None
+
+
 def run_hook():
     hook_started = time.monotonic()
     event = json.load(sys.stdin)
-    # A /code fork is judged on its own transcript, never on the coder gate file.
-    # Fail closed: a crash here exits 2 through run_gate and denies the hand-back.
+    # A /code fork is judged on its own transcript, its coders' transcripts and the plan, never on the coder gate file.
+    # The review check fails closed: its crash exits 2 through run_gate. The close-pass check fails open
+    # (close_pass_reason_or_none).
     if event.get("agent_type") == FORK_AGENT_TYPE:
-        reason = fork_review.missing_review_reason(event)
-        if reason:
-            hook_input.emit_decision("deny", reason)
+        reasons = [fork_review.missing_review_reason(event), close_pass_reason_or_none(event)]
+        found_reasons = [reason for reason in reasons if reason]
+        if found_reasons:
+            hook_input.emit_decision("deny", " ".join(found_reasons))
         return
 
     if event.get("agent_type") != "coder":

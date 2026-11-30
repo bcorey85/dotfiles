@@ -6,14 +6,16 @@ non-coder may run is the plain `python3 <main checkout's merge_gate.py> <lane wo
 before it (`gate_steps` reads it; `is_trusted_gate_path` says the script word is the main checkout's copy).
 A step runs a script when its command, after wrappers (env, nice, timeout, systemd-run, ...), is the script itself or
 a Python interpreter whose first non-option word is the script or `-m` and its module, or when a launcher (xargs,
-parallel, watch, flock, find -exec), a shell `-c` text, an ssh command text or an eval runs such a command. A word that
-only mentions it (an echo or grep argument, a `cat` or `rg` of the file, a heredoc body, a test file named after it)
-runs nothing.
+parallel, watch, flock, find -exec), read past its own options by launched_command, a shell `-c` text, an ssh command
+text or an eval runs such a command. Text that watch or parallel joins and hands to a shell is read as shell text. A
+word that only mentions it (an echo or grep argument, a `cat` or `rg` of the file, a heredoc body, a test file named
+after it) runs nothing.
 """
 import os
 import re
 import typing
 
+import launched_command
 import memory_cap_scope
 import shell_command
 import shell_command_words
@@ -27,7 +29,6 @@ GATE_RELATIVE_PATH = os.path.join(".claude", "scripts", "tools", GATE_SCRIPT_NAM
 # Every character of a plain gate command. With no quote, escape, expansion, redirection, pipe or group character,
 # each word the parser reads is the word the shell uses, but for a leading `~` or zsh `=`.
 PLAIN_CHARACTERS = re.compile(r"[\w./~=@%+,:&; \n-]+", re.ASCII)
-EXEC_WORDS = ("-exec", "-execdir")
 
 
 def is_python_launcher(word):
@@ -72,14 +73,15 @@ def program_runs_script(program, script_name):
 def launched_command_starts(program):
     """The indexes in a launcher's words where the command it runs may start: each Python interpreter word, the first
     word that is no option, and the word after each `-exec` or `-execdir`. Empty when the program is no launcher.
-    Only these may be the script itself, so `xargs rg land_lane.py` names the script as an argument and runs nothing."""
+    This scan reads the script only at these, so in `xargs rg land_lane.py` it sees an argument; launched_runs_script
+    also judges the launcher reader's entries."""
     if not shell_command.runs_through_launcher(program):
         return []
     first_plain_index = shell_command.skip_options(program, 1, set())
     starts = []
     for index in range(1, len(program)):
         word = program[index]
-        follows_exec = program[index - 1] in EXEC_WORDS
+        follows_exec = program[index - 1] in launched_command.EXEC_WORDS
         first_plain = index == first_plain_index
         is_python = shell_command.interpreter_family(word) == "python"
         if follows_exec or first_plain or is_python:
@@ -87,20 +89,45 @@ def launched_command_starts(program):
     return starts
 
 
-def launched_runs_script(program, script_name):
-    """True when a command a launcher runs is the script, run through step_runs_script's forms."""
+def nested_code_runs_script(words, script_name):
+    """True when the shell text nested in the words (a shell `-c`, an eval, an ssh command text) runs the script."""
+    nested_code = shell_command.nested_code_text(words)
+    return nested_code is not None and runs_script(nested_code, script_name)
+
+
+def scanned_start_runs_script(program, script_name):
+    """True when a command at one of launched_command_starts is the script, run directly, by a Python interpreter,
+    or in its nested shell text."""
     for index in launched_command_starts(program):
         if program_runs_script(program[index:], script_name):
             return True
-        nested_code = shell_command.nested_code_text(program[index:])
-        if nested_code is not None and runs_script(nested_code, script_name):
+        if nested_code_runs_script(program[index:], script_name):
             return True
     return False
 
 
+def launched_entry_runs_script(launched, script_name):
+    """True when one command the launcher reader gives is the script. Words the launcher execs are a step of their
+    own. Text a shell reads is read as shell text, then the shell text nested in its words."""
+    if launched.text is None:
+        return step_runs_script(launched.words, script_name)
+    if runs_script(launched.text, script_name):
+        return True
+    return nested_code_runs_script(launched.words, script_name)
+
+
+def launched_runs_script(program, script_name):
+    """True when a command a launcher runs is the script: found at a start the scan names, or in an entry the
+    launcher reader gives, which reads past the launcher's options."""
+    if scanned_start_runs_script(program, script_name):
+        return True
+    entries = launched_command.launched_commands(program)
+    return any(launched_entry_runs_script(launched, script_name) for launched in entries)
+
+
 def step_runs_script(words, script_name):
     """True when the step's program is the script, run directly, as the script of a Python interpreter, through a
-    launcher, or in the command text of a shell `-c` or an eval."""
+    launcher, or in the command text of a shell `-c`, an eval or an ssh call."""
     program = memory_cap_scope.program_words(words)
     if not program:
         return False
@@ -108,8 +135,7 @@ def step_runs_script(words, script_name):
         return True
     if launched_runs_script(program, script_name):
         return True
-    nested_code = shell_command.nested_code_text(program)
-    return nested_code is not None and runs_script(nested_code, script_name)
+    return nested_code_runs_script(program, script_name)
 
 
 def runs_script(command, script_name):

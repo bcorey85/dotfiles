@@ -329,6 +329,14 @@ As agent-evals-15 reported it, the user ruled on 2026-11-28 that no test suite o
 - **Recorded, no code:** the structure asks on `github_run.py` (gh JSON read, `limit = -1.0`), `merge_gate_paths.py` (None checks), `land_lane.py` (`tests_pass` prefix strip, `pull_main`) and `notes_paths.py` (three unused aliases); test findings W12 to W24.
 - **Known limit:** with the committed path list, a rule-prose edit fails `paths` too and exits 3 with the user line. Only a widened list makes `rule-meter` fail alone, and that stop exits 1 with no user line.
 
+### 43. Merge of origin/master 653bf62d9 — carried out under decision 42 item 6, 2026-11-29
+- **Choice:** `land_lane_calls.py` and the gate are master's text with the script-name parameter, `gate_steps`, the plain check, the trusted path and the coder deny re-applied. land_lane verdicts equal master's on the 1955 commands and on the 2337 strings of the merged test files: 0 differ. Each way the limit sentence names still has a form the merged reader misses, so the sentence stands. The Mentions and Allowed lines of Phase 2 hold.
+- **gh JSON read (A1):** recorded, no code. `ci_run.read_gh_json` changes the failure messages and the environment of each gh call, and `gh_call` stays for the dispatch.
+- **Wording:** `github_run.py` and its owner line no longer claim to be the one reader of GitHub, because master has `ci_run.py` and `branch_ci.py`.
+- **Spec line 261 read with this entry:** `require_green_run(lane, remote, branch, sha, base)` is the gate's only source of the test result. `pull_keep_index.py` also prints CI lines from `branch_ci`, which change no exit code.
+- **Not edited, reported to agent-evals-b9:** `docs/improvement-loop.md` (new on master) says the user approves every merge, that `land_lane.py` runs the suite or takes a receipt, and that auto-merge is in progress. This branch makes those lines false once it lands.
+- **Recorded, no code:** `lib/launched_command.py`, part of the reader since the merge, is not on the excluded-file list; neither are the `shell_command*.py` files it stands on.
+
 ## Phase 0 test waiver (2026-11-28)
 
 Ruled by orchestrator agent-evals-15 (owner session) on 2026-11-28:

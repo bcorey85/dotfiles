@@ -23,7 +23,21 @@ class LanesCliTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = pathlib.Path(temp.name).resolve()
         self.lanes_dir = self.root / "state" / "herdr-lanes"
-        self.env = dict(os.environ, XDG_STATE_HOME=str(self.root / "state"))
+        self.env = dict(os.environ, XDG_STATE_HOME=str(self.root / "state"),
+                        CLAUDE_CONFIG_DIR=str(self.root / "config"))
+        (self.root / "config" / "sessions").mkdir(parents=True)
+
+    def register(self, name, session_id, pid=None):
+        """A registry row; a live one by default (the test process), a dead one for pid 10**30."""
+        row = {"pid": os.getpid() if pid is None else pid, "name": name, "sessionId": session_id}
+        file = self.root / "config" / "sessions" / f"{session_id}.json"
+        file.write_text(json.dumps(row))
+
+    def reown(self, lane, session):
+        return self.run_lanes("set-orchestrator", lane, session)
+
+    def stored(self, lane):
+        return json.loads(self.run_lanes("get", lane).stdout)["entry"]
 
     def run_lanes(self, *args, stdin=""):
         return subprocess.run([sys.executable, str(LANES_SCRIPT), *args], input=stdin, capture_output=True,
@@ -249,6 +263,106 @@ class LanesCliTest(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         lane_file = self.lanes_dir / "one.json"
         self.assertIn(f"lanes: {lane_file}: lock {lock_path} held for 10s", result.stderr)
+
+    def test_add_with_an_orchestrator_stores_it(self):
+        worktree = self.root / "owned"
+        worktree.mkdir()
+        added = self.run_lanes("add", "--name", "owned", "--worktree", str(worktree), "--main-checkout",
+                               str(self.root / "main"), "--branch", "b-owned", "--orchestrator", "sid-a",
+                               stdin="brief")
+        self.assertEqual(0, added.returncode, added.stderr)
+        self.assertEqual("sid-a", json.loads(added.stdout)["orchestrator"])
+        self.assertEqual("sid-a", self.stored("owned")["orchestrator"])
+
+    def test_set_orchestrator_prints_the_new_and_previous_owner(self):
+        self.add("one")
+        self.register("alpha", "sid-a")
+        self.register("beta", "sid-b")
+        first = self.reown("one", "alpha")
+        self.assertEqual(0, first.returncode, first.stderr)
+        self.assertEqual({"changed": True, "orchestrator": "sid-a", "reports_to": "alpha", "previous": None,
+                          "previous_name": None}, json.loads(first.stdout))
+        self.register("alpha-renamed", "sid-a")
+        second = self.reown("one", "beta")
+        self.assertEqual({"changed": True, "orchestrator": "sid-b", "reports_to": "beta", "previous": "sid-a",
+                          "previous_name": "alpha-renamed"}, json.loads(second.stdout))
+        stored = self.stored("one")
+        self.assertEqual(("sid-b", "beta"), (stored["orchestrator"], stored["reports_to"]))
+
+    def test_set_orchestrator_prints_an_unnamed_live_old_owner_by_id(self):
+        self.add("one")
+        self.register("alpha", "sid-a")
+        self.register("beta", "sid-b")
+        self.assertEqual(0, self.reown("one", "alpha").returncode)
+        self.register("", "sid-a")
+        result = self.reown("one", "beta")
+        self.assertEqual("sid-a", json.loads(result.stdout)["previous_name"])
+
+    def test_set_orchestrator_from_a_dead_old_owner_prints_no_name_and_the_old_id(self):
+        self.add("one")
+        self.register("alpha", "sid-a")
+        self.register("beta", "sid-b")
+        self.assertEqual(0, self.reown("one", "alpha").returncode)
+        self.register("alpha", "sid-a", pid=10**30)
+        result = self.reown("one", "beta")
+        self.assertEqual(0, result.returncode, result.stderr)
+        printed = json.loads(result.stdout)
+        self.assertIsNone(printed["previous_name"])
+        self.assertEqual("sid-a", printed["previous"])
+
+    def test_set_orchestrator_to_an_unchanged_id_with_empty_reports_to_prints_the_id(self):
+        worktree = self.root / "one"
+        worktree.mkdir()
+        added = self.run_lanes("add", "--name", "one", "--worktree", str(worktree), "--main-checkout",
+                               str(self.root / "main"), "--branch", "b-one", "--orchestrator", "sid-a", stdin="brief")
+        self.assertEqual(0, added.returncode, added.stderr)
+        self.assertEqual("", self.stored("one")["reports_to"])
+        self.register("alpha", "sid-a")
+        result = self.reown("one", "alpha")
+        self.assertEqual("sid-a", json.loads(result.stdout)["previous_name"])
+
+    def test_set_orchestrator_to_the_same_owner_prints_changed_false(self):
+        self.add("one")
+        self.register("alpha", "sid-a")
+        self.assertEqual(0, self.reown("one", "alpha").returncode)
+        again = self.reown("one", "alpha")
+        self.assertEqual(0, again.returncode, again.stderr)
+        self.assertEqual({"changed": False, "orchestrator": "sid-a", "reports_to": "alpha", "previous": "sid-a",
+                          "previous_name": "alpha"}, json.loads(again.stdout))
+
+    def test_set_orchestrator_refusals_leave_the_file_unchanged(self):
+        self.add("one")
+        self.register("gone", "sid-dead", pid=10**30)
+        self.register("", "sid-unnamed")
+        file = self.lanes_dir / "one.json"
+        before = file.read_bytes()
+        for given in ("gone", "sid-dead", "sid-unnamed", "absent"):
+            with self.subTest(given=given):
+                refused = self.reown("one", given)
+                self.assertEqual(1, refused.returncode, refused.stderr)
+                self.assertIn("lanes:", refused.stderr)
+                self.assertNotIn("Traceback", refused.stderr)
+                self.assertEqual(before, file.read_bytes())
+
+    def test_add_with_an_empty_orchestrator_exits_2_and_stores_no_lane(self):
+        worktree = self.root / "empty"
+        worktree.mkdir()
+        added = self.run_lanes("add", "--name", "empty", "--worktree", str(worktree), "--main-checkout",
+                               str(self.root / "main"), "--branch", "b-empty", "--orchestrator", "", stdin="brief")
+        self.assertEqual(2, added.returncode)
+        self.assertIn("orchestrator", added.stderr)
+        self.assertFalse((self.lanes_dir / "empty.json").exists())
+
+    def test_set_orchestrator_of_an_unknown_lane_exits_1(self):
+        self.register("alpha", "sid-a")
+        refused = self.reown("absent", "alpha")
+        self.assertEqual(1, refused.returncode)
+        self.assertIn("no lane named absent", refused.stderr)
+
+    def test_set_orchestrator_of_an_unknown_lane_names_the_lane_before_the_session(self):
+        refused = self.reown("absent", "nobody")
+        self.assertEqual(1, refused.returncode)
+        self.assertIn("no lane named absent", refused.stderr)
 
 
 if __name__ == "__main__":

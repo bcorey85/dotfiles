@@ -10,7 +10,12 @@ part whose path kind a changed path has runs (the package part owns JS/TS/CSS pa
 (Markdown under docs/ or at a path in the repo's `.claude/notes-paths`) is skipped; any other changed path of neither
 kind (other Markdown, a non-Markdown file under docs/), no changed paths, or notes paths only runs every part.
 Any other changed path under a folder that holds its own package.json (a `frontend/` package: its locale JSON, lock
-file, tsconfig or HTML) belongs to the package part alone, unless it is a Python path.
+file, tsconfig or HTML) belongs to the package part alone, unless it is a Python path. A repo whose root has no
+package.json steps gets that package part from each such changed folder, in sorted order: its lint script (else
+eslint), type-check script (else tsc with a tsconfig) and tests (its `test` script, else the runner its dependencies
+name; none when the repo names a test command of its own), run with the folder's own lock file's manager, else the
+root's. An npm package's binary in a subfolder runs as `(cd <folder> && npm exec -- <tool>)`. A notes path, a Python
+path and a docs path that is not package source select no folder.
 Several parts run each on its own (lib/check_parts.py) and the run fails when any failed.
 None when the repo's files give no command."""
 import json
@@ -39,9 +44,9 @@ CHECK_TARGET = "check"
 TEST_TARGET = "test"
 
 
-def read_package_json(repo_dir):
-    """The repo's root package.json as a dict, or {} when there is none or it does not parse."""
-    package_json = repo_dir / "package.json"
+def read_package_json(package_dir):
+    """The package.json in `package_dir` as a dict, or {} when there is none or it does not parse."""
+    package_json = package_dir / "package.json"
     if not package_json.is_file():
         return {}
 
@@ -83,32 +88,60 @@ def own_test_command(repo_dir):
     return f"{program} {TEST_TARGET}"
 
 
-def package_part_commands(repo_dir, guesses_tests):
-    """The lint, type check and, when `guesses_tests`, the test runner its dependencies name, of the repo's root
-    package, in that order."""
-    package = read_package_json(repo_dir)
+def package_steps(package_dir, package_rel, program, guesses_tests):
+    """The lint, type check and, when `guesses_tests`, the tests of the package in `package_dir`, in that order.
+    `package_rel` is its folder relative to the repo ("" for the root package). The tests are the `test` script, else
+    the runner its dependencies name."""
+    package = read_package_json(package_dir)
     if not package:
         return []
 
     scripts = package.get("scripts", {})
     dependencies = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
-    program = gate_commands.package_manager(repo_dir)
-    commands = []
+    steps = []
 
     if "lint" in scripts:
-        commands.append(f"{program} run lint")
+        steps.append(gate_commands.package_script_command(program, package_rel, "run lint"))
     elif "eslint" in dependencies:
-        commands.append(gate_commands.package_binary_command(program, "", "eslint ."))
+        steps.append(gate_commands.package_folder_binary_command(program, package_rel, "eslint ."))
 
     typecheck_name = gate_commands.typecheck_script_name(scripts)
     if typecheck_name:
-        commands.append(f"{program} run {typecheck_name}")
-    elif (repo_dir / "tsconfig.json").is_file():
-        commands.append(gate_commands.package_binary_command(program, "", "tsc --noEmit"))
+        steps.append(gate_commands.package_script_command(program, package_rel, f"run {typecheck_name}"))
+    elif (package_dir / "tsconfig.json").is_file():
+        steps.append(gate_commands.package_folder_binary_command(program, package_rel, "tsc --noEmit"))
+
+    if not guesses_tests:
+        return steps
+
+    if TEST_TARGET in scripts:
+        test_command = gate_commands.package_script_command(program, package_rel, TEST_TARGET)
+        return [*steps, test_command]
 
     runner, _ = gate_commands.js_test_runner(dependencies, scripts)
-    if guesses_tests and runner:
-        commands.append(gate_commands.package_binary_command(program, "", runner))
+    if not runner:
+        return steps
+
+    runner_step = gate_commands.package_folder_binary_command(program, package_rel, runner)
+    return [*steps, runner_step]
+
+
+def package_part_commands(repo_dir, guesses_tests):
+    """The lint, type check and, when `guesses_tests`, the test runner its dependencies name, of the repo's root
+    package, in that order."""
+    program = gate_commands.package_manager(repo_dir)
+    return package_steps(repo_dir, "", program, guesses_tests)
+
+
+def nested_package_part_commands(repo_dir, package_folders, guesses_tests):
+    """The steps of each folder in `package_folders` (each ending in `/`), in sorted folder order, as package_steps
+    gives them for a package in a subfolder."""
+    commands = []
+    for folder in sorted(package_folders):
+        package_dir = repo_dir / folder
+        program = gate_commands.nested_package_manager(repo_dir, package_dir)
+        package_rel = folder.rstrip("/")
+        commands.extend(package_steps(package_dir, package_rel, program, guesses_tests))
     return commands
 
 
@@ -210,14 +243,24 @@ def parts_to_run(parts, changed_paths, declared_notes=(), package_folders=()):
 
 def discovered_parts(repo_dir, changed_paths=None):
     """The CheckParts for the parts `changed_paths` touch (every part when None or empty). The repo's own test command
-    is a part of its own, run after the others, even when no guessed part is touched."""
+    is a part of its own, run after the others, even when no guessed part is touched. A root package with no steps
+    gives the package part from the nested package folders that a changed path lies in, unless it is a notes path, a
+    Python path or a docs path that is not package source."""
     own_tests = own_test_command(repo_dir)
     guesses_tests = own_tests is None
-    parts = [CheckPart(PACKAGE_PART, package_part_commands(repo_dir, guesses_tests)),
+    declared_notes = notes_paths.reported_notes_list(repo_dir, "check-discovery") if changed_paths else ()
+    code_paths = [path for path in changed_paths or ()
+                  if not notes_paths.is_notes_path(path, declared_notes) and not source_paths.is_python_path(path)]
+    package_folders = nested_package_folders(repo_dir, code_paths)
+    package_commands = package_part_commands(repo_dir, guesses_tests)
+    if not package_commands:
+        step_source_paths = [path for path in code_paths
+                             if not source_paths.is_doc_path(path) or source_paths.is_package_path(path)]
+        step_package_folders = nested_package_folders(repo_dir, step_source_paths)
+        package_commands = nested_package_part_commands(repo_dir, step_package_folders, guesses_tests)
+    parts = [CheckPart(PACKAGE_PART, package_commands),
              CheckPart(PYTHON_PART, python_part_commands(repo_dir, guesses_tests))]
     parts = [part for part in parts if part.commands]
-    declared_notes = notes_paths.reported_notes_list(repo_dir, "check-discovery") if changed_paths else ()
-    package_folders = nested_package_folders(repo_dir, changed_paths or ())
     parts = parts_to_run(parts, changed_paths, declared_notes, package_folders)
     if own_tests:
         parts.append(CheckPart(TESTS_PART, [own_tests]))

@@ -394,24 +394,34 @@ def phase_at(spans, index):
     return next((section_id for section_id, section in spans if section["start"] <= index < section["end"]), None)
 
 
+def manual_level_after(manual_level, line, level):
+    """The level of the open Manual Verification heading after this heading line, or None when none is open: a
+    heading of that level or a higher one closes it, a deeper one stays inside it."""
+    if MANUAL_HEADING.match(line):
+        return level if manual_level is None else min(manual_level, level)
+    if manual_level is not None and level > manual_level:
+        return manual_level
+    return None
+
+
 def manual_heading_step(scan, line, level, name, number):
     """Moves the Manual Verification scan over one heading line: it opens, deepens or closes the section."""
     scan["last"] = None
     manual = MANUAL_HEADING.match(line)
+    if manual and level not in SECTION_LEVELS:
+        raise PlanFormatError(f"{name}:{number}: a Manual Verification heading must be level 3 or level "
+                              f"4 (`### Manual Verification` or `#### Manual Verification`): "
+                              f"{line.strip()[:80]}")
+    open_level = scan["section_level"] if scan["in_section"] else None
+    new_level = manual_level_after(open_level, line, level)
+    scan["in_section"] = new_level is not None
+    if new_level is not None:
+        scan["section_level"] = new_level
     if manual:
-        if level not in SECTION_LEVELS:
-            raise PlanFormatError(f"{name}:{number}: a Manual Verification heading must be level 3 or level "
-                                  f"4 (`### Manual Verification` or `#### Manual Verification`): "
-                                  f"{line.strip()[:80]}")
-        if not scan["in_section"] or level <= scan["section_level"]:
-            scan["section_level"] = level
-        scan["in_section"] = True
         scan["qualifier"] = manual.group(2)
         scan["deeper_heading"] = None
-    elif scan["in_section"] and level > scan["section_level"]:
+    elif new_level is not None:
         scan["deeper_heading"] = line.strip()[:80]
-    else:
-        scan["in_section"] = False
 
 
 def manual_line_step(scan, line, is_fenced, name, position):
@@ -685,13 +695,14 @@ def agreed_gate_env(root, plan_rel):
     return [next(iter(variants)) for variants in seen.values() if len(variants) == 1]
 
 
+CLOSE_PASS_SKILL = "/close-branch"
 CLOSING_TITLE_END = r"\b(?!\s*\w)"
 CLOSING_PHASES = [
     (re.compile(r"^Refactor pass" + CLOSING_TITLE_END, re.I), "/refactor +deep"),
     (re.compile(r"^Test audit" + CLOSING_TITLE_END, re.I), "/test-audit"),
     (re.compile(r"^Verify pass" + CLOSING_TITLE_END, re.I), "/verify-branch"),
-    (re.compile(r"^Recap" + CLOSING_TITLE_END, re.I), "/close-branch"),
-    (re.compile(r"^Close pass" + CLOSING_TITLE_END, re.I), "/close-branch"),
+    (re.compile(r"^Recap" + CLOSING_TITLE_END, re.I), CLOSE_PASS_SKILL),
+    (re.compile(r"^Close pass" + CLOSING_TITLE_END, re.I), CLOSE_PASS_SKILL),
 ]
 
 
@@ -1044,14 +1055,17 @@ def criteria_by_id(criteria_text, name=CRITERIA_FILE_NAME):
     return criteria
 
 
-def ac_quotes(text):
+def ac_quotes(text, backticks=True):
     """The inner text of each quoted span of `text` (double quotes, curly quotes, backticks), in order and without
-    repeats. A backtick span counts only when its inner text holds whitespace; an empty or blank span is skipped."""
+    repeats. A backtick span counts only when its inner text holds whitespace, and never when `backticks` is
+    false; an empty or blank span is skipped."""
     spans = []
     for match in message_text.QUOTED_SPAN.finditer(text):
         span = match.group()
         inner = span[1:-1]
         if not inner.strip():
+            continue
+        if span.startswith("`") and not backticks:
             continue
         if span.startswith("`") and not any(char.isspace() for char in inner):
             continue
@@ -1338,7 +1352,8 @@ def top_level_items(body, name="section", first_line=1):
     """Top-level list items of a section; wrapped and nested lines are folded into the item above.
 
     A line at column 0 that is not a list item but holds a word is prose the parse would drop: it raises
-    PlanFormatError with `name:line`. `first_line` is the file line number of body[0]."""
+    PlanFormatError with `name:line`. So does a line that holds a word and stands before the first top-level item, which
+    the item parse would also drop. `first_line` is the file line number of body[0]."""
     items = []
     for offset, line in enumerate(body):
         match = LISTITEM.match(line)
@@ -1348,6 +1363,9 @@ def top_level_items(body, name="section", first_line=1):
                                   f"so it would be skipped: {line.strip()[:80]} "
                                   "(make it a list item, or move it under another heading)")
         _fold_item_line(items, match, line)
+        if not items and re.search(r"\w", line):
+            raise PlanFormatError(f"{name}:{first_line + offset}: text stands before the first "
+                                  f"top-level criterion and would be dropped: {line.strip()[:80]}")
     return items
 
 
@@ -1382,7 +1400,8 @@ def paragraph_items(body, name="section", first_line=1):
 def criteria_section_items(lines, heading_index, name="ticket"):
     """The criteria under the heading at lines[heading_index]. Under a `Done when` heading, a section with prose and no
     list item at all is read as paragraphs (queue items write it that way). Any other section, and a `Done when`
-    section that holds a list item, is read by top_level_items, so prose beside bullets stops loudly."""
+    section that holds a list item, is read by top_level_items, so prose beside bullets, or text before the
+    first item, stops loudly (PlanFormatError, `name:line`)."""
     body = section_body(lines, heading_index)
     first_line = heading_index + 2
     is_done_when = DONE_WHEN_HEADING.match(lines[heading_index]) is not None
@@ -1404,10 +1423,34 @@ def _fold_item_line(items, match, line):
         items[-1] += " " + line.strip()
 
 
+def criteria_sections(lines, name):
+    """[(heading index, items)] of the sections a ticket's criteria are read from, in document order: each criteria
+    heading that holds items, at the highest heading level where any does. A lower-level section is not read. Raises
+    NoCriteriaHeadingError when there is no criteria heading and PlanFormatError when none holds items."""
+    candidates = [i for i, line in enumerate(lines) if AC_HEADING.match(line)]
+    if not candidates:
+        raise NoCriteriaHeadingError(f"{name}: no criteria heading ({CRITERIA_HEADING_NAMES}) in "
+                                     "the ticket; refusing to treat zero criteria as a pass")
+
+    candidates.sort(key=lambda i: (heading_level(lines[i]), i))
+    for level in sorted({heading_level(lines[i]) for i in candidates}):
+        at_level = [i for i in candidates if heading_level(lines[i]) == level]
+        sections = [(i, criteria_section_items(lines, i, name)) for i in at_level]
+        filled = [(index, items) for index, items in sections if items]
+        if filled:
+            return filled
+    raise PlanFormatError(
+        f"{name}: heading `{lines[candidates[0]].strip()}` has no criteria "
+        "(no list item, and no paragraph under `Done when`); "
+        "refusing to treat zero criteria as a pass"
+    )
+
+
 def ticket_criteria(ticket_text, name="ticket"):
     """Criteria from a ticket (or legacy flat plan), numbered in order and labelled by source
-    (`Ticket #2`): the ticket's own numbering, never an id from the criteria file. Raises PlanFormatError when none
-    are found or when a heading starts like a criteria heading but is not one."""
+    (`Ticket #2`): the ticket's own numbering, never an id from the criteria file. Every section at the highest
+    heading level that holds items is read, in document order; lower-level sections are not. Raises PlanFormatError
+    when none are found or when a heading starts like a criteria heading but is not one."""
     lines = ticket_text.splitlines()
     for number, line in enumerate(lines, 1):
         if AC_HEADING_LOOSE.match(line) and not AC_HEADING.match(line):
@@ -1415,20 +1458,9 @@ def ticket_criteria(ticket_text, name="ticket"):
                 f"{name}:{number}: heading `{line.strip()}` is not a recognized criteria heading "
                 f"({CRITERIA_HEADING_NAMES}); rename it or what it holds is not read"
             )
-    candidates = [i for i, line in enumerate(lines) if AC_HEADING.match(line)]
-    if not candidates:
-        raise NoCriteriaHeadingError(f"{name}: no criteria heading ({CRITERIA_HEADING_NAMES}) in "
-                                     "the ticket; refusing to treat zero criteria as a pass")
-    candidates.sort(key=lambda i: (heading_level(lines[i]), i))
-    for index in candidates:
-        items = criteria_section_items(lines, index, name)
-        if items:
-            return [{"number": n, "label": f"Ticket #{n}", "text": text} for n, text in enumerate(items, 1)]
-    raise PlanFormatError(
-        f"{name}: heading `{lines[candidates[0]].strip()}` has no criteria "
-        "(no list item, and no paragraph under `Done when`); "
-        "refusing to treat zero criteria as a pass"
-    )
+    sections = criteria_sections(lines, name)
+    items = [item for _index, section_items in sections for item in section_items]
+    return [{"number": n, "label": f"Ticket #{n}", "text": text} for n, text in enumerate(items, 1)]
 
 
 # The ticket's comments. A comment can add or change a criterion, so verify-prep lists each one as a label.
@@ -1560,6 +1592,21 @@ def queue_path_mentions(ticket_lines):
     return mentions
 
 
+def queue_source_path(source_value):
+    """The path word of a queue `Source:` value: the text before the first space."""
+    return source_value.split(" ")[0]
+
+
+def named_queue_items(ticket_lines):
+    """(line number, value) of every queue item the ticket names, in order: its queue `Source:` lines, then each
+    existing queue path named in free text that no `Source:` line names."""
+    queue_sources = queue_source_lines(ticket_lines)
+    source_paths = {queue_source_path(value) for _number, value in queue_sources}
+    new_mentions = [(number, value) for number, value in queue_path_mentions(ticket_lines)
+                    if value not in source_paths]
+    return queue_sources + new_mentions
+
+
 def queue_item_author(ticket_name, number, source_value):
     """The `generated.by` author of the queue item a `Source:` line or a free-text queue path names. Raises
     PlanFormatError (`ticket_name:line:`) naming the queue file and the expected form when the line, the file or its
@@ -1569,7 +1616,7 @@ def queue_item_author(ticket_name, number, source_value):
         raise PlanFormatError(f"{where} Source line `{source_value}` is not the queue form; expected "
                               f"`Source: {QUEUE_SOURCE_PREFIX}<slug>.md`, optionally followed by a space and text")
 
-    queue_file = pathlib.Path(source_value.split(" ")[0]).expanduser()
+    queue_file = pathlib.Path(queue_source_path(source_value)).expanduser()
     if not queue_file.is_file():
         raise PlanFormatError(f"{where} queue file {queue_file} does not exist; the Source line must name an "
                               "existing queue item (pull ~/agent-evals if the item was queued on another machine)")
@@ -1651,12 +1698,7 @@ def criteria_owner(ticket_path):
         author = queue_text_author(where, "queue item", ticket_text)
         return owner_record(ticket_path, author_owner(author), None)
 
-    ticket_lines = ticket_text.splitlines()
-    queue_sources = queue_source_lines(ticket_lines)
-    source_paths = {source_value.split(" ")[0] for _number, source_value in queue_sources}
-    new_mentions = [(number, value) for number, value in queue_path_mentions(ticket_lines)
-                    if value not in source_paths]
-    named_items = queue_sources + new_mentions
+    named_items = named_queue_items(ticket_text.splitlines())
     if named_items:
         return queue_sources_owner(ticket_path, ticket_name, named_items)
 

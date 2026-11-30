@@ -3,7 +3,8 @@ lock, and is the only writer of both. `scripts/.local/lib/lane-env.zsh` also rea
 form at shell start.
 
 A lane is a worktree started for another Claude session. Its file is `<lanes_dir>/<name>.json` and holds the fields in
-`FIELDS`, plus `base_commit` when one was recorded, so a lane can be resumed or closed later. Every write holds the
+`FIELDS`, plus `base_commit` and `orchestrator` (the session id of the session that owns the lane) when recorded, so a
+lane can be resumed or closed later. Every write holds the
 one lock `lane_lock_path()` names. Standard library, `file_lock` and `script_utils`."""
 import contextlib
 import datetime
@@ -11,13 +12,14 @@ import json
 import os
 import pathlib
 import re
+from typing import NamedTuple
 
 import file_lock
 import script_utils
 
 LOCK_TIMEOUT_SECONDS = 10
 FIELDS = ("name", "worktree", "main_checkout", "branch", "brief", "session_id", "reports_to", "started_at")
-OPTIONAL_FIELDS = ("base_commit",)
+OPTIONAL_FIELDS = ("base_commit", "orchestrator")
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 STARTED_AT_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$")
 COMMIT_ID_PATTERN = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
@@ -111,7 +113,16 @@ FIELD_RULES = {
     "reports_to": (_is_text, "a string, empty when no session started the lane"),
     "started_at": (_is_iso_with_offset, "an ISO-8601 time with offset, to the second"),
     "base_commit": (_is_commit_id, "a full lowercase hex commit id (40 or 64 digits)"),
+    "orchestrator": (_is_non_empty_text, "a session id, a non-empty string"),
 }
+
+
+class OwnerChange(NamedTuple):
+    """What `set_orchestrator` found and did: whether the file changed, the orchestrator id before the call (None
+    when the lane had none) and the `reports_to` name recorded before the call."""
+    changed: bool
+    previous: str | None
+    previous_reports_to: str
 
 
 def validate_entry(data, file):
@@ -257,9 +268,10 @@ def _existing_entry(name):
     return lane
 
 
-def add_entry(name, worktree, main_checkout, branch, brief, reports_to, base_commit=None):
+def add_entry(name, worktree, main_checkout, branch, brief, reports_to, base_commit=None, orchestrator=None):
     """Write a new entry with an empty session id and return it. `base_commit`, the commit the branch started from,
-    is stored only when given. Raises LaneExistsError when an entry of that name
+    and `orchestrator`, the session id of the owning session, are stored only when given. Raises LaneExistsError when
+    an entry of that name
     has a worktree folder that exists; an entry whose folder is gone is replaced."""
     lane = {
         "name": name,
@@ -273,6 +285,8 @@ def add_entry(name, worktree, main_checkout, branch, brief, reports_to, base_com
     }
     if base_commit is not None:
         lane["base_commit"] = base_commit
+    if orchestrator is not None:
+        lane["orchestrator"] = orchestrator
     with _locked():
         existing = entry(name)
         if existing is not None and pathlib.Path(existing["worktree"]).exists():
@@ -292,6 +306,20 @@ def set_session(name, session_id, brief=None):
             return False
         _write(updated)
     return True
+
+
+def set_orchestrator(name, session_id, reports_to):
+    """Record `session_id` as the lane's orchestrator and `reports_to` as its name. The change holds what the entry
+    held before, read under the same lock as the write; nothing is written when both fields already match. Raises
+    LaneNotFoundError."""
+    with _locked():
+        lane = _existing_entry(name)
+        updated = dict(lane, orchestrator=session_id, reports_to=reports_to)
+        before = OwnerChange(False, lane.get("orchestrator"), lane["reports_to"])
+        if updated == lane:
+            return before
+        _write(updated)
+    return before._replace(changed=True)
 
 
 def remove_entry(name):

@@ -58,13 +58,6 @@ DENY_REASON = ("code fork {fork} has live children: {ids}. Run python3 {script} 
 UNRESOLVED_LAUNCH = "launch {launch} (no agent id yet)"
 
 
-def children_named_by_meta(fork_transcript, fork_id):
-    """The agent ids of the sibling transcripts whose meta names the code-fork as parent."""
-    folder = pathlib.Path(fork_transcript).parent
-    entries = loop_transcript.subagent_entries(folder, report_torn=True)
-    return [agent_id for agent_id, _transcript, meta in entries if meta.get("parentAgentId") == fork_id]
-
-
 def is_live_agent(fork_transcript, agent_id):
     """False once the agent's meta file or transcript shows it finished, or its transcript shows it stopped."""
     transcript = script_utils.sibling_transcript_path(fork_transcript, agent_id)
@@ -89,7 +82,7 @@ def child_ids(fork_transcript, fork_id):
         agent_transcript = script_utils.sibling_transcript_path(fork_transcript, agent_id)
         if not loop_transcript.agent_interrupted(agent_transcript):
             live_launched.add(agent_id)
-    named_by_meta = set(children_named_by_meta(fork_transcript, fork_id)) - launched_ids
+    named_by_meta = set(loop_transcript.children_named_by_meta(fork_transcript, fork_id)) - launched_ids
     live_named = {agent_id for agent_id in named_by_meta if is_live_agent(fork_transcript, agent_id)}
     return sorted(live_launched | live_named), unresolved
 

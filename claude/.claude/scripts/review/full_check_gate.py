@@ -16,6 +16,7 @@ import full_check_receipt
 import handback
 import script_utils
 import source_paths
+import suites_on_github
 from finding_record import parse_finding
 from review_loop_pass_names import GATE_FIX_PASS, LINT_FIX_PASS
 from review_loop_prompt_file import FULL_CHECK_GATE
@@ -37,14 +38,16 @@ LIVE_BASE_TREES = set()
 
 
 def run_full_check(repo, out, check_command, gate_env=(), runner=None, log_name=FULL_CHECK_LOG, left_out=(),
-                   source=None, base=None, ci_run="", skipped=False):
+                   source=None, base=None, ci_run="", skipped=False, setting_skipped=False):
     """(the full_check result, the log's last lines with the failing tests above them, the run's details: runner
     summaries and the files the check changed or created). A SIGTERM kills the check's process group with the claude
     calls. `runner` (full_check.run by default) is any function with run's check arguments, such as
     full_check.base_run, whose result this returns as it is. `left_out` (the Expected red entries the command leaves
     out), `source` (where an overriding command came from), `base` (the revision the diff that narrows the
-    discovered check is taken against) and `ci_run` (the caller's CI run that replaces the check) go to the runner
-    only when they hold some; `skipped` is the caller's turning the check off."""
+    discovered check is taken against) and `ci_run` (the caller's CI run that replaces the check; the runner counts it
+    only when lib/ci_run.py finds that the run verifies the tree) go to the runner
+    only when they hold some; `skipped` is the caller's turning the check off, `setting_skipped` the suites-on-GitHub
+    setting's."""
     runner = runner or full_check.run
     assignments = script_utils.environment_from_assignments(gate_env)
     check_pids = []
@@ -57,6 +60,8 @@ def run_full_check(repo, out, check_command, gate_env=(), runner=None, log_name=
         options["ci_run"] = ci_run
     if skipped:
         options["skipped"] = True
+    if setting_skipped:
+        options["setting_skipped"] = True
 
     def check_started(pid):
         check_pids.append(pid)
@@ -91,6 +96,7 @@ class FullCheckSteps:
         self.full_check_command = ""
         self.ci_run = ""  # the caller's CI run that stands in for the local full check; lint still runs
         self.skipped_gates = ()  # the gates the caller turned off; full-check runs no check, lint still runs
+        self.suites_source = suites_on_github.DEFAULT_SOURCE  # where run_check reads the suites-on-GitHub setting
         self.expected_red = []  # the phase's Expected red entries that the check leaves out
         self.plan_on_disk = None  # the plan path and phase id phase_check reads the Expected red lines from
         self.phase = None
@@ -177,11 +183,15 @@ class FullCheckSteps:
         base = self.review_base or full_check.DEFAULT_DIFF_BASE
         check_command = self.check_command_for_diff(check_command, base)
         skipped = FULL_CHECK_GATE in self.skipped_gates
-        self.full_check_command = "" if self.ci_run or skipped else (check_command or "")
+        setting = suites_on_github.read_setting(self.suites_source)
+        in_ci = full_check.full_suite_runs_in_ci(self.repo)
+        setting_skipped = suites_on_github.skips_check(setting, in_ci, check_command, self.repo)
+        self.full_check_command = "" if self.ci_run or skipped or setting_skipped else (check_command or "")
         source = full_check_receipt.SOURCE_OVERRIDDEN if self.check_overridden else None
         self.full_check, tail, details = run_full_check(self.repo, self.out, check_command, self.gate_env,
                                                         left_out=self.expected_red, source=source, base=base,
-                                                        ci_run=self.ci_run, skipped=skipped)
+                                                        ci_run=self.ci_run, skipped=skipped,
+                                                        setting_skipped=setting_skipped)
         if check_command is None and self.expected_red:
             self.untested_fix = True
         elif self.full_check == full_check.PASSED:

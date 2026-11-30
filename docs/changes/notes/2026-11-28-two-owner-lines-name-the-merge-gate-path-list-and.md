@@ -17,7 +17,7 @@ unmeasured: ""
 
 ## Change
 
-Three edits in the owner list of the scripts CLAUDE.md. A new bullet names `lib/merge_gate_paths.py` as the owner of the merge gate's path list, the files and names that go to the user and the list's check command, and `lib/path_list.py` as the owner of reading a repo-root-relative path-list file (`lib/notes_paths.py` aliases it). A new bullet names `tools/merge_gate.py` as the owner of landing a lane branch with no user step, and `lib/github_run.py` as the one reader of GitHub for a green script-tests run on a commit and of the lane-branch push that precedes it. The land_lane bullet now says the test result is a green script-tests GitHub run on the exact commit (`TEST_SOURCE` switches to the local suite), and names `runs_script` in place of `runs_land_lane`.
+Three edits in the owner list of the scripts CLAUDE.md. A new bullet names `lib/merge_gate_paths.py` as the owner of the merge gate's path list, the files and names that go to the user and the list's check command, and `lib/path_list.py` as the owner of reading a repo-root-relative path-list file (`lib/notes_paths.py` aliases it). A new bullet names `tools/merge_gate.py` as the owner of landing a lane branch with no user step, and `lib/github_run.py` as the owner of the wait for a green script-tests run on an exact commit and of the lane-branch push that precedes it. The land_lane bullet now says the test result is a green script-tests GitHub run on the exact commit (`TEST_SOURCE` switches to the local suite), and names `runs_script` in place of `runs_land_lane`.
 
 ## Evidence
 

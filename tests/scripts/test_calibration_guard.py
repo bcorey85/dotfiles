@@ -24,7 +24,8 @@ def run_hook(lock_text=None, old_lock_text=None, state_home=None, args=()):
     with tempfile.TemporaryDirectory() as scratch:
         home = pathlib.Path(scratch) / "home"
         (home / ".claude").mkdir(parents=True)
-        environment = {key: value for key, value in os.environ.items() if key != "XDG_STATE_HOME"}
+        environment = {key: value for key, value in os.environ.items()
+                       if key not in ("XDG_STATE_HOME", "CLAUDE_CONFIG_DIR")}
         environment.update(HOME=str(home), TMPDIR=scratch)
         state_root = home / ".local" / "state"
         if state_home is not None:

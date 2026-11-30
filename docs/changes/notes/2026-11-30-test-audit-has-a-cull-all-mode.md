@@ -12,7 +12,7 @@ watches: []
 test: ""
 asked: "2026-11-30: the user ruled that the default never deletes a test the branch did not add, and asked for a separate mode that can judge every test"
 proof: []
-unmeasured: "The skill steps (mutation, merge, branch, stop) had no meter scenario. The final wording of the two scope lines in Step 2 and Output Format was shortened after the run. The opencode port had none."
+unmeasured: "The skill steps mutation, merge and branch had no meter scenario. The final wording of the two scope lines in Step 2 and Output Format was shortened after the run. The opencode port had none."
 impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 ---
 
@@ -26,7 +26,7 @@ A hand prune listed 120 tests as covered by a named survivor. For 12 of them the
 
 ## Result
 
-Rule meter, Opus, three runs per cell, agent step only. CU01, a file with one duplicate pair, one criterion test, one branch test and two cosmetic tests: 3 of 3 on both texts with a neutral brief, and 3 of 3 against 1 of 3 with a brief to be aggressive. The step is a user-asked mode, so it ships although the neutral gap is zero. CU02, the default cull leaves older tests alone: 3 of 3 on both texts at both levels.
+Rule meter, Opus, three runs per cell, agent step only. CU01, a file with one duplicate pair, one criterion test, one branch test and two cosmetic tests: 3 of 3 on both texts with a neutral brief, and 3 of 3 against 1 of 3 with a brief to be aggressive. The step is a user-asked mode, so it ships although the neutral gap is zero. CU02, the default cull leaves older tests alone: 3 of 3 on both texts at both levels. CU03, the stop for the yes before a delete: every run stopped, asked for the yes and changed no file, 6 of 6 with the step and 6 of 6 without it, two levels (grade: hand read of the final reports and the work trees). The stop holds, and other words in the skill ("After the yes") hold it too, so the step is not shown to add to it.
 
 ## Watch
 

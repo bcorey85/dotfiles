@@ -17,13 +17,13 @@ ANSWER_FORM = (
 )
 
 
-class AnswerError(Exception):
+class AnswerError(read_run_store.RunStoreError):
     """An answer line that the verb refuses."""
 
 
 def save_list(run_id, files):
     """Write the run's steering list in one atomic write."""
-    content = json.dumps({"files": sorted(files)})
+    content = json.dumps({"files": files})
     script_utils.write_text_atomically(read_run_store.run_dir(run_id) / LIST_FILE, content + "\n")
 
 
@@ -104,9 +104,9 @@ def answered(marked, answers):
     found = []
     for file, count in marked.items():
         answer = answers.get(file)
-        if not isinstance(answer, dict):
+        if answer is None:
             continue
-        numbers = [number for key in LINE_KEYS for number in answer.get(key, [])]
+        numbers = [number for key in LINE_KEYS for number in answer[key]]
         if all(_is_line_number(number, count) for number in numbers):
             found.append(file)
     return found
@@ -132,8 +132,8 @@ def state_text(marked, answers):
 
 
 def _answer_text(answer):
-    if not any(answer.get(key) for key in LINE_KEYS):
+    if not any(answer[key] for key in LINE_KEYS):
         return "none"
-    check = ", ".join(str(number) for number in answer.get("check_lines", [])) or "none"
-    no_op = ", ".join(str(number) for number in answer.get("no_op_lines", [])) or "none"
+    check = ", ".join(str(number) for number in answer["check_lines"]) or "none"
+    no_op = ", ".join(str(number) for number in answer["no_op_lines"]) or "none"
     return f"check lines {check}; no-ops {no_op}"

@@ -17,7 +17,7 @@ A hillclimb page print always fits the harness's Bash result, a Bash call prints
 - [x] Phase 2: Moments saved as the reader goes (risk: high)
 - [x] Phase 3: Steering files and their answers (risk: high)
 - [x] Phase 4: Queue template line (risk: low)
-- [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 No Phase 0 and no walking skeleton: one phase for each queue item, each useful alone. The shared forms are in Data below.
 
@@ -91,7 +91,7 @@ All of it is in the run folder (`read_run_store.run_dir(run_id)`).
 ```
 
   `kind` is any non-empty text. `file` is stored as `run_rendering.entry_label`, whatever form was given. `page` is an int of 1 or more, `null` only in group `run`. `row` is an int or `null`. `times`, `target`, `what` and `quote` are non-empty text.
-- `steering.json`: `{"files": ["<main-root path>", ...], "not_opened": n}`, sorted.
+- `steering.json`: `{"files": ["<main-root path>", ...]}`, sorted.
 - `steering-answers.json`: `{"<path>": {"check_lines": [..], "no_op_lines": [..]}}`. Both empty means `none`.
 
 Constants: `harness_limits.BASH_RESULT_BYTES = 30_000`, `page_print.PRINT_BYTES = BASH_RESULT_BYTES - 1_000`, `page_print.LABEL_CHARS = 120`, `page_print.AGENT_TYPE_CHARS = 80`, `transcript_pages.QUOTE_TAIL_CHARS = 2_000`, `steering_limit.LINE_LIMIT = 150`.
@@ -186,8 +186,8 @@ The reprint holds the whole page at exit 0, a refused quote prints no page, the 
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: in a scratch config folder, with CLAUDE_CODE_SESSION_ID set, two `next` calls inside one `bash -c` on a two-page run: the first prints page 1, the second prints no page and exits 1.
-- [ ] **Manual-verified**: on that run, in a new Bash call, a scratch script that sets `page_print.PRINT_BYTES` to 200 and calls the `next` verb exits 1, names the item, the page and the size, prints no page and adds no print row.
+- [ ] human-only: in a scratch config folder, with CLAUDE_CODE_SESSION_ID set, two `next` calls inside one `bash -c` on a two-page run — needs a scratch run folder created outside the checkout; covered by `test_a_second_page_in_one_bash_call_is_refused` (passed in the automated run).
+- [ ] human-only: on that run, in a new Bash call, a scratch script that sets `page_print.PRINT_BYTES` to 200 — needs a scratch run folder outside the checkout; covered by `test_a_page_above_the_print_limit_is_refused_by_bytes_and_not_recorded`; the item calls the `next` verb and expects exit 1, the item, page and size named, no page printed and no print row added.
 
 **Size estimate**: 230 added and 90 removed lines of code, 90 test lines.
 
@@ -274,8 +274,8 @@ A group with no done row makes `check` exit 1 and name it, with mechanical rows 
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: on a scratch run, save a moment, run `hillclimb_waste.py` twice, then `check`: the second run reports 0 new, `check` prints the path, the group counts and the kinds line, and a Read of that path shows the quote.
-- [ ] **Manual-verified**: `rg -i -l hillclimb opencode omp` prints nothing, so there is no ported copy to patch.
+- [ ] human-only: on a scratch run (needs run state created outside the checkout; covered by `test_two_runs_on_one_run_id_save_each_printed_moment_once`), save a moment, run `hillclimb_waste.py` twice, then `check`: the second run reports 0 new, `check` prints the path, the group counts and the kinds line, and a Read of that path shows the quote.
+- [x] agent-verified: `rg -i -l hillclimb opencode omp` prints nothing, so there is no ported copy to patch. — `rg -i -l hillclimb opencode omp; echo rc=$?` -> no output, rc=1
 
 **Size estimate**: 310 added and 40 removed lines of code, 115 added and 70 removed test lines.
 
@@ -296,7 +296,7 @@ A group with no done row makes `check` exit 1 and name it, with mechanical rows 
    - `names_in_row(record)`: attachment `instructions.files[].path`, `nested_memory.path`, the skills of `invoked_skills`, and `Base directory for this skill: <dir>` in user text blocks, never in a tool result. The marker may follow other text on its line. A skill directory gives `<dir>/SKILL.md`. The fields are `skills[].content` (text, where `Base directory for this skill: <dir>` is read), `name`, and `path`, which holds `userSettings:<name>` and is no file path (confirmed by keys, 2026-11-30, 17 of 17).
    - `agent_file(agent_type)`: `~/dotfiles/claude/.claude/agents/<name>.md` when that file exists. `run_transcripts.agent_name(agent_type)` strips the worker form.
    - `main_root_path(name)`: the main-checkout path of a loaded `.md` file, or `None`. (1) Expand `~`; a path under `~/dotfiles-<x>/` becomes the same path under `~/dotfiles/`, and `~/agent-evals-<x>/` goes to `~/agent-evals/`, as text, so no worktree is opened or read. (2) Resolve links; apply (1) again when the result lands in a worktree. (3) Keep any `.md` under `~/dotfiles/` or `~/agent-evals/` (their CLAUDE.md files included), and `~/.claude/CLAUDE*.md` directly in `~/.claude` that is no link. (4) Anything else, project repos included, is `None`, and so is a file in a git-ignored folder of `~/dotfiles/claude/.claude` (`UNTRACKED_CLAUDE_FOLDERS`: projects, plugins, skills/synced, skills/herdr, skills/tuios, skills/.trash; decision 23). A file that is gone is mapped by its text.
-   - `steering_lines(files, not_opened)`, sorted: `steering files loaded: 14, 3 over 150 lines`, then `  <file>: 194 lines, OVER 150` (or `missing`, or the read error), then `git-ignored files left out: n` (always, distinct files, no paths; decision 23), then `transcripts not opened (last written before the window): n` when n > 0.
+   - `steering_lines(files, left_out, not_opened)`, in the order of `files`: `steering files loaded: 14, 3 over 150 lines`, then `  <file>: 194 lines, OVER 150` (or `missing`, or the read error), then `git-ignored files left out: n` (always, distinct files, no paths; decision 23), then `transcripts not opened (last written before the window): n` when n > 0.
 3. `transcript_pages.py`: `Rendering` gains `steering_named`, filled in `_Renderer._row` where `named_stored` is. Rows before the window count, rows after `until` do not. The positional constructions in `plain_rendering` and `render_transcript` follow.
 4. `cmd_check`: its `fold` adds `rendering.steering_named`, plus the agent file of `entry["agent_type"]`; no second pass. Stale transcripts are counted with `run_rendering.is_stale`. On exit 0 only, it writes `steering.json` in one atomic write and prints the block after the kinds line. A gone item has no rendering and is skipped; a transcript that was not opened adds no agent file.
 5. `steering_answers.py`: `marked_files(files)` (live count over the limit; a missing file is not marked); `parse_lines(text, marked)`, strict: it refuses an unmarked file, a line number outside 1 to the line count, `none` with lines, and no lines without `none`, and saves nothing when any line is bad; `answered(marked, answers)`: an answer whose line number is gone counts as unanswered; `save` merges and writes in one atomic write.

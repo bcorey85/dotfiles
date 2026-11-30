@@ -53,7 +53,7 @@ Save a moment with one JSON object per line, with these eight keys:
     {"kind": "repeat", "file": "<transcript file>", "page": 3, "row": 41, "times": "<time of the row>..<time of the last row>", "target": "<function, file, test or command>", "what": "<what went wrong, and what it cost>", "quote": "<short exact quote from the page>"}
     MOMENTS_END
 
-After each page with a moment, save it before the next page. When the last page is quoted, run `hillclimb_reads.py moments <run> <group> --done`, also when you found none.
+After each page with a moment, save it before the next page. When the last page is quoted, run `hillclimb_reads.py moments <run> <group> --done`, also when you found none. A reader that takes over a group whose pages were all quoted reads each listed page with `show` before `--done`.
 
 On each page look first for waste, then for defects in the work. List each one, however small, and drop none for another kind.
 

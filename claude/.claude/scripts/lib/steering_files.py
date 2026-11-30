@@ -175,11 +175,11 @@ class SteeringFacts:
 
 
 def steering_lines(files, left_out, not_opened):
-    """The lines `check` prints for the steering files, sorted: the count line, one line for each file, the count
-    of files left out, and the count of transcripts not opened when it is more than 0."""
+    """The lines `check` prints for the steering files, in the order of `files`: the count line, one line for
+    each file, the count of files left out, and the count of transcripts not opened when it is more than 0."""
     details = []
     over = 0
-    for file in sorted(files):
+    for file in files:
         try:
             count = steering_limit.line_count(file)
         except FileNotFoundError:

@@ -869,10 +869,7 @@ def cmd_steering(args):
     if listed_files is None:
         raise StopError(f"run {args.run} has no steering list; run `check {args.run}`: it writes the list at exit 0")
     marked = steering_answers.marked_files(listed_files)
-    try:
-        found = steering_answers.parse_answer_lines(script_utils.piped_stdin_text(), marked)
-    except steering_answers.AnswerError as error:
-        raise StopError(str(error)) from error
+    found = steering_answers.parse_answer_lines(script_utils.piped_stdin_text(), marked)
     answers = steering_answers.save_answers(args.run, found)
     text, complete = steering_answers.state_text(marked, answers)
     shown = emit_result(text)

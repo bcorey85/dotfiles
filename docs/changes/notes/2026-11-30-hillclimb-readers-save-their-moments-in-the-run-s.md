@@ -22,7 +22,7 @@ Tests in `test_hillclimb_reads.py` and `test_hillclimb_waste.py`. A scratch run:
 
 ## Result
 
-No reader run yet.
+No reader run yet. The reader brief also gains one sentence: a reader that takes over a group whose pages were all quoted reads each listed page with `show` before `--done` (unmeasured).
 
 ## Watch
 

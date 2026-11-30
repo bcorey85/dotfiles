@@ -1,4 +1,5 @@
-"""Tests for tools/hillclimb_reads.py: list, next, show, quote and check over synthetic transcripts."""
+"""Tests for tools/hillclimb_reads.py: list, next, show, quote, moments, steering and check, over synthetic
+transcripts."""
 import contextlib
 import hashlib
 import importlib.util
@@ -1084,15 +1085,12 @@ class HillclimbReadsCase(unittest.TestCase):
 
     def test_moments_refuses_a_quote_off_its_page_and_saves_nothing(self):
         run, _ = self.start()
-        label = f"{SESSION}.jsonl"
-        good = {"kind": "repeat", "file": label, "page": 1, "row": 2, "times": "t", "target": "x", "what": "w",
-                "quote": LONG_LINE}
-        bad = {**good, "quote": "q" * 40}
-        lines = json.dumps(good) + "\n" + json.dumps(bad) + "\n"
+        good = self.moment_line()
+        lines = good + self.moment_line(quote="q" * 40)
         refused = self.run_script("moments", run, "t1", stdin=lines)
         self.assertEqual(refused.returncode, 1, refused.stdout)
         self.assertFalse((self.run_dir(run) / "moments.jsonl").exists())
-        saved = self.run_script("moments", run, "t1", stdin=json.dumps(good) + "\n")
+        saved = self.run_script("moments", run, "t1", stdin=good)
         self.assertEqual(saved.returncode, 0, saved.stderr)
         moments_file = self.run_dir(run) / "moments.jsonl"
         self.assertIn(LONG_LINE, moments_file.read_text())
@@ -1162,6 +1160,9 @@ class HillclimbReadsCase(unittest.TestCase):
         skill_dir.mkdir(parents=True)
         (skill_dir / "SKILL.md").write_text("line\n" * 5)
         (home / "dotfiles" / "CLAUDE.md").write_text("line\n" * 160)
+        agents_dir = home / "dotfiles" / "claude" / ".claude" / "agents"
+        agents_dir.mkdir()
+        (agents_dir / "demo.md").write_text("line\n" * 3)
         (home / "proj").mkdir()
         (home / "proj" / "CLAUDE.md").write_text("line\n" * 160)
         stamp = "2026-11-29T10:00:00.000Z"
@@ -1173,7 +1174,8 @@ class HillclimbReadsCase(unittest.TestCase):
             {"type": "attachment", "timestamp": stamp, "attachment": {
                 "type": "nested_memory", "path": str(home / "dotfiles-x" / "CLAUDE.md")}},
             {"type": "attachment", "timestamp": stamp, "attachment": {
-                "type": "instructions", "files": [{"path": str(home / "proj" / "CLAUDE.md")}]}},
+                "type": "instructions", "files": [{"path": str(home / "proj" / "CLAUDE.md")},
+                                          {"path": str(agents_dir / "demo.md")}]}},
         ]
         env = {**self.env, "HOME": str(home)}
         run, _ = self.start([*attachments, user_row(LONG_LINE)])
@@ -1189,7 +1191,8 @@ class HillclimbReadsCase(unittest.TestCase):
         self.save_done(run, env=env)
         checked = self.run_script("check", run, env=env)
         self.assertEqual(checked.returncode, 0, checked.stdout)
-        self.assertIn("steering files loaded: 2, 1 over 150 lines", checked.stdout)
+        self.assertIn("steering files loaded: 3, 1 over 150 lines", checked.stdout)
+        self.assertIn(f"{agents_dir / 'demo.md'}: 3 lines", checked.stdout)
         self.assertIn(f"{home / 'dotfiles' / 'CLAUDE.md'}: 160 lines, OVER 150", checked.stdout)
         self.assertIn(f"{skill_dir / 'SKILL.md'}: 5 lines", checked.stdout)
         self.assertNotIn(str(home / "proj"), checked.stdout)

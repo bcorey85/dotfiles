@@ -181,3 +181,15 @@ Every ruling below was made by agent-evals-c3 on 2026-11-30 (a session, not the 
 - `T/test_hillclimb_reads.py:410-423` (bad quote reprints with exit 1) and `T/test_hillclimb_skill_text.py` (`BRIEF_LINES_BY_KIND`) assert what changes; both change with the code.
 
 Phase 3 Agent-run result, 2026-11-30: run d3b1d5ec36a3 over one LED-97 ticket session (2 pages, 1 reader). `check` before reading: exit 1, no steering list. After both pages were quoted and the moments list saved: exit 0, one file listed (49 lines, none over 150); the project's own CLAUDE.md is not listed. The marked-file half ran on a made-up transcript that names the live `hillclimb/SKILL.md`, because a search for a real session that loaded a file over 150 lines was denied by the permission classifier: `check` exit 0 and "OVER 150", `steering` exit 1 with no answer, exit 0 after the answer.
+
+## 24. Close pass rulings
+
+Ruled by session agent-evals-c3, 2026-11-30.
+
+- SKILL.md's reader brief gains "read each listed page with `show` before `--done`" for a reader that takes over a group whose pages were all quoted. No meter scenario of its own; it is listed as unmeasured.
+- One test change: the `instructions` row of the steering test names a file that must be listed, so a dropped `instructions` row fails it. The other 11 test-intent findings are rejected.
+- The Phase 3 marked-file half ran on a made-up transcript; on a real one it is needs-manual.
+- The three ALLOWED_HITS entries stay: the steering list must name those install paths.
+- `/refactor simplify` runs on the added lines; opt-in picks go to agent-evals-c3.
+- No plan folder is untracked in this branch.
+- Log, 2026-11-30: the 11 other test-intent findings (of 12) were rejected and are logged skipped, per ruling of agent-evals-c3. The two accepted changes (SKILL.md replacement-reader sentence, unmeasured; `instructions` row of the steering test names a file that must be listed) were applied by the code run. The main session ran test_hillclimb_reads.py and test_hillclimb_skill_text.py: exit 0; lint exit 0; tests/duplicate_code.py exit 0.

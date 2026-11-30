@@ -513,6 +513,12 @@ def relaunch_repo(args):
     return repo or None
 
 
+def relaunch_run_notes(args):
+    """The run notes file the relaunch flags name after `--run-notes`, or None when absent or valueless."""
+    _rest, run_notes = script_utils.pop_option(args, "--run-notes")
+    return run_notes or None
+
+
 def relaunch_args_with_handoff(args, handoff_file):
     """The relaunch flags with their `--handoff` pointed at handoff_file."""
     handoff_index = args.index("--handoff")

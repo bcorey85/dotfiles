@@ -549,7 +549,7 @@ def scoped_rerun_lines(packet, state):
 
     touched_text = dict.fromkeys(fix_files, "touched by the capped run's fixes")
     file_flags = " ".join(f"--file {shlex.quote(path)}" for path in changed)
-    _rest, run_notes = script_utils.pop_option(relaunch_args, "--run-notes")
+    run_notes = review_launch.relaunch_run_notes(relaunch_args)
     notes_flag = f" --run-notes {shlex.quote(run_notes)}" if run_notes else ""
     lines = [f"Launch line: {REVIEW_FIX_COMMAND} launch --repo {shlex.quote(str(repo))} --iter 0 {file_flags}"
              f"{notes_flag} --detach",

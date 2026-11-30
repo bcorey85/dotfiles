@@ -24,6 +24,8 @@ census
 
 Reviewers and fix coders now see the run notes the caller gave in the /code task text.
 
+Known gaps, left to a follow-up: a fresh /code run that stops before `phase_start.py --new-run` leaves an older run-notes.txt in the run folder, and a resume of that run passes the old notes to its review. On a resume the review loop gets the notes, but the phase's coder gets only the notes in the task text.
+
 ## Watch
 
 -

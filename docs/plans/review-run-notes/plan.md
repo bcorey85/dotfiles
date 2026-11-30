@@ -77,3 +77,7 @@ no other test, and change no assertion of an existing one.
 
 - Ruling by session agent-evals-c3, 2026-11-30: Phase 1 accepted, with the `run_notes=""` fixture edit to one existing
   test's `mock.Mock`.
+- Ruling by session agent-evals-c3, 2026-11-30: no skill text change on this branch for two review asks on
+  `skills/code/SKILL.md`: on a resume the loop gets run-notes.txt and the phase's coder gets only the task text's notes;
+  and a fresh run that stops before `phase_start.py --new-run` leaves an older run-notes.txt for its resume. That
+  session queues the follow-up item.

@@ -1,6 +1,6 @@
 # Acceptance criteria
 
-The ticket's `## Done when` list is the contract, word for word. These lines name where each item is checked.
+AC1 and AC2 are the ticket's two `## Done when` items; AC2 adds where the counts are reported. The plan adds AC3 and AC4.
 
 - **AC1** — Rule-meter arms: the new text drops a rare-case gap and keeps a likely costly one, against the old text. (Phase 1)
 - **AC2** — The planted-bug counts of both texts are reported before the user lands it: they are in the change note's Result, and the message that hands over the landing line names them. (Phase 1)

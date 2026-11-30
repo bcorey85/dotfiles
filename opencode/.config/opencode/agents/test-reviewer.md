@@ -57,7 +57,7 @@ Leave out every other gap. A missing case, row, assertion or fixture in an exist
 
 For each existing test, evaluate:
 
-**Weak assertions** — Tests that pass but prove nothing. Report one only when the bug it lets through meets 1 to 3 of Step 2:
+**Weak assertions** — Tests that pass but prove nothing. Report one only when the bug it lets through meets 1 to 3 of Step 2, or when it leaves an acceptance criterion, a ticket line or a plan test strategy unchecked:
 
 - Asserting only truthiness when the value matters
 - Asserting a mock was called without verifying arguments

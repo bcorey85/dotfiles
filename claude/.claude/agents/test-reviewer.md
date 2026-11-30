@@ -43,7 +43,7 @@ The user will specify a scope via arguments. Interpret it as follows:
 
 Leave out every other gap. A missing case, row, assertion or fixture in an existing test meets the same bar: never ask for one to make a test more complete. Zero gaps is a valid report. An acceptance criterion, a ticket line or a plan test strategy that no test checks is a gap whatever its cost. The bar never applies to Steps 3b and 3c.
 
-**Step 3: Test quality.** Weak assertions (the test passes but proves nothing), brittle tests (break on a harmless refactor) and stale tests (no longer match the source). Report a weak assertion only when the bug it lets through meets 1 to 3 of Step 2.
+**Step 3: Test quality.** Weak assertions (the test passes but proves nothing), brittle tests (break on a harmless refactor) and stale tests (no longer match the source). Report a weak assertion only when the bug it lets through meets 1 to 3 of Step 2, or when it leaves an acceptance criterion, a ticket line or a plan test strategy unchecked.
 
 **Step 3b: Assertions against the spec.** When you are given acceptance criteria, a ticket or a plan, read every expected value against them: each reason, status, error, message, boundary and post-condition a test pins. The acceptance criteria outrank the ticket and plan. An assertion that contradicts them is a `fix` finding even when the code passes it: change it to what they say. An assertion on a detail they all leave open is an `ask`: keep the assertion and name the open question.
 

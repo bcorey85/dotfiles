@@ -15,7 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
-* [A new test needs a likely, costly failure](notes/2026-11-30-a-test-needs-a-likely-costly-failure.md) [agent/test-reviewer, skill/coder-core] The coder writes a test, and the test-reviewer asks for one, only for an acceptance criterion, a plan-named test, or a failure that is reached in normal use, likely and costly; a new row or case in an existing test meets the same bar.
+* [A new test needs a likely, costly failure](notes/2026-11-30-a-test-needs-a-likely-costly-failure.md) [agent/test-reviewer, agent/coder, skill/coder-core] The coder writes a test, and the test-reviewer asks for one, only for an acceptance criterion, a plan-named test, or a failure that is reached in normal use, likely and costly; a new row or case in an existing test meets the same bar.
 
 ## Week of 2026-11-23
 

@@ -57,7 +57,8 @@ class PlanPathTest(unittest.TestCase):
 
     def test_plan_path_is_none_for_anything_else(self):
         cases = (("None", None, "/work"), ("a list", ["p.md"], "/work"), ("empty", "", "/work"),
-                 ("resume only", "resume", "/work"), ("free text", "fix docs/x.md", "/work"),
+                 ("resume only", "resume", "/work"), ("resume twice", "resume resume p.md", "/work"),
+                 ("free text", "fix docs/x.md", "/work"),
                  ("a directory", "docs/", "/work"), ("relative with no cwd", "p.md", None),
                  ("relative with empty cwd", "p.md", ""))
         for label, args, cwd in cases:
@@ -84,6 +85,10 @@ class ForkIsRunningTest(unittest.TestCase):
                  ("tool_result", [tool_use(), tool_result()]),
                  ("exit code 137", [tool_use(), tool_result(text="Exit code 137", is_error=True)]),
                  ("coordinator text", [assistant_text("end_turn"), coordinator]),
+                 ("coordinator text after an interrupt", [tool_use(), user_text(INTERRUPT_SHAPES[0]), coordinator]),
+                 ("tool_use block with no stop reason",
+                  [conversation("assistant", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}],
+                                stop_reason=None)]),
                  ("task notification",
                   [assistant_text("end_turn"), user_text("<task-notification>x</task-notification>")]),
                  ("peer text",
@@ -94,8 +99,11 @@ class ForkIsRunningTest(unittest.TestCase):
                 self.assertTrue(self.running())
 
     def test_a_text_or_thinking_record_before_its_tool_call_is_running(self):
-        self.write([assistant_text("tool_use")])
-        self.assertTrue(self.running())
+        thinking = conversation("assistant", [{"type": "thinking", "thinking": "x"}], stop_reason="tool_use")
+        for label, record in (("text", assistant_text("tool_use")), ("thinking", thinking)):
+            with self.subTest(label):
+                self.write([record])
+                self.assertTrue(self.running())
 
     def test_an_ended_fork_is_not_running(self):
         api_error = {**assistant_text("stop_sequence"), "isApiErrorMessage": True}
@@ -106,6 +114,15 @@ class ForkIsRunningTest(unittest.TestCase):
             with self.subTest(label):
                 self.write(records)
                 self.assertFalse(self.running())
+
+    def test_the_handback_is_found_by_its_tool_use_id_not_by_position(self):
+        handback_first = [tool_use("h1", "SubagentHandback"), tool_use("t1"), tool_result("t1"), tool_result("h1")]
+        other_answered = [tool_use("t1"), tool_use("h1", "SubagentHandback"), tool_result("t1")]
+        for label, records, expected in (("handback answered", handback_first, False),
+                                         ("other call answered", other_answered, True)):
+            with self.subTest(label):
+                self.write(records)
+                self.assertEqual(self.running(), expected)
 
     def test_a_denied_handback_is_running(self):
         self.write([tool_use("h1", "SubagentHandback"), tool_result("h1", text="denied", is_error=True)])
@@ -131,6 +148,7 @@ class ForkIsRunningTest(unittest.TestCase):
         self.write([tool_use()])
         self.assertFalse(self.running(process_start=START + 11))
         self.assertTrue(self.running(process_start=START + 9))
+        self.assertTrue(self.running(process_start=START + 10))
 
     def test_what_cannot_be_told_is_not_running(self):
         no_stamp = [tool_use()]
@@ -138,8 +156,7 @@ class ForkIsRunningTest(unittest.TestCase):
         bad_stamp = [{**tool_use(), "timestamp": "not a time"}]
         cases = (("no transcript", None, START), ("empty transcript", [], START),
                  ("no conversation record", [{"type": "attachment", "message": {}}], START),
-                 ("no timestamp", no_stamp, START), ("bad timestamp", bad_stamp, START),
-                 ("process_start None", [tool_use()], None))
+                 ("no timestamp", no_stamp, START), ("bad timestamp", bad_stamp, START))
         for label, records, process_start in cases:
             with self.subTest(label):
                 if records is not None:

@@ -2,8 +2,11 @@
 """PreToolUse hook on Skill: deny a `code` launch on a plan whose code fork from this session still runs.
 
 A second run on one plan works beside the first on the same files. The deny names the running fork's agent id and
-says to send the feedback to it with SendMessage, or to TaskStop it first to replace it. It denies every time while
-the fork runs. A subagent's call is exempt, and so is a launch whose args name no plan file.
+says to send the feedback to it with SendMessage, or to replace it: SendMessage it `stop`, wait for its stop, run
+fork_children.py with the fork's id (it names live agents and stops its /code review loop), TaskStop each agent it
+names (for a launch with no agent id yet, rerun it once it names one), then TaskStop the fork. It denies every time
+while the fork runs. A subagent's call is exempt, and so is a launch whose args do not start (after `resume` and `+`
+words) with a `.md` path.
 
 Fail-open: any error exits 0 with no decision and names the gate on stderr, because a false deny blocks a launch.
 """
@@ -19,8 +22,10 @@ from code_fork_runs import code_forks, fork_is_running, is_code_skill, plan_path
 from session_registry import process_start_epoch
 
 DENY_TEXT = ("code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with "
-             "SendMessage to that agent id; do not launch a second run. To replace it, TaskStop it first, then "
-             "launch.")
+             "SendMessage to that agent id; do not launch a second run. To replace it, SendMessage it `stop` and "
+             "wait for its stop, run python3 ~/.claude/scripts/code/fork_children.py <its id> (it names live "
+             "agents and stops its /code review loop), TaskStop each agent it names (for a launch with no agent "
+             "id yet, rerun it once it names one), then TaskStop the fork, then launch.")
 
 
 def running_forks(event, plan):
@@ -41,6 +46,8 @@ def running_forks(event, plan):
 
 def deny_reason(event):
     """The deny text for a `code` launch on a plan a fork runs, else None."""
+    if os.environ.get("CLAUDE_SKIP_HOOKS"):
+        return None
     if event.get("tool_name") != "Skill" or event.get("agent_id"):
         return None
     tool_input = event.get("tool_input") or {}
@@ -58,10 +65,9 @@ def deny_reason(event):
 def main():
     try:
         event = json.loads(sys.stdin.read())
-        if not os.environ.get("CLAUDE_SKIP_HOOKS"):
-            reason = deny_reason(event)
-            if reason:
-                gate_refusal.emit_decision("deny", reason)
+        reason = deny_reason(event)
+        if reason:
+            gate_refusal.emit_decision("deny", reason)
     except Exception as error:  # fail-open: a gate bug never blocks a launch
         sys.stderr.write(f"code_launch_gate: {type(error).__name__}: {error}\n")
     sys.exit(0)

@@ -1,7 +1,7 @@
 # Design Decisions — code-launch-gate-1129
 
 > Research: ./02-research.md
-> Status: 9/9 resolved
+> Status: 12/12 resolved
 
 ## Queue
 
@@ -14,6 +14,9 @@
 - [x] G1. A tool-less assistant record that announces a tool call — design gap
 - [x] P1. Meta `stoppedByUser` in the live test — plan review
 - [x] Q3. The real hook event — from backend-architect
+- [x] S1. The None guard in `fork_is_running` — close pass, smell review
+- [x] R1. A fork that ended its turn while its child runs — close pass, code review
+- [x] S2. Where the plan path is resolved — close pass, smell review
 
 ## Resolved
 
@@ -45,15 +48,16 @@ Each block below is a pick of the lane session, inside the brief's files and the
 
 ### 5. A fork idle on its own background work
 - **Choice:** a fork whose last record is an ended turn is not running, so the launch passes.
-- **Reasoning:** the real case (d3634e2a) had written its stop and needed the relaunch; a code-fork's own contract keeps it active while a child runs.
+- **Reasoning:** the real case (d3634e2a) had written its stop and needed the relaunch. Forks do end a turn while a child runs; decision 12 measures what that costs.
 - **Alternatives rejected:** counting an open child as running: a dead child would block a launch.
 - **Trade-off accepted:** such a fork that wakes later can overlap.
 
 ### 6. What the deny says
-- **Choice:** the fork's agent id, the plan path, send it the feedback with SendMessage, and TaskStop it first when it must be replaced. Every launch is denied while the fork runs.
+- **Choice:** the fork's agent id, the plan path, send it the feedback with SendMessage, and, to replace it: SendMessage `stop`, fork_children.py, then TaskStop. Every launch is denied while the fork runs.
 - **Reasoning:** display names repeat (`code`, `code-2`); a once-only deny would let the second try through.
 - **Alternatives rejected:** a once-per-fork record in the store.
 - **Trade-off accepted:** none found.
+- The deny text names fork_children.py because TaskStop alone leaves a detached review loop running; reviewer finding, fixed 2026-11-29.
 
 ### 7. The real hook event
 - **Choice:** captured on 2026-11-29 with a denying dump hook passed through `claude -p --settings`; kept, with paths made generic, as `./skill-event.json` for the test fixture.
@@ -72,6 +76,24 @@ Each block below is a pick of the lane session, inside the brief's files and the
 - **Reasoning:** all 8 stopped subagents on disk already end on an interrupt or a delivered hand-back, and the flag is stale after a resume. Ruled by the lane session, 2026-11-29, with the other plan-review gaps (registration line, unreadable-transcript test, sweep wording) taken as written.
 - **Alternatives rejected:** keeping the flag lets a resumed fork through.
 - **Trade-off accepted:** a stop that leaves no interrupt record reads as running until the process restarts; none is on disk.
+
+### 10. The None guard in `fork_is_running`
+- **Choice:** deleted, with its docstring words and its subtest. Accepted by the lane session, 2026-11-29.
+- **Reasoning:** `running_forks` returns early on no session start, so the guard never runs; AC6 is held by the gate's own test.
+- **Alternatives rejected:** keeping a second check of the same fact.
+- **Trade-off accepted:** `fork_is_running` needs a number; its one caller gives one.
+
+### 11. Where the plan path is resolved
+- **Choice:** it stays in `plan_path`; no `lib/real_path.py`. Rejected by the lane session, 2026-11-29.
+- **Reasoning:** a relative word with no cwd being no plan is a rule of the plan path. A search of the toolkit found no other code that expands, joins to a cwd and takes the real path with that rule.
+- **Alternatives rejected:** a new module for `os.path.expanduser`, `os.path.join` and `os.path.realpath`.
+- **Trade-off accepted:** none.
+
+### 12. A fork that ended its turn while its child runs
+- **Choice:** decision 5 stands; the children are not read. Rejected by the lane session, 2026-11-29.
+- **Reasoning:** over 2603 real same-plan launch pairs, 2580 had an ended fork. No launch met a child of it at work. The proposed rule would have counted one pair as running: a coder whose last record was 54 minutes old, which never wrote again. The toolkit rule adds code only for a defect a session hit.
+- **Alternatives rejected:** counting the fork as running when a child passes `fork_is_running`.
+- **Trade-off accepted:** a launch in that window passes; such a fork that wakes later can overlap.
 
 ## Direction & Constraints
 

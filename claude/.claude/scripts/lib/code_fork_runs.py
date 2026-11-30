@@ -110,10 +110,8 @@ def is_delivered_handback(last, older):
 def fork_is_running(fork_transcript, process_start):
     """True when the fork's last user or assistant record shows it at work: not interrupted, not ended on a turn or
     an API error, not a delivered hand-back, and written at or after `process_start` (epoch seconds, the session
-    process's start; a fork older than it died with the process). False for what cannot be told: no start, no
+    process's start; a fork older than it died with the process). False for what cannot be told: no
     transcript, no record, no readable timestamp. Any other OSError passes through."""
-    if process_start is None:
-        return False
     try:
         with transcript_lines.mapped_file(fork_transcript) as mapped:
             found = transcript_lines.records_backward(mapped, b'"message"')

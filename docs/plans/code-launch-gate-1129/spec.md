@@ -20,7 +20,7 @@ A PreToolUse gate on `Skill` denies a main-session `code` launch when a code-for
 3. How args name a plan — the first word after an optional `resume` and `+` words, ending in `.md`; anything else passes.
 4. The live test — the fork's last whole user or assistant record, with the process `startedAt`.
 5. A fork idle on its own background work — passes.
-6. What the deny says — agent id, plan, SendMessage, TaskStop first to replace; denied every time.
+6. What the deny says — agent id, plan, SendMessage, to replace it: SendMessage `stop`, fork_children.py, then TaskStop; denied every time.
 7. The real hook event — `./skill-event.json`.
 8. A tool-less assistant record — ended only when its `stop_reason` is not `tool_use`.
 
@@ -46,7 +46,7 @@ A PreToolUse gate on `Skill` denies a main-session `code` launch when a code-for
 
 - PreToolUse `Skill` event (exercised: `./skill-event.json`, captured 2026-11-29): stdin JSON; a main-session call has no `agent_id`. A wrong field name makes the gate pass every launch.
 - Deny line through `gate_refusal.emit_decision` (exercised by the existing gates).
-- Transcript, meta and registry row shapes, in `## Approach` (exercised on real files). A changed shape makes the gate pass.
+- Transcript and registry row shapes, in `## Approach` (exercised on real files). A changed shape makes the gate pass.
 
 ## Approach
 
@@ -55,7 +55,7 @@ None persisted. The gate only reads these shapes (all exercised on real files):
 - **Hook event:** `tool_name`, `tool_input.skill`, `tool_input.args`, `session_id`, `transcript_path`, `cwd`. `agent_id` is present only for a subagent's call.
 - **Main transcript, call:** an assistant record with `cwd` and a `tool_use` block `{id, name: "Skill", input: {skill, args}}`.
 - **Main transcript, result:** a user record with a `tool_result` block (`tool_use_id`) and `toolUseResult {status: "forked", background: true, agentId}`.
-- **Fork:** `<session>/subagents/agent-<id>.jsonl` and `.meta.json`.
+- **Fork:** `<session>/subagents/agent-<id>.jsonl`.
 - **Registry row:** `startedAt` in epoch milliseconds.
 
 Reuse:
@@ -127,7 +127,7 @@ Add the gate, its lib module, the two small extractions and the tests.
 **4. `gates/code_launch_gate.py`** (new). Use the header, `sys.path` lines and `main` in the shape of `wait_loop_gate.py`. The docstring says fail-open and why: a false deny blocks a launch.
 - `running_forks(event, plan)`: agent ids from `code_forks(event["transcript_path"])` whose plan equals `plan` and whose `subagent_transcript_path` passes `fork_is_running`. Read `process_start_epoch(session_id)` once, before the main transcript; None → `[]`.
 - `deny_reason(event)`: None when `tool_name` is not `Skill`, `agent_id` is set, `skill` is not `code`, `plan_path(args, cwd)` is None, or no fork runs. Test these before any file read.
-- Deny text, one constant: `code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with SendMessage to that agent id; do not launch a second run. To replace it, TaskStop it first, then launch.`
+- Deny text, one constant: `code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with SendMessage to that agent id; do not launch a second run. To replace it, SendMessage it `stop` and wait for its stop, run python3 ~/.claude/scripts/code/fork_children.py <its id> (it names live agents and stops its /code review loop), TaskStop each agent it names (for a launch with no agent id yet, rerun it once it names one), then TaskStop the fork, then launch.`
 - Several matches: all ids joined by `, `. No once-only record.
 
 **5. Fixture** `tests/scripts/fixtures/hook_event_skill_code_launch.json`: a copy of `docs/plans/code-launch-gate-1129/skill-event.json`, unchanged. Tests load it and override only `session_id`, `transcript_path`, `cwd` and `tool_input.args`.
@@ -229,8 +229,8 @@ RED for every test: `ModuleNotFoundError: code_fork_runs`, so the whole file fai
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the new gate's tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_launch_gate.py`
-- [ ] **Test-verified**: the fork tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_fork_runs.py`
+- [x] **Test-verified**: the new gate's tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_launch_gate.py`
+- [x] **Test-verified**: the fork tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_fork_runs.py`
 - [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
 - [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; the ticket's criterion maps to its two tests; the settings line and the owner line are in the lane's report, and the report says the ticket is unmet live until the line is registered; the recap is delivered.
 
@@ -241,6 +241,7 @@ RED for every test: `ModuleNotFoundError: code_fork_runs`, so the whole file fai
 ## Plan Deviations
 
 - Phase 1: the gate accepts skill names `code` and `claude:code` (items 3 and 4 said only `code`), and the tail test is named `test_a_handback_call_behind_a_large_result_is_found` (item 7 named `test_a_tail_larger_than_64_kib_is_read`). No acceptance criterion changed. Adopted by the lane session, 2026-11-29.
+- Phase 1: the `process_start` None step of `fork_is_running` and its subtest are deleted at the close pass (decision 10): the gate already returns early. No acceptance criterion changed. Ruled by the lane session, 2026-11-29.
 
 ## Out of Scope
 

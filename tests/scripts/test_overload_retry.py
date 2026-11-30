@@ -14,6 +14,9 @@ import unittest
 
 import toolkit_paths
 
+sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import stop_block
+
 SCRIPT = pathlib.Path(os.environ.get("STAGED_CLAIM_GATE_SCRIPT") or toolkit_paths.GATES_DIR / "staged_claim_gate.py")
 FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "overload_retry_notices.jsonl"
 FIRST_ID = "af1cd5adefb0ee435"
@@ -147,8 +150,10 @@ class OverloadRetryTest(unittest.TestCase):
     def assert_blocks(self, records, ids=(FIRST_ID,), **options):
         reason = self.blocked_reason(records, **options)
         joined = ", ".join(ids)
-        self.assertIn(f'`sleep 300; echo "Send {joined} a message to go on"`', reason)
-        self.assertIn(f"SendMessage {joined}. {BLOCKER_SENTENCE}", reason)
+        expected = (f'/code run {joined} died on an API server error. Before you stop, run this with Bash '
+                    f'run_in_background: `sleep 300; echo "Send {joined} a message to go on"`\n'
+                    f"When it ends, SendMessage {joined}. {BLOCKER_SENTENCE}")
+        self.assertEqual(reason, f"{expected} {stop_block.HIDDEN_REPLY_NOTE}")
         return reason
 
     def assert_passes(self, records, **options):
@@ -203,6 +208,7 @@ class OverloadRetryTest(unittest.TestCase):
 
     def test_notice_in_the_tail_of_a_large_transcript_blocks(self):
         self.assert_blocks([FIRST_NOTICE], before=(FILLER_LINE + "\n") * 90)
+        self.assert_blocks([FIRST_NOTICE], before=(FILLER_LINE + "\n") * 90, after=(FILLER_LINE + "\n") * 75)
 
     def test_failure_before_a_peer_message_or_hook_feedback_still_blocks(self):
         others = {"peer": peer(), "peer mid-turn": peer(mid_turn=True), "hook": stop_hook_feedback()}
@@ -263,7 +269,9 @@ class OverloadRetryTest(unittest.TestCase):
 
     def test_second_failure_after_a_wait_passes(self):
         other = notice("a0000000000000001")
-        cases = {"same id": [FIRST_NOTICE, wait_call(), notice()], "other id": [FIRST_NOTICE, wait_call(), other]}
+        relaunched = [FIRST_NOTICE, wait_call(), call("Skill", {"skill": "code"}), other]
+        cases = {"same id": [FIRST_NOTICE, wait_call(), notice()], "other id": [FIRST_NOTICE, wait_call(), other],
+                 "after a wait and a relaunch": relaunched}
         self.check_each(cases, self.assert_passes)
 
     def test_relaunch_passes(self):
@@ -284,8 +292,8 @@ class OverloadRetryTest(unittest.TestCase):
     def test_other_errors_and_events_pass(self):
         rate_limit = notice(summary=failure_summary("error type rate_limit_error, HTTP 429"))
         authentication = notice(summary=failure_summary("error type authentication_failed"))
-        headless = notice(entrypoint="sdk-cli")
-        cases = {"429": [rate_limit], "authentication_failed": [authentication], "sdk-cli": [headless]}
+        cases = {"429": [rate_limit], "authentication_failed": [authentication],
+                 "sdk-cli": [notice(entrypoint="sdk-cli")], "sdk-py": [notice(entrypoint="sdk-py")]}
         self.check_each(cases, self.assert_passes)
         transcript = self.write_transcript([FIRST_NOTICE])
         self.assertEqual(self.run_gate(transcript, event="SubagentStop"), ("", ""))
@@ -297,7 +305,10 @@ class OverloadRetryTest(unittest.TestCase):
             {"type": "tool_result", "tool_use_id": "toolu_x", "content": text}]}}
         assistant = {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
         queue_row = {"type": "queue-operation", "operation": "enqueue", "content": text}
-        cases = {"tool result": [result], "user paste": [typed(f"see this: {text}")], "peer": [peer(text)],
+        cases = {"tool result": [result], "user paste": [typed(f"see this: {text}")],
+                 "user paste starting with the notice": [typed(text)],
+                 "human origin paste": [{**typed(text), "origin": {"kind": "human"}}],
+                 "user paste mid-turn": [typed(text, mid_turn=True)], "peer": [peer(text)],
                  "peer mid-turn": [peer(text, mid_turn=True)], "assistant": [assistant], "queue row": [queue_row]}
         self.check_each(cases, self.assert_passes)
 
@@ -307,9 +318,10 @@ class OverloadRetryTest(unittest.TestCase):
         self.check_each(cases, self.assert_passes)
 
     def test_notices_that_are_no_failure_pass(self):
-        failed_test = notice(summary='Background command "make test" failed with exit code 1')
-        cases = {"success": [finished_notice()], "waiting": [waiting_notice()], "killed": [killed_notice()],
-                 "failed test run": [FIRST_NOTICE, wait_call(), failed_test]}
+        failed_test = notice(summary=f'Background command "make test" failed: ({DETAIL_529})')
+        started = [FIRST_NOTICE, call("Skill", {"skill": "code"})]
+        cases = {"success": [*started, finished_notice()], "waiting": [*started, waiting_notice()],
+                 "killed": [*started, killed_notice()], "failed test run": [*started, failed_test]}
         self.check_each(cases, self.assert_passes)
 
     def test_the_sighting_whole(self):

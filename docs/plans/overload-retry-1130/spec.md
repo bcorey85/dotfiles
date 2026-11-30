@@ -14,7 +14,7 @@ A main session whose /code run died on an overload or 5xx error may not end its 
 ## Phase Status
 
 - [x] Phase 1: The Stop check and its tests (risk: low)
-- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 Contracts are folded into Phase 1: there is a single slice and one function between the two modules.
 
@@ -26,7 +26,7 @@ Contracts are folded into Phase 1: there is a single slice and one function betw
 4. Reason — two lines: the whole wait command with the id, then the resume and the blocker rule.
 5. Not covered — 429 and rate limits, headless sessions, SubagentStop.
 6. Failures — fail open with a stderr line; the added Stop time is measured and reported.
-7. No block — quotes, success notices, failed test runs, a wait already running.
+7. No block — quotes, success notices, failed test runs, a wait launched after the failure and still running.
 8. Wiring — a module called from `staged_claim_gate.py` on Stop, and nothing else.
 9. Reader — `script_utils.transcript_tail_lines`, 8 MB; records are parsed only from the first line that holds the failure words. Trade-off: a wait further back costs one extra block; a notice further back is missed.
 10. Failure — status `failed`, and the last `(error type …)` detail of the summary is `server_error` or an HTTP 5xx.
@@ -206,7 +206,7 @@ Passes (empty stdout, empty stderr unless said):
 - 429; `authentication_failed`; an `sdk-cli` notice; SubagentStop; `stop_hook_active`.
 - The notice text in a tool result, a user paste, a peer message (turn start and mid-turn), an assistant message and a `queue-operation` row. Each is the only copy in its transcript.
 - /code-steps, a /review fork, a /fix fork and an Agent of another name, each failing with 529.
-- A success notice, `is waiting on its own background work`, a killed run, and `Background command "…" failed with exit code 1`.
+- A success, waiting or killed notice, or a failed test run with a server-error summary, each after a failed /code notice and a relaunch.
 - An unreadable transcript (a path that does not exist): no stdout, one stderr line that names `overload_retry`. An empty path: no stderr.
 
 #### 4. Change note
@@ -219,7 +219,7 @@ Passes (empty stdout, empty stderr unless said):
 #### Automated Verification:
 
 - [ ] **Test-verified**: every case above passes — `python3 tests/parallel_tests.py test_overload_retry.py`
-- [ ] **Test-verified**: the gate's staged-claim cases pass unchanged — `python3 tests/parallel_tests.py test_staged_claim_gate.py`
+- [ ] **Test-verified**: the gate's staged-claim cases pass, with the one edited case of ruling 23 — `python3 tests/parallel_tests.py test_staged_claim_gate.py`
 - [ ] **Test-verified**: the announced-step cases pass unchanged — `python3 tests/parallel_tests.py test_announced_step.py`
 - [ ] **Agent-run**: with the gate call taken out, every "blocks" case fails.
 - [ ] **Agent-run**: real sweep. The new parse reads 1,553 of 1,553 or more delivered /code notices (report "parsed N of M") with exactly the two incident notices as server failures. The incident transcript cut after line 1129 blocks naming `af510fee3910ad97d`; cut after line 1106 it passes.
@@ -229,7 +229,7 @@ Passes (empty stdout, empty stderr unless said):
 
 #### Manual Verification:
 
-- [ ] **Agent-run**: pipe `{"hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done.","transcript_path":"<fixture copy>"}` into `python3 claude/.claude/scripts/gates/staged_claim_gate.py`; it prints a block whose reason holds `sleep 300; echo "Send af1cd5adefb0ee435` when the copy ends on the first incident notice.
+- [x] **Agent-run**: pipe `{"hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done.","transcript_path":"<fixture copy>"}` into `python3 claude/.claude/scripts/gates/staged_claim_gate.py`; it prints a block whose reason holds `sleep 300; echo "Send af1cd5adefb0ee435` when the copy ends on the first incident notice. — evidence: `head -n1 fixture > fx1.jsonl; printf Stop-JSON | python3 claude/.claude/scripts/gates/staged_claim_gate.py` printed `{"decision": "block", "reason": "/code run af1cd5adefb0ee435 died on an API server error. ... `sleep 300; echo \"Send af1cd5adefb0ee435 a message to go on\"`...`, exit 0
 
 ---
 
@@ -283,7 +283,7 @@ The plugin-name form `/claude:code` (49 notice lines seen) is read as /code: the
 
 - `python3 tests/parallel_tests.py test_overload_retry.py` passes; without the gate call its block cases fail.
 - The gate run on the incident transcript cut after line 1129 blocks with `sleep 300` and `af510fee3910ad97d`; cut after line 1106 it passes.
-- `test_staged_claim_gate.py` and `test_announced_step.py` pass unchanged.
+- `test_staged_claim_gate.py` passes, with the one edited case of ruling 23; `test_announced_step.py` passes unchanged.
 - The added Stop time is stated at hand-over.
 - The real diff is at most twice the 450-line estimate, or the coder stops and reports.
 
@@ -294,6 +294,8 @@ One layer: the real gate by subprocess over transcripts in real record shapes. T
 ## Plan Deviations
 
 - 2026-11-30: ruling by session agent-evals-06 (Ticket #main-session-sits-idle-for-hours-after-a-code-run, owner `session`): the module size limit (AC text and Constraints) is under 170 lines, not 150; the stderr line in `staged_claim_gate.py` and its edited test stay (see 03-decisions.md ruling 23).
+- 2026-11-30: ruling by session agent-evals-06 (Ticket #main-session-sits-idle-for-hours-after-a-code-run, owner `session`): AC12 covers a wait launched after the failure notice; a wait launched before it is not the retry and does not count; the code and the test `wait before the failure` stay (see 03-decisions.md ruling 24).
+- 2026-11-30: a tool result with `toolUseResult.success: false` never counts as a delivered call either (not only `is_error`); the sketched `failed_call_ids` / `is_relaunch` became `undelivered_call_ids` plus inline code in `read_call` (found in the close pass; no criterion changed).
 
 ## References
 

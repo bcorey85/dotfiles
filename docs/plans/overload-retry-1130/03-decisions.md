@@ -47,7 +47,7 @@ agent-evals-06 on 2026-11-30, in the lane's words.
 - [x] D. Immediate relaunch or SendMessage: pick 13
 - [x] E. Another /code run completes: pick 14
 - [x] F. Two forks fail together: pick 15
-- [x] G. A wait launched before the failure: does not count, since its input cannot hold the id; a repeat of the same id falls under ruling 3
+- [x] G. A wait launched before the failure: does not count, because it is not the retry for that failure; a repeat of the same id falls under ruling 3
 - [x] H. Wait length: pick 15 (300 s)
 - [x] I. Headless: pick 16
 - [x] J. `block_line` note length: left alone
@@ -76,3 +76,8 @@ agent-evals-06 on 2026-11-30, in the lane's words.
   session hit the case. A2 accepted: the module size limit is reworded to under 170 lines. Plan impact: the stderr
   line in `staged_claim_gate.py` and the edited test in `tests/scripts/test_staged_claim_gate.py` stay, provided the
   line changes neither the exit code nor any decision and the Stop passes.
+- 24. AC12 ruling (ticket owner is `session`, so the session may rule; ruled by session agent-evals-06,
+  2026-11-30): AC12 is narrowed to a wait launched after the failure notice. A wait launched before the notice is not
+  the retry and does not count. The code and the test `wait before the failure` stay. Asks 2 and 3 (a second parse of
+  the task-notice format; the test-intent WEAK items 8 to 15) and the nits are listed, not fixed (same session, same
+  date).

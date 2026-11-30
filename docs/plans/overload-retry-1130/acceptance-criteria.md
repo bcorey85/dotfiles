@@ -14,7 +14,7 @@
 - **AC9** — A very large transcript is checked from its tail only, and the extra time the check adds to each stop is measured and reported at hand-over.
 - **AC10** — A turn is not held back when the failure notice text appears only quoted inside a tool result or a user paste.
 - **AC11** — A turn is not held back after a success notice, or after a failed test run that is not a /code API failure.
-- **AC12** — A turn is not held back when a wait that names the failed run is already running.
+- **AC12** — A turn is not held back when a wait that names the failed run was launched after the failure notice and is still running. A wait launched before the notice is not the retry and does not count.
 - **AC13** — The change adds no settings line and no skill line.
 
 ## Manual only

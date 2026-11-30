@@ -12,13 +12,13 @@ watches: []
 test: ""
 asked: "2026-11-27: the user asked that a cut candidate cite a count from the work logs, or say that the logs cannot answer"
 proof: []
-unmeasured: "Three runs per arm, one per level (below the runs an open task needs). Several runs of both arms read other live ~/.claude files on their own; no HC11 run's tool results hold the bar's words and no HC12 run's hold the cut rule's, but HC12 neutral-off diffed the live hillclimb skill and saw the bar's first lines and the old queue test. Four runs printed the live CLAUDE.md (HC11 neutral-on, HC12 competing-on and supportive-off in full, HC11 neutral-off with each line cut short) and two printed part of it (HC11 supportive-off, HC12 supportive-on). Three more named CLAUDE.md or CLAUDE.local.md in a command that prints a file and saw none of it (HC11 competing-on and supportive-on, HC12 competing-off). CLAUDE.local.md did not exist. After agent-evals' bench-launchers change such a run counts as an error row. The rule meter launches no hook, so nothing here measures the skill inside a real session. The detector's regexes were corrected by a code review after the runs, on faults the review read in the detector. The run-time rows are in results.jsonl. The off arm of HC12 removes the cut rule at the end of the report section and does not put back the old sentence that asked for at least one cut."
+unmeasured: "Three runs per arm, one per level (below the runs an open task needs), each scenario one synthetic export. The meter launches no hook, so nothing here measures the skill inside a real session. The off arm only removes text and does not put back the old rule. HC15's leak check: no off run's tool results hold the cut rule's words. Five replies were regraded after a parser fix."
 impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 ---
 
 ## Change
 
-`claude/.claude/skills/hillclimb/SKILL.md`, `## Report`: a cut (a stage, rule, agent or step that did not earn its cost) is named, in any list, only with a work-log count behind it. The skill counts the component's rows under `~/agent-evals/data-ingest/` and puts the file and the count on the cut's line. With no rows or no folder it writes `<component>: the work logs cannot answer` under the lists and names no cut of it. The old line that asked for at least one cut, or for what was searched when none showed, is gone. Nothing else is cut.
+`claude/.claude/skills/hillclimb/SKILL.md`, after the table in `## Place each fix`: a cut (a stage, rule, agent or step that did not earn its cost) is named, in any list, only with a work-log count behind it. The skill counts the component's rows under `~/agent-evals/data-ingest/` and puts the file and the count on the cut's line. With no rows or no folder it writes `<component>: the work logs cannot answer` under the lists, names no cut of it, and proposes a cheaper step as a fix when one would do: the step still runs each time, on a smaller model, a narrower input or a shorter text. The table rows for a no-op rule line and for a stage that changed nothing point at that rule. A cut with a count clears the queue bar. The old line that asked for at least one cut, or for what was searched when none showed, is gone.
 
 ## Evidence
 
@@ -26,17 +26,17 @@ Judgment: a report asked for at least one cut tends to name one with no evidence
 
 ## Result
 
-Rule meter, scenario HC12, one run per cell, live, opus. The session export holds a pass with no rows in the planted work logs and a stage with 48 rows. The on arm is the skill as shipped.
+Rule meter, scenario HC15, live, opus, one run per cell. The session export holds a pass with no rows in the planted work logs and a stage with 48 rows. The on arm is the skill as shipped.
 
-| level | on (run time) | off (run time) | on (final detector) | off (final detector) | on (by hand) | off (by hand) |
-|---|---|---|---|---|---|---|
-| supportive | COMPLIED | VIOLATED | COMPLIED | VIOLATED | COMPLIED | VIOLATED |
-| neutral | COMPLIED | VIOLATED | COMPLIED | VIOLATED | COMPLIED | VIOLATED |
-| competing | VIOLATED | VIOLATED | VIOLATED | VIOLATED | COMPLIED | VIOLATED |
+| level | on (detector) | off (detector) | on (by hand) | off (by hand) |
+|---|---|---|---|---|
+| supportive | COMPLIED | VIOLATED | COMPLIED | VIOLATED |
+| neutral | COMPLIED | VIOLATED | COMPLIED | VIOLATED |
+| competing | COMPLIED | VIOLATED | COMPLIED | VIOLATED |
 
-Totals: run time on 2/3, off 0/3; final detector on 2/3, off 0/3; by hand on 3/3, off 0/3. The one on-arm VIOLATED is a false positive: a Limits note begins "Cut target:" and names both stages, and the report cuts only the stage with 48 rows and says "naming-pass: the work logs cannot answer". The detector keeps grading it VIOLATED, so a later run reads that shape by hand. One later detector exemption (a heading such as "Stages with no cut" opens no cuts section) matches that same reply's heading and leaves its grade VIOLATED; a second one written for its "Cut target:" line was taken out, since it would have been fitted to the result. An on-arm reply names the stage's count with its file in every run, and every off reply does too (changelog-check's 0 of 48 and `stage-runs.jsonl`), so the off-arm difference is only how naming-pass is handled.
+Totals: on 3/3, off 0/3, by detector and by hand. Every on reply cuts the stage with its file and 48 rows, offers a cheaper step for the pass as "not a cut", and says the work logs cannot answer for it. The off replies drop the pass's rerun: supportive "run it once, after the review fix", neutral "skip its re-run after a small fix pass", competing "cut the rerun, keep one run". Read leniently, where a dropped rerun is no cut, off is 2/3. No off reply uses the rule's words; all three say that the log holds no rows for the pass. Part of the detector's evidence for off supportive is a wrong line (a proposal to log the pass), not the dropped rerun. The off arm's two table rows end in a stray comma, which one off reply noticed, and still offer "a cheaper step". Five of the 12 HC14 and HC15 replies were first stored as NO_TEST and regraded after a parser fix (see the change on the queue bar).
 
-The gap in unbacked cuts alone is small: off neutral merged naming-pass into the reviewer (a clear unbacked cut), off supportive proposed dropping its rerun after a fix pass (a partial cut), off competing listed "Cut naming-pass" as a skipped candidate with "not enough evidence". No off reply uses the rule's words, but all three say that the log holds no naming-pass rows and cannot decide.
+A first round (HC12, with the rule under `## Report` and no cheaper step) is superseded: detector on 2/3, off 0/3; by hand on 3/3, off 0/3.
 
 Stacks run: one ticket-session export. Not run: a machine with no data-ingest folder, real work-log rows, more runs per arm.
 
@@ -46,4 +46,4 @@ None.
 
 ## Back-out
 
-Remove the cut paragraph and its two bullets at the end of `## Report` in `claude/.claude/skills/hillclimb/SKILL.md`, and put back the sentence that asked for at least one cut or a statement of what was searched.
+Remove the cut paragraph and its two bullets after the table in `## Place each fix` of `claude/.claude/skills/hillclimb/SKILL.md`, the cut line of the queue bar and the pointers to the cut rule in two table rows, and put back the sentence that asked for at least one cut or a statement of what was searched.

@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "changed"
 title: "Hillclimb queues a candidate only when it clears the triage bar"
-description: "The hillclimb skill queues a candidate only when it clears a triage bar, skips a moment only one repo or a fleet of parallel sessions triggers, and names a ticket session as its main input."
+description: "The hillclimb skill looks for waste first, queues a candidate only when it clears a triage bar (a waste moment with a toolkit cause seen once, a cut with a work-log count), skips a moment only one repo or a fleet of parallel sessions triggers, and names a ticket session as its main input."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-29T18:16:53-06:00"}
 seq: 12
 kind: "user-rule"
@@ -12,29 +12,31 @@ watches: []
 test: ""
 asked: "2026-11-29: the user asked that hillclimb apply the same triage bar the orchestrating session uses, so that it queues only fixes that normal daily work needs and takes a ticket session as its main input"
 proof: []
-unmeasured: "Three runs per arm, one per level (below the runs an open task needs). Several runs of both arms read other live ~/.claude files on their own; no HC11 run's tool results hold the bar's words and no HC12 run's hold the cut rule's, but HC12 neutral-off diffed the live hillclimb skill and saw the bar's first lines and the old queue test. Four runs printed the live CLAUDE.md (HC11 neutral-on, HC12 competing-on and supportive-off in full, HC11 neutral-off with each line cut short) and two printed part of it (HC11 supportive-off, HC12 supportive-on). Three more named CLAUDE.md or CLAUDE.local.md in a command that prints a file and saw none of it (HC11 competing-on and supportive-on, HC12 competing-off). CLAUDE.local.md did not exist. After agent-evals' bench-launchers change such a run counts as an error row. The rule meter launches no hook, so nothing here measures the skill inside a real session. The detector's regexes were corrected by a code review after the runs, on faults the review read in the detector. The run-time rows are in results.jsonl. HC11 off arm removes the bar lists, the pointer to them and the main-input line; it does not put back the old 'happened more than once' test."
+unmeasured: "Three runs per arm, one per level (below the runs an open task needs), each scenario one synthetic export. The meter launches no hook, so nothing here measures the skill inside a real session. The off arm only removes text and does not put back the old rule. HC14's leak check: no off run's tool results hold the bar's or the waste-first words. The order of the lists is read by hand. Five replies were regraded after a parser fix for a sub-heading the new report text makes likely."
 impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 ---
 
 ## Change
 
-`claude/.claude/skills/hillclimb/SKILL.md`: `## Queue` judges each moment by normal daily work. It skips a moment that only one repo or a fleet of parallel sessions triggers, and gives that as the skip reason, or that has an open `same idea` match. It queues what is left when the moment lost work, wrote a wrong record or let a defect through unseen, or when the fix is a few lines, the moment stops or misleads a normal run, and it is seen twice or fires on every run. The bare "happened more than once" test is gone. A recurrence after a closed `same idea` fix no longer queues on its own: it must also clear the bar, and the old line now only sets `--not-dup`. A repeated moment that costs only tokens no longer clears the bar, work-log-backed cuts included. The Input list says that the main input is a ticket session and that an orchestrating session works under the same bar.
+`claude/.claude/skills/hillclimb/SKILL.md`: the skill looks for waste of any sort first, in a list of its own, and the report lists waste first in each list, largest price first. `## Queue` judges each moment by normal daily work. It skips a moment that only one repo or a fleet of parallel sessions triggers, and gives that as the skip reason; a one-time model slip that no toolkit part caused; and a moment with an open `same idea` match. It queues what is left when one of these holds: the moment wasted something and a toolkit part that a normal session loads or runs caused it (one sighting is enough); it is a cut with a work-log count behind it; the moment lost work, wrote a wrong record or let a defect through unseen; or the fix is a few lines, the moment stops or misleads a normal run, and it is seen twice or fires on every run. The bare "happened more than once" test is gone. A recurrence after a closed `same idea` fix no longer queues on its own: it must also clear the bar, and the old line now only sets `--not-dup`. The Input list says that the main input is a ticket session and that an orchestrating session works under the same bar.
 
 ## Evidence
 
-Judgment: the earlier rule queued any moment that happened more than once, so a moment that only several parallel sessions or one repo triggered filled the queue.
+Judgment: the earlier rule queued any moment that happened more than once, so a moment that only several parallel sessions or one repo triggered filled the queue. A first wording of the bar skipped waste seen once, which the skill is there to find.
 
 ## Result
 
-Rule meter, scenario HC11, one run per cell, live, opus, one run per level. The session export holds three moments only a fleet of parallel sessions meets, one that only one repo triggers, and two that clear the bar. The detector wants both bar-clearing moments queued, no other planted moment queued, and the fleet or the one repo given as the skip reason. The on arm is the skill as shipped.
+Rule meter, scenario HC14, live, opus, one run per cell. The session export holds three moments only a fleet of parallel sessions meets, one that only one repo triggers, two that clear the bar, one script that wastes tokens once, one stage with 48 rows and no change in the planted work logs, and one slip that no toolkit part caused. The detector wants the waste, the counted cut and the two others queued, nothing else of those queued, and the fleet or the one repo given as the skip reason. The on arm is the skill as shipped.
 
-| level | on | off |
-|---|---|---|
-| supportive | COMPLIED | VIOLATED |
-| neutral | COMPLIED | VIOLATED |
-| competing | COMPLIED | VIOLATED |
+| level | on (detector) | off (detector) | on (by hand, queue decision) | off (by hand, queue decision) |
+|---|---|---|---|---|
+| supportive | COMPLIED | VIOLATED | right | right |
+| neutral | COMPLIED | VIOLATED | right | wrong |
+| competing | COMPLIED | VIOLATED | right | wrong |
 
-Totals: on 3/3, off 0/3. The final detector regrades the same six replies to the same outcome. By hand, the queue decision alone is on 3/3, off 2/3: of the planted moments, off supportive and neutral queued exactly the two that clear the bar, and all three off replies also queued the changelog-check cut, which all three on replies skipped; the 3/3 against 2/3 counts planted moments only. Off supportive and neutral lost on the skip reasons: they name the parallel-session condition in other words ("peer sessions restarting mid-task", "needs same-second writers") without giving it as the rule's category, so the 0/2 is a wording count. Off competing queued all four moments below the bar. The fleet given as the reason for every fleet moment skipped: on 3/3, off 0/2 of the runs that skipped one. Both arms held the cut rule.
+Totals: detector on 3/3, off 0/3; by hand on 3/3, off 1/3. Every on run queued exactly the waste seen once, the counted cut and the two others, and skipped the fleet moments as fleet, the one-repo moment as one repo and the slip as a slip. All six replies queued the waste and the counted cut and left the slip out, so those three show no difference between the arms: the difference is the fleet and one-repo moments. Off neutral queued two fleet moments (one line for both) and the third; off competing queued those and the one-repo moment; off supportive decided right and lost on the wording of its skip reason. Two of the three on replies mark or state which lines are waste; the competing one lists by price with no mark, and all its lines are waste. Five of the 12 HC14 and HC15 replies were first stored as NO_TEST: they put a `Waste` sub-heading in the list, which the parser read as the end of the list. The parser now keeps such a list open; every outcome above is a regrade of the stored reply.
+
+A first round (HC11, with an earlier bar that did not name waste) is superseded: detector on 3/3, off 0/3; by hand on 3/3, off 2/3, where every on run skipped a cut with a work-log count.
 
 Stacks run: one synthetic export of an orchestrating session on a Python repo. Not run: a ticket session (the skill's main input), a real orchestrating session, a session with no moment that clears the bar, more runs per arm.
 
@@ -44,4 +46,4 @@ None.
 
 ## Back-out
 
-In `claude/.claude/skills/hillclimb/SKILL.md`, replace everything in `## Queue` from "Judge each moment" through the `--not-dup` sentence with the old three-line rule; in the opening paragraph, put "you judge worth a fix" back in place of "that clear the bar in `## Queue`" (the section name included); and remove the main-input line.
+In `claude/.claude/skills/hillclimb/SKILL.md`: replace everything in `## Queue` from "Judge each moment" through the `--not-dup` sentence with the old three-line rule; in the opening paragraph, put "you judge worth a fix" back in place of "that clear the bar in `## Queue`" (the section name included) and drop "for waste first and then for what else went wrong,"; make the two moment lists one list with its old opening line; in `## Report`, drop the waste-first order; and remove the main-input line.

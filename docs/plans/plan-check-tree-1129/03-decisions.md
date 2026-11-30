@@ -37,6 +37,7 @@
 - [x] D30. The denied test edit of the close pass — from a permission denial
 - [x] D31. Two function names the duplicate check refuses — from the GitHub run
 - [x] D32. The docstring over-claim and the three unblanked import shapes — from the branch review
+- [x] D33. The two entry-reader fixes of the v3 branch review — from the branch review
 
 ## Resolved
 
@@ -233,6 +234,14 @@
 - **Text fixes:** findings on the old function names in the spec, the name of the missing-`rg` test, and the spec text for the missing-`rg` case, the Rust crate-root rule, the string blanking and the symbol exclusions are fixed as text by this session's own ruling.
 - **Correction:** the second branch review ran seven further inputs (a backtick in a regex, in JSX text and in a comment inside `${...}`; a quote in a regex, an apostrophe and `//` in JSX text on the line that opens a template; a Rust `cr#"..."#`) that also read as imports, so the list of three is not closed and a stray mark can expose later string text. The limit is accepted with no code: a false failure needs a stray mark or one of those strings plus import text of the planned symbol inside a string. The text states it with no closed list. AC16 stays overridden, not passed; the same syntax-tree condition holds. From here this session rules on text findings itself. Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. No Done when line changes. AST result per file: equal for `code/plan_ban_check.py`, `code/plan_base.py`, `lib/code_text.py`, `lib/git_tree_files.py`, `lib/import_statements.py` and `lib/rg_arguments.py`.
 - Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. No Done when line changes.
+
+### 33. The two entry-reader fixes of the v3 branch review
+- **Findings:** a list bullet that names two files kept only the first for the ban and importer checks, so a sound plan failed. A lone backticked `*` on a File line or bullet resolved to the whole tree and turned both checks off.
+- **Choice:** both fixes stay. The first adds scopes and leaves `file_entry_paths` alone. Decision 29 stands for brace lists: the first fix reads words on a bullet that the form already accepts.
+- **Staleness:** this replaces the last sentence of decision 28 for these two fixes only. The four Agent-run corpus rows are overridden as waived and unmeasured, not as verified. No sweep ran on this code; the sweep on `c03ea96cc` does not cover it; how many real plans the fixes change is unknown; the risk is accepted. The old sweep and a syntax-tree match are never cited as proof. The sweep stays denied: nobody runs it or a stand-in. Any later change to production code in this feature makes the four rows gaps again.
+- **AC16:** stays overridden, not passed. A plan with a lone `*` on a File line can now fail.
+- **Accepted:** `parent_folders` and `folders_of` move to `script_utils`; `not_read_line` of `lib/branch_ci.py` is renamed `ci_not_read_line`, because `plan_base` defines the same name. Both are rulings of agent-evals-6b, which agent-evals-c3-owner agreed to.
+- Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. Not the user's ruling. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

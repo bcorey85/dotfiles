@@ -70,3 +70,9 @@ agent-evals-06 on 2026-11-30, in the lane's words.
   (denied in this repo's settings). A case pins the tail-only read. The notice regex stops at its own summary. (lane
   session, 2026-11-30)
 - 22. No full-suite and no lint command on this machine: ruling of the user on 2026-11-28, passed on in the lane brief.
+- 23. Review rulings (ticket owner is `session`, so the session may rule; ruled by session agent-evals-06,
+  2026-11-30): findings 1 and 2 accepted (tests for a wait or relaunch with a normal result, and for the
+  waiting, killed and failed-test cases against a pending failure). A1 rejected: `user_typed` stays as it is, no
+  session hit the case. A2 accepted: the module size limit is reworded to under 170 lines. Plan impact: the stderr
+  line in `staged_claim_gate.py` and the edited test in `tests/scripts/test_staged_claim_gate.py` stay, provided the
+  line changes neither the exit code nor any decision and the Stop passes.

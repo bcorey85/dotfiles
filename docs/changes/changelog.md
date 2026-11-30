@@ -7,9 +7,15 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1365 changes
+1366 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
+
+## Week of 2026-11-30
+
+### Added
+
+* [The Stop hook asks for one timed retry when a /code run dies on a server error](notes/2026-11-30-the-stop-hook-asks-for-one-timed-retry-when-a-code.md) [script/staged-claim-gate, script/overload-retry] A main session whose /code run died on an overload or 5xx error is sent back, once per stop chain, to launch a timed wait that names the run.
 
 ## Week of 2026-11-23
 

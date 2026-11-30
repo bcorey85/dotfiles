@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Stop and SubagentStop hook: block a final message that says files are staged when the index does not hold them.
 On Stop only, also block a main-session message that ends on a permission question for a reversible step
-(permission_question.py), and a main-session message that says the session will do, or is doing, a step it has not
-started (announced_step.py); send every reason that holds. On SubagentStop only, also block a /code fork that
-dispatched a coder for a phase and ran no review of it and wrote no stop (fork_review.py), and a /code fork whose
-coder ticked a close pass with no /close-branch call in the run or with a counted criteria box open
-(fork_close_pass.py).
+(permission_question.py), a main-session message that says the session will do, or is doing, a step it has not
+started (announced_step.py), and a main-session turn that ends with a /code run dead on a server error and neither
+a retry wait launched nor the run relaunched (overload_retry.py); send every reason that holds. On SubagentStop
+only, also block a /code fork that dispatched a coder for a phase and ran no review of it and wrote no stop
+(fork_review.py), and a /code fork whose coder ticked a close pass with no /close-branch call in the run or with
+a counted criteria box open (fork_close_pass.py).
 
 A sentence claims staging when it says `<is|are|were|was|now|all|been|left|remain|remains|stay|stays> staged`,
 `I staged`, `I've staged` or `I have staged`, and holds no `not`, `no`, `nothing`, `none`, `never` or
@@ -50,6 +51,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__
 import announced_step
 import fork_close_pass
 import fork_review
+import overload_retry
 import permission_question
 import script_utils
 import stop_block
@@ -273,6 +275,8 @@ def main():
         announced = guarded("announced_step", announced_step.announced_step, message, hook.get("transcript_path"))
         if announced:
             reasons.append(f'{announced_step.REASON} Flagged line: "{announced}"')
+        retry = guarded("overload_retry", overload_retry.retry_reason, hook.get("transcript_path"))
+        reasons.append(retry)
     if hook.get("hook_event_name") == "SubagentStop":
         reasons.append(guarded("fork_review", fork_review.missing_review_reason, hook))
         reasons.append(guarded("fork_close_pass", fork_close_pass.close_pass_reason, hook))

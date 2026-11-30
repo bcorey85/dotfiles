@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1373 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1374 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [Hillclimb lists each time the user corrected the session](notes/2026-11-29-hillclimb-lists-each-time-the-user-corrected-the.md).
+Latest change: 2026-11-30, [A new test needs a likely, costly failure](notes/2026-11-30-a-test-needs-a-likely-costly-failure.md).
 
 ## Top gains
 

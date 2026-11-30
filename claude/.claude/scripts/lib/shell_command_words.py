@@ -163,15 +163,21 @@ def joined_raw_words(raw_words, placed_words, step):
     return joined
 
 
-def placed_raw_words(placed):
+def placed_raw_words(placed, on_unread=None):
     """The raw words of the placed simple command, quotes kept and redirections left out: the raw command of its step
     whose words, unquoted, are the placed command's, with glued parts joined. When none lines up, the placed command's
-    resolved words stand in for them, quoted again so that unquoting them gives each word back whole."""
+    resolved words stand in for them, quoted again so that unquoting them gives each word back whole. A step whose raw
+    reader fails goes to `on_unread` when given, and to stderr otherwise."""
     try:
         raw_commands = parse_raw_simple_commands(placed.step)
     except ValueError as error:
         # A quote that the raw reader cannot close (`--x="a "`) leaves only the resolved words to go on.
-        sys.stderr.write(f"placed_raw_words: raw words of {placed.step!r} unreadable ({error}); using resolved words\n")
+        if on_unread is None:
+            sys.stderr.write(
+                f"placed_raw_words: raw words of {placed.step!r} unreadable ({error}); using resolved words\n"
+            )
+        else:
+            on_unread(placed.step)
         raw_commands = []
     for raw_words in raw_commands:
         joined = joined_raw_words(raw_words, placed.simple_command, placed.step)

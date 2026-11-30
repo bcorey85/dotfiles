@@ -297,8 +297,7 @@ class _Renderer:
         self.held_hits = set()
         self.seen_rows = {}
         self.row_number = 0
-        self.head_time = None
-        self.previous_time = None
+        self.clock = RowClock(None)
         self.first_time = None
         self.last_time = None
 
@@ -311,7 +310,7 @@ class _Renderer:
         unfinished = lines[-1] != b""
         if not unfinished:
             lines.pop()
-        self.head_time = _first_timestamp(lines)
+        self.clock = RowClock(first_timestamp(lines))
         for number, line in enumerate(lines, 1):
             self._row(number, line, unfinished and number == len(lines))
 
@@ -339,11 +338,7 @@ class _Renderer:
         record = None if unfinished else transcript_lines.parse_object(line)
         if record is not None:
             self.named_stored.update(stored_result.stored_names(record))
-        row_time = _usable_timestamp(record) if record is not None else None
-        time_text = row_time or self.previous_time or self.head_time
-        if row_time:
-            self.previous_time = row_time
-        row_epoch = api_error_stop.record_epoch({"timestamp": time_text})
+        time_text, row_epoch = self.clock.time_of(record)
         if not self.window.holds(row_epoch):
             self._count_left_out("outside window", len(line))
             return
@@ -653,7 +648,7 @@ class _Renderer:
             self.pending_chars = 0
 
 
-def _first_timestamp(lines):
+def first_timestamp(lines):
     """The first timestamp that any row of the file holds; None when none does."""
     for line in lines:
         record = transcript_lines.parse_object(line)
@@ -669,6 +664,23 @@ def _usable_timestamp(record):
     if api_error_stop.record_epoch(record) is None:
         return None
     return record["timestamp"]
+
+
+class RowClock:
+    """The time a row prints: its own usable stamp, else the row before it, else the head of the file."""
+
+    def __init__(self, head_time):
+        self.head_time = head_time
+        self.previous_time = None
+
+    def time_of(self, record):
+        """(time text, epoch) of a row; `record` is None for a row that did not parse."""
+        stamp = _usable_timestamp(record) if record is not None else None
+        if stamp:
+            self.previous_time = stamp
+        time_text = stamp or self.previous_time or self.head_time
+        epoch = api_error_stop.record_epoch({"timestamp": time_text})
+        return time_text, epoch
 
 
 def _left_out_attachment_type(record):

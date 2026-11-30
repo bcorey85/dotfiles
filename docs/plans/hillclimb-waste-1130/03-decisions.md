@@ -188,6 +188,16 @@ Phase 4 and 5
 - Every content check, the manual sample and the after-fixes reader run use 2969aa165e38 only.
 - A later `list` on 74021271 takes the fixed window, and a count of the recall lane's items that is 0 comes before anything else on it.
 
+### 21. Limit breach by review agents, and the Phase 3 review cap (ruled by session agent-evals-c3, 2026-11-30)
+- What ran, from the agents' commands in this lane's transcripts. Walks of all of `~/.claude/projects` with no skip for the sealed lane and no cap: a6c33539628f490fb (Phase 1), a39c6d64a9b402587 (Phase 2), ada31101ccba2f93d (Phase 3). aaac501d097d93f0f walked the 1,500 newest files twice (Phase 3), and a74fcbd17f10d7914 (Phase 3) wrote a script that globs the folder, with a set that was not checked. a3c9f95531f1e0500 (Phase 3) ran the module on this lane's own folder three times. Two agents ran `hillclimb_waste.py 2969aa165e38`.
+- The reviewer prompts carried no limit. Which files the walks reached was not checked, and no scan output was opened by the session. The scans of Phases 1 and 2 were not looked for at those phase ends.
+- Ruling: the work goes on, the commits and reviews stand, and the fixture still grades the work. Basis given by agent-evals-c3: a counts-only check of the sealed key's 46 strings of 30 or more characters, in 40-character windows, against all 100 transcripts of this lane; the only hit is one generic harness sentence. Short or reworded text is not covered. It is rerun before landing.
+- Error-text rows: a row is added only when its exact prefix occurs in a transcript of run 2969aa165e38. Count-only search of its 3109 transcripts, 0 recall paths, 6 GB cap, peak 19 MiB: `[Tool call interrupted:` 94 error results in 64 transcripts and `The server-side auto mode classifier gave no verdict for ` 8 in 5, none of them in the window: added. `Interrupted: the response that made this tool call` and `Not run: the response that made this tool call` 0: dropped. The optional label for the safety-check denial is dropped too.
+- The review fixes in the tree are kept.
+- One resume, for exactly: the sleep rule skips a harness result or one that opened nothing; a reader behind a wrapper (`command_word_index`); a test of the `placed_raw_words` `on_unread` pass-through; the `Scan` and `bash_opened_paths` docstrings; the name `harness_stop`; and the two error-text rows above.
+- The spec's Phase 3 text gains the line that bans real transcripts. Delivery: `review_loop_prompt_file.plan_read_line` names the Phase 3 section as the plan text a reviewer reads, so the generated reviewer brief points at it but does not quote it. After each review the session reads the reviewers' commands for a walk of that folder and reports any.
+- Plan changes: `is_stored_result` in the Oversized row, the `shell steps not read: <n>` line with `Scan.unread_steps`, and `placed_commands(on_unread=...)`. The two owner lines of `scripts/CLAUDE.md` are added on the go-ahead for that file.
+
 ## Direction & Constraints
 
 ### Conduct (agent-evals-c3, 2026-11-30)

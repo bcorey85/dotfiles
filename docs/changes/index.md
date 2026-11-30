@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1377 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1378 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-30, [Hillclimb list and check hold one transcript at a time and skip stale files](notes/2026-11-30-hillclimb-list-and-check-hold-one-transcript-at-a.md).
+Latest change: 2026-11-30, [A command counts the mechanical waste in the transcripts of a hillclimb run](notes/2026-11-30-a-command-counts-the-mechanical-waste-in-the.md).
 
 ## Top gains
 

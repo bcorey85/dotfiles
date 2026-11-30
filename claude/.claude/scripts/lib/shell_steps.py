@@ -146,13 +146,14 @@ def has_wordless_command(command):
     return any(not command_after_wrappers(words) for words, _redirections in parse_simple_commands(command))
 
 
-def placed_commands(command, start_dir, peel_containers=True, skip_unread=False):
+def placed_commands(command, start_dir, peel_containers=True, skip_unread=False, on_unread=None):
     """Each simple command of `command` that is not a `cd`, `pushd` or `popd`, as a PlacedCommand: its step, its words,
     its words after the wrappers, and `directory`, where the shell stands when it runs (`start_dir` moved by the
     earlier moves; a `cd` inside `( ... )` ends where the group closes; a `$( ... )` inside a step is no group).
     Raises ValueError for a step that split_simple_commands cannot read. With `skip_unread`, such a step is reported
     on stderr and left out, and the reading goes on; when it holds a `cd`, `pushd` or `popd` word, the folder of the
-    later commands is unknown (None) until the enclosing group closes."""
+    later commands is unknown (None) until the enclosing group closes. With `on_unread` as well, the step is handed to
+    that function in place of the stderr report."""
     shell = ShellDirectory(start_dir)
     outer_shells = []
     for _operator, step in split_command_steps(command):
@@ -163,7 +164,10 @@ def placed_commands(command, start_dir, peel_containers=True, skip_unread=False)
         except ValueError as error:
             if not skip_unread:
                 raise
-            sys.stderr.write(f"shell_steps: step not read ({error}): {step!r}\n")
+            if on_unread is None:
+                sys.stderr.write(f"shell_steps: step not read ({error}): {step!r}\n")
+            else:
+                on_unread(step)
             if DIRECTORY_MOVE_IN_TEXT.search(step):
                 shell.current = None
             simple_commands = []

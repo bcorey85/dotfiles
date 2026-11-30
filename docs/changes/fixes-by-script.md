@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-917 fix notes
+918 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -177,6 +177,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/approval-asks-store | 1 | 0 |
 | script/approval-restore | 1 | 0 |
 | script/ask-outcome-words | 1 | 0 |
+| script/bash-opened-paths | 1 | 1 |
 | script/batch-reads-nudge | 1 | 0 |
 | script/block-credential-read | 1 | 0 |
 | script/branch-ci | 1 | 1 |
@@ -206,6 +207,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/git-raw-diff | 1 | 1 |
 | script/herdr-lane-sweep | 1 | 1 |
 | script/hillclimb-reads | 1 | 1 |
+| script/hillclimb-waste | 1 | 1 |
 | script/hook-local-row | 1 | 0 |
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
@@ -272,6 +274,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/toml-file | 1 | 0 |
 | script/tool-call-flags | 1 | 1 |
 | script/transcript-lines | 1 | 1 |
+| script/transcript-waste | 1 | 1 |
 | script/uncommitted-change | 1 | 1 |
 | script/uncommitted-hunks | 1 | 1 |
 | script/viewer-memory | 1 | 1 |

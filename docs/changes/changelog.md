@@ -7,11 +7,15 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1377 changes
+1378 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
 ## Week of 2026-11-30
+
+### Added
+
+* [A command counts the mechanical waste in the transcripts of a hillclimb run](notes/2026-11-30-a-command-counts-the-mechanical-waste-in-the.md) [script/hillclimb-waste, script/transcript-waste, script/bash-opened-paths] hillclimb_waste.py prints each mechanical waste moment of the transcripts of a hillclimb run, with file, rows, times and its own cost, and keeps the moments the harness causes apart.
 
 ### Changed
 

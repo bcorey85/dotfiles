@@ -15,7 +15,7 @@ Hillclimb pages stop printing text no reader needs: a second copy of a result th
 
 - [x] Phase 1: Page rules, contracts folded in (risk: high)
 - [x] Phase 2: One transcript at a time, stale files not opened (risk: high) — atomic: the renderer, the stale rule and discovery must agree or `list` and `check` name different pages
-- [ ] Phase 3: Waste module and command (risk: high)
+- [x] Phase 3: Waste module and command (risk: high)
 - [ ] Phase 4: Skill step (risk: low)
 - [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
@@ -252,6 +252,8 @@ If that run dies on memory, the other branch of ticket AC6 is built in this phas
 
 ## Phase 3: Waste module and command
 
+Reviewers and coders never open or scan anything under ~/.claude/projects and never run hillclimb_waste.py or hillclimb_reads.py on a real run; synthetic rows only.
+
 ### Overview
 
 `hillclimb_waste.py <run>` prints each mechanical moment of the run's transcripts with file, rows, times and its own cost.
@@ -261,9 +263,9 @@ If that run dies on memory, the other branch of ticket AC6 is built in this phas
 #### 1. The module
 
 **File**: `claude/.claude/scripts/lib/transcript_waste.py` (new)
-**Changes**: `transcript_moments(transcript_path, window) -> Scan(moments, opened, unread_lines)`, with no tie to a run.
+**Changes**: `transcript_moments(transcript_path, window) -> Scan(moments, opened, unread_lines, unread_steps)`, with no tie to a run.
 - `Moment` (NamedTuple): `kind` (a module constant: `REPEAT`, `FAILED`, `POLL`, `OVERSIZED`, `REREAD`, `DELIVERY`, `COMPACT_FILE_REFERENCE`, `NOT_STARTED`, `NO_VERDICT`, `INTERRUPTED`); `harness`; `rows` (1-based, the numbers the pages print); `first_time`, `last_time`; `tool`; `target`; `detail`; `item_chars`; `request_usage` (`USAGE_KEYS` to int, or None when no usage was read).
-- `opened` is False, with no moment, for a file last written before the window. `unread_lines` counts lines that did not parse; a torn last line is not counted.
+- `opened` is False, with no moment, for a file last written before the window. `unread_lines` counts lines that did not parse; a torn last line is not counted. `unread_steps` counts the shell steps the parser could not read: `placed_commands(on_unread=...)` and `placed_raw_words` report them.
 - The file is streamed line by line. A result's text is kept as a hash and a length only.
 - Calls and results come only from rows that pass `makes_own_calls`. Delivery and harness rows are named in the table.
 - A row with no time takes the time of the row before it, then the head time, as the pages do (`transcript_pages.py` `_row`). Its line number counts every line, as the pages do.
@@ -275,7 +277,7 @@ If that run dies on memory, the other branch of ticket AC6 is built in this phas
 | Repeat | an unbroken run of two or more calls with one key, no error, each result equal to the one before it. X, Y, X is none. Two different calls with one result text are none. A call in a poll is in no repeat. When an Edit or Write of the transcript stands between two of its calls, the detail says `an edit stands between` |
 | Failed | an error result (`is_error`), refused or failed. Detail: the kind from the text head (table below) and the row and outcome of the same-key retry, or `no retry`. A chain of same-key failures is one moment |
 | Poll | same key three or more times, the result changed at least once, each within 120 s of the last, no Edit or Write between. A sleep step outside such a run is its own poll |
-| Oversized | a result of 20,000 characters or more that is not stored (`stored_result.is_stored_text`) |
+| Oversized | a result of 20,000 characters or more that is not stored (`stored_result.is_stored_result`) |
 | Re-read | a file opened before a compaction and again within 20 requests after it, in one transcript. One compaction is a boundary row and the summary row after it, counted once; the 20 requests start after the last of them |
 | Delivery | by agent id, over model-visible rows: `user` rows, and `attachment` rows of type `queued_command` (text in `prompt`). Two agent-message texts (`AGENT_MESSAGE`) of one agent with equal text: one toolkit moment; a notification after them is named in its detail and makes no second moment. Any other agent message pairs with the first later notification whose task id is that agent (`NOTIFIED_TASK`) and which comes before that agent's next message: one harness moment for each pair. `queue-operation` rows that hold a copy are named in the detail of that moment and never make one |
 | Harness | `compact_file_reference` rows (an `attachment` row whose `attachment` holds `type`, `filename`, `displayPath`), one moment for each compaction; NOT_STARTED, NO_VERDICT and INTERRUPTED results. Each is a moment in place of Failed |
@@ -290,6 +292,8 @@ If that run dies on memory, the other branch of ticket AC6 is built in this phas
 | starts with `File content (` | Failed, `file too large` |
 | starts with `The command was not started` | NOT_STARTED (harness) |
 | starts with `INTERRUPT_PREFIX` | INTERRUPTED (harness) |
+| starts with `[Tool call interrupted:` | INTERRUPTED (harness) |
+| starts with `The server-side auto mode classifier gave no verdict for ` | NO_VERDICT (harness) |
 | its first line holds `so the command was not started.` | NOT_STARTED (harness) |
 | its first line holds `so auto mode cannot determine the safety of ` | NO_VERDICT (harness) |
 | any other | Failed, `other` |
@@ -305,7 +309,7 @@ The rows are tried in this order: the "holds" rows read only a text that no "sta
 **Changes**: `hillclimb_waste.py <run>` loads the run, scans its transcript items in its window and prints:
 - section `Toolkit and model`, then section `Harness`, each ordered by item characters, largest first, then by first row;
 - one line per moment: `<kind> | <transcript label> | #<row>,#<row> <time>..<time> | <tool>: <target, escaped, at most 120 characters> | <detail> | item ~<n> tokens (chars/4), request <m> input tokens (usage)`, with `request: not read` when there is no usage;
-- `moments: <n> (<m> harness-caused)`; `transcripts: <n> read, <m> not opened: last written before the window`; `lines not read: <n>` only when above 0.
+- `moments: <n> (<m> harness-caused)`; `transcripts: <n> read, <m> not opened: last written before the window`; `lines not read: <n>` and `shell steps not read: <n>`, each only when above 0.
 
 Exit 0 when done, also with no moment; 1 when the run, or any transcript of it, cannot be read (named on stderr, the rest still prints); 2 for a usage error.
 
@@ -334,17 +338,17 @@ D is the lane 96962f04.
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the rules and the command — `python3 tests/parallel_tests.py test_transcript_waste.py test_hillclimb_waste.py`
-- [ ] **Lint-verified**: `bash tests/lint.sh claude/.claude/scripts/lib/transcript_waste.py claude/.claude/scripts/tools/hillclimb_waste.py tests/scripts/test_transcript_waste.py tests/scripts/test_hillclimb_waste.py`
-- [ ] The owner line is present: `rg -q "lib/transcript_waste.py" claude/.claude/scripts/CLAUDE.md`
-- [ ] **Agent-run**: `hillclimb_waste.py` on the no-window run of Phase 2, once, under the literal 6 GB cap with `/usr/bin/time -v`: exit code and peak memory are recorded. A death is reported as a failing criterion. No bound is built in code.
-- [ ] **Agent-run**: `hillclimb_waste.py 2969aa165e38`, with its `transcripts:` and `lines not read:` lines recorded. Each example under Expected On The Window prints, or the note names why it is not mechanical. A refused run stops and is reported.
+- [x] **Test-verified**: the rules and the command — `python3 tests/parallel_tests.py test_transcript_waste.py test_hillclimb_waste.py`
+- [x] **Lint-verified**: `bash tests/lint.sh claude/.claude/scripts/lib/transcript_waste.py claude/.claude/scripts/tools/hillclimb_waste.py tests/scripts/test_transcript_waste.py tests/scripts/test_hillclimb_waste.py`
+- [x] The owner line is present: `rg -q "lib/transcript_waste.py" claude/.claude/scripts/CLAUDE.md`
+- [x] **Agent-run**: `hillclimb_waste.py` on the no-window run of Phase 2, once, under the literal 6 GB cap with `/usr/bin/time -v`: exit code and peak memory are recorded. A death is reported as a failing criterion. No bound is built in code.
+- [x] **Agent-run**: `hillclimb_waste.py 2969aa165e38`, with its `transcripts:` and `lines not read:` lines recorded. Each example under Expected On The Window prints, or the note names why it is not mechanical. A refused run stops and is reported.
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: an unknown run id exits 1 and names it; in a scratch config folder, a run with one transcript deleted exits 1, names it on stderr, and prints the moments of the other.
-- [ ] **Manual-verified**: on a scratch transcript with two lines that do not parse, the command prints `lines not read: 2`.
-- [ ] **Manual-verified**: for three printed moments of that run, `hillclimb_reads.py show` of the page prints the same row numbers and times.
+- [x] **Manual-verified**: an unknown run id exits 1 and names it; in a scratch config folder, a run with one transcript deleted exits 1, names it on stderr, and prints the moments of the other.
+- [x] **Manual-verified**: on a scratch transcript with two lines that do not parse, the command prints `lines not read: 2`.
+- [x] **Manual-verified**: for three printed moments of that run, `hillclimb_reads.py show` of the page prints the same row numbers and times.
 
 **Size estimate**: 480 module lines, 150 command lines, 340 test lines.
 
@@ -431,3 +435,4 @@ Module rules are tested in the module, through its public function on row bytes.
 ## Plan Deviations
 
 - Phase 2 (session, 2026-11-30): count lines print only when the count is above 0; next renders its winner for print once more; page_pass gained an include= parameter; claude/.claude/skills/hillclimb/SKILL.md:27 ("every transcript") is stale after list_text and Phase 4 must reword it to "It prints the run id, every item that has a page or is gone, a count of the rest, and the groups." No acceptance criterion changes.
+- Phase 3 (session, 2026-11-30): shell path reading is split into lib/bash_opened_paths.py; peak memory was read from a resource-usage wrapper, because /usr/bin/time is not installed; a9901626 #142 is a hook denial that opened nothing and prints as a failed call; a2de9eb #129, #141, #147 and a9901626 #113 are not mechanical (the change note names why). No acceptance criterion changes.

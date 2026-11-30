@@ -71,6 +71,10 @@ def transcript_entries(run):
     return [entry for entry in run["items"] if entry["kind"] == TRANSCRIPT]
 
 
+def run_window(run):
+    return transcript_pages.Window(run["since_epoch"], run["until_epoch"])
+
+
 def counted_transcripts(run, summaries):
     """The transcript entries of the run that count in `transcripts: N` and `read X of Y`."""
     return [entry for entry in transcript_entries(run) if counts_as_transcript(summaries.get(entry["item"]))]
@@ -122,7 +126,7 @@ def render_transcript_entry(run, entry, shared_hashes=None):
     replaces them); an empty one when the file is stale; None when the file cannot be read."""
     if is_stale(run, entry):
         return transcript_pages.plain_rendering("")
-    window = transcript_pages.Window(run["since_epoch"], run["until_epoch"])
+    window = run_window(run)
     shared = frozenset(run["shared_hashes"]) if shared_hashes is None else shared_hashes
     try:
         raw = pathlib.Path(entry["path"]).read_bytes()

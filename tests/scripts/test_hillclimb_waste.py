@@ -1,0 +1,126 @@
+"""Tests for tools/hillclimb_waste.py: the waste moments of a hillclimb run, printed."""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from toolkit_paths import TOOLS_DIR
+
+SCRIPT = pathlib.Path(os.environ.get("HILLCLIMB_WASTE_PATH") or TOOLS_DIR / "hillclimb_waste.py")
+RUN_ID = "0123456789ab"
+
+
+def row(kind, second, content):
+    return {"type": kind, "timestamp": f"2026-11-29T10:00:{second:02d}.000Z",
+            "requestId": f"r{second}", "message": {"role": kind, "content": content}}
+
+
+def call_rows(call_id, second, command="ls"):
+    use = {"type": "tool_use", "id": call_id, "name": "Bash", "input": {"command": command}}
+    done = {"type": "tool_result", "tool_use_id": call_id, "content": "same", "is_error": False}
+    return [row("assistant", second, [use]), row("user", second + 1, [done])]
+
+
+class HillclimbWasteTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = pathlib.Path(self.tmp.name)
+        self.env = {**os.environ, "XDG_STATE_HOME": str(self.root / "state")}
+
+    def make_run(self, files, since_epoch=None):
+        items = [{"item": f"t{number}", "kind": "transcript", "path": str(file), "session": "s",
+                  "agent_type": "top-level"} for number, file in enumerate(files, 1)]
+        run_dir = self.root / "state" / "hillclimb-reads" / RUN_ID
+        run_dir.mkdir(parents=True)
+        run_state = {"items": items, "groups": {}, "since_epoch": since_epoch, "until_epoch": None}
+        (run_dir / "run.json").write_text(json.dumps(run_state), encoding="utf-8")
+
+    def run_script(self, run_id):
+        return subprocess.run([sys.executable, str(SCRIPT), run_id], env=self.env, capture_output=True, text=True,
+                              timeout=60)
+
+    def test_a_run_prints_both_sections_with_file_rows_times_and_cost(self):
+        file = self.root / "work.jsonl"
+        reference = {"type": "attachment", "timestamp": "2026-11-29T10:00:20.000Z",
+                     "attachment": {"type": "compact_file_reference", "filename": "/a", "displayPath": "a"}}
+        rows = [*call_rows("a", 0), *call_rows("b", 2), *call_rows("c", 6, command="ls -la /tmp"),
+                *call_rows("d", 8, command="ls -la /tmp"), reference]
+        file.write_text("".join(json.dumps(each) + "\n" for each in rows), encoding="utf-8")
+        self.make_run([file])
+        result = self.run_script(RUN_ID)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        toolkit_at = lines.index("Toolkit and model")
+        harness_at = lines.index("Harness")
+        toolkit_lines = lines[toolkit_at + 1:harness_at]
+        self.assertIn("Bash: ls -la /tmp", toolkit_lines[0])
+        self.assertIn("repeat | work.jsonl | #1,#4 2026-11-29T10:00:00.000Z..2026-11-29T10:00:03.000Z | Bash: ls",
+                      toolkit_lines[1])
+        self.assertIn("compact file reference", lines[harness_at + 1])
+        self.assertIn("request: not read", result.stdout)
+        self.assertIn("moments: 3 (1 harness-caused)", result.stdout)
+
+    def test_an_unknown_run_exits_one_with_a_message(self):
+        result = self.run_script("ffffffffffff")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("hillclimb_waste.py:", result.stderr)
+
+    def test_a_missing_transcript_exits_one_and_the_rest_still_prints(self):
+        file = self.root / "work.jsonl"
+        rows = [*call_rows("a", 0), *call_rows("b", 2)]
+        file.write_text("".join(json.dumps(each) + "\n" for each in rows), encoding="utf-8")
+        self.make_run([file, self.root / "gone.jsonl"])
+        result = self.run_script(RUN_ID)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cannot read gone.jsonl", result.stderr)
+        self.assertIn("repeat | work.jsonl", result.stdout)
+
+    def test_a_transcript_written_before_the_window_is_counted_as_not_opened(self):
+        file = self.root / "old.jsonl"
+        file.write_text(json.dumps(call_rows("a", 0)[0]) + "\n", encoding="utf-8")
+        os.utime(file, (1, 1))
+        self.make_run([file], since_epoch=1000)
+        result = self.run_script(RUN_ID)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("transcripts: 0 read, 1 not opened", result.stdout)
+
+    def test_lines_not_read_are_counted_on_stdout_and_no_line_prints_without_them(self):
+        file = self.root / "work.jsonl"
+        good = "".join(json.dumps(each) + "\n" for each in call_rows("a", 0))
+        file.write_text(good + "garbage\n" + "more garbage\n", encoding="utf-8")
+        self.make_run([file])
+        result = self.run_script(RUN_ID)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("lines not read: 2", result.stdout.splitlines())
+        clean = self.root / "clean.jsonl"
+        clean.write_text(good, encoding="utf-8")
+        shutil.rmtree(self.root / "state")
+        self.make_run([clean])
+        result = self.run_script(RUN_ID)
+        self.assertNotIn("lines not read", result.stdout)
+
+    def test_steps_not_read_are_counted_on_stdout_and_not_printed(self):
+        file = self.root / "work.jsonl"
+        rows = call_rows("a", 0, command="echo 1 > x; ls")
+        file.write_text("".join(json.dumps(each) + "\n" for each in rows), encoding="utf-8")
+        self.make_run([file])
+        result = self.run_script(RUN_ID)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("shell steps not read: 1", result.stdout.splitlines())
+        self.assertNotIn("step not read", result.stderr)
+
+    def test_no_steps_not_read_prints_no_line(self):
+        file = self.root / "work.jsonl"
+        file.write_text(json.dumps(call_rows("a", 0)[0]) + "\n", encoding="utf-8")
+        self.make_run([file])
+        result = self.run_script(RUN_ID)
+        self.assertNotIn("shell steps not read", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

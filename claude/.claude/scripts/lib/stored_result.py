@@ -42,13 +42,29 @@ def is_stored_text(text):
     return stored_name_of_text(text) is not None
 
 
+def persisted_output_path(record):
+    """The `persistedOutputPath` string of a row's toolUseResult; None when the row has none."""
+    result = record.get("toolUseResult")
+    if isinstance(result, dict) and isinstance(result.get("persistedOutputPath"), str):
+        return result["persistedOutputPath"]
+    return None
+
+
+def is_stored_result(record, text):
+    """Whether a tool result text of a row is a stored result: the row names a `persistedOutputPath`, or the text is a
+    stored result text."""
+    if persisted_output_path(record):
+        return True
+    return is_stored_text(text)
+
+
 def stored_names(record):
     """The file names of the stored results that a row names: its toolUseResult's `persistedOutputPath` and the path
     in each stored result text. A name that is absolute or holds `..` is skipped."""
     names = []
-    result = record.get("toolUseResult")
-    if isinstance(result, dict) and isinstance(result.get("persistedOutputPath"), str):
-        names.extend(STORED_NAME.findall(result["persistedOutputPath"]))
+    persisted_path = persisted_output_path(record)
+    if persisted_path is not None:
+        names.extend(STORED_NAME.findall(persisted_path))
     for text in result_texts(record):
         name = stored_name_of_text(text)
         if name is not None:
@@ -62,7 +78,7 @@ def result_texts(record):
     texts = []
     for block in script_utils.record_blocks(record, "tool_result"):
         content = block.get("content")
-        texts.extend(_tool_result_items(content))
+        texts.extend(block_result_texts(content))
     return texts
 
 
@@ -75,7 +91,8 @@ def raw_text(part):
     return None
 
 
-def _tool_result_items(content):
+def block_result_texts(content):
+    """The raw texts of a tool_result block's content: the string itself, or the text of each text part."""
     if isinstance(content, str):
         return [content]
     if not isinstance(content, list):

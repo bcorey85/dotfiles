@@ -22,7 +22,7 @@ A replay of seven merge shapes: the shapes where a generated page conflicted fai
 
 ## Result
 
-A review launch accepts the base the push gate names after a master merge whose only fold conflicts are in notes paths. A fold conflict in a code file still refuses.
+A review launch accepts the base the push gate names after a master merge whose only fold conflicts are in notes paths. A fold conflict in a code file still refuses. When two merged-in parents conflict in the same notes path, the base holds only the last parent's side, so the review diff also shows the earlier parent's change to that page.
 
 ## Watch
 

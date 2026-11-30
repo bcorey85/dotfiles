@@ -27,9 +27,10 @@ kept record's head is an ancestor of HEAD, the record is kept, with the same add
 dirty files, handed-off files as own), and its head is printed as the phase base. When a commit since that head ticked
 a phase in the `## Phase Status` of a `.md` file (done at HEAD, not done at the kept head), the phase was finished: a
 stderr line names the file and the phase number, a new record is written at HEAD, and HEAD is printed. Only the
-branch's own commits count (lib/merge_free_base.py leaves out what a merge brought in). A changed file whose Phase
-Status does not parse is named on stderr with its line and the expected form, and the record is kept. With no record,
-or a head that is not an ancestor, it prints HEAD as without the flag and says so on stderr. `--resume` also writes
+branch's own commits count (lib/merge_free_base.py leaves out what a merge brought in; when two merged-in parents
+conflict in a notes path, a tick from the earlier parent can count). A changed file whose Phase Status does not
+parse is named on stderr with its line and the expected form, and the record is kept. With no record, or a head that
+is not an ancestor, it prints HEAD as without the flag and says so on stderr. `--resume` also writes
 <run folder>/resume.json (resume_review_gate.record_resume), which the code-fork's stop.md Write reads; a start
 without `--resume` removes it.
 `--new-run` first checks the lane file of the worktree it runs in (lib/lane_entries.py): when the lane's `reports_to`
@@ -213,7 +214,8 @@ def done_phase_numbers(repo, commit, markdown_path):
 
 def own_tick_base(repo, kept_head):
     """The commit to compare against: `kept_head` with the branches merged in since folded in, so only this branch's
-    own commits can tick a phase. A merge that cannot be folded in is reported on stderr and `kept_head` is used."""
+    own commits can tick a phase (a tick from an earlier merged-in parent can count when two parents conflict in a notes
+    path). A merge that cannot be folded in is reported on stderr and `kept_head` is used."""
     try:
         return merge_free_base.merge_free_base(repo, kept_head)
     except (merge_free_base.MergeConflictError, merge_free_base.MergeBaseGitError) as error:
@@ -234,7 +236,8 @@ def ticked_since(repo, kept_head):
     """(path, phase number) of the first phase that is done at HEAD and was not done at the merge-free base of
     `kept_head` or at `kept_head` itself (a notes-path plan that conflicts in a fold takes the merged-in parent's side
     in the base, so a tick the branch made before `kept_head` is read from `kept_head`), in a `.md` file the branch's
-    own commits changed; None when no phase was ticked. A changed file whose Phase Status does not parse is named on
+    own commits changed (a tick from an earlier merged-in parent can count when two parents conflict in a notes path);
+    None when no phase was ticked. A changed file whose Phase Status does not parse is named on
     stderr with its line and the expected form, and gives None (the record is kept, never reset on a partial parse)."""
     base = own_tick_base(repo, kept_head)
     first_tick = None

@@ -3,15 +3,17 @@
 `merge_free_base(repo, base)` returns `base` itself when `base..HEAD` holds no merge commit. Otherwise it folds each
 merged-in parent into the base, oldest merge first: the tree of `git merge-tree --write-tree <base> <parent>` is made a
 commit object with `git commit-tree` (no ref, so nothing in the repo points at it). `git diff <that commit>` then shows
-the branch's own change and not the merged-in branch's. Only first-parent merges are listed: a merged-in tip already
-holds what the merges inside its own branch brought.
+the branch's own change and not the merged-in branch's, except as the notes-path rule below says. Only first-parent
+merges are listed: a merged-in tip already holds what the merges inside its own branch brought.
 
 A fold that conflicts only in notes paths (`notes_paths.is_notes_path`, with the list committed at HEAD: Markdown under
 docs/ or at a listed path, plans included) takes the merged-in parent's side of each, or deletes the path when that
 parent has no entry; the conflict entries come from `git merge-tree --write-tree -z` and the resolved tree is written
-through a temporary index. Every git call of the fold runs at the repo's top level, so the paths read as
-root-relative. A conflict in any other path raises MergeConflictError naming the conflicted paths; a conflict that git
-lists no path for raises it with git's stderr, or `git named no conflicted path` when stderr is empty.
+through a temporary index. When two merged-in parents conflict in the same notes path, the base holds only the last
+parent's side, so the diff also shows the earlier parent's change to that page. Every git call of the fold runs at
+the repo's top level, so the paths read as root-relative. A conflict in any other path raises MergeConflictError
+naming the conflicted paths; a conflict that git lists no path for raises it with git's stderr, or `git named no
+conflicted path` when stderr is empty.
 
 `resolve_base(repo, base, name)` replaces a base that is no ancestor of HEAD with its merge base with HEAD, and
 returns a `BaseResolution` that says whether the base moved.
@@ -209,7 +211,8 @@ def fold_parent(top, merge, current, parent):
 
 
 def merge_free_base(repo, base):
-    """`base`, or a commit object whose tree has every merged-in parent of base..HEAD folded into `base`. Raises
+    """`base`, or a commit object whose tree has every merged-in parent of base..HEAD folded into `base` (two parents
+    that conflict in one notes path leave only the last one's side; see the module docstring). Raises
     MergeConflictError, naming the merge, when a parent conflicts in a path that is no notes path or git names no
     conflicted path, and MergeBaseGitError when git fails or `repo` is in no work tree."""
     top = script_utils.repo_root(repo)

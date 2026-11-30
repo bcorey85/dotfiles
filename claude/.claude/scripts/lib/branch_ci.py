@@ -170,7 +170,7 @@ def read_runs(repo, branch, deadline):
     return runs, ""
 
 
-def not_read_line(why):
+def ci_not_read_line(why):
     return f"CI state not read: {script_utils.one_line(why).rstrip('.')}."
 
 
@@ -194,7 +194,7 @@ def ci_state_lines(repo):
     and the lines read so far end with one not-read line."""
     url = script_utils.configured_value(repo, "remote.origin.url")
     if url is None:
-        return [not_read_line("git config remote.origin.url failed")]
+        return [ci_not_read_line("git config remote.origin.url failed")]
 
     if not is_network_url(url):
         return []
@@ -205,14 +205,14 @@ def ci_state_lines(repo):
     try:
         branches = branches_to_check(repo)
     except BranchReadError as error:
-        return [not_read_line(str(error))]
+        return [ci_not_read_line(str(error))]
 
     deadline = time.monotonic() + GH_TOTAL_SECONDS
     lines = []
     for branch in branches:
         runs, why = read_runs(repo, branch, deadline)
         if runs is None:
-            return [*lines, not_read_line(why)]
+            return [*lines, ci_not_read_line(why)]
 
         lines.extend(branch_lines(branch, runs))
     return lines

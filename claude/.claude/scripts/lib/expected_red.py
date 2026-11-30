@@ -9,6 +9,7 @@ steps fails the plan check.
 import re
 from typing import NamedTuple
 
+import plan_file_entries
 import plan_format
 import script_utils
 import shell_command
@@ -127,7 +128,7 @@ def not_run_result(entries):
 
 def later_phase_paths(plan_lines, phase_id):
     """The Changes Required file paths of the open phases after this one in Phase Status that this phase's section does
-    not name (plan_format.file_entry_paths), sorted. A path both name stays the phase's own."""
+    not name (plan_file_entries.file_entry_paths), sorted. A path both name stays the phase's own."""
     plan = plan_format.parse_plan_with_closing_phases(plan_lines)
     order = [entry["number"] for entry in plan["entries"]]
     if str(phase_id) not in order:
@@ -137,7 +138,7 @@ def later_phase_paths(plan_lines, phase_id):
     own_paths = section_paths(plan_lines, plan["sections"].get(str(phase_id)))
     later_paths = set()
     for later_id in later_ids:
-        later_paths |= plan_format.file_entry_paths(plan_lines, plan["sections"].get(later_id))
+        later_paths |= plan_file_entries.file_entry_paths(plan_lines, plan["sections"].get(later_id))
     return sorted(later_paths - own_paths)
 
 

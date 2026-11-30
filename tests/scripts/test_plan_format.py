@@ -53,12 +53,6 @@ class PlanFormatPathCharsTest(unittest.TestCase):
                 self.assertIsNotNone(mark)
                 self.assertTrue(line[:mark.end()].upper().endswith("PLAN-IMPACT"))
 
-    def test_a_file_entry_on_a_dollar_path_names_that_path(self):
-        plan_lines = ["- **File**: `src/routes/$id.tsx`", "- **Files**: `src/routes/+page.svelte:3`"]
-        section = {"start": 0, "end": len(plan_lines)}
-        paths = plan_format.file_entry_paths(plan_lines, section)
-        self.assertEqual(paths, {"src/routes/$id.tsx", "src/routes/+page.svelte"})
-
 
 class PlanChangeMarkTest(unittest.TestCase):
     def test_a_plan_impact_ask_is_marked_whatever_form_its_line_number_takes(self):

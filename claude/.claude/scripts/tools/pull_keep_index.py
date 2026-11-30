@@ -887,7 +887,7 @@ def print_ci_state(repo):
     try:
         lines = branch_ci.ci_state_lines(repo)
     except Exception as error:
-        lines = [branch_ci.not_read_line(f"{type(error).__name__}: {error}")]
+        lines = [branch_ci.ci_not_read_line(f"{type(error).__name__}: {error}")]
     for line in lines:
         print(f"pull_keep_index: {line}")
 

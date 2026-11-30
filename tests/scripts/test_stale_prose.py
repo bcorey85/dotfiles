@@ -638,35 +638,6 @@ class StaleProseTest(unittest.TestCase):
         self.assertEqual({("README.md", 1), ("README.md", 2), ("README.md", 3)}, set(found))
 
 
-class DeclaredNamesTest(unittest.TestCase):
-    def test_each_suffix_family_reads_its_declaration_and_keywords_declare_nothing(self):
-        cases = [
-            (".ts", "export async function fetchWidget(id: string) {", ["fetchWidget"]),
-            (".tsx", "const loadWidget = async (id) => {", ["loadWidget"]),
-            (".js", "export class WidgetStore {", ["WidgetStore"]),
-            (".ts", "while (x) {", []),
-            (".ts", "switch (x) {", []),
-            (".py", "async def fetch_widget(x):", ["fetch_widget"]),
-            (".go", "func (s *Server) HandleOrder(x int) {", ["HandleOrder"]),
-            (".rs", "pub async fn fetch_widget() {", ["fetch_widget"]),
-            (".java", "public static Widget fetchWidget(int id) {", ["fetchWidget"]),
-            (".kt", "suspend fun fetchWidget(id: Int) {", ["fetchWidget"]),
-            (".rb", "def self.fetch_widget(id)", ["fetch_widget"]),
-            (".py", "class WidgetStore:", ["WidgetStore"]),
-            (".ts", "export type WidgetId = string;", ["WidgetId"]),
-            (".ts", "  async fetchWidget(id: string): Promise<W> {", ["fetchWidget"]),
-            (".ts", "  handleClick = (event) => {", ["handleClick"]),
-            (".ts", "export const enum WidgetKind {", ["WidgetKind"]),
-            (".js", "function* widgetIds() {", ["widgetIds"]),
-            (".java", "private static final int MAX_WIDGETS = 3;", ["MAX_WIDGETS"]),
-            (".kt", "fun String.toWidget(): Widget {", ["toWidget"]),
-            (".rb", "module WidgetHelpers", ["WidgetHelpers"]),
-            (".rb", "MAX_WIDGETS = 3", ["MAX_WIDGETS"]),
-        ]
-        for suffix, line, expected in cases:
-            self.assertEqual(expected, stale_prose.declared_names(line, suffix), f"{suffix}: {line}")
-
-
 class DescriptionLineTest(unittest.TestCase):
     def test_description_summary_and_title_keys_match_in_every_written_form(self):
         for line in ("summary: x", "title: x", "  - description: x", "Description: x", '"title": "x"'):

@@ -52,8 +52,6 @@ SHARED_BASES_NAME = "reviewed-bases.json"
 PUSH_NO_RECORD = "no-record"
 PUSH_REVIEWED = "reviewed"
 PUSH_CHANGED = "changed"
-# Added submodules (160000) are not hashed as files; they stay in the patch. Symlinks (120000) are hashed by link text.
-SYMLINK_MODE = "120000"
 # The fingerprint of a work tree with no change against its base: nothing was hashed.
 NO_CHANGE_FINGERPRINT = "sha256:" + hashlib.sha256().hexdigest()
 
@@ -192,7 +190,7 @@ def added_paths(raw):
         blobs[name] = entry.new_sha
         if entry.new_mode == git_raw_diff.SUBMODULE_MODE:
             in_patch.append(name)
-        elif entry.new_mode == SYMLINK_MODE:
+        elif entry.new_mode == git_raw_diff.SYMLINK_MODE:
             links.append(name)
         else:
             files.append(name)

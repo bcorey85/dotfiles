@@ -984,6 +984,11 @@ class TextAndFileHelpersTest(unittest.TestCase):
         self.assertEqual(script_utils.one_line("a \n  b\t c"), "a b c")
         self.assertEqual(script_utils.one_line("abcdef", 3), "abc")
 
+    def test_first_line_takes_the_first_line_of_the_stripped_text_or_empty(self):
+        self.assertEqual(script_utils.first_line("\n  one\ntwo\n"), "one")
+        self.assertEqual(script_utils.first_line("  \n"), "")
+        self.assertEqual(script_utils.first_line(ValueError("bad\nmore")), "bad")
+
     def test_first_number(self):
         self.assertEqual(script_utils.first_number("2 of 3"), 2)
         self.assertIsNone(script_utils.first_number("two"))

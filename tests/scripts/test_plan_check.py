@@ -1,5 +1,7 @@
 """Tests for plan_check.py: the argument handling of the check verb. The acceptance-criteria rows of
 check are tested in test_spec_ac_check.py."""
+import contextlib
+import io
 import json
 import os
 import pathlib
@@ -7,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import toolkit_paths
 
@@ -448,6 +451,113 @@ class PlanCheckVerdictTest(unittest.TestCase):
 
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn(f"{self.plan}:{bad_line}:", done.stdout)
+
+    def commit_hit(self):
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "a.ts").write_text("export const Thing = 1\n")
+        self.commit_all("base")
+
+    def commit_all(self, message):
+        identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), *identity, "commit", "-q", "-m", message], check=True)
+
+    def test_a_ban_failure_and_its_not_run_row_print_after_the_present_rows(self):
+        self.commit_hit()
+        items = ("- [ ] **Check**: piped - `! rg Thing src | wc -l`\n- [ ] **Check**: ban - `! rg -n Thing src`\n"
+                 "- `ls -l`")
+
+        done = self.check(phase_plan(" ", " ", first_items=items))
+
+        rows = done.stdout.splitlines()
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(3, len(rows), done.stdout)
+        self.assertIn("warning:", rows[0])
+        self.assertIn("matches `src/a.ts` in the base tree", rows[1])
+        self.assertIn("ban not run on the base tree", rows[2])
+
+    def test_final_prints_the_missing_criteria_row_before_the_ban_row(self):
+        self.commit_hit()
+        text = phase_plan(" ", " ", first_items="- [ ] **Check**: ban - `! rg -n Thing src`")
+        text += "\n## Acceptance Criteria\n\n- Words.\n"
+        self.plan.write_text(text)
+
+        done = subprocess.run([sys.executable, str(PLAN_CHECK), "check", "--final", str(self.plan)], cwd=self.repo,
+                              capture_output=True, text=True, check=False)
+
+        rows = done.stdout.splitlines()
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(2, len(rows), done.stdout)
+        self.assertIn("acceptance-criteria.md: missing or empty", rows[0])
+        self.assertIn("matches `src/a.ts` in the base tree", rows[1])
+
+    def test_a_path_marked_new_that_the_base_tree_holds_fails_the_check(self):
+        self.commit_hit()
+        text = phase_plan(" ", " ", extra="")
+        text = text.replace("## Phase 1: First\n\n", "## Phase 1: First\n\nAdd `src/a.ts` (new) here.\n\n", 1)
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("`src/a.ts` is marked (new)", done.stdout)
+
+    def test_an_importer_outside_the_file_list_fails_the_check(self):
+        self.commit_hit()
+        (self.repo / "src" / "page.ts").write_text("import { Thing } from './a';\n")
+        self.commit_all("page")
+        text = phase_plan(" ", " ")
+        heading = "## Phase 1: First\n\n"
+        text = text.replace(heading, f"{heading}**Files**: `src/a.ts`\n\nDelete `Thing`.\n\n", 1)
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("`src/page.ts:1` imports it in the base tree", done.stdout)
+
+    def test_a_plan_with_a_structure_failure_runs_no_tree_check(self):
+        self.commit_hit()
+        text = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n- [ ] Phase 2: Second (risk: low)\n\n"
+                "## Phase 1: First\n\n#### Automated Verification:\n\n- [ ] **Check**: ban - `! rg -n Thing src`\n")
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertNotIn("in the base tree", done.stdout)
+
+    def test_a_row_that_two_tree_checks_both_give_prints_once_per_list(self):
+        sys.path.insert(0, str(toolkit_paths.CODE_DIR))
+        import plan_base
+        import plan_check
+        row = "spec.md:3: same row"
+
+        def stub(_lines, _plan, _path, _base):
+            return plan_base.CheckRows([row], [row])
+
+        output = io.StringIO()
+        with mock.patch.object(plan_check, "TREE_CHECKS", (stub, stub)), contextlib.redirect_stdout(output):
+            failed = plan_check.tree_check_failed([], {}, "spec.md", self.repo)
+
+        self.assertTrue(failed)
+        self.assertEqual([row, row], output.getvalue().splitlines())
+
+    def test_the_failures_of_all_tree_checks_print_before_their_not_read_lines(self):
+        sys.path.insert(0, str(toolkit_paths.CODE_DIR))
+        import plan_base
+        import plan_check
+
+        def first_check(_lines, _plan, _path, _base):
+            return plan_base.CheckRows(["f1"], ["n1"])
+
+        def second_check(_lines, _plan, _path, _base):
+            return plan_base.CheckRows(["f2"], ["n2"])
+
+        output = io.StringIO()
+        with (mock.patch.object(plan_check, "TREE_CHECKS", (first_check, second_check)),
+              contextlib.redirect_stdout(output)):
+            failed = plan_check.tree_check_failed([], {}, "spec.md", self.repo)
+
+        self.assertTrue(failed)
+        self.assertEqual(["f1", "f2", "n1", "n2"], output.getvalue().splitlines())
 
 
 if __name__ == "__main__":

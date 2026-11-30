@@ -23,7 +23,11 @@ codeFlowFiles=(claude/.claude/scripts/code/plan_check.py claude/.claude/scripts/
     claude/.claude/scripts/code/concentration.py claude/.claude/scripts/code/coder_report.py
     claude/.claude/scripts/code/coder_gate.py claude/.claude/scripts/code/code_wait.py
     claude/.claude/scripts/code/code_review_start.py claude/.claude/scripts/code/gate_commands.py
-    claude/.claude/scripts/lib/plan_format.py)
+    claude/.claude/scripts/lib/plan_format.py claude/.claude/scripts/lib/plan_file_entries.py
+    claude/.claude/scripts/lib/git_tree_files.py claude/.claude/scripts/code/plan_base.py
+    claude/.claude/scripts/lib/rg_arguments.py claude/.claude/scripts/code/plan_ban_check.py
+    claude/.claude/scripts/code/plan_named_path_check.py claude/.claude/scripts/lib/declared_names.py
+    claude/.claude/scripts/lib/import_statements.py claude/.claude/scripts/code/plan_importer_check.py)
 reviewFlowFiles=(claude/.claude/scripts/review/review_fix.py claude/.claude/scripts/review/handback.py
     claude/.claude/scripts/lib/git_alias_commits.py claude/.claude/scripts/lib/git_commit_calls.py
     claude/.claude/scripts/review/review_loop_script.py claude/.claude/scripts/review/review_loop_main.py

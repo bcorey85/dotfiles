@@ -20,71 +20,18 @@ import sys
 _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
+from rg_arguments import is_rg, positional_count_and_flags
 from shell_command import (
-    parse_raw_simple_commands,
     parse_simple_commands,
     split_command_steps,
     without_assignments,
 )
-from shell_command_words import joined_raw_words
-from shell_expansion import has_substitution_or_tilde, unquoted_expanding_word
+from shell_command_words import plain_simple_command
 from shell_statements import shell_code
-
-# rg options that take a value; `--opt=value` is one word and needs no entry.
-VALUE_SHORT_OPTIONS = set("efEmjgdtTABCMr")
-VALUE_LONG_OPTIONS = {
-    "--regexp", "--file", "--encoding", "--max-count", "--threads", "--glob", "--max-depth", "--type", "--type-not",
-    "--after-context", "--before-context", "--context", "--max-columns", "--replace", "--pre", "--pre-glob",
-    "--dfa-size-limit", "--engine", "--regex-size-limit", "--iglob", "--ignore-file", "--max-filesize",
-    "--type-add", "--type-clear", "--color", "--colors", "--context-separator", "--field-context-separator",
-    "--field-match-separator", "--hostname-bin", "--hyperlink-format", "--path-separator", "--sort", "--sortr",
-    "--generate",
-}
-PATTERN_SHORT_OPTIONS = set("ef")
-PATTERN_LONG_OPTIONS = {"--regexp", "--file"}
-# Options after which rg searches no input at all, or the working directory.
-NO_SEARCH_OPTIONS = {"--files", "--type-list", "--help", "-h", "--version", "-V", "--generate", "--pcre2-version"}
 
 REASON_NO_FIX = ("`rg` with no path searches stdin, and the Bash tool's stdin never closes, so it hangs until the "
                  "timeout. Pass the path.")
 REASON = REASON_NO_FIX + " Run this instead: {fixed}"
-
-
-def is_rg(word):
-    return word == "rg" or word.endswith("/rg")
-
-
-def positional_count_and_flags(arguments):
-    """(positional words, whether -e/-f/--regexp/--file gave the pattern, whether a no-search option is present)."""
-    positionals = []
-    has_pattern_option = False
-    has_no_search = False
-    index = 0
-    while index < len(arguments):
-        word = arguments[index]
-        index += 1
-        if word == "--":
-            positionals.extend(arguments[index:])
-            break
-        if word.split("=", 1)[0] in NO_SEARCH_OPTIONS:
-            has_no_search = True
-        if word.startswith("--"):
-            name = word.split("=", 1)[0]
-            has_pattern_option = has_pattern_option or name in PATTERN_LONG_OPTIONS
-            if "=" not in word and name in VALUE_LONG_OPTIONS:
-                index += 1
-            continue
-        if word.startswith("-") and len(word) > 1:
-            for position, letter in enumerate(word[1:], start=1):
-                if letter not in VALUE_SHORT_OPTIONS:
-                    continue
-                has_pattern_option = has_pattern_option or letter in PATTERN_SHORT_OPTIONS
-                if position == len(word) - 1:
-                    index += 1
-                break
-            continue
-        positionals.append(word)
-    return positionals, has_pattern_option, has_no_search
 
 
 def rg_without_path(words):
@@ -140,20 +87,11 @@ def is_plain_rg_call(command):
     call is the one a `Bash(rg *)` permission rule covers. False when the raw words cannot be read or paired with the
     parsed words: the call is then denied, never allowed unchecked."""
     try:
-        raw_commands = parse_raw_simple_commands(command)
-        parsed_commands = parse_simple_commands(command)
+        plain = plain_simple_command(command)
     except ValueError as error:
         sys.stderr.write(f"rg_path_gate: raw words of {command!r} unreadable ({error}); call not rewritten\n")
         return False
-    if len(raw_commands) != 1 or len(parsed_commands) != 1:
-        return False
-    # A word that glues a quoted part to more text is cut differently by the raw parser; join the parts back.
-    raw_words = joined_raw_words(raw_commands[0], parsed_commands[0][0], command)
-    if raw_words is None or raw_words[0] != "rg":
-        return False
-    if any(has_substitution_or_tilde(word) for word in raw_words):
-        return False
-    return not any(unquoted_expanding_word(word) for word in raw_words)
+    return plain is not None and plain.raw_words[0] == "rg"
 
 
 def decision(tool_input, command, words):

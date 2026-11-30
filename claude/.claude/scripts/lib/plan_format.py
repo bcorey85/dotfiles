@@ -39,7 +39,6 @@ from ask_outcome_words import RELAY_USAGE
 # expected_red.section_paths (own-path exclusion).
 PATH_IN_BACKTICKS = re.compile(
     rf"`([{script_utils.PATH_CHARS}]+(?:/[{script_utils.PATH_CHARS}\[\]()]+)*\.\w+)(?::\d+(?:-\d+)?)?`")
-FILE_ENTRY = re.compile(r"^\s*(?:[-*]\s+)?\*\*Files?\*\*:?")
 TOP_LEVEL_BULLET = re.compile(r"^[-*]\s+")
 PHASE_ID = r"(?=[A-Za-z0-9.-]*\d)[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*"
 # "same as Phase N" in a phase's text: the phase reuses that phase's steps.
@@ -195,53 +194,6 @@ def named_paths(text, repo_dir):
             continue
         paths.append(path)
     return paths
-
-
-def file_entry_paths(plan_lines, section):
-    """The paths a section's Changes Required entries name: every backticked path on a `**File**:` or `**Files**:`
-    line, and the first one of each top-level bullet in the list under a `**Files**:` line that names none. A
-    repo-root `name.ext` counts: the entry names it as a file."""
-    if section is None:
-        return set()
-
-    fenced = script_utils.fenced_line_indexes(plan_lines)
-    paths = set()
-    in_list = False
-    for index in range(section["start"], section["end"]):
-        line = plan_lines[index]
-        if index in fenced:
-            in_list = False
-            continue
-
-        in_list = _collect_entry_paths(line, in_list, paths)
-    return paths
-
-
-def _collect_entry_paths(line, in_list, paths):
-    """Add the paths this line names to `paths`, and return whether the next line is still in a `**Files**:` list."""
-    line_paths = [match.group(1) for match in PATH_IN_BACKTICKS.finditer(line)]
-    if FILE_ENTRY.match(line):
-        paths.update(line_paths)
-        return not line_paths
-    if not in_list:
-        return False
-    if TOP_LEVEL_BULLET.match(line):
-        paths.update(line_paths[:1])
-        return True
-    ends_list = line.strip() and not line[:1].isspace()
-    return not ends_list
-
-
-def required_structure(plan_lines):
-    """What the plan requires a refactor to keep: {"files": every path its phases' Changes Required entries name,
-    sorted, "deviations": the non-blank lines of its `## Plan Deviations` section, in file order}."""
-    spans, _ = phase_spans(plan_lines)
-    files = set()
-    for _, section in spans:
-        files |= file_entry_paths(plan_lines, section)
-    deviation_indexes = script_utils.heading_section_indexes(plan_lines, DEVIATIONS_HEADING)
-    deviations = [plan_lines[index] for index in deviation_indexes if plan_lines[index].strip()]
-    return {"files": sorted(files), "deviations": deviations}
 
 
 def phase_status_entries(lines, closing_skill):

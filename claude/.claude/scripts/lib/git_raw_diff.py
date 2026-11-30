@@ -3,6 +3,7 @@
 import typing
 
 SUBMODULE_MODE = "160000"
+SYMLINK_MODE = "120000"
 RENAME_OR_COPY = "RC"
 
 

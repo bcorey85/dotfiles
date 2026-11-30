@@ -3812,9 +3812,9 @@ class ReviewFixScriptTest(unittest.TestCase):
         loop_root = script_utils.git_path(self.repo, "review-script") / "loop-script"
         return sorted(loop_root.glob("review-script-*"))
 
-    def launched_review_with_asks(self, home, message=WITH_ASK):
-        """Launches a review that hands back `message` (WITH_ASK by default) and runs its packet. Returns the packet
-        arguments."""
+    def launched_review_with_asks(self, home, message=WITH_ASK, action="present-asks"):
+        """Launches a review that hands back `message` (WITH_ASK by default) and runs its packet, which prints
+        `ACTION: <action>`. Returns the packet arguments."""
         handoff = self.temp_root / "handoff.md"
         handoff.write_text("Review the greeting change.\n")
         code, output = self.launch("--file", "README.md", "--handoff", str(handoff), message=message, HOME=home)
@@ -3823,7 +3823,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         packet_args = shlex.split(packet_command)[2:]
         code, output = self.run_script(packet_args, HOME=home)
         self.assertEqual(code, 0, output)
-        self.assertIn("ACTION: present-asks", output)
+        self.assertIn(f"ACTION: {action}", output)
         return packet_args
 
     def answer_asks_of_a_launched_review(self, home, *outcomes, **extra):
@@ -3845,7 +3845,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"], HOME=home)
         self.assertEqual(code, 0, output)
         self.assertIn("ACTION: done", output)
-        self.assertIn("The first asks-done printed this fix run; run it now unless it already ran.", output)
+        self.assertIn("An earlier asks-done call prepared this fix run; run it now unless it already ran.", output)
         self.assertEqual([line for line in output.splitlines() if line.startswith(LAUNCH_COMMAND)],
                          first_launch_lines)
         self.assertEqual(findings_file.read_text(), findings_before)
@@ -4024,7 +4024,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"], HOME=home)
         self.assertEqual(code, 0, output)
         self.assertIn("ACTION: done", output)
-        self.assertIn("The first asks-done printed this fix run; run it now unless it already ran.", output)
+        self.assertIn("An earlier asks-done call prepared this fix run; run it now unless it already ran.", output)
         self.assertEqual([line for line in output.splitlines() if line.startswith(LAUNCH_COMMAND)],
                          first_launch_lines)
 
@@ -4386,7 +4386,8 @@ class ReviewFixScriptTest(unittest.TestCase):
 
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "accepted"], HOME=home)
         self.assertEqual(code, 2, output)
-        self.assertIn("belongs to an earlier packet", output)
+        self.assertIn("is not the current packet's", output)
+        self.assertIn(kept_launch_lines[0], output)
         self.assertNotIn("use --correct", output)
 
     def test_a_changed_retry_with_the_current_packets_run_pending_names_correct(self):
@@ -4782,7 +4783,8 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "--correct", "accepted", "accepted"])
 
         self.assertEqual(code, 2, output)
-        self.assertIn("earlier packet", output)
+        self.assertIn("is not the current packet's", output)
+        self.assertIn(self.stored_state()["asks_launch_pending"], output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
 
     def test_correct_naming_another_packet_refuses(self):
@@ -4898,7 +4900,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("src/db.ts:5:", output)
         state = self.stored_state()
         self.assertEqual(state["ask_outcomes"], ["rejected", "accepted"])
-        self.assertNotIn("correct_open", state)
         self.assertTrue(state["asks_launch_pending"])
         self.assertNotIn("src/retry.ts:10", self.findings_file().read_text())
         self.assertIn("src/db.ts:5", self.findings_file().read_text())
@@ -4946,9 +4947,8 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertNotIn("is pending", output)
         self.assertIn("src/db.ts:5", self.findings_file().read_text())
         self.assertNotIn("src/retry.ts:10", self.findings_file().read_text())
-        self.assertNotIn("correct_open", self.stored_state())
 
-    def test_correct_open_survives_a_same_packet_rerun(self):
+    def test_a_correction_that_left_no_ask_stays_allowed_after_a_same_packet_rerun(self):
         home = str(self.temp_root / "home")
         packet_args = self.launched_review_with_asks(home)
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"], HOME=home)
@@ -4957,12 +4957,9 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "--correct", "rejected", "accepted"], HOME=home,
                                        FAKE_LEDGER_FAIL_WRITE_CALL=str(fail_call))
         self.assertEqual(code, 2, output)
-        self.assertTrue(self.stored_state()["correct_open"])
 
         code, output = self.run_script(packet_args, HOME=home)
         self.assertEqual(code, 0, output)
-
-        self.assertTrue(self.stored_state()["correct_open"])
 
         rows_before = len(self.ledger_writes())
         code, output = self.run_script(["asks-done", "--by", "user", "--correct", "rejected", "accepted"], HOME=home)
@@ -5009,9 +5006,230 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "rejected", "rejected"], HOME=home)
 
         self.assertEqual(code, 2, output)
-        self.assertIn("None is pending", output)
+        self.assertIn("already launched", output)
         self.assertNotIn("use --correct", output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
+
+    CAPPED_WITH_TWO_ASKS = packet_text(
+        WITH_ASK_FIELDS, status="cap-reached", iter=3, fix_rounds=2,
+        findings_remaining=[{"disposition": "fix", "finding": "edge case in the retry parser",
+                             "file_line": "src/retry.ts:9", "blocker": False}])
+    REWORD = "cap retries at 5, set in the config"
+
+    def session_rejected_capped_packet(self, home):
+        """A launched review that capped with one open finding and two asks, which the session rules rejected."""
+        self.launched_review_with_asks(home, message=self.CAPPED_WITH_TWO_ASKS, action="stop")
+        code, output = self.run_script(["asks-done", "--by", "session", "rejected", "rejected"], HOME=home)
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("asks_launch_pending", self.stored_state())
+        self.assertEqual(self.stored_state()[review_fix_names.ASKS_DECIDED_BY_KEY], ["session", "session"])
+
+    def write_stored_state(self, **changes):
+        state_file = self.repo / ".git" / "review-fix" / "state.json"
+        stored = self.stored_state()
+        changed_state = {**stored, **changes}
+        state_text = json.dumps(changed_state)
+        state_file.write_text(state_text)
+
+    def test_correct_with_no_logged_answers_and_no_launch_line_refuses_and_logs_nothing(self):
+        self.packet(self.ONE_ASK)
+        self.write_stored_state(stage="done", ask_outcomes=[], ask_notes=[])
+        rows_before = len(self.ledger_writes())
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("nothing to change", output)
+        self.assertEqual(len(self.ledger_writes()), rows_before)
+
+    def test_correct_that_needs_a_launch_line_but_finds_no_repo_logs_no_row(self):
+        self.packet(self.ONE_ASK)
+        self.write_stored_state(stage="done", ask_outcomes=["applied"], ask_notes=[""], relaunch_args=[])
+        rows_before = len(self.ledger_writes())
+        gone_repo = self.temp_root / "removed-worktree"
+        with unittest.mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": str(self.store_dir)}):
+            handback_store.record(SESSION, "dispatch", repo=str(gone_repo))
+
+        for attempt in ("first", "retry"):
+            code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted"])
+
+            self.assertEqual(code, 2, f"{attempt}: {output}")
+            self.assertIn(f"{gone_repo} is no longer a git work tree", output, attempt)
+            self.assertEqual(len(self.ledger_writes()), rows_before, attempt)
+            self.assertEqual(self.stored_state()["ask_outcomes"], ["applied"], attempt)
+
+    def test_a_resume_that_overturns_a_session_rejected_ask_logs_it_and_fixes_it_with_the_open_finding(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        rows_before = len(self.ledger_writes())
+
+        code, output = self.run_script(["asks-done", "--by", "user", "rejected", f"modified:{self.REWORD}"],
+                                       HOME=home)
+        self.assertEqual(code, 2, output)
+        self.assertIn("--correct", output)
+        self.assertEqual(len(self.ledger_writes()), rows_before)
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "rejected",
+                                        f"modified:{self.REWORD}"], HOME=home)
+
+        self.assertEqual(code, 0, output)
+        new_rows = self.ledger_writes()[rows_before:]
+        self.assertEqual([row["ask_outcome"] for row in new_rows], ["modified"])
+        self.assertEqual(new_rows[0]["finding_id"], INDEX_ASK["finding_id"])
+        self.assertEqual(self.rejected_texts(), ["src/retry.ts:10 Should retries be capped at 3 or configurable?"])
+        self.assertIn(self.REWORD, self.findings_file().read_text())
+        launch_line = output.splitlines()[-1]
+        self.assertTrue(launch_line.startswith(LAUNCH_COMMAND), output)
+        self.assertEqual(self.stored_state()["asks_launch_pending"], launch_line)
+
+        also_fix = self.write_run_folder_findings("- src/retry.ts:9 edge case in the retry parser\n")
+        launch_args = [*shlex.split(launch_line)[2:], "--also-fix", str(also_fix)]
+        fake_dir = self.temp_root / "fake-claude"
+        fake_dir.mkdir()
+        fake_claude = fake_dir / "claude"
+        fake_claude.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "prompt = sys.stdin.read()\n"
+            f"temp_name = os.path.join({str(fake_dir)!r}, 'writing-' + str(os.getpid()))\n"
+            f"final_name = os.path.join({str(fake_dir)!r}, 'prompt-' + str(os.getpid()) + '.json')\n"
+            "with open(temp_name, 'w') as handle:\n"
+            "    handle.write(json.dumps(prompt))\n"
+            "os.replace(temp_name, final_name)\n"
+            "print(json.dumps({'result': 'Fixed 1. Fixed 2.', 'session_id': 'fake-' + str(os.getpid()),\n"
+            "                  'usage': {'input_tokens': 1, 'output_tokens': 1}}))\n")
+        fake_claude.chmod(0o755)
+        path_with_fake = f"{fake_dir}{os.pathsep}{os.environ['PATH']}"
+
+        code, output = self.run_script([*launch_args, "--no-review"], HOME=home, PATH=path_with_fake)
+
+        self.assertEqual(code, 0, output)
+        deadline = time.monotonic() + 60
+        while not list(fake_dir.glob("prompt-*.json")) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        prompt_files = sorted(fake_dir.glob("prompt-*.json"))
+        self.assertTrue(prompt_files, output)
+        coder_prompts = [json.loads(prompt_file.read_text()) for prompt_file in prompt_files]
+        self.assertEqual(len(coder_prompts), 1, (code, output))
+        self.assertIn(self.REWORD, coder_prompts[0])
+        self.assertIn("edge case in the retry parser", coder_prompts[0])
+
+    def write_run_folder_findings(self, text):
+        run_folder = script_utils.git_path(self.repo, "code-phase")
+        run_folder.mkdir(parents=True, exist_ok=True)
+        findings_file = run_folder / review_fix_names.RUN_FOLDER_FINDINGS_NAME
+        findings_file.write_text(text)
+        return findings_file
+
+    def test_the_first_print_of_a_correction_removes_a_stale_run_folder_findings_file(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        stale = self.write_run_folder_findings("- an earlier run's finding\n")
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "rejected",
+                                        f"modified:{self.REWORD}"], HOME=home)
+
+        self.assertEqual(code, 0, output)
+        self.assertFalse(stale.exists())
+        self.assertIn(review_fix_asks.STALE_RUN_FOLDER_FINDINGS_REMOVED, output)
+
+    def test_a_later_correction_keeps_the_run_folder_findings_file(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "rejected",
+                                        f"modified:{self.REWORD}"], HOME=home)
+        self.assertEqual(code, 0, output)
+        kept = self.write_run_folder_findings("- src/retry.ts:9 edge case in the retry parser\n")
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "modified:cap at 4", "rejected"],
+                                       HOME=home)
+
+        self.assertEqual(code, 0, output)
+        self.assertTrue(kept.exists())
+
+    def test_a_correction_that_failed_on_its_second_row_removes_the_stale_findings_file_on_the_retry(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        stale = self.write_run_folder_findings("- an earlier run's finding\n")
+        answers = ["asks-done", "--correct", "--by", "user", f"modified:{self.REWORD}", f"modified:{self.REWORD}"]
+        fail_call = fake_ledger.write_call_count(self.ledger_env) + 2
+
+        code, output = self.run_script(answers, HOME=home, FAKE_LEDGER_FAIL_WRITE_CALL=str(fail_call))
+        self.assertEqual(code, 2, output)
+
+        code, output = self.run_script(answers, HOME=home)
+
+        self.assertEqual(code, 0, output)
+        self.assertFalse(stale.exists())
+        self.assertIn(review_fix_asks.STALE_RUN_FOLDER_FINDINGS_REMOVED, output)
+
+    def test_a_correction_that_leaves_no_ask_and_one_that_brings_one_back_keep_a_run_folder_findings_file(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted", "rejected"], HOME=home)
+        self.assertEqual(code, 0, output)
+        kept = self.write_run_folder_findings("- src/retry.ts:9 edge case in the retry parser\n")
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "rejected", "rejected"], HOME=home)
+        self.assertEqual(code, 0, output)
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted", "rejected"], HOME=home)
+
+        self.assertEqual(code, 0, output)
+        self.assertTrue(kept.exists())
+
+    def test_a_retry_after_equal_answers_in_a_kept_packet_does_not_name_correct(self):
+        kept_ask = ask_entry("kept", "kept.ts:1", finding_id="a1b2c3d4e5f60041", question="kept?", change="c")
+        kept_packet = packet_text(CLEAN_EMPTY_FIELDS, ask=[kept_ask])
+        self.packet(kept_packet)
+        kept_state = self.stored_state()
+        kept_id = kept_state["packet_id"]
+        current_ask = ask_entry("now", "now.ts:2", finding_id="a1b2c3d4e5f60042", question="now?", change="c")
+        current_packet = packet_text(CLEAN_EMPTY_FIELDS, ask=[current_ask])
+        self.packet(current_packet)
+        current_state = self.stored_state()
+        current_id = current_state["packet_id"]
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", current_id, "rejected"])
+        self.assertEqual(code, 0, output)
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", kept_id, "rejected"])
+        self.assertEqual(code, 0, output)
+
+        code, output = self.run_script(["asks-done", "--by", "session", "accepted"])
+
+        self.assertEqual(code, 2, output)
+        self.assertNotIn("use --correct", output)
+
+    def test_correct_while_a_redispatch_or_plan_impact_ruling_is_open_names_the_stage_and_logs_nothing(self):
+        self.packet(self.ONE_ASK)
+        code, output = self.run_script(["asks-done", "--by", "user", "rejected"])
+        self.assertEqual(code, 0, output)
+        for stage in ("redispatch", "plan-impact"):
+            with self.subTest(stage):
+                self.write_stored_state(stage=stage)
+                rows_before = len(self.ledger_writes())
+
+                code, output = self.run_script(["asks-done", "--by", "user", "--correct", "accepted"])
+
+                self.assertEqual(code, 2, output)
+                self.assertIn(f"stage {stage}", output)
+                self.assertNotIn("unlogged asks", output)
+                self.assertEqual(len(self.ledger_writes()), rows_before)
+
+    def test_a_retry_with_new_answers_after_a_kept_packet_does_not_name_correct(self):
+        self.packet(self.ONE_ASK)
+        kept_id = self.stored_state()["packet_id"]
+        self.packet(WITH_ASK)
+        current_id = self.stored_state()["packet_id"]
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", current_id, "rejected",
+                                        "rejected"])
+        self.assertEqual(code, 0, output)
+        code, output = self.run_script(["asks-done", "--by", "session", "--packet", kept_id, "rejected"])
+        self.assertEqual(code, 0, output)
+
+        code, output = self.run_script(["asks-done", "--by", "session", "accepted"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("asks-done is a retry", output)
+        self.assertNotIn("use --correct", output)
 
     def test_correct_with_only_a_note_on_an_accepted_answer_counts_as_unchanged(self):
         home = str(self.temp_root / "home")

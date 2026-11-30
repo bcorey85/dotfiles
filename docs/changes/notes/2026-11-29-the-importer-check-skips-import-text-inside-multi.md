@@ -26,7 +26,7 @@ The rerun branch review reproduced it at the command, decision 26 of `docs/plans
 
 ## Result
 
-The test above fails without the change, and six reader cases pin the strings. The close pass changed only the module docstring of `import_statements.py`. A stray backtick or quote hides later imports, which is a miss.
+The test above fails without the change, and six reader cases pin the strings. The close pass changed only the module docstring of `import_statements.py`. A stray backtick or quote hides later imports, which is a miss. Three shapes are still not blanked, so import text inside them reads as an import and a sound plan can fail: a template literal nested in another, a quoted JS string continued with backslash-newline, and a nested Rust block comment (blanking ends at its first close). No real file of those shapes was seen.
 
 ## Watch
 

@@ -5,6 +5,9 @@ Reads Python `from ... import`, the JS family (`import`, `export ... from`, `req
 language gives ImportStatement rows; `imported_files` resolves a row against the module paths of a tree.
 JS and Rust text is read with comments and multi-line string bodies (JS template literals, Rust strings and raw
 strings) blanked, so import text inside them is no statement; a stray backtick or quote may hide later imports.
+Three shapes are not blanked, so import text inside them still reads as a statement: a JS template literal nested in
+another (inside a `${...}`), a quoted JS string continued with backslash-newline, and a nested Rust block comment
+(blanking ends at the first `*/`).
 Raises ImportReadError on text that does not parse."""
 import ast
 import pathlib

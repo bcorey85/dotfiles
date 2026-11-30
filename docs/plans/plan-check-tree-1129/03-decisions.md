@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 31/31 resolved
+> Status: 32/32 resolved
 
 ## Queue
 
@@ -36,6 +36,7 @@
 - [x] D29. Brace lists on a File line — from the close pass
 - [x] D30. The denied test edit of the close pass — from a permission denial
 - [x] D31. Two function names the duplicate check refuses — from the GitHub run
+- [x] D32. The docstring over-claim and the three unblanked import shapes — from the branch review
 
 ## Resolved
 
@@ -89,6 +90,7 @@
 - **Reasoning:** a check that cannot run says nothing about the plan, and a false failure stops a ticket.
 - **Alternatives rejected:** fail: a shallow clone or a missing `rg` stops every plan.
 - **Trade-off accepted:** on such a machine the checks are off, and say so.
+- **Correction (decision 32):** with `rg` missing from PATH the older Automated Verification row fails an untagged item (measured exit 1), and the new check adds only its one line; the case the test pins is an `rg` that cannot start.
 
 ### 9. Entry reader
 - **Choice:** `FILE_ENTRY`, `file_entry_paths`, `_collect_entry_paths` and `required_structure` move from `plan_format` to a new `lib/plan_file_entries.py` with one per-entry reader (phase, lines, paths, marks, text); `file_entry_paths` derives from it and its callers are repointed. A wrapped `**Files**:` line counts to the end of the entry's list. In the new checks only, an entry that is a folder (`dir/`) or a glob lists the files below it.
@@ -221,6 +223,15 @@
 - **Reasoning:** neither pair has code to move: `run_git` already calls `script_utils.run_or_raise`, and the two `walk` functions are unrelated.
 - **Staleness:** the four corpus rows of decision 28 stay overridden, not passed, only while the syntax tree of each changed non-test Python file equals the one at `181cb2657` with the two names mapped back. Result: equal for `code/plan_ban_check.py`, `code/plan_base.py`, `lib/git_tree_files.py` and `lib/rg_arguments.py`; in the last one the name in the module docstring is mapped too.
 - Ruled by agent-evals-c3-owner (criteria owner `session`, a session ruling), 2026-11-29. No Done when line changes.
+
+### 32. The docstring over-claim and the three unblanked import shapes
+- **Finding:** the branch review ran three shapes that the blanking of decision 26 does not cover, so import text inside them reads as a statement: a template literal nested in another, a quoted JS string continued with backslash-newline, and a nested Rust block comment (blanking ends at its first close). The module docstring of `import_statements` and the docstring of `blank_slash_comments` claimed more.
+- **Choice:** option 1, docstring edits only: both docstrings and the change note now name the limit. No code change, no sweep.
+- **Staleness:** the four corpus rows of decision 28 stay overridden, not passed, only if the syntax tree of each changed non-test Python file equals the one at `181cb2657` once the two renamed functions are mapped (the `rg_arguments` docstring name included) and the two docstrings above are removed. AST result per file: equal for `code/plan_ban_check.py`, `code/plan_base.py`, `lib/code_text.py`, `lib/git_tree_files.py`, `lib/import_statements.py` and `lib/rg_arguments.py`; no other non-test Python file changed.
+- **Limits recorded, no code:** no criterion names the three shapes and the review showed no real file of those shapes. A sound plan can fail on them. They stay a risk under AC16, which stays overridden, not passed.
+- **Accepted:** the `rg_arguments` docstring rename, and the spec interface and change note edits of decision 31.
+- **Text fixes:** findings on the old function names in the spec, the name of the missing-`rg` test, and the spec text for the missing-`rg` case, the Rust crate-root rule, the string blanking and the symbol exclusions are fixed as text by this session's own ruling.
+- Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

@@ -194,7 +194,8 @@ def blank_slash_comments(code, quotes="'\"`", block_quotes="", rust=False):
     hold. A quote in `quotes` opens a string that a backslash escapes in and a newline ends, and keeps its body. A
     quote in `block_quotes` opens a string that runs past newlines to its unescaped close, and its body is blanked,
     so text in it reads as neither comment nor code; with `rust`, a raw string `r#"..."#` is such a string, and a
-    char literal such as `'"'` opens none. An unclosed `/*` blanks to the end, and an unclosed block string likewise."""
+    char literal such as `'"'` opens none. An unclosed `/*` blanks to the end, and an unclosed block string likewise.
+    Block comments do not nest: a nested one is blanked only to its first `*/`."""
     blanked = []
     quote = None
     index = 0

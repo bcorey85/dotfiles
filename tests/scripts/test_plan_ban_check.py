@@ -430,7 +430,7 @@ class BanDamageTest(BanCheckCase):
         self.assertIn(expected, done.stdout)
         self.assertTrue(done.stdout.startswith(f"{plan or self.plan}:"), done.stdout)
 
-    def test_rg_missing_from_the_path_is_one_line_and_no_failure(self):
+    def test_rg_that_cannot_start_is_one_line_and_no_failure(self):
         self.commit_base()
         bin_folder = self.scratch / "bin"
         bin_folder.mkdir()

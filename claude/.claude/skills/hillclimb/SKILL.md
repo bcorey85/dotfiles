@@ -7,7 +7,7 @@ allowed-tools: [Bash, Read, Glob, Grep, Skill, mcp__ledger__search, mcp__ledger_
 
 # Hillclimb — fixes to the environment from one session
 
-Every change to a skill, agent or log is the user's call: queue the candidates that clear the bar in `## Queue` and log each one you queued or skipped.
+Every change to a skill, agent or log is the user's call: queue the candidates that clear the bar in `## Queue`, log each one you queued and count the ones you skipped.
 
 Read one session, for waste first and then for what else went wrong, and propose changes to the Claude toolkit that would have made it go better.
 
@@ -37,6 +37,7 @@ Waste of any sort comes first: tokens, calls, time, context, a rework round, a r
 - a step in the wrong owner: the main session doing work a subagent, lane or script could own, or a hop that only relays
 - a model or context mismatch: Opus where Sonnet would do, a poll or subagent that re-reads context to do nothing
 - a stop for the user, or a stop for a ruling the session could make itself
+- the user corrected the session, repeated an instruction, or said a message was unclear; a new request is none of these
 
 Then list each other moment that went wrong:
 
@@ -45,12 +46,6 @@ Then list each other moment that went wrong:
 - a fact the agent could not reach (a log, a service, a machine)
 
 Each moment carries its block index or turn and a short quote. A cost repeated over many turns is one moment that lists every turn. Drop any candidate you cannot tie to a moment.
-
-Price each moment with one call, and paste the line it prints, unchanged, on that candidate's line in the report:
-
-- Export file: `python3 ~/.claude/scripts/tools/moment_price.py price <file> <first>-<last>`
-- Live session: `python3 ~/.claude/scripts/tools/moment_price.py price --session <id> --since <first block ts> --until <last block ts>`, with the times `mcp__ledger__session` prints.
-- The script stops with a reason: paste `unpriced: <reason>` in place of the line.
 
 ## Read the environment
 
@@ -76,6 +71,7 @@ Classify each mistake first. A mechanical one (a fixed pattern, a banned API, a 
 | Stage or pass that changed nothing | A cut, or a cheaper step, under the cut rule below; bench a cut as a removal round |
 | Step in the wrong owner | Move the step between main session, subagent, lane and script in the skill or `orchestration.md` |
 | Model or context mismatch | Change the agent's `model`, what its brief carries, or the loop's interval |
+| User correction, repeated instruction or unclear message | Name the steering line that failed (`file:line`), or write `no steering line`. A line that exists and was not followed: a check, a reword of that line, or a cut of it under the cut rule below, never a second copy of it |
 | Stop for the user or a ruling | Let the session rule in the skill that stopped, or make the step a script |
 
 A cut takes out or merges away a stage, rule, agent or step that did not earn its cost. Name one, in any list, only with a work-log count behind it:
@@ -106,6 +102,12 @@ Queue what is left when one of these holds, and skip the rest:
 
 When the `same idea` match of a candidate you queue is closed and the moment came after that fix, name the match in `--not-dup`.
 
+Price only a candidate you queue, with one call, and paste the line it prints, unchanged, on its line in the report:
+
+- Export file: `python3 ~/.claude/scripts/tools/moment_price.py price <file> <first>-<last>`
+- Live session: `python3 ~/.claude/scripts/tools/moment_price.py price --session <id> --since <first block ts> --until <last block ts>`, with the times `mcp__ledger__session` prints.
+- The script stops with a reason: paste `unpriced: <reason>` in place of the line.
+
 A component id is kebab-case, such as `script/build-queue`. One command for each candidate you queue:
 
 ```bash
@@ -122,11 +124,13 @@ On the work machine, write only the toolkit part: no work code, paths, ticket te
 
 ## Report
 
-A log of every candidate, at most 7, in three lists:
+Before the log, write the waste check: one line for each waste kind in `## Find the moments`: the kind, then the index and a short quote of each moment you found in it, or `none`. On the line for corrections, each moment also names the steering line that failed, or `no steering line`.
 
-- `Queued` and `Skipped`: toolkit candidates. Each list holds the waste first, then the rest, and each part is ordered by the `tokens` total of the price line, largest first; a line marked `unpriced` goes last in its part. Each line: title, its row in the table above, the moment (index + quote), its price line, then the queue file written, or the reason it was skipped and the queue match. An environment finding has no moment: its price line is `unpriced: no moment`.
+The log:
+
+- `Queued`: each candidate you queued, at most 7. The list holds the waste first, then the rest, and each part is ordered by the `tokens` total of the price line, largest first; a line marked `unpriced` goes last in its part. Each line: title, its row in the table above, the moment (index + quote), its price line, then the queue file written. An environment finding has no moment: its price line is `unpriced: no moment`.
+- `Raised`: each open queue item you raised, with its queue file. Leave the list out when you raised none.
+- `Skipped`: one line with a count for each reason, `fleet-only` among them, such as `fleet-only 3, one repo 1, one-time slip 2, open match 1`. No line and no price for a skipped candidate.
 - `Project repo`: fixes that land only in the project repo. Each line: title, the moment (index + quote), the file it would change. These are never queued.
 
 Findings from reading the environment cite the file and line in place of a moment.
-
-Before you report, check the mix. When every candidate is a script or a check, read the session again for the last four waste kinds and add each you find.

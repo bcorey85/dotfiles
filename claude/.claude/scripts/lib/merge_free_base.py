@@ -9,11 +9,12 @@ merges are listed: a merged-in tip already holds what the merges inside its own 
 A fold that conflicts only in notes paths (`notes_paths.is_notes_path`, with the list committed at HEAD: Markdown under
 docs/ or at a listed path, plans included) takes the merged-in parent's side of each, or deletes the path when that
 parent has no entry; the conflict entries come from `git merge-tree --write-tree -z` and the resolved tree is written
-through a temporary index. When two merged-in parents conflict in the same notes path, the base holds only the last
-parent's side, so the diff also shows the earlier parent's change to that page. Every git call of the fold runs at
-the repo's top level, so the paths read as root-relative. A conflict in any other path raises MergeConflictError
-naming the conflicted paths; a conflict that git lists no path for raises it with git's stderr, or `git named no
-conflicted path` when stderr is empty.
+through a temporary index. On a notes page on which a merged-in parent conflicts with the base folded so far, the
+base holds only that parent's side of the page, so the diff can also show page changes the base already held: the
+branch's own from before the base, or those of an earlier parent that the later parent does not hold. Every git call
+of the fold runs at the repo's top level, so the paths read as root-relative. A conflict in any other path raises
+MergeConflictError naming the conflicted paths; a conflict that git lists no path for raises it with git's stderr,
+or `git named no conflicted path` when stderr is empty.
 
 `resolve_base(repo, base, name)` replaces a base that is no ancestor of HEAD with its merge base with HEAD, and
 returns a `BaseResolution` that says whether the base moved.
@@ -191,6 +192,15 @@ def resolve_notes_conflicts(top, merge, parent, merge_result, stderr):
     return take_parent_side(top, merge_result)
 
 
+def commit_of_tree(top, tree, parents, message):
+    """A commit object (no ref) with `tree` and `parents`. Raises MergeBaseGitError when git fails."""
+    parent_args = [arg for parent in parents for arg in ("-p", parent)]
+    made = _git(top, *GIT_USER, "commit-tree", "--no-gpg-sign", tree, *parent_args, "-m", message)
+    if made.returncode != 0:
+        raise MergeBaseGitError(f"git commit-tree for {tree} failed: {made.stderr.strip()}")
+    return made.stdout.strip()
+
+
 def fold_parent(top, merge, current, parent):
     """The commit that folds `parent` into `current`. A conflict only in notes paths takes `parent`'s side of each
     path. Raises MergeConflictError when any other path conflicts or git names none, and MergeBaseGitError when git
@@ -203,16 +213,13 @@ def fold_parent(top, merge, current, parent):
     tree = merge_result.tree
     if merged.returncode == MERGE_TREE_CONFLICT_EXIT:
         tree = resolve_notes_conflicts(top, merge, parent, merge_result, merged.stderr)
-    made = _git(top, *GIT_USER, "commit-tree", "--no-gpg-sign", tree, "-p", current, "-m",
-                f"review base: {parent} folded in")
-    if made.returncode != 0:
-        raise MergeBaseGitError(f"git commit-tree for {tree} failed: {made.stderr.strip()}")
-    return made.stdout.strip()
+    return commit_of_tree(top, tree, [current, parent], f"review base: {parent} folded in")
 
 
 def merge_free_base(repo, base):
-    """`base`, or a commit object whose tree has every merged-in parent of base..HEAD folded into `base` (two parents
-    that conflict in one notes path leave only the last one's side; see the module docstring). Raises
+    """`base`, or a commit object whose tree has every merged-in parent of base..HEAD folded into `base` (a notes
+    page on which a merged-in parent conflicts with the base folded so far keeps only that parent's side; see the
+    module docstring). Raises
     MergeConflictError, naming the merge, when a parent conflicts in a path that is no notes path or git names no
     conflicted path, and MergeBaseGitError when git fails or `repo` is in no work tree."""
     top = script_utils.repo_root(repo)
@@ -222,4 +229,7 @@ def merge_free_base(repo, base):
     for merge in merge_commits(top, base):
         for parent in merged_in_parents(top, merge):
             current = fold_parent(top, merge, current, parent)
-    return current
+    if current == base:
+        return base
+    # One parent only, so `git merge-base HEAD <it>` stays `base`.
+    return commit_of_tree(top, f"{current}^{{tree}}", [base], "review base: parents folded in")

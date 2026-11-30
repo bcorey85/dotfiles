@@ -14,7 +14,7 @@ test: "tests/scripts/test_review_launch.py::ReviewLaunchTest::test_the_push_gate
 
 ## Change
 
-The fold of a merged-in parent into the review base (`merge_free_base`) now takes the parent's side of each conflicted path when every conflicted path is a notes path. Before, any conflict stopped the launch. A conflict in any other path still stops it. phase_start's `ticked_since` also subtracts the phases done at `kept_head`, since a folded plan can now lack a tick the branch made before `kept_head`.
+The fold of a merged-in parent into the review base (`merge_free_base`) now takes the parent's side of each conflicted path when every conflicted path is a notes path. Before, any conflict stopped the launch. A conflict in any other path still stops it. Each fold commit keeps the merged-in parent as a git parent, so a second merge of the same branch is folded against the first. phase_start's `ticked_since` also subtracts the phases done at `kept_head`, since a folded plan can now lack a tick the branch made before `kept_head`.
 
 ## Evidence
 
@@ -22,7 +22,7 @@ A replay of seven merge shapes: the shapes where a generated page conflicted fai
 
 ## Result
 
-A review launch accepts the base the push gate names after a master merge whose only fold conflicts are in notes paths. A fold conflict in a code file still refuses. When two merged-in parents conflict in the same notes path, the base holds only the last parent's side, so the review diff also shows the earlier parent's change to that page.
+A review launch accepts the base the push gate names after a master merge whose only fold conflicts are in notes paths. A fold conflict in a code file still refuses. On a notes page on which a merged-in parent conflicts with the base folded so far, the base holds only that parent's side of the page, so the review diff can also show page changes the base already held: the branch's own from before the base, or those of an earlier parent that the later parent does not hold.
 
 ## Watch
 

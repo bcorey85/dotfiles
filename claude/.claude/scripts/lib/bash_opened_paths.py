@@ -9,13 +9,10 @@ import shell_expansion
 import shell_statements
 import shell_steps
 
-IN_PLACE = "in place"
-SCRIPT_INLINE = "script in the word"
-SCRIPT_NEXT = "script in the next word"
-# The options of each reader that take the next word as their value. `sed` options are read by `_sed_effect`.
+# The options of each reader that take the next word as their value.
 VALUE_OPTIONS = {
     "cat": (), "head": ("-n", "-c", "--lines", "--bytes"), "tail": ("-n", "-c", "--lines", "--bytes"),
-    "sed": (), "less": ("-p", "-b", "-h", "-j", "-t", "-x", "-y", "-z"),
+    "sed": ("-e", "-f", "--expression", "--file"), "less": ("-p", "-b", "-h", "-j", "-t", "-x", "-y", "-z"),
     "bat": ("-l", "--language", "-r", "--line-range", "--theme", "--style", "-H", "--highlight-line"),
     "nl": ("-b", "-d", "-f", "-h", "-i", "-l", "-n", "-s", "-v", "-w"),
 }
@@ -46,9 +43,7 @@ def _reader_operands(name, raw_operands, directory):
     words = [shell_command_words.unquoted_word(raw) for raw in raw_operands]
     value_options = VALUE_OPTIONS[name]
     value_letters = shell_command.one_letter_options(value_options)
-    sed_effects = [_sed_effect(word) for word in _option_words(words)] if name == "sed" else []
-    has_script_option = any(effect in (SCRIPT_INLINE, SCRIPT_NEXT) for effect in sed_effects)
-    skip_script = name == "sed" and not has_script_option
+    skip_script = name == "sed" and not any(_gives_script(word, value_options) for word in _option_words(words))
     operands = []
     skip_next = False
     options_end = False
@@ -60,12 +55,8 @@ def _reader_operands(name, raw_operands, directory):
             options_end = True
             continue
         if not options_end and word.startswith("-") and word != "-":
-            if name == "sed":
-                effect = _sed_effect(word)
-                if effect == IN_PLACE:
-                    return []
-                skip_next = effect == SCRIPT_NEXT
-                continue
+            if name == "sed" and _is_in_place(word, value_letters):
+                return []
             skip_next = word in value_options or shell_command.value_letter_ends_cluster(word, value_letters)
             continue
         if skip_script:
@@ -88,19 +79,17 @@ def _option_words(words):
     return [word for word in before_separator if word.startswith("-") and word != "-"]
 
 
-def _sed_effect(word):
-    """What a sed option word does: IN_PLACE, a script given in the word or in the next word, or None."""
+def _is_in_place(word, value_letters):
+    """True for a sed option that edits in place: `--in-place[=SUFFIX]`, or `i` in a short cluster before any letter
+    that takes a value."""
     if word.startswith("--"):
-        if word == "--in-place" or word.startswith("--in-place="):
-            return IN_PLACE
-        if word.startswith(("--expression=", "--file=")):
-            return SCRIPT_INLINE
-        if word in ("--expression", "--file"):
-            return SCRIPT_NEXT
-        return None
-    for position, letter in enumerate(word[1:], 1):
-        if letter == "i":
-            return IN_PLACE
-        if letter in "ef":
-            return SCRIPT_INLINE if position + 1 < len(word) else SCRIPT_NEXT
-    return None
+        return word.partition("=")[0] == "--in-place"
+    return "i" in shell_command.flags_before_value(word, value_letters)
+
+
+def _gives_script(word, value_options):
+    """True for a sed option that gives the script: `--expression` or `--file` (with or without `=`), or a short
+    cluster that holds `e` or `f`."""
+    if word.startswith("--"):
+        return word.partition("=")[0] in value_options
+    return shell_command.first_value_letter(word, value_options) is not None

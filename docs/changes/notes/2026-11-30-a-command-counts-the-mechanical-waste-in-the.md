@@ -21,6 +21,8 @@ test: "tests/scripts/test_hillclimb_waste.py::HillclimbWasteTests::test_a_run_pr
 
 Three functions are renamed, because the duplicate-code check refuses a name two toolkit files define: `judge_rendered_item`, `result_part_text` and `waste_report_lines`. Nothing they do changed.
 
+The repeat grouping, the sed options and the delivery lists are simpler with the same result, and moments that tie on rows now print in a fixed order.
+
 ## Evidence
 
 Readers were the only way to find waste a script can count.
@@ -52,7 +54,9 @@ Reader tokens on that window, Sonnet readers, read from the readers' own transcr
 |---|---|---|---|---|
 | before | 28 | 195 | 2.4M | 15.9M |
 | after, every reader | 24 | 124 of 127 | 2.02M | 13.81M |
-| after, without the stopped t7 reader | 23 | 124 of 127 | 1.97M | 13.58M |
+| after, without the stopped t7 reader | 23 | not counted | 1.97M | 13.58M |
+
+The row without the stopped reader takes out its tokens only; t7 pages 1 to 16 were read by that reader alone.
 
 The after run is incomplete: `check` exits 1 with 10 of 10 transcripts and 124 of 127 pages read, and group shared1 is unread, so the after numbers are a floor. The run was listed by the base code and read by the new code. The pair measures no token saving, and this run is no evidence for the page count, the memory or the moments above.
 

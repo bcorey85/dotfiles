@@ -6,6 +6,7 @@ is kept as a hash and a length. Row numbers and times are the ones the pages pri
 `script_utils`, `shell_command_words`, `stored_result`, `transcript_lines` and `transcript_pages`."""
 import collections
 import dataclasses
+import itertools
 from typing import NamedTuple
 
 import bash_opened_paths
@@ -166,11 +167,15 @@ class _Call:
         return parts
 
 
-class _Delivery(NamedTuple):
+class _Notification(NamedTuple):
+    row: _Row
+    chars: int
+
+
+class _Message(NamedTuple):
     row: _Row
     chars: int
     digest: str
-    is_message: bool
 
 
 def poll_runs(calls):
@@ -208,33 +213,20 @@ def repeat_runs(calls, polled):
     """The unbroken runs of two or more calls with one key, no error and one result. An Edit or Write does not break
     a run of another call; a poll call, a sleep call, or a call of another key does. Write calls make their own runs,
     which any other call breaks."""
-    groups = []
-    current = []
-    current_write = []
-    for call in calls:
+    without_writes = [call for call in calls if not call.is_write]
+    write_runs = [run for run in _equal_runs(calls, polled) if run[0].is_write]
+    return _equal_runs(without_writes, polled) + write_runs
+
+
+def _equal_runs(calls, polled):
+    """The runs of two or more neighbouring calls with one key and one result; a call that cannot repeat is alone."""
+    def run_key(call):
         repeatable = (call.result_hash is not None and call.error is None and not call.is_sleep
                       and call.index not in polled)
-        if call.is_write:
-            if repeatable and current_write and _equal_call(call, current_write[-1]):
-                current_write.append(call)
-                continue
-            groups.append(current_write)
-            current_write = [call] if repeatable else []
-            continue
-        groups.append(current_write)
-        current_write = []
-        if repeatable and current and _equal_call(call, current[-1]):
-            current.append(call)
-            continue
-        groups.append(current)
-        current = [call] if repeatable else []
-    groups.append(current)
-    groups.append(current_write)
-    return [group for group in groups if len(group) >= 2]
+        return (call.key, call.result_hash) if repeatable else call.index
 
-
-def _equal_call(call, earlier):
-    return call.key == earlier.key and call.result_hash == earlier.result_hash
+    runs = [list(run) for _key, run in itertools.groupby(calls, run_key)]
+    return [run for run in runs if len(run) >= 2]
 
 
 def failed_chains(calls):
@@ -287,7 +279,8 @@ class _Reader:
         self.unread_after = set()
         self.reread_calls = []
         self.file_references = []
-        self.deliveries = collections.defaultdict(list)
+        self.messages = collections.defaultdict(list)
+        self.notifications = collections.defaultdict(list)
         self.queue_rows = collections.defaultdict(list)
         self.interrupts = []
         self.oversized = []
@@ -423,11 +416,11 @@ class _Reader:
     def _delivery_texts(self, row, text):
         for found in loop_transcript.AGENT_MESSAGE.finditer(text):
             message = found.group(2).strip()
-            delivery = _Delivery(row, len(message), transcript_pages.text_hash(message), True)
-            self.deliveries[found.group(1)].append(delivery)
+            delivery = _Message(row, len(message), transcript_pages.text_hash(message))
+            self.messages[found.group(1)].append(delivery)
         for found in loop_transcript.NOTIFIED_TASK.finditer(text):
-            delivery = _Delivery(row, len(text), "", False)
-            self.deliveries[found.group(1)].append(delivery)
+            notification = _Notification(row, len(text))
+            self.notifications[found.group(1)].append(notification)
 
     def _queue(self, row, record):
         content = record.get("content")
@@ -447,7 +440,7 @@ class _Reader:
         found.extend(self._file_reference_moments())
         found.extend(self._interrupt_moments(found))
         found = [moment for moment in found if moment is not None]
-        return sorted(found, key=lambda moment: moment.rows)
+        return sorted(found, key=_moment_order)
 
     def _call_rules(self):
         polls = poll_runs(self.calls)
@@ -500,19 +493,16 @@ class _Reader:
 
     def _delivery_moments(self):
         found = []
-        for agent, events in self.deliveries.items():
-            messages = [event for event in events if event.is_message]
-            notes = [event for event in events if not event.is_message]
+        for agent, messages in self.messages.items():
+            notes = self.notifications.get(agent, [])
             by_text = collections.defaultdict(list)
             for message in messages:
                 by_text[message.digest].append(message)
-            repeated = [same for same in by_text.values() if len(same) > 1]
-            grouped = {id(message) for same in repeated for message in same}
-            for same in repeated:
-                found.append(self._equal_messages(agent, same, messages, notes))
-            for message in messages:
-                if id(message) not in grouped:
-                    found.append(self._paired(agent, message, messages, notes))
+            for same in by_text.values():
+                if len(same) > 1:
+                    found.append(self._equal_messages(agent, same, messages, notes))
+                else:
+                    found.append(self._paired(agent, same[0], messages, notes))
         return found
 
     def _equal_messages(self, agent, same, messages, notes):
@@ -559,6 +549,12 @@ class _Reader:
                           if any(abs(row.number - n) <= 1 for n in moment.rows))
         return [self._moment(INTERRUPTED, True, [(row, chars)], "", "", "interrupted with no call result")
                 for row, chars in self.interrupts if row.number not in merged]
+
+
+def _moment_order(moment):
+    """Sort by rows; moments that tie on rows fall back to kind, tool, target, detail and size, so the order never
+    depends on the order the rules found them in."""
+    return (moment.rows, moment.kind, moment.tool, moment.target, moment.detail, moment.item_chars)
 
 
 def _notes_before_next_message(notes, messages, first_row, report_row):

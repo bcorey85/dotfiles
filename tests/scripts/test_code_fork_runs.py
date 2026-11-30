@@ -154,14 +154,14 @@ class ForkIsRunningTest(unittest.TestCase):
         no_stamp = [tool_use()]
         no_stamp[0].pop("timestamp", None)
         bad_stamp = [{**tool_use(), "timestamp": "not a time"}]
-        cases = (("no transcript", None, START), ("empty transcript", [], START),
-                 ("no conversation record", [{"type": "attachment", "message": {}}], START),
-                 ("no timestamp", no_stamp, START), ("bad timestamp", bad_stamp, START))
-        for label, records, process_start in cases:
+        cases = (("no transcript", None), ("empty transcript", []),
+                 ("no conversation record", [{"type": "attachment", "message": {}}]),
+                 ("no timestamp", no_stamp), ("bad timestamp", bad_stamp))
+        for label, records in cases:
             with self.subTest(label):
                 if records is not None:
                     self.write(records)
-                self.assertFalse(self.running(process_start))
+                self.assertFalse(self.running())
                 self.transcript.unlink(missing_ok=True)
 
     def test_a_handback_call_behind_a_large_result_is_found(self):

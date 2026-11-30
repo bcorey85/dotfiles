@@ -1,7 +1,7 @@
 # Design Decisions — code-launch-gate-1129
 
 > Research: ./02-research.md
-> Status: 12/12 resolved
+> Status: 13/13 resolved
 
 ## Queue
 
@@ -17,6 +17,7 @@
 - [x] S1. The None guard in `fork_is_running` — close pass, smell review
 - [x] R1. A fork that ended its turn while its child runs — close pass, code review
 - [x] S2. Where the plan path is resolved — close pass, smell review
+- [x] V1. The two Agent-run items the verifier did not run — branch end
 
 ## Resolved
 
@@ -94,6 +95,13 @@ Each block below is a pick of the lane session, inside the brief's files and the
 - **Reasoning:** over 2603 real same-plan launch pairs, 2580 had an ended fork. No launch met a child of it at work. The proposed rule would have counted one pair as running: a coder whose last record was 54 minutes old, which never wrote again. The toolkit rule adds code only for a defect a session hit.
 - **Alternatives rejected:** counting the fork as running when a child passes `fork_is_running`.
 - **Trade-off accepted:** a launch in that window passes; such a fork that wakes later can overlap.
+
+### 13. The two Agent-run items the verifier did not run
+- **Choice:** the sweep and the hook timing are accepted as run on c436bd4b3. They are not rerun on the head. Ruled by agent-evals-06, 2026-11-29.
+- **Reasoning:** the auto-mode classifier denied the verifier's own run. Since c436bd4b3 `code_forks` is unchanged; the None guard is gone (the caller has the check), and the rest is text and a rename. Sweep: 876 of 876 parsed, 575 launches with no plan path, the incident pair running, 22 other running pairs all of the five named forks. Median 0.216 s on the largest transcript, 0.048 s on another skill.
+- **Alternatives rejected:** a rerun on the head.
+- **Trade-off accepted:** the numbers are from the earlier tree.
+- The same ruling covers the owner line in `claude/.claude/scripts/CLAUDE.md`.
 
 ## Direction & Constraints
 

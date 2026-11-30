@@ -22,7 +22,7 @@ The gate's tests start a fake live fork, then a second launch, and see the deny.
 
 ## Result
 
-Once the hook line is in settings.json, a second run no longer starts beside a running fork of the same plan. The hook fails open on any error.
+Once the hook line is in settings.json, a Skill code launch whose args start with the plan's path is denied while a fork of that plan from the same session runs. The gate is not live until then. A launch with no plan path at the start of its args (a pathless resume too), two launches in one message, a user-typed /code and a subagent's launch pass. The hook fails open on any error.
 
 ## Watch
 

@@ -202,18 +202,18 @@ RED for every test: `ModuleNotFoundError: code_fork_runs`, so the whole file fai
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the gate's tests pass (RED before: no gate file) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_launch_gate.py`
-- [ ] **Test-verified**: the fork tests pass (RED before: `ModuleNotFoundError`) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_fork_runs.py`
-- [ ] **Test-verified**: the registry tests pass, old and new (RED before: the one new test) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_session_registry.py`
-- [ ] **Test-verified**: the transcript tests pass, old and new (RED before: the one new test) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_loop_transcript.py`
-- [ ] **Test-verified**: the other reader of the moved shape test is unchanged (GREEN before) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_open_child_gate.py`
-- [ ] **Agent-run**: a scratchpad sweep runs `code_forks` over every main transcript on this machine that holds a `code` Skill call. Report "parsed N of M" and the launches with no plan path. It then runs `fork_is_running` for each earlier same-plan fork from `code_forks` at each later launch (every `code` Skill call with a plan path, by its call record's timestamp, whatever its result), on a copy of the fork transcript cut at that launch's timestamp, with `process_start` 0. Expect:
+- [x] **Test-verified**: the gate's tests pass (RED before: no gate file) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_launch_gate.py`
+- [x] **Test-verified**: the fork tests pass (RED before: `ModuleNotFoundError`) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_fork_runs.py`
+- [x] **Test-verified**: the registry tests pass, old and new (RED before: the one new test) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_session_registry.py`
+- [x] **Test-verified**: the transcript tests pass, old and new (RED before: the one new test) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_loop_transcript.py`
+- [x] **Test-verified**: the other reader of the moved shape test is unchanged (GREEN before) - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_open_child_gate.py`
+- [x] **Agent-run**: a scratchpad sweep runs `code_forks` over every main transcript on this machine that holds a `code` Skill call. Report "parsed N of M" and the launches with no plan path. Accepted on c436bd4b3 (agent-evals-06, 2026-11-29, decision 13): not rerun on the head, and nobody reruns it. It then runs `fork_is_running` for each earlier same-plan fork from `code_forks` at each later launch (every `code` Skill call with a plan path, by its call record's timestamp, whatever its result), on a copy of the fork transcript cut at that launch's timestamp, with `process_start` 0. Expect:
   - The incident pair (fork `a61e2c667f222252d`, launch 22:14:31.362) is running.
   - Session `d3634e2a`: fork `aff92f524edff2fe0` at the launch of 2026-11-23T06:59:08 is not running.
   - Every other running pair is one of the five same-plan dead-process forks: `a4a319f490f0a8b91`, `a6e433ca8b28028f1`, `a749c12e31e1f3b0f`, `ab4a2924ee66e359c`, `aeb3269f79b2e71b3`. Each passes once `process_start` is its `stopped` notice's time less 1 s.
   - Report any other pair.
-- [ ] **Agent-run**: the hook's median time on the largest main transcript that holds a `code` launch, and on an event for another skill. Report both.
-- [ ] **CI-verified**: the GitHub script-tests run on the pushed hash is green (full suite and lint).
+- [x] **Agent-run**: the hook's median time on the largest main transcript that holds a `code` launch, and on an event for another skill. Report both. Accepted on c436bd4b3 (agent-evals-06, 2026-11-29, decision 13): not rerun on the head, and nobody reruns it.
+- [x] **CI-verified**: the GitHub script-tests run on the pushed hash is green (full suite and lint).
 
 #### Manual Verification:
 
@@ -232,7 +232,7 @@ RED for every test: `ModuleNotFoundError: code_fork_runs`, so the whole file fai
 - [x] **Test-verified**: the new gate's tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_launch_gate.py`
 - [x] **Test-verified**: the fork tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_fork_runs.py`
 - [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
-- [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; the ticket's criterion maps to its two tests; the settings line and the owner line are in the lane's report, and the report says the ticket is unmet live until the line is registered; the recap is delivered.
+- [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; the ticket's criterion maps to its two tests; the settings line and the owner line are in the lane's report, and the report says the ticket is unmet live until the line is registered; the recap is delivered.
 
 #### Manual Verification:
 

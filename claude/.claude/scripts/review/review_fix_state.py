@@ -172,6 +172,37 @@ def has_unanswered_asks(packet_state):
     return any(index not in logged for index in range(len(asks)))
 
 
+def carried_waiting_packets(previous):
+    """The packets still waiting for their asks to be answered when a different packet replaces `previous`: the ones
+    `previous` already kept, then `previous` itself when it holds unanswered asks. Oldest first, one flat list."""
+    carried = list(previous.get("waiting_packets") or [])
+    if has_unanswered_asks(previous):
+        carried.append({key: value for key, value in previous.items() if key != "waiting_packets"})
+    return carried
+
+
+def add_carried_keys(state, previous, packet_id):
+    """Adds to the new `state` what it keeps from the `previous` state: the same-run keys when `packet_id` repeats
+    the previous packet, the waiting packets when it replaces it, the findings-file packet and the pending launch."""
+    same_run = previous.get("packet_id") == packet_id
+    waiting_packets = [] if same_run else carried_waiting_packets(previous)
+    if same_run:
+        for key in SAME_RUN_STATE_KEYS:
+            if key in previous:
+                state[key] = previous[key]
+    if waiting_packets:
+        state["waiting_packets"] = waiting_packets
+    if FINDINGS_PACKET_KEY in previous:
+        state[FINDINGS_PACKET_KEY] = previous[FINDINGS_PACKET_KEY]
+    # A pending launch outlives a repeat of its own packet, and the packet that printed it while that packet waits:
+    # only the launch clears it. A packet of another review run starts clean, or the stale flag would block that
+    # run's stop write.
+    pending_line = previous.get(PENDING_LAUNCH_KEY)
+    printed_by_waiting = any(waiting.get("asks_launch_line") == pending_line for waiting in waiting_packets)
+    if pending_line and (same_run or printed_by_waiting):
+        state[PENDING_LAUNCH_KEY] = pending_line
+
+
 def current_packet_ruled_last(state):
     """Whether the last finished asks-done call ruled the current packet. A state saved by an older script has no
     key and cannot say which packet was ruled last, so it reads as the current packet, even after a carried ruling."""

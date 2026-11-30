@@ -54,7 +54,7 @@ class LegacyFiledTimeTest(unittest.TestCase):
             os.utime(state_file, (1000, 1000))
 
             previous = review_fix_state.read_state(state_file)
-            carried = review_fix.carried_waiting_packets(previous)
+            carried = review_fix_state.carried_waiting_packets(previous)
             review_fix_state.save_fix_state({"packet_id": "new", "waiting_packets": carried}, state_file)
             saved = json.loads(state_file.read_text())
 

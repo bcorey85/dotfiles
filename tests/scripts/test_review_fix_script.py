@@ -5026,7 +5026,10 @@ class ReviewFixScriptTest(unittest.TestCase):
 
     def write_stored_state(self, **changes):
         state_file = self.repo / ".git" / "review-fix" / "state.json"
-        state_file.write_text(json.dumps({**self.stored_state(), **changes}))
+        stored = self.stored_state()
+        changed_state = {**stored, **changes}
+        state_text = json.dumps(changed_state)
+        state_file.write_text(state_text)
 
     def test_correct_with_no_logged_answers_and_no_launch_line_refuses_and_logs_nothing(self):
         self.packet(self.ONE_ASK)
@@ -5175,12 +5178,16 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertTrue(kept.exists())
 
     def test_a_retry_after_equal_answers_in_a_kept_packet_does_not_name_correct(self):
-        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[ask_entry("kept", "kept.ts:1", finding_id="a1b2c3d4e5f60041",
-                                                                   question="kept?", change="c")]))
-        kept_id = self.stored_state()["packet_id"]
-        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[ask_entry("now", "now.ts:2", finding_id="a1b2c3d4e5f60042",
-                                                                   question="now?", change="c")]))
-        current_id = self.stored_state()["packet_id"]
+        kept_ask = ask_entry("kept", "kept.ts:1", finding_id="a1b2c3d4e5f60041", question="kept?", change="c")
+        kept_packet = packet_text(CLEAN_EMPTY_FIELDS, ask=[kept_ask])
+        self.packet(kept_packet)
+        kept_state = self.stored_state()
+        kept_id = kept_state["packet_id"]
+        current_ask = ask_entry("now", "now.ts:2", finding_id="a1b2c3d4e5f60042", question="now?", change="c")
+        current_packet = packet_text(CLEAN_EMPTY_FIELDS, ask=[current_ask])
+        self.packet(current_packet)
+        current_state = self.stored_state()
+        current_id = current_state["packet_id"]
         code, output = self.run_script(["asks-done", "--by", "session", "--packet", current_id, "rejected"])
         self.assertEqual(code, 0, output)
         code, output = self.run_script(["asks-done", "--by", "session", "--packet", kept_id, "rejected"])

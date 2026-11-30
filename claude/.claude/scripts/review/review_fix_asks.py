@@ -685,7 +685,8 @@ def sync_pending_fix_run(state):
 
 def correct_blocker(state):
     """The reason --correct cannot change the logged answers of this state, or None when it can: a fix run printed
-    and not launched, or none printed and answers logged, and the stage is done."""
+    and not launched, or none printed and answers logged, and the stage is done. It also names the refusal while this
+    packet's own run is pending and the findings file holds another packet's asks."""
     pending_line = state.get(PENDING_LAUNCH_KEY)
     launch_line = state.get("asks_launch_line")
     if pending_line and pending_line != launch_line:
@@ -719,7 +720,8 @@ def correct_blocker(state):
 def refuse_unless_correctable(state, packet_id):
     """Refuses --correct after the fix run launched or a later ruling replaced it, with a pending run of another
     packet, with no logged answers, at stage plan-impact or redispatch, while the first asks-done has unlogged asks,
-    while the findings file holds another packet's asks, or for another packet."""
+    while this packet's own run is pending and the findings file holds another packet's asks (with none pending that
+    file is moved aside), or for another packet."""
     blocker = correct_blocker(state)
     if blocker:
         raise UsageError(blocker)

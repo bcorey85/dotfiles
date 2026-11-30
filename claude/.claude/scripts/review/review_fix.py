@@ -169,14 +169,11 @@ from review_fix_state import (
     CLAUDE_DIR,
     DEFER_LINE,
     DEFER_LINE_PREFIX,
-    FINDINGS_PACKET_KEY,
-    PENDING_LAUNCH_KEY,
     PLAN_IMPACT_FILED_AT_KEY,
     REVIEW_FIX_COMMAND,
-    SAME_RUN_STATE_KEYS,
     UsageError,
+    add_carried_keys,
     argument_parser,
-    has_unanswered_asks,
     load_fix_state,
     missing_fix_state_error,
     print_action,
@@ -469,8 +466,6 @@ def post_aikido_replies(packet, targets, state, pr_number=None):
 
 def new_state(options, packet, packet_id):
     previous = read_state() or {}
-    same_run = previous.get("packet_id") == packet_id
-    waiting_packets = [] if same_run else carried_waiting_packets(previous)
     fixed_paths = handback.fixed_paths(packet)
     identity = {"skill": options.skill, "scope": options.scope, "lane": options.lane, "iter": packet["iter"],
                 "review_round": packet["review_round"], "spec_iter": packet["spec_iter"],
@@ -482,31 +477,8 @@ def new_state(options, packet, packet_id):
     state["packet_id"] = packet_id
     if options.relaunch_args:
         state["relaunch_args"] = options.relaunch_args
-    if same_run:
-        for key in SAME_RUN_STATE_KEYS:
-            if key in previous:
-                state[key] = previous[key]
-    if waiting_packets:
-        state["waiting_packets"] = waiting_packets
-    if FINDINGS_PACKET_KEY in previous:
-        state[FINDINGS_PACKET_KEY] = previous[FINDINGS_PACKET_KEY]
-    # A pending launch outlives a repeat of its own packet, and the packet that printed it while that packet waits:
-    # only the launch clears it. A packet of another review run starts clean, or the stale flag would block that
-    # run's stop write.
-    pending_line = previous.get(PENDING_LAUNCH_KEY)
-    printed_by_waiting = any(waiting.get("asks_launch_line") == pending_line for waiting in waiting_packets)
-    if pending_line and (same_run or printed_by_waiting):
-        state[PENDING_LAUNCH_KEY] = pending_line
+    add_carried_keys(state, previous, packet_id)
     return state
-
-
-def carried_waiting_packets(previous):
-    """The packets still waiting for their asks to be answered when a different packet replaces `previous`: the ones
-    `previous` already kept, then `previous` itself when it holds unanswered asks. Oldest first, one flat list."""
-    carried = list(previous.get("waiting_packets") or [])
-    if has_unanswered_asks(previous):
-        carried.append({key: value for key, value in previous.items() if key != "waiting_packets"})
-    return carried
 
 
 def print_logged(notes):

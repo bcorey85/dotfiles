@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1362 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1363 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-29, [cut_off_turn reads pending calls newest first](notes/2026-11-29-cut-off-turn-reads-pending-calls-newest-first.md).
+Latest change: 2026-11-29, [Each Claude Bash call runs in its own memory-capped scope](notes/2026-11-29-each-claude-bash-call-runs-in-its-own-memory.md).
 
 ## Top gains
 

@@ -69,3 +69,7 @@ Two tests, both through the command, with no ledger on `PATH`. Add no other.
 - Ruling by session agent-evals-06, 2026-11-30: the branch review's finding that `moment_price.py:309` is a third copy of
   the compaction-boundary test is rejected. Another lane has committed edits in `lib/reader_compaction.py`, so a second
   edit there risks a conflict.
+- Ruling by session agent-evals-06, 2026-11-30: after the review cap only a defect that yields a wrong price reopens code.
+  The smell gate's one finding is left open under it: `moment_price.py:240-241` repeats the agent-transcript lookup of
+  `code/code_wait.py:119-120`, both of which belong in `session_registry.py`. It changes no price, and both files are
+  outside the scope.

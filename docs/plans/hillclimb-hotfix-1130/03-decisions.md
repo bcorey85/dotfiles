@@ -153,6 +153,12 @@ Every ruling below was made by agent-evals-c3 on 2026-11-30 (a session, not the 
 - **Choice:** (1) `test_run_rendering.py` is a Phase 1 file: two tests clear the environment. (2) :938-940 of `test_hillclimb_reads.py` follows the reprint rule. (3) `PrintTooLarge` (AC19) gets a Manual-verified scratch check. (4) The report has a line for every kind of the `kinds` line but `defect`; an event that fits a waste line takes that kind.
 - **Decided by:** lane session, 2026-11-30, under the standing ruling of agent-evals-c3; no criterion is cut. The text was written by the lane session, not the architect: each is a file list, a check or one sentence.
 
+### 21. Cap-reached review of Phase 1
+- **Choice:** (1) The test of a page above the print limit runs one refused pass with `PRINT_BYTES` at 1 and compares the byte size it reports with the UTF-8 length of the same page printed with no limit. (2) Five assertions on a message's wording are deleted from `test_hillclimb_reads.py`, and `_and_said_so` leaves one test name. (3) `test_a_ref_print_does_not_block_the_page_that_follows_in_one_bash_call` and `test_a_call_that_cannot_be_identified_still_prints_and_records_no_call` are deleted; the code stays. (4) `BASH_RESULT_BYTES` stays at 30,000.
+- **Reasoning:** the toolkit script rules bar tests of a message's wording and tests the plan does not name; the spec settles 30,000.
+- **Later removal:** the review loop added two more tests, `test_a_repeat_part_and_a_page_in_one_bash_call_both_print` and `test_a_long_label_and_agent_type_are_capped_in_the_header_but_not_in_the_show_footer`; both were removed under the same ruling ("add no other test"), 2026-11-30. The code stays.
+- **Decided by:** session agent-evals-c3, 2026-11-30 (cap-reached review of Phase 1: two findings fixed as worded, five wording assertions and two unnamed tests deleted, `BASH_RESULT_BYTES` = 30,000 confirmed as settled by the spec).
+
 ## Direction & Constraints
 
 - Criteria walk, 2026-11-30 (lane session, from facts, nothing cut): (1) groups never change under `list --run`; `page_groups.add_groups` keeps each group and only adds new ones, so saved moments stay valid and a new group needs its own list. (2) Two readers that save at once lose nothing: `append_jsonl` writes each row as one O_APPEND write. (3) A steering file's line count is the live one (D8); the report adds no flag for a file changed since the run. Coverage: 12 mapped, 0 fixed of 12; 7 manual only with reasons.

@@ -1,5 +1,5 @@
-"""Questions about a running process and its process group, for any caller: a process's command line, program name
-and resident memory, and a SIGTERM for its group. It reads no toolkit state."""
+"""Questions about a running process and its process group, for any caller: a process's command line, program name,
+start time and resident memory, and a SIGTERM for its group. It reads no toolkit state."""
 import os
 import shlex
 import signal
@@ -103,6 +103,12 @@ def resident_bytes(pid):
     if not kilobytes.isdigit():
         raise ProcessQueryError(f"ps -o rss= -p {pid}: expected a number of KB, got {kilobytes!r}")
     return int(kilobytes) * 1024
+
+
+def start_time(pid):
+    """The start time of process pid as `ps` prints it, or "" when no such process runs. Raises ProcessQueryError
+    when `ps` fails."""
+    return _ps_field(pid, "lstart")
 
 
 def program_name(pid):

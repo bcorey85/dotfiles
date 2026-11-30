@@ -68,7 +68,7 @@ class StoreTests(unittest.TestCase):
 
     def test_read_needs_print_and_quote(self):
         self.assertEqual(store.unread_reason({}, ITEM, 1, BODY), store.NOT_PRINTED)
-        store.record_print(self.run_id, ITEM, 1, BODY, "p1", "sess")
+        store.record_print(self.run_id, ITEM, 1, BODY, "p1", "sess", None)
         rows = store.read_log_rows(self.run_id)
         self.assertEqual(rows[0]["hash"], hashlib.sha256(BODY.encode()).hexdigest())
         printed_index = store.index_rows(rows)
@@ -104,7 +104,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.unread_reason(rows, ITEM, 1, BODY), store.NO_QUOTE)
 
     def test_a_line_that_is_not_json_stops_the_read(self):
-        store.record_print(self.run_id, "i", 1, BODY, "p1", None)
+        store.record_print(self.run_id, "i", 1, BODY, "p1", None, None)
         with (store.run_dir(self.run_id) / "reads.jsonl").open("a") as rows_file:
             rows_file.write("{broken\n")
         with self.assertRaises(store.RunStoreError) as raised:
@@ -134,7 +134,7 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(store.unread_reason(read, ITEM, 1, BODY))
 
     def test_record_lost_and_new_print_id(self):
-        store.record_print(self.run_id, ITEM, 1, BODY, "p1", "sess")
+        store.record_print(self.run_id, ITEM, 1, BODY, "p1", "sess", None)
         row = store.read_log_rows(self.run_id)[0]
         store.record_lost(self.run_id, row)
         lost = store.read_log_rows(self.run_id)[1]

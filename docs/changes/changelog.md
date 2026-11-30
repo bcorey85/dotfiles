@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1387 changes
+1388 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -20,6 +20,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [hillclimb reads print whole pages, limit by bytes, one page per call](notes/2026-11-30-hillclimb-reads-print-whole-pages-limit-by-bytes.md) [skill/hillclimb, script/hillclimb-reads, script/transcript-pages] A hillclimb page print is limited in UTF-8 bytes to fit the Bash result, a Bash call prints one page, a refused quote prints no page body, and a quote must come from the end of the page.
 * [The script-tests GitHub run splits its test jobs over six parts](notes/2026-11-30-the-script-tests-github-run-splits-its-test-jobs.md) [script/parallel-tests, script/tests-run, script/suite-receipt] The script-tests GitHub run splits its test jobs over six runners, and one final job checks that the parts together ran every test.
 * [Hillclimb pages leave out the system prompt and tool schema rows](notes/2026-11-30-hillclimb-pages-leave-out-the-system-prompt-and.md) [script/transcript-pages] Four row kinds (api-request-blob, api-request-shape, prompt_snapshot, deferred_tools_record) print their header line only and count as left out under their kind.
 * [A plan names a test only for a criterion or a likely, costly failure](notes/2026-11-30-a-plan-names-a-test-only-for-a-criterion-or-a.md) [shared/plan-format, skill/eng-spec, skill/architect-core] A plan names at least one test for each acceptance criterion a unit test can check, and any other test only for a failure that is reached in normal use, likely and costly.

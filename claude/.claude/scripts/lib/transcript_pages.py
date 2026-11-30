@@ -26,6 +26,7 @@ SHARED_MIN_TRANSCRIPTS = 5
 TRANSPORT_STRING_MIN = 60
 FULL_LENGTH_FIELDS = ("wireToolInputs", "planContent")
 QUOTE_MIN_CHARS = 30
+QUOTE_TAIL_CHARS = 2000
 PAGE_SLOT_WIDTH = 5
 FIRST_LINE_CAP = 200
 REF_LENGTH = 12
@@ -108,8 +109,9 @@ def page_spans(text):
 
 
 def check_quote(body, quote):
-    """None when `quote` is an exact substring of the page `body` of at least QUOTE_MIN_CHARS characters (the whole
-    body, less its final newline, when the body is shorter), else the reason it is refused."""
+    """None when `quote` is an exact substring of the last QUOTE_TAIL_CHARS characters of the page `body`, of at least
+    QUOTE_MIN_CHARS characters (the whole body, less its final newline, when the body is shorter), else the reason it
+    is refused."""
     if quote is None:
         return "no quote given"
     if len(body) < QUOTE_MIN_CHARS:
@@ -122,6 +124,8 @@ def check_quote(body, quote):
         return f"the quote is {len(quote)} characters; at least {QUOTE_MIN_CHARS} are needed"
     if quote not in body:
         return "the quote is not an exact substring of the page body (headers and footers are not body)"
+    if quote not in body[-QUOTE_TAIL_CHARS:]:
+        return f"the quote must come from the last {QUOTE_TAIL_CHARS:,} characters of the page"
     return None
 
 

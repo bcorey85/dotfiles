@@ -1,6 +1,8 @@
 """Tests for tools/hillclimb_reads.py: list, next, show, quote and check over synthetic transcripts."""
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -9,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from toolkit_paths import TOOLS_DIR
 
@@ -103,7 +106,7 @@ class HillclimbReadsCase(unittest.TestCase):
 
     def run_script(self, *args, stdin="", env=None):
         return subprocess.run([sys.executable, str(SCRIPT), *args], env=env or self.env, input=stdin,
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, text=True, timeout=60, start_new_session=True)
 
     def start(self, rows=None, *extra):
         self.write(f"{SESSION}.jsonl", rows or [user_row("hello"), assistant_row(LONG_LINE)])
@@ -357,7 +360,8 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertGreater(total, 1)
         first = self.run_script("show", run, f"{SESSION}.jsonl", "1").stdout
         second = self.run_script("show", run, f"{SESSION}.jsonl", "2").stdout
-        self.assertRegex(first, re.compile(r"^left out: outside window: 1 rows, \d+ bytes$", re.MULTILINE))
+        left_out = r"^left out: \d+ kinds, \d+ rows, \d+ bytes; list gives each kind$"
+        self.assertRegex(first, re.compile(left_out, re.MULTILINE))
         self.assertNotIn("left out:", second)
 
     def test_agent_type_with_escape_and_lone_surrogate_prints_escaped(self):
@@ -415,12 +419,63 @@ class HillclimbReadsCase(unittest.TestCase):
         for quote in ("", "short", "not on this page at all, not at all, never"):
             again = self.run_script("next", run, "t1", "--quote", quote)
             self.assertEqual(again.returncode, 1, quote)
-            self.assertIn(LONG_LINE, again.stdout)
         header = self.run_script("next", run, "t1", "--quote", f"=== run {run} · {SESSION}.jsonl · top-level")
         self.assertEqual(header.returncode, 1)
         good = self.run_script("next", run, "t1", "--quote", "-", stdin=LONG_LINE + "\n")
         self.assertEqual(good.returncode, 0, good.stderr)
         self.assertIn("is done", good.stdout)
+
+    def test_a_refused_quote_prints_no_page_body(self):
+        run, _ = self.start()
+        self.run_script("next", run, "t1")
+        refused = self.run_script("next", run, "t1", "--quote", "not on this page at all, not at all, never")
+        self.assertEqual(refused.returncode, 1)
+        self.assertEqual(refused.stdout, "")
+
+    def test_a_waiting_page_prints_again_whole_with_exit_zero(self):
+        run, _ = self.start()
+        self.run_script("next", run, "t1")
+        again = self.run_script("next", run, "t1")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn(LONG_LINE, again.stdout)
+        self.assertEqual([row["kind"] for row in self.state_rows(run)], ["print", "print"])
+
+    def test_a_second_page_in_one_bash_call_is_refused(self):
+        run, _ = self.start()
+        env = {**self.env, SESSION_ENV: OTHER}
+        next_command = f'"{sys.executable}" "{SCRIPT}" next {run} t1'
+        result = subprocess.run(["bash", "-c", f"{next_command}; {next_command}"], env=env, capture_output=True,
+                                text=True, timeout=60, start_new_session=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout.count("=== run "), 1)
+        self.assertEqual([row["kind"] for row in self.state_rows(run)], ["print"])
+
+    def test_a_quote_accepted_before_a_refused_page_is_recorded(self):
+        run, _ = self.start(self.big_rows())
+        env = {**self.env, SESSION_ENV: OTHER}
+        next_command = f'"{sys.executable}" "{SCRIPT}" next {run} t1'
+        quote_command = f'{next_command} --quote "{LONG_LINE}"'
+        result = subprocess.run(["bash", "-c", f"{next_command}; {quote_command}"], env=env, capture_output=True,
+                                text=True, timeout=60, start_new_session=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual([row["kind"] for row in self.state_rows(run)], ["print", "quote"])
+
+    def test_a_page_above_the_print_limit_is_refused_by_bytes_and_not_recorded(self):
+        run, _ = self.start([user_row("hello"), assistant_row("é" * 200)])
+        module = load_script_module()
+        env = {**self.env, SESSION_ENV: OTHER}
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env), mock.patch.object(module.page_print, "PRINT_BYTES", 1), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = module.main(["next", run, "t1"])
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertEqual(out.getvalue(), "")
+        found = re.search(r"page 1 of \S+ is (\d+) bytes", err.getvalue())
+        if found is None:
+            self.fail(err.getvalue())
+        self.assertFalse((self.run_dir(run) / "reads.jsonl").exists())
+        printed = self.run_script("next", run, "t1").stdout
+        self.assertEqual(int(found.group(1)), len(printed.encode()))
 
     def test_next_walks_every_page_of_a_group_in_order(self):
         run, listed = self.start(self.big_rows())
@@ -880,17 +935,17 @@ class HillclimbReadsCase(unittest.TestCase):
 
     def test_next_footer_asks_for_the_whole_body_of_a_short_page(self):
         module = load_script_module()
-        short = module.next_footer("abc", "t1", "a" * 29)
+        short = module.page_print.next_footer("abc", "t1", "a" * 29)
         self.assertIn("the whole body of this page", short)
-        long = module.next_footer("abc", "t1", "a" * 30)
+        long = module.page_print.next_footer("abc", "t1", "a" * 30)
         self.assertIn("at least 30 characters", long)
 
     def test_show_footer_words_the_quote_by_the_page_body(self):
         module = load_script_module()
         entry = {"item": "t1", "kind": "transcript", "path": "t1.jsonl"}
-        short = module.show_footer("abc", entry, 1, "a" * 29, 2)
+        short = module.page_print.show_footer("abc", entry, 1, "a" * 29, 2)
         self.assertIn("the whole body of this page", short)
-        long = module.show_footer("abc", entry, 1, "a" * 30, 2)
+        long = module.page_print.show_footer("abc", entry, 1, "a" * 30, 2)
         self.assertIn("at least 30 characters", long)
 
     def test_counting_verdict_is_held_when_any_counted_print_was_held(self):
@@ -936,8 +991,8 @@ class HillclimbReadsCase(unittest.TestCase):
         reprinted = self.run_script("check", run)
         self.assertIn("unread pages 1 (group t1): no quote", reprinted.stdout)
         needs = self.run_script("next", run, "t1")
-        self.assertEqual(needs.returncode, 1)
-        self.assertIn(f"NEEDS A QUOTE for page 1 of {SESSION}.jsonl: no quote given", needs.stdout)
+        self.assertEqual(needs.returncode, 0, needs.stderr)
+        self.assertIn(CHANGED_LINE, needs.stdout)
         done = self.run_script("next", run, "t1", "--quote", CHANGED_LINE)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("is done", done.stdout)

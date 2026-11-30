@@ -2,9 +2,9 @@
 
 `run.json` holds the run's transcripts, groups and frozen shared hashes; `reads.jsonl` holds one row per page print,
 per accepted quote and per lost print. State holds ids, print ids, session ids, paths, sizes, offsets, hashes, agent
-types (a worker's holds its custom title's bracket), labels, time bounds, group names and page numbers, never
-transcript text. Standard library,
-`script_utils` and `transcript_pages`."""
+types (a worker's holds its custom title's bracket), labels, time bounds, group names, page numbers and the process
+id and start time of a print's Bash call, never transcript text. Standard library, `script_utils` and
+`transcript_pages`."""
 import json
 import re
 import uuid
@@ -23,6 +23,7 @@ LOST = "its reader compacted after it"
 NO_TRANSCRIPT = "no transcript holds its print"
 NO_GROUP = "it is in no group"
 LOST_ROW = "lost"
+REF_PREFIX = "ref:"
 PRINT_ID_LENGTH = 16
 PRINT_MARK = re.compile(f"print ([0-9a-f]{{{PRINT_ID_LENGTH}}})")
 
@@ -101,12 +102,25 @@ def new_print_id():
     return uuid.uuid4().hex[: PRINT_ID_LENGTH]
 
 
-def record_print(run_id, item, page, body, print_id, session):
+def record_print(run_id, item, page, body, print_id, session, call):
     """Append the row that says page `page` (1-based) of `item`, with the text `body`, was printed whole under
-    `print_id` and its stdout flushed. `session` is the CLAUDE_CODE_SESSION_ID of the call, None when it had none."""
+    `print_id` and its stdout flushed. `session` is the CLAUDE_CODE_SESSION_ID of the call, None when it had none.
+    `call` is the BashCall the print ran in, None when it is not known."""
     row = {"kind": PRINT_ROW, "item": item, "page": page, "hash": text_hash(body), "print_id": print_id,
-           "session": session}
+           "session": session, "call_session": call.session if call else None,
+           "call_started": call.started if call else None}
     script_utils.append_jsonl(_reads_file(run_id), row)
+
+
+def printed_in_call(rows, call):
+    """Whether a print row of a page (an item that does not start with `ref:`) carries the BashCall `call`. `rows` is
+    the list from `read_log_rows`."""
+    for row in rows:
+        if row.get("kind") != PRINT_ROW or str(row.get("item")).startswith(REF_PREFIX):
+            continue
+        if row.get("call_session") == call.session and row.get("call_started") == call.started:
+            return True
+    return False
 
 
 def record_lost(run_id, print_row):
@@ -118,7 +132,7 @@ def record_lost(run_id, print_row):
 
 def record_quote(run_id, item, page, quote, body):
     """Append the row for a quote that is on the page `body`: its offset, length and hash, never its text."""
-    row = {"kind": QUOTE_ROW, "item": item, "page": page, "page_hash": text_hash(body), "offset": body.find(quote),
+    row = {"kind": QUOTE_ROW, "item": item, "page": page, "page_hash": text_hash(body), "offset": body.rfind(quote),
            "length": len(quote), "hash": text_hash(quote)}
     script_utils.append_jsonl(_reads_file(run_id), row)
 

@@ -85,6 +85,13 @@ class PageTests(unittest.TestCase):
         self.assertEqual(pages.check_quote(body, None), "no quote given")
         self.assertEqual(pages.check_quote("tiny\n", None), "no quote given")
 
+    def test_quote_of_a_long_body_must_come_from_its_last_part(self):
+        first_part = "the first part of the page, a quote taken from here"
+        last_part = "the last part of the page, a quote taken from here"
+        body = first_part + "m" * 5000 + last_part
+        self.assertIsNotNone(pages.check_quote(body, first_part))
+        self.assertIsNone(pages.check_quote(body, last_part))
+
     def test_page_bodies_join_to_the_rendered_text(self):
         raw = rows_bytes(*[user(f"line {number} " + "w" * 5000) for number in range(20)])
         rendering = pages.render_transcript(raw)

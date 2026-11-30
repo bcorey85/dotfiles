@@ -13,7 +13,7 @@ A hillclimb page print always fits the harness's Bash result, a Bash call prints
 
 ## Phase Status
 
-- [ ] Phase 1: Pages that arrive whole, contracts folded in (risk: high)
+- [x] Phase 1: Pages that arrive whole, contracts folded in (risk: high)
 - [ ] Phase 2: Moments saved as the reader goes (risk: high)
 - [ ] Phase 3: Steering files and their answers (risk: high)
 - [ ] Phase 4: Queue template line (risk: low)

@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-921 fix notes
+922 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -114,6 +114,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/shell-quoting | 3 | 0 |
 | script/suite-receipt | 3 | 2 |
 | script/tests-run | 3 | 2 |
+| script/transcript-pages | 3 | 3 |
 | script/worktree-snapshot | 3 | 0 |
 | skill/stage | 3 | 1 |
 | agent/code-fork | 2 | 0 |
@@ -131,6 +132,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/gate | 2 | 2 |
 | script/git-calls | 2 | 0 |
 | script/git-commit-calls | 2 | 1 |
+| script/hillclimb-reads | 2 | 2 |
 | script/hook-python | 2 | 0 |
 | script/human-turn-lookup | 2 | 2 |
 | script/land-lane | 2 | 2 |
@@ -152,7 +154,6 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/signoff-lines | 2 | 2 |
 | script/source-text | 2 | 1 |
 | script/sweep-scratchpads | 2 | 0 |
-| script/transcript-pages | 2 | 2 |
 | script/unread-overwrite | 2 | 2 |
 | script/user-prompts | 2 | 2 |
 | script/verify-branch | 2 | 0 |
@@ -206,7 +207,6 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/git-push-main-check | 1 | 0 |
 | script/git-raw-diff | 1 | 1 |
 | script/herdr-lane-sweep | 1 | 1 |
-| script/hillclimb-reads | 1 | 1 |
 | script/hillclimb-waste | 1 | 1 |
 | script/hook-local-row | 1 | 0 |
 | script/install-memory-sample | 1 | 1 |

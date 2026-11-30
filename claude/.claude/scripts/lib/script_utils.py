@@ -1038,6 +1038,16 @@ def one_line(text, limit=200):
     return re.sub(r"\s+", " ", str(text)).strip()[:limit]
 
 
+CAP_MARK = "..."
+
+
+def capped_text(text, cap):
+    """The text, or its first `cap` characters followed by CAP_MARK when it is longer."""
+    if len(text) <= cap:
+        return text
+    return text[:cap] + CAP_MARK
+
+
 def first_lines_holding(text, needles):
     """`{needle: first 1-based line of text that holds it}`; a needle the text does not hold is left out."""
     first_lines = {}

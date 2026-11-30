@@ -117,7 +117,8 @@ class OneRenderingAtATimeTests(RunRenderingCase):
         shared = [entry for entry in saved["items"] if entry["kind"] == "shared block"]
         self.assertEqual(len(shared), len(blocks))
         spy = RenderSpy()
-        with mock.patch.dict(os.environ, self.env), mock.patch.object(transcript_pages, "render_transcript", spy):
+        with mock.patch.dict(os.environ, self.env, clear=True), \
+                mock.patch.object(transcript_pages, "render_transcript", spy):
             printed = self.next_page(run, "shared1")
             renders_of_first_call = len(spy.refs)
             block_line = re.search(r"^shared block \d line$", printed, re.MULTILINE).group()
@@ -135,7 +136,8 @@ class OneRenderingAtATimeTests(RunRenderingCase):
             self.write(f"{session}.jsonl", self.in_window_rows(f"{reads.LONG_LINE} of transcript {session}"))
         run, _text = self.listed(*sessions)
         spy = RenderSpy()
-        with mock.patch.dict(os.environ, self.env), mock.patch.object(transcript_pages, "render_transcript", spy):
+        with mock.patch.dict(os.environ, self.env, clear=True), \
+                mock.patch.object(transcript_pages, "render_transcript", spy):
             printed = self.next_page(run, "t1")
             self.assertIn(reads.LONG_LINE, printed)
             quoted = self.next_page(run, "t1", "--quote", reads.LONG_LINE)

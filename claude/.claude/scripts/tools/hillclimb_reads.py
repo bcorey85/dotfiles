@@ -10,8 +10,8 @@ and quoted, and refuse a run with an unread transcript.
   hillclimb_reads.py quote <run> <transcript> <page> --quote TEXT        quote a page that `show` printed
   hillclimb_reads.py check <run>                                         exit 0 only when every page was read
 
-Nothing marks a page read except a print that reached stdout and a quote that is on that page. Exit codes: 0 done,
-1 a stop (or a page that still needs its quote), 2 a bad command line. State is under
+Nothing marks a page read except a print that reached stdout and a quote that is on that page. A Bash call prints one
+page: a second page in one call is a stop. Exit codes: 0 done, 1 a stop, 2 a bad command line. State is under
 `$XDG_STATE_HOME/hillclimb-reads/<run id>/` and holds no transcript text."""
 import argparse
 import collections
@@ -23,9 +23,12 @@ import sys
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import bash_call
 import iso_time
 import lane_sessions
 import page_groups
+import page_print
+import process_group
 import read_run_store
 import reader_compaction
 import run_rendering
@@ -37,13 +40,17 @@ from transcript_time import epoch_of_timestamp
 HELP_NOTE = "A printed and quoted page shows that the text reached a reader, not that it was understood."
 SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
 SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]+")
-SCRIPT = "hillclimb_reads.py"
+SCRIPT = page_print.SCRIPT
 DONE = 0
 STOPPED = 1
 
 
 class StopError(Exception):
     """A loud stop: the message is printed on stderr and the exit code is 1."""
+
+
+class CallAlreadyPrintedError(StopError):
+    """A second page print in one Bash call."""
 
 
 class UsageError(Exception):
@@ -170,58 +177,36 @@ def silence_stdout():
         return
 
 
-def left_out_lines(left_out):
-    """One line per kind left out, with rows and bytes; none when nothing was."""
-    return [f"left out: {kind}: {rows} rows, {size} bytes" for kind, (rows, size) in sorted(left_out.items())]
+def require_unprinted_call(run_id, item):
+    """The BashCall a print of `item` runs in, for a page print of a session that has an id; None for a `ref:` print
+    or a call whose identity cannot be read. Raises CallAlreadyPrintedError when a page of this run printed in it."""
+    if not os.environ.get(SESSION_ENV) or item.startswith(read_run_store.REF_PREFIX):
+        return None
+    try:
+        call = bash_call.current_call()
+    except process_group.ProcessQueryError as error:
+        # Fail open on purpose: a reader that cannot be identified must still read, and the print is recorded with
+        # no call.
+        print(f"{SCRIPT}: the Bash call could not be identified ({error}); the one-page rule is not checked",
+              file=sys.stderr)
+        return None
+    rows = read_run_store.read_log_rows(run_id)
+    if read_run_store.printed_in_call(rows, call):
+        raise CallAlreadyPrintedError("this Bash call already printed a page; run the next one in a new Bash call")
+    return call
 
 
-def page_text(run_id, entry, rendering, index, footer, print_id):
-    """The whole print of page `index` (0-based) of an item: header (with the print id), body, footer."""
-    total = len(rendering.spans)
-    label = run_rendering.entry_label(entry)
-    header = (f"=== run {run_id} · {label} · {entry['agent_type']} · page {index + 1} of {total}"
-              f" · {read_run_store.print_mark(print_id)}")
-    span = rendering.row_span(index)
-    if span:
-        header += f" · rows #{span[0]}-#{span[1]}"
-    lines = [header + " ==="]
-    if index == 0:
-        lines.extend(left_out_lines(rendering.left_out))
-    body = rendering.bodies()[index]
-    separator = "" if body.endswith("\n") else "\n"
-    return "\n".join(lines) + "\n" + body + separator + footer + "\n"
-
-
-def quote_wanted(body):
-    """What a quote of the page `body` must be, as the footers word it."""
-    if len(body) < transcript_pages.QUOTE_MIN_CHARS:
-        return "the whole body of this page"
-    return f"an exact quote of at least {transcript_pages.QUOTE_MIN_CHARS} characters from the body of this page"
-
-
-def next_footer(run_id, group, body):
-    return f"=== next: {SCRIPT} next {run_id} {group} --quote - ({quote_wanted(body)}) ==="
-
-
-def show_footer(run_id, entry, page, body, total):
-    label = run_rendering.entry_label(entry)
-    footer = (f"=== to count this page read: {SCRIPT} quote {run_id} {label} {page} --quote - "
-              f"({quote_wanted(body)})")
-    if page < total:
-        footer += f"; next page: {SCRIPT} show {run_id} {label} {page + 1}"
-    return footer + " ==="
-
-
-def print_and_record(run_id, entry, rendering, index, footer, prefix=""):
+def print_and_record(run_id, entry, rendering, index, footer):
     """Print a page and, only after the flush worked, record the print. Returns the exit code."""
     print_id = read_run_store.new_print_id()
-    text = prefix + page_text(run_id, entry, rendering, index, footer, print_id)
+    text = page_print.page_text(run_id, entry, rendering, index, footer, print_id)
+    call = require_unprinted_call(run_id, entry["item"])
     if not emit(text):
         print("stdout could not be written; the print is not recorded", file=sys.stderr)
         return STOPPED
     body = rendering.bodies()[index]
     session = os.environ.get(SESSION_ENV) or None
-    read_run_store.record_print(run_id, entry["item"], index + 1, body, print_id, session)
+    read_run_store.record_print(run_id, entry["item"], index + 1, body, print_id, session, call)
     return DONE
 
 
@@ -258,7 +243,7 @@ def list_text(run, summaries, notes):
         for kind, (rows, size) in summary.left_out.items():
             total_left_out[kind][0] += rows
             total_left_out[kind][1] += size
-    lines.extend(left_out_lines(total_left_out))
+    lines.extend(page_print.left_out_lines(total_left_out))
     lines.append(f"bench children not read: {run['bench']['count']}, {run['bench']['bytes']} bytes")
     lines.extend(count_lines(run, summaries))
     lines.extend(f"note: {note}" for note in notes)
@@ -454,6 +439,17 @@ def next_target(pages, rows, not_held):
     return first
 
 
+def print_next_page(run_id, entry, rendering, index, footer, quoted_page):
+    """Print the page `next` works on. A one-page-rule refusal after this call recorded a quote (`quoted_page` names
+    its page) says so."""
+    try:
+        return print_and_record(run_id, entry, rendering, index, footer)
+    except CallAlreadyPrintedError as error:
+        if quoted_page is None:
+            raise
+        raise CallAlreadyPrintedError(f"the quote for {quoted_page} is recorded; {error}") from None
+
+
 def cmd_next(args):
     run = read_run_store.load_run(args.run)
     if args.group not in run["groups"]:
@@ -463,26 +459,27 @@ def cmd_next(args):
     verdicts = reader_verdicts(run, run_rows)
     not_held = not_held_ids(verdicts)
     pages = group_pages(run, args.group)
+    quoted_page = None
     while True:
         rows = read_run_store.index_rows(read_run_store.read_log_rows(args.run))
         target = next_target(pages, rows, not_held)
         if target is None:
             return emit_result(f"group {args.group} is done: every page was printed and quoted\n")
         entry, index, body = target
-        footer = next_footer(args.run, args.group, body)
-        if not read_run_store.is_printed(rows, entry["item"], index + 1, body, not_held):
-            if quote is not None:
-                raise StopError("no printed page waits for a quote; run `next` without --quote first")
+        label = run_rendering.entry_label(entry)
+        is_printed = read_run_store.is_printed(rows, entry["item"], index + 1, body, not_held)
+        if quote is not None and not is_printed:
+            raise StopError("no printed page waits for a quote; run `next` without --quote first")
+        if quote is None:
+            footer = page_print.next_footer(args.run, args.group, body)
             rendering = require_rendering(run, entry)
-            return print_and_record(args.run, entry, rendering, index, footer)
+            return print_next_page(args.run, entry, rendering, index, footer, quoted_page)
         problem = transcript_pages.check_quote(body, quote)
         if problem:
-            label = run_rendering.entry_label(entry)
-            note = f"NEEDS A QUOTE for page {index + 1} of {label}: {problem}. The page again:\n"
-            rendering = require_rendering(run, entry)
-            print_and_record(args.run, entry, rendering, index, footer, prefix=note)
-            return STOPPED
+            raise StopError(f"NEEDS A QUOTE for page {index + 1} of {label}: {problem}; run `next` without --quote "
+                            "for the page again")
         read_run_store.record_quote(args.run, entry["item"], index + 1, quote, body)
+        quoted_page = f"page {index + 1} of {label}"
         quote = None
 
 
@@ -504,7 +501,7 @@ def cmd_show(args):
     page = int(args.rest[0])
     rendering = require_page(run, entry, page)
     body = rendering.bodies()[page - 1]
-    footer = show_footer(args.run, entry, page, body, len(rendering.spans))
+    footer = page_print.show_footer(args.run, entry, page, body, len(rendering.spans))
     return print_and_record(args.run, entry, rendering, page - 1, footer)
 
 
@@ -517,11 +514,8 @@ def show_repeat(run, args):
     pieces = transcript_pages.plain_rendering(text)
     if not 1 <= part <= len(pieces.spans):
         raise StopError(f"ref {args.target} has {len(pieces.spans)} parts; there is no part {part}")
-    entry = {"item": f"ref:{args.target}", "kind": "repeat", "agent_type": "repeat"}
-    footer = f"=== part {part} of {len(pieces.spans)} of ref {args.target}; this print makes no page read"
-    if part < len(pieces.spans):
-        footer += f"; next part: {SCRIPT} show {args.run} {args.target} {part + 1}"
-    footer += " ==="
+    entry = {"item": f"{read_run_store.REF_PREFIX}{args.target}", "kind": "repeat", "agent_type": "repeat"}
+    footer = page_print.repeat_footer(args.run, args.target, part, len(pieces.spans))
     return print_and_record(args.run, entry, pieces, part - 1, footer)
 
 

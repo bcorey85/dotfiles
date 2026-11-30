@@ -485,8 +485,10 @@ class GitDisciplineGateTest(GateCaseBase):
                                             agent_type="coder")
                 self.assertIn("index is the user's", reason)
                 self.assertIn("plain `mv`", reason)
-                self.assertIn("To discard worktree edits, run `git restore <paths>` or `git checkout -- <paths>`.",
-                              reason)
+                self.assertIn("To undo your own edit, reverse it with Edit; when Edit cannot, report the file to "
+                              "your caller.", reason)
+                self.assertNotIn("git restore", reason)
+                self.assertNotIn("git checkout", reason)
 
     def test_coder_index_rule_runs_before_the_stash_rule(self):
         self.assert_denied("git stash && git add f", "[git-discipline-gate] a coder may not write the index",
@@ -2829,6 +2831,168 @@ class MaskedCommitGateTest(GateCaseBase):
     def test_an_earlier_rule_keeps_its_own_text(self):
         self.assert_denied("git stash | tail && git commit -m x", "[git-discipline-gate] git stash is blocked")
         self.assert_denied("a | tail && git commit -m x", COMMIT_ON_MAIN, branch="main")
+
+
+DISCARD_DENIED = "[git-discipline-gate] a coder may not discard uncommitted work"
+WAY_OUT = "To undo your own edit, reverse it with Edit; when Edit cannot, report the file to your caller."
+
+
+class CoderDiscardTest(GateCaseBase):
+    """Rule 6, discard half: a coder's restore or checkout of a file with uncommitted edits."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.repo_on("feature")
+        (self.repo / "sub").mkdir()
+        for name in ("f", "clean", "gone", "staged", "both", "sub/f"):
+            write_and_commit(self.repo, name, "base\n", "add " + name)
+        git(self.repo, "branch", "other")
+        git(self.repo, "branch", "both")
+        for name in ("f", "both", "sub/f", "staged"):
+            (self.repo / name).write_text("edited\n")
+        git(self.repo, "add", "staged")
+        (self.repo / "gone").unlink()
+
+    def test_a_discard_of_a_dirty_file_is_denied(self):
+        commands_and_first_names = (
+            ("git checkout -- f", "f"), ("git restore f", "f"), ("git restore --worktree f", "f"),
+            ("git restore -W f", "f"), ("git restore -p f", "f"), ("git restore -s HEAD f", "f"),
+            ("git checkout -m -- f", "f"), ("git checkout --merge -- f", "f"),
+            ("git checkout --theirs -- f", "f"), ("git checkout --ours -- f", "f"),
+            ("git checkout -p -- f", "f"), ("git checkout f", "f"), ("git checkout --theirs f", "f"),
+            ("git checkout both", "both"), ("cd sub && git restore f", "f"),
+            ("git -C sub checkout f", "f"), ("git restore sub", "sub/f"), ("git restore gone f", "f"),
+            ("git restore .", "both"))
+        for command, first_name in commands_and_first_names:
+            with self.subTest(command=command):
+                reason = self.assert_denied(command, DISCARD_DENIED, cwd=self.repo, agent_type="coder")
+                self.assertIn(f"{first_name} holds uncommitted changes", reason)
+                self.assertIn(WAY_OUT, reason)
+                self.assertNotIn("git restore", reason)
+                self.assertNotIn("git checkout", reason)
+
+    def test_a_discard_that_loses_nothing_passes(self):
+        commands = ("git checkout -- clean", "git restore clean", "git restore --worktree clean",
+                    "git restore -p clean", "git checkout clean", "git restore staged", "git restore untracked-name",
+                    "git checkout other", "git checkout HEAD --", "git checkout other --", "git checkout -b f",
+                    "git checkout --detach f", f"git -C {self.repo} checkout other")
+        for command in commands:
+            with self.subTest(command=command):
+                self.assert_allowed(command, cwd=self.repo, agent_type="coder")
+
+    def test_a_path_deleted_from_the_work_tree_passes(self):
+        for command in ("git restore gone", "git checkout -- gone", "git checkout gone"):
+            with self.subTest(command=command):
+                self.assert_allowed(command, cwd=self.repo, agent_type="coder")
+
+    def test_a_clean_discard_before_a_dirty_one_is_denied(self):
+        self.assert_denied("git restore clean && git restore f", DISCARD_DENIED, cwd=self.repo, agent_type="coder")
+
+    def test_a_discard_under_another_work_tree_is_denied(self):
+        other = self.tmp / "other-tree"
+        other.mkdir()
+        (other / "clean").write_text("edited elsewhere\n")
+        reason = self.assert_denied(f"git --work-tree={other} restore clean", DISCARD_DENIED,
+                                    cwd=self.repo, agent_type="coder")
+        self.assertIn("names another work tree", reason)
+        self.assertNotIn("cannot tell which folder", reason)
+
+    def test_a_call_under_another_work_tree_that_discards_nothing_passes(self):
+        other = self.tmp / "other-tree"
+        other.mkdir()
+        for command in (f"git --work-tree={other} checkout -b x", f"git --work-tree={other} checkout --detach"):
+            with self.subTest(command=command):
+                self.assert_allowed(command, cwd=self.repo, agent_type="coder")
+
+    def test_the_main_session_and_other_agents_may_discard(self):
+        commands = ("git checkout -- f", "git restore f", "git restore --worktree f", "git restore -p f",
+                    "git checkout f")
+        for agent_type in (None, "reviewer"):
+            for command in commands:
+                with self.subTest(agent_type=agent_type, command=command):
+                    self.assert_allowed(command, cwd=self.repo, agent_type=agent_type)
+
+    def test_every_coder_type_is_held(self):
+        for agent_type in ("coder-deep", "backend-coder", "frontend-coder"):
+            with self.subTest(agent_type=agent_type):
+                self.assert_denied("git restore f", DISCARD_DENIED, cwd=self.repo, agent_type=agent_type)
+
+    def test_what_the_gate_cannot_read_is_denied_with_its_cause(self):
+        folder_cause = "the gate cannot tell which folder this call runs in; rerun it alone with a literal folder"
+        for command in ("cd $D && git restore f", "cd $D && git checkout other",
+                        "git status && cd sub && git checkout other"):
+            with self.subTest(command=command):
+                reason = self.assert_denied(command, DISCARD_DENIED, cwd=self.repo, agent_type="coder")
+                self.assertIn(folder_cause, reason)
+                self.assertIn("`git -C <dir> ...`", reason)
+        own_call_cause = "in its own call, `git -C <dir> ...`, after the folder exists"
+        for command in ("git -C missing restore f", "git -C missing checkout other", "git restore ../../outside"):
+            with self.subTest(command=command):
+                reason = self.assert_denied(command, DISCARD_DENIED, cwd=self.repo, agent_type="coder")
+                self.assertIn("git could not list the changes of the named paths", reason)
+                self.assertIn(own_call_cause, reason)
+        reason = self.assert_denied(f'git -C "{self.repo}" checkout other', DISCARD_DENIED,
+                                    cwd=self.repo, agent_type="coder")
+        self.assertIn("unquoted", reason)
+        for command in ("cd $D && git checkout -b x", "echo f | xargs git checkout --"):
+            with self.subTest(command=command):
+                self.assert_allowed(command, cwd=self.repo, agent_type="coder")
+
+    def test_a_checkout_in_a_folder_the_call_creates_is_denied_until_the_folder_exists(self):
+        made = self.tmp / "made"
+        reason = self.assert_denied(f"git worktree add -q {made} && git -C {made} checkout other", DISCARD_DENIED,
+                                    cwd=self.repo, agent_type="coder")
+        self.assertIn("in its own call, `git -C <dir> ...`, after the folder exists", reason)
+        git(self.repo, "worktree", "add", "-q", "-b", "made-lane", str(made))
+        self.assert_allowed(f"git -C {made} checkout other", cwd=self.repo, agent_type="coder")
+
+    def test_a_quoted_path_and_a_trailing_redirection_or_echo_are_read(self):
+        write_and_commit(self.repo, "my file", "base\n", "add my file")
+        (self.repo / "my file").write_text("edited\n")
+        reason = self.assert_denied('git restore "my file"', DISCARD_DENIED, cwd=self.repo, agent_type="coder")
+        self.assertIn("my file holds uncommitted changes", reason)
+        self.assert_allowed('git restore "clean"', cwd=self.repo, agent_type="coder")
+        for command in ("git restore f 2>/dev/null", "git checkout -- f 2>&1", "git restore f && echo ok"):
+            with self.subTest(command=command, state="dirty"):
+                self.assert_denied(command, DISCARD_DENIED, cwd=self.repo, agent_type="coder")
+        for command in ("git restore clean 2>/dev/null", "git checkout -- clean 2>&1",
+                        "git restore clean && echo ok"):
+            with self.subTest(command=command, state="clean"):
+                self.assert_allowed(command, cwd=self.repo, agent_type="coder")
+
+    def test_the_index_text_comes_first(self):
+        for command in ("git restore --staged f", "git checkout HEAD -- f", "git restore f && git add f"):
+            with self.subTest(command=command):
+                self.assert_denied(command, "[git-discipline-gate] a coder may not write the index",
+                                   cwd=self.repo, agent_type="coder")
+        self.assert_denied("git restore . && git stash", DISCARD_DENIED, cwd=self.repo, agent_type="coder")
+
+    def test_a_linked_worktree_is_held(self):
+        linked = self.tmp / "linked"
+        git(self.repo, "worktree", "add", "-q", "-b", "lane", str(linked))
+        (linked / "f").write_text("edited in lane\n")
+        self.assert_denied("git restore f", DISCARD_DENIED, cwd=linked, agent_type="coder")
+
+    def test_a_failed_read_is_none_and_the_read_is_timed(self):
+        with unittest.mock.patch.object(git_discipline_gate.script_utils, "git_output",
+                                        return_value=None) as failed:
+            self.assertIsNone(git_discipline_gate.edited_files(self.repo, ["f"]))
+        self.assertEqual(failed.call_args.kwargs["timeout"], 5)
+
+        def second_read_fails(_folder, *args, timeout=None):
+            self.assertEqual(timeout, 5)
+            return "f" if "-m" in args else None
+
+        with unittest.mock.patch.object(git_discipline_gate.script_utils, "git_output",
+                                        side_effect=second_read_fails):
+            self.assertIsNone(git_discipline_gate.edited_files(self.repo, ["f"]))
+
+    def test_the_edited_names_are_sorted(self):
+        def listing(_folder, *args, timeout=None):
+            return "z\na\n" if "-m" in args else ""
+
+        with unittest.mock.patch.object(git_discipline_gate.script_utils, "git_output", side_effect=listing):
+            self.assertEqual(git_discipline_gate.edited_files(self.repo, ["."]), ["a", "z"])
 
 
 if __name__ == "__main__":

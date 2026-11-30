@@ -5291,8 +5291,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["fix_rounds"], 2)
         self.assertEqual(packet["post_cap_passes"], ["class closure", "scoped re-review"])
 
-    # Header 2 and header 5 both end at 2: the run adds its own round and the outcome clamp holds the count at the
-    # budget. Dropping the outcome clamp makes both fail; the seed clamp in the loop's main has no case of its own.
     def test_a_relaunch_header_at_the_budget_stays_at_the_budget(self):
         completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
                                     header_extra="iter: 1\nfix_rounds: 2\npost_cap_passes: final read\n")

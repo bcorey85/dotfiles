@@ -23,7 +23,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 - an extra coder, reviewer or lint pass, or an extra repeat ask or repair
 - the label and the wording of a stop, and which of two problems a blocker names
 - how a long, multi-line or folded item list is shown to the coder, and when a needless `issues.txt` is written
-- packet lines: why no test command ran, that the diff is unverified, why the named tests did not run
+- packet lines: why no test command ran, that the diff is unverified, why the named tests did not run, the log that a setup-fault line names
 - the named-test budget of an autofix rerun, and a false stop on a red that formatting clears
 - the base run's trees, its gate environment, its reuse per command, and its worktree after a SIGTERM
 - a formatter that only the check command turns on, and a formatter that changes nothing or leaves the failure
@@ -34,8 +34,8 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 - which reviewer a test file goes to, and what the size bar counts
 - malformed user-ruled lines, and the mark on an unruled finding in a run with no ruling
 - a repeat of one plan impact, and two findings that share only a path
-- prose read as a check command, child session and retry role names, and the test reviewer's strategy line
-- files the check itself made or rewrote, the fix-round count of a one-round run, and a usage row with telemetry off
+- prose read as a check command, which of several registered sessions a child session is named after, and the test reviewer's strategy line
+- files the check itself made or rewrote, the fix-round count of a one-round run with no later pass, and a usage row with telemetry off
 
 ## Evidence
 

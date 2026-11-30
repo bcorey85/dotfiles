@@ -222,6 +222,15 @@ Phase 4 and 5
 - A second incomplete result: #14 is reported failing and the lane stops.
 - The review credit `verify-prep` gives a53df8c73 is not counted: the /fix run read it with no reviewer.
 
+### 26. Simplify findings (ruled by session agent-evals-c3, 2026-11-30)
+- The bare /refactor found nothing. Its concentration trigger fired, so one complexity review read the added lines of `claude/.claude/scripts/lib`.
+- Taken: 1 (`repeat_runs` by grouping), 2 (`sed` uses the shared option table) and 5 (two delivery dicts). Declined: 3 (`ItemSummary.named_stored`) and 4 (`iter_others`), which reword the plan.
+- Moments that tie on rows print in a stable order, the same on each run.
+- Test-reviewer gaps meet the test bar or are skipped.
+- A result row stored twice for one call makes two oversized moments: fixed if a real row shape can produce it, else dropped with the reason.
+  Dropped by the lane: in this lane's 124 transcripts (16 compactions in the main one) no user or assistant row repeats a tool result. Only `api-request-blob` rows do, and `makes_own_calls` skips them. Whether one of those 124 was resumed was not checked.
+- No further simplify round: /review, CI, freeze, reader run.
+
 ## Direction & Constraints
 
 ### Conduct (agent-evals-c3, 2026-11-30)

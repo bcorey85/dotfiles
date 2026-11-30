@@ -61,7 +61,7 @@ def _line_numbers(found, key, count, number):
     return values
 
 
-def parse_lines(text, marked):
+def parse_answer_lines(text, marked):
     """{file: answer} of the JSON lines in `text`. Raises AnswerError on any bad line; nothing is kept then."""
     answers = {}
     try:
@@ -94,7 +94,7 @@ def parse_lines(text, marked):
     return answers
 
 
-def read_answers(run_id):
+def read_steering_answers(run_id):
     """The saved answers, {file: {check_lines, no_op_lines}}."""
     return script_utils.read_json_object(read_run_store.run_dir(run_id) / ANSWERS_FILE)
 
@@ -112,9 +112,9 @@ def answered(marked, answers):
     return found
 
 
-def save(run_id, new_answers):
+def save_answers(run_id, new_answers):
     """Merge `new_answers` into the saved ones in one atomic write; the merged answers."""
-    merged = {**read_answers(run_id), **new_answers}
+    merged = {**read_steering_answers(run_id), **new_answers}
     if new_answers:
         content = json.dumps(merged, sort_keys=True)
         script_utils.write_text_atomically(read_run_store.run_dir(run_id) / ANSWERS_FILE, content + "\n")

@@ -395,3 +395,4 @@ Old-run markers; a lower PAGE_BYTES; a test of each tool result for a whole page
 ## Plan Deviations
 
 - 2026-11-30, ruling by session agent-evals-c3: Ticket #8 (AC8) is reworded to "each toolkit steering file the run loaded, git-ignored folders of claude/.claude left out", because those folders hold private memory or text a tool generates (decision 23).
+- 2026-11-30, lane session (names only, no criterion): `tests/duplicate_code.py` failed the GitHub run of 77a99b6ca on names that other scripts already define. Renamed: `reader_moments.load` to `load_moments`, `parse_lines` to `parse_moment_lines`, `save` to `save_group`; `read_run_store.read_rows` to `read_state_rows`; `steering_answers.parse_lines` to `parse_answer_lines`, `read_answers` to `read_steering_answers`, `save` to `save_answers`; `hillclimb_reads.saved_text` to `saved_moments_text`.

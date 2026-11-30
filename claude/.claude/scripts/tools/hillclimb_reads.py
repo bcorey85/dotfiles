@@ -463,7 +463,7 @@ def print_next_page(run_id, entry, rendering, index, footer, quoted_page):
 def group_read_text(run, run_id, group):
     """What `next` prints when every page of the group was read: the done text when the group has its moments list,
     else the command that saves it and the pages to read again with `show`."""
-    done = reader_moments.done_groups(reader_moments.load(run_id))
+    done = reader_moments.done_groups(reader_moments.load_moments(run_id))
     if group in done:
         return f"group {group} is done: every page was printed and quoted\n"
     lines = [f"every page of group {group} was read; no moments list is saved",
@@ -642,14 +642,14 @@ def run_group_moments(run_id, run, moments, done):
     """The checked moments of group `run`; a stop when one fails or `done` is given."""
     if done:
         raise StopError(f"group {reader_moments.RUN_GROUP} takes no --done: it has no pages to read")
-    saved_rows = reader_moments.load(run_id)
+    saved_rows = reader_moments.load_moments(run_id)
     checked = []
     for number, moment in enumerate(moments, 1):
         checked.append(run_moment(run, saved_rows, number, moment))
     return checked
 
 
-def saved_text(group, result, done):
+def saved_moments_text(group, result, done):
     text = f"saved {result.saved} moments for group {group} ({result.already_saved} already saved)"
     if done:
         text += f"; group {group} is done, {result.group_total} in all"
@@ -662,15 +662,15 @@ def cmd_moments(args):
     if group != reader_moments.RUN_GROUP and group not in run["groups"]:
         names = ", ".join([*run["groups"], reader_moments.RUN_GROUP])
         raise StopError(f"run {args.run} has no group {group}; groups: {names}")
-    moments = reader_moments.parse_lines(script_utils.piped_stdin_text())
+    moments = reader_moments.parse_moment_lines(script_utils.piped_stdin_text())
     if not moments and not args.done:
         raise StopError("no moment lines on stdin and no --done; give one JSON object per line, or --done")
     if group == reader_moments.RUN_GROUP:
         checked = run_group_moments(args.run, run, moments, args.done)
     else:
         checked = reader_group_moments(args.run, run, group, moments, args.done)
-    result = reader_moments.save(args.run, group, checked, args.done)
-    return emit_result(saved_text(group, result, args.done))
+    result = reader_moments.save_group(args.run, group, checked, args.done)
+    return emit_result(saved_moments_text(group, result, args.done))
 
 
 def new_items_with_rows(run, candidates):
@@ -846,7 +846,7 @@ def cmd_check(args):
         tally.problems.append(new_line(entry, args.run))
     if not tally.problems and not tally.total_pages:
         tally.problems.append("the run has no page to read")
-    moment_rows = reader_moments.load(args.run)
+    moment_rows = reader_moments.load_moments(args.run)
     tally.problems.extend(missing_moment_lists(run, moment_rows))
     listed = run_rendering.counted_transcripts(run, summaries)
     counts_line = reader_moments.counts_text(args.run, run["groups"], moment_rows)
@@ -870,10 +870,10 @@ def cmd_steering(args):
         raise StopError(f"run {args.run} has no steering list; run `check {args.run}`: it writes the list at exit 0")
     marked = steering_answers.marked_files(listed_files)
     try:
-        found = steering_answers.parse_lines(script_utils.piped_stdin_text(), marked)
+        found = steering_answers.parse_answer_lines(script_utils.piped_stdin_text(), marked)
     except steering_answers.AnswerError as error:
         raise StopError(str(error)) from error
-    answers = steering_answers.save(args.run, found)
+    answers = steering_answers.save_answers(args.run, found)
     text, complete = steering_answers.state_text(marked, answers)
     shown = emit_result(text)
     return shown if complete else STOPPED

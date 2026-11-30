@@ -79,7 +79,7 @@ def _parse_line(number, found):
     return {key: found[key] for key in INPUT_KEYS}
 
 
-def parse_lines(text):
+def parse_moment_lines(text):
     """The stdin lines of `text` as moment dicts with the input keys, blank lines left out. Raises MomentsError naming
     the stdin line number and the expected form."""
     try:
@@ -99,11 +99,11 @@ def _row_problem(row):
     return None
 
 
-def load(run_id):
+def load_moments(run_id):
     """The rows of the run's moments file, in order; [] when the file is absent. Raises MomentsError for a row that is
     no `moment`, `done` or `mechanical` record with exactly its keys, naming the file and the row's number."""
     rows_file = moments_file(run_id)
-    rows = read_run_store.read_rows(rows_file)
+    rows = read_run_store.read_state_rows(rows_file)
     for number, row in enumerate(rows, 1):
         problem = _row_problem(row)
         if problem:
@@ -121,10 +121,10 @@ def _append_new(run_id, rows):
         script_utils.append_jsonl(rows_file, row)
 
 
-def save(run_id, group, moments, done):
+def save_group(run_id, group, moments, done):
     """Save the moments (dicts with the input keys) of `group` that equal no saved moment of the group and no earlier
     moment of the call, then a done row when `done` and the group has none with this count. Returns a SaveResult."""
-    saved_rows = load(run_id)
+    saved_rows = load_moments(run_id)
     rows = [{"record": MOMENT_RECORD, "group": group, **moment} for moment in moments]
     new_rows, already_saved = script_utils.split_new(rows, saved_rows)
     group_total = counts_by_group(saved_rows).get(group, 0) + len(new_rows)
@@ -144,7 +144,7 @@ def mechanical_row(kind, harness, line):
 def save_mechanical(run_id, rows):
     """Save each `mechanical_row` of `rows` that equals no saved row and no earlier row of the call. Returns (written,
     already saved)."""
-    saved_rows = load(run_id)
+    saved_rows = load_moments(run_id)
     new_rows, already_saved = script_utils.split_new(rows, saved_rows)
     _append_new(run_id, new_rows)
     return len(new_rows), already_saved

@@ -140,10 +140,10 @@ def record_quote(run_id, item, page, quote, body):
 
 def read_log_rows(run_id):
     """The rows of `reads.jsonl`, in order. Raises RunStoreError for a line that is not a JSON object."""
-    return read_rows(_reads_file(run_id))
+    return read_state_rows(_reads_file(run_id))
 
 
-def read_rows(rows_file):
+def read_state_rows(rows_file):
     """The rows of a JSON-lines state file, in order; [] when the file is absent. Raises RunStoreError for a line that
     is not a JSON object."""
     try:

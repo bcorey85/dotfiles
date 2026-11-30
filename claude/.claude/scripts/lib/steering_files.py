@@ -44,11 +44,11 @@ def _attachment_names(attachment):
         return []
     kind = attachment.get("type")
     if kind == "nested_memory":
-        return _strings([attachment.get("path")])
+        return _text_values([attachment.get("path")])
     if kind == "instructions":
         files = attachment.get("files")
         entries = files if isinstance(files, list) else []
-        return _strings([entry.get("path") for entry in entries if isinstance(entry, dict)])
+        return _text_values([entry.get("path") for entry in entries if isinstance(entry, dict)])
     if kind == "invoked_skills":
         skills = attachment.get("skills")
         entries = skills if isinstance(skills, list) else []
@@ -73,7 +73,7 @@ def _skill_files(text):
     return [f"{found}/SKILL.md" for found in SKILL_MARKER.findall(text)]
 
 
-def _strings(values):
+def _text_values(values):
     return [value for value in values if isinstance(value, str) and value]
 
 

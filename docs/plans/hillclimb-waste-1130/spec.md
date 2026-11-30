@@ -253,6 +253,7 @@ If that run dies on memory, the other branch of ticket AC6 is built in this phas
 ## Phase 3: Waste module and command
 
 Reviewers and coders never open or scan anything under ~/.claude/projects and never run hillclimb_waste.py or hillclimb_reads.py on a real run; synthetic rows only.
+Verifier: rerun `hillclimb_waste.py` on the existing runs, one at a time, under the 6 GB cap, only on a run whose stored transcript list names no recall-lane transcript. Do not rerun `list` on 74021271 or the reader run: `list` opens the sealed lane's transcripts and the reader run costs 1.88M tokens. Give an item that needs one of those `needs-manual`, with the change note as evidence, never `done` from the note alone. Runs of this plan that pass the test: 2969aa165e38 and 0622b7786b16 (no path in the list names recall). c09b9ead6943, the no-window run, is not checked and never opened (block 20), so the item that needs it is `needs-manual`. (Ruled by agent-evals-c3, 2026-11-30.)
 
 ### Overview
 

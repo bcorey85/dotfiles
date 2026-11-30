@@ -19,6 +19,7 @@ import os
 import pathlib
 import re
 import sys
+from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import iso_time
@@ -109,7 +110,6 @@ def discover(run):
     heads = run_transcripts.HeadCache()
     sessions, notes = resolve_sessions(run["scope"], heads, run["until_epoch"])
     files = run_transcripts.collect_run_files(sessions, heads, run["since_epoch"])
-    run["sessions"] = sessions
     return files, notes
 
 
@@ -274,12 +274,11 @@ def group_kind(entry):
 def assign_groups(run, renderings):
     """Give every page that no group holds a group (`page_groups.add_groups`). Shared items pack first, then
     top-level transcripts in run order, then the rest in start order. Groups already in the run never change."""
-    shared = [entry for entry in run["items"] if entry["kind"] == SHARED]
-    top_level = [entry for entry in run["items"] if entry["kind"] != SHARED and entry.get("top_level")]
-    others = [entry for entry in run["items"] if entry["kind"] != SHARED and not entry.get("top_level")]
+    in_order = [entry for entry in run["items"] if group_kind(entry) != page_groups.OTHER_KIND]
+    others = [entry for entry in run["items"] if group_kind(entry) == page_groups.OTHER_KIND]
     others.sort(key=lambda entry: start_key(entry, renderings))
     items = []
-    for entry in shared + top_level + others:
+    for entry in in_order + others:
         rendering = renderings.get(entry["item"])
         if rendering is not None:
             page_chars = tuple(len(body) for body in rendering.bodies())
@@ -422,7 +421,7 @@ def list_text(run, renderings, notes):
     if run.get("until_recorded"):
         lines.append(f"--until {run['until']} (the time of the first list; this run never reads its own readers)")
     total_left_out = collections.defaultdict(lambda: [0, 0])
-    transcripts = [entry for entry in run["items"] if entry["kind"] == TRANSCRIPT]
+    transcripts = counted_transcripts(run, renderings)
     lines.append(f"transcripts: {len(transcripts)}")
     for number, entry in enumerate(run["items"], 1):
         rendering = renderings.get(entry["item"])
@@ -475,7 +474,7 @@ def new_run(args):
         raise StopError(f"--since {args.since} is later than the end of the window; the run would read nothing")
     run = {"run_id": read_run_store.new_run_id(), "scope": scope, "items": [], "groups": {}, "shared_hashes": [],
            "until": args.until, "since_epoch": since_epoch, "until_epoch": until_epoch,
-           "until_recorded": False, "stored_files": [], "sessions": []}
+           "until_recorded": False, "stored_files": []}
     files, notes = discover(run)
     holds_current = scope["current"] in {transcript.session_id for transcript in files.transcripts}
     if holds_current and args.until is None:
@@ -694,12 +693,10 @@ def new_items_with_rows(run, candidates):
     named = set()
     for entry in candidates:
         rendering = render_entry(run, entry)
-        if rendering is None:
+        if counts_as_transcript(rendering):
             found.append(entry)
-            continue
-        named.update((entry["session"], name) for name in rendering.named_stored)
-        if rendering.row_starts:
-            found.append(entry)
+        if rendering is not None:
+            named.update((entry["session"], name) for name in rendering.named_stored)
     return found, named
 
 
@@ -758,6 +755,70 @@ def look_up_readers(run_id):
     return verdicts
 
 
+class CheckTally(NamedTuple):
+    """What `check` found over the run's items."""
+    problems: list
+    read_pages: int
+    total_pages: int
+    not_looked_up: int
+    unread_transcripts: set
+
+
+def counts_as_transcript(rendering):
+    """Whether a transcript counts in `transcripts: N` and `read X of Y`: it has a page, or it is gone or unreadable
+    (no rendering). One with no row in the window has nothing to read and is left out."""
+    return rendering is None or bool(rendering.spans)
+
+
+def counted_transcripts(run, renderings):
+    """The transcript entries of the run that count in `transcripts: N` and `read X of Y`."""
+    return [entry for entry in run["items"]
+            if entry["kind"] == TRANSCRIPT and counts_as_transcript(renderings.get(entry["item"]))]
+
+
+def judge_items(run, run_id, known, renderings, rows, verdicts, not_held):
+    """The CheckTally of the run's items. A stored item that `check` just found is named as new; the caller adds the
+    new transcripts."""
+    covered = page_groups.covered_pages(run["groups"])
+    problems = []
+    read_pages = 0
+    total_pages = 0
+    not_looked_up = 0
+    unread_transcripts = set()
+    for entry in run["items"]:
+        if entry["item"] not in known:
+            problems.append(new_line(entry, run_id))
+            continue
+        rendering = renderings.get(entry["item"])
+        if rendering is None:
+            problems.append(f"{entry_label(entry)} ({entry['agent_type']}): gone from the disk since it was listed")
+            unread_transcripts.add(entry["item"])
+            continue
+        unread = unread_pages(entry, rendering, rows, covered, not_held)
+        read_pages += len(rendering.spans) - len(unread)
+        total_pages += len(rendering.spans)
+        not_looked_up += pages_not_looked_up(entry, rendering, rows, unread, verdicts, not_held)
+        if unread:
+            unread_transcripts.add(entry["item"])
+            problems.append(unread_line(entry, unread, run["groups"]))
+    return CheckTally(problems, read_pages, total_pages, not_looked_up, unread_transcripts)
+
+
+def check_text(run, tally, transcripts, notes):
+    """The text `check` prints: INCOMPLETE with the problems, or the done line."""
+    read_transcripts = sum(1 for entry in transcripts if entry["item"] not in tally.unread_transcripts)
+    count = (f"read {read_transcripts} of {len(transcripts)} transcripts, "
+             f"{tally.read_pages} of {tally.total_pages} pages")
+    bench = f"bench children not read: {run['bench']['count']}, {run['bench']['bytes']} bytes"
+    note_lines = [f"note: {note}" for note in notes]
+    look_up_line = reader_compaction.not_looked_up_line(tally.not_looked_up)
+    if look_up_line:
+        note_lines.append(look_up_line)
+    if tally.problems:
+        return "\n".join([f"INCOMPLETE: {count}", *note_lines, *tally.problems, bench]) + "\n"
+    return "\n".join([f"{count}, every read page quoted", *note_lines, bench]) + "\n"
+
+
 def cmd_check(args):
     run = read_run_store.load_run(args.run)
     files, notes = discover(run)
@@ -772,45 +833,16 @@ def cmd_check(args):
     verdicts = look_up_readers(args.run)
     not_held = not_held_ids(verdicts)
     rows = read_run_store.index_rows(read_run_store.read_log_rows(args.run))
-    covered = page_groups.covered_pages(run["groups"])
-    problems = []
-    read_pages = 0
-    total_pages = 0
-    not_looked_up = 0
-    unread_transcripts = set()
-    for entry in run["items"]:
-        if entry["item"] not in known:
-            problems.append(new_line(entry, args.run))
-            continue
-        rendering = renderings.get(entry["item"])
-        if rendering is None:
-            problems.append(f"{entry_label(entry)} ({entry['agent_type']}): gone from the disk since it was listed")
-            unread_transcripts.add(entry["item"])
-            continue
-        total_pages += len(rendering.spans)
-        unread = unread_pages(entry, rendering, rows, covered, not_held)
-        read_pages += len(rendering.spans) - len(unread)
-        not_looked_up += pages_not_looked_up(entry, rendering, rows, unread, verdicts, not_held)
-        if unread:
-            unread_transcripts.add(entry["item"])
-            problems.append(unread_line(entry, unread))
+    tally = judge_items(run, args.run, known, renderings, rows, verdicts, not_held)
     for entry in new_items:
-        unread_transcripts.add(entry["item"])
-        problems.append(new_line(entry, args.run))
-    transcripts = [e for e in run["items"] if e["kind"] == TRANSCRIPT] + new_items
-    read_transcripts = sum(1 for entry in transcripts if entry["item"] not in unread_transcripts)
-    count = f"read {read_transcripts} of {len(transcripts)} transcripts, {read_pages} of {total_pages} pages"
-    bench = f"bench children not read: {run['bench']['count']}, {run['bench']['bytes']} bytes"
-    note_lines = [f"note: {note}" for note in notes]
-    look_up_line = reader_compaction.not_looked_up_line(not_looked_up)
-    if look_up_line:
-        note_lines.append(look_up_line)
-    if problems:
-        incomplete_text = "\n".join([f"INCOMPLETE: {count}", *note_lines, *problems, bench]) + "\n"
-        emit_result(incomplete_text)
+        tally.unread_transcripts.add(entry["item"])
+        tally.problems.append(new_line(entry, args.run))
+    listed = counted_transcripts(run, renderings)
+    text = check_text(run, tally, listed + new_items, notes)
+    if tally.problems:
+        emit_result(text)
         return STOPPED
-    done_text = "\n".join([f"{count}, every read page quoted", *note_lines, bench]) + "\n"
-    return emit_result(done_text)
+    return emit_result(text)
 
 
 def new_line(entry, run_id):
@@ -819,12 +851,16 @@ def new_line(entry, run_id):
             f"`list --run {run_id}` adds it")
 
 
-def unread_line(entry, unread):
-    """The check line of an item with unread pages: pages grouped by the reason."""
-    by_reason = collections.defaultdict(list)
+def unread_line(entry, unread, groups):
+    """The check line of an item with unread pages: pages grouped by reason and by the group that holds them."""
+    by_reason = collections.defaultdict(lambda: collections.defaultdict(list))
     for page, reason in unread:
-        by_reason[reason].append(str(page))
-    parts = [f"pages {','.join(pages)}: {reason}" for reason, pages in by_reason.items()]
+        group = page_groups.group_of_page(groups, entry["item"], page)
+        by_reason[reason][group].append(str(page))
+    parts = []
+    for reason, by_group in by_reason.items():
+        for group, pages in by_group.items():
+            parts.append(f"pages {','.join(pages)} (group {group}): {reason}")
     return f"{entry_label(entry)} ({entry['agent_type']}): unread {'; '.join(parts)}"
 
 

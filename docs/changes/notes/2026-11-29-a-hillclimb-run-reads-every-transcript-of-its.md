@@ -23,7 +23,7 @@ The rule is the user's. The script is the check that a run kept it.
 
 ## Result
 
-No gain in found moments on these synthetic sessions: the runs without the change (off) and with it (on) both found every planted moment. The on arm used about 3 times the fresh tokens (A 896,626 against 284,280 a run, B 776,514 against 270,060 for the runs on the earlier text). What the change adds is the proof that every page was read: each on report starts with the count line of `check`.
+No gain in found moments on these synthetic sessions: the runs without the change (off) and with it (on) both found every planted moment. The on arm used about 3 times the fresh tokens (A 896,626 against 284,276 a run, B 776,514 against 270,060 for the runs on the earlier text). What the change adds is the proof that every page was read: each on report starts with the count line of `check`.
 
 ### Live runs
 
@@ -64,7 +64,7 @@ The hand check of false lines was not blind. A false line here is a quote or a c
 | scope, no lane (2076af1a2) | 69,661 / 793,741 / 10,836 | 70,801 / 389,038 / 8,638 |
 | scope, two sessions (2076af1a2) | 83,266 / 924,646 / 14,763 | 102,095 / 658,439 / 13,048 |
 
-All 12 runs: 8,875,418 fresh, 53,254,310 cache read, 976,276 output, under the 9M fresh cap.
+All 18 runs (the 12 above and the six reader-model runs): 8,875,418 fresh, 53,254,310 cache read, 976,276 output, under the 9M fresh cap.
 
 ### How the off arm found them
 
@@ -94,6 +94,8 @@ Pick runs on the old group size (13 pages, 52 in all, 14 planted moments), not p
 Every miss came from one 13-page group whose reader compacted at about 148,000 tokens. A page costs a reader 11,000 to 13,000 tokens, so a group now holds at most 8 pages. Rerun of that group, split in two, with Sonnet twice: 3 of 3 (C1, W7, C3) both times, 14 of 14 pages, no compaction, 0.199M / 1.094M / 12.4k and 0.181M / 1.012M / 12.4k.
 
 Of 30,528 subagent transcripts on one machine, 839 compacted, and all 839 hold both rows that the script looks for.
+
+The branch review after the runs changed the script: `check` names the group of each unread page, and a malformed run file is refused. No live run used that script text; the tests cover it.
 
 ### Not run yet
 

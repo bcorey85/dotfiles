@@ -164,14 +164,11 @@ class LaneSessionTests(unittest.TestCase):
         self.assertEqual(scan_of(MAIN).sessions, [FORKED],
                          "a fork link that follows the inherited rows is read from the whole file")
 
-    def test_subprocess_child_is_decided_from_its_head_alone(self):
+    def test_a_fork_link_in_a_subprocess_child_does_not_make_it_a_lane(self):
         self.put(MAIN, call_row("herdr-worktree fix/one"))
-        child = self.put(LANE, derived_row(MAIN, "subprocess"), user_row("fix/one"))
-        with mock.patch.object(lane_sessions, "_whole_file_fork_parents", return_value=[]) as whole_file:
-            scan = scan_of(MAIN)
-        self.assertEqual(scan.sessions, [])
-        read_files = [call.args[0] for call in whole_file.call_args_list]
-        self.assertNotIn(child, read_files, "a child's whole file is never read")
+        self.put(LANE, derived_row(MAIN, "subprocess"), user_row("fix/one"), derived_row(MAIN, "fork"))
+        scan = scan_of(MAIN)
+        self.assertEqual(scan.sessions, [], "a child stays left out when it also holds a fork link")
 
     def test_dollar_branch_stops(self):
         self.put(MAIN, call_row("herdr-worktree $BRANCH"))

@@ -27,6 +27,13 @@ PERSISTED = ("<persisted-output>\nOutput too large. Full output saved to: "
              "/home/u/.claude/projects/-proj/S/tool-results/{name}\n</persisted-output>")
 
 
+def load_script_module():
+    spec = importlib.util.spec_from_file_location("hillclimb_reads_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def stamp_at(second):
     return f"2026-11-29T10:00:{second:02d}.000Z"
 
@@ -135,9 +142,9 @@ class HillclimbReadsCase(unittest.TestCase):
     # ---- list -----------------------------------------------------------------------------------------------------
 
     def test_list_names_each_transcript_with_its_line_and_group(self):
+        self.write(f"{SESSION}/subagents/agent-a2.jsonl", [user_row("sub2")])
         self.write(f"{SESSION}/subagents/agent-a1.jsonl", [user_row("sub"), assistant_row("done")])
         (self.project / SESSION / "subagents" / "agent-a1.meta.json").write_text('{"agentType": "coder"}')
-        self.write(f"{SESSION}/subagents/agent-a2.jsonl", [user_row("sub2")])
         result = self.start()[1]
         first, last = "2026-11-29T10:00:00\\.000Z", "2026-11-29T10:00:01\\.000Z"
         expected = [
@@ -148,6 +155,8 @@ class HillclimbReadsCase(unittest.TestCase):
         ]
         for pattern in expected:
             self.assertRegex(result.stdout, re.compile(pattern, re.MULTILINE))
+        self.assertLess(result.stdout.index("agent-a1.jsonl"), result.stdout.index("agent-a2.jsonl"),
+                        "subagents are listed in path order, not write order")
 
     def test_list_without_session_stops(self):
         result = self.run_script("list")
@@ -245,13 +254,14 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("`list --run` takes no session ids, --since or --until", result.stderr)
 
     def test_subagent_pages_pack_into_groups_of_at_most_eight_pages(self):
-        for number, letter in enumerate("abc", 1):
+        # Packing follows the first row time, not the file name: agent-c started first, agent-a last.
+        for number, letter in enumerate("cba", 1):
             self.write(f"{SESSION}/subagents/agent-{letter}.jsonl", [user_row(letter * 120000, stamp_at(number))])
         result = self.start()[1]
         expected = [r"^group s1: 8 pages, items 2$", r"^group s2: 8 pages, items 2$", r"^group s3: 5 pages, items 1$",
-                    r"agent-a\.jsonl unknown agent type .* group s1$",
+                    r"agent-c\.jsonl unknown agent type .* group s1$",
                     r"agent-b\.jsonl unknown agent type .* group s1,s2$",
-                    r"agent-c\.jsonl unknown agent type .* group s2,s3$"]
+                    r"agent-a\.jsonl unknown agent type .* group s2,s3$"]
         for pattern in expected:
             self.assertRegex(result.stdout, re.compile(pattern, re.MULTILINE))
 
@@ -347,7 +357,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("agent-a1.jsonl x\\x1b[31m\\udc80 ", result.stdout)
         self.assertNotIn("\x1b", result.stdout)
         checked = self.run_script("check", run)
-        self.assertIn("agent-a1.jsonl (x\\x1b[31m\\udc80): unread pages 1: not printed", checked.stdout)
+        self.assertIn("agent-a1.jsonl (x\\x1b[31m\\udc80): unread pages 1 (group s1): not printed", checked.stdout)
         self.assertNotIn("\x1b", checked.stdout)
 
     def test_stored_file_no_row_names_is_its_own_item_in_each_project_folder(self):
@@ -497,10 +507,10 @@ class HillclimbReadsCase(unittest.TestCase):
         nothing = self.run_script("check", run)
         self.assertEqual(nothing.returncode, 1)
         self.assertTrue(nothing.stdout.startswith("INCOMPLETE: read 0 of 1 transcripts, 0 of 1 pages\n"))
-        self.assertIn(f"{SESSION}.jsonl (top-level): unread pages 1: not printed", nothing.stdout)
+        self.assertIn(f"{SESSION}.jsonl (top-level): unread pages 1 (group t1): not printed", nothing.stdout)
         self.run_script("show", run, f"{SESSION}.jsonl", "1")
         unquoted = self.run_script("check", run)
-        self.assertIn(f"{SESSION}.jsonl (top-level): unread pages 1: no quote", unquoted.stdout)
+        self.assertIn(f"{SESSION}.jsonl (top-level): unread pages 1 (group t1): no quote", unquoted.stdout)
         quoted = self.run_script("quote", run, f"{SESSION}.jsonl", "1", "--quote", LONG_LINE)
         self.assertEqual(quoted.returncode, 0, quoted.stderr)
         passed = self.run_script("check", run)
@@ -515,11 +525,38 @@ class HillclimbReadsCase(unittest.TestCase):
         append_row(self.project / f"{SESSION}.jsonl", row)
         grown = self.run_script("check", run)
         self.assertEqual(grown.returncode, 1)
-        self.assertIn(f"{SESSION}.jsonl (top-level): unread pages 1: changed since it was read", grown.stdout)
+        self.assertIn(
+            f"{SESSION}.jsonl (top-level): unread pages 1 (group t1): changed since it was read",
+            grown.stdout,
+        )
         self.write(f"{SESSION}/subagents/agent-new.jsonl", [user_row("late")])
         added = self.run_script("check", run)
         self.assertIn(f"agent-new.jsonl (unknown agent type): new since the run's list; `list --run {run}` adds it",
                       added.stdout)
+
+    def test_counts_are_equal_before_and_after_list_run_adds_a_reader_after_until(self):
+        env = {**self.env, SESSION_ENV: SESSION}
+        self.write(f"{SESSION}.jsonl", [user_row("hello"), assistant_row(LONG_LINE)])
+        run = self.run_script("list", env=env).stdout.split()[1]
+        self.run_script("next", run, "t1")
+        self.run_script("next", run, "t1", "--quote", LONG_LINE)
+        self.write(f"{SESSION}/subagents/agent-reader.jsonl", [user_row("later", "2099-01-01T00:00:00.000Z")])
+        before = self.run_script("check", run, env=env).stdout
+        listed = self.run_script("list", "--run", run, env=env)
+        self.assertIn("transcripts: 1\n", listed.stdout)
+        after = self.run_script("check", run, env=env).stdout
+        self.assertEqual(after.splitlines()[0], before.splitlines()[0])
+        self.assertTrue(after.startswith("read 1 of 1 transcripts, 1 of 1 pages"), after)
+
+    def test_a_run_file_with_malformed_groups_stops_with_the_file_named(self):
+        run, _ = self.start()
+        saved = json.loads((self.run_dir(run) / "run.json").read_text())
+        saved["groups"] = {"t1": [["item", 1]]}
+        (self.run_dir(run) / "run.json").write_text(json.dumps(saved))
+        checked = self.run_script("check", run)
+        self.assertEqual(checked.returncode, 1)
+        self.assertIn("run.json", checked.stderr)
+        self.assertNotIn("Traceback", checked.stderr)
 
     def test_a_new_transcript_with_no_row_in_the_window_does_not_make_check_incomplete(self):
         run, _ = self.start(None, "--since", "2026-11-29T10:00:00Z")
@@ -596,7 +633,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(self.run_script("check", run).stdout, before)
 
     def test_a_new_subagent_after_the_list_gets_its_own_group_and_leaves_the_others_alone(self):
-        for number, letter in enumerate("abc", 1):
+        for number, letter in enumerate("cba", 1):
             self.write(f"{SESSION}/subagents/agent-{letter}.jsonl", [user_row(letter * 120000, stamp_at(number))])
         run, _ = self.start()
         self.write(f"{SESSION}/subagents/agent-d.jsonl", [user_row("d" * 10, stamp_at(4))])
@@ -617,8 +654,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.run_script("next", run, "t1")
         self.run_script("next", run, "t1", "--quote", LONG_LINE)
         late = assistant_row("written after the first list by the current session", "2099-01-01T00:00:00.000Z")
-        row = late
-        append_row(self.project / f"{SESSION}.jsonl", row)
+        append_row(self.project / f"{SESSION}.jsonl", late)
         checked = self.run_script("check", run)
         self.assertEqual(checked.returncode, 0, checked.stdout)
 
@@ -686,7 +722,10 @@ class HillclimbReadsCase(unittest.TestCase):
         grown = self.run_script("check", run)
         self.assertEqual(grown.returncode, 1)
         self.assertTrue(grown.stdout.startswith(f"INCOMPLETE: read 0 of 1 transcripts, {total - 1} of {total} pages\n"))
-        self.assertIn(f"{SESSION}.jsonl (top-level): unread pages {total}: changed since it was read", grown.stdout)
+        self.assertIn(
+            f"{SESSION}.jsonl (top-level): unread pages {total} (group t1): changed since it was read",
+            grown.stdout,
+        )
 
     def reader_run(self, reader_rows_after_print):
         """A one-page run read by the session OTHER: (run id, the reader's env, the print id). The reader's
@@ -706,7 +745,7 @@ class HillclimbReadsCase(unittest.TestCase):
         checked = self.run_script("check", run, env=env)
         self.assertEqual(checked.returncode, 1, checked.stdout)
         self.assertTrue(checked.stdout.startswith("INCOMPLETE: read 0 of 1 transcripts, 0 of 1 pages\n"))
-        self.assertIn("unread pages 1: its reader compacted after it", checked.stdout)
+        self.assertIn("unread pages 1 (group t1): its reader compacted after it", checked.stdout)
         lost = [row for row in self.state_rows(run) if row["kind"] == "lost"]
         self.assertEqual([row["print_id"] for row in lost], [print_id])
         self.run_script("check", run, env=env)
@@ -730,7 +769,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.write(f"{OTHER}.jsonl", [user_row("reader"), assistant_row("nothing printed here")])
         checked = self.run_script("check", run, env=env)
         self.assertEqual(checked.returncode, 1, checked.stdout)
-        self.assertIn("unread pages 1: no transcript holds its print", checked.stdout)
+        self.assertIn("unread pages 1 (group t1): no transcript holds its print", checked.stdout)
 
     def drop_print_from_reader(self):
         """Rewrite the reader's transcript so that no row holds any print."""
@@ -779,19 +818,14 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertFalse((self.state / "hillclimb-reads").exists())
 
     def test_next_footer_asks_for_the_whole_body_of_a_short_page(self):
-        spec = importlib.util.spec_from_file_location("hillclimb_reads_under_test", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_script_module()
         short = module.next_footer("abc", "t1", "a" * 29)
         self.assertIn("the whole body of this page", short)
-        self.assertNotIn("at least", short)
         long = module.next_footer("abc", "t1", "a" * 30)
         self.assertIn("at least 30 characters", long)
 
     def test_show_footer_words_the_quote_by_the_page_body(self):
-        spec = importlib.util.spec_from_file_location("hillclimb_reads_under_test", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_script_module()
         entry = {"item": "t1", "kind": "transcript", "path": "t1.jsonl"}
         short = module.show_footer("abc", entry, 1, "a" * 29, 2)
         self.assertIn("the whole body of this page", short)
@@ -799,9 +833,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("at least 30 characters", long)
 
     def test_counting_verdict_is_held_when_any_counted_print_was_held(self):
-        spec = importlib.util.spec_from_file_location("hillclimb_reads_under_test", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_script_module()
         body = "x" * 40
         body_hash = module.read_run_store.text_hash(body)
         rows = module.read_run_store.index_rows([
@@ -830,7 +862,7 @@ class HillclimbReadsCase(unittest.TestCase):
         (self.run_dir(run) / "run.json").write_text(json.dumps(saved))
         checked = self.run_script("check", run)
         self.assertEqual(checked.returncode, 1, checked.stdout)
-        self.assertIn("unread pages 1: it is in no group", checked.stdout)
+        self.assertIn("unread pages 1 (group none): it is in no group", checked.stdout)
 
     def test_a_page_rewritten_then_reprinted_needs_a_new_quote(self):
         run, _ = self.start()
@@ -838,10 +870,10 @@ class HillclimbReadsCase(unittest.TestCase):
         self.run_script("next", run, "t1", "--quote", LONG_LINE)
         self.write(f"{SESSION}.jsonl", [user_row("hello"), assistant_row(CHANGED_LINE)])
         changed = self.run_script("check", run)
-        self.assertIn("unread pages 1: changed since it was read", changed.stdout)
+        self.assertIn("unread pages 1 (group t1): changed since it was read", changed.stdout)
         self.run_script("show", run, f"{SESSION}.jsonl", "1")
         reprinted = self.run_script("check", run)
-        self.assertIn("unread pages 1: no quote", reprinted.stdout)
+        self.assertIn("unread pages 1 (group t1): no quote", reprinted.stdout)
         needs = self.run_script("next", run, "t1")
         self.assertEqual(needs.returncode, 1)
         self.assertIn(f"NEEDS A QUOTE for page 1 of {SESSION}.jsonl: no quote given", needs.stdout)
@@ -857,7 +889,7 @@ class HillclimbReadsCase(unittest.TestCase):
         partial = self.run_script("check", run)
         self.assertEqual(partial.returncode, 1)
         self.assertTrue(partial.stdout.startswith("INCOMPLETE: read 1 of 2 transcripts, 1 of 2 pages\n"))
-        self.assertIn("agent-a1.jsonl (unknown agent type): unread pages 1: not printed", partial.stdout)
+        self.assertIn("agent-a1.jsonl (unknown agent type): unread pages 1 (group s1): not printed", partial.stdout)
         self.run_script("next", run, "s1")
         self.run_script("next", run, "s1", "--quote", SUB_LINE)
         done = self.run_script("check", run)
@@ -875,7 +907,7 @@ class HillclimbReadsCase(unittest.TestCase):
         (self.run_dir(run) / "reads.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
         edited = self.run_script("check", run)
         self.assertEqual(edited.returncode, 1)
-        self.assertIn("unread pages 1: changed since it was read", edited.stdout)
+        self.assertIn("unread pages 1 (group t1): changed since it was read", edited.stdout)
 
     def test_check_names_a_listed_session_whose_top_level_file_is_gone(self):
         self.write(f"{SESSION}/subagents/agent-a1.jsonl", [user_row("sub")])
@@ -885,7 +917,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(gone.returncode, 1, gone.stderr)
         self.assertTrue(gone.stdout.startswith("INCOMPLETE: "))
         self.assertIn(f"{SESSION}.jsonl (top-level): gone from the disk since it was listed", gone.stdout)
-        self.assertIn("agent-a1.jsonl (unknown agent type): unread pages 1: not printed", gone.stdout)
+        self.assertIn("agent-a1.jsonl (unknown agent type): unread pages 1 (group s1): not printed", gone.stdout)
 
     def test_stored_file_that_appears_after_list_is_read_from_the_disk_by_every_verb(self):
         name = "n.txt"

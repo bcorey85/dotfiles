@@ -13,6 +13,7 @@ SHARED_KIND = "shared"
 TOP_LEVEL_KIND = "t"
 OTHER_KIND = "s"
 KIND_ORDER = (SHARED_KIND, TOP_LEVEL_KIND, OTHER_KIND)
+NO_GROUP_NAME = "none"
 
 
 class ItemPages(NamedTuple):
@@ -30,6 +31,15 @@ def covered_pages(groups):
         for item, _first, last in ranges:
             covered[item] = max(covered.get(item, 0), last)
     return covered
+
+
+def group_of_page(groups, item, page):
+    """The name of the group that holds page `page` of `item`; NO_GROUP_NAME when none does."""
+    for name, ranges in groups.items():
+        for range_item, first, last in ranges:
+            if range_item == item and first <= page <= last:
+                return name
+    return NO_GROUP_NAME
 
 
 def add_groups(groups, items):

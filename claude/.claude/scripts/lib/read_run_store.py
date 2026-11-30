@@ -60,7 +60,27 @@ def load_run(run_id):
     run = script_utils.read_json_object(run_file)
     if not run:
         raise RunStoreError(f"no run {run_id}: {run_file} is missing or is not a JSON object")
+    problem = _shape_problem(run)
+    if problem:
+        raise RunStoreError(f"{run_file} is not a run file: {problem}; expected `items` a list and `groups` a dict "
+                            f"of lists of [item, first page, last page]")
     return run
+
+
+def _shape_problem(run):
+    """What is wrong with the `items` and `groups` of a loaded run; None when both have the expected form."""
+    if not isinstance(run.get("items"), list):
+        return "`items` is not a list"
+    groups = run.get("groups")
+    if not isinstance(groups, dict):
+        return "`groups` is not a dict"
+    for name, ranges in groups.items():
+        if not isinstance(ranges, list):
+            return f"group {name} is not a list"
+        for found in ranges:
+            if not isinstance(found, list) or len(found) != 3:
+                return f"group {name} holds {found!r}, not a [item, first, last] list"
+    return None
 
 
 def new_print_id():

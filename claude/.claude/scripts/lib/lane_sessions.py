@@ -8,7 +8,6 @@ first, so any of its rows may hold the branch. When the current session is itsel
 transcript also holds is the parent's and is skipped. A lane's own lanes are not followed. Standard library,
 `lane_entries`, `run_transcripts`, `script_utils`, `session_registry`, `shell_command_words`, `shell_expansion`,
 `transcript_lines`, `api_error_stop` and `iso_time`."""
-import pathlib
 from typing import NamedTuple
 
 import api_error_stop
@@ -262,7 +261,7 @@ class _HeadTable:
 
 def _any_row_holds(transcript_file, branch):
     needle = transcript_lines.field_needle("gitBranch", branch)
-    with transcript_lines.mapped_file(pathlib.Path(transcript_file)) as mapped:
+    with transcript_lines.mapped_file(transcript_file) as mapped:
         return bool(mapped) and mapped.find(needle) != -1
 
 

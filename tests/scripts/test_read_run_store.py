@@ -46,12 +46,25 @@ class StoreTests(unittest.TestCase):
         self.run_id = store.new_run_id()
 
     def test_run_roundtrip_and_bad_id(self):
-        store.write_run(self.run_id, {"a": 1})
-        self.assertEqual(store.load_run(self.run_id), {"a": 1})
+        run = {"items": [], "groups": {"t1": [["item", 1, 2]]}}
+        store.write_run(self.run_id, run)
+        self.assertEqual(store.load_run(self.run_id), run)
         with self.assertRaises(store.RunStoreError):
             store.load_run("../escape")
         with self.assertRaises(store.RunStoreError):
             store.load_run(store.new_run_id())
+
+    def test_malformed_run_file_is_refused_naming_the_file(self):
+        bad_runs = {"range of two": {"items": [], "groups": {"t1": [["item", 1]]}},
+                    "groups a list": {"items": [], "groups": []},
+                    "items a dict": {"items": {}, "groups": {}},
+                    "group value a string": {"items": [], "groups": {"t1": "x"}},
+                    "items missing": {"groups": {}}}
+        for case, run in bad_runs.items():
+            with self.subTest(case=case):
+                store.write_run(self.run_id, run)
+                with self.assertRaisesRegex(store.RunStoreError, "run.json is not a run file"):
+                    store.load_run(self.run_id)
 
     def test_read_needs_print_and_quote(self):
         self.assertEqual(store.unread_reason({}, ITEM, 1, BODY), store.NOT_PRINTED)

@@ -454,7 +454,9 @@ class _Renderer:
             printed_bytes += utf8_size(text)
         self._count_dropped(ids, [] if minimum else others)
         if minimum:
-            self._count_left_out(kind, max(len(line) - printed_bytes, 0))
+            line_size = len(line)
+            left_out_bytes = max(line_size - printed_bytes, 0)
+            self._count_left_out(kind, left_out_bytes)
 
     def _count_dropped(self, ids, others):
         """Count the ids and the values that are no text of a row as left out."""

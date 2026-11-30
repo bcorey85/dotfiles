@@ -262,6 +262,7 @@ class HarnessCopyTests(unittest.TestCase):
         rendering = pages.render_transcript(rows_bytes(row), stored_text=stored_files({"viaresult.txt": "VIA BODY"}))
         self.assertIn("[stored result viaresult.txt]\nVIA BODY\n", rendering.text)
         self.assertEqual(rendering.named_stored, {"viaresult.txt"})
+
     def test_stored_name_that_leaves_the_tool_results_folder_is_never_looked_up(self):
         unsafe = ["../escape.txt", "/etc/passwd", "a/../../up.txt", "."]
         for name in unsafe:
@@ -273,7 +274,6 @@ class HarnessCopyTests(unittest.TestCase):
                 with self.subTest(name=name, shape=shape):
                     looked_up = []
                     reader = self.recording_reader(looked_up)
-
                     rendering = pages.render_transcript(rows_bytes(row), stored_text=reader)
                     self.assertEqual(looked_up, [])
                     self.assertEqual(rendering.named_stored, set())

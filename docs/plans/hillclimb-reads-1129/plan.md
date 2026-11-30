@@ -313,3 +313,7 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
 - Ruling by session agent-evals-c3, 2026-11-29: on the new text one on run of session B and two scope proofs, with the
   earlier-text runs marked as such and no recall claim for the new text beyond that run (n=1). The no-lane proof ran on
   both texts (session dotfiles-hillclimb-reads).
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-29, on the review of the branch from 017e06c21: 26 findings fixed.
+  `check` names the group of each unread page, a run file with a bad shape is refused, and `cmd_check` is split. The
+  import of the worker title from `review/review_loop_calls.py` is rejected (outside Scope). The review's edits to
+  SKILL.md are put back, since the live runs read the text of 2076af1a2, and go to agent-evals-c3 as proposals.

@@ -17,7 +17,7 @@ Hillclimb pages stop printing text no reader needs: a second copy of a result th
 - [x] Phase 2: One transcript at a time, stale files not opened (risk: high) — atomic: the renderer, the stale rule and discovery must agree or `list` and `check` name different pages
 - [x] Phase 3: Waste module and command (risk: high)
 - [x] Phase 4: Skill step (risk: low)
-- [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 No Phase 0 and no walking skeleton: each shape a phase shares with a later one is one Python module, named in its own phase, and Phases 1 to 3 are useful alone.
 

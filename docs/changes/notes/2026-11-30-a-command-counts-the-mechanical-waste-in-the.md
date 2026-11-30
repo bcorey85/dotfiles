@@ -29,7 +29,7 @@ Readers were the only way to find waste a script can count.
 
 ## Result
 
-Run 2969aa165e38 (session 74021271, window 13:00Z to 13:27Z), under a 6 GB cap: exit 0, 10 s, 42 MiB. `moments: 50 (13 harness-caused)`, `transcripts: 11 read, 3098 not opened`, no line that did not parse, `shell steps not read: 392`.
+Run 0622b7786b16, listed and read by the code of 7fbcbbdcb (session 74021271, window 13:00Z to 13:27Z), under a 6 GB cap: exit 0, 10 s, 42 MiB. `moments: 50 (13 harness-caused)`, `transcripts: 78 read, 3098 not opened`, no line that did not parse, `shell steps not read: 413`.
 
 | kind | moments |
 |---|---|
@@ -46,23 +46,20 @@ The run with no window, once: exit 0, 90 s, peak 55 MiB.
 
 Of the plan's examples, both `free -m` polls, four of its nine re-reads, the file references and the report copies print. Not mechanical: a2de9eb #129 (a test run), #141 and a9901626 #113 (a heredoc writes a script, python runs it), a2de9eb #147 (the file was only searched before), the chained `verify-prep --help` and the `prompt_snapshot` row #6508. a9901626 #142 is a hook denial that opened nothing, and prints as a failed call. No command run three times with one result was found on the window.
 
-484 tests in ten files pass.
+261 tests in the ten test files of this change pass on 7fbcbbdcb.
 
-Reader tokens on that window, Sonnet readers, read from the readers' own transcripts (fresh is input plus cache creation). How the before figure was counted is not recorded.
+`list` on that window: exit 0, 17 s, peak 420 MiB, 10 transcripts, 127 pages, 19 groups.
+
+Reader tokens on that window, 19 Sonnet readers, one for each group, read from the readers' own transcripts (fresh is input plus cache creation). How the before figure was counted is not recorded, so the pair measures no exact saving.
 
 | | readers | pages | fresh | cache read |
 |---|---|---|---|---|
 | before | 28 | 195 | 2.4M | 15.9M |
-| after, every reader | 24 | 124 of 127 | 2.02M | 13.81M |
-| after, without the stopped t7 reader | 23 | not counted | 1.97M | 13.58M |
+| after | 19 | 127 of 127 | 1.88M | 13.54M |
 
-The row without the stopped reader takes out its tokens only; t7 pages 1 to 16 were read by that reader alone.
+`check` exits 0: 10 of 10 transcripts and 127 of 127 pages read, every read page quoted, no bench child left out. No reader stopped, no second round was needed, and the harness cut or stored none of the 190 tool results the readers got. `list` and `check` each print 41 times that the lane search stopped at 4194304 bytes of a session file; which files was not checked.
 
-The after run is incomplete: `check` exits 1 with 10 of 10 transcripts and 124 of 127 pages read, and group shared1 is unread, so the after numbers are a floor. The run was listed by the base code and read by the new code. The pair measures no token saving, and this run is no evidence for the page count, the memory or the moments above.
-
-- Reader t7 stopped at page 17 of 23 and gave no cause. Its report ended with the `stopped at page` line the brief requires and did not claim done. A second reader on t7 read pages 17 to 23. The first one's moments are kept.
-- The reader on shared1 read nothing. The run was listed with the base code and names 5 shared blocks that the new pages no longer hold, so `next` stopped with "gone from the disk". The base code has the same stop. The 3 pages left in that group are unread. No second reader was started on it.
-- The second t7 reader saw page 17 cut: `next` with no quote reprints a page with exit 1, and the harness showed 10,040 characters of it. The first reader had read that page whole.
+An earlier run, 2969aa165e38, was listed by the base code and ended incomplete at 124 of 127 pages; it is no evidence for these numbers.
 
 ## Watch
 

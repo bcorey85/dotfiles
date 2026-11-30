@@ -221,6 +221,7 @@ Phase 4 and 5
 - Order: branch-final bare /refactor; a real /review with a reviewer over b8c725d3e..HEAD plus any refactor change; CI green on that commit, and the code is frozen from there; one new `list` by the frozen code on the window of 2969aa165e38 with 0 recall-lane items, all readers (at most 6 at once, Sonnet, the brief as installed), `check`, one round of new readers; the complete numbers go in the change note and the incomplete run stays as one line.
 - A second incomplete result: #14 is reported failing and the lane stops.
 - The review credit `verify-prep` gives a53df8c73 is not counted: the /fix run read it with no reviewer.
+- Result (2026-11-30): run 0622b7786b16 by the frozen code 7fbcbbdcb is complete. 19 Sonnet readers, `check` exit 0, 127 of 127 pages, 1.88M fresh and 13.54M cache-read tokens. No second round.
 
 ### 26. Simplify findings (ruled by session agent-evals-c3, 2026-11-30)
 - The bare /refactor found nothing. Its concentration trigger fired, so one complexity review read the added lines of `claude/.claude/scripts/lib`.

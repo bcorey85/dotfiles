@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1365 changes
+1367 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -25,6 +25,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [The push path names a red CI run of the pushed branch and master](notes/2026-11-29-the-push-path-names-a-red-ci-run-of-the-pushed.md) [script/pull-keep-index, script/branch-ci, script/ci-run] pull_keep_index prints the latest CI conclusion of the checked-out branch and of the default branch after the pull, as advice.
 * [git-discipline gate refuses a commit a pipeline into tail guards](notes/2026-11-29-git-discipline-gate-refuses-a-commit-a-pipeline.md) [script/git-discipline-gate] The git-discipline gate denies a Bash command where a git commit runs only after the success of a pipeline that ends in tail or head with pipefail off, because the pipeline takes tail's exit code and the commit runs after a failed check. The approved form and pipefail pass.
 * [queue_ticket script builds a lane ticket with Source lines from queue items](notes/2026-11-28-queue-ticket-script-builds-a-lane-ticket-with.md) [script/queue-ticket] A new queue_ticket script builds a lane ticket from queue items and carries each item's Source line into the ticket.
+* [Owner lines name the merge gate, its path list and the GitHub run reader](notes/2026-11-28-two-owner-lines-name-the-merge-gate-path-list-and.md) [script/merge-gate] The scripts CLAUDE.md owner list names the owners of the merge gate's path list, the path-list grammar, the gate command and the GitHub run reader, and says how land_lane.py now gets its test result.
+* [A passing merge gate lands dotfiles lane branches on master](notes/2026-11-28-a-passing-merge-gate-lands-dotfiles-lane-branches.md) [script/merge-gate] A lane branch that changes only toolkit scripts, their tests and change notes lands on master once one gate command passes every check.
 * [The code phase end asks two or three check-yourself questions with file lines](notes/2026-11-27-the-code-phase-end-asks-two-or-three-check.md) [skill/code] A /code phase stop block now carries two or three check-yourself questions about the phase's code, each ending on the path:line that answers it, written from the coder's WHY notes and the diff. No new agent and no change to the coder report.
 * [--skip-gate full-check turns the review loop's full check off; a check narrowed to no part reads its own result](notes/2026-11-27-skip-gate-full-check-turns-the-review-loop-s-full.md) [script/review-loop, script/full-check] The review loop launch takes --skip-gate full-check, which runs no full check and records it as skipped; a discovered check narrowed to no part reports its own result instead of the no-check one.
 * [suite_receipt dirty stops a merge into a checkout that holds changes the merge touches](notes/2026-11-26-suite-receipt-dirty-stops-a-merge-into-a-checkout.md) [script/suite-receipt] A pre-merge check names the staged, unstaged or untracked files the branch's merge would touch, prints the fix, exits 3 and starts no merge.

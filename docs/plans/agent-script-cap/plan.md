@@ -119,6 +119,8 @@ With a stub `busctl` first on PATH (run everywhere zsh is, CI included):
 - Phase 1: ruling 3 (lane session, owner session, 2026-11-29): supersedes ruling 2. A cgroup check returns early, so a nested zsh that ends a call stays in the call's scope and the plan follows the code; no acceptance criterion changes.
 - Phase 1: ruling 4 (lane session, owner session, 2026-11-29): review asks rejected: no floor on AGENT_SCRIPT_MEMORY_MAX (a very small user-set value such as 1K can kill the call's own shell; reported to the user), and no OOMPolicy fallback for systemd below 253 (fails open with one stderr line).
 - Phase 1: ruling 5 (lane session, owner session, 2026-11-29): the review loop ended at its round cap with its last findings applied as ruled fixes; the branch /review after the push reads the finished tree. The block below was written by the loop and restates ruling 3.
+- Branch review: ruling 6 (lane session, owner session, 2026-11-29): the saved plan-impact finding with no text was cleared as applied (ruling 3); the smell-reviewer's ask to split the cap parsing out of the function was rejected, since step 1 asks for one function.
+- Branch review: ruling 7 (agent-evals-c3, owner session, 2026-11-29): in the Done when, allocates over the cap means the script's own process memory. Writes to /tmp and /dev/shm count against the call's 6G, the call's own shell can be the one killed, and its later steps then do not run; the header and the change file state this. No supervising redesign in this lane.
 
 - 2026-11-29: Adopt plan change. Ruled by the session, not the user at 2026-11-29 18:58.
 

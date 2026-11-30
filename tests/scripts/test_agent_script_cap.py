@@ -247,6 +247,7 @@ class StubBusctlTest(CallCase):
     def test_module_that_fails_to_load_is_left_unloaded_and_gives_one_no_cap_line(self):
         names_script = 'print -r -- hello; print -r -- ${(ok)builtins} ${(ok)parameters} >&2; exit 7'
         self.install_stub()
+        # An inherited EPOCHREALTIME makes zmodload zsh/datetime fail: the parameter already exists.
         env = self.stub_env(EPOCHREALTIME="5")
         capped = self.call(names_script, **env)
         plain = self.plain_call(names_script, **env)
@@ -296,15 +297,6 @@ class RealScopeTest(CallCase):
     def oom_score_writer(value):
         def write_oom_score():
             pathlib.Path("/proc/self/oom_score_adj").write_text(str(value))
-
-        return write_oom_score
-
-    @staticmethod
-    def oom_score_at_most(value):
-        def write_oom_score():
-            score_file = pathlib.Path("/proc/self/oom_score_adj")
-            current = int(score_file.read_text())
-            score_file.write_text(str(min(value, current)))
 
         return write_oom_score
 
@@ -378,7 +370,7 @@ class RealScopeTest(CallCase):
 
     def test_oom_score_adj_is_500_inside_the_call(self):
         done = self.capped_call("print -r -- $(</proc/$$/oom_score_adj)",
-                                preexec_fn=self.oom_score_at_most(100))
+                                preexec_fn=self.oom_score_writer(100))
         self.assertEqual(done.stdout.strip(), "500", done.stderr)
 
     def test_oom_score_adj_above_500_is_kept(self):

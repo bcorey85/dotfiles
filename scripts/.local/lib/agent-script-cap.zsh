@@ -1,5 +1,7 @@
 # Sourced by zsh/.zshenv. Moves the shell of each Claude Code Bash call into its own capped systemd scope.
-# A script that allocates without limit is killed alone (exit 137); the shell, claude and herdr go on.
+# A script whose own memory passes the cap is killed (exit 137) and the shell goes on. Writes to tmpfs (/dev/shm, and
+# /tmp where it is tmpfs) count against the call's cap (6G default); then the call's own shell can be the one killed, and its later
+# steps do not run. claude and herdr are outside the scope.
 # Children inherit the scope and an oom_score_adj of 500, so a global out-of-memory kill takes them first.
 
 # Fail open: when the modules, the bus call or the move fails, one stderr line is printed and the command runs with no cap.

@@ -186,7 +186,7 @@ def marked_new_paths(plan_lines, section): ...       # (line index, path) pairs 
 ```
 
 - Block: the lines between two headings of any level that hold at least one `FILE_ENTRY` line outside a fence. Path and list-state rules stay as they are.
-- Wrapped line: after a File line that named a path or a scope, a next line is part of it when the line before ended with `,` and this one, stripped, starts with a backtick. It repeats. Every path on it counts.
+- Wrapped line: after a File line that named a path, a scope or a lone `*`, a next line is part of it when the line before ended with `,` and this one, stripped, starts with a backtick. It repeats. Every path on it counts.
 - Scope: a backticked word with no blank that `PATH_IN_BACKTICKS` does not accept (a folder, a glob, an absolute or `~` path, an extensionless file such as `zsh/.zshrc`), with a `:12` or `:12-20` suffix cut, and at least one letter or digit left. A File line that holds only a word with none (`*`) still wraps. A word with no trailing `/` and no `*` or `?` is matched as a path by the steps below. Read only on File, wrapped and list lines. A word `PATH_IN_BACKTICKS` accepts (`app/[id]/page.tsx`) is a path and never a scope. `file_entry_paths` never returns a scope.
 - `listed_tree_paths` replaces a per-path test, because "shortened" depends on the tree. A listed path, leading `./` cut, names:
   1. the equal tree path, and then nothing else;

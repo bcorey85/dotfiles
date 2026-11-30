@@ -28,7 +28,7 @@ signals ──→ triage ──→ queue ──→ proof ──→ lane ──�
 | ------------------ | ------------------------------------------------------------------------------------------- |
 | Work logs          | Telemetry from real ticket work, pulled with `bin/work-intake.sh` and read in `INTAKE.md` order |
 | Escapes            | `/escape` and the gates log each defect that got past a gate, with a guard and a miss reason  |
-| Session reads      | `/hillclimb` reads one session (or an orchestrator and its lanes) and prices each wasted moment |
+| Session reads      | `/hillclimb` reads one session (or an orchestrator and its lanes) and prices each candidate it queues |
 | Defects            | A session that hits a toolkit bug reports it                                                |
 | Outside research   | A weekly scan: `bin/text_scout.py` and `bin/video_scout.py`, then one note in `docs/research/` |
 | Cuts               | `/prune` finds parts that cost more than they return, and scripts that keep needing fixes    |

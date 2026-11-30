@@ -34,9 +34,9 @@ PRINTING_TRANSPORT_KINDS = ("api-request", "api-request-blob", "api-request-shap
 LEFT_OUT_TRANSPORT_KINDS = ("data-flow-records", "data-flow-incomplete", "session-owner", "atis-latch", "mode",
                             "permission-mode", "agent-name", "agent-setting", "cost-state", "derived-from",
                             "tools-used")
-ROW_META_KEYS = ("type", "timestamp", "cwd", "version", "gitBranch", "userType", "entrypoint", "isSidechain", "slug",
-                 "isMeta", "isCompactSummary")
+HEADER_META_KEYS = ("type", "timestamp", "isSidechain", "isMeta", "isCompactSummary")
 UNSHOWN_META_KEYS = ("cwd", "version", "gitBranch", "userType", "entrypoint", "slug")
+ROW_META_KEYS = (*HEADER_META_KEYS, *UNSHOWN_META_KEYS)
 METADATA_KIND = "row metadata"
 RENDERED_KEYS = ("rendered", "renderedInHumanTurn")
 IDS_KIND = "ids"

@@ -329,3 +329,5 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
 - Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the branch-exit review found 3 fixes and 1 nit, all fixed: a
   run with no page is refused, row metadata is counted as left out, and the price line of SKILL.md names the session id
   and row times in place of block times, a wording no live run loaded. No ask.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the last branch-end refactor found 1 repeated list, fixed:
+  `ROW_META_KEYS` is the header keys and the unshown keys together, with the same members. No ask.

@@ -1421,6 +1421,20 @@ class HeldAskTest(unittest.TestCase):
         self.assertEqual([path.read_text() for path in moved], [carried_findings])
         self.assertIn(f"packet {carried_id}; it is now {moved[0]}", output)
 
+    def test_correct_on_a_later_packet_names_the_packet_whose_findings_it_moves_aside(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[THIRD_ASK]))
+        earlier_id = self.stored_state()["packet_id"]
+        self.asks_done("--by", "session", "accepted")
+        earlier_findings = self.findings_file().read_text()
+        self.packet(ONE_ASK)
+        self.asks_done("--by", "session", "rejected:a")
+
+        output = self.asks_done("--correct", "--by", "session", "modified:cap at 5")
+
+        moved = list(self.findings_file().parent.glob("ask-findings-*.md"))
+        self.assertEqual([path.read_text() for path in moved], [earlier_findings])
+        self.assertIn(f"packet {earlier_id}; it is now {moved[0]}", output)
+
     def reject_the_current_packet_then_fail_the_launch_of_the_carried_one(self):
         """The current packet is ruled `rejected`, the carried one `accepted`, and its printed launch starts nothing.
         Returns the carried packet's id and its findings text."""

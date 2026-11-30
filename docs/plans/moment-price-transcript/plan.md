@@ -55,8 +55,7 @@ Two tests, both through the command, with no ledger on `PATH`. Add no other.
 
 #### Manual Verification
 
-- [ ] With `ledger` off `PATH`, price one window of session `4eec32e2` (its full id) and one of its subagents: each
-  prints a price line and exits 0.
+- [x] agent-verified: With `ledger` off `PATH`, price one window of session `4eec32e2` (its full id) and one of its subagents: each prints a price line and exits 0. — `env PATH=/usr/bin:/bin python3 claude/.claude/scripts/tools/moment_price.py price --session 4eec32e2-1966-42a2-97f9-7fbdb1197ac3 --since 2026-11-29T10:01:00.000Z --until 2026-11-29T10:02:00.000Z` -> `19 calls · 1 min · 701,430 tokens · claude-opus-5-5 ... · claude-sonnet-5-5 ...` rc=0 (`command -v ledger` empty); `--session a006dfe4b2353ed2b --since 2026-11-29T14:20:00.000Z --until 2026-11-29T14:22:00.000Z` -> `5 calls · 2 min · 195,562 tokens · claude-opus-5-5 50,652 fresh / 139,029 cache read / 5,881 output` rc=0
 
 ## Plan Deviations
 

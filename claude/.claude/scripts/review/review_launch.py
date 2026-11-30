@@ -155,7 +155,8 @@ def launch_parser():
                              "--ci-gate is given, which wins")
     parser.add_argument("--run-notes", default="", metavar="FILE",
                         help="the caller's run notes, a text file: every reviewer and fix coder prompt of the run "
-                             "holds its text, and each printed resume launch line carries the flag")
+                             "holds its text, and the launch lines printed from this run's launch record carry "
+                             "the flag")
     models = parser.add_mutually_exclusive_group()
     models.add_argument("--fast", action="store_true", help=f"run the reviewers and the fix coder on {FAST_MODEL}")
     models.add_argument("--deep", action="store_true", help="run the reviewers on their agents' own model")

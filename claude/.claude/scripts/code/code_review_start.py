@@ -709,9 +709,8 @@ def main(argv):
     prompt_naming = functools.partial(
         review_prompt, repo, lane, plan, phase, handoff, scope.phase_changed, scope.holders, scope.review_base,
         coder_model, scope.held_changed, scope.held_targeted, scope.given_base, ci_run, skip_gate)
-    prompt = prompt_naming(run_notes)
     if "--dry-run" in argv:
-        print(prompt)
+        print(prompt_naming(run_notes))
         for note in scope.notes:
             print(note)
         return 0

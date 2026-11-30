@@ -549,7 +549,10 @@ def scoped_rerun_lines(packet, state):
 
     touched_text = dict.fromkeys(fix_files, "touched by the capped run's fixes")
     file_flags = " ".join(f"--file {shlex.quote(path)}" for path in changed)
-    lines = [f"Launch line: {REVIEW_FIX_COMMAND} launch --repo {shlex.quote(str(repo))} --iter 0 {file_flags} --detach",
+    _rest, run_notes = script_utils.pop_option(relaunch_args, "--run-notes")
+    notes_flag = f" --run-notes {shlex.quote(run_notes)}" if run_notes else ""
+    lines = [f"Launch line: {REVIEW_FIX_COMMAND} launch --repo {shlex.quote(str(repo))} --iter 0 {file_flags}"
+             f"{notes_flag} --detach",
              "Handoff lines (write exactly these):", "handoff:", "  files:",
              *handoff_files.file_entry_lines(changed, touched_text, "changed in the working tree against HEAD")]
     lines += ["  tests-run: none", f"  flagged: the open class - {one_line('; '.join(packet['open_classes']))}",

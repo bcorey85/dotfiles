@@ -22,7 +22,7 @@ census
 
 ## Result
 
-Reviewers and fix coders now see the notes the caller kept during the run.
+Reviewers and fix coders now see the run notes the caller gave in the /code task text.
 
 ## Watch
 

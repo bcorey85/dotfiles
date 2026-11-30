@@ -1,5 +1,5 @@
-"""The names of the stop files a /code fork writes into its run folder. No imports: the Write gate loads this module
-on every code-fork Write, so it must stay free of anything slow."""
+"""The names of the stop files, the loop-dir file and the run notes files in a /code run folder. No imports: the
+Write gate loads this module on every code-fork Write, so it must stay free of anything slow."""
 
 STOP_FILE = "stop.md"
 REVIEW_STOP_FILE = "review-stop.md"

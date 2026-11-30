@@ -685,8 +685,9 @@ def sync_pending_fix_run(state):
 
 def correct_blocker(state):
     """The reason --correct cannot change the logged answers of this state, or None when it can: a fix run printed
-    and not launched, or none printed and answers logged, and the stage is done. It also names the refusal while this
-    packet's own run is pending and the findings file holds another packet's asks."""
+    and not launched, or none printed and answers logged with none of them accepted or modified, and the stage is done.
+    It also names the refusal while this packet's own run is pending and the findings file holds another packet's
+    asks."""
     pending_line = state.get(PENDING_LAUNCH_KEY)
     launch_line = state.get("asks_launch_line")
     if pending_line and pending_line != launch_line:
@@ -699,8 +700,7 @@ def correct_blocker(state):
     if not pending_line and holds_accepted_asks(state):
         return REPLACED_RUN_LINE
     if state.get("stage") in ("redispatch", "plan-impact"):
-        return (f"the packet's plan-impact ruling or re-dispatch is open (stage {state['stage']}), so --correct "
-                "cannot change its answers.")
+        return (f"the packet is at stage {state['stage']}, so --correct cannot change its answers.")
     if state.get("stage") != "done":
         return ("the first asks-done still has unlogged asks. Finish it with the same plain asks-done call, "
                 "then run --correct.")

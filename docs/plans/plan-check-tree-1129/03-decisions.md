@@ -189,7 +189,7 @@
 ### 26. Import text inside a multi-line string
 - **Choice:** the JS and Rust readers blank template literals, raw strings and multi-line strings, through options of `code_text.blank_slash_comments`.
 - **Reasoning:** such text failed a sound plan. Fixed under the user's instruction to fix a review finding with no ask. The no-shared-edits limit of decisions 22 and 23 is for Phase 3, and `import_statements` is the function's only caller.
-- **Trade-off accepted:** a stray backtick or quote hides later imports, which is a miss. The reviewer found 0 real cases in 23 JS/TS files under `~/dev`; Rust files were not scanned.
+- **Trade-off accepted:** a stray backtick or quote hides later imports, which is a miss. Decision 32 corrects this: it can also expose string text as imports, a false failure. The reviewer found 0 real cases in 23 JS/TS files under `~/dev`; Rust files were not scanned.
 - Ruled by the lane session (criteria owner `session`), 2026-11-29.
 
 ### 27. Old backtick handling of `blank_slash_comments`
@@ -231,6 +231,7 @@
 - **Limits recorded, no code:** no criterion names the three shapes and the review showed no real file of those shapes. A sound plan can fail on them. They stay a risk under AC16, which stays overridden, not passed.
 - **Accepted:** the `rg_arguments` docstring rename, and the spec interface and change note edits of decision 31.
 - **Text fixes:** findings on the old function names in the spec, the name of the missing-`rg` test, and the spec text for the missing-`rg` case, the Rust crate-root rule, the string blanking and the symbol exclusions are fixed as text by this session's own ruling.
+- **Correction:** the second branch review ran seven further inputs (a backtick in a regex, in JSX text and in a comment inside `${...}`; a quote in a regex, an apostrophe and `//` in JSX text on the line that opens a template; a Rust `cr#"..."#`) that also read as imports, so the list of three is not closed and a stray mark can expose later string text. The limit is accepted with no code: a false failure needs a stray mark or one of those strings plus import text of the planned symbol inside a string. The text states it with no closed list. AC16 stays overridden, not passed; the same syntax-tree condition holds. From here this session rules on text findings itself. Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. No Done when line changes. AST result per file: equal for `code/plan_ban_check.py`, `code/plan_base.py`, `lib/code_text.py`, `lib/git_tree_files.py`, `lib/import_statements.py` and `lib/rg_arguments.py`.
 - Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.

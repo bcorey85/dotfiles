@@ -4,10 +4,10 @@
 Reads Python `from ... import`, the JS family (`import`, `export ... from`, `require`) and Rust `use`. One reader per
 language gives ImportStatement rows; `imported_files` resolves a row against the module paths of a tree.
 JS and Rust text is read with comments and multi-line string bodies (JS template literals, Rust strings and raw
-strings) blanked, so import text inside them is no statement; a stray backtick or quote may hide later imports.
-Three shapes are not blanked, so import text inside them still reads as a statement: a JS template literal nested in
-another (inside a `${...}`), a quoted JS string continued with backslash-newline, and a nested Rust block comment
-(blanking ends at the first `*/`).
+strings) blanked, so import text inside a string or comment the scan recognizes is no statement.
+Blanking is a character scan, not a parse: a stray backtick, quote or `//` (regex, JSX text, comment in `${...}`), a
+nested or continued string, a nested block comment or a Rust C string can hide later imports or expose string text as
+imports.
 Raises ImportReadError on text that does not parse."""
 import ast
 import pathlib

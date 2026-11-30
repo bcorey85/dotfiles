@@ -10,18 +10,17 @@ import sys
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
 import hook_input
 from hook_input import emit_stderr, report_open_failure
+from steering_limit import is_over_limit, line_count
 
-LINE_LIMIT = 150
 CLAUDE_MD = re.compile(r"CLAUDE\.md$", re.I | re.M)
 
 
-def line_count(file_path):
+def open_line_count(file_path):
     """Count of newline bytes, like `wc -l`; 0 when the file cannot be opened.
 
     A missing or unreadable file is reported on one plain stderr line."""
     try:
-        with open(file_path, "rb") as handle:
-            return handle.read().count(b"\n")
+        return line_count(file_path)
     except OSError as error:
         if error.errno in (errno.ENOENT, errno.EACCES):
             report_open_failure(error, file_path)
@@ -36,8 +35,8 @@ def check(raw):
     file_path = hook_input.edited_file_path(tool_input)
     if not file_path or not CLAUDE_MD.search(file_path):
         return
-    lines = line_count(file_path)
-    if lines > LINE_LIMIT:
+    lines = open_line_count(file_path)
+    if is_over_limit(lines):
         emit_stderr(
             f"CLAUDE.md is {lines} lines (target: <150). Consider moving reference data to skills or MEMORY.md.\n"
         )

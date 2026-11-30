@@ -11,11 +11,14 @@ and quoted, and refuse a run with an unread transcript.
   hillclimb_reads.py moments <run> <group> [--done]                      save the moment lines on stdin (JSON, one each)
   hillclimb_reads.py check <run>                                         exit 0 only when every page was read and
                                                                          each group has a moments list
+  hillclimb_reads.py steering <run>                                      save one answer per marked steering file
+                                                                         (JSON lines on stdin); exit 1 until all
 
 Nothing marks a page read except a print that reached stdout and a quote that is on that page. A Bash call prints one
 page: a second page in one call is a stop. Exit codes: 0 done, 1 a stop, 2 a bad command line. State is under
 `$XDG_STATE_HOME/hillclimb-reads/<run id>/`: `run.json` and `reads.jsonl` hold no transcript text, `moments.jsonl`
-holds quotes."""
+holds quotes, `steering.json` and `steering-answers.json` (`steering_answers`) hold file paths and line numbers, and
+no transcript text."""
 import argparse
 import collections
 import datetime
@@ -39,6 +42,8 @@ import run_rendering
 import run_transcripts
 import script_utils
 import session_registry
+import steering_answers
+import steering_files
 import transcript_pages
 from transcript_time import epoch_of_timestamp
 
@@ -825,9 +830,13 @@ def cmd_check(args):
     covered = page_groups.covered_pages(run["groups"])
     summaries = {}
     judgments = {}
+    steering = steering_files.SteeringFacts()
 
     def fold(entry, rendering):
-        summaries[entry["item"]] = run_rendering.summarize(run, entry, rendering)
+        summary = run_rendering.summarize(run, entry, rendering)
+        summaries[entry["item"]] = summary
+        if summary is not None:
+            steering.take(entry, rendering, summary.opened)
         judgments[entry["item"]] = judge_rendered_item(run, entry, rendering, covered, rows, verdicts, not_held)
 
     run_rendering.page_pass(run, fold, named_by_new, include=lambda entry: entry["item"] in known)
@@ -843,11 +852,31 @@ def cmd_check(args):
     counts_line = reader_moments.counts_text(args.run, run["groups"], moment_rows)
     kinds_line = reader_moments.kinds_text(moment_rows)
     moment_lines = [counts_line, kinds_line]
+    if not tally.problems:
+        listing = steering.listing()
+        steering_answers.save_list(args.run, listing.files)
+        moment_lines.extend(steering_files.steering_lines(listing.files, listing.left_out, steering.not_opened))
     text = check_text(run, tally, listed + new_items, notes, moment_lines)
     if tally.problems:
         emit_result(text)
         return STOPPED
     return emit_result(text)
+
+
+def cmd_steering(args):
+    read_run_store.load_run(args.run)
+    listed_files = steering_answers.read_list(args.run)
+    if listed_files is None:
+        raise StopError(f"run {args.run} has no steering list; run `check {args.run}`: it writes the list at exit 0")
+    marked = steering_answers.marked_files(listed_files)
+    try:
+        found = steering_answers.parse_lines(script_utils.piped_stdin_text(), marked)
+    except steering_answers.AnswerError as error:
+        raise StopError(str(error)) from error
+    answers = steering_answers.save(args.run, found)
+    text, complete = steering_answers.state_text(marked, answers)
+    shown = emit_result(text)
+    return shown if complete else STOPPED
 
 
 def new_line(entry, run_id):
@@ -899,11 +928,13 @@ def build_reads_parser():
     saving.add_argument("--done", action="store_true")
     checking = commands.add_parser("check", help="exit 0 only when every page was read and each group has a list")
     checking.add_argument("run")
+    answering = commands.add_parser("steering", help="save an answer for each marked steering file")
+    answering.add_argument("run")
     return parser
 
 
 VERBS = {"list": cmd_list, "next": cmd_next, "show": cmd_show, "quote": cmd_quote, "moments": cmd_moments,
-         "check": cmd_check}
+         "check": cmd_check, "steering": cmd_steering}
 
 
 def main(argv=None):

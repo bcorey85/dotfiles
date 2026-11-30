@@ -26,6 +26,7 @@ SUBPROCESS = "subprocess"
 FORK = "fork"
 TOOL_RESULTS = "tool-results"
 WORKER_TITLE_START = "child of "
+WORKER_TYPE_START = "worker: "
 TITLE_BRACKET = re.compile(r"\(([^()]*)\)\s*$")
 
 
@@ -223,7 +224,15 @@ def title_bracket(title):
 def worker_agent_type(child):
     """`worker: <the title's bracket> <agent setting>`, with `unknown` for a part the child's head lacks."""
     bracket = title_bracket(child.title)
-    return f"worker: {bracket if bracket is not None else 'unknown'} {child.setting or 'unknown'}"
+    return f"{WORKER_TYPE_START}{bracket if bracket is not None else 'unknown'} {child.setting or 'unknown'}"
+
+
+def agent_name(agent_type):
+    """The agent name of an agent type: a worker's type (`worker: <bracket> <setting>`) gives its setting, any other
+    type is returned as it is."""
+    if not agent_type.startswith(WORKER_TYPE_START):
+        return agent_type
+    return agent_type[len(WORKER_TYPE_START):].rsplit(" ", 1)[-1]
 
 
 def is_worker(child):

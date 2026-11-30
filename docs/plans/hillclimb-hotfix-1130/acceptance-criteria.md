@@ -7,7 +7,7 @@
 - **AC3** — A second `next` in one Bash call prints no page.
 - **AC4** — The quote for a page must come from its last part, so a preview of the first part cannot pass.
 - **AC5** — Each reader saves its moments, quotes included, to the run's folder through a `hillclimb_reads.py` verb as it goes, and `check` names a group with no saved list. A report written after `/compact` gives each quote from that file.
-- **AC8** — When `check` exits 0 it prints each toolkit steering file the run loaded, with its line count, and marks each over 150 lines.
+- **AC8** — When `check` exits 0 it prints each toolkit steering file the run loaded, git-ignored folders of claude/.claude left out, with its line count, and marks each over 150 lines.
 - **AC9** — The report has one line for each marked file: the lines a check or reviewer rule could hold and the no-ops, or `none`. A marked file with no line makes the report incomplete.
 - **AC11** — Saving a moment whose quote is not on the page named is refused, and nothing from that save is kept, even when an earlier line of the same save was good.
 - **AC12** — The saved moments file is readable by its owner only, whichever command created it.

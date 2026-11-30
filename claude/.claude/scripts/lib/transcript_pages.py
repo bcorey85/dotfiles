@@ -5,8 +5,8 @@ data, which prints as its media type and size, and the rows of `LEFT_OUT_TRANSPO
 which print a header line only and are counted in `left_out` (the system prompt and tool schemas included), nothing a
 model saw or wrote is cut: a repeat of a block of 400 characters or more prints as a pointer that `Rendering.blocks`
 can print whole. `check_quote` is the one test of a reader's quote against a page body. Standard library,
-`api_error_stop`, `script_utils`, `stored_result` and `transcript_lines`. It owns `escape_text`, `text_hash` and
-`utf8_size`."""
+`api_error_stop`, `script_utils`, `steering_files`, `stored_result` and `transcript_lines`. It owns `escape_text`,
+`text_hash` and `utf8_size`."""
 import bisect
 import dataclasses
 import hashlib
@@ -15,6 +15,7 @@ import re
 
 import api_error_stop
 import script_utils
+import steering_files
 import stored_result
 import transcript_lines
 
@@ -199,7 +200,11 @@ class Window:
             return self.since is None and self.until is None
         if self.since is not None and epoch < self.since:
             return False
-        return self.until is None or epoch <= self.until
+        return not self.is_after(epoch)
+
+    def is_after(self, epoch):
+        """Whether `epoch` is known, the window has an end, and `epoch` is past it."""
+        return self.until is not None and epoch is not None and epoch > self.until
 
 
 OPEN_WINDOW = Window()
@@ -210,7 +215,8 @@ class Rendering:
     """One transcript as text. `row_starts` is (stream offset, line number) per row in the window; `left_out` maps a
     kind to [rows, bytes]; `blocks` maps a ref to the whole text a pointer names (a row's text has its own pointers
     written out); `block_hashes` holds every block of REPEAT_MIN_CHARS or more; `shared_texts` holds the text of each
-    block named in `shared_hashes`; `named_stored` holds the stored files its rows name, in the window or out of it."""
+    block named in `shared_hashes`; `named_stored` holds the stored files its rows name, in the window or out of it;
+    `steering_named` holds the steering file names its rows load, rows after the window's `until` left out."""
     text: str
     spans: list
     row_starts: list
@@ -219,6 +225,7 @@ class Rendering:
     block_hashes: set
     shared_texts: dict
     named_stored: set
+    steering_named: set
     first_time: str | None
     last_time: str | None
     body_cache: list | None = None
@@ -244,7 +251,7 @@ def plain_rendering(text, undecodable=False):
     """A Rendering of text that has no rows: a stored file, a shared block, a repeat printed in parts. `undecodable`
     is escape_text's."""
     text = escape_text(text, undecodable)
-    return Rendering(text, page_spans(text), [], {}, {}, set(), {}, set(), None, None)
+    return Rendering(text, page_spans(text), [], {}, {}, set(), {}, set(), set(), None, None)
 
 
 def no_stored_files(name):
@@ -266,7 +273,8 @@ def render_transcript(raw, window=OPEN_WINDOW, shared_hashes=frozenset(), stored
     blocks = {ref: text[start:end] for ref, (start, end) in renderer.spans.items()}
     blocks.update(renderer.row_texts)
     return Rendering(text, page_spans(text), renderer.row_starts, renderer.left_out, blocks, renderer.block_hashes,
-                     renderer.shared_texts, renderer.named_stored, renderer.first_time, renderer.last_time)
+                     renderer.shared_texts, renderer.named_stored, renderer.steering_named, renderer.first_time,
+                     renderer.last_time)
 
 
 class _PageSlot:
@@ -294,6 +302,7 @@ class _Renderer:
         self.block_hashes = set()
         self.shared_texts = {}
         self.named_stored = set()
+        self.steering_named = set()
         self.seen_texts = set()
         self.segments = []
         self.pending = []
@@ -343,6 +352,8 @@ class _Renderer:
         if record is not None:
             self.named_stored.update(stored_result.stored_names(record))
         time_text, row_epoch = self.clock.time_of(record)
+        if not self.window.is_after(row_epoch):
+            self.steering_named.update(steering_files.names_in_row(record))
         if not self.window.holds(row_epoch):
             self._count_left_out("outside window", len(line))
             return

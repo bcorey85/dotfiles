@@ -47,6 +47,7 @@ REVIEWERS = re.compile(r"^([a-z]+-)*reviewer(-deep)?$")
 # A markdown file's opening `---` frontmatter block, and one `- name` line of a block list in it.
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
 FRONTMATTER_LIST_ITEM = re.compile(r"^\s+-\s+(.+?)\s*$")
+SKILL_BASE_MARKER = "Base directory for this skill:"
 # The line that starts the stamp the coder gate appends to a hand-back message. Everything after it is the gate's text.
 HAND_BACK_GATE_MARKER = "\n\nHAND-BACK GATE:"
 TIMEOUT_EXIT_CODE = 124
@@ -282,6 +283,29 @@ def piped_stdin_text():
     if stream is None or stream.isatty():
         return ""
     return stream.read()
+
+
+class JsonLineError(ValueError):
+    """A line of JSON lines that does not parse: `number` is its 1-based line number, `error` the parse error."""
+
+    def __init__(self, number, error):
+        super().__init__(f"line {number}: {error}")
+        self.number = number
+        self.error = error
+
+
+def json_lines(text):
+    """(line number from 1, parsed value) for each non-blank line of `text`, split on newlines only.
+
+    Raises JsonLineError on the first line that is not JSON."""
+    for number, line in enumerate(text.split("\n"), 1):
+        if not line.strip():
+            continue
+        try:
+            parsed = json.loads(line)
+        except ValueError as error:
+            raise JsonLineError(number, error) from error
+        yield number, parsed
 
 
 def split_new(entries, known):
@@ -1511,7 +1535,7 @@ def preloaded_skills_prompt(agent, claude_home=None):
             raise FileNotFoundError(f"{agent_file} preloads skill {name!r}, but {skill_file} does not exist")
         skill_text = skill_file.read_text()
         skill_body = FRONTMATTER.sub("", skill_text, count=1).strip()
-        skill_texts.append(f"Base directory for this skill: {skill_dir}\n\n{skill_body}")
+        skill_texts.append(f"{SKILL_BASE_MARKER} {skill_dir}\n\n{skill_body}")
     return "\n\n".join(skill_texts)
 
 

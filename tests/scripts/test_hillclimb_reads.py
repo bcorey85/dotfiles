@@ -1156,6 +1156,94 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertNotEqual(corrupt.returncode, 0)
         self.assertIn(f"{moments_file} line 6", corrupt.stdout + corrupt.stderr)
 
+    def test_check_lists_toolkit_steering_files_and_steering_holds_an_answer_for_each_long_one(self):
+        home = pathlib.Path(self.tmp.name) / "home"
+        skill_dir = home / "dotfiles" / "claude" / ".claude" / "skills" / "demo"
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text("line\n" * 5)
+        (home / "dotfiles" / "CLAUDE.md").write_text("line\n" * 160)
+        (home / "proj").mkdir()
+        (home / "proj" / "CLAUDE.md").write_text("line\n" * 160)
+        stamp = "2026-11-29T10:00:00.000Z"
+        attachments = [
+            {"type": "attachment", "timestamp": stamp, "attachment": {
+                "type": "invoked_skills",
+                "skills": [{"name": "demo", "path": "userSettings:demo",
+                            "content": f"Base directory for this skill: {skill_dir}\nbody"}]}},
+            {"type": "attachment", "timestamp": stamp, "attachment": {
+                "type": "nested_memory", "path": str(home / "dotfiles-x" / "CLAUDE.md")}},
+            {"type": "attachment", "timestamp": stamp, "attachment": {
+                "type": "instructions", "files": [{"path": str(home / "proj" / "CLAUDE.md")}]}},
+        ]
+        env = {**self.env, "HOME": str(home)}
+        run, _ = self.start([*attachments, user_row(LONG_LINE)])
+        before_check = self.run_script("steering", run, env=env)
+        self.assertEqual(before_check.returncode, 1, before_check.stdout)
+        self.assertIn(f"check {run}", before_check.stderr + before_check.stdout)
+        unread = self.run_script("check", run, env=env)
+        self.assertEqual(unread.returncode, 1, unread.stdout)
+        self.assertNotIn("steering files loaded", unread.stdout)
+        self.assertFalse((self.run_dir(run) / "steering.json").exists())
+        self.run_script("next", run, "t1", env=env)
+        self.run_script("next", run, "t1", "--quote", LONG_LINE, env=env)
+        self.save_done(run, env=env)
+        checked = self.run_script("check", run, env=env)
+        self.assertEqual(checked.returncode, 0, checked.stdout)
+        self.assertIn("steering files loaded: 2, 1 over 150 lines", checked.stdout)
+        self.assertIn(f"{home / 'dotfiles' / 'CLAUDE.md'}: 160 lines, OVER 150", checked.stdout)
+        self.assertIn(f"{skill_dir / 'SKILL.md'}: 5 lines", checked.stdout)
+        self.assertNotIn(str(home / "proj"), checked.stdout)
+        target = str(home / "dotfiles" / "CLAUDE.md")
+        short = self.run_script("steering", run, env=env)
+        self.assertEqual(short.returncode, 1, short.stdout)
+        self.assertIn("0 of 1 marked files answered", short.stdout)
+        past_end = json.dumps({"file": target, "check_lines": [161], "no_op_lines": []})
+        refused = self.run_script("steering", run, stdin=past_end + "\n", env=env)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("161", refused.stderr + refused.stdout)
+        self.assertIn("160", refused.stderr + refused.stdout)
+        still_short = self.run_script("steering", run, env=env)
+        self.assertIn("0 of 1 marked files answered", still_short.stdout)
+        answer = json.dumps({"file": target, "check_lines": [12, 40], "no_op_lines": [88]})
+        saved = self.run_script("steering", run, stdin=answer + "\n", env=env)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        self.assertIn("1 of 1 marked files answered", saved.stdout)
+        self.assertIn(f"{target}: check lines 12, 40; no-ops 88", saved.stdout)
+        last_line = json.dumps({"file": target, "check_lines": [160], "no_op_lines": []})
+        self.run_script("steering", run, stdin=last_line + "\n", env=env)
+        (home / "dotfiles" / "CLAUDE.md").write_text("line\n" * 155)
+        edited = self.run_script("steering", run, env=env)
+        self.assertEqual(edited.returncode, 1, edited.stdout)
+        self.assertIn("0 of 1 marked files answered", edited.stdout)
+
+    def test_steering_refuses_a_partial_or_malformed_answer_and_saves_nothing(self):
+        home = pathlib.Path(self.tmp.name) / "home"
+        (home / "dotfiles").mkdir(parents=True)
+        target = home / "dotfiles" / "CLAUDE.md"
+        target.write_text("line\n" * 160)
+        row = {"type": "attachment", "timestamp": "2026-11-29T10:00:00.000Z",
+               "attachment": {"type": "nested_memory", "path": str(target)}}
+        env = {**self.env, "HOME": str(home)}
+        run, _ = self.start([row, user_row(LONG_LINE)])
+        self.run_script("next", run, "t1", env=env)
+        self.run_script("next", run, "t1", "--quote", LONG_LINE, env=env)
+        self.save_done(run, env=env)
+        self.run_script("check", run, env=env)
+        good = {"file": str(target), "check_lines": [12]}
+        refusals = {
+            "unknown key": json.dumps({"file": str(target), "check_line": [12], "no_op_lines": [3]}),
+            "file not text": json.dumps({"file": [str(target)], "none": True}),
+            "none not boolean": json.dumps({"file": str(target), "none": "yes", "check_lines": [1]}),
+            "file twice": json.dumps(good) + "\n" + json.dumps(good),
+        }
+        for name, stdin in refusals.items():
+            with self.subTest(name):
+                refused = self.run_script("steering", run, stdin=stdin + "\n", env=env)
+                self.assertEqual(refused.returncode, 1, refused.stdout)
+                self.assertNotIn("Traceback", refused.stderr)
+        empty = self.run_script("steering", run, env=env)
+        self.assertIn("0 of 1 marked files answered", empty.stdout)
+
     def test_a_moment_saved_twice_is_written_once(self):
         run, _ = self.start()
         self.run_script("moments", run, "t1", stdin=self.moment_line())

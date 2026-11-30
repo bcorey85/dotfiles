@@ -15,7 +15,7 @@ A hillclimb page print always fits the harness's Bash result, a Bash call prints
 
 - [x] Phase 1: Pages that arrive whole, contracts folded in (risk: high)
 - [x] Phase 2: Moments saved as the reader goes (risk: high)
-- [ ] Phase 3: Steering files and their answers (risk: high)
+- [x] Phase 3: Steering files and their answers (risk: high)
 - [ ] Phase 4: Queue template line (risk: low)
 - [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
@@ -295,8 +295,8 @@ A group with no done row makes `check` exit 1 and name it, with mechanical rows 
 2. `steering_files.py`. Only a file that a row or an agent type named is mapped; no folder is listed or walked.
    - `names_in_row(record)`: attachment `instructions.files[].path`, `nested_memory.path`, the skills of `invoked_skills`, and `Base directory for this skill: <dir>` in user text blocks, never in a tool result. The marker may follow other text on its line. A skill directory gives `<dir>/SKILL.md`. The fields are `skills[].content` (text, where `Base directory for this skill: <dir>` is read), `name`, and `path`, which holds `userSettings:<name>` and is no file path (confirmed by keys, 2026-11-30, 17 of 17).
    - `agent_file(agent_type)`: `~/dotfiles/claude/.claude/agents/<name>.md` when that file exists. `run_transcripts.agent_name(agent_type)` strips the worker form.
-   - `main_root_path(name)`: the main-checkout path of a loaded `.md` file, or `None`. (1) Expand `~`; a path under `~/dotfiles-<x>/` becomes the same path under `~/dotfiles/`, and `~/agent-evals-<x>/` goes to `~/agent-evals/`, as text, so no worktree is opened or read. (2) Resolve links; apply (1) again when the result lands in a worktree. (3) Keep any `.md` under `~/dotfiles/` or `~/agent-evals/` (their CLAUDE.md files included), and `~/.claude/CLAUDE*.md` directly in `~/.claude` that is no link. (4) Anything else, project repos included, is `None`. A file that is gone is mapped by its text.
-   - `steering_lines(files, not_opened)`, sorted: `steering files loaded: 14, 3 over 150 lines`, then `  <file>: 194 lines, OVER 150` (or `missing`, or the read error), then `transcripts not opened (last written before the window): n` when n > 0.
+   - `main_root_path(name)`: the main-checkout path of a loaded `.md` file, or `None`. (1) Expand `~`; a path under `~/dotfiles-<x>/` becomes the same path under `~/dotfiles/`, and `~/agent-evals-<x>/` goes to `~/agent-evals/`, as text, so no worktree is opened or read. (2) Resolve links; apply (1) again when the result lands in a worktree. (3) Keep any `.md` under `~/dotfiles/` or `~/agent-evals/` (their CLAUDE.md files included), and `~/.claude/CLAUDE*.md` directly in `~/.claude` that is no link. (4) Anything else, project repos included, is `None`, and so is a file in a git-ignored folder of `~/dotfiles/claude/.claude` (`UNTRACKED_CLAUDE_FOLDERS`: projects, plugins, skills/synced, skills/herdr, skills/tuios, skills/.trash; decision 23). A file that is gone is mapped by its text.
+   - `steering_lines(files, not_opened)`, sorted: `steering files loaded: 14, 3 over 150 lines`, then `  <file>: 194 lines, OVER 150` (or `missing`, or the read error), then `git-ignored files left out: n` (always, distinct files, no paths; decision 23), then `transcripts not opened (last written before the window): n` when n > 0.
 3. `transcript_pages.py`: `Rendering` gains `steering_named`, filled in `_Renderer._row` where `named_stored` is. Rows before the window count, rows after `until` do not. The positional constructions in `plain_rendering` and `render_transcript` follow.
 4. `cmd_check`: its `fold` adds `rendering.steering_named`, plus the agent file of `entry["agent_type"]`; no second pass. Stale transcripts are counted with `run_rendering.is_stale`. On exit 0 only, it writes `steering.json` in one atomic write and prints the block after the kinds line. A gone item has no rendering and is skipped; a transcript that was not opened adds no agent file.
 5. `steering_answers.py`: `marked_files(files)` (live count over the limit; a missing file is not marked); `parse_lines(text, marked)`, strict: it refuses an unmarked file, a line number outside 1 to the line count, `none` with lines, and no lines without `none`, and saves nothing when any line is bad; `answered(marked, answers)`: an answer whose line number is gone counts as unanswered; `save` merges and writes in one atomic write.
@@ -391,3 +391,7 @@ Old-run markers; a lower PAGE_BYTES; a test of each tool result for a whole page
 
 - `00-ticket.md`, `02-research.md`, `03-decisions.md`
 - Base commit: 3801f8197
+
+## Plan Deviations
+
+- 2026-11-30, ruling by session agent-evals-c3: Ticket #8 (AC8) is reworded to "each toolkit steering file the run loaded, git-ignored folders of claude/.claude left out", because those folders hold private memory or text a tool generates (decision 23).

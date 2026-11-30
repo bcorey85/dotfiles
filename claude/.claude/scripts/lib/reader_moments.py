@@ -3,7 +3,6 @@ its only writer; every other module reads it through `load`. It is the one state
 text (the moments' quotes, and the call targets in mechanical lines). Standard library, `read_run_store` and
 `script_utils`."""
 import collections
-import json
 import os
 from typing import NamedTuple
 
@@ -73,11 +72,7 @@ def _input_problem(found):
     return None
 
 
-def _parse_line(number, line):
-    try:
-        found = json.loads(line)
-    except ValueError as error:
-        raise MomentsError(f"stdin line {number}: not JSON ({error}); expected {INPUT_FORM}") from error
+def _parse_line(number, found):
     problem = _input_problem(found)
     if problem:
         raise MomentsError(f"stdin line {number}: {problem}; expected {INPUT_FORM}")
@@ -87,12 +82,11 @@ def _parse_line(number, line):
 def parse_lines(text):
     """The stdin lines of `text` as moment dicts with the input keys, blank lines left out. Raises MomentsError naming
     the stdin line number and the expected form."""
-    moments = []
-    for number, line in enumerate(text.split("\n"), 1):
-        if not line.strip():
-            continue
-        moments.append(_parse_line(number, line))
-    return moments
+    try:
+        numbered = list(script_utils.json_lines(text))
+    except script_utils.JsonLineError as error:
+        raise MomentsError(f"stdin line {error.number}: not JSON ({error.error}); expected {INPUT_FORM}") from error
+    return [_parse_line(number, found) for number, found in numbered]
 
 
 def _row_problem(row):

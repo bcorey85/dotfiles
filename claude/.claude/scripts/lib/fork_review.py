@@ -35,7 +35,7 @@ from shell_statements import shell_code
 from stop_file_names import STOP_FILE
 
 # The first record of a /code fork is the skill text, which opens with the skill's base directory.
-SKILL_BASE = re.compile(r"\ABase directory for this skill: \S*/skills/code\s*\n")
+SKILL_BASE = re.compile(rf"\A{re.escape(script_utils.SKILL_BASE_MARKER)} \S*/skills/code\s*\n")
 
 # A write target that is one variable: `$f` or `${f}`.
 WHOLE_VARIABLE = re.compile(r"\$\{?(?P<name>\w+)\}?")

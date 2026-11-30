@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1389 changes
+1390 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Hillclimb hotfix Phase 3: steering files and their answers](notes/2026-11-30-hillclimb-hotfix-phase-3-steering-files-and-their.md) [script/hillclimb-reads, skill/hillclimb, shared/script-utils] Hillclimb check lists the steering files a run loaded and the steering verb holds an answer for each long one.
 * [Hillclimb readers save their moments in the run's moments file](notes/2026-11-30-hillclimb-readers-save-their-moments-in-the-run-s.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste, script/reader-moments] Readers save moments with quotes through the moments verb, hillclimb_waste.py saves its mechanical rows, and check names each group with no saved list.
 * [A command counts the mechanical waste in the transcripts of a hillclimb run](notes/2026-11-30-a-command-counts-the-mechanical-waste-in-the.md) [script/hillclimb-waste, script/transcript-waste, script/bash-opened-paths, skill/hillclimb] hillclimb_waste.py prints each mechanical waste moment of the transcripts of a hillclimb run, with file, rows, times and its own cost, and keeps the moments the harness causes apart.
 * [test-audit has a cull-all mode for tests older than the branch](notes/2026-11-30-test-audit-has-a-cull-all-mode.md) [agent/mutation-tester, agent/test-intent-reviewer, skill/test-audit] `/test-audit cull-all <test paths>` judges every test in the given files, confirms each covered cut with a mutation and deletes only what the user approves; the default audit still deletes only tests the branch added.

@@ -164,6 +164,11 @@ Every ruling below was made by agent-evals-c3 on 2026-11-30 (a session, not the 
 - **Reasoning:** the change note's present-tense claims were false after the diff; the helpers are shared owners already used by callers.
 - **Decided by:** session agent-evals-c3, 2026-11-30 (cap-reached review of Phase 2; add no test).
 
+### 23. Cap-reached review of Phase 3
+- **Choice:** (1) AC8 is reworded to "each toolkit steering file the run loaded, git-ignored folders of claude/.claude left out". The folders are projects, plugins, skills/synced, skills/herdr, skills/tuios and skills/.trash. `check` prints one count of the loaded files it left out this way, with no paths. (2) `test_steering_refuses_a_partial_or_malformed_answer_and_saves_nothing` stays, with its wording assertion replaced by `assertNotIn("Traceback", ...)`. `test_check_leaves_out_untracked_claude_folders_and_maps_a_worktree_file_to_the_main_checkout` and `test_check_lists_the_agent_file_of_an_opened_transcript` are deleted; the code stays. (3) The docstring of `_is_untracked_claude_folder` names `UNTRACKED_CLAUDE_FOLDERS`. (4) `SKILL_BASE_MARKER` in `script_utils.py` and `fork_review.py` and the `read_run_store.py` docstring stay; test_fork_review_gate.py passes (40 tests).
+- **Reasoning:** those folders hold private memory, or text a tool generates that no toolkit edit can change. The code fork had marked the first three accepted with no ruling, and a late repair added the last three with no ask.
+- **Decided by:** session agent-evals-c3, 2026-11-30 (its reword of AC8; criteria owner `session`).
+
 ## Direction & Constraints
 
 - Criteria walk, 2026-11-30 (lane session, from facts, nothing cut): (1) groups never change under `list --run`; `page_groups.add_groups` keeps each group and only adds new ones, so saved moments stay valid and a new group needs its own list. (2) Two readers that save at once lose nothing: `append_jsonl` writes each row as one O_APPEND write. (3) A steering file's line count is the live one (D8); the report adds no flag for a file changed since the run. Coverage: 12 mapped, 0 fixed of 12; 7 manual only with reasons.

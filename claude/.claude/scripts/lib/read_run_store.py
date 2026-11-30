@@ -4,7 +4,8 @@
 per accepted quote and per lost print. Those two files hold ids, print ids, session ids, paths, sizes, offsets,
 hashes, agent types (a worker's holds its custom title's bracket), labels, time bounds, group names, page numbers and
 the process id and start time of a print's Bash call, and no transcript text. `moments.jsonl`
-(`reader_moments`) holds quotes. Standard library, `script_utils` and `transcript_pages`."""
+(`reader_moments`) holds quotes. `steering.json` and `steering-answers.json` (`steering_answers`) hold file paths and
+line numbers, and no transcript text. Standard library, `script_utils` and `transcript_pages`."""
 import json
 import re
 import uuid
@@ -152,14 +153,12 @@ def read_rows(rows_file):
     except OSError as error:
         raise RunStoreError(f"{rows_file} cannot be read: {error}") from error
     rows = []
-    for number, line in enumerate(text.splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line)
-        except ValueError as error:
-            raise RunStoreError(f"{rows_file} line {number}: not JSON ({error}); expected one JSON object per "
-                                "line") from error
+    try:
+        numbered = list(script_utils.json_lines(text))
+    except script_utils.JsonLineError as error:
+        raise RunStoreError(f"{rows_file} line {error.number}: not JSON ({error.error}); expected one JSON object "
+                            "per line") from error
+    for number, row in numbered:
         if not isinstance(row, dict):
             raise RunStoreError(f"{rows_file} line {number}: expected one JSON object per line")
         rows.append(row)

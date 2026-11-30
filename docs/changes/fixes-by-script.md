@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-923 fix notes
+924 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -92,6 +92,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/bash-safety-gate | 4 | 0 |
 | script/fork-write-scope | 4 | 2 |
 | script/gate-commands | 4 | 1 |
+| script/hillclimb-reads | 4 | 4 |
 | script/lanes | 4 | 1 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 1 |
@@ -104,7 +105,6 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/criteria-verdict | 3 | 0 |
 | script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 2 |
-| script/hillclimb-reads | 3 | 3 |
 | script/hunk-review-pane | 3 | 1 |
 | script/log-spec-run | 3 | 0 |
 | script/review-loop-comment-removal | 3 | 2 |

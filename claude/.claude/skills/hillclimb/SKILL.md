@@ -106,7 +106,7 @@ Each moment carries its transcript file, row and the quote from the moments file
 Before you place a fix, read what the toolkit already has:
 
 - Its checks: `settings.json` hooks, `scripts/gates/`, toolkit tests. A check that exists but did not run, or runs and is broken, is the finding.
-- The toolkit steering files the session loaded: the global CLAUDE.md, `rules/*.md`, the toolkit skills and agents that ran. Count their lines. In any file over 150 lines, list the lines a check or a reviewer rule could hold, and the no-ops.
+- Take the toolkit steering files from the list `check` prints. For each file marked over 150 lines, list the lines a check or a reviewer rule could hold, and the no-ops. Save them with `hillclimb_reads.py steering <run>`, one JSON line per file on stdin: `{"file": ..., "check_lines": [...], "no_op_lines": [...]}`, or `{"file": ..., "none": true}`. It exits 1 until each marked file has an answer.
 
 ## Place each fix
 
@@ -178,7 +178,7 @@ On the work machine, write only the toolkit part: no work code, paths, ticket te
 
 ## Report
 
-The first line is the first line that `check` printed, unchanged. A run whose `check` exited 1 says it is incomplete, names each unread transcript, and queues nothing.
+The first line is the first line that `check` printed, unchanged. Under it goes the first line that `steering` printed, unchanged, then one line for each marked file: the file, the lines a check or reviewer rule could hold and the no-ops, or `none`. A report with no such line, or with N short of M, says it is incomplete and queues nothing. A run whose `check` exited 1 says it is incomplete, names each unread transcript, and queues nothing.
 
 Before the log, write the waste check: the moments file's path, then one line for each waste kind of the reader brief and each other kind the `kinds` line names but `defect`. Each line: the kind, its count from the `kinds` line of `check`, and up to three moments from the file with file, row and quote, or `none`. For a `mechanical` row, its line stands for the quote. Harness rows get one line with their count. On the line for corrections, each moment also names the steering line that failed, or `no steering line`.
 

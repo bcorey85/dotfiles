@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1389 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1390 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-30, [Hillclimb readers save their moments in the run's moments file](notes/2026-11-30-hillclimb-readers-save-their-moments-in-the-run-s.md).
+Latest change: 2026-11-30, [Hillclimb hotfix Phase 3: steering files and their answers](notes/2026-11-30-hillclimb-hotfix-phase-3-steering-files-and-their.md).
 
 ## Top gains
 

@@ -3,10 +3,10 @@
 existing file its session has not read.
 
 code-fork runs the /code, /review and /fix steps. A coder makes every repo edit; the fork writes only its own
-handoff and stop files in the run folder, `git rev-parse --git-path code-phase`: a `code-phase` directory whose
-parent is a git directory (it holds a HEAD file). A shell heredoc cannot carry that text, because the safety gate
-reads a heredoc's body as command text. Any other agent, and the main session, passes this check and still goes
-through the unread-overwrite check below.
+handoff, findings, run notes and stop files in the run folder, `git rev-parse --git-path code-phase`: a
+`code-phase` directory whose parent is a git directory (it holds a HEAD file). A shell heredoc cannot carry that
+text, because the safety gate reads a heredoc's body as command text. Any other agent, and the main session, passes
+this check and still goes through the unread-overwrite check below.
 
 Its stop.md Write is denied when the run is a /code resume whose source changed with no review loop started
 (code/resume_review_gate.py). A changed tree is denied once; an unreadable resume record or an unfingerprintable tree

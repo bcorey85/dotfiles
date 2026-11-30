@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1389 changes
+1390 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -35,6 +35,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [The review loop gives the caller's run notes to every reviewer and fix coder](notes/2026-11-30-the-review-loop-gives-the-caller-s-run-notes-to.md) [agent/review-loop, skill/code] The review loop gives a /code run's notes to every reviewer and fix coder.
 * [read_jsonl keeps a row that holds a Unicode line separator](notes/2026-11-30-read-jsonl-keeps-a-row-that-holds-a-unicode-line.md) [script/script-utils] read_jsonl splits rows on the newline only, so a row that holds a raw U+2028, U+2029 or U+0085 is no longer lost.
 * [Hillclimb list and check hold one transcript at a time and skip stale files](notes/2026-11-30-hillclimb-list-and-check-hold-one-transcript-at-a.md) [script/run-rendering, script/hillclimb-reads, script/lane-sessions, script/reader-compaction, script/run-transcripts] hillclimb_reads.py renders one transcript at a time, renders no transcript last written before the window, and prints count lines in place of a line for each item with no row and each other file.
 * [A hillclimb page prints a result that quotes the stored mark once](notes/2026-11-30-a-hillclimb-page-prints-a-result-that-quotes-the.md) [script/transcript-pages, script/stored-result] The page renderer takes a tool result as stored only when its text starts with the stored tag and a header names the file, so a result that quotes the mark prints once.

@@ -3951,7 +3951,7 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_lens_reviewer_prompt_ends_with_its_lens_line_and_a_plain_one_carries_none(self):
         module = self.load_script_module()
         loop = mock.Mock(repo=self.repo, prior_issues=[], round_two_fix_diff_path="", asks=[], brief="",
-                         test_strategy="", iter_count=1, no_code_rulings=[], ruled_out=set())
+                         test_strategy="", iter_count=1, no_code_rulings=[], ruled_out=set(), run_notes="")
         lensed = ("code-reviewer", review_loop_plan.LensOwned(["a.py", "b.py"], review_loop_plan.LENS_B))
         plain = ("code-reviewer", ["a.py"])
 
@@ -6785,6 +6785,88 @@ class RowIdentityLoopTest(ReviewLoopHarness, unittest.TestCase):
         fix_rows = [row for row in fake_ledger.recorded_rows(self.env, "review_finding")
                     if row.get("disposition") == "fix"]
         self.assertEqual([(row["iter"], row["source"]) for row in fix_rows], [("1", "round"), ("2", "round")])
+
+
+class RunNotesLoopTest(ReviewLoopHarness, unittest.TestCase):
+    NOTES = "Start no real client.\nRun no whole test file.\n"
+    HEADING = "Run notes from the user. They bind this run; the plan stays the spec:"
+
+    def wait_for(self, found, what):
+        deadline = time.time() + 60
+        while not found():
+            self.assertLess(time.time(), deadline, f"no {what}")
+            time.sleep(0.05)
+
+    def stop_group(self, pid):
+        self.addCleanup(lambda: subprocess.run(["pkill", "-KILL", "-g", str(pid)], check=False))
+
+    def reviewer_prompts(self, loop_dir):
+        manifest = loop_dir / "reviewer-requests" / "round-1.json"
+        self.wait_for(manifest.is_file, str(manifest))
+        requests = json.loads(manifest.read_text())["requests"]
+        return [pathlib.Path(request["prompt_file"]).read_text() for request in requests]
+
+    def test_run_notes_reach_every_reviewer_and_fix_coder_of_a_start_a_launch_and_a_relaunch(self):
+        notes_file = self.scratch / "notes.txt"
+        notes_file.write_text(self.NOTES)
+        handoff = self.scratch / "handoff.txt"
+        handoff.write_text("handoff:\n  files:\n    - path: app.py\n")
+        findings = self.scratch / "findings.md"
+        findings.write_text("- `app.py:2` the limit is wrong for `limit`\n")
+        (self.fake_dir / "scenario.json").write_text(json.dumps({
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                      {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}}]}))
+        env = {**self.env, "CLAUDE_CODE_SESSION_ID": SESSION}
+        review_fix = str(toolkit_paths.REVIEW_DIR / "review_fix.py")
+        start = [sys.executable, str(toolkit_paths.CODE_DIR / "code_review_start.py"), "lane-a", "-", "1",
+                 str(handoff), "--base", "HEAD"]
+        loop_root = pathlib.Path(git(self.repo, "rev-parse", "--path-format=absolute", "--git-path", "review-script"))
+
+        def start_loop_dir(*flags):
+            run_folder = pathlib.Path(git(self.repo, "rev-parse", "--path-format=absolute", "--git-path", "code-phase"))
+            (run_folder / "loop-dir").unlink(missing_ok=True)
+            process = subprocess.Popen([*start, *flags], cwd=self.repo, env=env, start_new_session=True,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.addCleanup(process.wait)
+            self.stop_group(process.pid)
+            self.wait_for((run_folder / "loop-dir").is_file, "loop-dir")
+            return pathlib.Path((run_folder / "loop-dir").read_text().strip())
+
+        def launch_loop_dir(*args):
+            before = set(loop_root.glob("loop-script/*"))
+            done = subprocess.run([sys.executable, review_fix, "launch", *args], cwd=self.repo, env=env,
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            (loop_dir,) = set(loop_root.glob("loop-script/*")) - before
+            pid_text = (loop_dir / "loop.pid").read_text()
+            self.stop_group(int(pid_text))
+            return loop_dir
+
+        def coder_prompts(launch_args):
+            """The fix coder prompts of one launch, and its loop folder."""
+            seen = len(self.fake_calls())
+            loop_dir = launch_loop_dir(*launch_args)
+            return loop_dir, [call["prompt"] for call in self.fake_calls()[seen:] if call["key"] == "coder"]
+
+        plain = self.reviewer_prompts(start_loop_dir())
+        self.assertTrue(plain)
+        for prompt in plain:
+            self.assertNotIn(self.HEADING, prompt)
+
+        runs = [(start_loop_dir("--run-notes", str(notes_file)), [], 0)]
+        second, coders = coder_prompts(["--fix", str(findings), "--run-notes", str(notes_file)])
+        runs.append((second, coders, 1))
+        relaunch_args = json.loads((second / "launch.json").read_text())["relaunch_args"]
+        third, third_coders = coder_prompts(["--fix", str(findings), *relaunch_args])
+        runs.append((third, third_coders, 1))
+
+        for loop_dir, coders, expected_coders in runs:
+            prompts = self.reviewer_prompts(loop_dir)
+            self.assertTrue(prompts)
+            self.assertEqual(len(coders), expected_coders)
+            for prompt in [*prompts, *coders]:
+                self.assertIn(f"{self.HEADING}\n{self.NOTES.rstrip()}", prompt)
+            self.assertEqual((loop_dir / "run-notes.txt").read_text(), self.NOTES)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ Tests in `test_hillclimb_reads.py` (a second page in one call, a waiting page re
 
 ## Result
 
-A render of stored run 11da15ff8f47 gives 655 pages, the largest print 24,559 bytes, none refused. On a scratch run, a second `next` in one Bash call printed no page and exited 1 with the quote recorded; a page above a lowered limit exited 1, named the item, the page and the size, and added no print row. No reader run yet.
+A render of stored run 11da15ff8f47 gave 655 pages at this phase (largest print 24,559 bytes) and 636 transcript pages at the branch end (largest 24,557), none refused. On a scratch run, a second `next` in one Bash call printed no page and exited 1 with the quote recorded; a page above a lowered limit exited 1, named the item, the page and the size, and added no print row. No reader run yet.
 
 ## Watch
 

@@ -7,7 +7,7 @@ generated: {"by": "claude-code/claude-sonnet-5-5", "at": "2026-11-30T15:57:11-06
 seq: 8
 kind: "fix"
 components: ["script/hillclimb-reads", "skill/hillclimb", "shared/script-utils"]
-evidence: ["judgment"]
+evidence: ["tests", "live check", "rule meter"]
 watches: []
 test: "tests/scripts/test_hillclimb_reads.py::HillclimbReadsCase::test_check_lists_toolkit_steering_files_and_steering_holds_an_answer_for_each_long_one"
 ---
@@ -18,11 +18,11 @@ test: "tests/scripts/test_hillclimb_reads.py::HillclimbReadsCase::test_check_lis
 
 ## Evidence
 
-judgment
+Tests in `test_hillclimb_reads.py`. Live check: `check` on a small real session prints the list; the marked-file half ran on a made-up transcript. Rule meter HC22, opus, 3 runs per arm: agent-evals findings/2026-11-30-hillclimb-moments-report-steering-answers-and-done.md.
 
 ## Result
 
-A hillclimb report shows the first line of `check` and of `steering`, and a marked file with no answer makes the report incomplete.
+A hillclimb report shows the first line of `check` and of `steering`, and a marked file with no answer makes the report incomplete. HC22 (the report's steering lines) complied in 3 of 3 runs with the text and 0 of 3 without, on one synthetic run. The incomplete rule is unmeasured.
 
 ## Watch
 

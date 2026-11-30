@@ -172,6 +172,11 @@ def json_type_name(value):
     return next(name for kind, name in JSON_TYPE_NAMES if isinstance(value, kind))
 
 
+def canonical_json(value):
+    """The JSON text of a value with sorted keys, no spaces and no ASCII escapes, so equal values give equal text."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
 def is_int(value):
     """Whether a decoded JSON value is an integer; a boolean is not."""
     return isinstance(value, int) and not isinstance(value, bool)

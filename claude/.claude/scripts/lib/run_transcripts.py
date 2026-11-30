@@ -247,6 +247,16 @@ def file_mtime_or_zero(file):
         return 0.0
 
 
+def written_before(file, epoch):
+    """Whether the file's modification time is before `epoch`. False when `epoch` is None or the file cannot be read."""
+    if epoch is None:
+        return False
+    try:
+        return file.stat().st_mtime < epoch
+    except OSError:
+        return False
+
+
 def subprocess_children(heads, cutoff=None):
     """Every subprocess child among the top-level files of the projects folder, skipping a file whose mtime is before
     `cutoff`."""

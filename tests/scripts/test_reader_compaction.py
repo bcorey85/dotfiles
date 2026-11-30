@@ -93,6 +93,20 @@ class LookUpTests(unittest.TestCase):
         prints = [{"print_id": PRINT_A, "session": SESSION}, {"print_id": PRINT_B, "session": SESSION}]
         self.assertEqual(compaction.look_up(prints), {PRINT_A: compaction.HELD, PRINT_B: compaction.LOST})
 
+    def test_a_stale_transcript_is_not_opened_and_the_live_one_judges(self):
+        self.put(f"{SESSION}.jsonl", [result_line(PRINT_A), BOUNDARY])
+        os.utime(self.project / f"{SESSION}.jsonl", (1000, 1000))
+        self.put(f"{SESSION}/subagents/agent-1.jsonl", [result_line(PRINT_A)])
+        prints = [{"print_id": PRINT_A, "session": SESSION}]
+        self.assertEqual(compaction.look_up(prints), {PRINT_A: compaction.LOST})
+        self.assertEqual(compaction.look_up(prints, since_epoch=5000), {PRINT_A: compaction.HELD})
+
+    def test_all_stale_transcripts_hold_nothing(self):
+        self.put(f"{SESSION}.jsonl", [result_line(PRINT_A)])
+        os.utime(self.project / f"{SESSION}.jsonl", (1000, 1000))
+        verdicts = compaction.look_up([{"print_id": PRINT_A, "session": SESSION}], since_epoch=5000)
+        self.assertEqual(verdicts, {PRINT_A: compaction.NO_TRANSCRIPT_HOLDS})
+
 
 class NotLookedUpLineTests(unittest.TestCase):
     def test_none_for_zero_and_one_line_with_the_count(self):

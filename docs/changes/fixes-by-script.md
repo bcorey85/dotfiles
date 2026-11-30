@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-918 fix notes
+922 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -152,6 +152,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/signoff-lines | 2 | 2 |
 | script/source-text | 2 | 1 |
 | script/sweep-scratchpads | 2 | 0 |
+| script/transcript-pages | 2 | 2 |
 | script/unread-overwrite | 2 | 2 |
 | script/user-prompts | 2 | 2 |
 | script/verify-branch | 2 | 0 |
@@ -176,6 +177,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/approval-asks-store | 1 | 0 |
 | script/approval-restore | 1 | 0 |
 | script/ask-outcome-words | 1 | 0 |
+| script/bash-opened-paths | 1 | 1 |
 | script/batch-reads-nudge | 1 | 0 |
 | script/block-credential-read | 1 | 0 |
 | script/branch-ci | 1 | 1 |
@@ -204,11 +206,14 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/git-push-main-check | 1 | 0 |
 | script/git-raw-diff | 1 | 1 |
 | script/herdr-lane-sweep | 1 | 1 |
+| script/hillclimb-reads | 1 | 1 |
+| script/hillclimb-waste | 1 | 1 |
 | script/hook-local-row | 1 | 0 |
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
 | script/lane-env | 1 | 1 |
 | script/lane-push | 1 | 1 |
+| script/lane-sessions | 1 | 1 |
 | script/ledger-hook | 1 | 0 |
 | script/lint | 1 | 1 |
 | script/log-agent-usage | 1 | 0 |
@@ -232,6 +237,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/questions-check | 1 | 0 |
 | script/queue-ticket | 1 | 1 |
 | script/queue-ticket-text | 1 | 1 |
+| script/reader-compaction | 1 | 1 |
 | script/refactor-log-input | 1 | 0 |
 | script/reply-json | 1 | 0 |
 | script/resolve-task-dir | 1 | 1 |
@@ -248,6 +254,8 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/review-loop-stray-files | 1 | 1 |
 | script/review-loop-untracked | 1 | 1 |
 | script/ruling-relay | 1 | 0 |
+| script/run-rendering | 1 | 1 |
+| script/run-transcripts | 1 | 1 |
 | script/shape-clones | 1 | 0 |
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |
@@ -255,6 +263,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/stale-prose | 1 | 0 |
 | script/standing-rulings | 1 | 0 |
 | script/statusline-command | 1 | 1 |
+| script/stored-result | 1 | 1 |
 | script/suites-on-github | 1 | 1 |
 | script/system-resources | 1 | 0 |
 | script/telemetry-enabled | 1 | 0 |
@@ -265,6 +274,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/toml-file | 1 | 0 |
 | script/tool-call-flags | 1 | 1 |
 | script/transcript-lines | 1 | 1 |
+| script/transcript-waste | 1 | 1 |
 | script/uncommitted-change | 1 | 1 |
 | script/uncommitted-hunks | 1 | 1 |
 | script/viewer-memory | 1 | 1 |

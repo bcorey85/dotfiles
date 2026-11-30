@@ -24,12 +24,13 @@ $ARGUMENTS
 
 ## Read the run
 
-1. Run `python3 ~/.claude/scripts/tools/hillclimb_reads.py list`, with the session ids when you have them. It prints the run id, every transcript and the groups.
-2. Launch one `general-purpose` agent with `model: sonnet` for each group, up to 6 at a time. Its prompt is the reader brief below, whole, with the run id and the group filled in.
-3. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, launch one new reader on that group. When it says an item is new or a page is in group `none`, run `list --run <run>` and launch a reader on each new group. Then run `check` again.
-4. Done when `check` exits 0. When it still exits 1 after one round of new readers, the run is incomplete.
+1. Run `python3 ~/.claude/scripts/tools/hillclimb_reads.py list`, with the session ids when you have them. It prints the run id, every item that has a page or is gone, a count of the rest, and the groups.
+2. Run `python3 ~/.claude/scripts/tools/hillclimb_waste.py <run>`. Each line is a moment; its file, row and target stand for its quote. You decide whether a repeat was needed. A question about a line goes to each reader that holds pages of that transcript. Keep the harness lines apart. When it exits above 0, report its message and go on with the readers.
+3. Launch one `general-purpose` agent with `model: sonnet` for each group, up to 6 at a time. Its prompt is the reader brief below, whole, with the run id and the group filled in.
+4. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, launch one new reader on that group. When it says an item is new or a page is in group `none`, run `list --run <run>` and launch a reader on each new group. Then run `check` again.
+5. Done when `check` exits 0. When it still exits 1 after one round of new readers, the run is incomplete.
 
-Never open a transcript of the run yourself, before or after `check`: no page, and no script, `jq` or `rg` over its file. When a moment needs more than its line gives, ask the reader that returned it with `SendMessage`.
+Never open a transcript of the run yourself, before or after `check`: no page, and no script, `jq` or `rg` over its file. The one exception is `hillclimb_waste.py`. When a moment needs more than its line gives, ask the reader that returned it with `SendMessage`.
 
 Reader brief:
 

@@ -71,8 +71,8 @@ Three.
 
 | Unit | Location | Use |
 |---|---|---|
-| `transcript_tail_lines` | `lib/script_utils.py:1203` | the 8 MB tail; raises OSError (missing from the research inventory) |
-| `transcript_record`, `record_blocks`, `block_input` | `lib/script_utils.py:1327`, `:1352`, `:1362` | parse a line; a record's tool_use blocks with ids, and tool_result blocks |
+| `transcript_tail_lines` | `lib/script_utils.py:1208` | the 8 MB tail; raises OSError (missing from the research inventory) |
+| `transcript_record`, `record_blocks`, `block_input` | `lib/script_utils.py:1332`, `:1357`, `:1367` | parse a line; a record's tool_use blocks with ids, and tool_result blocks |
 | `prompt_text` | `lib/user_prompts.py` | a prompt typed at turn start |
 | `runs_in_background` | `lib/tool_call_flags.py` | the Bash background flag |
 | `SERVER_ERROR`, `SERVER_ERROR_WAIT_SECONDS` | `lib/api_error_stop.py` | error name and wait length |

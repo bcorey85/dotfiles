@@ -14,7 +14,7 @@ test: "tests/scripts/test_overload_retry.py::OverloadRetryTest::test_incident_no
 
 ## Change
 
-`gates/overload_retry.py` (new) reads the last 8 MB of the transcript on Stop. When a /code run (or /claude:code) ended with status `failed` and a server error (`server_error` or an HTTP 5xx), and the session has launched no background wait that names the run and has not relaunched it, `staged_claim_gate.py` blocks the stop with a two-line reason: the whole wait command (`sleep 300; echo "Send <id> a message to go on"`), then the SendMessage and the blocker rule. One retry covers the whole spell: after a wait, later failures pass until a /code run finishes or the user types. 429, login failures, headless sessions, other forks and quoted notice text never block. An unreadable transcript fails open with one stderr line that names the check.
+`gates/overload_retry.py` (new) reads the last 8 MB of the transcript on Stop. When a /code run (or /claude:code) ended with status `failed` and a server error (`server_error` or an HTTP 5xx), and the session has launched no background wait that names the run and has not relaunched it, `staged_claim_gate.py` blocks the stop with a two-line reason: the whole wait command (`sleep 300; echo "Send <id> a message to go on"`), then the SendMessage and the blocker rule. One retry covers the whole spell: after a wait, later failures pass until a /code run finishes or the user types. 429, login failures, headless sessions, other forks and quoted notice text never block. An unreadable transcript fails open with one stderr line that names the check. The code skill names come from `lib/code_fork_runs.py`.
 
 ## Evidence
 

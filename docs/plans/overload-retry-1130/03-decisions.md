@@ -81,3 +81,6 @@ agent-evals-06 on 2026-11-30, in the lane's words.
   the retry and does not count. The code and the test `wait before the failure` stay. Asks 2 and 3 (a second parse of
   the task-notice format; the test-intent WEAK items 8 to 15) and the nits are listed, not fixed (same session, same
   date).
+- 25. Smell-gate ask ruling (ticket owner is `session`; ruled by session agent-evals-06, 2026-11-30): `overload_retry.py`
+  imports `is_code_skill` from `lib/code_fork_runs.py`, an owner the merge of master brought in, and drops its own
+  `CODE_SKILLS`. Nothing else in that edit. The plan sketch's `CODE_SKILLS` line is superseded.

@@ -18,6 +18,7 @@ import loop_transcript
 import script_utils
 import user_prompts
 from api_error_stop import SERVER_ERROR, SERVER_ERROR_WAIT_SECONDS
+from code_fork_runs import is_code_skill
 from tool_call_flags import runs_in_background
 
 TAIL_BYTES = 8 << 20  # covers the largest measured distance from a notice to the next Stop (4.06 MB)
@@ -26,7 +27,6 @@ NOTICE = re.compile(r"\s*<task-notification>\s*<task-id>([^<]+)</task-id>(?:(?!<
                     r"<status>([^<]+)</status>\s*<summary>(.*?)</summary>", re.S)
 CODE_RUN = re.compile(r'Agent "/(?:claude:)?code(?=[\s"])')  # not /code-steps
 ERROR_DETAIL = re.compile(r"\(error type (\w+)(?:, HTTP (\d{3}))?")
-CODE_SKILLS = ("code", "claude:code")
 WAIT_TOOLS = ("Monitor", "CronCreate")
 
 
@@ -130,7 +130,7 @@ class RetryState:
             self.pending_ids.append(task_id)
 
     def read_call(self, name, tool_input):
-        is_skill = name == "Skill" and tool_input.get("skill") in CODE_SKILLS
+        is_skill = name == "Skill" and is_code_skill(tool_input.get("skill"))
         is_message = name == "SendMessage" and tool_input.get("to") in self.pending_ids
         if is_wait(name, tool_input, self.pending_ids):
             self.pending_ids, self.waited = [], True

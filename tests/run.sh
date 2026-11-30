@@ -8,7 +8,21 @@
 # claude/.claude/agents/ (tests/changed_scope.py), only the test files that read such a file run; the run says so.
 # Each run that keeps the work tree unchanged from start to end leaves a suite receipt for that tree
 # (claude/.claude/scripts/tools/suite_receipt.py), so a merge check can skip a second run on the same tree.
+# `bash tests/run.sh --part I/N --report FILE` runs one part of the split GitHub run (tests/suite_parts.py): no scope
+# question, no receipt. Any other argument prints a usage line and exits 2 before any step.
 set -euo pipefail
+
+partSpec=""
+reportFile=""
+if [ "$#" -gt 0 ]; then
+    if [ "$#" -eq 4 ] && [ "$1" = "--part" ] && [ "$3" = "--report" ]; then
+        partSpec="$2"
+        reportFile="$4"
+    else
+        echo "usage: bash tests/run.sh [--part I/N --report FILE]" >&2
+        exit 2
+    fi
+fi
 
 repoRoot="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repoRoot"
@@ -25,7 +39,10 @@ fi
 
 # The tree is taken after the lint, which edits no file, so a machine with no ruff stops before any python3 call.
 receiptScript="$repoRoot/claude/.claude/scripts/tools/suite_receipt.py"
-startTree="$(python3 "$receiptScript" tree "$repoRoot")" || startTree=""
+startTree=""
+if [ -z "$partSpec" ]; then
+    startTree="$(python3 "$receiptScript" tree "$repoRoot")" || startTree=""
+fi
 
 duplicateStatus=0
 python3 "$repoRoot/tests/duplicate_code.py" || duplicateStatus=1
@@ -40,7 +57,10 @@ trap 'rm -rf "$runTmp"' EXIT
 slotDir="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import parallel_tests; print(parallel_tests.slot_folder())' "$repoRoot/tests")"
 
 testFiles=()
-scope="$(python3 "$repoRoot/tests/changed_scope.py" scope)" || scope=full
+scope=full
+if [ -z "$partSpec" ]; then
+    scope="$(python3 "$repoRoot/tests/changed_scope.py" scope)" || scope=full
+fi
 if [ "$scope" = "markdown-only" ]; then
     while IFS= read -r keptFile; do
         testFiles+=("$keptFile")
@@ -49,7 +69,11 @@ if [ "$scope" = "markdown-only" ]; then
 fi
 
 testStatus=0
-TMPDIR="$runTmp" SUITE_SLOT_DIR="$slotDir" SUITE_SUMMARY_FILE="$runTmp/suite-summary.json" python3 "$repoRoot/tests/parallel_tests.py" ${testFiles[@]+"${testFiles[@]}"} || testStatus=1
+if [ -n "$partSpec" ]; then
+    TMPDIR="$runTmp" SUITE_SLOT_DIR="$slotDir" python3 "$repoRoot/tests/suite_parts.py" run "$partSpec" "$reportFile" || testStatus=1
+else
+    TMPDIR="$runTmp" SUITE_SLOT_DIR="$slotDir" SUITE_SUMMARY_FILE="$runTmp/suite-summary.json" python3 "$repoRoot/tests/parallel_tests.py" ${testFiles[@]+"${testFiles[@]}"} || testStatus=1
+fi
 
 if [ "$gateStatus" -eq 0 ]; then
     python3 "$repoRoot/tests/review_gate_unchanged.py" compare "$runTmp" <<<"$gateKeys" || gateStatus=1

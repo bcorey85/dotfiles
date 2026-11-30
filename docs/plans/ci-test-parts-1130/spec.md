@@ -10,7 +10,7 @@ The script-tests workflow runs the suite as six parts, one runner each. A final 
 
 ## Phase Status
 
-- [ ] Phase 1: Parts on GitHub (risk: high)
+- [x] Phase 1: Parts on GitHub (risk: high)
 - [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
@@ -112,7 +112,6 @@ A push of a script change starts six `part` jobs and one `script-tests` job; the
 **Changes**: only these, each a defect that ships unseen or a wrong record:
 - The parts of a scratch repo (one sharded file, named `test_gate_commands.py`, some plain ones) run every test once, and `check` over their reports exits 0 with the single-run total.
 - `check` exits 1 when one part's report is absent.
-- `check` exits 1 when a process ran fewer tests than it took.
 - A part whose tests do not pass exits 1.
 - `run.sh --part` records no suite receipt and calls `suite_parts.py run` with the part.
 

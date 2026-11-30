@@ -11,7 +11,7 @@ A PreToolUse gate on `Skill` denies a main-session `code` launch when a code-for
 ## Phase Status
 
 - [x] Phase 1: The launch gate (risk: low)
-- [ ] Phase 2: Close pass (closing-phases.md) (risk: high)
+- [x] Phase 2: Close pass (closing-phases.md) (risk: high)
 
 ## Decisions
 
@@ -231,7 +231,7 @@ RED for every test: `ModuleNotFoundError: code_fork_runs`, so the whole file fai
 
 - [x] **Test-verified**: the new gate's tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_launch_gate.py`
 - [x] **Test-verified**: the fork tests pass on the final tree - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=4G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_code_fork_runs.py`
-- [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
+- [x] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
 - [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; the ticket's criterion maps to its two tests; the settings line and the owner line are in the lane's report, and the report says the ticket is unmet live until the line is registered; the recap is delivered.
 
 #### Manual Verification:

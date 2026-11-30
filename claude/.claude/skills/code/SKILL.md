@@ -132,6 +132,10 @@ Sibling internals are, by construction, not your input — Phase 0 IS the coordi
 
 **Whole-plan consumers exempt** (`plan-verifier` branch scope, `/test-audit`, any cross-phase auditor).
 
+## Gotchas
+
+- 2026-11-30: a coder that moves a staged file leaves the old path staged as added, beside an untracked new copy, and review misses it. Before hand-back, run `git status --short` and unstage or remove any staged path that is gone from disk.
+
 ## Task
 
 $ARGUMENTS

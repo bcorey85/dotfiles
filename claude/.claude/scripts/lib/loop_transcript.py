@@ -126,6 +126,17 @@ def metrics_calls(command):
     return calls
 
 
+def background_fork_id(tool_use_result):
+    """The agent id of the background forked run a Skill result says it started: the `agentId` of a dict whose
+    `status` is "forked" and whose `background` and `agentId` are truthy. None for any other value."""
+    if not isinstance(tool_use_result, dict):
+        return None
+    agent_id = tool_use_result.get("agentId")
+    if tool_use_result.get("status") != "forked" or not tool_use_result.get("background") or not agent_id:
+        return None
+    return agent_id
+
+
 class LoopTranscript:
     """One read of a loop transcript: what the stop check and the run rows need from it."""
 
@@ -190,10 +201,8 @@ class LoopTranscript:
     def read_skill_fork(self, tool_use_result, blocks):
         """Map each Skill call whose result says it started a background forked run to that run's agent id. A
         foreground Skill result has no `status: "forked"`, so it maps nothing."""
-        if not isinstance(tool_use_result, dict):
-            return
-        agent_id = tool_use_result.get("agentId")
-        if tool_use_result.get("status") != "forked" or not tool_use_result.get("background") or not agent_id:
+        agent_id = background_fork_id(tool_use_result)
+        if agent_id is None:
             return
         for block in blocks:
             if block.get("type") == "tool_result" and block.get("tool_use_id") in self.skill_calls:

@@ -1,0 +1,33 @@
+---
+type: "Change"
+change_type: "fixed"
+title: "The toolkit now denies a second /code launch on a plan whose code-fork still runs"
+description: "A Skill code launch on a plan whose code fork from the same session still runs is denied, with a message to use SendMessage."
+generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-29T21:34:24-06:00"}
+seq: 13
+kind: "fix"
+components: ["script/code-launch-gate"]
+evidence: ["test"]
+watches: []
+test: "tests/scripts/test_code_launch_gate.py::CodeLaunchGateTest.test_a_second_launch_on_the_plan_of_a_running_fork_is_denied"
+---
+
+## Change
+
+A new PreToolUse hook on Skill denies a code launch (fresh or resume) on a plan whose code fork from the same session still runs. The deny names the fork's agent id and says to use SendMessage, or TaskStop first to replace it.
+
+## Evidence
+
+The gate's tests start a fake live fork, then a second launch, and see the deny. A launch after the fork ends passes.
+
+## Result
+
+Once the hook line is in settings.json, a second run no longer starts beside a running fork of the same plan. The hook fails open on any error.
+
+## Watch
+
+-
+
+## Back-out
+
+Remove the hook line from settings.json.

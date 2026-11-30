@@ -30,4 +30,4 @@ A review launch accepts the base the push gate names after a master merge whose 
 
 ## Back-out
 
-Revert the change to the three scripts and their tests.
+Revert the change to merge_free_base.py, code_review_start.py and phase_start.py, and remove the test named in `test:` from tests/scripts/test_review_launch.py.

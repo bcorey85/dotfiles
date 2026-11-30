@@ -1,6 +1,6 @@
 ---
 name: mutation-tester
-description: "Runs one named mutation; reports if the suite kills it. Dispatched by /test-audit per REQUIRES-MUTATION finding, one at a time."
+description: "Runs one named mutation; reports if the suite kills it. Dispatched by /test-audit per REQUIRES-MUTATION finding or cull-all CULL-COVERED verdict, one at a time."
 model: sonnet
 tools: Bash, Read, Write, Edit, Glob, Grep, LSP
 color: red

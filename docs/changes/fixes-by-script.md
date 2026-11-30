@@ -7,37 +7,37 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-913 fix notes
+918 fix notes
 
-Recent: the 7 days up to 2026-11-29, the newest note.
+Recent: the 7 days up to 2026-11-30, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 6 |
 | script/review-loop-script | 83 | 11 |
-| script/review-fix | 80 | 8 |
+| script/review-fix | 81 | 8 |
 | script/handback | 61 | 5 |
 | script/review-commit-gate | 46 | 0 |
-| script/full-check | 38 | 10 |
+| script/full-check | 38 | 9 |
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 5 |
-| script/review-loop | 34 | 12 |
+| script/review-loop | 34 | 9 |
+| script/script-utils | 34 | 7 |
 | script/plan-format | 33 | 5 |
-| script/script-utils | 33 | 6 |
-| script/git-discipline-gate | 29 | 13 |
-| script/quality-check-cap | 25 | 4 |
-| script/pull-keep-index | 24 | 6 |
+| script/git-discipline-gate | 30 | 14 |
+| script/quality-check-cap | 25 | 3 |
+| script/pull-keep-index | 24 | 5 |
 | script/shell-write-gate | 24 | 0 |
-| script/staged-claim-gate | 22 | 9 |
+| script/staged-claim-gate | 22 | 8 |
 | skill/code | 21 | 2 |
 | agent/review-loop | 20 | 0 |
 | script/shell-command | 19 | 2 |
 | script/verify-prep | 19 | 1 |
+| script/code-review-start | 18 | 5 |
 | skill/review | 18 | 1 |
-| script/code-review-start | 17 | 5 |
 | script/review-launch | 17 | 9 |
 | script/code-wait | 16 | 4 |
-| script/inline-interpreter-hint | 16 | 10 |
+| script/inline-interpreter-hint | 16 | 9 |
 | script/criteria-dry-run | 15 | 5 |
 | script/verify-log | 15 | 2 |
 | script/herdr-worktree | 14 | 5 |
@@ -45,23 +45,23 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/refactor-flow | 13 | 1 |
 | script/verify-common | 12 | 1 |
 | script/check-output | 11 | 1 |
-| script/lane-status | 11 | 9 |
+| script/lane-status | 11 | 8 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 2 |
-| script/memory-cap-scope | 10 | 9 |
+| script/memory-cap-scope | 10 | 8 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 6 |
 | script/herdr-lane-resume | 9 | 7 |
 | script/phase-asks | 9 | 2 |
-| script/check-scope | 8 | 1 |
-| script/phase-start | 8 | 4 |
+| script/phase-start | 9 | 5 |
+| script/check-scope | 8 | 0 |
+| script/parallel-tests | 8 | 2 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/herdr-worktree-prune | 7 | 5 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
-| script/parallel-tests | 7 | 2 |
 | script/wait-loop-gate | 7 | 4 |
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 2 |
@@ -72,7 +72,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 3 |
 | script/pipe-shell-check | 6 | 0 |
-| script/plan-check | 6 | 3 |
+| script/plan-check | 6 | 2 |
 | script/review-loop-ruled | 6 | 2 |
 | script/reviewed-tree | 6 | 2 |
 | script/rg-path-gate | 6 | 3 |
@@ -85,7 +85,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 2 |
 | script/hook-input | 5 | 3 |
-| script/run-sh | 5 | 1 |
+| script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 1 |
 | script/test-run-output | 5 | 0 |
 | (no component) | 4 | 0 |
@@ -109,9 +109,11 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/review-loop-comment-removal | 3 | 2 |
 | script/review-loop-findings | 3 | 1 |
 | script/review-scope | 3 | 0 |
-| script/settings-hook | 3 | 3 |
+| script/settings-hook | 3 | 2 |
 | script/shell-command-words | 3 | 2 |
 | script/shell-quoting | 3 | 0 |
+| script/suite-receipt | 3 | 2 |
+| script/tests-run | 3 | 2 |
 | script/worktree-snapshot | 3 | 0 |
 | skill/stage | 3 | 1 |
 | agent/code-fork | 2 | 0 |
@@ -141,7 +143,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/mutation-lock | 2 | 1 |
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
-| script/pre-commit | 2 | 2 |
+| script/pre-commit | 2 | 1 |
 | script/review-loop-coder | 2 | 0 |
 | script/rule-anchors | 2 | 1 |
 | script/ruled-change-text | 2 | 0 |
@@ -149,9 +151,7 @@ Recent: the 7 days up to 2026-11-29, the newest note.
 | script/shell-steps | 2 | 0 |
 | script/signoff-lines | 2 | 2 |
 | script/source-text | 2 | 1 |
-| script/suite-receipt | 2 | 2 |
 | script/sweep-scratchpads | 2 | 0 |
-| script/tests-run | 2 | 1 |
 | script/unread-overwrite | 2 | 2 |
 | script/user-prompts | 2 | 2 |
 | script/verify-branch | 2 | 0 |

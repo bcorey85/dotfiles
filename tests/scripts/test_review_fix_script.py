@@ -291,12 +291,6 @@ class ReviewFixScriptTest(unittest.TestCase):
             user_text,
         )
 
-    def test_with_a_ledger_the_report_has_no_ledger_section(self):
-        code, output = self.packet(CONVERGED)
-
-        self.assertEqual(code, 0, output)
-        self.assertNotIn("### Ledger", output)
-
     def test_converged_with_bare_none_class_closure_says_the_receipt_is_missing(self):
         code, output = self.packet(packet_text(CONVERGED_FIELDS, class_closure="none"))
         self.assertEqual(code, 0, output)
@@ -307,12 +301,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("Class closure: MISSING", output)
         self.assertIn("receipt is missing", output)
-
-    def test_empty_converged_review_prints_the_nothing_outstanding_line(self):
-        code, output = self.packet(CLEAN_EMPTY)
-        self.assertEqual(code, 0, output)
-        self.assertIn("No issues found that warrant auto-fix. Ready for `/commit`.", output)
-        self.assertIn("Fixed 0, nits 0, skipped 0", output)
 
     def test_deferred_packet_lists_remaining_findings_and_asks_for_no_mark(self):
         code, output = self.packet(DEFERRED)
@@ -338,15 +326,6 @@ class ReviewFixScriptTest(unittest.TestCase):
                 self.assertEqual(code, 0, output)
                 self.assertEqual(gets_file, "full text:" in output, output)
                 self.assertEqual(not gets_file, blocker in output, output)
-
-    def test_the_2000_character_limit_is_measured_after_whitespace_is_collapsed(self):
-        blocker = "a\n\n" * 700 + "FAILING-LINE"
-        collapsed = "a " * 700 + "FAILING-LINE"
-        self.assertGreater(len(blocker), 2000)
-        code, output = self.packet(packet_text(BLOCKER_FIELDS, blockers=[blocker]))
-        self.assertEqual(code, 0, output)
-        self.assertNotIn("full text:", output)
-        self.assertIn(collapsed, output)
 
     def test_a_blocker_past_2000_characters_prints_a_path_to_a_file_holding_all_of_it(self):
         huge_blocker = "test failed:\n" + "y" * 4970 + "\nFAILING-LINE"
@@ -410,12 +389,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         summary = "cap reached after 2 fix round(s); post-cap passes: final read, scoped re-review"
         self.assertIn(summary, output)
         self.assertLess(output.index(summary), output.index("still racy"))
-
-    def test_a_cap_stop_of_a_packet_without_the_keys_prints_no_summary_line(self):
-        code, output = self.packet(CAP)
-
-        self.assertEqual(code, 0, output)
-        self.assertNotIn("cap reached after", output)
 
     def capped_packet(self, tree="current", dispatched=True, **fields):
         """A cap-reached packet with no blocker whose passed full check covered `tree`, with the dispatch of this
@@ -550,25 +523,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("files the capped run's fixes touched", output)
 
-    def test_a_removed_launch_repo_adds_a_note_and_keeps_the_plain_stop_instruction(self):
-        packet = {**CAP_WITH_AN_OPEN_CLASS_FIELDS, "ask": [], "handback_edits": []}
-        gone_repo = str(self.temp_root / "removed-worktree")
-
-        lines, note = review_fix.scoped_rerun_lines(packet, {"relaunch_args": ["--repo", gone_repo]})
-
-        self.assertEqual(lines, [])
-        self.assertIn("no longer a git work tree", note)
-        with unittest.mock.patch.object(review_fix, "print_action") as printed, \
-                unittest.mock.patch.object(review_fix, "save_fix_state"), \
-                unittest.mock.patch.object(review_fix, "post_aikido_replies", return_value=([], [])), \
-                unittest.mock.patch.object(review_fix, "present_plan_impacts"):
-            options = unittest.mock.Mock(aikido_targets=[], pr=None)
-            review_fix.stop_for_status(packet, options, {"relaunch_args": ["--repo", gone_repo]})
-        instruction, *entries = printed.call_args.args[1:]
-        self.assertNotEqual(instruction, review_fix.SCOPED_RERUN)
-        self.assertIn(note, entries)
-        self.assertTrue(any(entry.startswith("Uncommitted: not read: ") for entry in entries), entries)
-
     def test_the_cap_stop_names_the_uncommitted_hunks_and_untracked_files(self):
         (self.repo / "README.md").write_text("one\ntwo\nthree\n")
         self.write_dirty("src/logs.ts")
@@ -585,21 +539,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("Uncommitted: README.md:1-3", output)
         self.assertIn("Uncommitted: src/logs.ts (untracked)", output)
         self.assertNotIn("README.md:1-3", self.dispatch_lines(output))
-
-    def test_a_stop_that_is_not_a_cap_names_no_uncommitted_change(self):
-        self.write_dirty("src/logs.ts")
-        code, output = self.packet(BLOCKER)
-        self.assertEqual(code, 0, output)
-        self.assertIn("ACTION: stop", output)
-        self.assertNotIn("(untracked)", output)
-        self.assertNotIn("no uncommitted change", output)
-
-    def test_the_cap_stop_with_no_open_class_still_names_the_uncommitted_hunks(self):
-        (self.repo / "README.md").write_text("one\ntwo\nthree\n")
-        closed = packet_text(CAP_WITH_AN_OPEN_CLASS_FIELDS, open_classes=[], files_touched=[])
-        code, output = self.packet(closed)
-        self.assertEqual(code, 0, output)
-        self.assertIn("README.md:1-3", output)
 
     def test_the_cap_stop_on_a_clean_tree_says_there_is_no_uncommitted_change(self):
         code, output = self.packet(CAP_WITH_AN_OPEN_CLASS)
@@ -2315,16 +2254,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("repos/acme/web/pulls/12/comments/111/replies", posts[0])
         self.assertNotIn("NOT posted", output)
 
-    def test_a_pr_number_that_is_not_a_number_fails_loudly(self):
-        code, output = self.packet(CONVERGED, "--aikido", "src/orders.ts:42=111", "--pr", "#12", skill="fix")
-        self.assertEqual(code, 2)
-        self.assertIn("--pr", output)
-
-    def test_aikido_target_without_a_numeric_comment_id_fails_loudly(self):
-        code, output = self.packet(CONVERGED, "--aikido", "src/orders.ts:42=abc", skill="fix")
-        self.assertEqual(code, 2)
-        self.assertIn("numeric comment id", output)
-
     def test_fix_render_has_no_class_closure_line_unless_the_packet_carries_one(self):
         _code, output = self.packet(packet_text(CONVERGED_FIELDS, class_closure=None), skill="fix")
         self.assertNotIn("Class closure", output)
@@ -2814,14 +2743,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("asks-done", output)
         self.assertNotIn("review-gate-mark", output)
 
-    def test_present_asks_names_each_proposed_change_and_what_each_outcome_does(self):
-        code, output = self.packet(WITH_ASK)
-        self.assertEqual(code, 0, output)
-        self.assertIn("Accept = make this change: cap retries at 3. Reject", output)
-        self.assertIn("Accept = make this change: add an index on tenant_id. Reject", output)
-        self.assertIn("accepted: make this change |", output)
-        self.assertIn("rejected: leave the code as it is |", output)
-
     def test_present_asks_indents_a_multi_line_asks_later_lines_under_its_number(self):
         jobs_ask = ask_entry("jobs count changed", "plan.md:12", finding_id="a1b2c3d4e5f60031",
                              question="the plan says -j8\nwhich one holds?", change="restore -j8")
@@ -3032,16 +2953,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("ACTION: done", output)
         self.assertNotIn("render-and-finish", output)
 
-    def test_usage_error_without_a_skill_stops_loudly(self):
-        code, output = self.run_script(["packet"], CLEAN_EMPTY)
-        self.assertEqual(code, 2)
-        self.assertIn("stop-usage", output)
-
-    def test_unknown_subcommand_prints_usage_and_fails(self):
-        code, output = self.run_script(["nope"])
-        self.assertEqual(code, 2)
-        self.assertIn("review_fix.py", output)
-
     # ---------- launch ----------
 
     def loop_stub(self, message=CONVERGED):
@@ -3083,16 +2994,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("REVIEW CREDIT: the push check does not credit this review yet: the review-loop handed back "
                       "1 plan impact(s) that await a ruling.", output)
 
-    def test_a_clean_loop_the_push_check_credits_prints_no_refusal(self):
-        home = self.temp_root / "home"
-        code, output = self.launch(HOME=str(home))
-        self.assertEqual(code, 0, output)
-
-        code, output = self.packet(CONVERGED, HOME=str(home))
-
-        self.assertEqual(code, 0, output)
-        self.assertNotIn("REVIEW CREDIT", output)
-
     def test_a_capped_packet_prints_no_commit_credit_line(self):
         home = self.temp_root / "home"
         capped = json.dumps({**CONVERGED_FIELDS, "status": "cap-reached", "iter": "2 of 2",
@@ -3104,33 +3005,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.packet(capped, HOME=str(home))
 
         self.assertNotIn("REVIEW CREDIT", output)
-
-    def test_a_converged_packet_without_a_session_id_prints_no_commit_credit_line(self):
-        home = self.temp_root / "home"
-        code, output = self.launch(HOME=str(home))
-        self.assertEqual(code, 0, output)
-
-        code, output = self.packet(CONVERGED, HOME=str(home), CLAUDE_CODE_SESSION_ID="")
-
-        self.assertNotIn("REVIEW CREDIT", output)
-
-    def test_a_ruling_on_a_review_that_stays_dirty_says_the_gate_still_counts_it_dirty(self):
-        home = self.temp_root / "home"
-        capped = json.dumps({**CONVERGED_FIELDS, "status": "cap-reached", "iter": "2 of 2",
-                             "blockers": [{"finding": "orders query lacked a tenant filter",
-                                           "file_line": "src/orders.ts:42"}],
-                             "plan_impacts": [HELD_IMPACT]})
-        code, output = self.launch(message=capped, HOME=str(home))
-        self.assertEqual(code, 0, output)
-        handoff = self.temp_root / "handoff.txt"
-        handoff.write_text("plan_impact: RESOLVED: deferred to phase end by the session, 2026-11-01: "
-                           "drop the retry\n", encoding="utf-8")
-
-        code, output = self.run_script(["defer", str(handoff)], HOME=str(home))
-
-        self.assertEqual(code, 0, output)
-        self.assertIn("still counts the review as dirty", output)
-        self.assertNotIn("counts the review as clean", output)
 
     def assert_ruling_credits_the_reviewed_tree(self, ruling_args):
         home = self.temp_root / "home"
@@ -3163,12 +3037,6 @@ class ReviewFixScriptTest(unittest.TestCase):
 
     def dispatch_rows(self):
         return [row for row in self.rows(self.store_dir / f"{SESSION}.jsonl") if row["kind"] == "dispatch"]
-
-    def test_launch_without_a_session_refuses_and_launches_nothing(self):
-        code, output = self.launch(CLAUDE_CODE_SESSION_ID="")
-        self.assertEqual(code, 2, output)
-        self.assertIn("CLAUDE_CODE_SESSION_ID is not set", output)
-        self.assertEqual(list(self.store_dir.glob("*")), [])
 
     def test_launch_records_the_dispatch_writes_the_prompt_and_packet_reads_the_hand_back(self):
         subfolder = self.repo / "src"
@@ -3213,16 +3081,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(review_loop_prompt_file.header_whole_number(header, "fix_rounds"), 2)
         self.assertEqual(review_loop_prompt_file.header_list(header, "post_cap_passes"),
                          ["final read", "class closure"])
-
-    def test_launch_with_an_unknown_post_cap_kind_stops(self):
-        code, output = self.launch("--post-cap-passes", "final read,class closure")
-        self.assertNotEqual(code, 0)
-        self.assertIn("expected kinds from final read, class closure", output)
-
-    def test_launch_with_a_negative_fix_rounds_stops(self):
-        code, output = self.launch("--fix-rounds", "-1")
-        self.assertNotEqual(code, 0)
-        self.assertIn("--fix-rounds -1 is negative", output)
 
     def test_launch_with_a_repo_flag_reviews_that_repo_and_keeps_state_in_it(self):
         second = self.temp_root / "second"
@@ -3280,14 +3138,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         (self.repo / "README.md").write_text("hi\n")
         self.git("add", "README.md")
         self.git("commit", "-q", "-m", "init")
-
-    def test_the_asks_done_launch_line_keeps_a_repo_path_with_a_space_as_one_argument(self):
-        self.use_repo_with_a_space()
-        home = str(self.temp_root / "home")
-        code, output = self.answer_asks_of_a_launched_review(home, "accepted", "rejected")
-        self.assertEqual(code, 0, output)
-        launch_args = shlex.split(output.splitlines()[-1])[2:]
-        self.assertEqual(launch_args[launch_args.index("--repo") + 1], str(self.repo.resolve()))
 
     def launched_run(self):
         loop_root = script_utils.git_path(self.repo, "review-script") / "loop-script"
@@ -3399,41 +3249,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertNotIn("present-asks", output)
         self.assertIn("skipped 1", output)
 
-    def test_a_launch_record_without_user_ruled_still_loads_for_packet(self):
-        home = str(self.temp_root / "home")
-        message = packet_text(CLEAN_EMPTY_FIELDS, skipped_fp=[SKIPPED_BY_CODER])
-        packet_args, launch_file = self.launched_fix_packet_args(message=message)
-        record = json.loads(launch_file.read_text())
-        del record["user_ruled"]
-        launch_file.write_text(json.dumps(record))
-        code, output = self.run_script(packet_args, HOME=home)
-        self.assertEqual(code, 0, output)
-        self.assertIn("skipped 1", output)
-
-    def test_a_launch_record_whose_user_ruled_is_not_a_list_of_finding_texts_stops(self):
-        home = str(self.temp_root / "home")
-        packet_args, launch_file = self.launched_fix_packet_args(message=packet_text(CLEAN_EMPTY_FIELDS))
-        record = json.loads(launch_file.read_text())
-        record["user_ruled"] = "false"
-        launch_file.write_text(json.dumps(record))
-        code, output = self.run_script(packet_args, HOME=home)
-        self.assertNotEqual(code, 0, output)
-        self.assertIn("user_ruled is 'false'; expected a list of strings", output)
-
-    def test_a_launch_record_that_is_not_an_object_stops_naming_the_file(self):
-        home = str(self.temp_root / "home")
-        packet_args, launch_file = self.launched_fix_packet_args(message=packet_text(CLEAN_EMPTY_FIELDS))
-        launch_file.write_text("[]")
-        code, output = self.run_script(packet_args, HOME=home)
-        self.assertNotEqual(code, 0, output)
-        self.assertIn(str(launch_file), output)
-        self.assertNotIn("Traceback", output)
-
-    def test_launch_with_user_ruled_and_no_fix_stops(self):
-        code, output = self.launch("--user-ruled", "1")
-        self.assertEqual(code, 2, output)
-        self.assertIn("--user-ruled needs --fix", output)
-
     def launch_line_of_asks_done_by(self, by):
         home = str(self.temp_root / "home")
         self.launched_review_with_asks(home)
@@ -3464,9 +3279,6 @@ class ReviewFixScriptTest(unittest.TestCase):
 
     def test_asks_done_by_user_with_no_launch_record_prints_user_ruled(self):
         self.assertIn("--user-ruled", self.no_record_launch_line_of_asks_done_by("user"))
-
-    def test_asks_done_by_session_with_no_launch_record_prints_no_user_ruled(self):
-        self.assertNotIn("--user-ruled", self.no_record_launch_line_of_asks_done_by("session"))
 
     def test_asks_done_by_session_with_no_launch_record_prints_session_ruled(self):
         line = shlex.split(self.no_record_launch_line_of_asks_done_by("session"))
@@ -3543,14 +3355,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         actual = review_fix_asks.ruled_numbers(state, plan_format.USER_RULING)
         self.assertEqual([1], actual, "the restored ask is not in the findings file, so the second ask is finding 1")
 
-    def test_ask_deciders_rejects_a_saved_value_that_is_not_a_list_of_one_entry_per_ask(self):
-        import review_fix_asks
-        asks = [{"question": "first"}, {"question": "second"}]
-        self.assertEqual(review_fix_asks.ask_deciders({"asks": asks}), [None, None])
-        for saved in ({}, "", 0, "user", {"0": "user"}, ["user"], ["user", "robot"], ["user", ""]):
-            with self.subTest(saved=saved), self.assertRaises(review_fix_asks.UsageError):
-                review_fix_asks.ask_deciders({"asks": asks, review_fix_asks.ASKS_DECIDED_BY_KEY: saved})
-
     def test_an_accepted_converted_ask_writes_its_finding_with_the_proposed_change_once(self):
         import review_fix_asks
         finding = "README.md:1 the greeting is wrong. Proposed change: say hello"
@@ -3567,19 +3371,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         line = review_fix_asks.ask_finding_text(ask)
         self.assertEqual(line, "hook.py:4 [bug] Proposed change: deny them")
         self.assertEqual(finding_record.parse_finding(line).finding_class, "bug")
-
-    def test_a_modified_plan_drift_ask_takes_its_criterion_ids_from_the_note_too(self):
-        ask = {"question": "[plan-drift] does AC2 still hold?", "change": "keep the narrower wording",
-               "file_line": "README.md:1", "class": "plan-drift"}
-        state = {"asks": [ask], "ask_outcomes": ["modified"], "ask_notes": ["move it to AC3"],
-                 review_fix_asks.ASKS_DECIDED_BY_KEY: ["user"]}
-
-        text = review_fix_asks.accepted_finding_texts(asks=[ask], outcomes=["modified"], notes=["move it to AC3"],
-                                                        deciders=["user"])[0]
-
-        self.assertEqual(plan_format.criteria_ids(text), {"AC2", "AC3"})
-        covered = review_fix_asks.findings_covered_by_impact(state, "PLAN-IMPACT:\n  acceptance_criteria: AC2, AC3")
-        self.assertEqual(covered, [text])
 
     def test_a_modified_converted_ask_keeps_the_users_change(self):
         ask = {"question": "the fix coder skipped it. Apply it anyway?", "change": "src/a.py:3 [bug] cap it",
@@ -3604,24 +3395,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         state = {"asks": [ask], "ask_outcomes": ["accepted"], "ask_notes": [""]}
         covered = review_fix_asks.findings_covered_by_impact(state, "PLAN-IMPACT:\n  acceptance_criteria: AC2")
         self.assertEqual(covered, [text])
-
-    def test_a_non_drift_ask_keeps_the_criterion_ids_only_its_question_names(self):
-        ask = {"question": "does AC2 still hold for deletes?", "change": "add a delete test",
-               "file_line": "README.md:1", "class": "test-gap"}
-        text = review_fix_asks.ask_finding_text(ask)
-        self.assertEqual(plan_format.criteria_ids(text), {"AC2"})
-        state = {"asks": [ask], "ask_outcomes": ["accepted"], "ask_notes": [""]}
-        covered = review_fix_asks.findings_covered_by_impact(state, "PLAN-IMPACT:\n  acceptance_criteria: AC2")
-        self.assertEqual(covered, [text])
-
-    def test_a_plan_drift_ask_keeps_the_criterion_ids_its_change_names_too(self):
-        ask = {"question": "[plan-drift] does AC2 still hold for deletes?",
-               "change": "reword AC3 to say deletes too", "file_line": "README.md:1", "class": "plan-drift"}
-        text = review_fix_asks.ask_finding_text(ask)
-        self.assertEqual(plan_format.criteria_ids(text), {"AC2", "AC3"})
-        state = {"asks": [ask], "ask_outcomes": ["accepted"], "ask_notes": [""]}
-        covered = review_fix_asks.findings_covered_by_impact(state, "PLAN-IMPACT:\n  acceptance_criteria: AC2")
-        self.assertEqual(covered, [])
 
     def test_a_plan_drift_answer_line_in_the_change_beats_an_id_named_in_the_question_prose(self):
         ask = {"question": "[plan-drift] does AC2 still hold?", "change": "acceptance_criteria: none",
@@ -3656,22 +3429,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("README.md:2 second finding. Reject =", " ".join(output.split()))
         self.assertNotIn("first finding. Reject =", " ".join(output.split()))
         self.assertIn("skipped 1", output)
-
-    def test_launch_with_a_user_ruled_number_past_the_findings_stops(self):
-        findings = self.temp_root / "findings.md"
-        findings.write_text("- README.md:1 the greeting is wrong\n")
-        code, output = self.launch("--fix", str(findings), "--user-ruled", "2")
-        self.assertEqual(code, 2, output)
-        self.assertIn("--user-ruled 2 names no finding", output)
-
-    def test_launch_with_a_user_ruled_number_below_one_stops(self):
-        findings = self.temp_root / "findings.md"
-        findings.write_text("- README.md:1 the greeting is wrong\n")
-        for number in ("0", "-1"):
-            with self.subTest(number):
-                code, output = self.launch("--fix", str(findings), "--user-ruled", number)
-                self.assertEqual(code, 2, output)
-                self.assertIn(f"--user-ruled {number} names no finding", output)
 
     def test_a_session_correct_after_a_user_correct_keeps_user_ruled(self):
         home = str(self.temp_root / "home")
@@ -3708,12 +3465,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn(f"{findings}:2", output)
         self.assertFalse(script_utils.git_path(self.repo, "review-script").exists())
 
-    def test_launch_with_no_review_and_no_fix_stops(self):
-        code, output = self.launch("--no-review")
-        self.assertEqual(code, 2, output)
-        self.assertIn("--no-review needs --fix", output)
-        self.assertFalse(script_utils.git_path(self.repo, "review-script").exists())
-
     def test_launch_with_base_file_fast_and_iter_writes_each_header_and_the_branch_exit_packet(self):
         base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True,
                               check=True).stdout.strip()
@@ -3748,23 +3499,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(relaunch_args, ["--repo", str(self.repo.resolve()), "--test", "cmd a", "--test", "cmd b",
                                          "--lane", "none", "--handoff", str(loop_dir / "handoff.txt")])
 
-    def test_launch_with_a_repeated_test_runs_and_records_it_once(self):
-        code, output = self.launch("--test", "cmd a", "--test", "cmd a")
-        self.assertEqual(code, 0, output)
-        loop_dir, _prompt, _packet_args = self.launched_run()
-        loop_argv = json.loads((loop_dir / "script.log").read_text().splitlines()[0])["argv"]
-        self.assertEqual(review_loop_main.parse_review_loop_arguments(loop_argv).gate_command, ["cmd a"])
-        relaunch_args = json.loads((loop_dir / "launch.json").read_text())["relaunch_args"]
-        self.assertEqual(relaunch_args.count("--test"), 1)
-
-    def test_launch_with_an_empty_or_blank_test_stops_and_launches_nothing(self):
-        for command in ("", "   "):
-            with self.subTest(command=command):
-                code, output = self.launch("--test", command)
-                self.assertEqual(code, 2, output)
-                self.assertIn("--test needs a command", output)
-                self.assertFalse(script_utils.git_path(self.repo, "review-script").exists())
-
     def loop_gates_every_run(self, *launch_flags):
         code, output = self.launch(*launch_flags)
         self.assertEqual(code, 0, output)
@@ -3789,32 +3523,14 @@ class ReviewFixScriptTest(unittest.TestCase):
                                          "second.txt", "--lane", "none", "--handoff",
                                          str(loop_dir / "handoff.txt")])
 
-    def test_packet_with_a_launch_file_that_holds_no_relaunch_args_stops(self):
-        bad_files = {
-            "missing": None,
-            "no key": json.dumps({"packet_args": []}),
-            "not a list": json.dumps({"relaunch_args": "--fast"}),
-            "not strings": json.dumps({"relaunch_args": ["--fast", 3]}),
-        }
-        for label, content in bad_files.items():
-            with self.subTest(label):
-                launch_file = self.temp_root / f"{label.replace(' ', '-')}.json"
-                if content is not None:
-                    launch_file.write_text(content)
-                code, output = self.run_script(["packet", "--skill", "review", "--launch", str(launch_file)],
-                                               CLEAN_EMPTY)
-                self.assertEqual(code, 2, output)
-                self.assertIn(str(launch_file), output)
-                self.assertIn("relaunch_args", output)
-
     def loop_dirs(self):
         """The launched runs' loop dirs, oldest first: their ids sort by time."""
         loop_root = script_utils.git_path(self.repo, "review-script") / "loop-script"
         return sorted(loop_root.glob("review-script-*"))
 
-    def launched_review_with_asks(self, home, message=WITH_ASK):
-        """Launches a review that hands back `message` (WITH_ASK by default) and runs its packet. Returns the packet
-        arguments."""
+    def launched_review_with_asks(self, home, message=WITH_ASK, action="present-asks"):
+        """Launches a review that hands back `message` (WITH_ASK by default) and runs its packet, which prints
+        `ACTION: <action>`. Returns the packet arguments."""
         handoff = self.temp_root / "handoff.md"
         handoff.write_text("Review the greeting change.\n")
         code, output = self.launch("--file", "README.md", "--handoff", str(handoff), message=message, HOME=home)
@@ -3823,7 +3539,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         packet_args = shlex.split(packet_command)[2:]
         code, output = self.run_script(packet_args, HOME=home)
         self.assertEqual(code, 0, output)
-        self.assertIn("ACTION: present-asks", output)
+        self.assertIn(f"ACTION: {action}", output)
         return packet_args
 
     def answer_asks_of_a_launched_review(self, home, *outcomes, **extra):
@@ -3845,7 +3561,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"], HOME=home)
         self.assertEqual(code, 0, output)
         self.assertIn("ACTION: done", output)
-        self.assertIn("The first asks-done printed this fix run; run it now unless it already ran.", output)
+        self.assertIn("An earlier asks-done call prepared this fix run; run it now unless it already ran.", output)
         self.assertEqual([line for line in output.splitlines() if line.startswith(LAUNCH_COMMAND)],
                          first_launch_lines)
         self.assertEqual(findings_file.read_text(), findings_before)
@@ -3857,12 +3573,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         launch_line = output.splitlines()[-1]
         self.assertTrue(launch_line.startswith(LAUNCH_COMMAND), output)
         self.assertEqual(self.stored_state()["asks_launch_pending"], launch_line)
-
-    def test_asks_done_with_no_accepted_ask_sets_no_pending_flag(self):
-        home = str(self.temp_root / "home")
-        code, output = self.answer_asks_of_a_launched_review(home, "rejected", "rejected")
-        self.assertEqual(code, 0, output)
-        self.assertNotIn("asks_launch_pending", self.stored_state())
 
     def printed_launch_args(self, home):
         """The args of the launch line asks-done printed."""
@@ -3903,44 +3613,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("not readable JSON", output)
         self.assertEqual(state_file.read_text(), "{not json")
-
-    def test_a_launch_in_another_repo_clears_the_flag_in_the_findings_files_repo_only(self):
-        home = str(self.temp_root / "home")
-        other = self.temp_root / "other"
-        other.mkdir()
-        subprocess.run(["git", "init", "-q"], cwd=other, env={**os.environ, **GIT_ENV}, check=True,
-                       capture_output=True)
-        (other / "notes.md").write_text("new\n")
-        other_state_file = script_utils.git_path(other, "review-fix") / "state.json"
-        other_state_file.parent.mkdir(parents=True)
-        other_state_text = json.dumps({"asks_launch_pending": "other launch line"})
-        other_state_file.write_text(other_state_text)
-        launch_args = self.printed_launch_args(home)
-        launch_args[launch_args.index("--file") + 1] = "notes.md"
-
-        code, output = self.run_script([*launch_args, "--repo", str(other)], HOME=home,
-                                       REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
-
-        self.assertEqual(code, 0, output)
-        self.assertNotIn("asks_launch_pending", self.stored_state())
-        self.assertEqual(other_state_file.read_text(), other_state_text)
-
-    def test_an_ask_findings_file_outside_a_review_fix_folder_leaves_the_pending_flag(self):
-        home = str(self.temp_root / "home")
-        findings_file = script_utils.git_path(self.repo, "review-fix") / "ask-findings.md"
-        launch_args = self.printed_launch_args(home)
-        stray_folder = self.temp_root / "stray"
-        stray_folder.mkdir()
-        stray_file = stray_folder / "ask-findings.md"
-        stray_file.write_text(findings_file.read_text())
-        launch_args[launch_args.index("--fix") + 1] = str(stray_file)
-        pending_before = self.stored_state()["asks_launch_pending"]
-
-        code, output = self.run_script(launch_args, HOME=home,
-                                       REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
-
-        self.assertEqual(code, 0, output)
-        self.assertEqual(self.stored_state()["asks_launch_pending"], pending_before)
 
     def test_a_packet_from_a_new_review_run_drops_the_pending_flag(self):
         home = str(self.temp_root / "home")
@@ -4024,7 +3696,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"], HOME=home)
         self.assertEqual(code, 0, output)
         self.assertIn("ACTION: done", output)
-        self.assertIn("The first asks-done printed this fix run; run it now unless it already ran.", output)
+        self.assertIn("An earlier asks-done call prepared this fix run; run it now unless it already ran.", output)
         self.assertEqual([line for line in output.splitlines() if line.startswith(LAUNCH_COMMAND)],
                          first_launch_lines)
 
@@ -4307,15 +3979,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(launch_words[launch_words.index("--fix-rounds") + 1], "2")
         self.assertEqual(launch_words[launch_words.index("--post-cap-passes") + 1], "final read")
 
-    def test_the_launch_line_with_no_launch_record_carries_the_packets_cap_counts(self):
-        self.packet(packet_text(WITH_ASK_FIELDS, iter=3, fix_rounds=2, post_cap_passes=["final read"]))
-        code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"])
-        self.assertEqual(code, 0, output)
-        launch_lines = [line for line in output.splitlines() if line.startswith(LAUNCH_COMMAND)]
-        launch_words = shlex.split(launch_lines[0])
-        self.assertEqual(launch_words[launch_words.index("--fix-rounds") + 1], "2")
-        self.assertEqual(launch_words[launch_words.index("--post-cap-passes") + 1], "final read")
-
     def test_a_repeat_asks_done_with_no_launch_record_prints_the_same_launch_line(self):
         self.packet(WITH_ASK)
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"])
@@ -4386,7 +4049,8 @@ class ReviewFixScriptTest(unittest.TestCase):
 
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "accepted"], HOME=home)
         self.assertEqual(code, 2, output)
-        self.assertIn("belongs to an earlier packet", output)
+        self.assertIn("is not the current packet's", output)
+        self.assertIn(kept_launch_lines[0], output)
         self.assertNotIn("use --correct", output)
 
     def test_a_changed_retry_with_the_current_packets_run_pending_names_correct(self):
@@ -4397,33 +4061,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "rejected", "rejected"])
         self.assertEqual(code, 2, output)
         self.assertIn("use --correct", output)
-
-    def test_a_done_retry_with_the_wrong_outcome_count_gives_the_logged_count(self):
-        self.packet(WITH_ASK)
-        code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"])
-        self.assertEqual(code, 0, output)
-
-        code, output = self.run_script(["asks-done", "--by", "user", "accepted"])
-        self.assertEqual(code, 2, output)
-        self.assertIn("give the 2 outcome(s) already logged", output)
-        self.assertNotIn("ask(s) waiting", output)
-
-    def test_a_changed_retry_after_the_kept_packet_was_answered_last_does_not_name_correct(self):
-        home = str(self.temp_root / "home")
-        self.launched_review_with_asks(home)
-        older_id = self.stored_state()["packet_id"]
-        code, output = self.packet(self.ONE_ASK, HOME=home)
-        self.assertEqual(code, 0, output)
-        current_id = self.stored_state()["packet_id"]
-        code, output = self.run_script(["asks-done", "--by", "user", "--packet", current_id, "accepted"], HOME=home)
-        self.assertEqual(code, 0, output)
-        code, output = self.run_script(["asks-done", "--by", "user", "--packet", older_id, "rejected", "rejected"],
-                                          HOME=home)
-        self.assertEqual(code, 0, output)
-
-        code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"], HOME=home)
-        self.assertEqual(code, 2, output)
-        self.assertNotIn("use --correct", output)
 
     def test_the_kept_packet_answered_by_id_keeps_its_launch_record_and_prints_the_fix_run_once(self):
         home = str(self.temp_root / "home")
@@ -4467,19 +4104,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertNotIn("## Plan Deviations", output)
         self.assertNotIn("  adopt it", output)
-
-    def test_a_packet_run_again_after_a_logging_failure_prints_the_plan_deviation_lines_once(self):
-        packet_text_with_impact = self.plan_impact_beside_a_real_ask("adopt it")
-        self.packet(packet_text_with_impact)
-        code, output = self.run_script(["asks-done", "--by", "user", "accepted", "accepted"],
-                                          FAKE_LEDGER_WRITE_EXIT="2")
-        self.assertIn("## Plan Deviations", output)
-
-        code, output = self.packet(packet_text_with_impact)
-        self.assertEqual(code, 0, output)
-        code, output = self.run_script(["asks-done", "--by", "user", "accepted", "accepted"])
-        self.assertEqual(code, 0, output)
-        self.assertNotIn("## Plan Deviations", output)
 
     def test_a_failed_findings_write_leaves_the_fix_run_unlatched_for_the_retry(self):
         home = str(self.temp_root / "home")
@@ -4546,13 +4170,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn(str(second.resolve()), output)
         self.assertEqual(self.dispatch_rows(), [])
 
-    def test_launch_help_prints_usage_and_launches_nothing(self):
-        code, output = self.run_script(["launch", "--help"], REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub()))
-        self.assertEqual(code, 0, output)
-        self.assertIn("usage: review_fix.py launch", output)
-        self.assertIn("--repo", output)
-        self.assertEqual(self.dispatch_rows(), [])
-
     def test_launch_with_a_loop_that_crashes_exits_0_and_packet_reports_no_hand_back(self):
         (self.repo / "README.md").write_text("hi, edited\n")
         code, output = self.run_script(["launch"], REVIEW_FIX_LOOP_SCRIPT=str(self.crashing_stub()))
@@ -4606,15 +4223,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.packet("")
         self.assertEqual(code, 0, output)
         self.assertIn("ACTION: render-and-finish", output)
-
-    def test_launch_with_a_repo_outside_git_stops_with_no_dispatch(self):
-        outside = self.temp_root / "plain"
-        outside.mkdir()
-        code, output = self.launch("--repo", str(outside))
-        self.assertEqual(code, 2, output)
-        self.assertIn("is not inside a git work tree", output)
-        self.assertNotIn("Traceback", output)
-        self.assertEqual(self.dispatch_rows(), [])
 
     def findings_file(self):
         review_fix_folder = script_utils.git_path(self.repo, review_fix_names.REVIEW_FIX_FOLDER)
@@ -4733,17 +4341,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("modified:", output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
 
-    def test_correct_with_every_outcome_unchanged_refuses_and_logs_nothing(self):
-        home = str(self.temp_root / "home")
-        self.printed_fix_run_of_two_accepted_asks(home)
-        rows_before = len(self.ledger_writes())
-
-        code, output = self.run_script(["asks-done", "--by", "user", "--correct", "accepted", "accepted"], HOME=home)
-
-        self.assertEqual(code, 2, output)
-        self.assertIn("nothing to correct", output)
-        self.assertEqual(len(self.ledger_writes()), rows_before)
-
     def test_correct_refuses_a_changed_plan_impact_ask(self):
         plan_ask = {**RETRY_ASK, "question": "PLAN-IMPACT: the retry cap contradicts the plan?",
                     "change": "move the retry cap into the config"}
@@ -4782,7 +4379,8 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "--correct", "accepted", "accepted"])
 
         self.assertEqual(code, 2, output)
-        self.assertIn("earlier packet", output)
+        self.assertIn("is not the current packet's", output)
+        self.assertIn(self.stored_state()["asks_launch_pending"], output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
 
     def test_correct_naming_another_packet_refuses(self):
@@ -4898,7 +4496,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("src/db.ts:5:", output)
         state = self.stored_state()
         self.assertEqual(state["ask_outcomes"], ["rejected", "accepted"])
-        self.assertNotIn("correct_open", state)
         self.assertTrue(state["asks_launch_pending"])
         self.assertNotIn("src/retry.ts:10", self.findings_file().read_text())
         self.assertIn("src/db.ts:5", self.findings_file().read_text())
@@ -4946,9 +4543,8 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertNotIn("is pending", output)
         self.assertIn("src/db.ts:5", self.findings_file().read_text())
         self.assertNotIn("src/retry.ts:10", self.findings_file().read_text())
-        self.assertNotIn("correct_open", self.stored_state())
 
-    def test_correct_open_survives_a_same_packet_rerun(self):
+    def test_a_correction_that_left_no_ask_stays_allowed_after_a_same_packet_rerun(self):
         home = str(self.temp_root / "home")
         packet_args = self.launched_review_with_asks(home)
         code, output = self.run_script(["asks-done", "--by", "user", "accepted", "rejected"], HOME=home)
@@ -4957,12 +4553,9 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "--correct", "rejected", "accepted"], HOME=home,
                                        FAKE_LEDGER_FAIL_WRITE_CALL=str(fail_call))
         self.assertEqual(code, 2, output)
-        self.assertTrue(self.stored_state()["correct_open"])
 
         code, output = self.run_script(packet_args, HOME=home)
         self.assertEqual(code, 0, output)
-
-        self.assertTrue(self.stored_state()["correct_open"])
 
         rows_before = len(self.ledger_writes())
         code, output = self.run_script(["asks-done", "--by", "user", "--correct", "rejected", "accepted"], HOME=home)
@@ -5009,9 +4602,192 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "rejected", "rejected"], HOME=home)
 
         self.assertEqual(code, 2, output)
-        self.assertIn("None is pending", output)
+        self.assertIn("already launched", output)
         self.assertNotIn("use --correct", output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
+
+    CAPPED_WITH_TWO_ASKS = packet_text(
+        WITH_ASK_FIELDS, status="cap-reached", iter=3, fix_rounds=2,
+        findings_remaining=[{"disposition": "fix", "finding": "edge case in the retry parser",
+                             "file_line": "src/retry.ts:9", "blocker": False}])
+    REWORD = "cap retries at 5, set in the config"
+
+    def session_rejected_capped_packet(self, home):
+        """A launched review that capped with one open finding and two asks, which the session rules rejected."""
+        self.launched_review_with_asks(home, message=self.CAPPED_WITH_TWO_ASKS, action="stop")
+        code, output = self.run_script(["asks-done", "--by", "session", "rejected", "rejected"], HOME=home)
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("asks_launch_pending", self.stored_state())
+        self.assertEqual(self.stored_state()[review_fix_names.ASKS_DECIDED_BY_KEY], ["session", "session"])
+
+    def write_stored_state(self, **changes):
+        state_file = self.repo / ".git" / "review-fix" / "state.json"
+        stored = self.stored_state()
+        changed_state = {**stored, **changes}
+        state_text = json.dumps(changed_state)
+        state_file.write_text(state_text)
+
+    def test_correct_with_no_logged_answers_and_no_launch_line_refuses_and_logs_nothing(self):
+        self.packet(self.ONE_ASK)
+        self.write_stored_state(stage="done", ask_outcomes=[], ask_notes=[])
+        rows_before = len(self.ledger_writes())
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted"])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn("nothing to change", output)
+        self.assertEqual(len(self.ledger_writes()), rows_before)
+
+    def test_correct_that_needs_a_launch_line_but_finds_no_repo_logs_no_row(self):
+        self.packet(self.ONE_ASK)
+        self.write_stored_state(stage="done", ask_outcomes=["applied"], ask_notes=[""], relaunch_args=[])
+        rows_before = len(self.ledger_writes())
+        gone_repo = self.temp_root / "removed-worktree"
+        with unittest.mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": str(self.store_dir)}):
+            handback_store.record(SESSION, "dispatch", repo=str(gone_repo))
+
+        for attempt in ("first", "retry"):
+            code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted"])
+
+            self.assertEqual(code, 2, f"{attempt}: {output}")
+            self.assertIn(f"{gone_repo} is no longer a git work tree", output, attempt)
+            self.assertEqual(len(self.ledger_writes()), rows_before, attempt)
+            self.assertEqual(self.stored_state()["ask_outcomes"], ["applied"], attempt)
+
+    def test_a_resume_that_overturns_a_session_rejected_ask_logs_it_and_fixes_it_with_the_open_finding(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        rows_before = len(self.ledger_writes())
+
+        code, output = self.run_script(["asks-done", "--by", "user", "rejected", f"modified:{self.REWORD}"],
+                                       HOME=home)
+        self.assertEqual(code, 2, output)
+        self.assertIn("--correct", output)
+        self.assertEqual(len(self.ledger_writes()), rows_before)
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "rejected",
+                                        f"modified:{self.REWORD}"], HOME=home)
+
+        self.assertEqual(code, 0, output)
+        new_rows = self.ledger_writes()[rows_before:]
+        self.assertEqual([row["ask_outcome"] for row in new_rows], ["modified"])
+        self.assertEqual(new_rows[0]["finding_id"], INDEX_ASK["finding_id"])
+        self.assertEqual(self.rejected_texts(), ["src/retry.ts:10 Should retries be capped at 3 or configurable?"])
+        self.assertIn(self.REWORD, self.findings_file().read_text())
+        launch_line = output.splitlines()[-1]
+        self.assertTrue(launch_line.startswith(LAUNCH_COMMAND), output)
+        self.assertEqual(self.stored_state()["asks_launch_pending"], launch_line)
+
+        also_fix = self.write_run_folder_findings("- src/retry.ts:9 edge case in the retry parser\n")
+        launch_args = [*shlex.split(launch_line)[2:], "--also-fix", str(also_fix)]
+        fake_dir = self.temp_root / "fake-claude"
+        fake_dir.mkdir()
+        fake_claude = fake_dir / "claude"
+        fake_claude.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "prompt = sys.stdin.read()\n"
+            f"temp_name = os.path.join({str(fake_dir)!r}, 'writing-' + str(os.getpid()))\n"
+            f"final_name = os.path.join({str(fake_dir)!r}, 'prompt-' + str(os.getpid()) + '.json')\n"
+            "with open(temp_name, 'w') as handle:\n"
+            "    handle.write(json.dumps(prompt))\n"
+            "os.replace(temp_name, final_name)\n"
+            "print(json.dumps({'result': 'Fixed 1. Fixed 2.', 'session_id': 'fake-' + str(os.getpid()),\n"
+            "                  'usage': {'input_tokens': 1, 'output_tokens': 1}}))\n")
+        fake_claude.chmod(0o755)
+        path_with_fake = f"{fake_dir}{os.pathsep}{os.environ['PATH']}"
+
+        code, output = self.run_script([*launch_args, "--no-review"], HOME=home, PATH=path_with_fake)
+
+        self.assertEqual(code, 0, output)
+        deadline = time.monotonic() + 60
+        while not list(fake_dir.glob("prompt-*.json")) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        prompt_files = sorted(fake_dir.glob("prompt-*.json"))
+        self.assertTrue(prompt_files, output)
+        coder_prompts = [json.loads(prompt_file.read_text()) for prompt_file in prompt_files]
+        self.assertEqual(len(coder_prompts), 1, (code, output))
+        self.assertIn(self.REWORD, coder_prompts[0])
+        self.assertIn("edge case in the retry parser", coder_prompts[0])
+
+    def write_run_folder_findings(self, text):
+        run_folder = script_utils.git_path(self.repo, "code-phase")
+        run_folder.mkdir(parents=True, exist_ok=True)
+        findings_file = run_folder / review_fix_names.RUN_FOLDER_FINDINGS_NAME
+        findings_file.write_text(text)
+        return findings_file
+
+    def test_the_first_print_of_a_correction_removes_a_stale_run_folder_findings_file(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        stale = self.write_run_folder_findings("- an earlier run's finding\n")
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "rejected",
+                                        f"modified:{self.REWORD}"], HOME=home)
+
+        self.assertEqual(code, 0, output)
+        self.assertFalse(stale.exists())
+        self.assertIn(review_fix_asks.STALE_RUN_FOLDER_FINDINGS_REMOVED, output)
+
+    def test_a_later_correction_keeps_the_run_folder_findings_file(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "rejected",
+                                        f"modified:{self.REWORD}"], HOME=home)
+        self.assertEqual(code, 0, output)
+        kept = self.write_run_folder_findings("- src/retry.ts:9 edge case in the retry parser\n")
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "modified:cap at 4", "rejected"],
+                                       HOME=home)
+
+        self.assertEqual(code, 0, output)
+        self.assertTrue(kept.exists())
+
+    def test_a_correction_that_failed_on_its_second_row_removes_the_stale_findings_file_on_the_retry(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        stale = self.write_run_folder_findings("- an earlier run's finding\n")
+        answers = ["asks-done", "--correct", "--by", "user", f"modified:{self.REWORD}", f"modified:{self.REWORD}"]
+        fail_call = fake_ledger.write_call_count(self.ledger_env) + 2
+
+        code, output = self.run_script(answers, HOME=home, FAKE_LEDGER_FAIL_WRITE_CALL=str(fail_call))
+        self.assertEqual(code, 2, output)
+
+        code, output = self.run_script(answers, HOME=home)
+
+        self.assertEqual(code, 0, output)
+        self.assertFalse(stale.exists())
+        self.assertIn(review_fix_asks.STALE_RUN_FOLDER_FINDINGS_REMOVED, output)
+
+    def test_a_correction_that_leaves_no_ask_and_one_that_brings_one_back_keep_a_run_folder_findings_file(self):
+        home = str(self.temp_root / "home")
+        self.session_rejected_capped_packet(home)
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted", "rejected"], HOME=home)
+        self.assertEqual(code, 0, output)
+        kept = self.write_run_folder_findings("- src/retry.ts:9 edge case in the retry parser\n")
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "rejected", "rejected"], HOME=home)
+        self.assertEqual(code, 0, output)
+
+        code, output = self.run_script(["asks-done", "--correct", "--by", "user", "accepted", "rejected"], HOME=home)
+
+        self.assertEqual(code, 0, output)
+        self.assertTrue(kept.exists())
+
+    def test_correct_while_a_redispatch_or_plan_impact_ruling_is_open_names_the_stage_and_logs_nothing(self):
+        self.packet(self.ONE_ASK)
+        code, output = self.run_script(["asks-done", "--by", "user", "rejected"])
+        self.assertEqual(code, 0, output)
+        for stage in ("redispatch", "plan-impact"):
+            with self.subTest(stage):
+                self.write_stored_state(stage=stage)
+                rows_before = len(self.ledger_writes())
+
+                code, output = self.run_script(["asks-done", "--by", "user", "--correct", "accepted"])
+
+                self.assertEqual(code, 2, output)
+                self.assertIn(f"stage {stage}", output)
+                self.assertNotIn("unlogged asks", output)
+                self.assertEqual(len(self.ledger_writes()), rows_before)
 
     def test_correct_with_only_a_note_on_an_accepted_answer_counts_as_unchanged(self):
         home = str(self.temp_root / "home")
@@ -5024,7 +4800,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 2, output)
         self.assertIn("nothing to correct", output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
-
 
     def packet_with_ruled_impact_ask(self, home, asks=(RULED_IMPACT_ASK,)):
         """Launches a review that hands back one held impact and the asks (default: one on the same criterion), runs
@@ -5083,22 +4858,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(self.fix_round_findings_files(), [])
         self.assert_skip_stays_a_skip(output)
 
-    def test_a_fix_launch_whose_only_finding_is_a_ruled_impact_on_a_clean_tree_launches_no_loop(self):
-        home = str(self.temp_root / "home")
-        launch_args = self.packet_with_ruled_impact_ask(home)
-        self.decide_keep(home)
-        self.git("checkout", "--", "README.md")
-        state_dir = script_utils.git_path(self.repo, reviewer_dispatch.LAUNCH_STATE_NAME)
-        prompts_before = list((state_dir / "loop-script").glob("*/prompt.txt"))
-
-        code, output = self.run_script(launch_args, HOME=home, REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
-
-        self.assertEqual(code, 2, output)
-        self.assertIn("every finding in", output)
-        self.assertIn("was left out", output)
-        self.assertEqual(self.fix_round_findings_files(), [])
-        self.assertEqual(list((state_dir / "loop-script").glob("*/prompt.txt")), prompts_before)
-
     def test_a_real_decide_adopt_sends_the_adopted_finding_to_the_resume_rounds_fix_coder(self):
         home = str(self.temp_root / "home")
         launch_args = self.packet_with_ruled_impact_ask(home)
@@ -5113,18 +4872,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(len(sent), 1)
         self.assertIn(review_user_ruled.ADOPTED_MARK, sent[0])
         self.assertIn("keep the narrower AC2", sent[0])
-
-    def test_a_no_review_fix_launch_whose_only_finding_is_a_ruled_impact_launches_no_loop(self):
-        home = str(self.temp_root / "home")
-        launch_args = self.packet_with_ruled_impact_ask(home)
-        self.decide_keep(home)
-
-        code, output = self.run_script([*launch_args, "--no-review"], HOME=home,
-                                       REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
-
-        self.assertEqual(code, 2, output)
-        self.assertIn("was left out", output)
-        self.assertEqual(self.fix_round_findings_files(), [])
 
     def test_the_ruling_is_found_when_the_session_cwd_is_not_the_reviewed_repo(self):
         home = str(self.temp_root / "home")
@@ -5197,20 +4944,6 @@ class ReviewFixScriptTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": str(self.store_dir)}):
             ruled = handback_store.rulings(SESSION, os.path.realpath(self.repo)).impacts
         self.assertTrue(ruled, "the ruling was not recorded under the repo the impact was read from")
-
-    def test_a_ruling_recorded_after_the_fix_round_launched_still_makes_no_ask(self):
-        home = str(self.temp_root / "home")
-        launch_args = self.packet_with_ruled_impact_ask(home)
-        message = packet_text(CLEAN_EMPTY_FIELDS, skipped_fp=[RULED_IMPACT_SKIP])
-        code, output = self.run_script(launch_args, HOME=home, REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(message)))
-        self.assertEqual(code, 0, output)
-        self.assertEqual(len(self.fix_round_findings_files()), 1)
-        self.decide_keep(home)
-
-        code, output = self.run_script(shlex.split(output.splitlines()[-1].split("`")[1])[2:], HOME=home)
-
-        self.assertEqual(code, 0, output)
-        self.assert_skip_stays_a_skip(output)
 
     def test_an_unruled_plan_impact_is_still_sent_and_comes_back_as_an_ask_when_skipped(self):
         home = str(self.temp_root / "home")

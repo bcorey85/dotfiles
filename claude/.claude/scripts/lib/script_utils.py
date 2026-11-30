@@ -1855,7 +1855,7 @@ def read_jsonl(path):
     if not path.exists():
         return []
     object_rows = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in path.read_text(encoding="utf-8", errors="replace").split("\n"):
         try:
             row = json.loads(line)
         except ValueError:

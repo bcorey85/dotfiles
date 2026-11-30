@@ -44,33 +44,20 @@ For the target scope:
 
 ### Step 2: Coverage Gap Analysis
 
-For each source file, identify:
+A missing test is a `fix` only when all four hold:
 
-**Untested modules** — Source files with no corresponding test file. Prioritize:
+1. A person reaches the failure it would catch through normal use or a normal state.
+2. That failure is likely.
+3. It costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.
+4. No existing test catches it: you read the nearest test, and the bullet says what it misses.
 
-- Business logic, state transitions, data transformations (must be tested)
-- Complex conditional logic or branching (must be tested)
-- Utility/helper functions (test when the logic is non-obvious)
-- Simple CRUD or pass-through code (do not report as a gap)
-
-**Untested functions/methods** — Public functions with zero test coverage. Focus on:
-
-- Public API surface (endpoints, exported functions)
-- Functions with conditional branches or error handling
-- State mutation and data transformation functions
-
-**Untested branches** — Tested functions missing important paths:
-
-- Error/exception paths
-- Boundary conditions (empty input, zero, max values, null/undefined)
-- Domain-specific edge cases
-- Guard clauses and early returns
+Leave out every other gap. A missing case, row, assertion or fixture in an existing test meets the same bar: never ask for one to make a test more complete. Zero gaps is a valid report. An acceptance criterion, a ticket line or a plan test strategy that no test checks is a gap whatever its cost.
 
 ### Step 3: Test Quality Analysis
 
 For each existing test, evaluate:
 
-**Weak assertions** — Tests that pass but prove nothing:
+**Weak assertions** — Tests that pass but prove nothing. Report one only when the bug it lets through meets 1 to 3 of Step 2, or when it leaves an acceptance criterion, a ticket line or a plan test strategy unchecked:
 
 - Asserting only truthiness when the value matters
 - Asserting a mock was called without verifying arguments
@@ -87,12 +74,6 @@ For each existing test, evaluate:
 - Tests referencing renamed or deleted functions/fields
 - Tests using outdated API signatures or response shapes
 
-**Missing test patterns**:
-
-- No negative tests (invalid inputs, unauthorized access)
-- No idempotency tests (for retry-safe operations)
-- No state transition tests (for status/lifecycle workflows)
-
 ### Step 4: Test Hygiene
 
 **Structural issues:**
@@ -105,7 +86,6 @@ For each existing test, evaluate:
 **Missing test infrastructure:**
 
 - No shared fixtures or factories for common test data
-- Missing parameterized tests for multi-case functions
 
 ### Step 5: Cull Check — branch scope ONLY
 
@@ -129,7 +109,7 @@ Each item carries its disposition (`fix` / `ask` / `nit`). Sections are topics, 
 ### Coverage Gaps in Business Logic
 
 [Untested or under-tested business logic that could hide bugs in production.
-Each item: source file path, function/method name, what's not tested, why it matters.]
+Each item: source file path, function/method name, the failure, how a person reaches it, what it costs, the nearest test and what it misses.]
 
 ### Weak or Meaningless Tests
 
@@ -146,11 +126,6 @@ Each item: test file path, test name, what changed in source, what needs updatin
 [Tests added on this branch that no concrete implementation bug would fail.
 Each item: test file path and line, test name, which cull shape it matches, deletion recommendation.
 Omit this section entirely outside branch scope.]
-
-### Missing Edge Cases and Error Paths
-
-[Tested functions that lack important branch coverage.
-Each item: source file path, function name, missing cases, example test scenarios.]
 
 ### Brittle Tests
 

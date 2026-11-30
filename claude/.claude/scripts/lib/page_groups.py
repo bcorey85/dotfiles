@@ -1,0 +1,99 @@
+"""page_groups.py: the page ranges of the groups of a hillclimb run. Pure: it reads no file and keeps no state.
+
+A group is a list of page ranges `[item, first page, last page]` (pages from 1, both ends included). A group holds at
+most MAX_GROUP_PAGES pages and at most MAX_GROUP_CHARS rendered characters, whichever is reached first. A transcript
+longer than that is split into consecutive ranges, and a short range packs with the next ones of its kind. Kinds
+never mix, and each kind names its groups with its own prefix and a number. A group's ranges never change: pages
+that no group holds yet go to new groups. Standard library only."""
+from typing import NamedTuple
+
+MAX_GROUP_PAGES = 8
+MAX_GROUP_CHARS = 180000
+SHARED_KIND = "shared"
+TOP_LEVEL_KIND = "t"
+OTHER_KIND = "s"
+KIND_ORDER = (SHARED_KIND, TOP_LEVEL_KIND, OTHER_KIND)
+NO_GROUP_NAME = "none"
+
+
+class ItemPages(NamedTuple):
+    """An item of a run, its kind (SHARED_KIND, TOP_LEVEL_KIND or OTHER_KIND, which is also the prefix of its group
+    names) and the rendered characters of each of its pages, in order."""
+    item: str
+    kind: str
+    page_chars: tuple
+
+
+def covered_pages(groups):
+    """{item: the last page that some group holds} over all `groups` ({name: [[item, first, last], ...]})."""
+    covered = {}
+    for ranges in groups.values():
+        for item, _first, last in ranges:
+            covered[item] = max(covered.get(item, 0), last)
+    return covered
+
+
+def group_of_page(groups, item, page):
+    """The name of the group that holds page `page` of `item`; NO_GROUP_NAME when none does."""
+    for name, ranges in groups.items():
+        for range_item, first, last in ranges:
+            if range_item == item and first <= page <= last:
+                return name
+    return NO_GROUP_NAME
+
+
+def add_groups(groups, items):
+    """A new `groups` dict: every group of `groups` unchanged, then new groups for the pages that none holds. `items`
+    is a list of ItemPages in the order in which they pack. Every page of every item is then in exactly one group."""
+    result = {name: [list(found) for found in ranges] for name, ranges in groups.items()}
+    covered = covered_pages(groups)
+    for kind in KIND_ORDER:
+        waiting = _waiting_pages([entry for entry in items if entry.kind == kind], covered)
+        for pages in _packs(waiting):
+            result[_next_name(result, kind)] = _ranges_of(pages)
+    return result
+
+
+def _fits_one_group(pages):
+    """Whether pages (a list of (item, page, characters)) fit one group."""
+    return len(pages) <= MAX_GROUP_PAGES and sum(chars for _item, _page, chars in pages) <= MAX_GROUP_CHARS
+
+
+def _waiting_pages(items, covered):
+    """[(item, page, characters)] of the pages of `items` that `covered` does not hold, in order."""
+    waiting = []
+    for entry in items:
+        for page in range(covered.get(entry.item, 0) + 1, len(entry.page_chars) + 1):
+            waiting.append((entry.item, page, entry.page_chars[page - 1]))
+    return waiting
+
+
+def _packs(waiting):
+    """The consecutive runs of `waiting` pages, each as large as a group may be."""
+    packs = []
+    current = []
+    for page in waiting:
+        if current and not _fits_one_group([*current, page]):
+            packs.append(current)
+            current = []
+        current.append(page)
+    if current:
+        packs.append(current)
+    return packs
+
+
+def _ranges_of(pages):
+    """The ranges [item, first, last] that join the consecutive pages of one item."""
+    ranges = []
+    for item, page, _chars in pages:
+        if ranges and ranges[-1][0] == item and ranges[-1][2] == page - 1:
+            ranges[-1][2] = page
+        else:
+            ranges.append([item, page, page])
+    return ranges
+
+
+def _next_name(groups, prefix):
+    """The next unused name of the form `prefix` plus a number."""
+    numbers = [int(name[len(prefix):]) for name in groups if name.startswith(prefix) and name[len(prefix):].isdigit()]
+    return f"{prefix}{max(numbers, default=0) + 1}"

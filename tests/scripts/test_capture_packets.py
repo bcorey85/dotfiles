@@ -44,7 +44,7 @@ class CapturePacketsTest(unittest.TestCase):
         row = {"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "SubagentHandback", "input": {"message": report}}]}}
         (self.root / "tree").mkdir(exist_ok=True)
-        (self.root / "tree" / "main.jsonl").write_text(json.dumps(row) + "\n")
+        (self.root / "tree" / "main.jsonl").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
 
     def test_full_check_category_maps_each_full_check_result(self):
         full_check = capture_packets.full_check
@@ -145,6 +145,16 @@ class CapturePacketsTest(unittest.TestCase):
         self.assertEqual(lines, [f"wrote {self.out / 'review-loop-converged-clean.txt'}"])
         outside_store = sorted(p.name for p in self.root.rglob("*") if p.is_file() and self.store not in p.parents)
         self.assertEqual(outside_store, ["review-loop-converged-clean.txt"])
+
+    def test_main_tree_keeps_a_report_row_that_holds_a_raw_line_separator(self):
+        report = CODER_REPORT.replace("Done.", "Done.\u2028Next.")
+        self.write_tree(report)
+        self.addCleanup(setattr, capture_packets, "FIXTURES_DIR", capture_packets.FIXTURES_DIR)
+        capture_packets.FIXTURES_DIR = self.out
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = capture_packets.main(["capture_packets.py", "tree", str(self.root / "tree")])
+        self.assertEqual(code, 0)
+        self.assertTrue((self.out / "coder-behavior.txt").exists())
 
     def test_main_rejects_tree_with_no_path_and_a_bad_verb_with_the_usage(self):
         with contextlib.redirect_stderr(io.StringIO()):

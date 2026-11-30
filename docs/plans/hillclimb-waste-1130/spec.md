@@ -13,7 +13,7 @@ Hillclimb pages stop printing text no reader needs: a second copy of a result th
 
 ## Phase Status
 
-- [ ] Phase 1: Page rules, contracts folded in (risk: high)
+- [x] Phase 1: Page rules, contracts folded in (risk: high)
 - [ ] Phase 2: One transcript at a time, stale files not opened (risk: high) — atomic: the renderer, the stale rule and discovery must agree or `list` and `check` name different pages
 - [ ] Phase 3: Waste module and command (risk: high)
 - [ ] Phase 4: Skill step (risk: low)
@@ -147,15 +147,15 @@ A result that quotes the stored mark prints once, and four row kinds leave the p
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the stored test and the left-out rows — `python3 tests/parallel_tests.py test_stored_result.py test_transcript_pages_left_out.py`
-- [ ] **Test-verified**: the pages and the tool still work (the unchanged cases are GREEN before the change) — `python3 tests/parallel_tests.py test_transcript_pages.py test_hillclimb_reads.py`
-- [ ] **Lint-verified**: `bash tests/lint.sh claude/.claude/scripts/lib/stored_result.py claude/.claude/scripts/lib/transcript_pages.py tests/scripts/test_stored_result.py tests/scripts/test_transcript_pages_left_out.py tests/scripts/test_transcript_pages.py`
-- [ ] The owner line is present: `rg -q "lib/stored_result.py" claude/.claude/scripts/CLAUDE.md`
-- [ ] **Agent-run**: `list` on the fixed window (the scope and bounds of run 2969aa165e38) before this phase (from a checkout of the base) and after it: the page count drops. Both counts go in the note.
+- [x] **Test-verified**: the stored test and the left-out rows — `python3 tests/parallel_tests.py test_stored_result.py test_transcript_pages_left_out.py`
+- [x] **Test-verified**: the pages and the tool still work (the unchanged cases are GREEN before the change) — `python3 tests/parallel_tests.py test_transcript_pages.py test_hillclimb_reads.py`
+- [x] **Lint-verified**: `bash tests/lint.sh claude/.claude/scripts/lib/stored_result.py claude/.claude/scripts/lib/transcript_pages.py tests/scripts/test_stored_result.py tests/scripts/test_transcript_pages_left_out.py tests/scripts/test_transcript_pages.py`
+- [x] The owner line is present: `rg -q "lib/stored_result.py" claude/.claude/scripts/CLAUDE.md`
+- [x] **Agent-run**: `list` on the fixed window (the scope and bounds of run 2969aa165e38) before this phase (from a checkout of the base) and after it: the page count drops. Both counts go in the note.
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: after the Agent-run `list`, `hillclimb_reads.py show <run> <the lane transcript> <page of row #6508>` prints that row's header line and no prompt text, and `list` counts `prompt_snapshot` as left out.
+- [x] **Manual-verified**: after the Agent-run `list`, `hillclimb_reads.py show <run> <the lane transcript> <page of row #6508>` prints that row's header line and no prompt text, and `list` counts `prompt_snapshot` as left out.
 
 **Size estimate**: 90 code lines (60 more moved), 150 test lines.
 

@@ -12,8 +12,8 @@ import transcript_pages as pages
 import transcript_time
 
 STAMP = "2026-11-29T10:00:00.000Z"
-PERSISTED = ("<persisted-output>\nOutput too large. Full output saved to: "
-             "/home/u/.claude/projects/-p/S/tool-results/{name}\n</persisted-output>")
+PERSISTED = ("<persisted-output>\n<artifact-content-authored-by-others/>\nOutput too large (12.3KB). Full output "
+             "saved to: /home/u/.claude/projects/-p/S/tool-results/{name}\n\nPreview (first 2KB):\nsome words")
 
 
 def rows_bytes(*rows):
@@ -272,13 +272,13 @@ class HarnessCopyTests(unittest.TestCase):
         rendering = pages.render_transcript(rows_bytes(row), stored_text=stored_files({"abc.txt": "STORED BODY"}))
         self.assertIn("[stored result abc.txt]\nSTORED BODY\n", rendering.text)
 
-    def test_one_found_and_one_missing_file_in_a_row(self):
+    def test_two_persisted_paths_in_one_text_name_the_first_only(self):
         content = PERSISTED.format(name="found.txt") + "\n" + PERSISTED.format(name="gone.txt")
         row = result_row(content, toolUseResult={"stdout": "x"})
         rendering = pages.render_transcript(rows_bytes(row), stored_text=stored_files({"found.txt": "FOUND BODY"}))
         self.assertIn("[stored result found.txt]\nFOUND BODY\n", rendering.text)
-        self.assertIn("[stored result gone.txt is not in the tool-results folders of this session]", rendering.text)
-        self.assertIn("[toolUseResult]", rendering.text)
+        self.assertNotIn("[stored result gone.txt", rendering.text)
+        self.assertEqual(rendering.named_stored, {"found.txt"})
 
     def test_stored_file_named_by_the_tool_use_result_path(self):
         row = result_row("", toolUseResult={"persistedOutputPath": "/x/tool-results/viaresult.txt"})

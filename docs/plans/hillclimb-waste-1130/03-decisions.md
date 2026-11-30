@@ -175,6 +175,11 @@ Phase 4 and 5
 - N6 Question about a waste line: put to each reader that holds pages of that transcript.
 - NITs: an INTERRUPTED text block and result of one call are one moment; the "same items" item also excepts item numbers and group lines; `check` output gains the notes; the Reuse Map names the mtime test of `subprocess_children`; Phase 4 title drops "real-window runs".
 
+### 19. Phase 1 review cap (agent-evals-c3, 2026-11-30)
+- Review capped after 2 fix rounds with two documentation findings; both accepted. The `transcript_pages.py` docstring names image data as an exception. `claude/.claude/scripts/CLAUDE.md:52` drops the word uncut, on agent-evals-c3's go-ahead for that file.
+- No new review round for these two lines. The branch review of Phase 5 reads them.
+- `/usr/bin/time` is not installed here: peaks are measured with a wrapper that reads `RUSAGE_CHILDREN`.
+
 ## Direction & Constraints
 
 ### Conduct (agent-evals-c3, 2026-11-30)

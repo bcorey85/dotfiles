@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-914 fix notes
+916 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -152,6 +152,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/suite-receipt | 2 | 1 |
 | script/sweep-scratchpads | 2 | 0 |
 | script/tests-run | 2 | 1 |
+| script/transcript-pages | 2 | 2 |
 | script/unread-overwrite | 2 | 2 |
 | script/user-prompts | 2 | 2 |
 | script/verify-branch | 2 | 0 |
@@ -255,6 +256,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/stale-prose | 1 | 0 |
 | script/standing-rulings | 1 | 0 |
 | script/statusline-command | 1 | 1 |
+| script/stored-result | 1 | 1 |
 | script/suites-on-github | 1 | 1 |
 | script/system-resources | 1 | 0 |
 | script/telemetry-enabled | 1 | 0 |

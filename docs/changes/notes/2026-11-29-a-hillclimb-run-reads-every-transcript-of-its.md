@@ -95,7 +95,7 @@ Every miss came from one 13-page group whose reader compacted at about 148,000 t
 
 Of 30,528 subagent transcripts on one machine, 839 compacted, and all 839 hold both rows that the script looks for.
 
-The branch review after the runs changed the script: `check` names the group of each unread page, and a malformed run file is refused. No live run used that script text; the tests cover it. The SKILL.md lines that came after the runs (the description, title and first line, when step 3 lists a new group, and the moment's file, row and quote) were read by no synthetic run.
+The branch review after the runs changed the script: `check` names the group of each unread page, and a malformed run file is refused. The branch-end refactor then joined repeated code, with no change in what the script does. No live run used that script text; the tests cover it. The SKILL.md lines that came after the runs (the description, title and first line, when step 3 lists a new group, and the moment's file, row and quote) were read by no synthetic run.
 
 ### Not run yet
 

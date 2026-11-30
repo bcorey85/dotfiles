@@ -446,7 +446,8 @@ class _Renderer:
         others = []
         printed_bytes = 0
         for path, text in _strings(fields, ids=ids, others=others):
-            held_elsewhere = bool(minimum) and escape_text(text) in self.seen_texts
+            escaped = escape_text(text)
+            held_elsewhere = bool(minimum) and self._is_printed(escaped)
             if len(text) < minimum or not text or held_elsewhere or (minimum and _is_digest(path, text)):
                 continue
             self._emit(f"{path}: ")
@@ -477,7 +478,7 @@ class _Renderer:
         if "usage" in message:
             usage_size = utf8_size(_json(message["usage"]))
             self._count_left_out("usage", usage_size)
-        self._extra_fields({key: value for key, value in message.items() if key not in ("content", "usage")})
+        self._unprinted_fields(message, ("content", "usage"))
         content = message.get("content")
         if isinstance(content, str):
             self._emit_block("text", content)
@@ -487,8 +488,7 @@ class _Renderer:
         elif content is not None:
             self._emit_block("json", _json(content))
         self._tool_use_result(record)
-        self._extra_fields({key: value for key, value in record.items()
-                            if key not in ROW_META_KEYS and key not in ("message", "toolUseResult")})
+        self._unprinted_fields(record, (*ROW_META_KEYS, "message", "toolUseResult"))
 
     def _extra_fields(self, fields):
         """Print each string in `fields` that no printed text holds, when it has 60 characters or more or sits under
@@ -516,7 +516,7 @@ class _Renderer:
             self._count_left_out("short row field", short_bytes)
         self._count_dropped(ids, others)
 
-    def _block_extras(self, item, printed_keys):
+    def _unprinted_fields(self, item, printed_keys):
         """Print or count the fields of a content block that its own printing leaves out."""
         self._extra_fields({key: value for key, value in item.items() if key not in printed_keys})
 
@@ -524,23 +524,23 @@ class _Renderer:
         kind = item.get("type") if isinstance(item, dict) else None
         if kind == "text" and isinstance(item.get("text"), str):
             self._emit_block("text", item["text"])
-            self._block_extras(item, ("type", "text"))
+            self._unprinted_fields(item, ("type", "text"))
         elif kind == "thinking" and isinstance(item.get("thinking"), str):
             self._emit("[thinking]\n")
             self._emit_block("thinking", item["thinking"])
             signature = str(item.get("signature", ""))
             signature_size = utf8_size(signature)
             self._count_left_out("signature", signature_size)
-            self._block_extras(item, ("type", "thinking", "signature"))
+            self._unprinted_fields(item, ("type", "thinking", "signature"))
         elif kind == "tool_use":
             self._tool_use(item)
-            self._block_extras(item, ("type", "name", "input"))
+            self._unprinted_fields(item, ("type", "name", "input"))
         elif kind == "tool_result":
             self._tool_result(item)
-            self._block_extras(item, ("type", "content", "is_error"))
+            self._unprinted_fields(item, ("type", "content", "is_error"))
         elif kind == "image":
             self._emit(f"[image {_image_note(item)}]\n")
-            self._block_extras(item, ("type", "source"))
+            self._unprinted_fields(item, ("type", "source"))
         else:
             self._emit_block("json", _json(item))
 
@@ -570,10 +570,10 @@ class _Renderer:
         if text is not None:
             self._emit_block("tool_result", text)
             if isinstance(part, dict):
-                self._block_extras(part, ("type", "text"))
+                self._unprinted_fields(part, ("type", "text"))
         elif isinstance(part, dict) and part.get("type") == "image":
             self._emit(f"[image {_image_note(part)}]\n")
-            self._block_extras(part, ("type", "source"))
+            self._unprinted_fields(part, ("type", "source"))
         else:
             self._emit_block("tool_result", _json(part))
 
@@ -615,8 +615,7 @@ class _Renderer:
             self._rendered_attachment(attachment, rendered)
         else:
             self._emit_block("attachment", _json(attachment))
-        self._extra_fields({key: value for key, value in record.items()
-                            if key not in ROW_META_KEYS and key != "attachment" and key not in RENDERED_KEYS})
+        self._unprinted_fields(record, (*ROW_META_KEYS, "attachment", *RENDERED_KEYS))
 
     def _rendered_attachment(self, attachment, rendered):
         for text in rendered:

@@ -21,6 +21,7 @@ import transcript_lines
 HEAD_BYTES = 256 * 1024
 TOP_LEVEL = "top-level"
 UNKNOWN_AGENT_TYPE = "unknown agent type"
+DERIVED_FROM = "derived-from"
 SUBPROCESS = "subprocess"
 FORK = "fork"
 TOOL_RESULTS = "tool-results"
@@ -177,9 +178,8 @@ def child_of_rows(transcript_file, rows):
     title = None
     setting = None
     for row in rows:
-        if row.get("type") == "derived-from":
-            parents.extend(derived_parents(row, SUBPROCESS))
-        elif row.get("type") == "custom-title" and isinstance(row.get("customTitle"), str):
+        parents.extend(derived_parents(row, SUBPROCESS))
+        if row.get("type") == "custom-title" and isinstance(row.get("customTitle"), str):
             title = row["customTitle"]
         elif row.get("type") == "agent-setting" and isinstance(row.get("agentSetting"), str):
             setting = row["agentSetting"]
@@ -191,7 +191,7 @@ def child_of_rows(transcript_file, rows):
 def derived_parents(row, via):
     """The session ids that a `derived-from` row names with the link `via` (SUBPROCESS or FORK); none for any other
     row."""
-    sessions = row.get("sessions") if row.get("type") == "derived-from" else None
+    sessions = row.get("sessions") if row.get("type") == DERIVED_FROM else None
     if not isinstance(sessions, list):
         return []
     return [entry["id"] for entry in sessions
@@ -204,6 +204,14 @@ def fork_parents(rows):
     for row in rows:
         parents.extend(derived_parents(row, FORK))
     return parents
+
+
+def whole_file_fork_parents(transcript):
+    """The sessions the transcript was forked from, read from every `derived-from` row of the whole file."""
+    needle = f'"{DERIVED_FROM}"'.encode()
+    with transcript_lines.mapped_file(transcript) as mapped:
+        link_rows = [found.record for found in transcript_lines.records_forward(mapped, needle)]
+    return fork_parents(link_rows)
 
 
 def title_bracket(title):

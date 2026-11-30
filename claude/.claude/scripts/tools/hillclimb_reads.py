@@ -113,15 +113,17 @@ def discover(run):
     return files, notes
 
 
+def new_transcript_entries(run, files):
+    """The run.json entries of the transcripts of `files` that the run does not hold yet."""
+    known = {entry["item"] for entry in run["items"]}
+    return [transcript_entry(transcript) for transcript in files.transcripts
+            if item_id_of(transcript.path) not in known]
+
+
 def add_discovered(run, files):
     """Add the transcripts of `files` that the run does not hold yet to the run's items, and take its stored files and
     bench count."""
-    known = {entry["item"] for entry in run["items"]}
-    for transcript in files.transcripts:
-        entry = transcript_entry(transcript)
-        if entry["item"] not in known:
-            run["items"].append(entry)
-            known.add(entry["item"])
+    run["items"].extend(new_transcript_entries(run, files))
     apply_file_facts(run, files)
 
 
@@ -823,10 +825,7 @@ def cmd_check(args):
     run = read_run_store.load_run(args.run)
     files, notes = discover(run)
     known = {entry["item"] for entry in run["items"]}
-    new_entries = []
-    for transcript in files.transcripts:
-        if item_id_of(transcript.path) not in known:
-            new_entries.append(transcript_entry(transcript))
+    new_entries = new_transcript_entries(run, files)
     new_items, named_by_new = new_items_with_rows(run, new_entries)
     apply_file_facts(run, files)
     renderings = render_settled(run, freeze_shared=False, named_by_new=named_by_new)

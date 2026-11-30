@@ -322,3 +322,5 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
   line say "a session and its subagents" and the lane condition stays in `## Input`; a moment is "file, row and quote".
 - Ruling by session agent-evals-c3, 2026-11-29: one test here fails when `review_loop_calls.py` no longer writes the
   prefix `WORKER_TITLE_START` names; that script is not edited. The branch merges fix/hillclimb-bar at cbd7a5e29.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the branch-end refactor fixed 6 findings, all repeated code or
+  a reader outside its owner, with no test changed.

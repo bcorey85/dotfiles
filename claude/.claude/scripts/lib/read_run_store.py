@@ -12,7 +12,8 @@ import uuid
 import script_utils
 from transcript_pages import text_hash
 
-RUN_ID_PATTERN = re.compile(r"[0-9a-f]{12}")
+RUN_ID_LENGTH = 12
+RUN_ID_PATTERN = re.compile(f"[0-9a-f]{{{RUN_ID_LENGTH}}}")
 PRINT_ROW = "print"
 QUOTE_ROW = "quote"
 NOT_PRINTED = "not printed"
@@ -37,14 +38,26 @@ class RunStoreError(Exception):
 
 def new_run_id():
     """A new random run id."""
-    return uuid.uuid4().hex[: 12]
+    return uuid.uuid4().hex[:RUN_ID_LENGTH]
 
 
 def run_dir(run_id):
     """The folder of a run. Raises RunStoreError for text that is no run id."""
     if not RUN_ID_PATTERN.fullmatch(str(run_id)):
-        raise RunStoreError(f"{run_id!r} is not a run id (12 hex characters)")
+        raise RunStoreError(f"{run_id!r} is not a run id ({RUN_ID_LENGTH} hex characters)")
     return script_utils.xdg_state_home() / "hillclimb-reads" / run_id
+
+
+def _reads_file(run_id):
+    return run_dir(run_id) / "reads.jsonl"
+
+
+def _is_print_of(row, body_hash):
+    return row.get("kind") == PRINT_ROW and row.get("hash") == body_hash
+
+
+def _is_quote_of(row, body_hash):
+    return row.get("kind") == QUOTE_ROW and row.get("page_hash") == body_hash
 
 
 def write_run(run_id, run):
@@ -93,26 +106,26 @@ def record_print(run_id, item, page, body, print_id, session):
     `print_id` and its stdout flushed. `session` is the CLAUDE_CODE_SESSION_ID of the call, None when it had none."""
     row = {"kind": PRINT_ROW, "item": item, "page": page, "hash": text_hash(body), "print_id": print_id,
            "session": session}
-    script_utils.append_jsonl(run_dir(run_id) / "reads.jsonl", row)
+    script_utils.append_jsonl(_reads_file(run_id), row)
 
 
 def record_lost(run_id, print_row):
     """Append the row that says the reader of the print `print_row` compacted after it."""
     row = {"kind": LOST_ROW, "item": print_row.get("item"), "page": print_row.get("page"),
            "print_id": print_row.get("print_id")}
-    script_utils.append_jsonl(run_dir(run_id) / "reads.jsonl", row)
+    script_utils.append_jsonl(_reads_file(run_id), row)
 
 
 def record_quote(run_id, item, page, quote, body):
     """Append the row for a quote that is on the page `body`: its offset, length and hash, never its text."""
     row = {"kind": QUOTE_ROW, "item": item, "page": page, "page_hash": text_hash(body), "offset": body.find(quote),
            "length": len(quote), "hash": text_hash(quote)}
-    script_utils.append_jsonl(run_dir(run_id) / "reads.jsonl", row)
+    script_utils.append_jsonl(_reads_file(run_id), row)
 
 
 def read_log_rows(run_id):
     """The rows of `reads.jsonl`, in order. Raises RunStoreError for a line that is not a JSON object."""
-    rows_file = run_dir(run_id) / "reads.jsonl"
+    rows_file = _reads_file(run_id)
     try:
         text = rows_file.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -163,7 +176,7 @@ def live_prints(rows, item, page, body, not_held=frozenset()):
     body_hash = text_hash(body)
     found = []
     for position, row in enumerate(page_rows):
-        if row.get("kind") != PRINT_ROW or row.get("hash") != body_hash:
+        if not _is_print_of(row, body_hash):
             continue
         if row.get("print_id") in lost_ids or row.get("print_id") in not_held:
             continue
@@ -182,7 +195,7 @@ def unread_reason(rows, item, page, body, not_held=frozenset()):
     if not any(row.get("kind") == PRINT_ROW for row in page_rows):
         return NOT_PRINTED
     body_hash = text_hash(body)
-    if not any(row.get("kind") == PRINT_ROW and row.get("hash") == body_hash for row in page_rows):
+    if not any(_is_print_of(row, body_hash) for row in page_rows):
         return CHANGED
     live = live_prints(rows, item, page, body, not_held)
     if not live:
@@ -193,7 +206,7 @@ def unread_reason(rows, item, page, body, not_held=frozenset()):
         return None
     first_live = live[0][0]
     quotes = [row for position, row in enumerate(page_rows)
-              if row.get("kind") == QUOTE_ROW and row.get("page_hash") == body_hash and position > first_live]
+              if _is_quote_of(row, body_hash) and position > first_live]
     if not quotes:
         return NO_QUOTE
     return CHANGED
@@ -205,7 +218,7 @@ def counted_prints(rows, item, page, body, not_held=frozenset()):
     page_rows = rows.get((item, page), [])
     body_hash = text_hash(body)
     holding_positions = [position for position, row in enumerate(page_rows)
-                         if row.get("kind") == QUOTE_ROW and row.get("page_hash") == body_hash
+                         if _is_quote_of(row, body_hash)
                          and _quote_holds(row, body)]
     if not holding_positions:
         return []

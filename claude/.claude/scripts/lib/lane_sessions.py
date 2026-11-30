@@ -131,17 +131,10 @@ def _parent_row_ids(session_id):
     link may follow the inherited rows, so the whole transcript is read."""
     ids = set()
     for transcript in session_registry.session_transcripts(session_id):
-        for parent in _whole_file_fork_parents(transcript):
+        for parent in run_transcripts.whole_file_fork_parents(transcript):
             ids.update(_row_id(parent_row) for _number, parent_row in _launcher_rows(parent))
     ids.discard(None)
     return ids
-
-
-def _whole_file_fork_parents(transcript):
-    """The sessions the transcript was forked from, read from every `derived-from` row of the whole file."""
-    with transcript_lines.mapped_file(transcript) as mapped:
-        link_rows = [found.record for found in transcript_lines.records_forward(mapped, b'"derived-from"')]
-    return run_transcripts.fork_parents(link_rows)
 
 
 def _row_id(row):
@@ -240,7 +233,7 @@ class _HeadTable:
         if is_child:
             return _Head(True, ())
         try:
-            forked_from = _whole_file_fork_parents(transcript_file)
+            forked_from = run_transcripts.whole_file_fork_parents(transcript_file)
         except OSError:
             forked_from = run_transcripts.fork_parents(rows)
         return _Head(is_child, tuple(forked_from))

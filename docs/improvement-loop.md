@@ -91,8 +91,9 @@ toolkit commit without one. An edit to an anchored prompt file also updates its 
 After `/verify-branch`, the orchestrating session runs `merge_gate.py <lane worktree>`. It lands the lane with no user
 step when every check passes. The suite result it reads is a GitHub run. The checks and the exit codes are in its help
 (`merge_gate.py --help`). A lane it refuses for its changed paths goes to the user, who approves it and runs the
-`land_lane.py` line the gate prints. The toolkit is symlinked, so the change is live once the main checkout is updated.
-The lane closes the same turn.
+`land_lane.py` line the gate prints. A GitHub run the gate cannot start also goes to the user, who starts it by hand on
+the lane branch; the session then reruns the gate. The toolkit is symlinked, so the change is live once the main
+checkout is updated. The lane closes the same turn.
 
 ### 7. Measure: did it help
 

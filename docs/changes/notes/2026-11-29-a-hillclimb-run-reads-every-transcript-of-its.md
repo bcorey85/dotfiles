@@ -64,7 +64,7 @@ The hand check of false lines was not blind. A false line here is a quote or a c
 | scope, no lane (2076af1a2) | 69,661 / 793,741 / 10,836 | 70,801 / 389,038 / 8,638 |
 | scope, two sessions (2076af1a2) | 83,266 / 924,646 / 14,763 | 102,095 / 658,439 / 13,048 |
 
-All 18 runs (the 12 above and the six reader-model runs): 8,875,418 fresh, 53,254,310 cache read, 976,276 output, under the 9M fresh cap.
+All 18 runs (the 12 above and the six reader-model runs): 8,875,418 fresh, 53,254,310 cache read, 976,276 output, under the 9M fresh cap. The two user-correction reader runs are not in that total: agent-evals-c3 gave them a stop of their own, 1.0M fresh, and they used 132,965.
 
 ### How the off arm found them
 
@@ -99,7 +99,7 @@ The branch review after the runs changed the script: `check` names the group of 
 
 ### The user-correction line of the reader brief
 
-The main waste list gained a user-correction kind that the reader brief lacked, so the readers had no line for it. The brief now holds the same words. The runs above read the text before that line. `test_hillclimb_skill_text.py` fails when the main list gains a kind with no brief line and no mark that only the main list holds it. Two kinds carry that mark: a no-op rule line, and a stop for the user or a ruling.
+The main waste list gained a user-correction kind that the reader brief lacked, so the readers had no line for it. The brief now holds the same words. The runs above read the text before that line. `test_hillclimb_skill_text.py` fails when the main list gains a kind with no brief line and no mark that only the main list holds it. Two kinds carry that mark: a no-op rule line, and a stop for the user or a ruling. Some kinds have a brief line for only part of them, among them a step in the wrong owner (the relay only), a model or context mismatch (the poll only), a hook block, a retry, a failed approach (the unchanged resend only) and a tool call that cost far more than it returned (the large result only).
 
 One synthetic session (1 transcript, 5 pages) with a planted correction (wrong table), a planted repeated instruction (how to start the tests) and a planted new request (a csv export). One Sonnet reader per arm, the same brief but for the line, 5 of 5 pages read and quoted in both:
 
@@ -112,11 +112,28 @@ One synthetic session (1 transcript, 5 pages) with a planted correction (wrong t
 | seconds | 51 | 48 |
 | fresh / cache read / output | 69,220 / 330,131 / 4,611 | 63,745 / 398,533 / 3,922 |
 
-Both arms found the correction and the repeat; the line makes each a moment of its own. n=1 per arm, so the fewer defect lines with the line are not told apart from chance: the arm without it gave four lines to direct test calls, the arm with it one.
+Both arms found the correction and the repeat; the line makes each a moment of its own. n=1 per arm, so the fewer defect lines with the line are not told apart from chance: the arm without it gave four lines to direct test calls, the arm with it two. Backing out only the main list's kind also takes the brief line and its entry in the test.
+
+### One real session
+
+agent-evals-c3 ran the skill text of e39c9ed4b on one real session, and the old text on the same one. The user ruled one session first; the runs on the other five are with the user, so the criterion on real sessions is partial. A fresh comparer judged the lists against a blind second read of the transcripts. It counted 17 real events of large or medium size, 13 of them in the toolkit.
+
+| | old text | new text | blind second read |
+|---|---|---|---|
+| events named, of 17 (toolkit, of 13) | 12 (10) | 17 (13) | 17 (13) |
+| moments | 27 | 294 | not counted |
+| queued | 4 | 5 | none |
+| transcripts and pages read | not recorded | 57 of 57, 406 of 406 | all |
+| seconds | 479 | 1,821 | not recorded |
+| dollars | 4.70 | 21.24 | not recorded |
+
+The old text missed three toolkit events the new text named: a review loop that ended at its cap after 17 reviewers, first-round findings that contradicted each other, and a coder that edited the plan out of scope. The new text queued one item more than the old. The blind read found one small event the new text missed: a hook that printed the same `grep` warning 43 times. The comparer counts one of the 12 as a part find. Sizes are the comparer's judgment, and the old run is one run, so the numbers hold for this session only.
+
+Each of the 4 drafts in that run gave `--source` a `~/dotfiles/` path, which `build_queue.py new` refuses; the stub of `build_queue.py` in the bench let it pass. The step now says to give a repo-relative path. No run has read that wording.
 
 ### Not run yet
 
-The run on a real session comes after the merge; agent-evals-c3 makes it.
+The other five sessions, which wait on the user's ruling.
 
 ## Watch
 

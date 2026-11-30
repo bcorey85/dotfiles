@@ -163,7 +163,7 @@ Price only a candidate you queue, with one call, and paste the line it prints, u
 A component id is kebab-case, such as `script/build-queue`. One command for each candidate you queue:
 
 ```bash
-python3 ~/agent-evals/bin/build_queue.py new "<title, no backticks or $>" --by <model>/main --kind <chore|method|live-edit> --source <toolkit path the fix touches> --components <ids> --description "<one sentence naming the gain, no backticks or $>" --body - <<'EOF'
+python3 ~/agent-evals/bin/build_queue.py new "<title, no backticks or $>" --by <model>/main --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> --components <ids> --description "<one sentence naming the gain, no backticks or $>" --body - <<'EOF'
 ## Context
 <the moment and what it cost>
 

@@ -1,7 +1,11 @@
 """Text checks on the hillclimb skill: each waste kind of the main list has its line in the
 reader brief, or is named here as one that only the main list holds.
 
-The readers see the pages and the main session does not, so a kind the brief lacks is found by no reader.
+The readers see the pages and the main session does not, so a kind the brief lacks
+has no line for a reader to return it under.
+A mapped line may cover only part of its kind: for example, the brief has only the relay of
+"a step in the wrong owner", only the poll of "a model or context mismatch", and only the
+unchanged resend of "a hook block, a retry, a failed approach".
 A new kind fails here until it has a brief line below or is marked MAIN_LIST_ONLY."""
 import re
 import unittest

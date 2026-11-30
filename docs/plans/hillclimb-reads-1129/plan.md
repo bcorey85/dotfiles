@@ -337,3 +337,9 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
 - Ruling by session agent-evals-c3, 2026-11-30: the reader brief's waste list takes the user-correction line, in the words
   of the main list. AC7 is claimed on the text before that line. Nothing else in the reading text changes. A new test
   pins the two lists, with the kinds that only the main list holds named in it; the test nit of the last review stays.
+- Ruling by session agent-evals-c3, 2026-11-30: the `--source` value in SKILL.md is a repo-relative path, with no extra
+  run. The user ruled the real run to one session first; AC7 is `partial` until the user rules on the other five.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-30: the review from e50b244fc filed one ask (the 9M cap). Applied
+  with a correction: the two proof runs have their own 1.0M stop from agent-evals-c3 and used 132,965. The
+  registration in `tests/changed_scope.py` stays, since that list names every test that reads a skill's text. The
+  review's edit of the correction kind's own note is taken back: that note belongs to another change.

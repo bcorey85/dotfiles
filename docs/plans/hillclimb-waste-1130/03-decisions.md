@@ -215,6 +215,13 @@ Phase 4 and 5
 - Reader shared1 stopped before its first page: 5 shared blocks of the frozen run are gone under the new pages. The lane did not start the second shared1 reader the round calls for, because the same stop was certain. That is the lane's deviation, accepted by agent-evals-c3, 2026-11-30. `check` exits 1: 124 of 127 pages read.
 - Ruling on AC14 (agent-evals-c3, 2026-11-30): met, since both token numbers are in the note. The note names the after run incomplete and its numbers a floor, and claims no saving. The incomplete run proves none of AC5, AC6 and AC12. No more readers run. The cut reprint is not fixed here; agent-evals-c3 adds it to the open item `hillclimb-counts-a-page-read-only-when-the-whole`.
 
+### 25. A complete reader run for #14 (ruled by session agent-evals-c3, 2026-11-30)
+- Ruling: #14 gets a complete run, not an override. This replaces the AC14 ruling in block 24 and the bar on a second run. Nothing goes to the user on #14.
+- Reason given by agent-evals-c3: no run listed by the new code has reached `check` exit 0, so the finished tool is unproven end to end.
+- Order: branch-final bare /refactor; a real /review with a reviewer over b8c725d3e..HEAD plus any refactor change; CI green on that commit, and the code is frozen from there; one new `list` by the frozen code on the window of 2969aa165e38 with 0 recall-lane items, all readers (at most 6 at once, Sonnet, the brief as installed), `check`, one round of new readers; the complete numbers go in the change note and the incomplete run stays as one line.
+- A second incomplete result: #14 is reported failing and the lane stops.
+- The review credit `verify-prep` gives a53df8c73 is not counted: the /fix run read it with no reviewer.
+
 ## Direction & Constraints
 
 ### Conduct (agent-evals-c3, 2026-11-30)

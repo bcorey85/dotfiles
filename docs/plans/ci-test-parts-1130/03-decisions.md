@@ -1,0 +1,60 @@
+# Design Decisions — ci-test-parts-1130
+
+> Status: 8/8 resolved
+
+## Resolved
+
+All picks are by the lane session, 2026-11-30, inside the brief's files and criteria.
+
+### 1. Where part mode lives
+- **Choice:** a new `tests/suite_parts.py` that imports `parallel_tests`; `parallel_tests.py` never imports it.
+- **Reasoning:** `test_gate_commands.py` copies `parallel_tests.py` alone into a scratch repo and runs it.
+- **Alternatives rejected:** a `--part` flag in `parallel_tests.py`: mixes the split, the report format and the check into the runner.
+- **Trade-off accepted:** one more file.
+
+### 2. How parts are balanced
+- **Choice:** part I of N takes every Nth job of the heaviest-first list; `HEAVY_FIRST` is refreshed from the measured run; the last sort key is the file name. Changed after the plan review's ALT, by the lane session, 2026-11-30.
+- **Reasoning:** consecutive shards of a file go to different parts; simulated worst part 152 s against 143 s for a greedy split over measured seconds.
+- **Alternatives rejected:** a seconds table with a greedy split: a table to keep up for 9 s.
+- **Trade-off accepted:** the list ages; a stale entry only shifts balance.
+
+### 3. How the final job learns what ran
+- **Choice:** each part prints a compact JSON report into a job output; the final job checks the union against the whole job list.
+- **Reasoning:** proves coverage from counts, needs no new action.
+- **Alternatives rejected:** upload/download-artifact: two new dependencies. Matrix result alone: a part list that skips a part passes unseen.
+- **Trade-off accepted:** the workflow lists one output line per part.
+
+### 4. Lint, duplicate check, review-gate check
+- **Choice:** every part runs all of `tests/run.sh`.
+- **Reasoning:** about 4 s in the measured run; nothing can be dropped.
+- **Alternatives rejected:** a separate job: a second path through run.sh.
+- **Trade-off accepted:** a lint failure shows red in every part.
+
+### 5. Part count
+- **Choice:** 6 parts; SHARDS adds review_fix 4, git_discipline 3, gate_commands 2, verify_branch 2.
+- **Reasoning:** 3270 s over 24 cores is about 140 s; the slow run measured (3840 s) is about 160 s.
+- **Alternatives rejected:** 4 parts: the slow run nears five minutes. 10 parts: two pushes fill the 20-job limit of a free account.
+- **Trade-off accepted:** the local run starts more processes for those files.
+
+### 6. Names
+- **Choice:** the final job keeps the name `script-tests`; the matrix job is `part`.
+- **Reasoning:** readers use the run's conclusion; the job name people know stays the verdict.
+- **Alternatives rejected:** none
+- **Trade-off accepted:** none
+
+### 7. The single-run count on the same hash
+- **Choice:** the number of tests unittest loads from every test file at that hash, proved on 95af50315 against the 9360 its single run printed.
+- **Reasoning:** the workflow has no unsplit run any more and no full suite runs on this machine.
+- **Alternatives rejected:** a dispatch input for an unsplit run: a permanent option for one proof.
+- **Trade-off accepted:** a loaded count, not a second run.
+
+### 8. Proof that the final job fails
+- **Choice:** one GitHub run of the branch is cancelled and its final job read.
+- **Reasoning:** two green runs pass even without `if: always()`.
+- **Alternatives rejected:** a commit with a failing test: noise on the branch.
+- **Trade-off accepted:** a failed part is not observed on GitHub; a failed job fails its run anyway.
+
+## Direction & Constraints
+
+- The brief asks for a short spec: goal-blind research and the architect stages were not run; the lane read the code and the GitHub docs itself.
+- GitHub docs read 2026-11-30: `needs.<job>.result` is success, failure, cancelled or skipped; matrix outputs combine across legs and need unique names; fail-fast defaults to true; `always()` runs even when cancelled; 20 concurrent jobs on a free account.

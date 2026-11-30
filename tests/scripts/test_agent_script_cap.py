@@ -47,7 +47,9 @@ class CallCase(unittest.TestCase):
     def environment(self, zdotdir, **overrides):
         env = {key: value for key, value in os.environ.items()
                if key not in ("CLAUDECODE", "CLAUDE_PID", "AGENT_SCRIPT_MEMORY_MAX", "ZDOTDIR")}
-        env.update(HOME=str(self.home), ZDOTDIR=str(zdotdir), CLAUDECODE="1", CLAUDE_PID=str(os.getpid()))
+        # The repo's .zshenv exports RIPGREP_CONFIG_PATH; setting it here keeps the plain zsh's names the same.
+        env.update(HOME=str(self.home), ZDOTDIR=str(zdotdir), CLAUDECODE="1", CLAUDE_PID=str(os.getpid()),
+                   RIPGREP_CONFIG_PATH=str(self.home / ".config" / "ripgrep" / "config"))
         env.update(overrides)
         return {key: value for key, value in env.items() if value is not None}
 

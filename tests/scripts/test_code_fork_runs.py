@@ -50,7 +50,8 @@ class PlanPathTest(unittest.TestCase):
                  ("resume", "resume p.md go on", "/work/p.md"),
                  ("plus word", "+fast p.md", "/work/p.md"),
                  ("resume then plus", "resume +fast p.md", "/work/p.md"),
-                 ("trailing words", "p.md 2 notes", "/work/p.md"))
+                 ("trailing words", "p.md 2 notes", "/work/p.md"),
+                 ("trailing period", "p.md. Notes", "/work/p.md"))
         for label, args, expected in cases:
             with self.subTest(label):
                 self.assertEqual(code_fork_runs.plan_path(args, "/work"), expected)

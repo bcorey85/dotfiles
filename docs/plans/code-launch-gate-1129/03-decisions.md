@@ -1,7 +1,7 @@
 # Design Decisions — code-launch-gate-1129
 
 > Research: ./02-research.md
-> Status: 13/13 resolved
+> Status: 14/14 resolved
 
 ## Queue
 
@@ -18,6 +18,7 @@
 - [x] R1. A fork that ended its turn while its child runs — close pass, code review
 - [x] S2. Where the plan path is resolved — close pass, smell review
 - [x] V1. The two Agent-run items the verifier did not run — branch end
+- [x] T1. A plan word that ends in a period — branch review
 
 ## Resolved
 
@@ -102,6 +103,12 @@ Each block below is a pick of the lane session, inside the brief's files and the
 - **Alternatives rejected:** a rerun on the head.
 - **Trade-off accepted:** the numbers are from the earlier tree.
 - The same ruling covers the owner line in `claude/.claude/scripts/CLAUDE.md`.
+
+### 14. A plan word that ends in a period
+- **Choice:** trailing periods of the plan word are cut before the `.md` test; this amends decision 3. No criterion changes. Picked by the lane session, 2026-11-30, on the branch review's ask.
+- **Reasoning:** 3 of 1739 real launches write `spec.md. Tests run ...`; such a fork maps to no plan, so a second launch passes.
+- **Alternatives rejected:** other punctuation too: no real launch has it.
+- **Trade-off accepted:** a plan file whose name ends in `.md.` is not seen.
 
 ## Direction & Constraints
 

@@ -23,7 +23,8 @@ def is_code_skill(skill):
 
 def plan_path(args, cwd):
     """The real path of the plan a `code` launch names: the first word after an optional `resume` and any `+` words,
-    when it ends in `.md`. `~` is expanded and a relative path is read from `cwd`. None for anything else."""
+    when it ends in `.md` once trailing periods are stripped. `~` is expanded and a relative path is read from `cwd`.
+    None for anything else."""
     if not isinstance(args, str):
         return None
     words = args.split()
@@ -38,10 +39,13 @@ def plan_path(args, cwd):
             index += 1
         else:
             break
-    if index >= len(words) or not words[index].endswith(PLAN_SUFFIX):
+    if index >= len(words):
+        return None
+    plan_word = words[index].rstrip(".")
+    if not plan_word.endswith(PLAN_SUFFIX):
         return None
 
-    expanded = os.path.expanduser(words[index])
+    expanded = os.path.expanduser(plan_word)
     if not os.path.isabs(expanded):
         if not isinstance(cwd, str) or not cwd:
             return None

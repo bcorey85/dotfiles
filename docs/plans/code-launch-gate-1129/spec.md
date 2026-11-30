@@ -17,7 +17,7 @@ A PreToolUse gate on `Skill` denies a main-session `code` launch when a code-for
 
 1. Where the gate lives — `gates/code_launch_gate.py`.
 2. How the launches are read — new `lib/code_fork_runs.py`; `background_fork_id` moves out of `read_skill_fork`.
-3. How args name a plan — the first word after an optional `resume` and `+` words, ending in `.md`; anything else passes.
+3. How args name a plan — the first word after an optional `resume` and `+` words, ending in `.md` (a sentence period after it is cut, decision 14); anything else passes.
 4. The live test — the fork's last whole user or assistant record, with the process `startedAt`.
 5. A fork idle on its own background work — passes.
 6. What the deny says — agent id, plan, SendMessage, to replace it: SendMessage `stop`, fork_children.py, then TaskStop; denied every time.
@@ -106,7 +106,7 @@ Add the gate, its lib module, the two small extractions and the tests.
 - `plan_path(args, cwd)`:
   - None unless `args` is a str.
   - Split on whitespace. Skip leading words that are `resume` (once) or start with `+`.
-  - The next word must end in `.md`, else None.
+  - The next word, with trailing periods cut, must end in `.md`, else None.
   - Expand `~`. A path still relative needs a non-empty str `cwd`, else None. Join it and return `os.path.realpath`.
 - `code_forks(session_transcript)`: list of `(agent_id, plan)` in launch order.
   - Open once with `mapped_file`.
@@ -165,7 +165,7 @@ RED for every test before the change: the gate file does not exist, so the subpr
 
 RED for every test: `ModuleNotFoundError: code_fork_runs`, so the whole file fails at import.
 
-- `test_plan_path_reads_the_first_word_after_resume_and_plus_words`: subtests absolute, relative, `~`, `resume p.md go on`, `+fast p.md`, `resume +fast p.md`, `p.md 2 notes`.
+- `test_plan_path_reads_the_first_word_after_resume_and_plus_words`: subtests absolute, relative, `~`, `resume p.md go on`, `+fast p.md`, `resume +fast p.md`, `p.md 2 notes`, `p.md. Notes`.
 - `test_plan_path_is_none_for_anything_else`: subtests None, a list, empty, `resume`, `fix docs/x.md`, a directory, relative with no cwd.
 - `test_an_open_tail_is_running`: subtests `tool_use`, `tool_result`, `tool_result` of exit code 137, coordinator text, task-notification text, peer text.
 - `test_a_text_or_thinking_record_before_its_tool_call_is_running`: `stop_reason: "tool_use"`, no `tool_use` block.

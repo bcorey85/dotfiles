@@ -126,7 +126,7 @@ Add the gate, its lib module, the two small extractions and the tests.
 
 **4. `gates/code_launch_gate.py`** (new). Use the header, `sys.path` lines and `main` in the shape of `wait_loop_gate.py`. The docstring says fail-open and why: a false deny blocks a launch.
 - `running_forks(event, plan)`: agent ids from `code_forks(event["transcript_path"])` whose plan equals `plan` and whose `subagent_transcript_path` passes `fork_is_running`. Read `process_start_epoch(session_id)` once, before the main transcript; None → `[]`.
-- `deny_reason(event)`: None when `tool_name` is not `Skill`, `agent_id` is set, `skill` is not `code`, `plan_path(args, cwd)` is None, or no fork runs. Test these before any file read.
+- `second_launch_reason(event)`: None when `tool_name` is not `Skill`, `agent_id` is set, `skill` is not `code`, `plan_path(args, cwd)` is None, or no fork runs. Test these before any file read.
 - Deny text, one constant: `code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with SendMessage to that agent id; do not launch a second run. To replace it, SendMessage it `stop` and wait for its stop, run python3 ~/.claude/scripts/code/fork_children.py <its id> (it names live agents and stops its /code review loop), TaskStop each agent it names (for a launch with no agent id yet, rerun it once it names one), then TaskStop the fork, then launch.`
 - Several matches: all ids joined by `, `. No once-only record.
 
@@ -242,6 +242,7 @@ RED for every test: `ModuleNotFoundError: code_fork_runs`, so the whole file fai
 
 - Phase 1: the gate accepts skill names `code` and `claude:code` (items 3 and 4 said only `code`), and the tail test is named `test_a_handback_call_behind_a_large_result_is_found` (item 7 named `test_a_tail_larger_than_64_kib_is_read`). No acceptance criterion changed. Adopted by the lane session, 2026-11-29.
 - Phase 1: the `process_start` None step of `fork_is_running` and its subtest are deleted at the close pass (decision 10): the gate already returns early. No acceptance criterion changed. Ruled by the lane session, 2026-11-29.
+- Phase 2: the gate's function `deny_reason` is renamed `second_launch_reason`, since `deny_reason` already names a different function in `wait_loop_gate.py` (tests/duplicate_code.py). No acceptance criterion changed. Ruled by the lane session, 2026-11-29.
 
 ## Out of Scope
 

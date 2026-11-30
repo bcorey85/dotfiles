@@ -18,7 +18,7 @@ A new PreToolUse hook on Skill denies a code launch (fresh or resume) on a plan 
 
 ## Evidence
 
-The gate's tests start a fake live fork, then a second launch, and see the deny. A launch after the fork ends passes.
+The gate's tests start a fake live fork, then a second launch, and see the deny. A launch after the fork ends passes. test_toolkit_self_location.py lists the one home path that the deny prints.
 
 ## Result
 

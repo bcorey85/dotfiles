@@ -44,7 +44,7 @@ def running_forks(event, plan):
     return running
 
 
-def deny_reason(event):
+def second_launch_reason(event):
     """The deny text for a `code` launch on a plan a fork runs, else None."""
     if os.environ.get("CLAUDE_SKIP_HOOKS"):
         return None
@@ -65,7 +65,7 @@ def deny_reason(event):
 def main():
     try:
         event = json.loads(sys.stdin.read())
-        reason = deny_reason(event)
+        reason = second_launch_reason(event)
         if reason:
             gate_refusal.emit_decision("deny", reason)
     except Exception as error:  # fail-open: a gate bug never blocks a launch

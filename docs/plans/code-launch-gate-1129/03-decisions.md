@@ -105,10 +105,11 @@ Each block below is a pick of the lane session, inside the brief's files and the
 - The same ruling covers the owner line in `claude/.claude/scripts/CLAUDE.md`.
 
 ### 14. A plan word that ends in a period
-- **Choice:** trailing periods of the plan word are cut before the `.md` test; this amends decision 3. No criterion changes. Picked by the lane session, 2026-11-30, on the branch review's ask.
+- **Choice:** trailing periods of the plan word are cut before the `.md` test; this amends decision 3. No criterion changes. Picked by the lane session, 2026-11-30, on the branch review's ask. Accepted by agent-evals-06, 2026-11-30.
 - **Reasoning:** 3 of 1739 real launches write `spec.md. Tests run ...`; such a fork maps to no plan, so a second launch passes.
 - **Alternatives rejected:** other punctuation too: no real launch has it.
 - **Trade-off accepted:** a plan file whose name ends in `.md.` is not seen.
+- agent-evals-06 also accepted the cut of the replace steps from the gate's docstring, and kept decision 13, 2026-11-30.
 
 ## Direction & Constraints
 

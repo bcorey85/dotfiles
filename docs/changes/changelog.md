@@ -7,9 +7,15 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1365 changes
+1366 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
+
+## Week of 2026-11-30
+
+### Changed
+
+* [A go-ahead covers landing a dotfiles lane through merge_gate.py](notes/2026-11-30-a-go-ahead-covers-landing-a-dotfiles-lane-through.md) [rule/global-claude-md] The global go-ahead sentence, the dotfiles CLAUDE.md merge line and the improvement-loop page now say that merge_gate.py lands a dotfiles lane with no user step.
 
 ## Week of 2026-11-23
 

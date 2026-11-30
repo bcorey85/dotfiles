@@ -88,10 +88,11 @@ toolkit commit without one. An edit to an anchored prompt file also updates its 
 
 ### 6. Land: ship it
 
-Once `/verify-branch`, the suite and lint pass, the user approves the merge. `land_lane.py <lane worktree>` then merges
-a moved `master` into the lane, runs the suite on the merged tree unless a green receipt covers it, pushes `master`,
-and updates the main checkout. The toolkit is symlinked, so the change is live there at once. The lane closes the
-same turn.
+After `/verify-branch`, the orchestrating session runs `merge_gate.py <lane worktree>`. It lands the lane with no user
+step when every check passes. The suite result it reads is a GitHub run. The checks and the exit codes are in its help
+(`merge_gate.py --help`). A lane it refuses for its changed paths goes to the user, who approves it and runs the
+`land_lane.py` line the gate prints. The toolkit is symlinked, so the change is live once the main checkout is updated.
+The lane closes the same turn.
 
 ### 7. Measure: did it help
 
@@ -106,26 +107,23 @@ defects always goes to the user.
 
 ## Who decides
 
-| Decision                                                         | Owner                        |
-| ---------------------------------------------------------------- | ---------------------------- |
-| Rank, triage, lane rulings, commits in `agent-evals`             | The orchestrating session    |
-| Every commit on dotfiles `master`                                | The user                     |
-| `settings.json`, CLAUDE.md files, anything a hook denied         | The user                     |
-| A cut to a ticket criterion the user or a tracker wrote          | The user                     |
-| A rule the meter cannot grade, any new package                   | The user                     |
+| Decision                                                 | Owner                     |
+| -------------------------------------------------------- | ------------------------- |
+| Rank, triage, lane rulings, commits in `agent-evals`     | The orchestrating session |
+| A lane on dotfiles `master` that `merge_gate.py` accepts | The orchestrating session |
+| Any other commit on dotfiles `master`                    | The user                  |
+| `settings.json`, CLAUDE.md files, anything a hook denied | The user                  |
+| A cut to a ticket criterion the user or a tracker wrote  | The user                  |
+| A rule the meter cannot grade, any new package           | The user                  |
 
 The one exception among CLAUDE.md files is `claude/.claude/scripts/CLAUDE.md`, which the orchestrator rules on.
 
 ## What the factory does not do yet
 
-As of 2026-11-28, each gap is a queue item:
+As of 2026-11-29, each gap is a queue item:
 
-- **Auto-merge.** A passing gate lands a lane with no user step, except for excluded files (settings, CLAUDE.md files,
-  the safety gates). In progress.
-- **Rollback.** One command reverts the last auto-merge and pauses the gate. Queued.
+- **Rollback.** One command reverts the last lane the gate landed and pauses the gate. Queued.
 - **Lane budgets.** A lane stops at its token budget and reports. Queued.
-
-The wait for the user's approval is the human step that the auto-merge item removes.
 
 ## Where to look
 

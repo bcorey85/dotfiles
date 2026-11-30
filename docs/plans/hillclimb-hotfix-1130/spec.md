@@ -16,7 +16,7 @@ A hillclimb page print always fits the harness's Bash result, a Bash call prints
 - [x] Phase 1: Pages that arrive whole, contracts folded in (risk: high)
 - [x] Phase 2: Moments saved as the reader goes (risk: high)
 - [x] Phase 3: Steering files and their answers (risk: high)
-- [ ] Phase 4: Queue template line (risk: low)
+- [x] Phase 4: Queue template line (risk: low)
 - [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 No Phase 0 and no walking skeleton: one phase for each queue item, each useful alone. The shared forms are in Data below.

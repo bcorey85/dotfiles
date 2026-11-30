@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-924 fix notes
+925 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -290,6 +290,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | skill/architect-core | 1 | 0 |
 | skill/coder-core | 1 | 1 |
 | skill/fix | 1 | 1 |
+| skill/hillclimb | 1 | 1 |
 | skill/orient | 1 | 0 |
 | skill/pr-comments | 1 | 0 |
 | skill/verify-branch | 1 | 1 |

@@ -170,7 +170,7 @@ python3 ~/agent-evals/bin/build_queue.py new "<title, no backticks or $>" --by <
 <the moment and what it cost>
 
 ## Done when
-<the check that fails before and passes after>
+<a command or a file read that shows the result; name a test only for a bug that loses work, writes a wrong record, crashes or ships a defect unseen>
 EOF
 ```
 

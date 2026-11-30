@@ -6838,7 +6838,8 @@ class RunNotesLoopTest(ReviewLoopHarness, unittest.TestCase):
                                   capture_output=True, text=True, check=False)
             self.assertEqual(done.returncode, 0, done.stderr)
             (loop_dir,) = set(loop_root.glob("loop-script/*")) - before
-            self.stop_group(int((loop_dir / "loop.pid").read_text()))
+            pid_text = (loop_dir / "loop.pid").read_text()
+            self.stop_group(int(pid_text))
             return loop_dir
 
         def coder_prompts(launch_args):

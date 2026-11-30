@@ -427,7 +427,8 @@ class ReviewScope(NamedTuple):
 
 SCOPE_FILE_FLAG = "--scope-file"
 # Each flag below, when absent, reads as "": the coder runs on its agent's own model (--coder-model),
-# the loop runs the local full check (--ci-gate), and no gate is turned off (--skip-gate).
+# the loop runs the local full check (--ci-gate), no gate is turned off (--skip-gate), and the
+# prompts hold no run notes (--run-notes).
 CODER_MODEL_FLAG = "--coder-model"
 CI_GATE_FLAG = "--ci-gate"
 RUN_NOTES_FLAG = "--run-notes"

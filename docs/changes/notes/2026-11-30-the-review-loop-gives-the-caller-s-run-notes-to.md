@@ -14,7 +14,7 @@ test: "tests/scripts/test_review_loop_script.py::RunNotesLoopTest.test_run_notes
 
 ## Change
 
-The review loop takes a /code run's notes through `--run-notes` and puts them in the prompt of every reviewer and fix coder. Touched: code_review_start.py, phase_start.py, review_launch.py, review_fix.py, review_loop_*.py, stop_file_names.py and the code skill.
+The review loop takes a /code run's notes through `--run-notes` and puts them in the prompt of every reviewer and fix coder. Touched: code_review_start.py, phase_start.py, review_launch.py, review_fix.py, review_loop_*.py, reviewer_dispatch.py, fork_write_scope.py, stop_file_names.py and the code skill.
 
 ## Evidence
 

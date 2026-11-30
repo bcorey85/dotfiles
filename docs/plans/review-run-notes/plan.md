@@ -81,3 +81,7 @@ no other test, and change no assertion of an existing one.
   `skills/code/SKILL.md`: on a resume the loop gets run-notes.txt and the phase's coder gets only the task text's notes;
   and a fresh run that stops before `phase_start.py --new-run` leaves an older run-notes.txt for its resume. That
   session queues the follow-up item.
+- Three files outside the Phase 1 list changed: `review/reviewer_dispatch.py` (its `LOOP_FOLDER` moved to
+  `review_loop_prompt_file.py` and is imported back), `gates/fork_write_scope.py` (its docstring names the run notes
+  file), and `tests/scripts/test_review_loop_nearest.py` (`run_notes=""` in the shared review-run fixture, which
+  `test_review_loop_census.py` also uses).

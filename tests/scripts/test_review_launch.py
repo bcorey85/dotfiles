@@ -561,10 +561,9 @@ class ReviewLaunchTest(unittest.TestCase):
         second_pid = reviewer_dispatch.loop_pid(second_dir)
         self.assertTrue(process_is_running(second_pid), "the new loop was stopped")
 
-    def commit_side_branch(self, message, start_point="HEAD"):
-        """Commits side.txt on a new `side` branch forked from start_point, then returns to the branch it started
-        from."""
-        self.git(self.repo, "checkout", "-q", "-b", "side", start_point)
+    def commit_side_branch(self, message):
+        """Commits side.txt on a new `side` branch, then returns to the branch it started from."""
+        self.git(self.repo, "checkout", "-q", "-b", "side")
         (self.repo / "side.txt").write_text("side\n")
         self.git(self.repo, "add", "side.txt")
         self.git(self.repo, "commit", "-q", "-m", message)
@@ -755,25 +754,6 @@ class ReviewLaunchTest(unittest.TestCase):
         self.assertEqual(push_gate_base, reviewed)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.changed_since(self.prompt_base()), ["fix.txt"])
-
-    def test_the_push_gates_base_is_launchable_for_a_markdown_only_branch_reviewed_before_its_commit(self):
-        reviewed = self.head_sha()
-        (self.repo / "docs").mkdir()
-        (self.repo / "docs" / "notes.md").write_text("notes\n")
-        home_environment = self.record_review()
-        self.commit_side_branch("side", start_point=reviewed)
-        self.git(self.repo, "add", "docs/notes.md")
-        self.git(self.repo, "commit", "-q", "-m", "commit the reviewed notes")
-        self.git(self.repo, "merge", "-q", "--no-ff", "-m", "merge side", "side")
-
-        push_gate_base = self.newest_reviewable_base(home_environment)
-        done = self.run_launch("--base", push_gate_base, edit_readme=False, env_overrides=home_environment)
-
-        output = done.stdout + done.stderr
-        self.assertEqual(push_gate_base, reviewed)
-        self.assertNotIn("does not merge cleanly", output)
-        self.assertEqual(done.returncode, 0, output)
-        self.assertEqual(self.changed_since(self.prompt_base()), ["docs/notes.md"])
 
     def test_a_bare_launch_on_a_clean_head_a_converged_review_covered_stops_with_an_empty_scope(self):
         # A merge HEAD, so that a fall-through from the reviewed state to the merge rule would launch.

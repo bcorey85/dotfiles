@@ -9,7 +9,7 @@ kind: "fix"
 components: ["shared/merge-free-base", "script/code-review-start", "script/phase-start"]
 evidence: ["census"]
 watches: []
-test: "tests/scripts/test_merge_free_base.py::NotesPathConflictTest::test_two_conflicting_pages_each_take_the_parents_side"
+test: "tests/scripts/test_review_launch.py::ReviewLaunchTest::test_the_push_gates_base_is_launchable_after_a_fix_and_a_master_merge_with_a_resolved_page_conflict"
 ---
 
 ## Change

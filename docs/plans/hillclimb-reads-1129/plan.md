@@ -20,7 +20,7 @@ text cut, records the script's own prints, and refuses a run with an unread tran
 ## Phase Status
 
 - [x] Phase 1: the script (risk: low)
-- [ ] Phase 2: the skill text and live runs (risk: low)
+- [x] Phase 2: the skill text and live runs (risk: low)
 
 ## Phase 1: the script
 
@@ -242,7 +242,7 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
 
 #### Automated Verification
 
-- [ ] **Verbs**: still pass after the merge - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_hillclimb_reads.py`
+- [x] **Verbs**: still pass after the merge - `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 python3 tests/parallel_tests.py test_hillclimb_reads.py`
 
 ## Plan Deviations
 
@@ -308,3 +308,8 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
 - Ruling by session dotfiles-hillclimb-reads, 2026-11-29: CI run 46347915073 on 82a8fe135 had no failed test, but ruff
   B008 and the duplicate-name check failed. Four functions are renamed (`load_run`, `read_log_rows`,
   `every_transcript_of`, `build_reads_parser`) and the default window is a constant. `docs/plans` stays as it is.
+- Measured by session dotfiles-hillclimb-reads, 2026-11-29: the main session opened a transcript after `check` passed in
+  5 of 5 on runs. The skill text of 2076af1a2 forbids it before and after `check`: 0 calls in 3 of 3 runs on that text.
+- Ruling by session agent-evals-c3, 2026-11-29: on the new text one on run of session B and two scope proofs, with the
+  earlier-text runs marked as such and no recall claim for the new text beyond that run (n=1). The no-lane proof ran on
+  both texts (session dotfiles-hillclimb-reads).

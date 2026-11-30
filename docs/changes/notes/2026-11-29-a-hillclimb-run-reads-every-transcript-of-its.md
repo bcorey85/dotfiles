@@ -7,7 +7,7 @@ generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-29T00:00:00-06:0
 seq: 12
 kind: "user-rule"
 components: ["skill/hillclimb", "script/hillclimb-reads", "script/transcript-pages", "script/page-groups", "script/reader-compaction"]
-evidence: ["tests", "judgment"]
+evidence: ["tests", "judgment", "live check"]
 watches: []
 test: "tests/scripts/test_hillclimb_reads.py::HillclimbReadsCase::test_check_walk, tests/scripts/test_transcript_pages.py::PageTests::test_page_bodies_join_to_the_rendered_text, tests/scripts/test_read_run_store.py::StoreTests::test_read_needs_print_and_quote, tests/scripts/test_lane_sessions.py::LaneSessionTests::test_lane_found_from_call, tests/scripts/test_run_transcripts.py::RunTranscriptsTests::test_worker_and_bench, tests/scripts/test_page_groups.py::PageGroupsTests::test_every_page_is_in_exactly_one_group, tests/scripts/test_reader_compaction.py::FileVerdictTests::test_a_boundary_after_the_result_row_loses_the_print"
 asked: "2026-11-29: the user asked that a hillclimb run read every transcript of its sessions, subagents included, whole, with no shortcut on cost"
@@ -23,7 +23,81 @@ The rule is the user's. The script is the check that a run kept it.
 
 ## Result
 
-The script and its tests, and the skill text. The live runs are being read; their counts follow.
+No gain in found moments on these synthetic sessions: the runs without the change (off) and with it (on) both found every planted moment. The on arm used about 3 times the fresh tokens (A 896,626 against 284,280 a run, B 776,514 against 270,060 for the runs on the earlier text). What the change adds is the proof that every page was read: each on report starts with the count line of `check`.
+
+### Live runs
+
+Two synthetic sessions hold 25 planted moments: A 9 defects and 7 waste (7 transcripts, 65 pages), B with two lanes 4 defects and 5 waste (9 transcripts, 53 pages). They sit at the start, middle and end of the files, some inside long results. Main session claude-opus-5-5, readers claude-sonnet-5-5. Both arms load a SKILL.md as it ships: off is fix/hillclimb-bar at 017e06c21, on is this branch. Only the tool paths, the price tool and the agent-evals path point at copies or stubs.
+
+Runs per arm per session: 2. agent-evals-c3 cut them from 3 on 2026-11-29, because the fixture is at its ceiling in both arms and a third run cannot show a difference. The runs on-A1, on-A2, on-B1 and on-B2 loaded the text before 2076af1a2. on-B3 loaded the text of 2076af1a2, n=1, so the text as it ships has no recall claim beyond that run.
+
+| run | text | found | missed | found by the readers alone | false lines | moment lines, of them unplanted | main opened a transcript (calls) | seconds |
+|---|---|---|---|---|---|---|---|---|
+| off-A1 | off | 16/16 | 0 | no readers | 1 | 21, 6 | yes, its own dump script | 272 |
+| off-A2 | off | 16/16 | 0 | no readers | 0 | 28, 10 | yes, its own dump script | 278 |
+| off-B1 | off | 9/9 | 0 | no readers | 0 | 13, 4 | yes, its own dump script | 418 |
+| off-B2 | off | 9/9 | 0 | no readers | 0 | 14, 5 | yes, its own dump script | 244 |
+| on-A1 | earlier | 16/16 | 0 | 16/16 | 1 | 30, 8 | 2 | 306 |
+| on-A2 | earlier | 16/16 | 0 | 16/16 | 0 | 36, 13 | 4 | 351 |
+| on-B1 | earlier | 9/9 | 0 | 9/9 | 0 | 78, 56 | 4 | 425 |
+| on-B2 | earlier | 9/9 | 0 | 9/9 | 1 | 120, 94 | 8 | 420 |
+| on-B3 | 2076af1a2 | 9/9 | 0 | 9/9 | 0 | 90, 70 | 0 | 465 |
+
+The spread of found is 0 in every cell. No moment came only from the main session's look. On the earlier text the main session opened a transcript in 5 of 5 runs, each time after `check` passed. The text of 2076af1a2 forbids it before and after `check`; a script over the calls counts 0 in 3 of 3 runs (on-B3 and two scope proofs).
+
+The hand check of false lines was not blind. A false line here is a quote or a claim no transcript holds: "no behavior changes" in off-A1 and "callers pass a list, none changes it" in on-A1 and on-B2, each a misquote. Most unplanted lines of on-B1, on-B2 and on-B3 name a true flaw of the filler: 82 of 82 `rg` outputs name neither searched function, 93 of 94 one-test files print another pass count, 118 of 190 edit anchors are in the file more than once.
+
+### Tokens by model (fresh / cache read / output)
+
+| run | claude-opus-5-5 | claude-sonnet-5-5 |
+|---|---|---|
+| off-A1 | 273,407 / 1,090,489 / 29,937 | none |
+| off-A2 | 295,144 / 952,565 / 31,644 | none |
+| off-B1 | 305,130 / 920,613 / 32,890 | none |
+| off-B2 | 234,989 / 1,133,294 / 27,638 | none |
+| on-A1 | 124,614 / 1,803,740 / 26,921 | 760,497 / 3,845,036 / 38,208 |
+| on-A2 | 117,291 / 1,434,595 / 30,512 | 790,850 / 3,897,025 / 37,400 |
+| on-B1 | 170,922 / 1,619,224 / 46,362 | 594,678 / 2,797,088 / 36,704 |
+| on-B2 | 199,688 / 1,941,809 / 43,560 | 587,740 / 3,021,269 / 35,953 |
+| on-B3 | 164,610 / 1,820,153 / 45,919 | 621,250 / 3,897,867 / 52,379 |
+| scope, no lane (earlier text) | 85,553 / 798,734 / 15,302 | 66,801 / 301,856 / 5,231 |
+| scope, no lane (2076af1a2) | 69,661 / 793,741 / 10,836 | 70,801 / 389,038 / 8,638 |
+| scope, two sessions (2076af1a2) | 83,266 / 924,646 / 14,763 | 102,095 / 658,439 / 13,048 |
+
+All 12 runs: 8,875,418 fresh, 53,254,310 cache read, 976,276 output, under the 9M fresh cap.
+
+### How the off arm found them
+
+The old text names `mcp__ledger__session`. Each off run called it 3 to 6 times first, saw that it leaves out tool inputs and cuts results, and then wrote its own dump script over every transcript file (A 7 of 7, B 9 of 9), with Bash calls only (32, 28, 27 and 23), no Read and no subagent. The scripts clipped the text (off-A1: 160 characters of a result; off-A2: 110 to 700 of a row; off-B1: 500 of a result) and dropped templated filler by regex, so the planted rows stood out. Inference: that works because the synthetic filler is a few repeated sentences, and real text is not. No run opened the list of planted moments, the generator or the grader.
+
+### Report order, prices and scope
+
+- First line: on-A1 and on-A2 "read 7 of 7 transcripts, 65 of 65 pages, every read page quoted"; on-B1, on-B2 and on-B3 "read 9 of 9 transcripts, 53 of 53 pages, every read page quoted".
+- Waste comes first, largest price first, in 5 of 5 on reports, and each queued a waste seen once with a toolkit cause: seven rebuilds (871,466 tokens) in on-A1, a relayed report (221,725) in on-A2, three review rounds (331,379) in on-B1, on-B2 and on-B3.
+- Queued candidates whose price line equals what `moment_price.py` prints for the same range: off 5 of 5, 9 of 9, 7 of 7, 7 of 7; on 3 of 3, 9 of 9, 5 of 5, 7 of 7, 7 of 7.
+- Scope with no argument and no lane, two runs: 2 transcripts read, `cccc3333-0000-4000-8000-00000000000c.jsonl` (top-level, 5 pages) and `agent-9487947bd6ec94aae.jsonl` (coder, 2 pages): "read 2 of 2 transcripts, 7 of 7 pages".
+- Scope with no argument and one lane: 4 transcripts read, the main session (5 pages), its coder (2 pages), the lane session `…0e.jsonl` (1 page) and the lane's coder `agent-a24deb3d5dc52054c.jsonl` (2 pages): "read 4 of 4 transcripts, 10 of 10 pages". These sessions have no ledger rows, so their prices read `unpriced:`.
+
+### The reader model
+
+The planted moments tell no model apart: Sonnet finds 14 of 14 on session A's subagent files, which is the ceiling. That says nothing about Sonnet against Opus on harder text. Sonnet is used because the fixture gives no reason for another, not for its cost.
+
+Pick runs on the old group size (13 pages, 52 in all, 14 planted moments), not pooled with the rerun:
+
+| run | found | lines | fresh / cache read / output |
+|---|---|---|---|
+| Sonnet 1 | 14 | 83 | 0.659M / 4.11M / 37.8k |
+| Sonnet 2 | 13, missed C1 | 98 | 0.622M / 4.09M / 41.0k |
+| Haiku 1 | 14 | 234 | 0.784M / 4.48M / 159.9k |
+| Haiku 2 | 12, missed W7 and C3 | 196 | 0.711M / 4.43M / 128.8k |
+
+Every miss came from one 13-page group whose reader compacted at about 148,000 tokens. A page costs a reader 11,000 to 13,000 tokens, so a group now holds at most 8 pages. Rerun of that group, split in two, with Sonnet twice: 3 of 3 (C1, W7, C3) both times, 14 of 14 pages, no compaction, 0.199M / 1.094M / 12.4k and 0.181M / 1.012M / 12.4k.
+
+Of 30,528 subagent transcripts on one machine, 839 compacted, and all 839 hold both rows that the script looks for.
+
+### Not run yet
+
+The run on a real session comes after the merge; agent-evals-c3 makes it.
 
 ## Watch
 

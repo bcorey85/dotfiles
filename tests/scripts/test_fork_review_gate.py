@@ -6,6 +6,7 @@ SubagentHandback event and the plan, not from a real stop."""
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,14 +32,14 @@ class ForkReviewGateTests(unittest.TestCase):
     def write_records(self, *records, torn_tail=""):
         self.transcript.write_text(ft.jsonl_text(records, torn_tail))
 
-    def run_gate(self, **overrides):
+    def run_gate(self, gate=GATE, **overrides):
         hook = {"hook_event_name": "SubagentStop", "agent_type": "code-fork", "agent_id": AGENT_ID,
                 "agent_transcript_path": str(self.transcript), "session_id": "s1", "cwd": str(self.root),
                 "stop_hook_active": False, "last_assistant_message": "Done."}
         hook.update(overrides)
         hook = {name: value for name, value in hook.items() if value is not None}
         env = {name: value for name, value in os.environ.items() if name != "CLAUDE_SKIP_HOOKS"}
-        return subprocess.run([sys.executable, "-B", str(GATE)], input=json.dumps(hook), env=env,
+        return subprocess.run([sys.executable, "-B", str(gate)], input=json.dumps(hook), env=env,
                               capture_output=True, text=True, check=False)
 
     def assert_sent_back(self, done):
@@ -322,6 +323,39 @@ class ForkReviewGateTests(unittest.TestCase):
 
         self.assert_passes(done)
         self.assertIn(f"fork-review: cannot read {self.transcript}", done.stderr)
+
+    def test_a_fork_with_no_review_and_a_ticked_close_pass_gets_both_reasons(self):
+        plan = self.root / "spec.md"
+        plan.write_text("# Plan\n\n## Phase Status\n\n- [x] Phase 1: Close pass (risk: high)\n\n"
+                        "## Phase 1: Close pass\n\n### Success Criteria\n\n- [x] done\n")
+        tick = ft.tool_record("Edit", {"file_path": str(plan), "old_string": "- [ ] Phase 1: Close pass",
+                                       "new_string": "- [x] Phase 1: Close pass"})
+        self.transcript.write_text(ft.FIXTURE.read_text())
+        coder = self.root / "agent-c1.jsonl"
+        coder.write_text(ft.jsonl_text([tick]))
+        coder.with_suffix(".meta.json").write_text(json.dumps({"agentType": "coder", "parentAgentId": AGENT_ID}))
+
+        done = self.run_gate()
+
+        decision = json.loads(done.stdout)
+        self.assertIn(fork_review.REASON, decision["reason"])
+        self.assertIn(f"ticked the close pass of {plan}", decision["reason"])
+
+    def test_a_crash_in_the_close_pass_check_still_sends_the_review_reason(self):
+        scripts = self.root / "scripts"
+        shutil.copytree(GATE.parent.parent, scripts, ignore=shutil.ignore_patterns("__pycache__"))
+        copied_gate = scripts / "gates" / "staged_claim_gate.py"
+        (scripts / "lib" / "fork_close_pass.py").write_text(
+            "def close_pass_reason(hook):\n    raise RuntimeError('boom')\n")
+        self.transcript.write_text(ft.FIXTURE.read_text())
+
+        done = self.run_gate(gate=copied_gate)
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        decision = json.loads(done.stdout)
+        self.assertEqual("block", decision["decision"])
+        self.assertIn("ran no review of it", decision["reason"])
+        self.assertIn("staged-claim-gate: fork_close_pass skipped", done.stderr)
 
     def test_torn_last_line_is_skipped(self):
         self.transcript.write_text(ft.FIXTURE.read_text() + '{"type": "assistant", "message": {"rol')

@@ -45,12 +45,26 @@ RUN_SCRIPT = re.compile(r"(^|/)tests/" + re.escape(RUN_SCRIPT_NAME) + "$")
 # A command that holds none of these words runs no test: skip the heavy check_scope import for it.
 TEST_WORDS = re.compile(r"test|jest|mocha|run\.sh", re.I)
 HELP_FLAGS = {"--help", "-h", "--version", "-V"}
+# The log every check deny text names; gates import it, never a second copy.
+CHECK_LOG = "/tmp/check.log"
+LOG_REDIRECT = f"> {CHECK_LOG} 2>&1"
+# Each example sends the output to the log with no pipe and no later step, so the call exits with the runner's code.
+# The first names one test module (passes in the foreground); the second is the full suite (needs run_in_background in
+# a main session).
+EXAMPLE_COMMANDS = (f"{CAPPED_PREFIX} python3 -m unittest test_x {LOG_REDIRECT}",
+                    f"{CAPPED_PREFIX} bash tests/run.sh {LOG_REDIRECT}")
+EXIT_CODE_CLAUSE = (f"Send the output to the log with `{LOG_REDIRECT}`, with no pipe and no later step, and read "
+                    f"the log in a later call: a pipe into tail or a later step in the same call can hide a "
+                    f"failing exit. "
+                    f"When another session may be running checks, use a log name of your own in place of the "
+                    f"shared one.")
 DENY_TEXT = (f"A test run outside a memory cap can take all the memory on this machine and end every session on it. "
              f"Put `{CAPPED_PREFIX}` in front of the test program in each test step: the run must go in the "
              f"shared slice {TEST_SLICE}, which caps all test runs together. For example "
-             f"`{CAPPED_PREFIX} python3 -m unittest discover | tail -20` or "
-             f"`{CAPPED_PREFIX} bash tests/run.sh`. A run that goes past {MEMORY_MAX} is then killed alone and "
-             f"your session survives.")
+             f"`{EXAMPLE_COMMANDS[0]}` or `{EXAMPLE_COMMANDS[1]}` (in a main session the full suite needs "
+             f"run_in_background set to true). "
+             f"A run that goes past {MEMORY_MAX} is then killed alone and your session survives. "
+             f"{EXIT_CODE_CLAUSE}")
 # systemd appends `.slice` to a slice name that lacks it.
 SHARED_SLICE_NAMES = {TEST_SLICE, TEST_SLICE.removesuffix(".slice")}
 # Every systemd-run option that takes its value as the next word (`systemd-run --help`); the program starts after them.
@@ -80,10 +94,10 @@ def cap_available():
 def background_deny_text():
     """The deny text for a full suite run in the foreground: it names the memory cap only where cap_available."""
     cap_clause = f", inside the cap (`{CAPPED_PREFIX} <test command>`)" if cap_available() else ""
-    return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the same command with "
-            f"the Bash tool's run_in_background set to true{cap_clause}, then go on with other work or end the turn "
-            f"until the completion notice arrives. A run of one or a few named test files may stay in the "
-            f"foreground.")
+    return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "
+            f"with the Bash tool's run_in_background set to true{cap_clause}, "
+            f"then go on with other work or end the turn until the completion notice arrives. "
+            f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground.")
 
 
 def capped_shell_argv(program, command):
@@ -119,14 +133,18 @@ def run_script_word(words):
     return words[0]
 
 
+def is_systemd_run(words):
+    """True when the step's program word is `systemd-run`, bare or by a path. False for no words."""
+    return bool(words) and os.path.basename(words[0]) == "systemd-run"
+
+
 def step_is_uncapped_test_run(words):
     words = shell_command.without_assignments(words)
     if not words or HELP_FLAGS.intersection(words):
         return False
 
     wrapped_words = shell_command.command_after_wrappers(words)
-    names_systemd_run = bool(wrapped_words) and os.path.basename(wrapped_words[0]) == "systemd-run"
-    if names_systemd_run and systemd_run_slice(wrapped_words) in SHARED_SLICE_NAMES:
+    if is_systemd_run(wrapped_words) and systemd_run_slice(wrapped_words) in SHARED_SLICE_NAMES:
         return False
     return runs_tests_in(program_words(words))
 
@@ -258,7 +276,7 @@ def systemd_run_options_end(words):
 
 def program_after_systemd_run(words):
     """The words of the program a `systemd-run` step runs, or the words unchanged for any other step."""
-    if os.path.basename(words[0]) != "systemd-run":
+    if not is_systemd_run(words):
         return words
 
     return words[systemd_run_options_end(words):]
@@ -275,7 +293,9 @@ def systemd_run_slice(words):
 
 def is_full_unittest_run(words):
     """True for `python -m unittest` with no module name, or with `discover` (whatever directory or pattern)."""
-    if len(words) < 3 or words[1:3] != ["-m", "unittest"]:
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    if len(words) < 3 or words[1:3] != check_scope.UNITTEST_MODULE_WORDS:
         return False
 
     positional_words = [word for word in words[3:] if not word.startswith("-")]
@@ -313,3 +333,156 @@ def foreground_full_suite(command):
     except ValueError:
         return False
     return any(step_is_full_suite(words) for words in steps)
+
+
+# Wrappers that run the next program in the folder the shell is in.
+STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",
+                              "setsid", "detach", "ionice", "unbuffer", "taskset", "nocorrect", "noglob", "-"})
+# The systemd-run flags (options with no value) a scope may carry and still run the program in the shell's folder.
+SCOPE_FLAG_OPTIONS = {"--user", "--scope", "--quiet"}
+CURRENT_FOLDER = "."
+
+
+def wrappers_stay_in_folder(words):
+    """True when every wrapper in front of the command moves nothing: each is in STAYING_WRAPPERS or a group word,
+    and no `env` among them is followed by an option (`env -C dir`)."""
+    chain = shell_command.wrapper_chain(words)
+    allowed = STAYING_WRAPPERS | shell_command.GROUP_WORDS
+    if any(name not in allowed for name in chain[:-1]):
+        return False
+
+    program = shell_command.command_after_wrappers(words)
+    wrapper_words = words[:len(words) - len(program)]
+    for index, word in enumerate(wrapper_words):
+        if os.path.basename(word) == "env" and words[index + 1].startswith("-"):
+            return False
+    return True
+
+
+def scope_option_stays_in_folder(option, value):
+    """True for one systemd-run option that leaves the program in the shell's folder, in the `--x v` or `--x=v`
+    spelling only."""
+    if option in SCOPE_FLAG_OPTIONS:
+        return True
+
+    name, equals, joined_value = option.partition("=")
+    if name == "--slice":
+        return True
+    if option == "-p":
+        return value.startswith("Memory")
+    if name == "--property":
+        property_value = joined_value if equals else value
+        return property_value.startswith("Memory")
+    return False
+
+
+def scope_stays_in_folder(words):
+    """True when a `systemd-run` step is a scope with only the options of SCOPE_FLAG_OPTIONS, a slice and a Memory
+    property."""
+    options, _end = shell_command.command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)
+    if "--scope" not in [option for option, _value in options]:
+        return False
+    return all(scope_option_stays_in_folder(option, value) for option, value in options)
+
+
+def step_stays_in_folder(words):
+    """True when nothing in front of the step's program (wrappers, a `systemd-run` scope) can move its folder."""
+    words = shell_command.without_assignments(words)
+    if not wrappers_stay_in_folder(words):
+        return False
+
+    wrapped_words = shell_command.command_after_wrappers(words)
+    if not is_systemd_run(wrapped_words):
+        return True
+    if not scope_stays_in_folder(wrapped_words):
+        return False
+    return wrappers_stay_in_folder(program_after_systemd_run(wrapped_words))
+
+
+def unittest_start_folder(words):
+    """The folder `python -m unittest` starts in, from the words after `unittest` with one leading `discover` dropped:
+    the last `-s` value, else the current folder. None when any word is not a known option or its value, when `-k` is
+    given, or when a `-p` or `--pattern` value is not in FULL_SUITE_PATTERNS."""
+    if words[:1] == ["discover"]:
+        words = words[1:]
+
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    value_options = {*check_scope.UNITTEST_START_OPTIONS, *check_scope.UNITTEST_PATTERN_OPTIONS}
+    options, end = shell_command.command_options(["unittest", *words], value_options)
+    if end != len(words) + 1:
+        return None
+
+    start_folder = CURRENT_FOLDER
+    for option, value in options:
+        if option not in check_scope.UNITTEST_FLAG_OPTIONS | value_options:
+            return None
+        if option in value_options and value is None:
+            return None
+        if option in check_scope.UNITTEST_PATTERN_OPTIONS and value not in check_scope.FULL_SUITE_PATTERNS:
+            return None
+        if option in check_scope.UNITTEST_START_OPTIONS:
+            start_folder = value
+    return start_folder
+
+
+def suite_place_word(words):
+    """The word that says which repo a full-suite step runs in: the run script, the runner script, the start folder
+    of a `unittest` run, or the current folder for a bare pytest. None for any other program."""
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    if runs_test_script(words):
+        return run_script_word(words)
+    if check_scope.step_runs_test_runner_script(words):
+        return words[1]
+
+    program = os.path.basename(words[0])
+    is_python = check_scope.PYTHON_PROGRAM.fullmatch(program) is not None
+    if is_python and words[1:3] == check_scope.UNITTEST_MODULE_WORDS:
+        return unittest_start_folder(words[3:])
+    if is_python and words[1:] == check_scope.PYTEST_MODULE_WORDS:
+        return CURRENT_FOLDER
+    if words == ["pytest"]:
+        return CURRENT_FOLDER
+    return None
+
+
+def suite_step_place(placed):
+    """The absolute place of one placed command, or None when it is no full-suite step or its place is in doubt."""
+    import shell_directory  # pylint: disable=import-outside-toplevel
+
+    if placed.directory is None or not step_is_full_suite(placed.simple_command):
+        return None
+    if not step_stays_in_folder(placed.simple_command):
+        return None
+
+    words = shell_command.without_assignments(placed.simple_command)
+    word = suite_place_word(program_words(words))
+    if word is None or shell_directory.UNREAD_FOLDER.search(word):
+        return None
+
+    relative_place = shell_directory.path_word(word)
+    place = os.path.normpath(os.path.join(placed.directory, relative_place))
+    if not os.path.isabs(place):
+        return None
+    return place
+
+
+def full_suite_places(command, start_dir):
+    """The absolute place of each full-suite step of the command, in order, judged from `start_dir`. A step whose
+    place is in doubt has no place and is left out, as is every step of a command that holds a substitution or
+    that the parser cannot read."""
+    import shell_steps  # pylint: disable=import-outside-toplevel
+
+    if not TEST_WORDS.search(command):
+        return []
+    try:
+        code = shell_code(command)
+        if shell_command.substitution_spans(code):
+            return []
+        placed_steps = list(shell_steps.placed_commands(code, start_dir))
+    except ValueError:
+        return []
+
+    places = [suite_step_place(placed) for placed in placed_steps]
+    return [place for place in places if place is not None]

@@ -2,6 +2,7 @@
 
 Agents, skills, hooks, and rules for Claude Code. Stowed to `~/.claude/`.
 Why the agents have this shape: [docs/agent-evals.md](../../docs/agent-evals.md).
+How the toolkit itself gets better: [docs/improvement-loop.md](../../docs/improvement-loop.md).
 
 ## Telemetry: off by default
 
@@ -116,7 +117,11 @@ Then the phase boundary:
 `/commit` drafts the message from the staged diff, scans for secrets, commits,
 and pushes. It never stages. `git-discipline-gate` denies a `git push` or
 `gh pr create` whose HEAD changed code after the last converged review of
-that repo; a lone plain `git push` of one branch whose commits, none a merge, each change only notes paths passes.
+that repo. It also denies a `git push` that the gate can place and that sends the checked-out branch while that
+branch holds an unruled phase ask, unless the open batch holds a user-only ask (a note instead); `gh pr create` and
+a push after a `switch` or HEAD-moving `checkout` earlier in the same command and folder are not checked for asks. A lone plain
+`git push` of one branch whose commits, none a merge, each change only notes paths passes.
+With the suites-on-GitHub setting on, a lone plain `git push` to `origin` of a linked worktree's own lane branch passes the review check too, unless the branch is main, master, origin's default or a never-exempt branch; the ask check still applies.
 
 ### 4. Closing phase — after the last `/code` phase
 

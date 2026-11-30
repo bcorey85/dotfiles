@@ -1,18 +1,18 @@
 # Lane brief
 
-A lane is a session started in its own worktree by `herdr-worktree` from its brief. Its brief names the task and the
-orchestrating session, then points here. `<orchestrator>` below is that session's name.
+A lane is a session started in its own worktree from a brief. `<orchestrator>` is the session that brief reports to.
 
 ## Report only to the orchestrator
 
 - Send every question for the user, every ruling you need, every command for the user and your final report to
   `<orchestrator>` with SendMessage. Never ask in your own pane.
+- Build a pick that stays inside the brief's files and acceptance criteria, and list it in the final report. Ask only
+  for one that cuts or narrows a criterion, leaves those files or needs the user.
 - If the user types in your pane, forward the request to `<orchestrator>` in your own words and go on.
 
 ## Run every phase through
 
-- Run the plan from its first phase to its last: `/eng-spec`, then `/code`, then `/verify-branch`. Never code
-  directly.
+- Run every phase of the plan: `/eng-spec`, then `/code`, then `/verify-branch`. Never code directly.
 - Commit each phase on your branch when it passes, and go on to the next phase. A phase end is not a stop: never wait
   for a go-ahead to commit or start the next phase.
 - Stop only for a decision the plan cannot settle, a hook that denies a step, or a failure after three attempts.
@@ -45,6 +45,16 @@ When the lane edits files under `claude/.claude/` in dotfiles:
 - Before a full suite or a heavy run, check `free -g`. Under 8 GB available, wait and tell `<orchestrator>`.
 - Run the suite with a memory cap and in the background:
   `systemd-run --user --scope --quiet --slice=tests.slice -p MemoryMax=8G -p MemorySwapMax=0 bash tests/run.sh > <log> 2>&1`.
+
+## Suites on GitHub (only when the first line of `/etc/claude-toolkit/suites-on-github` is `on`)
+
+- The result that counts is a run of the repo's test workflow on the exact hash you pushed, completed with `success`:
+  `gh run list --commit <full hash> --json databaseId,workflowName,headSha,status,conclusion`. A run that is cancelled,
+  still going or on another hash does not count.
+- A push that changes no path in the workflow's `on.push.paths`, such as docs only, starts no run. The branch's newest
+  run counts for it when that run completed with `success` and `git diff --name-only <its headSha> <pushed hash>` lists
+  no such path. Report the run id and both hashes. With no such run, ask `<orchestrator>`; never push a commit only to
+  start one.
 
 ## Final report
 

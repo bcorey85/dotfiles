@@ -28,6 +28,7 @@ NO_SUCH_SECTION_TEXT = "no such section"
 class BranchDeletion:
     failure: str | None = None  # why the branch stays; None when it is deleted
     warning: str | None = None  # a problem after a successful delete
+    unmerged: bool = False  # the branch stays because its tip is on no merge target
 
 
 def ahead_text(repo, name, linked=()):
@@ -74,7 +75,8 @@ def delete_branch(repo, name, linked=()):
     if verdict.error is not None:
         return BranchDeletion(failure=verdict.error)
     if verdict.target is None:
-        return BranchDeletion(failure=f"its tip {tip[:8]} is not on {not_on_text(repo, name, linked)}")
+        return BranchDeletion(failure=f"its tip {tip[:8]} is not on {not_on_text(repo, name, linked)}",
+                              unmerged=True)
     deleted = git(repo.main_path, "update-ref", "-d", f"{HEADS_PREFIX}{name}", tip)
     if deleted.returncode != 0:
         return BranchDeletion(failure="git update-ref -d refused (the tip moved or the ref is locked): "

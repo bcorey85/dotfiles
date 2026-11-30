@@ -16,6 +16,9 @@ import toolkit_paths
 from test_loop_transcript import INTERRUPT_SHAPES, assistant_record, interrupt_record
 from test_open_child_gate import launch, launch_result, notification
 
+sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import loop_transcript
+
 SCRIPT = os.environ.get("FORK_CHILDREN_SCRIPT") or str(toolkit_paths.CODE_DIR / "fork_children.py")
 
 FORK_ID = "a" + "1" * 16
@@ -452,6 +455,19 @@ class ForkChildrenTest(unittest.TestCase):
                 proc = self.run_script([*args, "--repo", self.repo])
                 self.assertEqual(proc.returncode, 2, proc.stderr)
                 self.assertEqual(proc.stdout, "")
+
+    def test_the_report_names_only_the_children_whose_meta_names_the_fork(self):
+        self.write_fork([assistant_record()])
+        self.write_agent(CODER_ID, [assistant_record()], {"agentType": "coder", "parentAgentId": FORK_ID})
+        self.write_agent(OTHER_ID, [assistant_record()], {"agentType": "coder", "parentAgentId": "a" + "3" * 16})
+        fork_transcript = os.path.join(self.subagents, f"agent-{FORK_ID}.jsonl")
+
+        named = loop_transcript.children_named_by_meta(fork_transcript, FORK_ID)
+
+        self.assertEqual([CODER_ID], named)
+        children = self.report()["children"]
+        self.assertIn(CODER_ID, children)
+        self.assertNotIn(OTHER_ID, children)
 
 
 class StopLoopBranchTest(unittest.TestCase):

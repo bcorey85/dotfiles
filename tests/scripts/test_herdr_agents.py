@@ -63,6 +63,20 @@ class HerdrAgentsTest(unittest.TestCase):
             herdr_agents.herdr_reply(["agent", "list"])
         self.assertIn("herdr-api agent list failed", str(raised.exception))
 
+    def test_herdr_api_gives_stdout_on_success_and_none_on_each_failure(self):
+        self.stub_herdr_api('echo "got $@"')
+        answered = herdr_agents.herdr_api("agent", "read", "p1")
+        self.stub_herdr_api("echo partial; exit 1")
+        failed_exit = herdr_agents.herdr_api("agent", "read", "p1")
+        self.stub_herdr_api("exec sleep 5")
+        with unittest.mock.patch.object(herdr_agents, "HERDR_CALL_TIMEOUT_SECONDS", 0.2):
+            timed_out = herdr_agents.herdr_api("agent", "read", "p1")
+        with unittest.mock.patch.dict(os.environ, {"PATH": str(self.root / "empty")}):
+            missing = herdr_agents.herdr_api("agent", "read", "p1")
+
+        self.assertEqual("got agent read p1\n", answered)
+        self.assertEqual((None, None, None), (failed_exit, timed_out, missing))
+
     def test_agents_in_matches_the_folder_itself_a_nested_folder_and_a_symlink_to_it(self):
         folder = self.root / "lane"
         (folder / "deeper").mkdir(parents=True)
@@ -75,6 +89,13 @@ class HerdrAgentsTest(unittest.TestCase):
         inside = herdr_agents.agents_in(folder, agents)
 
         self.assertEqual(["same", "nested", "linked"], [agent["pane_id"] for agent in inside])
+
+    def test_is_waiting_is_true_for_idle_and_done_only(self):
+        for status, expected in (("idle", True), ("done", True), ("working", False), ("blocked", False),
+                                 (None, False)):
+            with self.subTest(status):
+                self.assertEqual(expected, herdr_agents.is_waiting({"agent_status": status}))
+        self.assertFalse(herdr_agents.is_waiting({}))
 
     def test_agents_in_skips_a_sibling_with_a_shared_prefix_and_an_agent_without_a_usable_cwd(self):
         folder = self.root / "lane"

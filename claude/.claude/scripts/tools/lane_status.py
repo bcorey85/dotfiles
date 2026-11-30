@@ -27,15 +27,18 @@ works. It keeps the last run's lines in `${XDG_STATE_HOME:-~/.local/state}/lane-
 `XDG_STATE_HOME` is ignored.
 
 --git prints only the open lanes, one line each, and exits 0, or 2 on a bad lane file (the message is on stderr):
-  <name>: <branch>, merged|no commits|<N> ahead / <M> behind, <K> dirty, reports_to <session or ->
+  <name>: <branch>, merged|no commits|<N> ahead / <M> behind, <K> dirty, <owner>
                                    `no commits`: the branch holds nothing new and its tip commit is older than the
                                    lane's started_at, so the lane never committed (it is never `merged`)
-  <name>: <branch>, merged, <K> dirty, finished idle (Claude RSS <size>), reports_to <session or ->
+  <name>: <branch>, merged, <K> dirty, finished idle (Claude RSS <size>), <owner>
                                    a merged lane whose claude agent is idle or done; the size is the summed RSS of the
                                    claude processes whose working folder is inside the worktree (`unreadable` when
                                    the process table cannot be read, `unknown` where it holds no working folders)
-  <name>: <branch>, worktree gone, reports_to <session or ->
-  <name>: <branch>, git failed (<reason>), reports_to <session or ->
+  <name>: <branch>, worktree gone, <owner>
+  <name>: <branch>, git failed (<reason>), <owner>
+  <owner> is `owner <name> (live)` (the live name of the session id the lane records, or the id when that session has
+  no name), `orchestrator gone (<id>)` when no live session holds that id, or `reports_to <name or ->` for a lane
+  that records no session id.
 The state is against origin/HEAD of the lane's main checkout, else origin/master, else origin/main; the dirty count
 is the `git status --porcelain` line count of the lane's worktree.
 
@@ -61,12 +64,12 @@ import loop_transcript
 import process_group
 import process_table
 import script_utils
+import session_registry
 import system_resources
 
 EXIT_PROBLEMS = 1
 EXIT_FAILED = 2
 WORKING_STATUS = "working"
-FINISHED_STATUSES = ("idle", "done")
 CLAUDE_COMMAND = "claude"
 CHANGES_FLAG = "--changes"
 GIT_FLAG = "--git"
@@ -362,27 +365,39 @@ def finished_idle_text(lane, state, agents, process_rows):
     inside = herdr_agents.agents_in(lane["worktree"], agents)
     if not inside:
         return ""
-    if any(agent.get("agent_status") not in FINISHED_STATUSES for agent in inside):
+    if not all(herdr_agents.is_waiting(agent) for agent in inside):
         return ""
     return f", finished idle (Claude RSS {claude_rss_text(lane['worktree'], process_rows)})"
 
 
+def owner_text(lane):
+    """Who owns the lane: `owner <live name or id> (live)`, `orchestrator gone (<id>)` when no live session holds the
+    recorded id, or `reports_to <name or ->` when the entry records no session id."""
+    orchestrator = lane.get("orchestrator")
+    if orchestrator is None:
+        return f"reports_to {lane['reports_to'] or '-'}"
+    label = session_registry.live_owner_label(orchestrator)
+    if label is None:
+        return f"orchestrator gone ({orchestrator})"
+    return f"owner {label} (live)"
+
+
 def lane_git_line(lane, agents, process_rows):
-    """One line for an open lane: name, branch, merge state, dirty count, the finished-idle mark and reports_to; the
+    """One line for an open lane: name, branch, merge state, dirty count, the finished-idle mark and the owner; the
     reason in place of the state and count when the worktree is gone or a git call fails."""
-    reports_to = lane["reports_to"] or "-"
+    owner = owner_text(lane)
     head = f"{lane['name']}: {lane['branch']}"
     if not os.path.isdir(lane["worktree"]):
-        return f"{head}, worktree gone, reports_to {reports_to}"
+        return f"{head}, worktree gone, {owner}"
 
     try:
         state = merge_state(lane)
         dirty = dirty_count(lane["worktree"])
     except GitStateError as error:
         reason = str(error).replace("\n", " ")
-        return f"{head}, git failed ({reason}), reports_to {reports_to}"
+        return f"{head}, git failed ({reason}), {owner}"
     finished = finished_idle_text(lane, state, agents, process_rows)
-    return f"{head}, {state}, {dirty} dirty{finished}, reports_to {reports_to}"
+    return f"{head}, {state}, {dirty} dirty{finished}, {owner}"
 
 
 def seen_file():

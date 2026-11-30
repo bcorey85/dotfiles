@@ -423,6 +423,27 @@ def subagent_entries(folder, report_torn=False):
         yield agent_id, transcript, agent_meta(transcript, report_torn)
 
 
+def own_tool_calls(transcript_path):
+    """The (tool name, input dict) of each call the transcript's own records make, oldest first. A torn byte reads as a
+    replacement character."""
+    calls = []
+    with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
+        for line in transcript:
+            record = script_utils.transcript_record(line)
+            if record is None or not script_utils.makes_own_calls(record):
+                continue
+            calls += script_utils.record_tool_calls(record)
+    return calls
+
+
+def children_named_by_meta(fork_transcript, fork_id, report_torn=True):
+    """The agent ids of the sibling transcripts whose meta names the code-fork as parent. `report_torn` is
+    agent_meta's."""
+    folder = pathlib.Path(fork_transcript).parent
+    entries = subagent_entries(folder, report_torn=report_torn)
+    return [agent_id for agent_id, _transcript, meta in entries if meta.get("parentAgentId") == fork_id]
+
+
 def finished_by_meta(transcript_path):
     """Whether the transcript's meta file says the subagent finished."""
     return bool(agent_meta(transcript_path).get("finished"))
@@ -518,6 +539,30 @@ def block_texts(content):
     return [str(block.get("text") or "") for block in text_blocks]
 
 
+def record_content(record):
+    """The message content of a record when it is a str or a list, else None."""
+    message = record.get("message")
+    if not isinstance(message, dict):
+        return None
+    content = message.get("content")
+    if not isinstance(content, (str, list)):
+        return None
+    return content
+
+
+def record_texts(record):
+    """The text of each text block of a record's message; [] when the content is not a str or a list."""
+    content = record_content(record)
+    return block_texts(content)
+
+
+def is_interrupt(record):
+    """A user record whose text starts with INTERRUPT_PREFIX."""
+    if record.get("type") != "user":
+        return False
+    return any(text.startswith(INTERRUPT_PREFIX) for text in record_texts(record))
+
+
 def agent_interrupted(transcript_path):
     """Whether the subagent whose transcript this is was stopped: its last record is a user record whose text starts
     with INTERRUPT_PREFIX. A stopped agent writes nothing after that record. False for a transcript that is not
@@ -525,10 +570,7 @@ def agent_interrupted(transcript_path):
     last_record = script_utils.last_transcript_record(transcript_path)
     if last_record is None:
         return False
-    if last_record.get("type") != "user":
-        return False
-    texts = block_texts((last_record.get("message") or {}).get("content"))
-    return any(text.startswith(INTERRUPT_PREFIX) for text in texts)
+    return is_interrupt(last_record)
 
 
 def last_coder_step(transcript):
@@ -570,7 +612,7 @@ def missing_receipt_reason(transcript, cwd=None):
     """Why no full-check receipt is valid for the repo the loop reviewed (else the repo holding cwd, the process cwd
     when empty), or None when one is. None too when that place is no git work tree: it keeps no receipts, so the gate
     fails open there rather than ask for one that cannot exist. This gate alone accepts a receipt of a run the caller
-    skipped."""
+    or the setting skipped."""
     repo = transcript.reviewed_repo(cwd or os.getcwd())
     if repo is None:
         return None

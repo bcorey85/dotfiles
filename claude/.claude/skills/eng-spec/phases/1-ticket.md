@@ -17,5 +17,6 @@
    **area** touched plus the date, never the change (`invoice-export-0808`, not
    `fix-slow-invoice-export`). `Write` the ticket **verbatim** to
    `00-ticket.md` per the persistence rule in `jira-ticket.md`. When the
-   ticket is a file under `~/agent-evals/queue/`, the first line under the
-   title is `Source: ~/agent-evals/queue/<slug>.md`.
+   ticket is one or more files under `~/agent-evals/queue/`, run
+   `python3 ~/.claude/scripts/tools/queue_ticket.py <task dir>/00-ticket.md <slug>...`
+   in place of that `Write`; a ticket already there stays as it is.

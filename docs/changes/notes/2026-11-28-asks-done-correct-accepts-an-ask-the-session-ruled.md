@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`review/review_fix_asks.py` `correct_blocker` lets `asks-done --correct` run when the packet has logged answers and no fix run was printed, until that packet's fix run launches. The first print removes a stale run-folder findings file and prints the launch line, which takes `--also-fix` for an open finding. The `correct_open` state key is gone, and the owner line in `scripts/CLAUDE.md` no longer names it. A retry with changed answers names `--correct --packet <id>`. The refusal while another packet's fix run is pending names that run's launch line. `asks-done --correct` that needs a launch line and finds no repo refuses before it logs a row. A packet with a plain ask and a `[user only]` ask is not covered.
+`review/review_fix_asks.py` `correct_blocker` lets `asks-done --correct` run when the packet has logged answers and no fix run was printed, until that packet's fix run launches. The first print removes a stale run-folder findings file and prints the launch line, which takes `--also-fix` for an open finding. The `correct_open` state key is gone, and the owner line in `scripts/CLAUDE.md` no longer names it. A retry with changed answers names `--correct --packet <id>`. The refusal while another packet's fix run is pending names that run's launch line. `asks-done --correct` that needs a launch line and finds no repo refuses before it logs a row. `--correct` on a packet with accepted asks and no pending run refuses with the replaced-run line. A packet with a plain ask and a `[user only]` ask is not covered.
 
 ## Evidence
 

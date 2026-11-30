@@ -1830,7 +1830,7 @@ class ReviewFixScriptTest(unittest.TestCase):
 
     def test_the_conditional_ask_list_skips_a_converted_ask_whose_change_holds_an_if(self):
         converted = {**ask_entry("conv", "src/a.ts:1", change="deny it if the flag is off"),
-                     review_fix_asks.USER_RULED_KEY: True}
+                     review_asks.USER_RULED_KEY: True}
         self.assertEqual(review_asks.conditional_ask_numbers([converted]), [])
 
     def test_the_ask_presentation_has_no_conditional_instruction_when_no_ask_is_conditional(self):
@@ -2115,6 +2115,34 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         outcome_rows = [row for row in self.ledger_writes() if "ask_outcome" in row]
         self.assertEqual([row["ask_outcome"] for row in outcome_rows], ["accepted", "accepted", "rejected", "accepted"])
+
+    def test_a_phase_ask_ruled_under_the_standalone_scope_keeps_its_lane_gate_and_phase_in_its_outcome_row(self):
+        phase_identity = {"lane": "code", "scope": "phase", "phase": "3"}
+        phase_ask = {**ask_entry("limit is arbitrary", "src/a.ts:4", finding_id="a1b2c3d4e5f60003",
+                                 gate="test-reviewer"), handback.ROW_IDENTITY_KEY: phase_identity}
+        self.packet(packet_text(WITH_ASK_FIELDS, ask=[phase_ask]))
+
+        code, output = self.run_script(["asks-done", "--by", "user", "accepted"])
+
+        self.assertEqual(code, 0, output)
+        [outcome_row] = [row for row in self.ledger_writes() if "ask_outcome" in row]
+        self.assertEqual((outcome_row["scope"], outcome_row["lane"], outcome_row["gate"], outcome_row["phase"]),
+                         ("phase", "code", "test-reviewer", "3"))
+
+    def test_a_coder_ask_with_no_finding_id_gets_its_ask_row_and_outcome_row_under_one_identity(self):
+        phase_identity = {"lane": "code", "scope": "phase", "phase": "3"}
+        coder_ask = {**ask_entry("sign-off line", "docs/x.md:3", gate="coder"),
+                     handback.ROW_IDENTITY_KEY: phase_identity}
+        self.packet(packet_text(WITH_ASK_FIELDS, ask=[coder_ask]))
+
+        code, output = self.run_script(["asks-done", "--by", "user", "accepted"])
+
+        self.assertEqual(code, 0, output)
+        ask_row, outcome_row = self.ledger_writes()
+        self.assertNotIn("ask_outcome", ask_row)
+        for row in (ask_row, outcome_row):
+            self.assertEqual((row["scope"], row["lane"], row["gate"], row["phase"]), ("phase", "code", "coder", "3"))
+        self.assertEqual(ask_row["finding_id"], outcome_row["finding_id"])
 
     def test_the_printed_asks_done_call_runs_once_each_outcome_is_filled_in(self):
         code, output = self.packet(packet_text(CAP_FIELDS, ask=self.STOP_ASKS))
@@ -3527,7 +3555,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         import review_fix_asks
         finding = "README.md:1 the greeting is wrong. Proposed change: say hello"
         converted = {"question": "Apply it anyway?", "change": finding, "file_line": "README.md:1",
-                     review_fix_asks.USER_RULED_KEY: True}
+                     review_asks.USER_RULED_KEY: True}
 
         lines = review_fix_asks.ask_finding_lines([converted], ["accepted"], [""], ["user"])
 
@@ -3555,7 +3583,7 @@ class ReviewFixScriptTest(unittest.TestCase):
 
     def test_a_modified_converted_ask_keeps_the_users_change(self):
         ask = {"question": "the fix coder skipped it. Apply it anyway?", "change": "src/a.py:3 [bug] cap it",
-               "file_line": "src/a.py:3", "class": "bug", review_fix_asks.USER_RULED_KEY: True}
+               "file_line": "src/a.py:3", "class": "bug", review_asks.USER_RULED_KEY: True}
 
         texts = review_fix_asks.accepted_finding_texts([ask], ["modified"], ["cap at 5 instead"], ["user"])
 

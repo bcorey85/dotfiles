@@ -12,8 +12,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import edit_transcripts
 import toolkit_paths
-import transcript_lines
 
 PHASE_START = pathlib.Path(os.environ.get("PHASE_START_SCRIPT") or toolkit_paths.CODE_DIR / "phase_start.py")
 REVIEW_START = PHASE_START.parent / "code_review_start.py"
@@ -278,12 +278,12 @@ class PhaseStartTest(unittest.TestCase):
                               env={**ENV, "CLAUDE_CONFIG_DIR": str(self.config_dir)})
 
     def register_live_session(self, session_id, cwd, name="lane-b", wrote=("theirs.py", "shared.py", "mine.py"),
-                              timestamp=transcript_lines.AFTER_HEAD):
+                              timestamp=edit_transcripts.AFTER_HEAD):
         """A live registry row (this test process's pid) for a session working in `cwd`, and a transcript with one
         Edit call, after the HEAD commit, on each file named in `wrote` (relative to the repo)."""
         row = {"pid": os.getpid(), "sessionId": session_id, "name": name, "cwd": str(cwd)}
         (self.config_dir / "sessions" / f"{session_id}.json").write_text(json.dumps(row))
-        transcript = transcript_lines.edit_lines([self.repo / name_written for name_written in wrote], timestamp)
+        transcript = edit_transcripts.edit_lines([self.repo / name_written for name_written in wrote], timestamp)
         projects = self.config_dir / "projects" / "p"
         projects.mkdir(parents=True, exist_ok=True)
         (projects / f"{session_id}.jsonl").write_text(transcript)
@@ -402,7 +402,7 @@ class PhaseStartTest(unittest.TestCase):
 
     def write_own_coder_transcript(self, session_id, written):
         """A subagent transcript of `session_id` with an Edit, after the HEAD commit, on each repo file in `written`."""
-        transcript = transcript_lines.edit_lines([self.repo / name_written for name_written in written])
+        transcript = edit_transcripts.edit_lines([self.repo / name_written for name_written in written])
         subagents = self.config_dir / "projects" / "p" / session_id / "subagents"
         subagents.mkdir(parents=True, exist_ok=True)
         (subagents / "agent-coder.jsonl").write_text(transcript)

@@ -624,6 +624,13 @@ def commits_since(repo, commit):
     return listing.splitlines()
 
 
+def tracks_path(folder, word):
+    """True when `git ls-files` lists a tracked path for `word` in `folder`, a deleted file too. `word` is read as
+    `git checkout` reads it: a magic pathspec (`:/f`) or a glob (`docs/*.md`) counts. A git failure reads as no."""
+    listed = git_output(folder, "ls-files", "--", word)
+    return bool(listed)
+
+
 def untracked_paths(directory):
     """Sorted untracked paths that .gitignore does not hide, relative to directory, or None when git fails."""
     listing = git_output(directory, "ls-files", "--others", "--exclude-standard", "-z")
@@ -791,6 +798,14 @@ def work_tree_top(path, timeout=None):
 def current_branch(cwd, timeout=None):
     """The checked-out branch name: "" on a detached HEAD, None when git fails."""
     return git_output(cwd, "branch", "--show-current", timeout=timeout)
+
+
+NO_BRANCH = "-"
+
+
+def branch_or_placeholder(cwd):
+    """The checked-out branch name as stored in ask rows: NO_BRANCH on a detached HEAD or when git fails."""
+    return current_branch(cwd) or NO_BRANCH
 
 
 def remote_ref_state(repo, remote, ref):
@@ -1167,6 +1182,11 @@ def subagent_id_from_meta_name(file_name):
     return file_name.removeprefix(SUBAGENT_NAME_PREFIX).removesuffix(SUBAGENT_META_SUFFIX)
 
 
+def subagent_id_from_transcript_name(file_name):
+    """The agent id in the transcript file name `subagent_transcript_name` makes."""
+    return file_name.removeprefix(SUBAGENT_NAME_PREFIX).removesuffix(".jsonl")
+
+
 def sibling_transcript_path(agent_transcript, agent_id):
     """Where the transcript of the subagent `agent_id` sits beside `agent_transcript`, in the same folder."""
     return os.path.join(os.path.dirname(agent_transcript), subagent_transcript_name(agent_id))
@@ -1187,7 +1207,7 @@ def transcript_tail_lines(transcript_path, tail_bytes):
     return tail_lines
 
 
-def _last_nonblank_line(lines):
+def last_nonblank_line(lines):
     """The last line with text in it, or "" when there is none."""
     last_line = ""
     for line in lines:
@@ -1201,15 +1221,36 @@ def read_json_object(file, report_torn=False):
     through) or holds no object. A torn file is named on stderr only when `report_torn` is set, so a hook that reads
     state files stays quiet."""
     file = pathlib.Path(file)
-    try:
-        found = json.loads(file.read_text(encoding="utf-8"))
-    except OSError:
+    found, error = _load_json_file(file)
+    if isinstance(error, OSError):
         return {}
-    except ValueError as error:
+    if error is not None:
         if report_torn:
             print(f"read_json_object: {file} is not valid JSON, {type(error).__name__}: {error}", file=sys.stderr)
         return {}
     return found if isinstance(found, dict) else {}
+
+
+def _load_json_file(file):
+    """(parsed JSON, None) for `file`, or (None, the OSError or ValueError the read or parse raised)."""
+    try:
+        return json.loads(file.read_text(encoding="utf-8")), None
+    except (OSError, ValueError) as error:
+        return None, error
+
+
+def json_object_problem(file):
+    """Why `file` (a str or a Path) cannot be read as a JSON object, None when it can. The reader is the one
+    `read_json_object` uses."""
+    json_file = pathlib.Path(file)
+    found, error = _load_json_file(json_file)
+    if isinstance(error, FileNotFoundError):
+        return "file is missing"
+    if error is not None:
+        return f"{type(error).__name__}: {error}"
+    if not isinstance(found, dict):
+        return "file holds no JSON object"
+    return None
 
 
 def _transcript_tail(transcript_path, caller, unreadable=None):
@@ -1232,7 +1273,7 @@ def last_transcript_record(transcript_path):
     if tail_lines is None:
         return None
     try:
-        record = json.loads(_last_nonblank_line(tail_lines))
+        record = json.loads(last_nonblank_line(tail_lines))
     except ValueError:
         return None
     return record if isinstance(record, dict) else None
@@ -1247,15 +1288,20 @@ def last_api_error(transcript_path, report_unreadable=False):
     tail_lines = _transcript_tail(transcript_path, "last_api_error", unreadable)
     if tail_lines is None or tail_lines == TRANSCRIPT_UNREADABLE:
         return tail_lines
-    last_line = _last_nonblank_line(tail_lines)
+    last_line = last_nonblank_line(tail_lines)
     if transcript_record(last_line) is None:
         return None
     for line in reversed(tail_lines):
         record = transcript_record(line)
         if record is None or record.get("type") not in CONVERSATION_RECORD_TYPES:
             continue
-        return record if record.get("isApiErrorMessage") is True else None
+        return record if is_api_error_record(record) else None
     return None
+
+
+def is_api_error_record(record):
+    """True when a transcript record is an API error message."""
+    return record.get("isApiErrorMessage") is True
 
 
 def ends_on_api_error(transcript_path):
@@ -1483,7 +1529,7 @@ def locations_named(text):
 def read_collapsed_text(file_path):
     """The text of the file with every run of whitespace collapsed to one space."""
     text = pathlib.Path(file_path).read_text()
-    return " ".join(text.split())
+    return one_line(text, None)
 
 
 # A backtick span that holds only a path or a location is a pointer, not a quotation.

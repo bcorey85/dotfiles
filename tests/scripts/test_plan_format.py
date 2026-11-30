@@ -1079,6 +1079,14 @@ class AcQuotesTest(unittest.TestCase):
 
         self.assertEqual(quotes, {"limit = 3": ["AC1", "Ticket #1"], "other text": ["Ticket #1"]})
 
+    def test_plan_ac_quotes_reads_the_quoted_span_of_a_second_ticket_section(self):
+        ticket_text = '# T\n\n## Acceptance Criteria\n\n- says "first span"\n\n## Done when\n\n- says "second span"\n'
+        (self.folder / "00-ticket.md").write_text(ticket_text)
+
+        quotes = plan_format.plan_ac_quotes(self.plan)
+
+        self.assertEqual(quotes, {"first span": ["Ticket #1"], "second span": ["Ticket #2"]})
+
     def test_plan_ac_quotes_with_no_criteria_file_and_no_ticket_is_empty(self):
         self.assertEqual(plan_format.plan_ac_quotes(self.plan), {})
 

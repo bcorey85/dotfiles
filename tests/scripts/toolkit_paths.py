@@ -1,7 +1,7 @@
 """Where the toolkit files under test live: the claude/.claude folder of the tree these tests sit in, or the folder
 TOOLKIT_CLAUDE_DIR names.
 
-Importing it also guards the real ledger: see guard_real_ledger."""
+Importing it also guards the real ledger (see guard_real_ledger) and sets MISE_OFFLINE (see set_mise_offline)."""
 import os
 import pathlib
 import shutil
@@ -46,7 +46,7 @@ CODER_GATE_LIB_MODULES = ("criteria_verdict.py", "shell_command.py", "shell_dire
                           "ask_outcome_words.py", "import_guard.py", "shell_command_words.py", "code_run_names.py",
                           "fork_review.py", "loop_transcript.py", "transcript_time.py", "iso_time.py",
                           "stop_file_names.py", "shell_statements.py", "shell_expansion.py", "memory_cap_scope.py",
-                          "message_text.py", "agent_names.py")
+                          "message_text.py", "agent_names.py", "fork_close_pass.py", "close_pass_boxes.py")
 
 
 def first_python_that_starts(names):
@@ -83,6 +83,18 @@ def script_in(scripts_root, name):
     return found[0]
 
 
+SENTINEL_BOX_READER = '\n\ndef open_criteria_boxes(plan_lines, entry):\n    return [(99, "sentinel box")]\n'
+
+
+def scripts_copy_with_sentinel_boxes(source, target):
+    """Copy the scripts folder `source` to `target`, with the shared close-pass box reader replaced by one that
+    returns the single box `(99, "sentinel box")`. A gate run from the copy names that box only when it reads the
+    boxes through the shared reader."""
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
+    with open(pathlib.Path(target) / "lib" / "close_pass_boxes.py", "a", encoding="utf-8") as reader_file:
+        reader_file.write(SENTINEL_BOX_READER)
+
+
 # The env var that names the guard folder, so a reload or a child test process reuses it.
 LEDGER_GUARD_VARIABLE = "TOOLKIT_TEST_LEDGER_GUARD"
 # The exit code of the guard's `ledger`: EX_SOFTWARE, so a script that reaches it reports a failed ledger call.
@@ -113,6 +125,15 @@ def guard_real_ledger():
     return pathlib.Path(_ledger_guard.name)
 
 
+SETTING_OFF_ENV = {"SUITES_ON_GITHUB_OFF": "1"}
+
+
+def force_suites_setting_off():
+    """Turn the user-level suites-on-GitHub setting off for every test process, so a machine that has the setting file
+    never changes a result. A test of the setting itself clears the variable for its own run."""
+    os.environ.update(SETTING_OFF_ENV)
+
+
 def absolutize_import_paths():
     """Make each relative entry of PYTHONPATH and NODE_PATH absolute against the current folder. A test that runs a
     check in a nested fixture repo would otherwise read `tests/scripts` as a path inside that repo."""
@@ -124,5 +145,13 @@ def absolutize_import_paths():
             os.path.abspath(entry) if entry else entry for entry in entries.split(os.pathsep))
 
 
+def set_mise_offline():
+    """Tell mise not to reach the network, so a mise shim that a test script runs never waits on one. A value the
+    caller set stays."""
+    os.environ.setdefault("MISE_OFFLINE", "1")
+
+
 guard_real_ledger()
+force_suites_setting_off()
 absolutize_import_paths()
+set_mise_offline()

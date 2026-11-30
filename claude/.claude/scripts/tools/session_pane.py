@@ -18,7 +18,8 @@ a folder that is gone matches by its given path), limited to agents of KIND when
 fields herdr reports. Exit 0, also for an empty list; exit 2 with the message on stderr when `herdr-api agent list`
 fails.
 
-sender prints {"name": "<ListAgents name>"} and exits 0 when the name is found. The name comes from
+sender prints {"name": "<ListAgents name>", "session_id": "<the id it was looked up by>"} and exits 0 when the name
+is found. The name comes from
 $CLAUDE_CODE_SESSION_ID, else from the session id of the herdr pane the command runs in (`herdr-api pane current`),
 each looked up through session_registry.session_display_name.
 Otherwise it prints {"name": null, "reason": "<why>"}: exit 1 when neither source gives a name, exit 2 when the
@@ -50,8 +51,8 @@ def pane_session_id():
     return session_id if isinstance(session_id, str) else ""
 
 
-def found(name):
-    print(json.dumps({"name": name}))
+def found(session_id, name):
+    print(json.dumps({"name": name, "session_id": session_id}))
     return 0
 
 
@@ -65,7 +66,7 @@ def sender():
     if env_session_id:
         env_name = session_registry.session_display_name(env_session_id)
         if env_name:
-            return found(env_name)
+            return found(env_session_id, env_name)
 
     try:
         session_id = pane_session_id()
@@ -78,7 +79,7 @@ def sender():
     pane_name = session_registry.session_display_name(session_id)
     if not pane_name:
         return not_found(f"no live named session holds session id {session_id}", EXIT_NO_NAME)
-    return found(pane_name)
+    return found(session_id, pane_name)
 
 
 def resolved(pane_id, via):

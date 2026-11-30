@@ -888,12 +888,29 @@ def split_command_steps(command):
     return steps
 
 
+def paren_depth_change(step):
+    """How many `( ... )` subshells the step text opens, minus how many it closes. A quoted parenthesis counts for
+    nothing."""
+    quoted = quoted_positions(step, unclosed_is_quoted=False)
+    unquoted = [char for index, char in enumerate(step) if index not in quoted]
+    return unquoted.count("(") - unquoted.count(")")
+
+
 def and_steps(command):
-    """The stripped steps of a command joined only by &&, or None when it joins its steps with any other operator."""
-    steps = split_command_steps(command)
-    if any(operator not in ("", "&&") for operator, _step in steps):
-        return None
-    return [step.strip() for _operator, step in steps]
+    """The stripped steps of a command joined only by &&, or None when it joins its steps with any other operator at
+    the top level. A parenthesised subshell is one step: an operator inside it (`(cd web && npm test)`, also a `;`,
+    `|` or `||`) stays in that step."""
+    steps = []
+    depth = 0
+    for operator, step in split_command_steps(command):
+        if depth > 0:
+            steps[-1] += operator + step
+        elif operator in ("", "&&"):
+            steps.append(step)
+        else:
+            return None
+        depth = max(0, depth + paren_depth_change(step))
+    return [step.strip() for step in steps]
 
 
 def and_steps_or_whole(command):
@@ -953,12 +970,11 @@ def substitution_spans(text):
     return [text[start:end] for start, end in substitution_bounds(text)]
 
 
-def without_substitution_bodies(text):
-    """The text with the inside of each outermost substitution (see substitution_spans) replaced by one `x`, so no
-    blank, glob character or quote of a body shows to a reader of the words around it."""
+def with_spans_replaced(text, spans):
+    """The text with each (start, end) span, in order and apart, replaced by one `x`."""
     pieces = []
     position = 0
-    for start, end in substitution_bounds(text):
+    for start, end in spans:
         pieces.append(text[position:start])
         pieces.append("x")
         position = end
@@ -966,18 +982,27 @@ def without_substitution_bodies(text):
     return "".join(pieces)
 
 
+def without_substitution_bodies(text):
+    """The text with the inside of each outermost substitution (see substitution_spans) replaced by one `x`, so no
+    blank, glob character or quote of a body shows to a reader of the words around it."""
+    return with_spans_replaced(text, substitution_bounds(text))
+
+
 def without_substitutions(text):
     """The text with each outermost `$(...)` and backtick span, its opener and closer included, replaced by one `x`,
     so no `)` of a span ends a simple command that the span sits in (`F=$(git ...)/stop.md`)."""
-    pieces = []
-    position = 0
+    spans = []
     for start, end in substitution_bounds(text):
         opener_length = 2 if text[start - 1] == "(" else 1
-        pieces.append(text[position:start - opener_length])
-        pieces.append("x")
-        position = end + 1
-    pieces.append(text[position:])
-    return "".join(pieces)
+        spans.append((start - opener_length, end + 1))
+    return with_spans_replaced(text, spans)
+
+
+def without_process_substitutions(text):
+    """The text with each outermost `<(...)` and `>(...)` span (see process_substitution_bounds), its opener and
+    closer included, replaced by one `x`, so no `|` or `;` of a span shows to a reader of the steps around it."""
+    spans = [(start - 2, end + 1) for start, end in process_substitution_bounds(text)]
+    return with_spans_replaced(text, spans)
 
 
 PARENTHESIS_DEPTH_CHANGE = {"(": 1, ")": -1}

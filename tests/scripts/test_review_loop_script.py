@@ -20,6 +20,7 @@ import typing
 import unittest
 from unittest import mock
 
+import fake_gh
 import fake_ledger
 import toolkit_paths
 from approval_ask_chain import accepted_approval_ask_text
@@ -724,6 +725,7 @@ class ReviewLoopHarness:
             "AGENT_USAGE_FILE": str(self.scratch / "agent-usage.jsonl"),
             "CLAUDE_TOOLKIT_TELEMETRY": "1",
             "FAKE_CLAUDE_DIR": str(self.fake_dir),
+            **toolkit_paths.SETTING_OFF_ENV,
         }
         self.env.pop("CLAUDE_SKIP_HOOKS", None)
         self.env.pop("CLAUDE_CONFIG_DIR", None)
@@ -2634,6 +2636,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         scope_rows = fake_ledger.recorded_rows(self.env, "review_scope")
         self.assertEqual([row["caller"] for row in scope_rows], ["review"])
 
+    def test_a_review_prompt_with_a_base_logs_run_and_finding_rows_at_the_branch_exit_scope(self):
+        base = git(self.repo, "rev-parse", "HEAD")
+        self.commit_files({"app.py": APP_AFTER_EDIT})
+        self.prompt_file_text = lambda header_extra="", footer="": (
+            f"mode: review-first\ncaller: review\nlane: none\nbase: {base}\n\nhandoff:\n  files:\n"
+            "    - path: app.py\n")
+        completed = self.run_script({"code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                                     "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                                     "closure": [{"result": CLOSED}]})
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        runs = fake_ledger.recorded_rows(self.env, "review_run")
+        findings = fake_ledger.recorded_rows(self.env, "review_finding")
+        self.assertTrue(findings)
+        self.assertEqual({row["scope"] for row in [*runs, *findings]}, {"branch-exit"})
+
     def test_a_code_prompt_with_no_phase_logs_a_phase_scope(self):
         self.prompt_file_text = lambda header_extra="", footer="": (
             "mode: review-first\ncaller: code\nlane: code\n\nhandoff:\n  files:\n    - path: app.py\n")
@@ -3260,8 +3278,23 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertFalse(marker.exists(), "the Quality check command must not run under a ci-gate header")
-        self.assertEqual(packet["full_check"], "not run (CI gate: run-42)")
+        self.assertEqual(packet["full_check"],
+                         "not run (CI gate: run-42); not verified: the text names no CI run id")
+        self.assertEqual(packet["status"], "converged")
         self.assertEqual(packet["full_check_command"], "")
+
+    def test_a_ci_gate_header_naming_a_green_run_on_the_head_converges_with_a_verified_packet(self):
+        self.commit_files({"app.py": APP_AFTER_EDIT})
+        head = git(self.repo, "rev-parse", "HEAD")
+        gh_folder = fake_gh.patch_path(self, stdout=fake_gh.run_json(head_sha=head))
+        self.env["PATH"] = f"{gh_folder}{os.pathsep}{self.env['PATH']}"
+
+        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]}, header_extra="ci-gate: run 42\n")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        _, packet = self.stored_packet()
+        self.assertEqual(packet["full_check"], "not run (CI gate: run 42)")
+        self.assertEqual(packet["status"], "converged")
 
     def test_a_skip_gates_header_runs_no_check_command_and_the_packet_reads_skipped(self):
         marker = self.repo / "ran"
@@ -3282,7 +3315,8 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual(packet["full_check"], "not run (CI gate: run-42)")
+        self.assertEqual(packet["full_check"],
+                         "not run (CI gate: run-42); not verified: the text names no CI run id")
 
     def test_an_unknown_skip_gates_name_stops_with_the_header_error(self):
         completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
@@ -8399,6 +8433,163 @@ class CommentRemovalUnitTest(unittest.TestCase):
 
         self.assertEqual(put_back, [])
         self.assertEqual((self.repo / "a.py").read_text(), "x = 1\ny = 2\n")
+
+
+class RowIdentityAndPassSourceTest(unittest.TestCase):
+    IDENTITY: typing.ClassVar[dict] = {"lane": "code", "scope": "phase", "phase": "3"}
+
+    def entries(self, identity, finding_ids=None):
+        ask = finding_record.parse_finding("`app.py:3` [bug] Should it log? Change: log it")
+        outcome = {**review_loop_packet.EMPTY_OUTCOME, "asks": [ask], "ask_ids": finding_ids or {},
+                   "row_identity": identity}
+        return review_loop_packet.ask_entries(outcome)
+
+    def test_an_ask_with_and_without_a_finding_id_carries_the_identity(self):
+        ask = finding_record.parse_finding("`app.py:3` [bug] Should it log? Change: log it")
+
+        with_id = self.entries(self.IDENTITY, {ask: "abc"})[0]
+        without_id = self.entries(self.IDENTITY)[0]
+
+        self.assertEqual(with_id[handback.ROW_IDENTITY_KEY], self.IDENTITY)
+        self.assertEqual(without_id[handback.ROW_IDENTITY_KEY], self.IDENTITY)
+
+    def test_an_empty_identity_adds_no_key(self):
+        self.assertNotIn(handback.ROW_IDENTITY_KEY, self.entries({})[0])
+
+    def test_the_run_scope_carries_the_phase_only_for_a_code_run_whose_header_has_one(self):
+        main = importlib.import_module("review_loop_main")
+
+        self.assertEqual(main.telemetry_scope_fields({"phase": "3"}, "code"), {"scope": "phase", "phase": "3"})
+        self.assertEqual(main.telemetry_scope_fields({}, "code"), {"scope": "phase"})
+        self.assertEqual(main.telemetry_scope_fields({"phase": "3"}, "standalone"), {"scope": "standalone"})
+
+    def test_a_non_code_run_has_the_branch_exit_scope_only_when_its_header_has_a_base(self):
+        main = importlib.import_module("review_loop_main")
+
+        self.assertEqual(main.telemetry_scope_fields({"base": "abc123"}, "review"), {"scope": "branch-exit"})
+        self.assertEqual(main.telemetry_scope_fields({}, "review"), {"scope": "standalone"})
+        self.assertEqual(main.telemetry_scope_fields({"base": "abc123", "phase": "3"}, "code"),
+                         {"scope": "phase", "phase": "3"})
+
+    def test_each_reviewer_pass_has_its_ledger_source_word_and_a_pass_without_one_fails(self):
+        post_cap = review_loop_post_cap
+        for kind, word in ((post_cap.REVIEW_ROUND, "round"), (post_cap.FINAL_READ, "last-pass"),
+                           (post_cap.SCOPED_REREVIEW, "fix-diff")):
+            with self.subTest(kind=kind):
+                self.assertEqual(post_cap.LEDGER_SOURCES[kind], word)
+        for kind in (post_cap.CLASS_CLOSURE, post_cap.PROSE_REPAIR):
+            with self.subTest(kind=kind), self.assertRaises(KeyError):
+                post_cap.LEDGER_SOURCES[kind]
+
+    def test_the_pass_kind_follows_the_pass_that_runs_now_not_the_seeded_passes(self):
+        post_cap = review_loop_post_cap
+
+        class Host(post_cap.PostCapPasses):
+            def next_round(self):
+                pass
+
+        host = Host()
+        host.post_cap_passes = (post_cap.FINAL_READ,)
+        self.assertEqual(host.pass_kind, post_cap.REVIEW_ROUND)
+        host.post_cap_round(post_cap.SCOPED_REREVIEW)
+        self.assertEqual(host.pass_kind, post_cap.SCOPED_REREVIEW)
+        host.count_fix_round()
+        self.assertEqual(host.pass_kind, post_cap.REVIEW_ROUND)
+
+
+class RowIdentityLoopTest(ReviewLoopHarness, unittest.TestCase):
+    """The loop run puts its own lane, scope and phase on each ask and its pass kind on each run row."""
+
+    PHASE_IDENTITY: typing.ClassVar[dict] = {"lane": "code", "scope": "phase", "phase": "2"}
+    ASK_REVIEW = "## Fix\nNone\n\n## Ask\n- `app.py:3` should the limit be configurable?\n\n## Nit\nNone\n"
+
+    def run_sources(self):
+        return [row["source"] for row in fake_ledger.recorded_rows(self.env, "review_run")]
+
+    def test_a_reviewers_ask_carries_the_runs_identity(self):
+        completed = self.run_script({"code-reviewer": [{"result": self.ASK_REVIEW}]})
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        _row, packet = self.stored_packet()
+        [ask] = packet["ask"]
+        self.assertEqual((ask["gate"], ask[handback.ROW_IDENTITY_KEY]), ("code-reviewer", self.PHASE_IDENTITY))
+
+    def test_a_coder_gate_ask_carries_the_runs_identity(self):
+        (self.repo / "docs/plans/x").mkdir(parents=True)
+        self.commit_files({DECISIONS_PATH: DECISIONS_TEXT})
+        scenario = {
+            "code-reviewer": [{"result": SIGNOFF_FINDING_REVIEW}, *[{"result": CLEAN_REVIEW}] * 3],
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+            "closure": [{"result": CLOSED}],
+        }
+
+        completed = self.run_script(scenario)
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        _row, packet = self.stored_packet()
+        coder_asks = [ask for ask in packet["ask"] if ask["gate"] == "coder"]
+        self.assertEqual([ask[handback.ROW_IDENTITY_KEY] for ask in coder_asks], [self.PHASE_IDENTITY])
+
+    def test_each_round_of_a_fresh_run_has_the_round_source(self):
+        completed = self.run_script({
+            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+            "closure": [{"result": CLOSED}],
+        })
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(set(self.run_sources()), {"round"})
+
+    def test_the_first_round_of_a_relaunch_that_seeds_post_cap_passes_has_the_round_source(self):
+        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
+                                    header_extra="iter: 1\nfix_rounds: 1\npost_cap_passes: final read\n")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(self.run_sources(), ["round"])
+
+    def test_a_final_read_has_the_last_pass_source_and_a_scoped_re_review_the_fix_diff_source(self):
+        completed = self.run_script({
+            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX},
+                              {"result": CLEAN_REVIEW}],
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}}],
+            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+        })
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(self.run_sources(), ["round", "round", "last-pass", "fix-diff"])
+
+    def test_a_fix_finding_carries_the_source_word_of_the_pass_that_filed_it(self):
+        completed = self.run_script({
+            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX},
+                              {"result": CLEAN_REVIEW}],
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}}],
+            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+        })
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        sources = [row["source"] for row in fake_ledger.recorded_rows(self.env, "review_finding")
+                   if row.get("disposition") == "fix"]
+        self.assertEqual(sources, ["round", "last-pass"])
+
+    def test_a_round_fix_the_final_read_reports_again_keeps_the_round_source(self):
+        completed = self.run_script({
+            "code-reviewer": [{"result": FIX_REVIEW}, {"result": LATE_FIX}, {"result": LATE_FIX},
+                              {"result": CLEAN_REVIEW}],
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}}],
+            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+        })
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(self.run_sources(), ["round", "round", "last-pass", "fix-diff"])
+        fix_rows = [row for row in fake_ledger.recorded_rows(self.env, "review_finding")
+                    if row.get("disposition") == "fix"]
+        self.assertEqual([(row["iter"], row["source"]) for row in fix_rows], [("1", "round"), ("2", "round")])
 
 
 if __name__ == "__main__":

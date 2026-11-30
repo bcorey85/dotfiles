@@ -5,7 +5,13 @@ import re
 import sys
 from typing import NamedTuple
 
-from shell_command import command_after_wrappers, parse_simple_commands, split_command_steps, split_simple_commands
+from shell_command import (
+    command_after_wrappers,
+    paren_depth_change,
+    parse_simple_commands,
+    split_command_steps,
+    split_simple_commands,
+)
 from shell_directory import CD_WORD, DIRECTORY_MOVE_WORDS, ShellDirectory
 from shell_quoting import quoted_positions
 
@@ -54,14 +60,6 @@ def step_parts(step):
     if not closing:
         return step[start:], ""
     return step[start:closing[0]], step[closing[-1] + 1:]
-
-
-def paren_depth_change(step):
-    """How many `( ... )` subshells the step text opens, minus how many it closes. A quoted parenthesis counts for
-    nothing."""
-    quoted = quoted_positions(step, unclosed_is_quoted=False)
-    unquoted = [char for index, char in enumerate(step) if index not in quoted]
-    return unquoted.count("(") - unquoted.count(")")
 
 
 def closes_brace_group(step):

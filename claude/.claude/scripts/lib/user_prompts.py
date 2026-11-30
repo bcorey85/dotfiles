@@ -11,10 +11,11 @@ import tool_call_flags
 
 # Text inside a typed prompt that the user did not write: a paste, and a reminder the harness appends.
 NOT_USER_WORDS = re.compile(r"<(pasted_content|system-reminder)\b.*?</\1[^>]*>", re.S | re.I)
-# Records a user prompt never is: a peer session's message and a task notification (old forms) and Claude Code's own
-# shell and command echoes.
-NOT_TYPED_PREFIXES = ("<bash-input>", "<bash-stdout>", "<bash-stderr>", "<local-command-", "<cross-session-message",
-                      "Another Claude session sent a message", "<task-notification>")
+# Claude Code's own shell and command echoes.
+ECHO_PREFIXES = ("<bash-input>", "<bash-stdout>", "<bash-stderr>", "<local-command-")
+# Records a user prompt never is: the echoes, a peer session's message and a task notification (old forms).
+NOT_TYPED_PREFIXES = (*ECHO_PREFIXES, "<cross-session-message", "Another Claude session sent a message",
+                        "<task-notification>")
 
 
 def prompt_text(record):

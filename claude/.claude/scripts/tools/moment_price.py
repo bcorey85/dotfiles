@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""moment_price.py: price one hillclimb moment, a block range of one session, as one line.
+"""moment_price.py: price one hillclimb moment, one or more block ranges or time windows of one session, as one line.
 
-  moment_price.py price <export.md> <first>-<last> [--json]    (`<n>` alone names one block)
-  moment_price.py price --session <id> --since <ts> --until <ts> [--json]
+  moment_price.py price <export.md> <first>-<last> [<first>-<last> ...] [--json]    (`<n>` alone names one block)
+                                                                       (`5-6,14-15` reads as `5-6 14-15`)
+  moment_price.py price --session <id> --since <ts> --until <ts> [--since <ts> --until <ts> ...] [--json]
   moment_price.py check <export.md>
 
-Both sources parse into one list of Call records, and price_calls is the only function that sums them. A file that
-does not parse, a range outside the file, a window with no rows, and a ledger that cannot be read all stop with a
-message and a non-zero exit; none prints a zero price. Exit codes: 0 done, 1 a stop, 2 a bad command line."""
+A block, request or minute shared by several ranges counts once. Both sources parse into one list of Call records,
+and price_calls is the only function that sums them. A file that does not parse, a range outside the file, a window
+with no rows, and a ledger that cannot be read all stop with a message and a non-zero exit; none prints a zero
+price. Exit codes: 0 done, 1 a stop, 2 a bad command line."""
 import argparse
 import datetime
 import json
@@ -19,6 +21,7 @@ from typing import NamedTuple
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import iso_time
 import script_utils
+from merged_ranges import merged_ranges
 
 SESSION_LINE = re.compile(r"# Session \S+: .+ \(repo: .+\)")
 SESSION_FORM = "# Session <id>: <title> (repo: <name>)"
@@ -66,6 +69,20 @@ class Price(NamedTuple):
     calls: int
     minutes: int
     per_model: dict
+
+
+class Window(NamedTuple):
+    """One `--since`/`--until` pair: the two datetimes and the text as given."""
+    since: datetime.datetime
+    until: datetime.datetime
+    label: str
+
+
+class Selection(NamedTuple):
+    """The calls of every range, each once, the label of the ranges as given and the merged span in seconds."""
+    calls: list
+    label: str
+    span_seconds: float
 
 
 def parse_header(line, number, source):
@@ -120,12 +137,17 @@ def select_range(calls, text, source):
     last = int(match.group(2) or first)
     if first > last:
         raise StopError(f"{text!r}: the first block is after the last; expected <first>-<last> with first <= last")
-    chosen = [call for call in calls if first <= call.index <= last]
+    chosen = calls_in_blocks(calls, first, last)
     present = {call.index for call in chosen}
     for wanted in (first, last):
         if wanted not in present:
             raise StopError(f"{source}: block {wanted} is not in the file (the range {text})")
     return chosen
+
+
+def calls_in_blocks(calls, first, last):
+    """The calls whose block number lies in first..last, in order."""
+    return [call for call in calls if first <= call.index <= last]
 
 
 def parse_timestamp(text):
@@ -137,23 +159,45 @@ def parse_timestamp(text):
         raise StopError(bad_form) from None
 
 
-def ledger_sql(session, since, until):
-    """The query for the window. Every quoted value has passed a character check, so none can carry a quote."""
+def parse_windows(since_texts, until_texts):
+    """The Window of each `--since`/`--until` pair, in order. Every pair is parsed and span-checked before any read."""
+    windows = []
+    for since_text, until_text in zip(since_texts, until_texts, strict=True):
+        since = parse_timestamp(since_text)
+        until = parse_timestamp(until_text)
+        label = f"{since_text}..{until_text}"
+        window_span_seconds(since, until, label)
+        windows.append(Window(since, until, label))
+    return windows
+
+
+def window_clause(window):
+    """The `ts` condition of one window. The ledger stores `ts` as UTC text with milliseconds. The start rounds up so
+    a row before it stays out."""
+    since_text = iso_time.utc_millisecond_text(window.since, round_up=True)
+    until_text = iso_time.utc_millisecond_text(window.until + REQUEST_SLACK)
+    return f"ts >= '{since_text}' and ts <= '{until_text}'"
+
+
+def ledger_sql(session, windows):
+    """The query for the windows. Every quoted value has passed a character check, so none can carry a quote."""
     if SESSION_ID.fullmatch(session) is None:
         raise StopError(f"{session!r}: expected a session id of characters 0-9, a-f and -")
-    # The ledger stores `ts` as UTC text with milliseconds. The start rounds up so a row before it stays out.
-    since_text = iso_time.utc_millisecond_text(since, round_up=True)
-    query_end = until + REQUEST_SLACK
-    until_text = iso_time.utc_millisecond_text(query_end)
+    clauses = [window_clause(window) for window in windows]
+    condition = clauses[0] if len(clauses) == 1 else "((" + ") or (".join(clauses) + "))"
     return (f"select {', '.join(LEDGER_COLUMNS)} from otel_api_request where {SESSION_COLUMN} = '{session}' "
-            f"and ts >= '{since_text}' and ts <= '{until_text}' order by ts")
+            f"and {condition} order by ts")
 
 
-def read_live_calls(session, since, until, label):
-    """The Call list of the ledger's otel_api_request requests whose span overlaps the window (zone-aware datetimes;
-    label names it in messages). Stops when the ledger cannot be read."""
-    sql = ledger_sql(session, since, until)  # since and until are datetimes
-    command = f'ledger query "{sql}"'
+def ledger_command(sql):
+    return f'ledger query "{sql}"'
+
+
+def read_live_rows(session, windows):
+    """The LiveRow list of the ledger's otel_api_request rows that the windows' query returns. Stops when the ledger
+    cannot be read or a row is bad; each stop carries the query."""
+    sql = ledger_sql(session, windows)
+    command = ledger_command(sql)
     not_read = f"not read: the otel_api_request rows of session {session}"
     try:
         done = script_utils.read_ledger(["query", sql])
@@ -165,13 +209,50 @@ def read_live_calls(session, since, until, label):
 
     lines = [line for line in done.stdout.splitlines() if line.strip()]
     rows = [line.split("\t") for line in lines[1:]]
-    live_rows = [live_call(number, row, command) for number, row in enumerate(rows, start=1)]
-    until_seconds = until.timestamp()
-    calls = [live.call for live in live_rows if live.start_seconds <= until_seconds]
-    if not calls:
-        raise StopError(f"no otel_api_request rows for session {session} in the window {label}; "
+    return [live_call(number, row, command) for number, row in enumerate(rows, start=1)]
+
+
+def overlaps(row, window):
+    """Whether the request ended at or after the window's start and started at or before its end."""
+    return row.call.seconds >= window.since.timestamp() and row.start_seconds <= window.until.timestamp()
+
+
+def live_selection(session, windows):
+    """The calls of the rows that overlap any window, each row once, in row order. A window that no row overlaps
+    stops the call with the query for that window alone."""
+    rows = read_live_rows(session, windows)
+    for window in windows:
+        if any(overlaps(row, window) for row in rows):
+            continue
+        command = ledger_command(ledger_sql(session, [window]))
+        raise StopError(f"no otel_api_request rows for session {session} in the window {window.label}; "
                         f"rows may not be collected yet; rerun after `ledger collect`; check with: {command}")
-    return calls
+    calls = [row.call for row in rows if any(overlaps(row, window) for window in windows)]
+    merged = merged_ranges([(window.since, window.until) for window in windows])
+    span_seconds = sum(window_span_seconds(since, until, "merged window") for since, until in merged)
+    label = ", ".join(window.label for window in windows)
+    return Selection(calls, label, span_seconds)
+
+
+def export_selection(export, range_texts):
+    """The calls of the export's block ranges, each block once. Every range is checked on its own, then the merged
+    ranges give the calls and the span; a merged range that runs across midnight stops."""
+    calls = parse_export(export)
+    ranges = []
+    parts = [part for text in range_texts for part in text.split(",")]
+    for text in parts:
+        chosen = select_range(calls, text, export)
+        first, last = chosen[0].index, chosen[-1].index
+        export_span_seconds(chosen, f"blocks {first}-{last}")
+        ranges.append((first, last))
+    chosen_calls = []
+    span_seconds = 0
+    for first, last in merged_ranges(ranges):
+        block_calls = calls_in_blocks(calls, first, last)
+        span_seconds += export_span_seconds(block_calls, f"{first}-{last}")
+        chosen_calls += block_calls
+    label = "blocks " + ", ".join(f"{first}-{last}" for first, last in ranges)
+    return Selection(chosen_calls, label, span_seconds)
 
 
 def live_call(number, row, command):
@@ -258,32 +339,39 @@ def format_json(price):
                        "tokens": total_tokens(price), "models": price.per_model}, indent=2)
 
 
-def block_label(chosen):
-    return f"blocks {chosen[0].index}-{chosen[-1].index}"
+def check_session_usage(args):
+    """Stops a bad `price --session` command line, before any read."""
+    session_usage = "price --session <id> --since <ts> --until <ts>"
+    if args.target or "" in args.since or "" in args.until:
+        raise UsageError(session_usage)
+    since_count, until_count = len(args.since), len(args.until)
+    if since_count != until_count and max(since_count, until_count) >= 2:
+        raise UsageError(f"{session_usage}, one --until for each --since: "
+                         f"got {since_count} --since and {until_count} --until")
+    if not args.since or not args.until:
+        raise UsageError(session_usage)
+
+
+def check_export_usage(args):
+    """Stops a bad `price <export.md>` command line, before any read."""
+    if len(args.target) < 2 or any(args.since) or any(args.until):
+        raise UsageError("price <export.md> <first>-<last>")
 
 
 def run_price_verb(args):
     if args.session:
-        if not args.since or not args.until or args.target:
-            raise UsageError("price --session <id> --since <ts> --until <ts>")
-        since = parse_timestamp(args.since)
-        until = parse_timestamp(args.until)
-        label = f"{args.since}..{args.until}"
-        span_seconds = window_span_seconds(since, until, label)
-        calls = read_live_calls(args.session, since, until, label)
+        check_session_usage(args)
+        windows = parse_windows(args.since, args.until)
+        selection = live_selection(args.session, windows)
     else:
-        if len(args.target) != 2 or args.since or args.until:
-            raise UsageError("price <export.md> <first>-<last>")
-        export, range_text = args.target
-        calls = select_range(parse_export(export), range_text, export)
-        label = block_label(calls)
-        span_seconds = export_span_seconds(calls, label)
-    price = price_calls(calls, label, span_seconds)
+        check_export_usage(args)
+        selection = export_selection(args.target[0], args.target[1:])
+    price = price_calls(selection.calls, selection.label, selection.span_seconds)
     print(format_json(price) if args.json else format_line(price))
 
 
 def run_check_verb(args):
-    if len(args.target) != 1 or args.session or args.since or args.until or args.json:
+    if len(args.target) != 1 or args.session or any(args.since) or any(args.until) or args.json:
         raise UsageError("check <export.md>")
     calls = parse_export(args.target[0])
     print(f"ok: {len(calls)} blocks")
@@ -294,8 +382,8 @@ def build_moment_parser():
     parser.add_argument("verb", choices=["price", "check"])
     parser.add_argument("target", nargs="*")
     parser.add_argument("--session")
-    parser.add_argument("--since")
-    parser.add_argument("--until")
+    parser.add_argument("--since", action="append", default=[])
+    parser.add_argument("--until", action="append", default=[])
     parser.add_argument("--json", action="store_true")
     return parser
 

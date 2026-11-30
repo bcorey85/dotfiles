@@ -68,6 +68,7 @@ ALLOWED_HITS = [
     ("scripts/review/review_fix_state.py", "REVIEW_FIX_COMMAND = ", PRINTED),
     ("scripts/gates/git_discipline_gate.py", "python3 ~/.claude/scripts/tools/pull_keep_index.py <repo>", PRINTED),
     ("scripts/review/reviewer_dispatch.py", "WAIT_COMMAND = ", PRINTED),
+    ("scripts/review/verify-prep", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
     ("scripts/telemetry/log-escape", "Run the ratchet (", PRINTED),
     ("scripts/telemetry/log-escape", "Pick the label from", PRINTED),
     ("scripts/telemetry/log-escape-check", 'mkdir -p "$HOME/.claude"', LEDGER_DIR),

@@ -68,6 +68,14 @@ class LargestEntriesTest(unittest.TestCase):
         self.assertEqual([("y", (7, "q"))], top)
 
 
+class IsApiErrorRecordTest(unittest.TestCase):
+    def test_is_api_error_record(self):
+        self.assertTrue(script_utils.is_api_error_record({"isApiErrorMessage": True}))
+        for record in ({}, {"isApiErrorMessage": False}, {"isApiErrorMessage": "true"}, {"isApiErrorMessage": 1}):
+            with self.subTest(record):
+                self.assertFalse(script_utils.is_api_error_record(record))
+
+
 class PathIsUnderTest(unittest.TestCase):
     def test_a_path_is_under_its_prefix_or_equal_to_it_but_not_under_a_sibling_that_shares_the_start(self):
         self.assertTrue(script_utils.path_is_under("task", "task"))

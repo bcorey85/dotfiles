@@ -684,11 +684,25 @@ class LaneStatusTest(unittest.TestCase):
         self.commit_file(self.main, "base", commit_date=BASE_COMMIT_DATE)
         self.git(self.main, "push", "origin", "master")
 
-    def git_lane(self, name, reports_to):
+    def git_lane(self, name, reports_to, orchestrator=None):
         worktree = self.root / f"wt-{name}"
         self.git(self.main, "worktree", "add", "-b", f"branch-{name}", str(worktree), "master")
-        lane_entries.add_entry(name, str(worktree), str(self.main), f"branch-{name}", "brief", reports_to)
+        lane_entries.add_entry(name, str(worktree), str(self.main), f"branch-{name}", "brief", reports_to,
+                               orchestrator=orchestrator)
         return worktree
+
+    def register_session(self, name, session_id, pid=None):
+        sessions = self.root / "config" / "sessions"
+        sessions.mkdir(parents=True, exist_ok=True)
+        row = {"pid": os.getpid() if pid is None else pid, "name": name, "sessionId": session_id}
+        (sessions / f"{session_id}.json").write_text(json.dumps(row))
+
+    def git_line_of(self, lane):
+        finished = self.run_status("--git")
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        lines = [line for line in finished.stdout.splitlines() if line.startswith(f"{lane}: ")]
+        self.assertEqual(1, len(lines), finished.stdout)
+        return lines[0]
 
     def test_git_prints_each_lanes_branch_state(self):
         self.git_fixture()
@@ -849,6 +863,17 @@ class LaneStatusTest(unittest.TestCase):
         self.assertRegex(finished.stdout, r"^odd: branch-odd, git failed \(.+\), reports_to -\n$")
         self.assertNotIn("no origin/HEAD", finished.stdout)
 
+    def test_git_failure_of_an_orchestrator_lane_ends_with_orchestrator_gone(self):
+        self.git_fixture()
+        self.git_lane("odd", "boss", orchestrator="sid-a")
+        self.register_session("alpha", "sid-a", pid=10**30)
+        shutil.rmtree(self.main)
+
+        finished = self.run_status("--git")
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertRegex(finished.stdout, r"^odd: branch-odd, git failed \(.+\), orchestrator gone \(sid-a\)\n$")
+
     def test_git_prints_the_reason_when_the_branch_is_missing(self):
         self.git_fixture()
         self.git_lane("odd", "")
@@ -954,6 +979,53 @@ class LaneStatusTest(unittest.TestCase):
             at = module.memory_lines(threshold)
         self.assertEqual(["memory: 7.9 GB available, under 8 GB"], under)
         self.assertEqual([], at)
+
+    def test_a_live_owner_is_printed_by_name(self):
+        self.git_fixture()
+        self.git_lane("one", "stale-name", orchestrator="sid-a")
+        self.register_session("alpha", "sid-a")
+
+        self.assertEqual("one: branch-one, merged, 0 dirty, owner alpha (live)", self.git_line_of("one"))
+
+    def test_a_gone_owner_is_printed_as_orchestrator_gone(self):
+        self.git_fixture()
+        self.git_lane("one", "alpha", orchestrator="sid-a")
+        self.register_session("alpha", "sid-a", pid=10**30)
+
+        self.assertEqual("one: branch-one, merged, 0 dirty, orchestrator gone (sid-a)", self.git_line_of("one"))
+
+    def test_a_live_owner_with_no_name_is_printed_by_id(self):
+        self.git_fixture()
+        self.git_lane("one", "alpha", orchestrator="sid-a")
+        self.register_session("", "sid-a")
+
+        self.assertEqual("one: branch-one, merged, 0 dirty, owner sid-a (live)", self.git_line_of("one"))
+
+    def test_the_owner_of_a_lane_whose_worktree_is_gone_is_printed_too(self):
+        self.git_fixture()
+        lane_entries.add_entry("gone", str(self.root / "vanished"), str(self.main), "branch-gone", "brief", "boss",
+                               orchestrator="sid-a")
+
+        self.assertEqual("gone: branch-gone, worktree gone, orchestrator gone (sid-a)", self.git_line_of("gone"))
+
+    def test_a_live_named_owner_is_printed_on_the_worktree_gone_line(self):
+        self.git_fixture()
+        lane_entries.add_entry("gone", str(self.root / "vanished"), str(self.main), "branch-gone", "brief", "boss",
+                               orchestrator="sid-a")
+        self.register_session("alpha", "sid-a")
+
+        self.assertEqual("gone: branch-gone, worktree gone, owner alpha (live)", self.git_line_of("gone"))
+
+    def test_the_printed_owner_follows_the_session_id_through_a_rename(self):
+        self.git_fixture()
+        self.git_lane("one", "alpha", orchestrator="sid-a")
+        self.register_session("alpha", "sid-a")
+        self.assertTrue(self.git_line_of("one").endswith("owner alpha (live)"))
+
+        self.register_session("alpha-renamed", "sid-a")
+        self.register_session("alpha", "sid-x")
+
+        self.assertEqual("one: branch-one, merged, 0 dirty, owner alpha-renamed (live)", self.git_line_of("one"))
 
 
 if __name__ == "__main__":

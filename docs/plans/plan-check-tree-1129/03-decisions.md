@@ -162,6 +162,7 @@
 ### 20. Phase 1 cap-reached review
 - **Choice:** two open findings (the UNQUOTED_GROUPING comment, the `} from` subtest) applied as the review gave them. Ruled by this session, 2026-11-29, under the user's standing rule to fix a cap finding with no ask.
 - **Close:** these two edits (one comment, one test) had no loop review. The permission check denied the closing review's start, and it was not run again. agent-evals-c3-owner (a session, not the user) ruled on 2026-11-29 that Phase 1 closes on them and that /verify-branch's branch-wide review must read them.
+- **Review condition:** met as far as the transcripts show. The text of both edits was printed to the branch-wide reviews (the last on `1295f9079`, PASS, 0 findings), and both lines are unchanged at `10b714bb0`. The denied closing review stays not run. Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29.
 
 ### 21. Phase 2 sweep and row helper
 - **Choice:** `located_row` in `plan_base.py` builds the located row for both checks, and `plan_base.py` and `plan_ban_check.py` join Phase 2's files. Ruled by this session, 2026-11-29.
@@ -255,6 +256,20 @@
 - **Review result:** no code finding on `00c2f958e`, so the lone-star fix stays. Three text findings are fixed; the one edit in a production file is its module docstring, and the syntax tree without that docstring is equal.
 - **Correction:** "fails loudly" above is too wide. An unread second file that is a hit or an importer fails loudly; one that declares the changed symbol turns the importer check off for that symbol with no line. The lone star also excused marks in later phases, which decision 33 does not name.
 - Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. Not the user's ruling. No Done when line changes.
+
+### 35. AC16 is measured once
+- **Amends:** decisions 28, 33 and 34, which call AC16 and the four Agent-run corpus rows unmeasured.
+- **Run:** once, by agent-evals-c3 on 2026-11-29, after that session reported the user's yes to that one run; code at `10b714bb0` per agent-evals-c3.
+- **Result:** 100 of 100 plans found were parsed (dotfiles 78, agent-evals 20, tldr 1, tldr-llm-evals 1). 88 passed and 12 failed on both sides; no plan changed, no new output row, no traceback. With every phase forced open: 1 named-path failure, true (herdr-tools-1122, as in decision 21), 1 ban not read (an absolute path), 0 importer rows.
+- **Limits:** the 100 plans hold a `## Phase Status`; decision 28's run had 158 plans, so the corpora differ. About 3 literal `! rg` rows, by agent-evals-c3's count. This machine only. The run tree is gone: agent-evals-c3-owner read the script and the log and could not confirm the hash. A product code change after `10b714bb0` makes it stale.
+- **Choice:** AC16 has its measurement on those 100 plans. plan-verifier verdicts AC16 and the four corpus rows on this record, with no sweep; this ruling awards none. AC15 and every other criterion are unchanged.
+- Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. Not the user's ruling. No Done when line changes.
+
+### 36. The fix-diff gate as run
+- **Result:** PASS WITH WARNINGS, 0 critical, high or medium findings; 385 targeted tests, 0 failed. Two low findings: the scope comment in the spec (fixed as text), and one redundant `assertNotIn` in `test_plan_ban_check.py`, kept; its deletion is an open ask for the user.
+- **Not read by the gate:** `plan_named_path_check.py`, `plan_check.py` (run only), the bodies of `test_plan_named_path_check`, `test_git_tree_files`, `test_import_statements` and `test_code_text`, the ticket, the research file, the review round files, the decision log before about line 44, the rest of the spec, `toolkit-script-rules.md`.
+- **Earlier gate's ask:** whether a docstring-only edit of a production file makes decision 28's rows stale is answered by decision 30's Staleness line, which decisions 33 and 34 replace for later code.
+- Recorded by agent-evals-6b, 2026-11-29. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

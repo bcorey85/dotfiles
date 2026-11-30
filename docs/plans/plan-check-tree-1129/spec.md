@@ -170,7 +170,7 @@ class FileEntry(NamedTuple):
     start: int      # 0-based first line of the block
     end: int        # exclusive
     paths: tuple    # paths, as file_entry_paths reads them
-    scopes: tuple   # every other backticked word with no blank and a letter or digit, line suffix cut on the same lines
+    scopes: tuple   # every other backticked word on the same lines with no blank, line suffix cut, and a letter or digit left
 
 class Listing(NamedTuple):
     paths: frozenset

@@ -15,7 +15,7 @@ import rg_arguments  # noqa: E402
 
 class WalkTest(unittest.TestCase):
     def test_a_cluster_is_split_into_single_letters(self):
-        walked = rg_arguments.walk(["-qn", "pat", "src"])
+        walked = rg_arguments.read_rg_words(["-qn", "pat", "src"])
 
         self.assertEqual([("-q", None), ("-n", None)], walked.options)
         self.assertEqual(["-qn"], walked.option_words)
@@ -31,7 +31,7 @@ class WalkTest(unittest.TestCase):
         ]
         for arguments, options, words in cases:
             with self.subTest(arguments=arguments):
-                walked = rg_arguments.walk(arguments)
+                walked = rg_arguments.read_rg_words(arguments)
 
                 self.assertEqual(options, walked.options)
                 self.assertEqual(words, walked.option_words)
@@ -40,35 +40,35 @@ class WalkTest(unittest.TestCase):
         cases = [("-g=!docs", "!docs"), ("-g==x", "=x"), ("-g=", "")]
         for word, value in cases:
             with self.subTest(word=word):
-                walked = rg_arguments.walk([word, "pat"])
+                walked = rg_arguments.read_rg_words([word, "pat"])
 
                 self.assertEqual([("-g", value)], walked.options)
                 self.assertEqual(["pat"], walked.positionals)
                 self.assertFalse(walked.dangling)
 
     def test_a_long_option_takes_its_value_after_an_equals_sign_or_as_the_next_word(self):
-        walked = rg_arguments.walk(["--glob=*.py", "--type", "py", "--hidden", "pat"])
+        walked = rg_arguments.read_rg_words(["--glob=*.py", "--type", "py", "--hidden", "pat"])
 
         self.assertEqual([("--glob", "*.py"), ("--type", "py"), ("--hidden", None)], walked.options)
         self.assertEqual(["--glob=*.py", "--type", "--hidden"], walked.option_words)
         self.assertEqual(["pat"], walked.positionals)
 
     def test_every_word_after_a_double_dash_is_positional(self):
-        walked = rg_arguments.walk(["-i", "--", "-foo", "--bar"])
+        walked = rg_arguments.read_rg_words(["-i", "--", "-foo", "--bar"])
 
         self.assertEqual([("-i", None)], walked.options)
         self.assertEqual(["-foo", "--bar"], walked.positionals)
 
     def test_a_lone_dash_is_positional(self):
-        self.assertEqual(["pat", "-"], rg_arguments.walk(["pat", "-"]).positionals)
+        self.assertEqual(["pat", "-"], rg_arguments.read_rg_words(["pat", "-"]).positionals)
 
     def test_an_option_with_no_value_left_is_dangling(self):
         for arguments in (["pat", "-g"], ["-e"], ["pat", "--glob"], ["-ie"]):
             with self.subTest(arguments=arguments):
-                self.assertTrue(rg_arguments.walk(arguments).dangling)
+                self.assertTrue(rg_arguments.read_rg_words(arguments).dangling)
 
     def test_a_value_taken_by_an_earlier_option_does_not_hide_a_later_dangling_one(self):
-        self.assertTrue(rg_arguments.walk(["-g", "x", "-t"]).dangling)
+        self.assertTrue(rg_arguments.read_rg_words(["-g", "x", "-t"]).dangling)
 
 
 class PositionalCountAndFlagsTest(unittest.TestCase):

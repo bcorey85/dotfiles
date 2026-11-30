@@ -1,7 +1,7 @@
 """The words of an `rg` call: its option table and the walk over its arguments. Standard library only.
 
 Owner of which `rg` options take a value, which give the pattern and which search no input. The rg path gate and the
-plan ban check both read a call through `walk`."""
+plan ban check both read a call through `read_rg_words`."""
 from typing import NamedTuple
 
 # rg options that take a value. The walk needs no entry for `--opt=value`; the ban check allows that form only for a
@@ -65,7 +65,7 @@ def _long_option(word, arguments, index):
     return (name, None), True, index
 
 
-def walk(arguments):
+def read_rg_words(arguments):
     """The options, option words and positional words of the arguments after `rg`. A word after `--` is positional."""
     options = []
     option_words = []
@@ -120,7 +120,7 @@ def option_arguments(options):
 
 def positional_count_and_flags(arguments):
     """(positional words, whether -e/-f/--regexp/--file gave the pattern, whether a no-search option is present)."""
-    words = walk(arguments)
+    words = read_rg_words(arguments)
     has_pattern_option = any(gives_pattern(name) for name, _value in words.options)
     has_no_search = any(word.split("=", 1)[0] in NO_SEARCH_OPTIONS for word in words.option_words)
     return words.positionals, has_pattern_option, has_no_search

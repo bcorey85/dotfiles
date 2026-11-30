@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-The base lookup (`git rev-parse`, `git log --diff-filter=A`) ran without `GIT_NO_LAZY_FETCH`, so in a treeless clone it fetched while every read of the base tree refused to. It now goes through `git_tree_files.run_git`, which sets it.
+The base lookup (`git rev-parse`, `git log --diff-filter=A`) ran without `GIT_NO_LAZY_FETCH`, so in a treeless clone it fetched while every read of the base tree refused to. It now goes through `git_tree_files.run_tree_git`, which sets it.
 
 ## Evidence
 

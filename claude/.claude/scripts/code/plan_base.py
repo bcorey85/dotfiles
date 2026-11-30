@@ -36,7 +36,7 @@ def base_not_read(plan_path, error, what="git read of the base"):
 
 def _rev_parse(repo_dir, rev, no_commit_message):
     argv = ["rev-parse", "--verify", "--quiet", rev]
-    finished = git_tree_files.run_git(repo_dir, argv, ok_codes=(0, 1))
+    finished = git_tree_files.run_tree_git(repo_dir, argv, ok_codes=(0, 1))
     if finished.returncode == 1:
         raise GitTreeError(no_commit_message)
     return finished.stdout.decode("utf-8", "replace").strip()
@@ -68,7 +68,7 @@ class PlanBase:
 
         literal_path = f":(literal){relative.as_posix()}"
         argv = ["log", "--no-follow", "--root", "--diff-filter=A", "--format=%H", "--", literal_path]
-        finished = git_tree_files.run_git(self.repo_dir, argv)
+        finished = git_tree_files.run_tree_git(self.repo_dir, argv)
         added = finished.stdout.decode("utf-8", "replace").split()
         if not added:
             return head

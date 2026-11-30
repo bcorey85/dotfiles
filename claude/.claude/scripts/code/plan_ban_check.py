@@ -133,7 +133,7 @@ def is_allowed(name, value):
 def read_rg_call(words):
     """The RgCall of the words of an `rg` command. Raises NotRunError for an option off the allowlist, a missing value
     or no pattern."""
-    walked = rg_arguments.walk(words[1:])
+    walked = rg_arguments.read_rg_words(words[1:])
     for name, value in walked.options:
         if not is_allowed(name, value):
             raise NotRunError(f"option `{name}` is not on the allowlist")

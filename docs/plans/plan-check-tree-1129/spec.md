@@ -307,10 +307,10 @@ class RgWords(NamedTuple):
     positionals: list
     dangling: bool       # the last option lacks its value
 
-def walk(arguments): ...
+def read_rg_words(arguments): ...
 ```
 
-`walk` cuts one leading `=` from an attached short value (`-g=!docs` gives `-g`, `!docs`), as `rg` does. `positional_count_and_flags(arguments)` keeps its return and derives from `walk`; it compares `NO_SEARCH_OPTIONS` with the part of each `option_words` item before `=`, so the gate's answers do not change. The allowlist stays in the check.
+`read_rg_words` cuts one leading `=` from an attached short value (`-g=!docs` gives `-g`, `!docs`), as `rg` does. `positional_count_and_flags(arguments)` keeps its return and derives from `read_rg_words`; it compares `NO_SEARCH_OPTIONS` with the part of each `option_words` item before `=`, so the gate's answers do not change. The allowlist stays in the check.
 
 #### 2. Ban check
 

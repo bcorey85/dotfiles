@@ -1,7 +1,7 @@
 # Design Decisions — plan-check-tree-1129
 
 > Research: ./02-research.md
-> Status: 30/30 resolved
+> Status: 31/31 resolved
 
 ## Queue
 
@@ -35,6 +35,7 @@
 - [x] D28. Denied corpus sweep of plan-verifier — from a permission denial
 - [x] D29. Brace lists on a File line — from the close pass
 - [x] D30. The denied test edit of the close pass — from a permission denial
+- [x] D31. Two function names the duplicate check refuses — from the GitHub run
 
 ## Resolved
 
@@ -213,6 +214,13 @@
 - **Trade-off accepted:** the orchestrating session first relayed a user's yes that described the denied edit as stricter, then withdrew it. This is no user sign-off on the denied edit.
 - **Staleness:** the docstring edit of the close pass leaves the syntax tree equal, so the four corpus rows of decision 28 stay overridden. The review row logged at `3ae80cc05` covers a ban test file that no reviewer read, so it does not count for that file; the next branch review reads it.
 - Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. No Done when line changes.
+
+### 31. Two function names the duplicate check refuses
+- **Finding:** the GitHub run 46326933644 on `181cb2657` failed its duplicate check only, on `run_git` and `walk`, each also defined in a module outside this branch. All tests passed.
+- **Choice:** `git_tree_files.run_git` becomes `run_tree_git`, and `rg_arguments.walk` becomes `read_rg_words`. The definitions and the call sites change, and the texts that name them (the module docstring of `rg_arguments`, the interface text of Phase 1, one change note).
+- **Reasoning:** neither pair has code to move: `run_git` already calls `script_utils.run_or_raise`, and the two `walk` functions are unrelated.
+- **Staleness:** the four corpus rows of decision 28 stay overridden, not passed, only while the syntax tree of each changed non-test Python file equals the one at `181cb2657` with the two names mapped back. Result: equal for `code/plan_ban_check.py`, `code/plan_base.py`, `lib/git_tree_files.py` and `lib/rg_arguments.py`; in the last one the name in the module docstring is mapped too.
+- Ruled by agent-evals-c3-owner (criteria owner `session`, a session ruling), 2026-11-29. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

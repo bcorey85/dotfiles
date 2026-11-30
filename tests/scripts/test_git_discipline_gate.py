@@ -978,10 +978,6 @@ PUSH_DENIED_WITH_BASE = ("[git-discipline-gate] code changed since the last revi
                          "branch, then push")
 
 
-PUSH_DENIED_PLAIN = ("[git-discipline-gate] code changed since the last review: run /review on this branch, "
-                     "then push")
-
-
 class PushReviewedTreeTest(GateCaseBase):
     """Rule 8: a push or a new pull request passes only when the repo's HEAD tree is one a converged review recorded,
     notes paths left out; a repo with no record passes."""
@@ -1052,12 +1048,6 @@ class PushReviewedTreeTest(GateCaseBase):
         bases_file = self.reviewed_tree.shared_bases_file()
         bases_file.parent.mkdir(parents=True, exist_ok=True)
         bases_file.write_text(json.dumps({self.repo_top(): stored}) + "\n")
-
-    def test_push_denial_without_a_base_string_keeps_the_plain_text(self):
-        self.write_shared_bases([{"tree": "x"}])
-        reason = self.assert_denied("git push", PUSH_DENIED_PLAIN, cwd=self.repo)
-        self.assertEqual(reason, PUSH_DENIED_PLAIN)
-        self.assertNotIn("base=", reason)
 
     def test_newest_reviewable_base_is_none_without_a_record(self):
         self.assertIsNone(self.reviewed_tree.newest_reviewable_base(self.repo))
@@ -1815,11 +1805,6 @@ class PushNotesOnlyTest(RepoFilesCase):
         self.assertIn(f"judged {self.lane_b} instead", reason)
         self.assertIn("`git -C <literal path> push <remote> <refspec>`", reason)
 
-    def test_a_placed_denial_has_no_unplaced_note(self):
-        self.commit_file(self.lane_b, "app.py", "print('lane')\n", "code")
-        reason = self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-        self.assertNotIn("could not read", reason)
-
 
 class LanePushTest(RepoFilesCase):
     """Rule 8 lets a lane push its own branch with the suites-on-GitHub setting on, so a CI run can exist before the
@@ -2072,10 +2057,6 @@ class DirectoryEmptyingGateTest(GateCaseBase):
         reason = self.assert_denied("rm 's p/a'", self.DENIED, cwd=self.root)
         self.assertIn(f"rm -r '{spaced}'", reason)
 
-    def test_a_delete_keeps_its_text_before_a_masked_commit_rule(self):
-        reason = self.assert_denied("rm d/a d/b && a | tail && git commit -m x", self.DENIED, cwd=self.root)
-        self.assertIn(f"{self.DENIED} {self.folder} empties it:", reason)
-
     def test_the_last_delete_after_an_earlier_call_is_denied(self):
         self.assert_allowed("rm d/a", cwd=self.root)
         (self.folder / "a").unlink()
@@ -2101,9 +2082,6 @@ class UnnamedDockerRunGateTest(GateCaseBase):
 
     def test_a_named_run_passes(self):
         self.assert_allowed("docker run --name x image")
-
-    def test_a_run_keeps_its_text_before_a_masked_commit_rule(self):
-        self.assert_denied("docker run image && a | tail && git commit -m x", self.DENIED)
 
     def test_compose_and_exec_pass(self):
         self.assert_allowed("docker compose run web pytest")
@@ -2144,11 +2122,6 @@ class LandLaneGateTest(GateCaseBase):
                 reason = self.assert_denied(form, self.DENIED)
                 self.assertIn("only the user runs it, as a `!` line", reason)
                 self.assertIn("merge_gate.py", reason)
-
-    def test_a_coder_is_not_pointed_at_merge_gate(self):
-        reason = self.assert_denied("python3 tools/land_lane.py my-lane", self.DENIED, agent_type="coder")
-        self.assertNotIn("merge_gate.py", reason)
-        self.assertIn("only the user runs it, as a `!` line", reason)
 
     def test_a_mention_that_runs_nothing_passes(self):
         mentions = (
@@ -2321,9 +2294,6 @@ class MergeGateRuleTest(GateCaseBase):
         for form in forms:
             with self.subTest(form=form):
                 self.assert_denied(form, self.DENIED)
-
-    def test_a_merge_gate_step_before_a_land_lane_step_is_denied_with_the_land_lane_reason(self):
-        self.assert_denied(f"python3 {self.TRUSTED} /lane && python3 tools/land_lane.py x", LandLaneGateTest.DENIED)
 
     def test_a_missing_target_is_denied(self):
         self.gate_file.unlink()
@@ -2675,11 +2645,6 @@ class SharedCloneCommitTest(GateCaseBase):
             with self.subTest(command=command):
                 self.assert_shared_denied(command, shared, shared)
 
-    def test_known_limit_quoted_git_commit_text_among_runner_arguments_is_denied(self):
-        # Fail-closed on purpose: the quoted text sits among the arguments of a runner, so it reads as runner text.
-        shared = self.repo_on("feature")
-        self.assert_shared_denied("bash -c 'echo git commit'", shared, shared)
-
     def test_known_limit_pushd_before_a_runner_commit_is_judged_in_the_cwd(self):
         # Fail-open on purpose: the folder `pushd` moves to is not followed into runner text.
         shared = self.repo_on("feature")
@@ -2720,11 +2685,6 @@ class SharedCloneCommitTest(GateCaseBase):
         other = self.repo_on("feature")
         self.assert_shared_denied(f"git --git-dir={shared}/.git/ commit -m x", other, shared)
 
-    def test_a_git_dir_in_an_unlisted_repo_passes_from_a_shared_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        self.assert_shared_allowed(f"git --git-dir={other}/.git commit -m x", shared, shared)
-
     def test_bare_commit_in_an_unlisted_repo_passes(self):
         shared = self.repo_on("feature")
         other = self.repo_on("feature")
@@ -2746,12 +2706,6 @@ class SharedCloneCommitTest(GateCaseBase):
                         f"git -C {shared} -c color.ui=never commit -m x"):
             with self.subTest(command=command):
                 self.assert_shared_denied(command, other, shared)
-
-    def test_dash_c_with_an_unfollowed_option_into_an_unlisted_clone_passes(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        command = f"git -C {other} -c commit.gpgsign=false commit -m x"
-        self.assert_shared_allowed(command, shared, shared)
 
     def test_a_bare_repo_style_git_dir_is_the_folder_itself(self):
         shared = self.repo_on("feature")

@@ -688,9 +688,9 @@ def sync_pending_fix_run(state):
 
 def correct_blocker(state):
     """The reason --correct cannot change the logged answers of this state, or None when it can: a fix run printed
-    and not launched, or none printed and answers logged with none of them accepted or modified, and the stage is done.
-    It also names the refusal while this packet's own run is pending and the findings file holds another packet's
-    asks."""
+    and not launched, or none printed and answers logged that put no ask in a findings file (each is rejected,
+    applied, a restored approval or a plan impact), and the stage is done. It also names the refusal while this
+    packet's own run is pending and the findings file holds another packet's asks."""
     pending_line = state.get(PENDING_LAUNCH_KEY)
     launch_line = state.get("asks_launch_line")
     if pending_line and pending_line != launch_line:

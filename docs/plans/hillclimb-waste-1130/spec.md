@@ -411,13 +411,13 @@ quality checks green; every reviewer finding fixed, shown wrong, or (an ask that
 #### Automated Verification:
 
 - [x] **Test-verified**: the touched test files pass — `python3 tests/parallel_tests.py test_stored_result.py test_transcript_pages_left_out.py test_transcript_pages.py test_run_rendering.py test_hillclimb_reads.py test_lane_sessions.py test_reader_compaction.py test_transcript_waste.py test_hillclimb_waste.py test_hillclimb_skill_text.py`
-- [ ] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
+- [x] **CI-verified**: the GitHub script-tests run on the final pushed hash is green.
 - [x] **Agent-run**: one reader run on the fixed window, after the close-pass fixes, at most 6 readers at once, 8 GB free first, the readers' brief naming this worktree's `hillclimb_reads.py`. A run that fails midway is reported and not restarted. Tokens after are recorded in the shared note of Phases 3 and 4 beside the baseline: 28 Sonnet readers, 2.4M fresh and 15.9M cache-read tokens.
 - [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or put to the owner; the fix-diff gate passed; every acceptance criterion maps to a test or is retired; concentration counts are stated; the recap is delivered.
 
 #### Manual Verification:
 
-- [ ] N/A: `/verify-branch` runs the branch-end checks.
+- [x] N/A: `/verify-branch` runs the branch-end checks.
 
 ## Testing Strategy
 

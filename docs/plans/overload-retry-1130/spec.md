@@ -14,7 +14,7 @@ A main session whose /code run died on an overload or 5xx error may not end its 
 ## Phase Status
 
 - [x] Phase 1: The Stop check and its tests (risk: low)
-- [x] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [ ] Phase 2: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 Contracts are folded into Phase 1: there is a single slice and one function between the two modules.
 

@@ -332,7 +332,7 @@ D is the lane 96962f04.
 - Re-reads: a2de9eb #129, #141, #147, #154 (compaction #99); a9901626 #113, #119, #142, #178, #210 (#85, #182); those past 20 requests are named.
 - Harness: `compact_file_reference` a9901626 #91 to #95 and #188 to #192, a2de9eb #105 to #106, D #6471 and #6475; copies of the reports #6571/#6574 (#6573, #6580, #6582) and #6602/#6605 (#6604, #6618, #6620). Each report is one harness delivery moment (message row, then the notification row #6582 or #6620) whose detail names the queue rows.
 - Not mechanical: `verify-prep --help` #6033/#6042 (`is_error` is false inside a chained call); the 88,000-character result, which is the `prompt_snapshot` row #6508.
-- One command run three times with the same result: printed, or "not found on the window".
+- One command run three times with the same result: not mechanical. It is `merge_built_page.py --check /home/brandon/dotfiles-hillclimb-reads`, D #5976, #5982, #6319 and #6334 (results #5978, #5984, #6320, #6335): one step of four different chained calls, with four keys and four result texts.
 
 ### Success Criteria
 

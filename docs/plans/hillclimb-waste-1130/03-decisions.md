@@ -109,6 +109,7 @@ Build picks D1 to D9 were made by this lane on 2026-11-30 under the lane brief (
 - **Reasoning:** a sample does not settle it.
 - **Alternatives rejected:** name it non-mechanical from the sample: unproven.
 - **Trade-off accepted:** none.
+- **Corrected (agent-evals-c3, 2026-11-30):** the rows were found, and the "not found on the window" line is withdrawn. They are `merge_built_page.py --check /home/brandon/dotfiles-hillclimb-reads` in lane 96962f04, calls #5976, #5982, #6319 and #6334, results #5978, #5984, #6320 and #6335. The lane read them: each is one step of a chain with different other steps, so there are four keys and four result texts. The Repeat rule does not call it a repeat. No code change. Criterion 12 is neither reworded nor signed off; the note names the reason it asks for.
 
 ### 13. Q4 Reader run
 - **Choice:** one reader run on the fixed window, after code, review and fixes pass; at most 6 readers at once, 8 GB free first; a run that fails midway is reported and not restarted. Ruled by agent-evals-c3, 2026-11-30.

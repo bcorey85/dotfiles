@@ -46,7 +46,9 @@ Run 0622b7786b16 (session 74021271, window 13:00Z to 13:27Z), under a 6 GB cap: 
 
 The run with no window, once: exit 0, 90 s, peak 55 MiB.
 
-Of the plan's examples, both `free -m` polls, four of its nine re-reads, the file references and the report copies print. Not mechanical: a2de9eb #129 (a test run), #141 and a9901626 #113 (a heredoc writes a script, python runs it), a2de9eb #147 (the file was only searched before), the chained `verify-prep --help` and the `prompt_snapshot` row #6508. a9901626 #142 is a hook denial that opened nothing, and prints as a failed call. No command run three times with one result was found on the window.
+Of the plan's examples, both `free -m` polls, four of its nine re-reads, the file references and the report copies print. Not mechanical: a2de9eb #129 (a test run), #141 and a9901626 #113 (a heredoc writes a script, python runs it), a2de9eb #147 (the file was only searched before), the chained `verify-prep --help` and the `prompt_snapshot` row #6508. a9901626 #142 is a hook denial that opened nothing, and prints as a failed call.
+
+The command run again with the same result is `merge_built_page.py --check /home/brandon/dotfiles-hillclimb-reads` in lane 96962f04, four times: calls #5976, #5982, #6319 and #6334 (results #5978, #5984, #6320 and #6335), 13:00:51Z to 13:11:17Z. Each is one step of a chained call whose other steps differ, so the four calls have four keys. A chain has one result text, and the four texts differ. The check's own line is the same each time. The first call of each pair checked a merge not yet committed, the second the commit (a5ffbd209, then 070cce0a1). By the Repeat rule (one key, the same result) it is not mechanical, and the command prints no repeat for it.
 
 261 tests in the ten test files of this change pass on 7fbcbbdcb.
 

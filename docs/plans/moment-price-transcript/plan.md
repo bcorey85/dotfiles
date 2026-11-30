@@ -16,7 +16,7 @@ with the same tokens. The 40 others all have `query_source` `compact`. No transc
 
 ## Phase Status
 
-- [ ] Phase 1: price `--session` from the transcripts (risk: low)
+- [x] Phase 1: price `--session` from the transcripts (risk: low)
 
 ## Phase 1: price `--session` from the transcripts
 
@@ -65,3 +65,5 @@ Two tests, both through the command, with no ledger on `PATH`. Add no other.
 - Ruling by session agent-evals-06, 2026-11-30: a transcript that exists and fails to read stops with file and line and
   never falls back to the ledger.
 - Ruling by session agent-evals-06, 2026-11-30: compactions are named, not priced, and the label says so.
+- Ruling by session agent-evals-06, 2026-11-30: Phase 1 accepted at the review cap with no further round; the scope is
+  widened to `strict_rows` and `TranscriptReadError` in `lib/transcript_lines.py` plus the change note.

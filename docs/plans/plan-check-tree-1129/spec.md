@@ -185,8 +185,8 @@ def marked_new_paths(plan_lines, section): ...       # (line index, path) pairs 
 ```
 
 - Block: the lines between two headings of any level that hold at least one `FILE_ENTRY` line outside a fence. Path and list-state rules stay as they are.
-- Wrapped line: after a File line that named a path or a scope, a next line is part of it when the line before ended with `,` and this one, stripped, starts with a backtick. It repeats. Every path on it counts.
-- Scope: a backticked word with no blank that `PATH_IN_BACKTICKS` does not accept (a folder, a glob, an absolute or `~` path, an extensionless file such as `zsh/.zshrc`), with a `:12` or `:12-20` suffix cut. A word with no trailing `/` and no `*` or `?` is matched as a path by the steps below. Read only on File, wrapped and list lines. A word `PATH_IN_BACKTICKS` accepts (`app/[id]/page.tsx`) is a path and never a scope. `file_entry_paths` never returns a scope.
+- Wrapped line: after a File line that named a path or a scope, a next line is part of it when the line before ended with `,` and this one, stripped, starts with a backtick. It repeats. Every path on it counts. Under a list bullet, a bullet line that ends in `,` wraps the same way, and its continuation paths are scopes.
+- Scope: a backticked word with no blank and at least one letter or digit that `PATH_IN_BACKTICKS` does not accept (a folder, a glob, an absolute or `~` path, an extensionless file such as `zsh/.zshrc`), with a `:12` or `:12-20` suffix cut. A word with no trailing `/` and no `*` or `?` is matched as a path by the steps below. Read only on File, wrapped and list lines. A word `PATH_IN_BACKTICKS` accepts (`app/[id]/page.tsx`) is a path and never a scope. `file_entry_paths` never returns a scope.
 - `listed_tree_paths` replaces a per-path test, because "shortened" depends on the tree. A listed path, leading `./` cut, names:
   1. the equal tree path, and then nothing else;
   2. when it starts with `/` or `~`: the longest tree path it ends with at a `/`, and nothing else;
@@ -320,7 +320,7 @@ def read_rg_words(arguments): ...
 - Items: `automated_verification_rows` over the sections of open, non-closing phases, with line numbers offset to the plan. An item marked N/A or none is skipped; a tag (Agent-run, CI-verified, human-only) does not skip one. The first `script_utils.backticked_spans` span that matches `^!\s+rg\s`. No item means no base access.
 - The command is `shell_statements.shell_code(<span without the "!">)`, stripped: comments are cut before any parse.
 - Not run, with these reasons:
-  - `a shell operator, redirection or expansion`: not one step, not one simple command, any redirection, `parse_*` ValueError, unpaired raw words, or an expanding raw word. A quoted `\|` or `\(` also raises in the shell parser and lands here.
+  - `a shell operator, redirection, expansion or backslash-escaped operator character`: not one step, not one simple command, any redirection, `parse_*` ValueError, unpaired raw words, or an expanding raw word. A quoted `\|` or `\(` also raises in the shell parser and lands here.
   - ``option `<name>` is not on the allowlist`` or `an option lacks its value`.
   - `no pattern`.
   - ``path `<p>` is absolute, leaves the tree or names a symlink``: a `..` part, `~`, or a path that is, or passes through, a mode-120000 entry.
@@ -363,7 +363,7 @@ Add `lib/rg_arguments.py` and `code/plan_ban_check.py` to `codeFlowFiles`.
 #### 6. Shared helpers
 
 **Files**: `claude/.claude/scripts/lib/path_summary.py`, `claude/.claude/scripts/lib/plan_file_entries.py`, `claude/.claude/scripts/lib/script_utils.py`, `claude/.claude/scripts/lib/shell_command_words.py`, `claude/.claude/scripts/lib/shell_quoting.py`, `claude/.claude/scripts/lib/git_raw_diff.py`, `claude/.claude/scripts/lib/reviewed_tree.py`, `claude/.claude/scripts/code/plan_base.py`, `tests/scripts/test_path_summary.py`, `tests/scripts/test_plan_file_entries.py`, `tests/scripts/test_script_utils.py`, `tests/scripts/test_shell_command_words.py`, `tests/scripts/test_shell_quoting.py`
-**Changes**: facts the ban check shares with other code live with their owner, each with a direct test: `limited_entries`, `named_files_text` and `printable_name` (`path_summary`), `escapes_expansion_in_double_quotes` (`shell_quoting`), `parent_folders` and `folders_of` (`plan_file_entries`), `first_line` (`script_utils`, used by `plan_base`), `plain_simple_command` (`shell_command_words`, used by `rg_path_gate`), `SYMLINK_MODE` (`git_raw_diff`, used by `reviewed_tree`). No caller's answer changes.
+**Changes**: facts the ban check shares with other code live with their owner, each with a direct test: `limited_entries`, `named_files_text` and `printable_name` (`path_summary`), `escapes_expansion_in_double_quotes` (`shell_quoting`), `parent_folders` and `folders_of` (`script_utils`), `first_line` (`script_utils`, used by `plan_base`), `plain_simple_command` (`shell_command_words`, used by `rg_path_gate`), `SYMLINK_MODE` (`git_raw_diff`, used by `reviewed_tree`). No caller's answer changes.
 
 ### Success Criteria
 

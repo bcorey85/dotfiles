@@ -185,6 +185,33 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(entry.paths, ("src/a.ts",))
         self.assertEqual(entry.scopes, ("lib/", "gen/"))
 
+    def test_a_list_bullet_keeps_its_other_paths_as_scopes_and_returns_only_the_first(self):
+        cases = {
+            "a comma": (["**Files**:", "- `src/a.ts`, `src/b.ts`: delete foo"], ("src/b.ts",)),
+            "an and": (["**Files**:", "- `src/c.ts` and `src/b.ts`"], ("src/b.ts",)),
+            "a wrapped bullet": (["**Files**:", "- `src/a.ts`,", "  `src/b.ts`, `lib/`: delete foo", "- `src/z.ts`"],
+                                 ("src/b.ts", "lib/")),
+        }
+        for name, (lines, expected_scopes) in cases.items():
+            with self.subTest(bullet=name):
+                found = entries.file_entries(lines, whole(lines))[0]
+                first = lines[1].split("`")[1]
+                self.assertEqual(found.paths[0], first)
+                self.assertNotIn(expected_scopes[0], found.paths)
+                self.assertCountEqual(found.scopes, expected_scopes)
+
+    def test_a_wrapped_bullet_ends_where_its_line_has_no_trailing_comma(self):
+        lines = ["**Files**:", "- `src/a.ts`,", "  `src/b.ts`", "  `src/c.ts`"]
+        found = entries.file_entries(lines, whole(lines))[0]
+        self.assertEqual(found.paths, ("src/a.ts",))
+        self.assertEqual(found.scopes, ("src/b.ts",))
+
+    def test_a_word_with_no_letter_or_digit_is_never_a_scope(self):
+        lines = ["**Files**: `src/a.ts`, `*`, `**`, `?`, `**/*`"]
+        found = entries.file_entries(lines, whole(lines))[0]
+        self.assertEqual(found.scopes, ())
+        self.assertEqual(entries.line_scopes("see `*` and `src/` and `v2*`"), ["src/", "v2*"])
+
     def test_listing_of_joins_sections(self):
         lines = ["**File**: `a/b.py`", "**Files**: `src/`", "**File**: `c/d.py`"]
         listing = entries.listing_of(lines, [{"start": 0, "end": 2}, {"start": 2, "end": 3}])
@@ -344,15 +371,6 @@ class MarkedNewTest(unittest.TestCase):
         lines = ["`a/one.py` (new)", "`a/two.py` (new)", "`a/three.py` (new)"]
         self.assertEqual(entries.marked_new_paths(lines, {"start": 1, "end": 2}), [(1, "a/two.py")])
         self.assertEqual(entries.marked_new_paths(lines, None), [])
-
-
-class ParentFoldersTest(unittest.TestCase):
-    def test_a_path_gives_each_folder_above_it_shortest_first(self):
-        self.assertEqual(["a", "a/b"], entries.parent_folders("a/b/c.ts"))
-        self.assertEqual([], entries.parent_folders("c.ts"))
-
-    def test_folders_of_joins_the_folders_of_every_path(self):
-        self.assertEqual({"a", "a/b", "d"}, entries.folders_of(["a/b/c.ts", "d/e.ts", "f.ts"]))
 
 
 if __name__ == "__main__":

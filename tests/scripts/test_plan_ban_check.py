@@ -122,6 +122,28 @@ class BanHitTest(BanCheckCase):
 
                 self.assertEqual((0, ""), (done.returncode, done.stdout), done.stderr)
 
+    def test_a_list_bullet_naming_two_files_lists_both(self):
+        self.commit_base()
+        bullets = {
+            "a comma": "\n- `src/thing.ts`, `src/index.ts`: delete `Thing`",
+            "an and": "\n- `src/index.ts` and `src/thing.ts`: delete `Thing`",
+            "a wrapped bullet": "\n- `src/thing.ts`,\n  `src/index.ts`: delete `Thing`",
+        }
+        for name, files in bullets.items():
+            with self.subTest(bullet=name):
+                done = self.check(self.ban_plan("-n Thing src", files))
+
+                self.assertEqual((0, ""), (done.returncode, done.stdout), done.stderr)
+
+    def test_a_lone_star_in_prose_does_not_list_the_whole_tree(self):
+        self.commit_base()
+        files = "`src/thing.ts`, and every `*` of it"
+
+        done = self.check(self.ban_plan("-n Thing src", files))
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("`src/index.ts`", done.stdout)
+
     def test_a_shortened_listing_does_not_name_a_file_of_another_folder(self):
         self.commit_base()
 
@@ -373,7 +395,7 @@ class BanNotRunTest(BanCheckCase):
                 self.assert_not_run(command, reason)
 
     def test_a_shell_operator_or_expansion_is_not_run(self):
-        shell = "a shell operator, redirection or expansion"
+        shell = "a shell operator, redirection, expansion or backslash-escaped operator character"
         cases = ["Thing src | wc -l", f"$(touch {self.marker}) src", "Thing $HOME", "Thing src > out.txt",
                  "Thing src && ls", "'a\\|b' src", "Thing src/*", '"\\$HOME" src', '-F "\\$HOME" src',
                  "Thing src)", "Thing src )", "Thing src }", "Thing src}", "Thing src src}"]

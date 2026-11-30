@@ -707,6 +707,20 @@ def path_is_under(path, prefix):
     return path == prefix or path.startswith(prefix.rstrip("/") + "/")
 
 
+def parent_folders(path):
+    """The folders above a path, shortest first: `a/b/c.ts` gives `a` and `a/b`."""
+    parts = path.split("/")[:-1]
+    return ["/".join(parts[:length]) for length in range(1, len(parts) + 1)]
+
+
+def folders_of(tree_paths):
+    """The set of folders above any of the paths."""
+    folders = set()
+    for path in tree_paths:
+        folders.update(parent_folders(path))
+    return folders
+
+
 def resolved_parent_path(path):
     # The absolute path with the folders resolved and the last name kept, so a symlink target names the link.
     absolute = os.path.normpath(os.path.abspath(path))

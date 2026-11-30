@@ -85,6 +85,15 @@ class PathIsUnderTest(unittest.TestCase):
         self.assertFalse(script_utils.path_is_under("tas", "task"))
 
 
+class ParentFoldersTest(unittest.TestCase):
+    def test_a_path_gives_each_folder_above_it_shortest_first(self):
+        self.assertEqual(["a", "a/b"], script_utils.parent_folders("a/b/c.ts"))
+        self.assertEqual([], script_utils.parent_folders("c.ts"))
+
+    def test_folders_of_joins_the_folders_of_every_path(self):
+        self.assertEqual({"a", "a/b", "d"}, script_utils.folders_of(["a/b/c.ts", "d/e.ts", "f.ts"]))
+
+
 class MoveAsideTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

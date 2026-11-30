@@ -50,7 +50,7 @@ ALLOWED_OPTIONS = frozenset([
     "-t", "--type", "-T", "--type-not",
 ])
 QUIET_OPTIONS = ("-q", "--quiet")
-NOT_ONE_COMMAND = "a shell operator, redirection or expansion"
+NOT_ONE_COMMAND = "a shell operator, redirection, expansion or backslash-escaped operator character"
 NO_PATTERN = "no pattern"
 NUL_IN_WORD = "a word holds a NUL character"
 EMPTY_PATH = "a path is empty"
@@ -188,7 +188,7 @@ class BanRun:
         """(set of base paths and their folders, set of symlink paths), read once."""
         if self._tree is None:
             paths = set(self.base.paths())
-            folders = plan_file_entries.folders_of(paths)
+            folders = script_utils.folders_of(paths)
             symlinks = {item.path for item in self.base.files() if item.mode == git_raw_diff.SYMLINK_MODE}
             self._tree = (paths | folders | {"."}, symlinks)
         return self._tree
@@ -223,7 +223,7 @@ class BanRun:
             normal = posixpath.normpath(word)
             if word.startswith(("/", "~")) or ".." in word.split("/"):
                 raise NotRunError(OUTSIDE_TREE.format(path=word))
-            if any(parent in symlinks for parent in [*plan_file_entries.parent_folders(normal), normal]):
+            if any(parent in symlinks for parent in [*script_utils.parent_folders(normal), normal]):
                 raise NotRunError(OUTSIDE_TREE.format(path=word))
             if normal in known:
                 kept.append(normal)

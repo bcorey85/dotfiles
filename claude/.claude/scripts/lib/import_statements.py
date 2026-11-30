@@ -1,5 +1,5 @@
 """import_statements.py: the names an import statement brings in, and the files it can mean. Standard library,
-`code_text` and `declared_names` only.
+`code_text`, `declared_names` and `script_utils` only.
 
 Reads Python `from ... import`, the JS family (`import`, `export ... from`, `require`) and Rust `use`. One reader per
 language gives ImportStatement rows; `imported_files` resolves a row against the module paths of a tree.
@@ -17,6 +17,7 @@ import warnings
 from typing import NamedTuple
 
 import code_text
+import script_utils
 from declared_names import JS_SUFFIXES
 
 PYTHON, JS, RUST = "python", "js", "rust"
@@ -314,7 +315,7 @@ def _tail_files(statement, importer_path, modules):
     files = []
     for key, key_files in modules.items():
         comparable = _comparable_key(key, language_name)
-        if comparable == joined or comparable.endswith("/" + joined):
+        if script_utils.path_has_tail(comparable, joined):
             files.extend(key_files)
     return files
 

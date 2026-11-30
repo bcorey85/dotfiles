@@ -6,15 +6,18 @@ description: "hillclimb_waste.py prints each mechanical waste moment of the tran
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-30T10:46:11-06:00"}
 seq: 5
 kind: "fix"
-components: ["script/hillclimb-waste", "script/transcript-waste", "script/bash-opened-paths"]
+components: ["script/hillclimb-waste", "script/transcript-waste", "script/bash-opened-paths", "skill/hillclimb"]
 evidence: ["tests", "live check"]
 watches: []
+unmeasured: "the new skill step and the exception to the transcript ban had no meter run; a planted-fixture round follows"
 test: "tests/scripts/test_hillclimb_waste.py::HillclimbWasteTests::test_a_run_prints_both_sections_with_file_rows_times_and_cost, tests/scripts/test_transcript_waste.py::FailedPollTests::test_a_poll_and_an_edit_that_breaks_it, tests/scripts/test_transcript_waste.py::OversizedRereadTests::test_a_re_read_after_a_compaction_by_read_and_by_sed"
 ---
 
 ## Change
 
 `tools/hillclimb_waste.py <run>` prints each mechanical moment of a run: a call repeated with the same result, a failed call and its retry, a poll, an oversized result, a file read again after a compaction, a report delivered more than once. The rules live in `lib/transcript_waste.py`, which is not tied to a run; `lib/bash_opened_paths.py` names the files a shell command opens. The command writes no file and takes no page from a reader.
+
+`/hillclimb` runs it after `list` and before the readers, and takes each line as a moment. The skill's ban on opening a transcript by script names it as the one exception. The skill's `list` sentence now says that it prints each item that has a page or is gone, and a count of the rest. No line of the reader brief changed.
 
 ## Evidence
 
@@ -47,4 +50,4 @@ The `shell steps not read` count of the next run: a re-read through a step the s
 
 ## Back-out
 
-Revert the Phase 3 commit.
+Revert the Phase 4 commit for the skill step, and the Phase 3 commit for the command.

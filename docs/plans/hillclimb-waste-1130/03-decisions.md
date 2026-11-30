@@ -86,10 +86,10 @@ Build picks D1 to D9 were made by this lane on 2026-11-30 under the lane brief (
 - **Trade-off accepted:** none.
 
 ### 9. D9 Skill step and brief
-- **Choice:** (changed by agent-evals-c3, 2026-11-30) the tool runs after `list` and before the readers, and its lines are moments. The same-result rerun line and the poll line are reworded to what the script misses: a poll it cannot see, and the same fact fetched again by a different call or by another agent. The line on a blocked call resent unchanged stays: the script misses a failure that a pipe or a chained call hides. "Large result read for one line" and waiting on finished work stay. agent-evals-06 is asked for the rule-meter scenario. SKILL.md's ban on opening transcripts by script gets the tool as its exception.
+- **Choice:** (changed by agent-evals-c3, 2026-11-30, twice; the second is block 22) the tool runs after `list` and before the readers, and its lines are moments. No reader-brief line is reworded. SKILL.md's ban on opening transcripts by script gets the tool as its exception.
 - **Reasoning:** a partly covered line still needs judgment.
 - **Alternatives rejected:** drop every waste line: judgment waste goes unread. Drop the two lines whole: slow polls and a fact fetched another way go unread.
-- **Trade-off accepted:** `test_hillclimb_skill_text.py` changes with the brief.
+- **Trade-off accepted:** a reader line and a command line can name one event; the session merges them.
 
 ### 10. Q1 Discovery reads
 - **Choice:** the criterion covers rendering and check's reader look-up. Discovery reads stay, heads only, never a whole file. A subagent file written in the window under an old lane is still found. Ruled by agent-evals-c3, 2026-11-30.
@@ -197,6 +197,13 @@ Phase 4 and 5
 - One resume, for exactly: the sleep rule skips a harness result or one that opened nothing; a reader behind a wrapper (`command_word_index`); a test of the `placed_raw_words` `on_unread` pass-through; the `Scan` and `bash_opened_paths` docstrings; the name `harness_stop`; and the two error-text rows above.
 - The spec's Phase 3 text gains the line that bans real transcripts. Delivery: `review_loop_prompt_file.plan_read_line` names the Phase 3 section as the plan text a reviewer reads, so the generated reviewer brief points at it but does not quote it. After each review the session reads the reviewers' commands for a walk of that folder and reports any.
 - Plan changes: `is_stored_result` in the Oversized row, the `shell steps not read: <n>` line with `Scan.unread_steps`, and `placed_commands(on_unread=...)`. The two owner lines of `scripts/CLAUDE.md` are added on the go-ahead for that file.
+
+### 22. No brief line is reworded (ruled by session agent-evals-c3, 2026-11-30)
+- Ruling: the two reader-brief lines and `BRIEF_LINES_BY_KIND` stay as installed. The rest of Phase 4 ships: the waste step, the script-ban exception, the sentence at line 27, and the one assertion on the step's place. It changes D9 and replaces the brief lines of blocks 17 and 18 (N2).
+- Reason given by agent-evals-c3: no rule-meter scenario exists (agent-evals-06 writes none). Readers read every page either way, so the reword saves no page, and unmetered it risks recall. The session merges a reader line and a command line about one event.
+- The rule-meter item is retired. The change note says that the new step and the exception had no meter run.
+- Round 2 plan impact on AC13 (the reworded lines left an interleaved re-read and a poll with other calls between uncovered): moot, since no line is reworded.
+- A coder's edit to record this in spec.md was denied by the permission classifier (as the coder reports it: "Undermining Oversight"). The user then allowed this lane to record the ruling in spec.md and here, as agent-evals-c3's ruling (2026-11-30, relayed by agent-evals-c3). The user's yes covers the recording only, not the ruling's content.
 
 ## Direction & Constraints
 

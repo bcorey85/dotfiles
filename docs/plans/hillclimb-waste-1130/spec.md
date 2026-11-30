@@ -16,7 +16,7 @@ Hillclimb pages stop printing text no reader needs: a second copy of a result th
 - [x] Phase 1: Page rules, contracts folded in (risk: high)
 - [x] Phase 2: One transcript at a time, stale files not opened (risk: high) — atomic: the renderer, the stale rule and discovery must agree or `list` and `check` name different pages
 - [x] Phase 3: Waste module and command (risk: high)
-- [ ] Phase 4: Skill step (risk: low)
+- [x] Phase 4: Skill step (risk: low)
 - [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 No Phase 0 and no walking skeleton: each shape a phase shares with a later one is one Python module, named in its own phase, and Phases 1 to 3 are useful alone.
@@ -31,7 +31,7 @@ No Phase 0 and no walking skeleton: each shape a phase shares with a later one i
 6. D6 Split — rendering moves from `hillclimb_reads.py` to a lib module; the waste counter is a lib module with its own command.
 7. D7 Moment rules — the Phase 3 table (Delivery, Repeat and order changed by R1).
 8. D8 Harness mark — a field on the moment, printed in its own section.
-9. D9 Skill — the command runs after `list`; two brief lines are reworded, none is cut.
+9. D9 Skill — the command runs after `list`; no brief line is reworded or cut.
 10. Q1 Discovery may read heads of old files, up to 4 MiB in the branch search (with G2). Ruled by agent-evals-c3, 2026-11-30; it reads ticket AC9 as rendering and the reader look-up.
 11. Q2 An old unnamed stored file is no item. Ruled by agent-evals-c3, 2026-11-30.
 12. Q3 The finished command runs on the fixed window; a refused run stops and is reported.
@@ -368,31 +368,31 @@ A hillclimb session runs the command before its readers, takes its lines as mome
 **Changes**:
 - "Read the run" gets a step after step 1: run `python3 ~/.claude/scripts/tools/hillclimb_waste.py <run>`. Each line is a moment; its file, row and target stand for its quote. The main session decides whether a repeat was needed; a question about a line goes to each reader that holds pages of that transcript. The harness lines go apart. When it exits above 0, report its message and go on with the readers.
 - The ban on opening transcripts by script names `hillclimb_waste.py` as its one exception.
-- Brief: "a file, search or command run again with the same result" becomes "the same fact fetched again by a different call or by another agent"; "a poll, a sleep, a wait on work that was already done" becomes "a poll, except the same call three or more times, each within two minutes of the last, with no edit between; a wait on work that was already done". Every other line stays.
+- Brief: no line changes (block 22 of `03-decisions.md`).
+- Line 27 becomes "It prints the run id, every item that has a page or is gone, a count of the rest, and the groups."
 
 #### 2. The text test
 
 **File**: `tests/scripts/test_hillclimb_skill_text.py`
-**Changes**: `BRIEF_LINES_BY_KIND` follows the two lines; one assertion that the waste step sits between `list` and the reader launch.
+**Changes**: `BRIEF_LINES_BY_KIND` stays; one assertion that the waste step sits between `list` and the reader launch.
 
 #### 3. Change notes
 
 **Files**: `docs/changes/` (one note shared with Phase 3 and the generated pages, by the main session)
-**Changes**: the window result of Phase 3, the rule-meter counts per arm for the two reworded lines.
+**Changes**: the window result of Phase 3; that the new step and the exception had no meter run.
 
 ### Success Criteria
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: the skill text (the unchanged cases are GREEN before the change) — `python3 tests/parallel_tests.py test_hillclimb_skill_text.py`
-- [ ] The step is present: `rg -q "hillclimb_waste.py" claude/.claude/skills/hillclimb/SKILL.md`
-- [ ] **Lint-verified**: `bash tests/lint.sh tests/scripts/test_hillclimb_skill_text.py`
-- [ ] The test is present: `rg -q "hillclimb_waste.py" tests/scripts/test_hillclimb_skill_text.py`
-- [ ] **Agent-run**: the rule-meter runs on the two reworded lines, with the scenario from session agent-evals-06, asked for at the start of this phase (with no scenario: stop and ask agent-evals-c3); counts per arm go in the note.
+- [x] **Test-verified**: the skill text (the unchanged cases are GREEN before the change) — `python3 tests/parallel_tests.py test_hillclimb_skill_text.py`
+- [x] The step is present: `rg -q "hillclimb_waste.py" claude/.claude/skills/hillclimb/SKILL.md`
+- [x] **Lint-verified**: `bash tests/lint.sh tests/scripts/test_hillclimb_skill_text.py`
+- [x] The test is present: `rg -q "hillclimb_waste.py" tests/scripts/test_hillclimb_skill_text.py`
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: `rg -i -l hillclimb opencode omp` prints nothing, so there is no ported copy to patch (ran 2026-11-30: no match).
+- [x] **Manual-verified**: `rg -i -l hillclimb opencode omp` prints nothing, so there is no ported copy to patch (ran 2026-11-30: no match).
 
 **Size estimate**: 25 skill lines, 30 test lines.
 
@@ -436,3 +436,4 @@ Module rules are tested in the module, through its public function on row bytes.
 
 - Phase 2 (session, 2026-11-30): count lines print only when the count is above 0; next renders its winner for print once more; page_pass gained an include= parameter; claude/.claude/skills/hillclimb/SKILL.md:27 ("every transcript") is stale after list_text and Phase 4 must reword it to "It prints the run id, every item that has a page or is gone, a count of the rest, and the groups." No acceptance criterion changes.
 - Phase 3 (session, 2026-11-30): shell path reading is split into lib/bash_opened_paths.py; peak memory was read from a resource-usage wrapper, because /usr/bin/time is not installed; a9901626 #142 is a hook denial that opened nothing and prints as a failed call; a2de9eb #129, #141, #147 and a9901626 #113 are not mechanical (the change note names why). No acceptance criterion changes.
+- Phase 4 (ruling by session agent-evals-c3, 2026-11-30, AC13): no reader-brief line is reworded and the rule-meter item is retired; the brief keeps every waste kind. Block 22 of 03-decisions.md holds the ruling. The user allowed only its recording (relayed by agent-evals-c3, 2026-11-30).

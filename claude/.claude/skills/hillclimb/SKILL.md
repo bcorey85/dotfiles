@@ -7,7 +7,7 @@ allowed-tools: [Bash, Read, Glob, Grep, Skill, mcp__ledger__search, mcp__ledger_
 
 # Hillclimb — fixes to the environment from one session
 
-Every change to a skill, agent or log is the user's call: queue the candidates you judge worth a fix and log each one you queued or skipped.
+Every change to a skill, agent or log is the user's call: queue the candidates that clear the bar in `## Queue` and log each one you queued or skipped.
 
 Read one session and propose changes to the Claude toolkit that would have made it go better.
 
@@ -18,6 +18,7 @@ The toolkit is `~/dotfiles/claude/.claude/` (skills, agents, rules, hooks, `sett
 $ARGUMENTS
 
 - Load the `toolkit-writing` skill first. Its terms (no-op, duplicate, cache, sprawl, weak pointer, sediment, dense rule) judge every steering file you read.
+- The main input is a ticket session: one session that took one ticket to done. An orchestrating session works too, under the same bar.
 - No argument: the current session.
 - A session id, or words that find one: `mcp__ledger__search` for the session, then read it in order with `mcp__ledger__session` (pages of 50 blocks, `from_index` to go on).
 - Read every block of the session before you list a candidate.
@@ -80,9 +81,17 @@ For each toolkit candidate run `python3 ~/agent-evals/bin/build_queue.py prior "
 
 Decide each toolkit candidate yourself. Never ask the user which to queue.
 
-- Queue it when the moment lost work, wrote a wrong record, let a defect through unseen, or happened more than once.
-- Queue it when its `same idea` match is closed and the moment came after that fix: name the match in `--not-dup`.
-- Skip it when its `same idea` match is still open, or when it happened once and the session recovered with no help.
+Judge each moment by normal daily work: one or two sessions, one ticket each. Skip it when any of these holds:
+
+- Only one repo or a fleet of parallel sessions triggers it, however often or costly it was: name that as the skip reason.
+- Its `same idea` match is still open.
+
+Queue what is left when one of these holds. Skip the rest, such as a moment that happened once and the session recovered from with no help:
+
+- The moment lost work, wrote a wrong record or let a defect through unseen.
+- The fix is a few lines, the moment stops or misleads a normal run, and it is seen twice or fires on every run.
+
+When the `same idea` match of a candidate you queue is closed and the moment came after that fix, name the match in `--not-dup`.
 
 A component id is kebab-case, such as `script/build-queue`. One command for each candidate you queue:
 
@@ -107,4 +116,9 @@ A log of every candidate, at most 7, in three lists:
 
 Findings from reading the environment cite the file and line in place of a moment.
 
-Before you report, check the mix. When every candidate is a script or a check, read the session again for the last four moment kinds and add each you find. The report also names at least one cut (a stage, rule, agent or step that did not earn its cost), or says what you searched and that none showed.
+Before you report, check the mix. When every candidate is a script or a check, read the session again for the last four moment kinds and add each you find.
+
+A cut is a stage, rule, agent or step that did not earn its cost. Name one, in any list, only with a work-log count behind it:
+
+- Count the component's rows under `~/agent-evals/data-ingest/`, and put the file and the count on the cut's line.
+- No rows for it, or no `~/agent-evals/data-ingest/`: write `<component>: the work logs cannot answer` under the lists, and name no cut of it.

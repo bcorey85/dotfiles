@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1381 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1383 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-30, [Second cull-all run removes 86 review loop tests](notes/2026-11-30-second-cull-all-run-removes-86-review-loop-tests.md).
+Latest change: 2026-11-30, [The script-tests GitHub run splits its test jobs over six parts](notes/2026-11-30-the-script-tests-github-run-splits-its-test-jobs.md).
 
 ## Top gains
 

@@ -16,25 +16,35 @@ def plan_folder(tree):
     return f"{PLAN_ROOT}{lane}/"
 
 
-def is_plan_file_entry(entry, plan_entry_prefix):
-    """An untracked file under the plan folder. A directory entry (ending in `/`, a nested repo) is not one."""
-    return entry.startswith(plan_entry_prefix) and not entry.endswith("/")
+def holds_plan_files(tree):
+    """True when the tree has a file anywhere under the plan root."""
+    plan_root = pathlib.Path(tree.path) / PLAN_ROOT
+    return any(item.is_file() for item in plan_root.rglob("*"))
 
 
-def is_ignored_plan_entry(entry, folder):
-    """A `!! ` status entry for the plan folder, a file or folder inside it, or a folder that holds it
-    (such as an ignored `docs/plans/`)."""
+def is_plan_entry(entry, tree):
+    """A `git status` entry the plan files account for: an untracked file under the plan folder (a `?? ` entry
+    ending in `/` is a nested repo, not one), or an ignored entry for the folder, something inside it, or an
+    ancestor of it. An ignored ancestor of the plan root (such as `docs/`) counts only when the tree holds files
+    under the plan root."""
+    folder = plan_folder(tree)
+    if entry.startswith("?? "):
+        return entry.startswith(f"?? {folder}") and not entry.endswith("/")
     if not entry.startswith("!! "):
         return False
     ignored = entry[3:]
-    return ignored.startswith(folder) or (ignored.startswith(PLAN_ROOT) and folder.startswith(ignored))
+    if ignored.startswith(folder):
+        return True
+    if not folder.startswith(ignored):
+        return False
+    return ignored.startswith(PLAN_ROOT) or holds_plan_files(tree)
 
 
 def untracked_plan_files(tree):
-    """The untracked files (relative to the tree, ignored ones left out) under the tree's plan folder, or the
-    reason they cannot be listed as a string."""
+    """The files (relative to the tree, ignored ones included) under the tree's plan folder that git does not
+    track, or the reason they cannot be listed as a string."""
     folder = plan_folder(tree)
-    listed = git(tree.path, "ls-files", "--others", "--exclude-standard", "-z", "--", folder)
+    listed = git(tree.path, "ls-files", "--others", "-z", "--", folder)
     if listed.returncode != 0:
         return f"git ls-files failed: {listed.stderr.strip()}"
     return [name for name in listed.stdout.split("\0") if name]

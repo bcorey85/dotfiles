@@ -80,12 +80,13 @@ reason is printed:
     an open lane, when it is on a branch (a squash or rebase merge looks
     unmerged: check by hand); a tip equal to a checkout or linked worktree
     branch's tip does not count as merged into it;
-  - git status is clean (ignored files do not count), no submodule, no nested
-    repository at any depth inside an ignored folder. Exception, on a merged
-    branch only: untracked files under docs/plans/<lane>/, where <lane> is the
-    last `/` segment of the branch name, do not count; --apply and --remove
-    delete exactly those files, then run the plain `git worktree remove`. Any
-    other untracked file, any modified or staged file keeps the tree;
+  - git status is clean (ignored files do not count, except plan files below),
+    no submodule, no nested repository at any depth inside an ignored folder.
+    Exception, on a merged branch only: untracked and ignored files under
+    docs/plans/<lane>/, where <lane> is the last `/` segment of the branch
+    name, do not count; --apply and --remove delete exactly those files, then
+    run the plain `git worktree remove`. On any other branch they keep the
+    tree. Any other untracked file, any modified or staged file keeps the tree;
   - no stash entry was made on its branch (an entry that names no branch counts
     when its first parent is the branch tip);
   - no live process has its working directory inside it;
@@ -148,9 +149,7 @@ from worktree_git import (
 from worktree_plan_files import (
     PlanFileDeletion,
     delete_plan_files,
-    is_ignored_plan_entry,
-    is_plan_file_entry,
-    plan_folder,
+    is_plan_entry,
 )
 from worktree_processes import Process, read_processes, wait_for_processes_to_leave
 from worktree_pushed import pushed_verdict
@@ -553,16 +552,11 @@ def check_tree_state(repo, world, tree):
     if status.returncode != 0:
         return Keep(CANNOT_CHECK, f"git status failed: {status.stderr.strip()}")
     entries = [entry for entry in status.stdout.split("\0") if entry]
-    folder = plan_folder(tree)
-
-    def is_plan_entry(entry):
-        return is_plan_file_entry(entry, f"?? {folder}") or is_ignored_plan_entry(entry, folder)
-
-    has_plan_entries = any(is_plan_entry(entry) for entry in entries)
+    has_plan_entries = any(is_plan_entry(entry, tree) for entry in entries)
     plan_files_go = has_plan_entries and plan_files_are_leftover(repo, world, tree)
     changes = []
     for entry in entries:
-        if is_plan_entry(entry):
+        if is_plan_entry(entry, tree):
             if not plan_files_go:
                 changes.append(entry)
         elif not entry.startswith("!! "):

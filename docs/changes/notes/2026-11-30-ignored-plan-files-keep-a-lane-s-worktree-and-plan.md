@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-worktree-prune", "script/resolve-task-dir"]
 evidence: ["tests"]
 watches: []
-test: "tests/scripts/test_herdr_worktree_prune.py::RemoveVerbTest::test_a_lane_with_no_commit_of_its_own_keeps_its_ignored_plan_file_on_close"
+test: "tests/scripts/test_herdr_worktree_prune.py::RemoveVerbTest::test_a_pushed_unmerged_lane_keeps_its_ignored_plan_file_on_close"
 ---
 
 ## Change
@@ -24,7 +24,7 @@ Tests:
 
 ## Result
 
-A lane with no commit of its own keeps its ignored plan file on close.
+A pushed, unmerged lane keeps its ignored plan file on close.
 
 ## Watch
 

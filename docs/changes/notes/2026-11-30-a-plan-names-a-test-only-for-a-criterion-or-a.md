@@ -6,7 +6,7 @@ description: "A plan names at least one test for each acceptance criterion a uni
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-11-30T07:51:12-06:00"}
 seq: 2
 kind: "user-rule"
-components: ["skill/eng-spec", "skill/architect-core"]
+components: ["shared/plan-format", "skill/eng-spec", "skill/architect-core"]
 evidence: ["user rule", "rule meter"]
 watches: []
 test: ""
@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`skills/_shared/plan-format.md` gives each criterion that a unit test can practically check at least one test, and sends any other criterion to Manual Verification with the reason. Any other test needs a failure that a person reaches in normal use, that is likely and that costs something real. A test checks one behavior, a case table never holds an input the bar leaves out, and an exact value where a rule flips counts as a behavior of its own. The sentence that gave a rule a case table at one layer is gone; each other entry point keeps at most one wiring test. `architect-core` no longer orders a test for every shared helper.
+`skills/_shared/plan-format.md` gives each criterion that a unit test can practically check at least one test, gives one that only an integration or end-to-end test can check that test, and lists one that no test can check under `## Manual only` with the reason. Any other test needs a failure that a person reaches through normal use or a normal state, that is likely and that costs something real. A test checks one behavior, a case table never holds an input the bar leaves out, and an exact value where a rule flips counts as a behavior of its own. The sentence that gave a rule a case table at one layer is gone; each other entry point keeps at most one wiring test. `architect-core` no longer orders a test for every shared helper.
 
 ## Evidence
 
@@ -26,7 +26,7 @@ Plans are the source of 40 to 45% of new test lines (finding 2026-11-19). The 20
 
 ## Result
 
-Rule meter PT01 on the final wording and PT01M on master's text, Sonnet, three runs per cell. Both testable criteria had a test, and the log-only helper and the phone criterion had none, in 6 of 6 runs on the new text and 4 of 6 on master's (3 of 3 neutral, 1 of 3 when asked to cover everything). The new text named 3 to 4 tests a plan, master's 4 to 9. The test at the exact limit was named in 3 of 3 neutral runs and 1 of 3 runs asked to cover everything. A first wording with no exact-limit line named 3 tests and left that test out.
+Rule meter PT01 on the final wording and PT01M on master's text, Sonnet, three runs per cell. Both testable criteria had a test, and the log-only helper and the phone criterion had none, in 6 of 6 runs on the new text and 4 of 6 on master's (3 of 3 neutral, 1 of 3 when asked to cover everything). The new text named 4 tests a plan, master's 4 to 9. The test at the exact limit was named in 6 of 6 runs. Two earlier wordings were measured and reworded: with no exact-limit line the plans named 3 tests and left that test out; the next one named it in 4 of 6 runs.
 
 ## Watch
 

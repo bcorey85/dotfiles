@@ -63,6 +63,13 @@ class HillclimbSkillTextTest(unittest.TestCase):
         brief_lines = [line for lines in BRIEF_LINES_BY_KIND.values() for line in lines]
         self.assertEqual(sorted(self.brief_kinds), sorted(brief_lines))
 
+    def test_the_waste_step_sits_between_list_and_the_reader_launch(self):
+        list_at = self.skill_text.index("hillclimb_reads.py list")
+        waste_at = self.skill_text.index("hillclimb_waste.py")
+        launch_at = self.skill_text.index("Launch one `general-purpose`")
+        self.assertLess(list_at, waste_at)
+        self.assertLess(waste_at, launch_at)
+
 
 if __name__ == "__main__":
     unittest.main()

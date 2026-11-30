@@ -1,18 +1,21 @@
-"""transcript_pages.py: a transcript as uncut text, and that text as pages. Pure: it reads no file and keeps no state.
+"""transcript_pages.py: a transcript as text, and that text as pages. Pure: it reads no file and keeps no state.
 
-`render_transcript` turns the bytes of a transcript into one text stream and its pages (`Rendering`). Nothing a model
-saw or wrote is cut: a repeat of a block of 400 characters or more prints as a pointer that `Rendering.blocks` can
-print whole. `check_quote` is the one test of a reader's quote against a page body. Standard library, `api_error_stop`,
-`script_utils` and `transcript_lines`. It owns `escape_text`, `text_hash` and `utf8_size`."""
+`render_transcript` turns the bytes of a transcript into one text stream and its pages (`Rendering`). Apart from image
+data, which prints as its media type and size, and the rows of `LEFT_OUT_TRANSPORT_KINDS` and `LEFT_OUT_ATTACHMENTS`,
+which print a header line only and are counted in `left_out` (the system prompt and tool schemas included), nothing a
+model saw or wrote is cut: a repeat of a block of 400 characters or more prints as a pointer that `Rendering.blocks`
+can print whole. `check_quote` is the one test of a reader's quote against a page body. Standard library,
+`api_error_stop`, `script_utils`, `stored_result` and `transcript_lines`. It owns `escape_text`, `text_hash` and
+`utf8_size`."""
 import bisect
 import dataclasses
 import hashlib
 import json
-import pathlib
 import re
 
 import api_error_stop
 import script_utils
+import stored_result
 import transcript_lines
 
 UNSAFE_CHARACTER = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
@@ -29,11 +32,12 @@ REF_LENGTH = 12
 SHARED_ITEM_PREFIX = "shared"
 
 TEXT_FIELD_KINDS = ("system", "queue-operation")
-PRINTING_TRANSPORT_KINDS = ("api-request", "api-request-blob", "api-request-shape", "last-prompt", "ai-title",
-                            "custom-title", "file-history-snapshot", "file-history-delta")
+PRINTING_TRANSPORT_KINDS = ("api-request", "last-prompt", "ai-title", "custom-title", "file-history-snapshot",
+                            "file-history-delta")
 LEFT_OUT_TRANSPORT_KINDS = ("data-flow-records", "data-flow-incomplete", "session-owner", "atis-latch", "mode",
                             "permission-mode", "agent-name", "agent-setting", "cost-state", "derived-from",
-                            "tools-used")
+                            "tools-used", "api-request-blob", "api-request-shape")
+LEFT_OUT_ATTACHMENTS = ("prompt_snapshot", "deferred_tools_record")
 HEADER_META_KEYS = ("type", "timestamp", "isSidechain", "isMeta", "isCompactSummary")
 UNSHOWN_META_KEYS = ("cwd", "version", "gitBranch", "userType", "entrypoint", "slug")
 ROW_META_KEYS = (*HEADER_META_KEYS, *UNSHOWN_META_KEYS)
@@ -45,8 +49,6 @@ DIGEST_PATH = re.compile(r"(?:hash|digest)(?:\[\d+\])*$", re.IGNORECASE)
 HEX_STRING = re.compile(r"[0-9a-fA-F]{32,}")
 CHUNK_JOIN_CHARS = 200000
 CHUNK_SEPARATOR = "\x00"
-PERSISTED_TAG = "<persisted-output>"
-STORED_NAME = re.compile(r"tool-results/([^\s\"'<>]+)")
 ID_KEY = re.compile(r"id|uuid|signature|.*_id|.*_uuid|.*(Id|ID|Uuid|UUID)")
 
 
@@ -121,53 +123,6 @@ def check_quote(body, quote):
     if quote not in body:
         return "the quote is not an exact substring of the page body (headers and footers are not body)"
     return None
-
-
-def is_inside_tool_results(name):
-    """Whether a stored file name stays below the `tool-results` folder: it is not absolute and holds no `..` part."""
-    parts = pathlib.PurePosixPath(name).parts
-    return bool(parts) and not name.startswith("/") and ".." not in parts
-
-
-def stored_names(record):
-    """The file names of the stored results that a row names: its toolUseResult's `persistedOutputPath` and the path
-    in each `<persisted-output>` result. A name that is absolute or holds `..` is skipped."""
-    names = []
-    result = record.get("toolUseResult")
-    if isinstance(result, dict) and isinstance(result.get("persistedOutputPath"), str):
-        names.extend(STORED_NAME.findall(result["persistedOutputPath"]))
-    for text in _result_texts(record):
-        if PERSISTED_TAG in text:
-            names.extend(STORED_NAME.findall(text))
-    inside = [name for name in names if is_inside_tool_results(name)]
-    return list(dict.fromkeys(inside))
-
-
-def _result_texts(record):
-    """The raw text of each tool_result block of a row."""
-    texts = []
-    for block in script_utils.record_blocks(record, "tool_result"):
-        content = block.get("content")
-        texts.extend(_tool_result_items(content))
-    return texts
-
-
-def _raw_text(part):
-    """The text of a tool_result part that is a string or a text item; None for any other part."""
-    if isinstance(part, str):
-        return part
-    if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
-        return part["text"]
-    return None
-
-
-def _tool_result_items(content):
-    if isinstance(content, str):
-        return [content]
-    if not isinstance(content, list):
-        return []
-    texts = [_raw_text(part) for part in content]
-    return [text for text in texts if text is not None]
 
 
 def _base64_note(media_type, data):
@@ -342,8 +297,7 @@ class _Renderer:
         self.held_hits = set()
         self.seen_rows = {}
         self.row_number = 0
-        self.head_time = None
-        self.previous_time = None
+        self.clock = RowClock(None)
         self.first_time = None
         self.last_time = None
 
@@ -356,7 +310,7 @@ class _Renderer:
         unfinished = lines[-1] != b""
         if not unfinished:
             lines.pop()
-        self.head_time = _first_timestamp(lines)
+        self.clock = RowClock(first_timestamp(lines))
         for number, line in enumerate(lines, 1):
             self._row(number, line, unfinished and number == len(lines))
 
@@ -383,12 +337,8 @@ class _Renderer:
         self.row_number = number
         record = None if unfinished else transcript_lines.parse_object(line)
         if record is not None:
-            self.named_stored.update(stored_names(record))
-        row_time = _usable_timestamp(record) if record is not None else None
-        time_text = row_time or self.previous_time or self.head_time
-        if row_time:
-            self.previous_time = row_time
-        row_epoch = api_error_stop.record_epoch({"timestamp": time_text})
+            self.named_stored.update(stored_result.stored_names(record))
+        time_text, row_epoch = self.clock.time_of(record)
         if not self.window.holds(row_epoch):
             self._count_left_out("outside window", len(line))
             return
@@ -404,6 +354,10 @@ class _Renderer:
         self._emit(f"#{number} {time_text or '-'} {kind}{_flags(record)}\n")
         if kind in LEFT_OUT_TRANSPORT_KINDS:
             self._count_left_out(kind, len(line))
+            return
+        left_out_attachment = _left_out_attachment_type(record)
+        if left_out_attachment:
+            self._count_left_out(left_out_attachment, len(line))
             return
         row_hash = hashlib.sha256(line).hexdigest()
         if row_hash in self.seen_rows:
@@ -579,7 +533,7 @@ class _Renderer:
             self._emit_block("tool_result", _json(content))
 
     def _tool_result_part(self, part):
-        text = _raw_text(part)
+        text = stored_result.result_part_text(part)
         if text is not None:
             self._emit_block("tool_result", text)
             if isinstance(part, dict):
@@ -592,7 +546,7 @@ class _Renderer:
 
     def _print_stored_files(self, record):
         """Print the stored files the row names. Returns (names, names of the files that are missing)."""
-        names = stored_names(record)
+        names = stored_result.stored_names(record)
         missing = [name for name in names if not self._stored_file(name)]
         return names, missing
 
@@ -601,7 +555,8 @@ class _Renderer:
         names, missing = self._print_stored_files(record)
         if "toolUseResult" not in record:
             return
-        has_plain_text = any(text.strip() and PERSISTED_TAG not in text for text in _result_texts(record))
+        has_plain_text = any(text.strip() and not stored_result.is_stored_text(text)
+                             for text in stored_result.result_texts(record))
         if not missing and (names or has_plain_text):
             copy_size = utf8_size(_json(record["toolUseResult"]))
             self._count_left_out("toolUseResult copy", copy_size)
@@ -693,7 +648,7 @@ class _Renderer:
             self.pending_chars = 0
 
 
-def _first_timestamp(lines):
+def first_timestamp(lines):
     """The first timestamp that any row of the file holds; None when none does."""
     for line in lines:
         record = transcript_lines.parse_object(line)
@@ -709,6 +664,36 @@ def _usable_timestamp(record):
     if api_error_stop.record_epoch(record) is None:
         return None
     return record["timestamp"]
+
+
+class RowClock:
+    """The time a row prints: its own usable stamp, else the row before it, else the head of the file."""
+
+    def __init__(self, head_time):
+        self.head_time = head_time
+        self.previous_time = None
+
+    def time_of(self, record):
+        """(time text, epoch) of a row; `record` is None for a row that did not parse."""
+        stamp = _usable_timestamp(record) if record is not None else None
+        if stamp:
+            self.previous_time = stamp
+        time_text = stamp or self.previous_time or self.head_time
+        epoch = api_error_stop.record_epoch({"timestamp": time_text})
+        return time_text, epoch
+
+
+def _left_out_attachment_type(record):
+    """The attachment type of a row whose type is in LEFT_OUT_ATTACHMENTS; None for any other row."""
+    if record is None:
+        return None
+    attachment = record.get("attachment")
+    if not isinstance(attachment, dict):
+        return None
+    attachment_type = attachment.get("type")
+    if attachment_type in LEFT_OUT_ATTACHMENTS:
+        return attachment_type
+    return None
 
 
 def _prints_at_any_length(path):

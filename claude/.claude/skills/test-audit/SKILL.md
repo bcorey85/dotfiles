@@ -83,15 +83,16 @@ Ad-hoc suite review, off the closing pipeline. Dispatch `test-reviewer` (omit `m
 
 Only the user starts it: never from another skill, a finding or a red suite. No path given → list the test folders and ask; never default to the whole suite.
 
-1. Dispatch `test-intent-reviewer` (omit `model`) with `scope: cull-all`, one dispatch per test file, or per 100 tests of a larger file.
-2. Confirm each `CULL-COVERED` with `mutation-tester`, one at a time: its mutation, the survivor as the expected killing test, and a test command that runs the survivor alone. Have it run the test to cut under the same mutation too. The cut stands only when both fail, the survivor on an assertion about that behavior. A crash, or any other verdict, moves the test to keep.
-3. Give the user the list: confirmed covered cuts, then minor cuts with the failure each stops catching, then `UNSURE` as kept. Stop for the user's yes. Never aim for a count.
-4. After the yes, dispatch `coder` with the approved tests only, on a branch of their own. It deletes those tests and any helper or fixture nothing else uses. It changes no other test.
-5. Run the touched test files, then report the tests removed and the file run times before and after.
+1. Dispatch `test-intent-reviewer` (omit `model`) with `scope: cull-all`, one dispatch per test file, or per 100 tests of a larger file. Pass the ticket, plan and `acceptance-criteria.md` paths that cover the code under test, or say "no criteria found".
+2. Merge the reports. A named survivor with a `CULL-*` verdict in any report moves to keep.
+3. Confirm each `CULL-COVERED` with `mutation-tester`, one at a time: its mutation, and one test command that runs exactly the test to cut and the survivor. Read only its verdict and the failing test names; its paragraph on the cull decision does not apply here. The cut stands only when both pass the baseline and both fail under the mutation, the survivor on an assertion about that behavior. A crash, or any other result, moves the test to keep.
+4. Give the user the list: confirmed covered cuts, then minor cuts with the failure each stops catching, then `UNSURE` as kept. Stop for the user's yes. Never aim for a count.
+5. After the yes, put the checkout on a branch made for the cut, with a clean tree. Run the touched test files and note the result and run times. Dispatch `coder` with the approved tests only: it deletes those tests and any helper or fixture nothing else uses, and changes no other test.
+6. Run the touched test files again. Report the tests removed, the covered cuts confirmed and refused, and the run times before and after. Log nothing.
 
 ## What NOT to do
 
-- **Never edit code or tests** — findings route to `/fix`; this phase dispatches.
+- **Never edit code or tests** — findings route to `/fix`, approved cull-all cuts to `coder`; this phase dispatches.
 - **Never `git add`, commit, or open a PR** — residue + recap are `/close-branch`'s.
 - **No bug-pinning half** — `scope: cull`, or `scope: cull-all` in that mode.
 

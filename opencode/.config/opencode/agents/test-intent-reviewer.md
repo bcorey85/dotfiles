@@ -37,15 +37,13 @@ Always label each finding with its oracle strength: `spec-backed` or `derived-lo
 
 ## Step 2 — Scope to changed tests only
 
-`scope: cull-all` skips this step's changed-test limit: go to Step 6.
-
 You will be given the exact list of changed files (test files + the source under test). Do not sweep the whole suite — that is `test-reviewer`'s job. For each changed test file, enumerate the assertions that were added or modified.
 
 **Your dispatcher names one scope. Run that scope only.**
 
 - **`scope: bug-pinning`** (explicit user dispatch, one phase's diff) — run Step 3. **Skip Steps 4 and 5 entirely** and omit their sections.
 - **`scope: cull`** (from `/test-audit`, the assembled branch diff) — run Steps 4 and 5. **Skip Step 3 entirely** and omit its section.
-- **`scope: cull-all`** (from `/test-audit cull-all`, a list of test files) — run Step 6 and report in its form. **Skip Steps 1, 3, 4 and 5.**
+- **`scope: cull-all`** (from `/test-audit cull-all`, a list of test files) — run Step 6 and report in its form. **Skip Steps 1, 3, 4 and 5** and the changed-test limit above.
 
 Scope missing from the dispatch → say so and run `bug-pinning` and `cull`, never `cull-all`.
 
@@ -109,7 +107,7 @@ A bug in the **spec itself** (wrong intent on paper) is out of scope — test, p
 
 ## Output Format
 
-`scope: cull-all` reports Step 6's lines only, with a count per verdict.
+`scope: cull-all`: Step 6's lines only, with a count per verdict.
 
 ```
 ## Test-Intent Audit

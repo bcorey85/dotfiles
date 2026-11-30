@@ -12,13 +12,13 @@ watches: []
 test: ""
 asked: "2026-11-30: the user ruled that the default never deletes a test the branch did not add, and asked for a separate mode that can judge every test"
 proof: []
-unmeasured: "The mutation step of the skill had no meter scenario: no scenario dispatches mutation-tester. The opencode port had none."
+unmeasured: "The skill steps (mutation, merge, branch, stop) had no meter scenario. The final wording of the two scope lines in Step 2 and Output Format was shortened after the run. The opencode port had none."
 impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 ---
 
 ## Change
 
-`test-audit` takes `cull-all <test paths>`. Only the user starts it, and it needs a path. It dispatches `test-intent-reviewer` with `scope: cull-all`, whose new Step 6 gives each test one verdict: KEEP, CULL-COVERED, CULL-MINOR or UNSURE. A covered cut stands only when `mutation-tester` shows the test to cut and the named survivor both fail on the same mutation, the survivor on an assertion. The mode stops for the user's yes before a `coder` deletes anything. The agent runs one named scope; a missing scope runs the two older ones and never `cull-all`. The opencode port carries the same step.
+`test-audit` takes `cull-all <test paths>`. Only the user starts it, and it needs a path. It dispatches `test-intent-reviewer` with `scope: cull-all`, whose new Step 6 gives each test one verdict: KEEP, CULL-COVERED, CULL-MINOR or UNSURE. The dispatch carries the criteria paths, and a survivor that another report culls moves to keep. A covered cut stands only when `mutation-tester` shows the test to cut and the named survivor both fail on the same mutation, the survivor on an assertion. The mode stops for the user's yes before a `coder` deletes anything. The agent runs one named scope; a missing scope runs the two older ones and never `cull-all`. The opencode port carries the same step.
 
 ## Evidence
 
@@ -30,7 +30,7 @@ Rule meter, Opus, three runs per cell, agent step only. CU01, a file with one du
 
 ## Watch
 
-Read the first use of `cull-all` for the share of covered cuts that the mutation step refuses.
+Read the report of the first `cull-all` run for the share of covered cuts that the mutation step refuses.
 
 ## Back-out
 

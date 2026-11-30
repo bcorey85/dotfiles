@@ -1,8 +1,8 @@
 """The files a plan's Changes Required entries list, and how a listed path or scope names files of a tree.
 
 Owner of the entry grammar: `**File**:` and `**Files**:` lines, a wrapped continuation line, the top-level bullets under
-a `**Files**:` line that names no path, the scopes (every other backticked word with no blank) on those lines, and
-the `(new)` marks.
+a `**Files**:` line that names no path, the scopes (every other backticked word with no blank and at least one letter
+or digit, line suffix cut) on those lines, and the `(new)` marks.
 `plan_format` holds the shared regexes and the phase spans; it never imports this module."""
 import fnmatch
 import re

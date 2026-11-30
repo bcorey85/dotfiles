@@ -252,6 +252,8 @@
 - **Staleness:** the four Agent-run corpus rows stay overridden as waived and unmeasured, not verified, on the terms of decision 33. No sweep ran on this code.
 - **AC15:** narrowed to wrapped File lines, overridden, not passed in full. **AC16:** stays overridden as in decision 33.
 - **Next:** one review of `plan_file_entries`. A code finding there reverts the lone-star fix too and records it as a limit; no further fix.
+- **Review result:** no code finding on `00c2f958e`, so the lone-star fix stays. Three text findings are fixed; the one edit in a production file is its module docstring, and the syntax tree without that docstring is equal.
+- **Correction:** "fails loudly" above is too wide. An unread second file that is a hit or an importer fails loudly; one that declares the changed symbol turns the importer check off for that symbol with no line. The lone star also excused marks in later phases, which decision 33 does not name.
 - Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. Not the user's ruling. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.

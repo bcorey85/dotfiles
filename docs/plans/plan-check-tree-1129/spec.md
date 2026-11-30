@@ -144,7 +144,7 @@ Deviations from existing patterns:
 - Worded bans, plan-reviewer edits and CLAUDE.md edits.
 - Importers in Go, Java, Kotlin, Ruby, Vue and Svelte files.
 - A File-line word that is neither a path, a folder nor a `*`/`?` glob (`src/{a,b}.ts`, `src/a.ts#L3`): it names no file (decision 29).
-- A list bullet's paths after its first, and its wrapped lines: only a bullet's first path is read, so a sound plan can fail. How many real plans do so was not measured (decision 34).
+- A list bullet's paths after its first, and its wrapped lines: only a bullet's first path is read, so a sound plan can fail, and an importer of a symbol that only an unread file declares is not reported. How many real plans do so was not measured (decision 34).
 
 ### Acceptance Criteria
 
@@ -170,7 +170,7 @@ class FileEntry(NamedTuple):
     start: int      # 0-based first line of the block
     end: int        # exclusive
     paths: tuple    # paths, as file_entry_paths reads them
-    scopes: tuple   # every other backticked word with no blank on the same lines
+    scopes: tuple   # every other backticked word with no blank and a letter or digit, line suffix cut on the same lines
 
 class Listing(NamedTuple):
     paths: frozenset

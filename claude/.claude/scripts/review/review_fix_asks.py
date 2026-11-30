@@ -507,11 +507,18 @@ def write_unprinted_fix_run(state, target, finding_lines):
     goes to the top of state as pending, until the launch of that run clears it."""
     if not finding_lines or target.get("asks_redispatched"):
         return None
-    findings_file = write_findings_file(finding_lines)
-    state[FINDINGS_PACKET_KEY] = target["packet_id"]
+    findings_file = store_pending_fix_run(state, target, finding_lines)
     target["asks_redispatched"] = True
-    launch_line = fix_run_launch_line(target, findings_file)
-    target["asks_launch_line"] = launch_line
+    return findings_file
+
+
+def store_pending_fix_run(state, packet, finding_lines):
+    """Writes the findings file, records `packet` as its owner, and stores the fix run's launch line on the packet and
+    at the top of state as pending. Returns the findings file."""
+    findings_file = write_findings_file(finding_lines)
+    state[FINDINGS_PACKET_KEY] = packet["packet_id"]
+    launch_line = fix_run_launch_line(packet, findings_file)
+    packet["asks_launch_line"] = launch_line
     state[PENDING_LAUNCH_KEY] = launch_line
     return findings_file
 
@@ -674,20 +681,16 @@ def sync_pending_fix_run(state):
         record_last_ruled(state, state)
         return None
 
-    findings_file = write_findings_file(finding_lines)
-    state[FINDINGS_PACKET_KEY] = state["packet_id"]
-    launch_line = fix_run_launch_line(state, findings_file)
-    state["asks_launch_line"] = launch_line
-    state[PENDING_LAUNCH_KEY] = launch_line
+    findings_file = store_pending_fix_run(state, state, finding_lines)
     record_last_ruled(state, state)
     return findings_file
 
 
 def correct_blocker(state):
     """The reason --correct cannot change the logged answers of this state, or None when it can: a fix run printed
-    and not launched, or none printed and answers logged with none of them accepted or modified, and the stage is done.
-    It also names the refusal while this packet's own run is pending and the findings file holds another packet's
-    asks."""
+    and not launched, or none printed and answers logged that put no ask in a findings file (each is rejected,
+    applied, a restored approval or a plan impact), and the stage is done. It also names the refusal while this
+    packet's own run is pending and the findings file holds another packet's asks."""
     pending_line = state.get(PENDING_LAUNCH_KEY)
     launch_line = state.get("asks_launch_line")
     if pending_line and pending_line != launch_line:

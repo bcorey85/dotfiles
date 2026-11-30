@@ -947,6 +947,7 @@ class HeldAskTest(unittest.TestCase):
     logged_outcomes = AskRulerTest.logged_outcomes
     findings_lines = AskRulerTest.findings_lines
     state_file = AskRulerTest.state_file
+    drop_state_key = AskRulerTest.drop_state_key
 
     def stored_state(self):
         return json.loads(self.state_file().read_text())
@@ -1452,9 +1453,7 @@ class HeldAskTest(unittest.TestCase):
         current_id, carried_id = self.current_and_carried_packets()
         self.asks_done("--by", "session", "--packet", current_id, "accepted")
         self.asks_done("--by", "session", "--packet", carried_id, "accepted")
-        state = self.stored_state()
-        del state[review_fix_asks.PENDING_LAUNCH_KEY]
-        self.state_file().write_text(json.dumps(state))
+        self.drop_state_key(review_fix_asks.PENDING_LAUNCH_KEY)
 
         for words in (["--correct"], []):
             with self.subTest(words=words):
@@ -1466,9 +1465,7 @@ class HeldAskTest(unittest.TestCase):
     def test_correct_on_a_packet_whose_run_was_replaced_refuses_once_the_later_run_launched(self):
         current_id, _ = self.rule_current_then_carried_with_a_failed_row_on_the_current_packet()
         self.asks_done("--by", "session", "--packet", current_id, "accepted")
-        state = self.stored_state()
-        del state[review_fix_asks.PENDING_LAUNCH_KEY]
-        self.state_file().write_text(json.dumps(state))
+        self.drop_state_key(review_fix_asks.PENDING_LAUNCH_KEY)
         state_before = self.state_file().read_bytes()
         findings_before = self.findings_file().read_bytes()
         logged_before = self.logged_outcomes()

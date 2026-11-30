@@ -198,6 +198,11 @@ def is_nonblank_string_list(value):
     return is_string_list(value) and all(entry.strip() for entry in value)
 
 
+def agent_evals_dir():
+    """The agent-evals checkout: $AGENT_EVALS_DIR, or ~/agent-evals when that is unset or empty."""
+    return pathlib.Path(os.environ.get("AGENT_EVALS_DIR") or "~/agent-evals").expanduser()
+
+
 def help_requested(arguments):
     # A stored check command is one argument holding a whole shell command, so it never equals either flag.
     return any(argument in ("--help", "-h") for argument in arguments)

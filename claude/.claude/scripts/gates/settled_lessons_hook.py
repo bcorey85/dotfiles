@@ -86,8 +86,7 @@ def main():
     if not relative:
         return 0
 
-    evals_dir = os.path.expanduser(os.environ.get("AGENT_EVALS_DIR") or "~/agent-evals")
-    components_dir = os.path.join(evals_dir, "components")
+    components_dir = os.path.join(script_utils.agent_evals_dir(), "components")
     if not os.path.isdir(components_dir):
         return 0
 

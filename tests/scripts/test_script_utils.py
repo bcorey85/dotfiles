@@ -30,6 +30,23 @@ class ItemsMissingByKeyTest(unittest.TestCase):
         self.assertEqual({"b 2"}, missing)
 
 
+class AgentEvalsDirTest(unittest.TestCase):
+    def test_reads_the_variable_and_falls_back_to_the_home_checkout_when_unset_or_empty(self):
+        home_checkout = pathlib.Path("~/agent-evals").expanduser()
+        cases = [({"AGENT_EVALS_DIR": "/tmp/evals"}, pathlib.Path("/tmp/evals")),
+                 ({"AGENT_EVALS_DIR": "~/my-evals"}, pathlib.Path("~/my-evals").expanduser()),
+                 ({"AGENT_EVALS_DIR": ""}, home_checkout),
+                 ({}, home_checkout)]
+        for environment, expected in cases:
+            with self.subTest(environment=environment):
+                with unittest.mock.patch.dict(os.environ, environment):
+                    if "AGENT_EVALS_DIR" not in environment:
+                        os.environ.pop("AGENT_EVALS_DIR", None)
+                    found = script_utils.agent_evals_dir()
+                self.assertIsInstance(found, pathlib.Path)
+                self.assertEqual(expected, found)
+
+
 class RoundedPercentTest(unittest.TestCase):
     def test_rounds_half_up_and_gives_zero_for_an_empty_total(self):
         cases = [(0, 0, 0), (1, 2, 50), (1, 8, 13), (1, 3, 33), (2, 3, 67), (3, 3, 100)]

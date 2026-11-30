@@ -8,15 +8,18 @@ Steps, in order:
   2. `git fetch <remote>` in the lane.
   3. Preflight: a file that <main> has changed (staged, unstaged, deleted, renamed, or untracked) and that the pull
      into <main> brings in, read against <main>'s own HEAD (the lane HEAD and <remote>/<base>, so commits <main> has
-     not pulled count), stops the run, exit 1, before the merge, the suite or the push.
+     not pulled count), stops the run, exit 1, before the merge, the lane push, the test result or the push.
   4. When <remote>/<base> is not an ancestor of the lane HEAD, merge it in the lane. A conflict is aborted and listed;
-     a merge that fails for another reason is reported as that. Merged or not, the suite is skipped only when a
-     green suite receipt covers the tree (suite_receipt.py check); else it runs (`bash tests/run.sh`, under a memory
-     cap when the machine can run one). A corrupt receipt row stops the run. A failing suite stops the
-     run before the push.
-  5. The main-on-<base> check and the preflight run again, since <main> may have changed during the suite. The lane
-     must still be clean, on the same branch and at the same commit as after the merge in step 4; else the run
-     stops, since the suite did not test what would be pushed.
+     a merge that fails for another reason is reported as that. Merged or not, the lane branch is then pushed to
+     <remote> and the run waits for a green script-tests run on GitHub for that exact commit (github_run.py); a
+     failed, cancelled, missing or pending run stops the run before the push to <base>. A caller may add checks
+     between the merge and this step. Setting TEST_SOURCE to LOCAL_SUITE in this file restores the local suite: it
+     is skipped only when a green suite receipt covers the tree (suite_receipt.py check); else it runs
+     (`bash tests/run.sh`, under a memory cap when the machine can run one); a corrupt receipt row stops the run and
+     a failing suite stops the run before the push.
+  5. The main-on-<base> check and the preflight run again, since <main> may have changed during the wait for the test
+     result. The lane must still be clean, on the same branch and at the same commit as after the merge in step 4;
+     else the run stops, since the test result is not for what would be pushed.
   6. `git push <remote> <commit after the merge>:<base>`. A push rejected because <base> moved goes back to step 0;
      three attempts at most.
   7. `pull_keep_index.py <main>` runs and its exit code is the exit code of this run.
@@ -35,6 +38,7 @@ from typing import NamedTuple
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib")]
+import github_run
 import memory_cap_scope
 import script_utils
 import suite_receipt
@@ -43,22 +47,37 @@ import worktree_snapshot
 MAX_ATTEMPTS = 3
 SUITE_COMMAND = "bash tests/run.sh"
 DEFAULT_MAIN = "~/dotfiles"
+DEFAULT_BASE = "master"
+DEFAULT_REMOTE = "origin"
 LOG_TAIL_LINES = 20
 PULL_SCRIPT = TOOLS_DIR / "pull_keep_index.py"
 # Words git prints when a push is refused because the remote branch moved.
 REJECTED_WORDS = ("non-fast-forward", "fetch first", "[rejected]")
+GITHUB_RUN = "github-run"
+LOCAL_SUITE = "local-suite"
+# Where the test result comes from. Set LOCAL_SUITE to run the suite on this machine instead.
+TEST_SOURCE = GITHUB_RUN
 
 
 class LandError(Exception):
-    """A stop: the message names the state; main prints the recovery command after it."""
+    """A stop: the message names the state; main prints the recovery command after it. `to_user` is True when only
+    the user can go on."""
+
+    def __init__(self, message, to_user=False):
+        super().__init__(message)
+        self.to_user = to_user
 
 
 class GitStepError(LandError):
     """A command the run needs failed or could not start."""
 
 
+class GithubRunStopError(LandError):
+    """The GitHub run for the commit is not green; the message names the state."""
+
+
 class LaneState(NamedTuple):
-    """The commit and branch the suite or the receipt vouched for."""
+    """The commit and branch that the test result (the suite, the receipt or the GitHub run) vouched for."""
     head: str
     branch: str
 
@@ -103,9 +122,10 @@ def preflight(main, *incoming):
                     f"in {main}")
 
 
-def merge_base_into_lane(lane, remote_base):
-    """Merge <remote>/<base> into the lane; abort and raise on a conflict, report any other failure as itself."""
-    merged = land_git(lane, "merge", "--no-edit", remote_base, check=False)
+def merge_base_into_lane(lane, base_ref, remote_base):
+    """Merge the full ref `base_ref` of <remote>/<base> into the lane; abort and raise on a conflict, report any other
+    failure as itself. `remote_base` is the name the messages print."""
+    merged = land_git(lane, "merge", "--no-edit", base_ref, check=False)
     if merged.returncode == 0:
         return
     listed = land_git(lane, "diff", "--name-only", "--diff-filter=U", "-z", check=False)
@@ -113,16 +133,21 @@ def merge_base_into_lane(lane, remote_base):
     if not conflicted:
         raise LandError(f"merging {remote_base} into {lane} failed without a conflict: "
                         f"{merged.stderr.strip() or merged.stdout.strip()}; nothing was aborted; "
-                        f"inspect with `git -C {lane} status`")
+                        f"inspect with `git -C {shlex.quote(lane)} status`")
     land_git(lane, "merge", "--abort")
     raise LandError(f"merging {remote_base} conflicts in {', '.join(conflicted)}; merge aborted; "
                     f"merge {remote_base} in {lane} by hand")
 
 
+def remote_base_ref(remote_base):
+    """The full ref of <remote>/<base>, so a tag or branch named like it cannot stand in for it."""
+    return f"refs/remotes/{remote_base}"
+
+
 def receipt_covers_tree(lane, remote_base):
     """True when suite_receipt.check says the lane HEAD needs no suite run; an unreadable receipt is a stop."""
     try:
-        code, _message = suite_receipt.check(lane, "HEAD", remote_base)
+        code, _message = suite_receipt.check(lane, "HEAD", remote_base_ref(remote_base))
     except suite_receipt.ReceiptRowError as error:
         raise LandError(f"{error}; repair or remove that row") from error
     except suite_receipt.ReceiptError as error:
@@ -154,11 +179,24 @@ def test_or_skip(lane, remote_base):
     return "suite ran"
 
 
-def merge_if_behind(lane, remote_base):
-    """Step 4, the merge half. The summary phrase for it."""
-    if script_utils.is_ancestor(lane, remote_base, "HEAD"):
+def tests_pass(lane, remote, remote_base, vouched):
+    """The one test result for a lane commit, for land_lane and the merge gate alike: the summary phrase, or a
+    LandError. TEST_SOURCE picks a green GitHub run on the exact commit or the local suite."""
+    if TEST_SOURCE == LOCAL_SUITE:
+        return test_or_skip(lane, remote_base)
+    base = remote_base.removeprefix(f"{remote}/")
+    try:
+        return github_run.require_green_run(lane, remote, vouched.branch, vouched.head, base)
+    except github_run.GithubRunError as error:
+        raise GithubRunStopError(str(error), to_user=error.to_user) from error
+
+
+def merge_if_behind(lane, base_ref, remote_base):
+    """Step 4, the merge half. The summary phrase for it. `base_ref` is the full ref, so a tag or branch named like
+    <remote>/<base> cannot stand in for it."""
+    if script_utils.is_ancestor(lane, base_ref, "HEAD"):
         return "no merge"
-    merge_base_into_lane(lane, remote_base)
+    merge_base_into_lane(lane, base_ref, remote_base)
     return "merged"
 
 
@@ -181,8 +219,7 @@ def checked_out_branch(repo):
 
 
 def stop_on_dirty_lane(lane):
-    """The suite runs on the lane's work tree but the push sends a commit, so tracked changes and new files that are
-    not ignored would go unvouched."""
+    """Only a commit is tested and pushed, so tracked changes and new files that are not ignored would be left out."""
     codes = dirty_files(lane)
     if codes:
         raise LandError(f"{lane} has uncommitted changes; commit or set them aside in {lane}")
@@ -202,32 +239,37 @@ def read_lane_state(lane):
 
 
 def stop_if_lane_moved(lane, vouched):
-    """The commit that the suite or receipt vouched for is the one to push; a suite that committed, switched branch
-    or left changes behind means the push would send untested work."""
+    """The commit that the test result vouched for is the one to push; a lane that committed, switched branch or left
+    changes behind during the suite or the GitHub run means the push would send untested work."""
     now = read_lane_state(lane)
     if now != vouched:
-        raise LandError(f"{lane} moved during the suite (was {vouched.head[:12]} on "
+        raise LandError(f"{lane} moved during the suite or the GitHub run (was {vouched.head[:12]} on "
                         f"{vouched.branch or 'a detached HEAD'}, now {now.head[:12]} on "
-                        f"{now.branch or 'a detached HEAD'}); nothing was pushed; commit that work and rerun")
+                        f"{now.branch or 'a detached HEAD'}); nothing was pushed to the base branch; "
+                        "commit that work and rerun")
     stop_on_dirty_lane(lane)
 
 
 class LandedPass(NamedTuple):
-    """What a finished pass pushed: the summary phrase for the merge and suite, and the commit."""
+    """What a finished pass pushed: the summary phrase for the merge and the test result, and the commit."""
     outcome: str
     commit: str
 
 
-def land_once(lane, main, remote, base):
-    """One pass of steps 0 to 6; the LandedPass."""
+def land_once(lane, main, remote, base, check_pass=None):
+    """One pass of steps 0 to 6; the LandedPass. `check_pass(lane, remote_base, vouched)` runs between the merge
+    and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller."""
     remote_base = f"{remote}/{base}"
+    base_ref = remote_base_ref(remote_base)
     stop_on_dirty_lane(lane)
     stop_unless_main_has_base(main, base)
     land_git(lane, "fetch", remote)
-    preflight(main, land_git_text(lane, "rev-parse", "HEAD"), remote_base)
-    merge_phrase = merge_if_behind(lane, remote_base)
+    preflight(main, land_git_text(lane, "rev-parse", "HEAD"), base_ref)
+    merge_phrase = merge_if_behind(lane, base_ref, remote_base)
     vouched = read_lane_state(lane)
-    outcome = f"{merge_phrase}, {test_or_skip(lane, remote_base)}"
+    if check_pass is not None:
+        check_pass(lane, remote_base, vouched)
+    outcome = f"{merge_phrase}, {tests_pass(lane, remote, remote_base, vouched)}"
     stop_unless_main_has_base(main, base)
     preflight(main, vouched.head)
     stop_if_lane_moved(lane, vouched)
@@ -235,24 +277,43 @@ def land_once(lane, main, remote, base):
     return LandedPass(outcome=outcome, commit=vouched.head)
 
 
-def land(lane, main, remote, base):
+def land(lane, main, remote, base, check_pass=None):
+    """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
     for _attempt in range(MAX_ATTEMPTS):
         try:
-            landed = land_once(lane, main, remote, base)
-            break
+            return land_once(lane, main, remote, base, check_pass)
         except PushRejectedError as rejected:
             last_cause = str(rejected)
-    else:
-        raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
-    print(f"land_lane: {landed.outcome}; pushed {landed.commit[:7]} to {remote}/{base}")
+    raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
+
+
+def pull_checkout(checkout):
+    """Run pull_keep_index.py on a checkout; its exit code."""
+    sys.stdout.flush()
+    pulled = subprocess.run([sys.executable, str(PULL_SCRIPT), checkout], check=False)
+    return pulled.returncode
+
+
+def pull_main(main_checkout):
+    """Step 7: run pull_keep_index.py on <main>; its exit code."""
+    return pull_checkout(main_checkout)
+
+
+def stop_message(stop, lane, main_checkout):
+    """The line a stop prints: a git step failure adds the commands that inspect the two folders."""
+    if isinstance(stop, GitStepError):
+        quoted_lane = shlex.quote(str(lane))
+        quoted_main = shlex.quote(str(main_checkout))
+        return f"{stop}; inspect with `git -C {quoted_lane} status` and `git -C {quoted_main} status`"
+    return str(stop)
 
 
 def read_land_lane_arguments(argv):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("lane")
     parser.add_argument("--main", default=DEFAULT_MAIN)
-    parser.add_argument("--base", default="master")
-    parser.add_argument("--remote", default="origin")
+    parser.add_argument("--base", default=DEFAULT_BASE)
+    parser.add_argument("--remote", default=DEFAULT_REMOTE)
     return parser.parse_args(argv)
 
 
@@ -271,17 +332,13 @@ def main(argv):
     rerun_command = shlex.join(["python3", script_path, lane, "--main", main_checkout, "--base", args.base,
                                 "--remote", args.remote])
     try:
-        land(lane, main_checkout, args.remote, args.base)
-    except GitStepError as stop:
-        print(f"land_lane: {stop}; inspect with `git -C {lane} status` and `git -C {main_checkout} status`")
-        print(f"rerun: {rerun_command}")
-        return 1
+        landed = land(lane, main_checkout, args.remote, args.base)
     except LandError as stop:
-        print(f"land_lane: {stop}")
+        print(f"land_lane: {stop_message(stop, lane, main_checkout)}")
         print(f"rerun: {rerun_command}")
         return 1
-    pulled = subprocess.run([sys.executable, str(PULL_SCRIPT), main_checkout], check=False)
-    return pulled.returncode
+    print(f"land_lane: {landed.outcome}; pushed {landed.commit[:7]} to {args.remote}/{args.base}")
+    return pull_main(main_checkout)
 
 
 if __name__ == "__main__":

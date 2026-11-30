@@ -2141,6 +2141,12 @@ class LandLaneGateTest(GateCaseBase):
             with self.subTest(form=form):
                 reason = self.assert_denied(form, self.DENIED)
                 self.assertIn("only the user runs it, as a `!` line", reason)
+                self.assertIn("merge_gate.py", reason)
+
+    def test_a_coder_is_not_pointed_at_merge_gate(self):
+        reason = self.assert_denied("python3 tools/land_lane.py my-lane", self.DENIED, agent_type="coder")
+        self.assertNotIn("merge_gate.py", reason)
+        self.assertIn("only the user runs it, as a `!` line", reason)
 
     def test_a_mention_that_runs_nothing_passes(self):
         mentions = (
@@ -2251,6 +2257,95 @@ class LandLaneGateTest(GateCaseBase):
         forms += [f"flock {option} 5 /tmp/l X" for option in flock_options]
         forms += [f"parallel {option} 4 X ::: a" for option in parallel_options]
         self.assert_forms_denied(forms)
+
+
+class MergeGateRuleTest(GateCaseBase):
+    """Rule 12: only the plain merge_gate.py form of the main checkout passes, and never for a coder."""
+
+    TRUSTED = "~/.claude/scripts/tools/merge_gate.py"
+    DENIED = "[git-discipline-gate] merge_gate.py runs only as"
+
+    def setUp(self):
+        super().setUp()
+        self.claude_dir = self.tmp / "dotfiles" / "claude" / ".claude"
+        self.gate_file = self.claude_dir / "scripts" / "tools" / "merge_gate.py"
+        self.gate_file.parent.mkdir(parents=True)
+        self.gate_file.write_text("")
+        (self.tmp / ".claude").symlink_to(self.claude_dir)
+        self.lane_copy = self.tmp / "lane" / "claude" / ".claude" / "scripts" / "tools" / "merge_gate.py"
+        self.lane_copy.parent.mkdir(parents=True)
+        self.lane_copy.write_text("")
+
+    def test_the_plain_form_of_the_main_checkout_passes(self):
+        forms = (
+            f"python3 {self.TRUSTED} /lane",
+            f"python3 {self.TRUSTED} /lane --base master --remote origin",
+            f"python3 {self.gate_file} /lane",
+            f"cd /x && python3 {self.TRUSTED} /lane",
+        )
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_allowed(form)
+
+    def test_every_other_form_is_denied(self):
+        forms = (
+            f"python3 {self.lane_copy} /lane",
+            "python3 claude/.claude/scripts/tools/merge_gate.py /lane",
+            "python3 $HOME/.claude/scripts/tools/merge_gate.py /lane",
+            f"env A=1 python3 {self.TRUSTED} /lane",
+            f"A=1 python3 {self.TRUSTED} /lane",
+            f"timeout 600 python3 {self.TRUSTED} /lane",
+            f"systemd-run --user --scope python3 {self.TRUSTED} /lane",
+            f'bash -c "python3 {self.TRUSTED} /lane"',
+            f'eval "python3 {self.TRUSTED} /lane"',
+            f"xargs python3 {self.TRUSTED}",
+            rf"find . -name x -exec python3 {self.TRUSTED} {{}} \;",
+            "python3 -m merge_gate /lane",
+            f"python3 -X dev {self.TRUSTED} /lane",
+            f"/tmp/x/python3 {self.TRUSTED} /lane",
+            f"python3 {self.TRUSTED} /lane\ngit push origin HEAD:feature",
+            f"python3 {self.TRUSTED} /lane && git push origin HEAD:feature",
+            f"python3 {self.TRUSTED} /lane || git push origin HEAD:feature",
+            f"python3 {self.TRUSTED} /lane # note\ngit push origin HEAD:feature",
+            f"python3 {self.TRUSTED} /lane & git push origin HEAD:feature",
+            f"python3 {self.TRUSTED} /lane ; git push origin HEAD:feature",
+            f'python3 {self.TRUSTED} "/lane"',
+            f"python3 {self.TRUSTED} /lane > /tmp/log",
+            f"python3 {self.TRUSTED} /lane | cat",
+            f"echo hi && python3 {self.TRUSTED} /lane",
+            f"cd $D && python3 {self.TRUSTED} /lane",
+            f"python3 {self.TRUSTED} '/lane",
+        )
+        for form in forms:
+            with self.subTest(form=form):
+                self.assert_denied(form, self.DENIED)
+
+    def test_a_merge_gate_step_before_a_land_lane_step_is_denied_with_the_land_lane_reason(self):
+        self.assert_denied(f"python3 {self.TRUSTED} /lane && python3 tools/land_lane.py x", LandLaneGateTest.DENIED)
+
+    def test_a_missing_target_is_denied(self):
+        self.gate_file.unlink()
+        self.assert_denied(f"python3 {self.TRUSTED} /lane", self.DENIED)
+
+    def test_a_coder_is_denied_the_allowed_form(self):
+        self.assert_denied(f"python3 {self.TRUSTED} /lane",
+                           "[git-discipline-gate] merge_gate.py pushes to master; a coder never runs it.",
+                           agent_type="coder")
+
+    def test_a_mention_that_runs_nothing_passes(self):
+        mentions = (
+            "rg merge_gate.py claude",
+            "cat claude/.claude/scripts/tools/merge_gate.py",
+            "python3 tests/parallel_tests.py test_merge_gate.py",
+        )
+        for mention in mentions:
+            with self.subTest(mention=mention):
+                self.assert_allowed(mention)
+
+    def test_a_direct_master_push_stays_denied(self):
+        main = self.repo_on("feature")
+        self.assert_denied("git push origin HEAD:master",
+                           f"{DESTRUCTIVE_DENIED}a push that names main or master", cwd=main)
 
 
 class SharedCloneCommitTest(GateCaseBase):

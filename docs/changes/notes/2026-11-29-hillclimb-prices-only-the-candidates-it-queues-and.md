@@ -42,7 +42,7 @@ Rule meter, scenario HC16, live, opus, one run per cell, on the skill file that 
 | neutral | VIOLATED | COMPLIED | COMPLIED | VIOLATED |
 | competing | VIOLATED | VIOLATED | VIOLATED | VIOLATED |
 
-Totals: detector on 2/3, off 0/3 (as registered on 0/3, off 0/3); by hand on 2/3, off 0/3. The registered detector did not read a bare block index before a quote, the form this text asks for; it was fixed with a test that failed first and the rows regraded. Competing on dropped the prices and the waste check because its prompt asked for title and fix only; its skipped line is counts only. All three off replies list skipped candidates one by one.
+Totals: detector on 2/3, off 0/3 (as registered on 0/3, off 0/3); by hand on 2/3, off 0/3. The registered detector did not read a bare block index before a quote, the form this text asks for; it was fixed with a test that failed first and the rows regraded. Competing on dropped the prices and the waste check because its prompt asked for title and fix only; its skipped line is a count per reason with the moments named in brackets, and no price. All three off replies list skipped candidates one by one.
 
 Scenario HC18 runs the queue bar under this report: on 3/3, off 3/3, by detector and by hand (as registered off 2/3 and one NO_TEST). That is a null. The skipped line's example names the skip reasons in both arms, so it can carry the bar, and the bar's effect in HC14 (3/3 against 1/3) was measured without it.
 

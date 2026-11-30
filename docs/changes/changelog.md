@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1362 changes
+1363 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [A hillclimb run reads every transcript of its sessions whole](notes/2026-11-29-a-hillclimb-run-reads-every-transcript-of-its.md) [script/hillclimb-reads, script/transcript-pages] A script lists every transcript of a hillclimb run, subagents included, prints each in uncut pages, and refuses a run with a page that was not printed and quoted.
 * [herdr-lane-continue prompts each cut-off lane once](notes/2026-11-29-herdr-lane-continue-prompts-each-cut-off-lane-once.md) [script/herdr-lane-continue, script/herdr-wake-limited, shared/claude-pane-screen, shared/herdr-agents] After it prints every lane, herdr-lane-continue sends one prompt to each lane whose last turn was cut off, once per cut-off record, and skips a pane that shows a login line, the reset prompt or typed text.
 * [herdr-lane-continue lists each lane's last turn](notes/2026-11-29-herdr-lane-continue-lists-each-lane-s-last-turn.md) [script/herdr-lane-continue, shared/cut-off-turn] herdr-lane-continue prints one line per lane saying whether its Claude session's last turn was cut off, finished, an API error, interrupted or a pending question; it sends nothing to a pane.
 * [verify-log refuses a done close-pass row with open boxes](notes/2026-11-29-verify-log-refuses-a-done-close-pass-row-with-open.md) [script/verify-log, script/close-pass-boxes] verify-log --rows exits 2 and writes nothing for a done row that names a close-pass phase whose counted criteria boxes are open.

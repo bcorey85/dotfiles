@@ -6,7 +6,8 @@ Source and contract: `00-ticket.md`, then `acceptance-criteria.md`. Agent prose 
 
 - In: `claude/.claude/agents/code-reviewer.md`, `opencode/.config/opencode/agents/code-reviewer.md`,
   `docs/rule-anchors.md`, one change note under `docs/changes/`.
-- Out: `claude/.claude/skills/_shared/reviewer-calibration.md`: its `blocker` likelihood test agrees with the bar.
+- Out: `claude/.claude/skills/_shared/reviewer-calibration.md`: its `blocker` likelihood test agrees
+  with the bar, and the override sentence in the agent file settles its "does not ship" and "don't flag" lines.
 
 ## Phase Status
 
@@ -18,7 +19,8 @@ Source and contract: `00-ticket.md`, then `acceptance-criteria.md`. Agent prose 
 
 - Measure the old and new agent files on the plant in `~/dev/evals/reviewer-likely-bug-bar/`, 8 runs per arm,
   registered and sealed before the first counted run.
-- Edit `agents/code-reviewer.md` with the measured line only.
+- Edit `agents/code-reviewer.md` with the third text, measured in round 3. Security behavior is not measured
+  (`03-decisions.md`).
 
 #### Automated Verification
 
@@ -26,7 +28,8 @@ Source and contract: `00-ticket.md`, then `acceptance-criteria.md`. Agent prose 
 
 #### Manual Verification
 
-- [x] The round's hand-read counts meet the sealed reading
+- [x] The round's hand-read counts meet the sealed reading (AC 2: rare dropped and likely kept in all three rounds;
+  bound 5 of round 3, the docstring floor, MISSED and shipped on the user's ruling, `03-decisions.md`)
 
 ## Phase 2: port and records
 

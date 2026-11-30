@@ -11,7 +11,7 @@ evidence: ["user rule", "rule meter"]
 watches: []
 asked: "2026-11-30: the user approved the exact section after asking on 2026-11-29 to have it proposed"
 proof: []
-unmeasured: "No second leg: no intake number in the work logs shows how questions reach the user, so only the meter backs the rule. The meter grades the marker only, not the number, the arrow, the rule line or whether replies read better. One task and one prompt level, Opus only."
+unmeasured: "No second leg: no intake number in the work logs shows how questions reach the user, so only the meter backs the rule. The meter grades the marker only, not the number, the arrow, the rule line or whether replies read better. One task and one prompt level, Opus only. Two formats keep their own markers and differ from the rule: eng-spec 5-decisions.md opens a decision with 🔷 and review_asks.py opens a review ask with 🔶; no run shows which one a session follows."
 ---
 
 ## Change

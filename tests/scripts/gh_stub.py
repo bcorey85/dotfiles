@@ -11,6 +11,8 @@ import json, os, pathlib, subprocess, sys
 folder = pathlib.Path(os.environ["GH_STUB_DIR"])
 with (folder / "calls.log").open("a") as log:
     log.write(" ".join(sys.argv[1:]) + "\\n")
+with (folder / "cwd.log").open("a") as cwd_log:
+    cwd_log.write(os.getcwd() + "\\n")
 state = json.loads((folder / "state.json").read_text())
 counter_file = folder / "counter.json"
 counters = json.loads(counter_file.read_text()) if counter_file.exists() else {{"list": 0, "dispatched": False}}
@@ -91,6 +93,13 @@ class GhStub:
 
     def environment(self):
         return {"GH_STUB_DIR": str(self.folder), "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
+
+    def working_folders(self):
+        """The folder each call ran in, one per call."""
+        log = self.folder / "cwd.log"
+        if not log.exists():
+            return []
+        return log.read_text().splitlines()
 
     def calls(self):
         log = self.folder / "calls.log"

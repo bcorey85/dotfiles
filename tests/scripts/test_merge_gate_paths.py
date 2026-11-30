@@ -20,6 +20,15 @@ merge_gate_paths = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(merge_gate_paths)
 
 NULL_SHA = "0" * 40
+PLANNED_EXCLUDED_FILES = (
+    "claude/.claude/scripts/tools/merge_gate.py", "claude/.claude/scripts/tools/land_lane.py",
+    "claude/.claude/scripts/lib/land_lane_calls.py", "claude/.claude/scripts/lib/merge_gate_paths.py",
+    "claude/.claude/scripts/lib/path_list.py", "claude/.claude/scripts/lib/github_run.py",
+    "claude/.claude/scripts/tools/suite_receipt.py", "tests/run.sh", ".claude/merge-gate-paths",
+    "claude/.claude/scripts/bash-safety-gate.sh", "claude/.claude/scripts/write-edit-safety-gate.sh",
+    "claude/.claude/scripts/gates/git_discipline_gate.py", "claude/.claude/scripts/tools/hook-python",
+    "claude/.claude/scripts/tools/pull_keep_index.py", "claude/.claude/scripts/tools/rule-anchors.sh",
+    "claude/.claude/scripts/tools/repo-name", "claude/.claude/scripts/review/verify_common.py")
 SCRIPTS_MD_BEFORE = "# T\n\n## Owners\n\n- Fact one: `lib/a.py`\n"
 
 
@@ -136,8 +145,11 @@ class ExcludedEntriesTests(unittest.TestCase):
     def excluded(self, entries, texts=None):
         return merge_gate_paths.excluded_entries(entries, blobs_from(texts or {}))
 
+    def test_the_excluded_files_are_the_planned_set(self):
+        self.assertEqual(set(merge_gate_paths.EXCLUDED_FILES), set(PLANNED_EXCLUDED_FILES))
+
     def test_every_excluded_file_is_excluded(self):
-        for path in sorted(merge_gate_paths.EXCLUDED_FILES):
+        for path in sorted(PLANNED_EXCLUDED_FILES):
             with self.subTest(path=path):
                 self.assertEqual(self.excluded([raw_entry("M", path)]), [(path, "excluded file")])
 
@@ -221,6 +233,13 @@ class RuleProsePathsTests(unittest.TestCase):
         self.assertEqual(merge_gate_paths.RULE_PROSE_PATTERN, found.group(1))
 
 
+class CommittedConfigTests(unittest.TestCase):
+    def test_the_committed_path_list_holds_the_planned_entries(self):
+        text = (toolkit_paths.REPO_ROOT / merge_gate_paths.GATE_PATHS_FILE).read_text()
+        entries = [entry for _, entry in path_list.list_entries(text)]
+        self.assertEqual(entries, ["claude/.claude/scripts/", "tests/scripts/", "docs/changes/"])
+
+
 class PathListTests(unittest.TestCase):
     def test_list_entries_skips_blank_and_comment_lines_with_numbers(self):
         text = "# c\n\n  a/b/  \nfile.py\n   # indented comment\n"
@@ -229,8 +248,8 @@ class PathListTests(unittest.TestCase):
     def test_entry_error_accepts_literals_and_rejects_the_rest(self):
         for good in ("a/", "a/b.py", "a b/c"):
             self.assertIsNone(path_list.entry_error(good), good)
-        for bad in ("*", "a?", "a[1]", "{a}", "$x", "`x`", "~", "a\\b", "/a", "./a", "a/./b", "a/../b", "..", "a//b",
-                    "a\nb"):
+        for bad in ("*", "a?", "a[1]", "{a}", "a]", "a}", "$x", "`x`", "~", "a\\b", "/a", "./a", "a/./b", "a/../b",
+                    "..", "a//b", "a\nb"):
             self.assertIn(path_list.ENTRY_FORM, path_list.entry_error(bad) or "", repr(bad))
 
     def test_list_errors_name_the_line(self):
@@ -243,9 +262,6 @@ class PathListTests(unittest.TestCase):
         self.assertFalse(path_list.matches_entry("ab/c.py", "a/"))
         self.assertTrue(path_list.matches_entry("a", "a"))
         self.assertFalse(path_list.matches_entry("a/b", "a"))
-
-    def test_expanding_chars_hold_the_glob_and_newline_marks(self):
-        self.assertTrue(set("*?[]{}$`~\\\n") <= path_list.EXPANDING_CHARS)
 
 
 if __name__ == "__main__":

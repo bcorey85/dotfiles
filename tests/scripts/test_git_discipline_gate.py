@@ -1538,6 +1538,11 @@ class LandLaneGateTest(GateCaseBase):
                 self.assertIn("only the user runs it, as a `!` line", reason)
                 self.assertIn("merge_gate.py", reason)
 
+    def test_a_coder_is_not_pointed_at_merge_gate(self):
+        reason = self.assert_denied("python3 tools/land_lane.py my-lane", self.DENIED, agent_type="coder")
+        self.assertNotIn("merge_gate.py", reason)
+        self.assertIn("only the user runs it, as a `!` line", reason)
+
     def test_a_mention_that_runs_nothing_passes(self):
         mentions = (
             'echo "python3 tools/land_lane.py my-lane"',
@@ -1609,10 +1614,19 @@ class MergeGateRuleTest(GateCaseBase):
             f"python3 {self.TRUSTED} /lane # note\ngit push origin HEAD:feature",
             f"python3 {self.TRUSTED} /lane & git push origin HEAD:feature",
             f"python3 {self.TRUSTED} /lane ; git push origin HEAD:feature",
+            f'python3 {self.TRUSTED} "/lane"',
+            f"python3 {self.TRUSTED} /lane > /tmp/log",
+            f"python3 {self.TRUSTED} /lane | cat",
+            f"echo hi && python3 {self.TRUSTED} /lane",
+            f"cd $D && python3 {self.TRUSTED} /lane",
+            f"python3 {self.TRUSTED} '/lane",
         )
         for form in forms:
             with self.subTest(form=form):
                 self.assert_denied(form, self.DENIED)
+
+    def test_a_merge_gate_step_before_a_land_lane_step_is_denied_with_the_land_lane_reason(self):
+        self.assert_denied(f"python3 {self.TRUSTED} /lane && python3 tools/land_lane.py x", LandLaneGateTest.DENIED)
 
     def test_a_missing_target_is_denied(self):
         self.gate_file.unlink()

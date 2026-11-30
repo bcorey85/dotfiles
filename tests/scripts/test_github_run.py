@@ -81,8 +81,11 @@ class GithubRunTest(unittest.TestCase):
         self.assertEqual(self.require(), f"script-tests.yml green on {self.sha[:7]}")
         self.assertEqual(self.git(self.remote, "rev-parse", "lane"), self.sha)
         self.assertEqual(self.fake.sleeps, [])
-        self.assertIn(f"--commit {self.sha}", self.gh.calls()[0])
-        self.assertIn("--workflow script-tests.yml", self.gh.calls()[0])
+        remote_url = self.git(self.lane, "remote", "get-url", "origin")
+        fields = "databaseId,headSha,event,status,conclusion,url"
+        self.assertEqual(self.gh.calls(), [f"run list --repo {remote_url} --workflow script-tests.yml "
+                                           f"--commit {self.sha} --json {fields}"])
+        self.assertEqual(self.gh.working_folders(), [os.path.realpath(self.lane)])
 
     def test_both_gh_calls_carry_the_repo_of_the_pushed_remote(self):
         remote_url = self.git(self.lane, "remote", "get-url", "origin")
@@ -90,10 +93,11 @@ class GithubRunTest(unittest.TestCase):
         self.require()
         listed = [call for call in self.gh.calls() if call.startswith("run list")]
         dispatched = [call for call in self.gh.calls() if call.startswith("workflow run")]
-        self.assertTrue(listed and dispatched)
-        for call in listed + dispatched:
+        self.assertTrue(listed)
+        for call in listed:
             with self.subTest(call=call):
                 self.assertIn(f"--repo {remote_url}", call)
+        self.assertEqual(dispatched, [f"workflow run script-tests.yml --repo {remote_url} --ref lane"])
 
     def test_failed_and_cancelled_runs_name_the_conclusion_and_the_url(self):
         conclusions = ("failure", "cancelled", "skipped", "neutral", "timed_out", "action_required")
@@ -141,7 +145,6 @@ class GithubRunTest(unittest.TestCase):
                     self.require()
                 self.assertIn(github_run.TIMEOUT_VARIABLE, str(raised.exception))
                 self.assertIn(repr(text), str(raised.exception))
-                self.git(self.remote, "rev-parse", "master")
                 missing = subprocess.run(["git", "-C", str(self.remote), "rev-parse", "--verify", "-q", "lane"],
                                          capture_output=True, text=True)
                 self.assertNotEqual(missing.returncode, 0, "the lane branch was pushed")
@@ -152,7 +155,8 @@ class GithubRunTest(unittest.TestCase):
         self.assertEqual(sum(self.fake.sleeps), 120)
         dispatch_calls = [call for call in self.gh.calls() if call.startswith("workflow run")]
         self.assertEqual(len(dispatch_calls), 1)
-        self.assertIn("workflow run script-tests.yml --repo", dispatch_calls[0])
+        remote_url = self.git(self.lane, "remote", "get-url", "origin")
+        self.assertEqual(dispatch_calls, [f"workflow run script-tests.yml --repo {remote_url} --ref lane"])
 
     def test_no_run_after_a_started_dispatch_is_missing_and_never_green(self):
         self.gh.set_state(list=[listing()], after_dispatch=[listing()])

@@ -69,7 +69,7 @@ One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, la
 - `verify_common.branch_review_covers(repo_dir, timeout=None)` returns `BranchCredit`; no production caller yet. `exercised` (`review/verify_common.py:270,277`).
 - This branch edits excluded files (git_discipline_gate.py, land_lane.py, land_lane_calls.py) and adds `.claude/merge-gate-paths`, so it lands through the user. Until master holds the config, every gate run exits 3.
 - Known gap: the push inside the gate is seen only by rule 12; rules 7 and 8 and the bash gate never see it.
-- No CLAUDE.md, settings.json or orchestration.md is edited in this branch. The owner lines for `claude/.claude/scripts/CLAUDE.md` go to agent-evals-15 as text.
+- No CLAUDE.md, settings.json or orchestration.md is edited in this branch, except the owner lines of `claude/.claude/scripts/CLAUDE.md` (decisions 31, 40 and 42).
 
 ## External Contracts
 
@@ -104,7 +104,7 @@ A lane session runs the gate. A branch inside the class with every check green l
 
 ## What We're NOT Doing
 
-- Wording in `orchestration.md`, `claude/.claude/skills/_shared/lane-brief.md` and any CLAUDE.md; these go to agent-evals-15.
+- Wording in `orchestration.md`, `claude/.claude/skills/_shared/lane-brief.md` and any CLAUDE.md except the owner lines of `claude/.claude/scripts/CLAUDE.md` (decisions 31, 40 and 42); these go to agent-evals-15.
 - A meter-evidence grammar for Result sections (decision 6).
 - Literal-name push gaps in rule 7 and the bash gate (decision 16).
 - Hardening receipts and verify contexts against forgery (decision 10 trade-off).

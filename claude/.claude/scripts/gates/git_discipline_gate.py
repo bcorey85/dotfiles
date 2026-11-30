@@ -451,15 +451,18 @@ def check_land_lane(payload, command):
     the push. A command that runs merge_gate.py passes only in its plain form with the trusted script word, and never
     for a coder.
     Fails closed like the rest of the gate: a step the parser cannot read is still cut on its operators."""
+    agent_type = jq_str(jq_get(payload, "agent_type"))
+    is_coder = bool(script_utils.CODERS.match(agent_type))
     if land_lane_calls.runs_script(command, land_lane_calls.SCRIPT_NAME):
-        raise DenyError("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
-                        "Do not run it. Hand the user the `!` line that runs it instead. To land a lane branch, run "
-                        "`python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`.")
+        text = ("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
+                "Do not run it. Hand the user the `!` line that runs it instead.")
+        if not is_coder:
+            text += " To land a lane branch, run `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`."
+        raise DenyError(text)
     steps = land_lane_calls.gate_steps(command)
     if not steps:
         return
-    agent_type = jq_str(jq_get(payload, "agent_type"))
-    if script_utils.CODERS.match(agent_type):
+    if is_coder:
         raise DenyError("[git-discipline-gate] merge_gate.py pushes to master; a coder never runs it.")
     home = os.path.expanduser("~")
     if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home) for step in steps):

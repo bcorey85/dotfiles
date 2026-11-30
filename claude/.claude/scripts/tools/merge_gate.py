@@ -15,7 +15,8 @@ repo that holds this script. Steps, in order:
      HEAD, nothing is landed. Every check runs and prints, unless a git or tool call cannot run, which stops the run:
        paths          every changed path is in `.claude/merge-gate-paths` as committed at <remote>/<base>
        excluded       no changed path is an excluded file or name (merge_gate_paths.py)
-       verify-branch  a /verify-branch review is logged for this tree with no open ask
+       verify-branch  a /verify-branch review is logged for this tree with no open ask, measured from a commit
+                      <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
        rule-meter     the diff holds no rule-prose file
@@ -65,7 +66,8 @@ OUTPUT_TAIL_LINES = 20
 CHANGE_FILE_CHECK = ".githooks/change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
-NO_CREDIT_DETAIL = "no /verify-branch review is logged for this tree with no open ask; run /verify-branch"
+RUN_VERIFY_BRANCH = "run /verify-branch"
+NO_CREDIT_DETAIL = f"no /verify-branch review is logged for this tree with no open ask; {RUN_VERIFY_BRANCH}"
 RULE_METER_DETAIL = "a rule edit needs meter evidence the gate does not read yet"
 
 
@@ -154,6 +156,11 @@ def commits_after_credit(lane, base_ref, credited_head, head):
 def check_verify_branch(credit, credited_head, lane, base_ref, head):
     if not credit.covers:
         return CheckResult(VERIFY_BRANCH, [credit.problem or NO_CREDIT_DETAIL])
+    if not credit.merge_base:
+        return CheckResult(VERIFY_BRANCH, ["the saved review names no base it was measured from; " + RUN_VERIFY_BRANCH])
+    if not script_utils.is_ancestor(lane, credit.merge_base, base_ref):
+        return CheckResult(VERIFY_BRANCH, [f"the review was measured from {credit.merge_base}, which {base_ref} "
+                                           f"does not contain; {RUN_VERIFY_BRANCH}"])
     if commits_after_credit(lane, base_ref, credited_head, head):
         return CheckResult(VERIFY_BRANCH, [NO_CREDIT_DETAIL])
     return CheckResult(VERIFY_BRANCH, [])
@@ -326,16 +333,22 @@ def rerun_line(lane, args):
     return f"rerun: {command}"
 
 
+def stop_reason_text(stop, lane, main):
+    """The line that says why a LandError stopped the run; None for a failed check, which printed its own lines."""
+    if isinstance(stop, land_lane.GithubRunStopError):
+        return f"suite: {stop}"
+    if isinstance(stop, GateFailed):
+        return None
+    if main is None:
+        return str(stop)
+    return land_lane.stop_message(stop, lane, main)
+
+
 def print_stop(stop, lane, main, args):
     """Print a LandError the way its kind asks; the exit code. `main` is None when the main checkout is unknown."""
-    if isinstance(stop, land_lane.GithubRunStopError):
-        say(f"suite: {stop}")
-    elif not isinstance(stop, GateFailed):
-        if main is None:
-            say(str(stop))
-        else:
-            message = land_lane.stop_message(stop, lane, main)
-            say(message)
+    reason = stop_reason_text(stop, lane, main)
+    if reason is not None:
+        say(reason)
     if isinstance(stop, land_lane.GithubRunStopError) and stop.to_user:
         say(refused_dispatch_line(lane))
     elif stop.to_user:

@@ -11,10 +11,13 @@ import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from gh_stub import FAILED, GIT_ENV, GREEN, GhStub, listing, run_entry
-from toolkit_paths import LAND_LANE_SCRIPT, SCRIPTS_DIR, TOOLS_DIR
+from toolkit_paths import LAND_LANE_SCRIPT, LIB_DIR, SCRIPTS_DIR, TOOLS_DIR
 
+if str(LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
+import full_check_receipt
 import land_lane
 import suite_receipt
 
@@ -614,12 +617,20 @@ class HookAndSourceTest(LandLaneFixture):
         self.assertFalse(self.marker.exists())
         self.assertEqual(self.origin_master(), before)
 
-    def test_neither_a_ci_gate_nor_a_skipped_record_lands_without_a_run(self):
+    def record_full_check(self, ci=False, skipped=False):
+        """A passed full-check run for the lane tree as it stands, written through full_check_receipt."""
+        lane = str(self.lane)
+        run_id = full_check_receipt.write_started_row(lane, "tests/run.sh", "tests/run.sh")
+        tree = full_check_receipt.current_tree(lane)
+        full_check_receipt.write_finished_row(lane, run_id, "passed", 0, False, ci, True, tree, "", skipped=skipped)
+
+    def test_neither_a_ci_gate_nor_a_skipped_full_check_lands_without_a_run(self):
         self.lane_commit("lane.txt", "lane\n")
         before = self.origin_master()
-        for scope in ("ci-gate", "skipped"):
-            with self.subTest(scope=scope):
-                self.record_green_receipt(scope=scope)
+        cases = {"ci": {"ci": True}, "skipped": {"skipped": True}}
+        for label, options in cases.items():
+            with self.subTest(label=label):
+                self.record_full_check(**options)
                 self.gh.set_state(list=[listing()], after_dispatch=[listing()])
                 finished = self.land()
                 self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
@@ -683,6 +694,28 @@ class HookAndSourceTest(LandLaneFixture):
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         self.assertIn("detached", finished.stdout)
         self.assertEqual(self.gh.calls(), [])
+
+    def test_a_local_edit_in_main_to_a_lane_file_stops_before_any_run_is_read(self):
+        self.write(self.lane, "shared.txt", "lane\n")
+        self.git(self.lane, "commit", "-qam", "lane edit")
+        self.write(self.main, "shared.txt", "dirty\n")
+        before = self.origin_master()
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("shared.txt", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+        self.assertEqual(self.origin_master(), before)
+
+    def test_main_on_another_branch_stops_before_any_run_is_read(self):
+        self.lane_commit("lane.txt", "lane\n")
+        before = self.origin_master()
+        self.git(self.main, "checkout", "-q", "-b", "side")
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("side", finished.stdout)
+        self.assertIn("master", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+        self.assertEqual(self.origin_master(), before)
 
 
 if __name__ == "__main__":

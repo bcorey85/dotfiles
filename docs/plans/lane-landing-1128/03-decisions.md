@@ -21,7 +21,7 @@ Backend only: scripts under `claude/.claude/scripts/` and their tests. Depth STA
 # Design Decisions — lane-landing-1128
 
 > Research: ./02-research.md
-> Status: 23/23 resolved
+> Status: 23/23 research decisions resolved; later rulings are numbered 24 and up
 
 ## Queue
 
@@ -310,6 +310,24 @@ As agent-evals-15 reported it, the user ruled on 2026-11-28 that no test suite o
 - **Recorded, no code:** the plain form passes with no lane argument; a trailing `&` passes as plain; only the literal `python3` is plain; tests pin only `coder` of `CODERS`; each command is parsed twice.
 - **Reasoning:** both replacements keep the detector's behavior, which is what the user ruled on.
 - **Alternatives rejected:** hold until a review converges with no fix pass.
+
+### 41. Size accepted — agent-evals-b9 (session), 2026-11-29
+- **Choice:** the branch's 2608 added code and test lines (980 and 1628, docs not counted) stand against the ~1300 estimate. Decision 39 is settled in the close pass: a finding that asks the reader to see more forms is recorded, not fixed. No structure change to `github_run.py` or the reader without a ruling, and a fix that grows the reader or changes a land_lane verdict stops the run.
+- **Reasoning:** the total is 8 lines over twice the estimate, and decisions 26 to 29 account for 483 of them.
+- **Alternatives rejected:** cuts before the review.
+
+### 42. Close-pass rulings — agent-evals-b9 (session), 2026-11-29
+- **Choice:**
+  1. `BranchCredit` gains `merge_base`, and the verify-branch check fails when it is empty or is not an ancestor of the remote base.
+  2. Decision 6 and AC15 stand for ticket item 1's rule-meter words: a rule-prose edit fails and goes to the user route, which is stricter than the ticket asks.
+  3. Spec lines that say no CLAUDE.md is edited now except the owner lines of `claude/.claude/scripts/CLAUDE.md` (decisions 31 and 40).
+  4. Test findings W1 to W11 and the one deletion are fixed. W12 to W24 are recorded. A form W5 or W6 finds allowed today is recorded, not fixed.
+  5. The six structure asks get no code. `github_run.py`'s own gh JSON read is settled at the merge.
+  6. origin/master is merged into this branch before the close, with no rebase. At the merge, `land_lane_calls.py` and the gate start from master's text, and the land_lane verdicts equal master's over the 1955 commands.
+  7. For a coder, the land_lane deny text leaves out the sentence that names merge_gate.py, with one test.
+- **Reasoning:** the review showed that a credit measured from an unreviewed commit lands that commit. The branch conflicts with master, so the review and the script-tests run cover what lands.
+- **Recorded, no code:** the structure asks on `github_run.py` (gh JSON read, `limit = -1.0`), `merge_gate_paths.py` (None checks), `land_lane.py` (`tests_pass` prefix strip, `pull_main`) and `notes_paths.py` (three unused aliases); test findings W12 to W24.
+- **Known limit:** with the committed path list, a rule-prose edit fails `paths` too and exits 3 with the user line. Only a widened list makes `rule-meter` fail alone, and that stop exits 1 with no user line.
 
 ## Phase 0 test waiver (2026-11-28)
 

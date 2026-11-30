@@ -30,6 +30,20 @@ GATE_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/merge_gate.py"
 ANCHORED_FILE = "claude/.claude/scripts/anchored.md"
 NOTE_PATH = "docs/changes/notes/2026-11-28-x.md"
 SIDECAR_HEADER = "# Rule anchors\n\n| hash | file | section | evidence | reason |\n|---|---|---|---|---|\n"
+LAUNCH_LOGGER = """import json, runpy, sys
+log_file, gate = sys.argv[1], sys.argv[2]
+sys.argv = sys.argv[2:]
+
+
+def log_launch(event, arguments):
+    if event == "subprocess.Popen":
+        with open(log_file, "a") as log:
+            log.write(json.dumps([str(word) for word in arguments[1]]) + "\\n")
+
+
+sys.addaudithook(log_launch)
+runpy.run_path(gate, run_name="__main__")
+"""
 CONFIG_TEXT = "# landable paths\nclaude/.claude/scripts/\ntests/scripts/\ndocs/changes/\n"
 STUB_BUILD_CHANGES = """import os, pathlib, sys
 folder = pathlib.Path(__file__).resolve().parents[1]
@@ -137,10 +151,10 @@ class MergeGateTest(unittest.TestCase):
             git(self.lane, "add", NOTE_PATH)
         git(self.lane, "commit", "-qm", f"lane {name}")
 
-    def credit_lane(self, asks=None):
+    def credit_lane(self, asks=None, merge_base=None):
         """Log a branch review of the lane as it stands, through the files verify_common reads."""
         lane = str(self.lane)
-        merge_base = git(self.lane, "merge-base", "HEAD", "origin/master")
+        merge_base = merge_base or git(self.lane, "merge-base", "HEAD", "origin/master")
         context = {"top": lane, "mergeBase": merge_base, "excludeRel": None}
         fingerprint = verify_common.context_fingerprint(context, pathlib.Path(lane))
         context[verify_common.REVIEW_LOGGED_TREE] = fingerprint
@@ -331,6 +345,15 @@ class MergeGateTest(unittest.TestCase):
         self.assertEqual(git(self.remote, "log", "-1", "--format=%s", "master"), "mover")
         self.assertNotEqual(self.origin_master(), self.lane_head())
 
+    def test_a_path_list_entry_that_is_not_a_literal_path_stops_with_its_line(self):
+        self.ready_lane()
+        subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e", config="tests/*\n"), shell=True, check=True)
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 3, before)
+        self.assert_failed_check(finished, "paths")
+        self.assertIn("origin/master:.claude/merge-gate-paths:1: entry", finished.stdout)
+
     def test_a_failing_pull_of_main_after_the_push_exits_four_with_no_rerun_line(self):
         self.ready_lane()
         elsewhere = self.mover("tests/scripts/other.txt", "elsewhere")
@@ -480,6 +503,23 @@ class MergeGateTest(unittest.TestCase):
         self.assert_pre_check_stop(finished, before, "uncommitted changes")
         self.assertNotIn("check paths", finished.stdout)
 
+    def test_a_local_edit_in_main_to_a_lane_file_stops_before_any_check_with_a_rerun_line(self):
+        self.lane_change("tests/scripts/shared.txt", "lane\n")
+        self.credit_lane()
+        write(self.main, "tests/scripts/shared.txt", "dirty\n")
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_pre_check_stop(finished, before, "shared.txt")
+        self.assertNotIn("check paths", finished.stdout)
+
+    def test_main_on_another_branch_stops_before_any_check_with_a_rerun_line(self):
+        self.ready_lane()
+        git(self.main, "checkout", "-q", "-b", "side")
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_pre_check_stop(finished, before, "side", "master")
+        self.assertNotIn("check paths", finished.stdout)
+
     def test_a_merge_conflict_stops_with_a_rerun_line_and_pushes_nothing(self):
         self.ready_lane()
         subprocess.run(self.mover("tests/scripts/new.txt", "other"), shell=True, check=True)
@@ -587,6 +627,32 @@ class MergeGateTest(unittest.TestCase):
         self.assert_failed_check(finished, "verify-branch")
         self.assertIn("run /verify-branch", finished.stdout)
 
+    def test_a_review_measured_from_an_unreviewed_base_fails_verify_branch_and_lands_nothing(self):
+        self.lane_change("tests/scripts/unreviewed.txt", "unreviewed\n")
+        self.lane_change("tests/scripts/reviewed.txt", "reviewed\n", change_file=False)
+        self.credit_lane(merge_base=git(self.lane, "rev-parse", "HEAD~1"))
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "verify-branch")
+        self.assertIn("was measured from", finished.stdout)
+
+    def test_a_credit_base_the_remote_base_holds_passes_and_a_missing_one_fails(self):
+        self.ready_lane()
+        gate = importlib.import_module("merge_gate")
+        lane = str(self.lane)
+        head = self.lane_head()
+        held = git(self.lane, "rev-parse", "origin/master")
+        passing = gate.check_verify_branch(verify_common.BranchCredit(True, merge_base=held), head, lane,
+                                           "origin/master", head)
+        self.assertEqual(passing.details, [])
+        for label, base in (("none", None), ("empty", "")):
+            with self.subTest(label=label):
+                failing = gate.check_verify_branch(verify_common.BranchCredit(True, merge_base=base), head, lane,
+                                                   "origin/master", head)
+                self.assertEqual(len(failing.details), 1)
+                self.assertIn("no base", failing.details[0])
+
     def test_a_commit_of_its_own_after_the_credit_counts_but_a_merged_in_base_does_not(self):
         self.ready_lane()
         credited = self.lane_head()
@@ -606,6 +672,37 @@ class MergeGateTest(unittest.TestCase):
         self.assertTrue(gate.commits_after_credit(lane, "origin/master", credited, late))
         self.assertTrue(gate.commits_after_credit(lane, "origin/master", late, credited),
                         "a credited head that is not an ancestor of the head counts")
+
+    def test_a_commit_a_merge_hook_makes_in_the_lane_fails_verify_branch(self):
+        self.ready_lane()
+        subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e"), shell=True, check=True)
+        hook = self.main / ".git" / "hooks" / "post-merge"
+        hook.write_text("#!/bin/sh\nprintf late > tests/scripts/late.txt && git add tests/scripts/late.txt && "
+                        "git commit -qm late\n")
+        hook.chmod(0o755)
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "verify-branch")
+
+    def test_every_script_the_gate_launches_in_a_real_landing_is_excluded_or_in_lib(self):
+        self.ready_lane()
+        log_file = self.tmp / "launch-log"
+        logger = self.tmp / "launch_logger.py"
+        write(self.tmp, "launch_logger.py", LAUNCH_LOGGER)
+        argv = [sys.executable, str(logger), str(log_file), str(self.gate), str(self.lane)]
+        finished = subprocess.run(argv, capture_output=True, text=True, env=os.environ.copy())
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        scripts_folder = os.path.realpath(self.main / SCRIPTS_RELATIVE) + "/"
+        main_folder = os.path.realpath(self.main) + "/"
+        launched = set()
+        for line in log_file.read_text().splitlines():
+            for word in json.loads(line):
+                if word.startswith(scripts_folder) and not word.startswith(scripts_folder + "lib/"):
+                    launched.add(word[len(main_folder):])
+        self.assertIn(f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh", launched)
+        missing = sorted(name for name in launched if name not in merge_gate_paths.EXCLUDED_FILES)
+        self.assertEqual(missing, [], "the gate launched a script a lane can land by itself")
 
     def test_user_line_carries_the_arguments_of_the_run(self):
         gate = importlib.import_module("merge_gate")

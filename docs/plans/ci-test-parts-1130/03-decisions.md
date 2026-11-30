@@ -58,3 +58,4 @@ All picks are by the lane session, 2026-11-30, inside the brief's files and crit
 
 - The brief asks for a short spec: goal-blind research and the architect stages were not run; the lane read the code and the GitHub docs itself.
 - GitHub docs read 2026-11-30: `needs.<job>.result` is success, failure, cancelled or skipped; matrix outputs combine across legs and need unique names; fail-fast defaults to true; `always()` runs even when cancelled; 20 concurrent jobs on a free account.
+- Criteria list, ruled by the lane session, 2026-11-30: a failed part needs no suite rerun by us (GitHub's re-run of failed jobs keeps the other parts' outputs); five minutes is measured for the ticket, not enforced by the run. AC4, AC7, AC9, AC12 and AC13 are manual: the test bar allows no test for them.

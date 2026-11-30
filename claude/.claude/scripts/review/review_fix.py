@@ -169,6 +169,7 @@ from review_fix_state import (
     CLAUDE_DIR,
     DEFER_LINE,
     DEFER_LINE_PREFIX,
+    FINDINGS_PACKET_KEY,
     PENDING_LAUNCH_KEY,
     PLAN_IMPACT_FILED_AT_KEY,
     REVIEW_FIX_COMMAND,
@@ -487,6 +488,8 @@ def new_state(options, packet, packet_id):
                 state[key] = previous[key]
     if waiting_packets:
         state["waiting_packets"] = waiting_packets
+    if FINDINGS_PACKET_KEY in previous:
+        state[FINDINGS_PACKET_KEY] = previous[FINDINGS_PACKET_KEY]
     # A pending launch outlives a repeat of its own packet, and the packet that printed it while that packet waits:
     # only the launch clears it. A packet of another review run starts clean, or the stale flag would block that
     # run's stop write.

@@ -27,6 +27,8 @@ FILED_AT_KEY = "filed_at"
 PLAN_IMPACT_FILED_AT_KEY = "plan_impact_filed_at"
 # Set by asks-done when it prints a fix run, cleared when that run launches. The fork-write gate reads it.
 PENDING_LAUNCH_KEY = "asks_launch_pending"
+# The id of the packet whose asks the asks-done findings file holds. Kept across packets, as the file is.
+FINDINGS_PACKET_KEY = "ask_findings_packet_id"
 # Who ruled on each ask, a list with one entry per ask: set by the first asks-done of the packet, then reset to the
 # decider of each ask a later `asks-done --correct` re-answers, so a session correction drops that ask's `--user-ruled`.
 ASKS_DECIDED_BY_KEY = "asks_decided_by"

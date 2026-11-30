@@ -60,6 +60,7 @@ from review_fix_findings_file import (
     held_run_in_file,
     holds_accepted_asks,
     holds_stored_answers,
+    move_other_findings_aside,
     stored_finding_lines,
     write_findings_file,
 )
@@ -69,6 +70,7 @@ from review_fix_state import (
     ASK_FINDINGS_NAME,
     ASK_LOGGER,
     ASKS_DECIDED_BY_KEY,
+    FINDINGS_PACKET_KEY,
     PENDING_LAUNCH_KEY,
     REVIEW_FIX_COMMAND,
     UsageError,
@@ -506,6 +508,7 @@ def write_unprinted_fix_run(state, target, finding_lines):
     if not finding_lines or target.get("asks_redispatched"):
         return None
     findings_file = write_findings_file(finding_lines)
+    state[FINDINGS_PACKET_KEY] = target["packet_id"]
     target["asks_redispatched"] = True
     launch_line = fix_run_launch_line(target, findings_file)
     target["asks_launch_line"] = launch_line
@@ -652,11 +655,12 @@ def log_corrected_outcomes(state, indexes, outcomes, notes, decided_by, relayed=
         ruling_relay.record_relay(session_id, repo, relayed, logged_asks)
     if not failures:
         return
+    moved_lines = move_other_findings_aside(state)
     sync_pending_fix_run(state)
     save_fix_state(state)
     raise UsageError("a corrected outcome row did not log. Rows that did log stay logged and are not logged again; "
                      "run the same call again to retry the rest:\n"
-                     + "\n".join("- " + failure for failure in failures))
+                     + "\n".join(["- " + failure for failure in failures] + moved_lines))
 
 
 def sync_pending_fix_run(state):
@@ -671,6 +675,7 @@ def sync_pending_fix_run(state):
         return None
 
     findings_file = write_findings_file(finding_lines)
+    state[FINDINGS_PACKET_KEY] = state["packet_id"]
     launch_line = fix_run_launch_line(state, findings_file)
     state["asks_launch_line"] = launch_line
     state[PENDING_LAUNCH_KEY] = launch_line
@@ -758,7 +763,7 @@ def command_correct_asks(options):
     relayed = verified_fix_relay(options, corrected_asks)
     log_corrected_outcomes(state, indexes, outcomes, notes, options.decided_by, relayed)
 
-    summary_lines = [f"Corrected {len(indexes)} ask outcome row(s)."]
+    summary_lines = [f"Corrected {len(indexes)} ask outcome row(s).", *move_other_findings_aside(state)]
     findings_file = sync_pending_fix_run(state)
     if findings_file and first_print:
         summary_lines += remove_stale_findings_lines(state)
@@ -892,9 +897,7 @@ def repeat_done_asks(state, options):
                          f"not {len(options.outcome_words)}.")
     outcomes, notes = read_outcomes(options.outcome_words, last_outcomes)
     logged = {"ask_outcomes": last_outcomes, "ask_notes": last_notes}
-    answers_are_current = (last_outcomes == state.get("ask_outcomes") and last_notes == state.get("ask_notes"))
-    correctable = (correct_blocker(state) is None and launch_line == state.get(PENDING_LAUNCH_KEY)
-                   and answers_are_current)
+    correctable = (correct_blocker(state) is None and launch_line == state.get(PENDING_LAUNCH_KEY) and retryable)
     refuse_changed_retry(state, logged, outcomes, notes, correctable)
     return print_done_again(state, False, launch_line, retryable)
 

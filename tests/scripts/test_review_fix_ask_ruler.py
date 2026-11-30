@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1370,12 +1371,16 @@ class HeldAskTest(unittest.TestCase):
         output = self.asks_done("--by", "user", "modified:cap")
         self.assertIn(launch_line, output)
 
-    def rule_current_then_carried_with_a_failed_row_on_the_current_packet(self):
-        """The carried packet is ruled `accepted` over the current packet's failed-row run. Returns both ids."""
+    def current_and_carried_packets(self):
+        """Files a packet that stays waiting and then the current one. Returns the current id and the carried id."""
         self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[THIRD_ASK]))
         carried_id = self.stored_state()["packet_id"]
         self.packet(ONE_ASK)
-        current_id = self.stored_state()["packet_id"]
+        return self.stored_state()["packet_id"], carried_id
+
+    def rule_current_then_carried_with_a_failed_row_on_the_current_packet(self):
+        """The carried packet is ruled `accepted` over the current packet's failed-row run. Returns both ids."""
+        current_id, carried_id = self.current_and_carried_packets()
         self.fail_the_next_row(["--by", "session", "--packet", current_id, "accepted"])
         self.asks_done("--by", "session", "--packet", carried_id, "accepted")
         return current_id, carried_id
@@ -1391,11 +1396,46 @@ class HeldAskTest(unittest.TestCase):
                 self.assertIn(review_fix_asks.REPLACED_RUN_LINE, output)
                 self.assertNotIn("Run nothing more.", output)
 
+    def test_correct_after_another_packets_failed_launch_moves_its_findings_aside_and_names_them(self):
+        carried_id, carried_findings = self.reject_the_current_packet_then_fail_the_launch_of_the_carried_one()
+
+        for answer in ("modified:cap at 5", "rejected:a"):
+            output = self.asks_done("--correct", "--by", "session", answer)
+            moved = list(self.findings_file().parent.glob("ask-findings-*.md"))
+            self.assertEqual([path.read_text() for path in moved], [carried_findings])
+            if answer.startswith("modified"):
+                self.assertIn(f"packet {carried_id}; it is now {moved[0]}", output)
+                self.assertIn("cap at 5", self.findings_file().read_text())
+            else:
+                self.assertNotIn("it is now", output)
+
+    def test_a_correction_whose_row_fails_still_names_the_moved_findings_of_another_packet(self):
+        carried_id, carried_findings = self.reject_the_current_packet_then_fail_the_launch_of_the_carried_one()
+
+        fail_call = fake_ledger.write_call_count(self.ledger_env) + 1
+        code, output = self.run_script(["asks-done", "--correct", "--by", "session", "modified:cap at 5"],
+                                       FAKE_LEDGER_FAIL_WRITE_CALL=str(fail_call))
+
+        self.assertEqual(code, 2, output)
+        moved = list(self.findings_file().parent.glob("ask-findings-*.md"))
+        self.assertEqual([path.read_text() for path in moved], [carried_findings])
+        self.assertIn(f"packet {carried_id}; it is now {moved[0]}", output)
+
+    def reject_the_current_packet_then_fail_the_launch_of_the_carried_one(self):
+        """The current packet is ruled `rejected`, the carried one `accepted`, and its printed launch starts nothing.
+        Returns the carried packet's id and its findings text."""
+        current_id, carried_id = self.current_and_carried_packets()
+        self.asks_done("--by", "session", "--packet", current_id, "rejected:a")
+        self.asks_done("--by", "session", "--packet", carried_id, "accepted")
+        launch_line = self.stored_state()[review_fix_asks.PENDING_LAUNCH_KEY]
+        launch_words = shlex.split(launch_line.split("review_fix.py ", 1)[1])
+        code, output = self.run_script(launch_words, CLAUDE_CODE_SESSION_ID="")
+        self.assertEqual(code, 2, output)
+        self.assertNotIn(review_fix_asks.PENDING_LAUNCH_KEY, self.stored_state())
+        return carried_id, self.findings_file().read_text()
+
     def test_correct_on_a_fully_logged_packet_whose_run_was_replaced_prints_the_replaced_line(self):
-        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[THIRD_ASK]))
-        carried_id = self.stored_state()["packet_id"]
-        self.packet(ONE_ASK)
-        current_id = self.stored_state()["packet_id"]
+        current_id, carried_id = self.current_and_carried_packets()
         self.asks_done("--by", "session", "--packet", current_id, "accepted")
         self.asks_done("--by", "session", "--packet", carried_id, "accepted")
         state = self.stored_state()

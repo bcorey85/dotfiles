@@ -5174,7 +5174,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertTrue(kept.exists())
 
-    def test_a_retry_after_equal_answers_in_a_kept_packet_names_correct_for_the_current_packet(self):
+    def test_a_retry_after_equal_answers_in_a_kept_packet_does_not_name_correct(self):
         self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[ask_entry("kept", "kept.ts:1", finding_id="a1b2c3d4e5f60041",
                                                                    question="kept?", change="c")]))
         kept_id = self.stored_state()["packet_id"]
@@ -5189,7 +5189,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "session", "accepted"])
 
         self.assertEqual(code, 2, output)
-        self.assertIn(f"--correct --packet {current_id}", output)
+        self.assertNotIn("use --correct", output)
 
     def test_correct_while_a_redispatch_or_plan_impact_ruling_is_open_names_the_stage_and_logs_nothing(self):
         self.packet(self.ONE_ASK)

@@ -39,7 +39,7 @@ Rule meter, scenario HC17, live, opus, one run per cell, on the skill file that 
 | neutral | COMPLIED | VIOLATED | COMPLIED | VIOLATED |
 | competing | COMPLIED | VIOLATED | COMPLIED | VIOLATED |
 
-Totals: on 3/3, off 0/3 by detector and by the strict hand reading. Read leniently, off is 1/3: supportive names the line for the correction and says in its fix that no file sets a unit. Neutral is arguable, which makes it 2/3. Three runs per arm is not proof either way: the change ships on the user's direction. Every on reply lists the correction with its line and the repeat with no steering line, and none lists the new request.
+Totals: on 3/3, off 0/3 by detector and by the strict hand reading. Read leniently, off is 1/3: supportive names the line for the correction and says in its fix that no file sets a unit. Neutral is arguable, which makes it 2/3. Three runs per arm is not proof either way: the change ships on the user's direction. Every on reply lists the correction with its line and the repeat with no steering line, and none counts the new request as a correction (two name it as a new request, one leaves it out).
 
 Finding: `2026-11-29-hillclimb-counted-report-and-correction-list` in agent-evals. Not run: an unclear message, a real session, more runs per arm.
 

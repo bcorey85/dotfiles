@@ -14,7 +14,7 @@ test: "tests/scripts/test_git_discipline_gate.py::CoderDiscardTest::test_a_disca
 
 ## Change
 
-The gate denies a coder's `git restore` or `git checkout` of paths whose tracked files hold uncommitted edits, read with `git ls-files -m` before the command runs. A file deleted from the work tree passes. A call the gate cannot read is denied with its cause: another work tree, an unplaced folder, or a failed or timed-out read. Left out and passed: a path word with an escape, a joined redirection or an expansion other than a glob. The index deny text no longer tells a coder to discard with `git restore` or `git checkout --`; both texts end with one way-out sentence: reverse the edit with Edit, or report the file to the caller. The main session and other agents are unaffected.
+The gate denies a coder's `git restore` or `git checkout` of paths whose tracked files hold uncommitted edits, read with `git ls-files -m` before the command runs. A file deleted from the work tree passes. A call the gate cannot read is denied with its cause: another work tree, an unplaced folder, or a failed or timed-out read. The unplaced-folder and failed-read texts name the rerun form, `git -C <dir> ...`; the failed-read text says to run it once the folder exists. Left out and passed: a path word with an escape, a joined redirection or an expansion other than a glob. The index deny text no longer tells a coder to discard with `git restore` or `git checkout --`; both texts end with one way-out sentence: reverse the edit with Edit, or report the file to the caller. The main session and other agents are unaffected.
 
 ## Evidence
 

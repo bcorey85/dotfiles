@@ -2925,16 +2925,26 @@ class CoderDiscardTest(GateCaseBase):
                 reason = self.assert_denied(command, DISCARD_DENIED, cwd=self.repo, agent_type="coder")
                 self.assertIn(folder_cause, reason)
                 self.assertIn("`git -C <dir> ...`", reason)
-        for command in ("git -C missing restore f", "git restore ../../outside"):
+        own_call_cause = "in its own call, `git -C <dir> ...`, after the folder exists"
+        for command in ("git -C missing restore f", "git -C missing checkout other", "git restore ../../outside"):
             with self.subTest(command=command):
                 reason = self.assert_denied(command, DISCARD_DENIED, cwd=self.repo, agent_type="coder")
                 self.assertIn("git could not list the changes of the named paths", reason)
+                self.assertIn(own_call_cause, reason)
         reason = self.assert_denied(f'git -C "{self.repo}" checkout other', DISCARD_DENIED,
                                     cwd=self.repo, agent_type="coder")
         self.assertIn("unquoted", reason)
         for command in ("cd $D && git checkout -b x", "echo f | xargs git checkout --"):
             with self.subTest(command=command):
                 self.assert_allowed(command, cwd=self.repo, agent_type="coder")
+
+    def test_a_checkout_in_a_folder_the_call_creates_is_denied_until_the_folder_exists(self):
+        made = self.tmp / "made"
+        reason = self.assert_denied(f"git worktree add -q {made} && git -C {made} checkout other", DISCARD_DENIED,
+                                    cwd=self.repo, agent_type="coder")
+        self.assertIn("in its own call, `git -C <dir> ...`, after the folder exists", reason)
+        git(self.repo, "worktree", "add", "-q", "-b", "made-lane", str(made))
+        self.assert_allowed(f"git -C {made} checkout other", cwd=self.repo, agent_type="coder")
 
     def test_a_quoted_path_and_a_trailing_redirection_or_echo_are_read(self):
         write_and_commit(self.repo, "my file", "base\n", "add my file")

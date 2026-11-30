@@ -28,6 +28,7 @@ The git discipline gate denies a coder's `git restore <paths>` or `git checkout 
 11. AC7 limit — AC7 holds in a folder the gate can read; in an unread folder the deny text says to rerun with a literal folder.
 12. Another work tree — denied with its own cause (`--work-tree`).
 16. The path denies are removed — only the `--work-tree`, unplaced and failed-read denies stay.
+17. The failed-read deny names the rerun — its text gives `git -C <dir> ...` once the folder exists.
 
 ## Approaches Considered and Not Taken
 
@@ -99,7 +100,7 @@ Functions:
 | no paths | return |
 | `call.work_tree` | deny, cause: this call names another work tree (`--work-tree`), which the gate does not read |
 | `not call.placed` | deny, cause: the gate cannot tell which folder this call runs in; rerun it alone with a literal folder, unquoted (`git -C <dir> ...`) |
-| `edited_files` is None | deny, cause: git could not list the changes of the named paths |
+| `edited_files` is None | deny, cause: git could not list the changes of the named paths; when this command creates the folder, run this call in its own call, `git -C <dir> ...`, after the folder exists |
 | list not empty | deny, cause: `<first name>` holds uncommitted changes |
 | list empty | return |
 

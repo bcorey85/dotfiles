@@ -1,7 +1,7 @@
 # Design Decisions — git-gate-coder-rule-1129
 
 > Research: ./02-research.md
-> Status: 16/16 resolved
+> Status: 17/17 resolved
 
 ## Queue
 
@@ -21,6 +21,7 @@
 - [x] 14. Added test case — ruled by agent-evals-06
 - [x] 15. A path with an escaped character — accepted by the /code run 2026-11-29 and let stand by this lane session under agent-evals-06's 2026-11-29 ruling that an unknown case is denied with its cause (WITHDRAWN by agent-evals-06, 2026-11-30; see 16)
 - [x] 16. The path denies are removed — ruled by agent-evals-06, 2026-11-30
+- [x] 17. The failed-read deny names the rerun — ruled by agent-evals-06, 2026-11-30
 
 ## Resolved
 
@@ -120,6 +121,12 @@
 - **Reasoning:** ruled by session agent-evals-06, 2026-11-30: decision 10 stands, and a new deny form is out of scope. All findings of the cap stop on that code are rejected as moot for this reason.
 - **Alternatives rejected:** keeping the three denies.
 - **Trade-off accepted:** a coder's discard of a dirty file named by such a path word passes.
+
+### 17. The failed-read deny names the rerun
+- **Choice:** the failed-read cause adds that, when the command itself creates the folder, the call goes in its own call, `git -C <dir> ...`, after the folder exists. Text only: which calls are denied stays the same. The close pass's eight WEAK test findings, and any finding on this edit's review outside it, are listed, not fixed.
+- **Reasoning:** ruled by session agent-evals-06, 2026-11-30: AC7 asks the deny in an unreadable folder to name that form.
+- **Alternatives rejected:** listing the gap with AC7 partial.
+- **Trade-off accepted:** none.
 
 ## Direction & Constraints
 

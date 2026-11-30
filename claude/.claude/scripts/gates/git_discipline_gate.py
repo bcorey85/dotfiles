@@ -457,7 +457,9 @@ def check_coder_discard(call):
                   "unquoted (`git -C <dir> ...`)"))
     edited = edited_files(call.directory, paths)
     if edited is None:
-        raise DenyError(CODER_DISCARD_DENIED.format(cause="git could not list the changes of the named paths"))
+        raise DenyError(CODER_DISCARD_DENIED.format(
+            cause="git could not list the changes of the named paths; when this command creates the folder, run "
+                  "this call in its own call, `git -C <dir> ...`, after the folder exists"))
     if not edited:
         return
     raise DenyError(CODER_DISCARD_DENIED.format(cause=f"{edited[0]} holds uncommitted changes"))

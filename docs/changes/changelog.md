@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1347 changes
+1348 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -49,6 +49,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [The code-reviewer fixes only behavior bugs a person will likely hit](notes/2026-11-29-the-code-reviewer-fixes-only-behavior-bugs-a.md) [agent/code-reviewer] code-reviewer reports a behavior defect as a fix only when a person reaches it in normal use, it is likely, it costs something real and the reviewer verified it; the opencode port matches.
 * [A lane close removes only its own clean, pushed worktree](notes/2026-11-29-a-lane-close-removes-only-its-own-clean-pushed.md) [script/herdr-lane-resume, script/herdr-worktree-prune, script/herdr-lane-sweep] herdr-lane-resume --close removes the named lane's worktree when it is clean and pushed, merged or not, and touches no other lane unless --prune is given.
 * [A lane builds its own in-scope picks and asks only where a ruling is needed](notes/2026-11-29-a-lane-builds-its-own-in-scope-picks-and-asks-only.md) [shared/lane-brief] A lane builds a pick that stays inside its brief and lists it in the final report; it asks only for a pick that cuts a criterion, leaves the brief's files or needs the user.
 * [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md) [skill/eng-spec] eng-spec phase 1 names the queue_ticket script for a ticket made of queue items, in place of a hand-written Source line.

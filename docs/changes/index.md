@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1376 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1377 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-30, [Hillclimb pages leave out the system prompt and tool schema rows](notes/2026-11-30-hillclimb-pages-leave-out-the-system-prompt-and.md).
+Latest change: 2026-11-30, [Hillclimb list and check hold one transcript at a time and skip stale files](notes/2026-11-30-hillclimb-list-and-check-hold-one-transcript-at-a.md).
 
 ## Top gains
 

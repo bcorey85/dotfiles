@@ -3,11 +3,12 @@ the session (`lane_entries.all_entries`), and the branches of the `herdr-worktre
 transcript. A session with no lane gives none, and works with no lanes folder and no git.
 
 A lane session of a branch is a top-level transcript that is no subprocess child, with an mtime after the call or the
-entry's start, whose first `gitBranch` is the branch. A session forked from the current one holds the parent's rows
-first, so any of its rows may hold the branch. When the current session is itself a fork, a call whose row its parent's
-transcript also holds is the parent's and is skipped. A lane's own lanes are not followed. Standard library,
-`lane_entries`, `run_transcripts`, `script_utils`, `session_registry`, `shell_command_words`, `shell_expansion`,
-`transcript_lines`, `api_error_stop` and `iso_time`."""
+entry's start, whose first `gitBranch` within the first BRANCH_SEARCH_BYTES is the branch. A session forked from the
+current one holds the parent's rows first, so any of its rows may hold the branch (within BRANCH_SEARCH_BYTES when the
+file is old). When the current session is itself a fork, a call whose row its parent's transcript also holds is the
+parent's and is skipped, unless that row is only in an old copy of the parent, which is not read. A lane's own lanes
+are not followed. Standard library, `lane_entries`, `run_transcripts`, `script_utils`, `session_registry`,
+`shell_command_words`, `shell_expansion`, `transcript_lines`, `api_error_stop` and `iso_time`."""
 from typing import NamedTuple
 
 import api_error_stop
@@ -23,6 +24,7 @@ from shell_command_words import command_call_arguments
 LAUNCHER = "herdr-worktree"
 VALUE_OPTIONS = ("--prompt", "--prompt-file", "--base")
 HELP_OPTIONS = ("--help", "-h")
+BRANCH_SEARCH_BYTES = 4 * 1024 * 1024
 
 
 class LaneBranchError(Exception):
@@ -36,23 +38,27 @@ class LaneCall(NamedTuple):
 
 
 class LaneScan(NamedTuple):
-    """The lane sessions found, the lane branches with none, and what could not be read."""
+    """The lane sessions found, the lane branches with none, and notes on what was not read."""
     sessions: list
     branches_without_session: list
     notes: list
 
 
-def lane_sessions(session_id, heads, until_epoch=None):
+def lane_sessions(session_id, heads, until_epoch=None, since_epoch=None):
     """The LaneScan of the lanes that session `session_id` started. `heads` is the command's
     `run_transcripts.HeadCache`. A transcript call made after `until_epoch` (when given) is skipped before its branch
-    is read, and so is a lane entry started after it. Raises LaneBranchError for a call whose branch the shell
-    expands (`call_branch`)."""
+    is read, and so is a lane entry started after it. A file last written before `since_epoch` is old: an old fork
+    parent is not opened, the first-branch search stops at BRANCH_SEARCH_BYTES in every file, and the any-row search
+    of a forked lane stops there only in an old file. Raises LaneBranchError for
+    a call whose branch the shell expands (`call_branch`)."""
     sessions = []
     covered = set()
     notes = []
     calls = _entry_calls(session_id, until_epoch, sessions, covered, notes)
-    calls.extend(_transcript_calls(session_id, until_epoch))
-    head_table = _HeadTable(session_id, heads)
+    transcript_calls, call_notes = _transcript_calls(session_id, until_epoch, heads, since_epoch)
+    calls.extend(transcript_calls)
+    notes.extend(call_notes)
+    head_table = _HeadTable(session_id, heads, since_epoch)
     without_session = []
     for call in _earliest_by_branch(calls):
         found = head_table.branch_sessions(call)
@@ -61,6 +67,7 @@ def lane_sessions(session_id, heads, until_epoch=None):
             covered.add(call.branch)
         elif call.branch not in covered:
             without_session.append(call.branch)
+    notes.extend(head_table.notes)
     unique_sessions = list(dict.fromkeys(sessions))
     return LaneScan(unique_sessions, without_session, notes)
 
@@ -100,41 +107,66 @@ def _entry_calls(session_id, until_epoch, sessions, covered, notes):
     return calls
 
 
-def _transcript_calls(session_id, until_epoch):
-    """The LaneCall of each herdr-worktree call the session made itself: a row that a session it was forked from also
-    holds is the parent's call. A row after `until_epoch` is left out."""
-    inherited = _parent_row_ids(session_id)
+def _transcript_calls(session_id, until_epoch, heads, since_epoch):
+    """(calls, notes): the LaneCall of each herdr-worktree call the session made itself: a row that a session it was
+    forked from also holds is the parent's call, unless that row is only in an old copy of the parent. An old copy of
+    the session's own transcript is skipped with a note. A row after `until_epoch` is left out."""
+    inherited, notes = _parent_row_ids(session_id, heads, since_epoch)
+    own_copies = session_registry.session_transcripts(session_id)
+    if any(run_transcripts.written_before(copy, since_epoch) for copy in own_copies):
+        notes.append(f"session {session_id} has a transcript last written before the window that is not read; "
+                     "the launcher calls in it are not counted")
     calls = []
-    for number, row in _launcher_rows(session_id):
+    for number, row in _launcher_rows(session_id, since_epoch):
         if _row_id(row) in inherited:
             continue
         row_epoch = api_error_stop.record_epoch(row)
         if until_epoch is not None and row_epoch is not None and row_epoch > until_epoch:
             continue
         calls.extend(_row_calls(row, number))
-    return calls
+    return calls, notes
 
 
-def _launcher_rows(session_id):
-    """(line number, row) of each row of the session's transcripts whose line names the launcher."""
+def _launcher_rows(session_id, since_epoch):
+    """(line number, row) of each row of the session's transcripts whose line names the launcher, read line by line. A
+    copy last written before `since_epoch` is skipped."""
+    needle = LAUNCHER.encode()
     for transcript in session_registry.session_transcripts(session_id):
-        for number, line in enumerate(transcript.read_bytes().split(b"\n"), 1):
-            if LAUNCHER.encode() not in line:
-                continue
-            row = transcript_lines.parse_object(line)
-            if row is not None:
-                yield number, row
+        if run_transcripts.written_before(transcript, since_epoch):
+            continue
+        with open(transcript, "rb") as handle:
+            for number, line in enumerate(handle, 1):
+                if needle not in line:
+                    continue
+                row = transcript_lines.parse_object(line)
+                if row is not None:
+                    yield number, row
 
 
-def _parent_row_ids(session_id):
-    """The ids of the launcher rows in the transcripts of the sessions that `session_id` was forked from. The fork
-    link may follow the inherited rows, so the whole transcript is read."""
+def _fork_parents_of(transcript, heads, since_epoch):
+    """The sessions a transcript was forked from: every `derived-from` row of the whole file, or only its head rows
+    when the file is old."""
+    if not run_transcripts.written_before(transcript, since_epoch):
+        return run_transcripts.whole_file_fork_parents(transcript)
+    rows = heads.rows(transcript)
+    return run_transcripts.fork_parents(rows or [])
+
+
+def _parent_row_ids(session_id, heads, since_epoch):
+    """(ids, notes): the ids of the launcher rows in the transcripts of the sessions that `session_id` was forked
+    from, and a note for each fork parent with a file that is old and so not read whole. The fork link may follow
+    the inherited rows, so a file written in the window is read whole."""
     ids = set()
+    notes = []
     for transcript in session_registry.session_transcripts(session_id):
-        for parent in run_transcripts.whole_file_fork_parents(transcript):
-            ids.update(_row_id(parent_row) for _number, parent_row in _launcher_rows(parent))
+        for parent in _fork_parents_of(transcript, heads, since_epoch):
+            copies = session_registry.session_transcripts(parent)
+            if any(run_transcripts.written_before(copy, since_epoch) for copy in copies):
+                notes.append(f"fork parent {parent} has a transcript last written before the window that is not "
+                             "read; lanes of its rows join the run")
+            ids.update(_row_id(parent_row) for _number, parent_row in _launcher_rows(parent, since_epoch))
     ids.discard(None)
-    return ids
+    return ids, list(dict.fromkeys(notes))
 
 
 def _row_id(row):
@@ -191,8 +223,8 @@ def call_branch(arguments, row_number):
 
 class _Head(NamedTuple):
     """What one top-level file says: whether a session started it as a subprocess (read from its head), and the
-    sessions it was forked from (read from every `derived-from` row of the whole file; empty for a child, which is
-    never read further)."""
+    sessions it was forked from (read from every `derived-from` row of the whole file, or only its head rows when the
+    file is old; empty for a child, which is never read further)."""
     is_child: bool
     forked_from: tuple
 
@@ -200,13 +232,24 @@ class _Head(NamedTuple):
 class _HeadTable:
     """What each top-level file says (`_Head`), read once, for every branch of one `lane_sessions` call."""
 
-    def __init__(self, session_id, head_cache):
+    def __init__(self, session_id, head_cache, since_epoch):
         self.session_id = session_id
         self.head_cache = head_cache
+        self.since_epoch = since_epoch
         self.files = [file for file in run_transcripts.top_level_files() if file.stem != session_id]
         self.mtimes = {file: run_transcripts.file_mtime_or_zero(file) for file in self.files}
         self.heads = {}
         self.first_branches = {}
+        self.notes = []
+        self.noted = set()
+
+    def _note_stopped(self, transcript_file):
+        """Note, once for each session, that the branch search of its file stopped at BRANCH_SEARCH_BYTES."""
+        if transcript_file.stem in self.noted:
+            return
+        self.noted.add(transcript_file.stem)
+        self.notes.append(f"lane search stopped at {BRANCH_SEARCH_BYTES} bytes of session {transcript_file.stem} "
+                          "before the branch was found")
 
     def branch_sessions(self, call):
         found = []
@@ -233,7 +276,7 @@ class _HeadTable:
         if is_child:
             return _Head(True, ())
         try:
-            forked_from = run_transcripts.whole_file_fork_parents(transcript_file)
+            forked_from = _fork_parents_of(transcript_file, self.head_cache, self.since_epoch)
         except OSError:
             forked_from = run_transcripts.fork_parents(rows)
         return _Head(is_child, tuple(forked_from))
@@ -241,27 +284,47 @@ class _HeadTable:
     def _holds_branch(self, transcript_file, head, branch):
         try:
             if self.session_id in head.forked_from:
-                return _any_row_holds(transcript_file, branch)
+                return self._any_row_holds(transcript_file, branch)
             return self._first_branch(transcript_file) == branch
         except OSError:
             return False
 
+    def _any_row_holds(self, transcript_file, branch):
+        """Whether any row of the file holds the branch: the whole file, or its first BRANCH_SEARCH_BYTES when the
+        file is old."""
+        limit = None
+        if run_transcripts.written_before(transcript_file, self.since_epoch):
+            limit = BRANCH_SEARCH_BYTES
+        needle = transcript_lines.field_needle("gitBranch", branch)
+        with transcript_lines.mapped_file(transcript_file) as mapped:
+            if not mapped:
+                return False
+            if mapped.find(needle, 0, limit if limit is not None else len(mapped)) != -1:
+                return True
+            if limit is not None and len(mapped) > limit:
+                self._note_stopped(transcript_file)
+        return False
+
     def _first_branch(self, transcript_file):
         if transcript_file not in self.first_branches:
-            self.first_branches[transcript_file] = _first_branch(transcript_file)
+            branch, stopped = _first_branch(transcript_file)
+            if stopped:
+                self._note_stopped(transcript_file)
+            self.first_branches[transcript_file] = branch
         return self.first_branches[transcript_file]
 
 
-def _any_row_holds(transcript_file, branch):
-    needle = transcript_lines.field_needle("gitBranch", branch)
-    with transcript_lines.mapped_file(transcript_file) as mapped:
-        return bool(mapped) and mapped.find(needle) != -1
-
-
 def _first_branch(transcript_file):
+    """(branch, stopped): the first `gitBranch` of the file, read line by line from its first BRANCH_SEARCH_BYTES;
+    `stopped` is True when that limit ended the search with no answer."""
+    read_bytes = 0
     with open(transcript_file, "rb") as handle:
-        for line in handle:
+        while read_bytes < BRANCH_SEARCH_BYTES:
+            line = handle.readline(BRANCH_SEARCH_BYTES - read_bytes)
+            if not line:
+                return None, False
+            read_bytes += len(line)
             row = transcript_lines.parse_object(line)
             if row is not None and isinstance(row.get("gitBranch"), str):
-                return row["gitBranch"]
-    return None
+                return row["gitBranch"], False
+        return None, bool(handle.read(1))

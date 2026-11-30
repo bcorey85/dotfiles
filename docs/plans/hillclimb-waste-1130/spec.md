@@ -14,7 +14,7 @@ Hillclimb pages stop printing text no reader needs: a second copy of a result th
 ## Phase Status
 
 - [x] Phase 1: Page rules, contracts folded in (risk: high)
-- [ ] Phase 2: One transcript at a time, stale files not opened (risk: high) — atomic: the renderer, the stale rule and discovery must agree or `list` and `check` name different pages
+- [x] Phase 2: One transcript at a time, stale files not opened (risk: high) — atomic: the renderer, the stale rule and discovery must agree or `list` and `check` name different pages
 - [ ] Phase 3: Waste module and command (risk: high)
 - [ ] Phase 4: Skill step (risk: low)
 - [ ] Phase 5: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
@@ -233,18 +233,18 @@ A result that quotes the stored mark prints once, and four row kinds leave the p
 
 #### Automated Verification:
 
-- [ ] **Test-verified**: one rendering at a time, stale files, count lines — `python3 tests/parallel_tests.py test_run_rendering.py`
-- [ ] **Test-verified**: discovery, readers and the command (the unchanged cases are GREEN before the change) — `python3 tests/parallel_tests.py test_hillclimb_reads.py test_lane_sessions.py test_run_transcripts.py test_reader_compaction.py`
-- [ ] **Lint-verified**: `bash tests/lint.sh claude/.claude/scripts/lib/run_rendering.py claude/.claude/scripts/tools/hillclimb_reads.py claude/.claude/scripts/lib/run_transcripts.py claude/.claude/scripts/lib/lane_sessions.py claude/.claude/scripts/lib/reader_compaction.py tests/scripts/test_run_rendering.py tests/scripts/test_hillclimb_reads.py tests/scripts/test_lane_sessions.py tests/scripts/test_reader_compaction.py`
-- [ ] The owner line is present: `rg -q "lib/run_rendering.py" claude/.claude/scripts/CLAUDE.md`
-- [ ] **Agent-run**: `list` on the fixed window with the Phase 1 code and with this phase's code: the same items with pages, page counts, shared hashes and groups, apart from old unnamed stored files (Q2) and the groups that only they shift. Of the printed lines, only the two count lines in place of the per-item and per-file lines, the item numbers and group lines that those stored files shift, the lane-search notes and the outside-window byte totals differ.
-- [ ] **Agent-run**: `list` with no argument and `CLAUDE_CODE_SESSION_ID` set to the full 74021271 id, run once with `/usr/bin/time -v` and a 600 s limit: exit 0 under 6 GB; exit code and peak are recorded. A refusal stops this step and is reported. The run it creates stays for Phase 3.
+- [x] **Test-verified**: one rendering at a time, stale files, count lines — `python3 tests/parallel_tests.py test_run_rendering.py`
+- [x] **Test-verified**: discovery, readers and the command (the unchanged cases are GREEN before the change) — `python3 tests/parallel_tests.py test_hillclimb_reads.py test_lane_sessions.py test_run_transcripts.py test_reader_compaction.py`
+- [x] **Lint-verified**: `bash tests/lint.sh claude/.claude/scripts/lib/run_rendering.py claude/.claude/scripts/tools/hillclimb_reads.py claude/.claude/scripts/lib/run_transcripts.py claude/.claude/scripts/lib/lane_sessions.py claude/.claude/scripts/lib/reader_compaction.py tests/scripts/test_run_rendering.py tests/scripts/test_hillclimb_reads.py tests/scripts/test_lane_sessions.py tests/scripts/test_reader_compaction.py`
+- [x] The owner line is present: `rg -q "lib/run_rendering.py" claude/.claude/scripts/CLAUDE.md`
+- [x] **Agent-run**: `list` on the fixed window with the Phase 1 code and with this phase's code: the same items with pages, page counts, shared hashes and groups, apart from old unnamed stored files (Q2) and the groups that only they shift. Of the printed lines, only the two count lines in place of the per-item and per-file lines, the item numbers and group lines that those stored files shift, the lane-search notes and the outside-window byte totals differ.
+- [x] **Agent-run**: `list` with no argument and `CLAUDE_CODE_SESSION_ID` set to the full 74021271 id, run once with `/usr/bin/time -v` and a 600 s limit: exit 0 under 6 GB; exit code and peak are recorded. A refusal stops this step and is reported. The run it creates stays for Phase 3.
 
 If that run dies on memory, the other branch of ticket AC6 is built in this phase: before discovery, `list` with no `--since` sums by stat the sizes of the current session's own files (its transcripts and their subagent files). Above the limit it stops with exit 1 and names the size and a `--since`: the last write of the newest of them less 24 hours. The limit comes from the measured ratio of bytes to peak. Not built otherwise. A time-out at 600 s gets no code and is reported.
 
 #### Manual Verification:
 
-- [ ] **Manual-verified**: in a scratch config folder, a run whose transcript was deleted keeps its GONE line in `list` and `check`; the search-stop notes print in `list` for a lane whose branch is past 4 MiB.
+- [x] **Manual-verified**: in a scratch config folder, a run whose transcript was deleted keeps its GONE line in `list` and `check`; the search-stop notes print in `list` for a lane whose branch is past 4 MiB.
 
 **Size estimate**: 350 lines moved, 260 code lines, 220 test lines.
 
@@ -427,3 +427,7 @@ Module rules are tested in the module, through its public function on row bytes.
 
 - `00-ticket.md`, `02-research.md`, `03-decisions.md`
 - Base commit: 1639bf27942534dccaa357e09952ca6d239eafd1
+
+## Plan Deviations
+
+- Phase 2 (session, 2026-11-30): count lines print only when the count is above 0; next renders its winner for print once more; page_pass gained an include= parameter; claude/.claude/skills/hillclimb/SKILL.md:27 ("every transcript") is stale after list_text and Phase 4 must reword it to "It prints the run id, every item that has a page or is gone, a count of the rest, and the groups." No acceptance criterion changes.

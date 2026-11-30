@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-916 fix notes
+917 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -205,11 +205,13 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/git-push-main-check | 1 | 0 |
 | script/git-raw-diff | 1 | 1 |
 | script/herdr-lane-sweep | 1 | 1 |
+| script/hillclimb-reads | 1 | 1 |
 | script/hook-local-row | 1 | 0 |
 | script/install-memory-sample | 1 | 1 |
 | script/install-stow | 1 | 0 |
 | script/lane-env | 1 | 1 |
 | script/lane-push | 1 | 1 |
+| script/lane-sessions | 1 | 1 |
 | script/ledger-hook | 1 | 0 |
 | script/lint | 1 | 1 |
 | script/log-agent-usage | 1 | 0 |
@@ -233,6 +235,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/questions-check | 1 | 0 |
 | script/queue-ticket | 1 | 1 |
 | script/queue-ticket-text | 1 | 1 |
+| script/reader-compaction | 1 | 1 |
 | script/refactor-log-input | 1 | 0 |
 | script/reply-json | 1 | 0 |
 | script/resolve-task-dir | 1 | 1 |
@@ -249,6 +252,8 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/review-loop-stray-files | 1 | 1 |
 | script/review-loop-untracked | 1 | 1 |
 | script/ruling-relay | 1 | 0 |
+| script/run-rendering | 1 | 1 |
+| script/run-transcripts | 1 | 1 |
 | script/shape-clones | 1 | 0 |
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |

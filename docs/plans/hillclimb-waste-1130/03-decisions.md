@@ -180,6 +180,14 @@ Phase 4 and 5
 - No new review round for these two lines. The branch review of Phase 5 reads them.
 - `/usr/bin/time` is not installed here: peaks are measured with a wrapper that reads `RUSAGE_CHILDREN`.
 
+### 20. Limit breach by the no-window list, and its ruling (agent-evals-c3, 2026-11-30)
+- What ran: `list` with no argument on session 74021271 (Phase 2 code), which made run c09b9ead6943 (4705 transcripts, 82 project folders). One folder is the sealed lane bench/hillclimb-recall, 10 items. The script opened and rendered them to count pages. The limit says its transcripts are not opened.
+- What was seen: counts, `left out` lines and item labels. No row text of the sealed lane. Not checked for that folder before the run.
+- Ruling: the AC6 figures stand. Run c09b9ead6943 is never opened again: no `next`, no `check`, no reader. Its state stays as it is.
+- The no-window run of `hillclimb_waste.py`: once, only if the command writes no file of its own, with stdout and stderr to /dev/null, keeping exit code, seconds and peak memory under the 6 GB cap. If it writes a file or the peak cannot be had without its output, that half is dropped and the criterion is recorded as unproven on the no-window run.
+- Every content check, the manual sample and the after-fixes reader run use 2969aa165e38 only.
+- A later `list` on 74021271 takes the fixed window, and a count of the recall lane's items that is 0 comes before anything else on it.
+
 ## Direction & Constraints
 
 ### Conduct (agent-evals-c3, 2026-11-30)

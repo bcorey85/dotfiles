@@ -21,11 +21,11 @@ COMPACT_WORDS = (COMPACT_BOUNDARY.encode(), b"isCompactSummary")
 PRINT_HEADER = re.compile(read_run_store.PRINT_MARK.pattern.encode())
 
 
-def look_up(prints):
+def look_up(prints, since_epoch=None):
     """{print id: verdict} for each print of `prints`, a list of dicts with `print_id` and `session` (None when the call
     had no session id). A verdict is LOST, HELD (a transcript holds it and no compaction follows), NO_TRANSCRIPT_HOLDS
-    (the session has transcripts and none holds it) or NOT_LOOKED_UP (no session id, or the session has no
-    transcript)."""
+    (the session has transcripts and none holds it, or all were last written before `since_epoch` and are not opened)
+    or NOT_LOOKED_UP (no session id, or the session has no transcript)."""
     by_session = collections.defaultdict(set)
     verdicts = {}
     for print_row in prints:
@@ -35,16 +35,18 @@ def look_up(prints):
             continue
         by_session[session].add(print_row["print_id"])
     for session, print_ids in by_session.items():
-        verdicts.update(_session_verdicts(session, print_ids))
+        verdicts.update(_session_verdicts(session, print_ids, since_epoch))
     return verdicts
 
 
-def _session_verdicts(session, print_ids):
+def _session_verdicts(session, print_ids, since_epoch):
     files = [transcript.path for transcript in run_transcripts.every_transcript_of(session)]
     if not files:
         return dict.fromkeys(print_ids, NOT_LOOKED_UP)
     verdicts = dict.fromkeys(print_ids, NO_TRANSCRIPT_HOLDS)
     for file in files:
+        if run_transcripts.written_before(file, since_epoch):
+            continue
         try:
             lines = file.read_bytes().split(b"\n")
         except OSError:

@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`tests/scripts/test_review_loop_script.py` loses 65 tests: 12 whose behavior another kept test covers, and 53 for rare or low-cost failures. The helper `coder_models_of_a_fix_run` and the constant `PLAIN_ASK` go with them. No product code and no other test changed. The minor cuts leave unchecked: rare git failures, some put-back naming, some hand-back fields, the coder-model and reviewer-model header wiring, duplicate listings, and note wording.
+`tests/scripts/test_review_loop_script.py` loses 65 tests: 12 whose behavior another kept test covers, and 53 for rare or low-cost failures. The helper `coder_models_of_a_fix_run` and the constant `PLAIN_ASK` go with them. No product code and no other test changed. The minor cuts leave unchecked: rare git failures, some put-back naming, some hand-back fields, the coder-model and reviewer-model header wiring, duplicate listings, a session-accepted plan-drift item that is held or filed again, a fix-first run that calls a reviewer it was not asked for, a blank finding text that reaches the coder, the plan lines in the loop brief, the narrowing of the full check, formatters that run with no time left, `ci_run` set with no header, extra judge calls, leftover backups, rare malformed replies, and note wording.
 
 ## Evidence
 

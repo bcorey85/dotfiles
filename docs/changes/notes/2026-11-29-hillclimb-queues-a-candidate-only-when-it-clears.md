@@ -12,7 +12,7 @@ watches: []
 test: ""
 asked: "2026-11-29: the user asked that hillclimb apply the same triage bar the orchestrating session uses, so that it queues only fixes that normal daily work needs and takes a ticket session as its main input"
 proof: []
-unmeasured: "Three runs per arm, one per level (below the runs an open task needs). Several runs of both arms read other live ~/.claude files on their own; no run's tool results hold the rule's words, but three read the live CLAUDE.md or CLAUDE.local.md (HC11 competing-on, neutral-off and supportive-on). After agent-evals' bench-launchers change such a run counts as an error row. The rule meter launches no hook, so nothing here measures the skill inside a real session. The detector's regexes were corrected by a code review after the runs, on faults the review read in the detector. The run-time rows are in results.jsonl. HC11 off arm removes the bar lists, the pointer to them and the main-input line; it does not put back the old 'happened more than once' test."
+unmeasured: "Three runs per arm, one per level (below the runs an open task needs). Several runs of both arms read other live ~/.claude files on their own; no HC11 run's tool results hold the bar's words and no HC12 run's hold the cut rule's, but HC12 neutral-off diffed the live hillclimb skill and saw the bar's first lines and the old queue test. Four runs printed the live CLAUDE.md (HC11 neutral-on, HC12 competing-on and supportive-off in full, HC11 neutral-off with each line cut short) and two printed part of it (HC11 supportive-off, HC12 supportive-on). Three more named CLAUDE.md or CLAUDE.local.md in a command that prints a file and saw none of it (HC11 competing-on and supportive-on, HC12 competing-off). CLAUDE.local.md did not exist. After agent-evals' bench-launchers change such a run counts as an error row. The rule meter launches no hook, so nothing here measures the skill inside a real session. The detector's regexes were corrected by a code review after the runs, on faults the review read in the detector. The run-time rows are in results.jsonl. HC11 off arm removes the bar lists, the pointer to them and the main-input line; it does not put back the old 'happened more than once' test."
 impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 ---
 
@@ -44,4 +44,4 @@ None.
 
 ## Back-out
 
-In `claude/.claude/skills/hillclimb/SKILL.md`, replace everything in `## Queue` from "Judge each moment" through the `--not-dup` sentence with the old three-line rule, put "you judge worth a fix" back in place of "that clear the bar" in `## Queue`, and remove the main-input line.
+In `claude/.claude/skills/hillclimb/SKILL.md`, replace everything in `## Queue` from "Judge each moment" through the `--not-dup` sentence with the old three-line rule; in the opening paragraph, put "you judge worth a fix" back in place of "that clear the bar in `## Queue`" (the section name included); and remove the main-input line.

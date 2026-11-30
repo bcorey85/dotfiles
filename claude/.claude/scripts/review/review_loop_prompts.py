@@ -59,6 +59,7 @@ RULED_OUT_CODER_RULE = "The user ruled these files out of scope. Never edit, cre
 
 RULED_OUT_REVIEWER_RULE = "Out of scope by the user's ruling; file no finding on them: "
 
+RUN_NOTES_HEADING = "Run notes from the user. They bind this run; the plan stays the spec:"
 GUIDANCE_RULE = "Guidance from the main session. Follow it within the issues and the plan; it changes neither: "
 
 CLASS_TAG_RULE = ("Tag each Fix, Ask and Nit item with its class in brackets, right after its file:line, or first when "
@@ -103,8 +104,13 @@ def review_scope_lines(repo, owned, prior_issues, open_asks):
     return lines
 
 
+def run_notes_block(notes):
+    """The run notes block of a reviewer or coder prompt: the heading, then the text."""
+    return RUN_NOTES_HEADING + "\n" + notes.strip("\n")
+
+
 def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_asks=(), brief="", test_strategy="",
-                    no_code_rulings=(), ruled_out=(), nearest_functions="", census_base=""):
+                    no_code_rulings=(), ruled_out=(), nearest_functions="", census_base="", run_notes=""):
     # The fix diff goes in a file the reviewer reads: inlined, a large diff runs the call past its prompt limit.
     lines = review_scope_lines(repo, owned, prior_issues, open_asks)
     lines.append("Your scope is the owned files listed under Review scope (this round).")
@@ -130,6 +136,8 @@ def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_ask
         lines += [f"  - {script_utils.one_line(text, ISSUE_CHARS)}" for text in no_code_rulings]
     if brief:
         lines.append(brief)
+    if run_notes:
+        lines.append(run_notes_block(run_notes))
     return "\n".join(lines)
 
 
@@ -170,7 +178,8 @@ def path_list(paths, list_file, in_scope=()):
 
 
 def coder_prompt(repo, findings, small_items, files, list_dir, gate_env=(), later_phase_files=(), guidance="",
-                 held_files=(), no_code_numbers=(), named_tests=(), ruled_out_files=(), adopted_numbers=()):
+                 held_files=(), no_code_numbers=(), named_tests=(), ruled_out_files=(), adopted_numbers=(),
+                 run_notes=""):
     """The fix coder's brief. `list_dir` is the folder that takes the full issue texts, the full small-item texts
     and each path list the brief folds."""
     body = [f"Repo root: {repo}", "", FENCE, "", "## Issues", ""]
@@ -205,4 +214,6 @@ def coder_prompt(repo, findings, small_items, files, list_dir, gate_env=(), late
     gate_env_text = plan_format.gate_env_text(list(gate_env))
     if gate_env_text:
         body += ["", gate_env_text]
+    if run_notes:
+        body += ["", run_notes_block(run_notes)]
     return "\n".join(body)

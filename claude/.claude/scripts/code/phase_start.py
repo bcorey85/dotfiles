@@ -45,7 +45,8 @@ names both and the stop's recorded `To go on:` line (`/code resume <repo top>` f
 An existing <git dir>/code-phase/stop.md is renamed to stop.prev.md first (review-stop.md stays: review_launch
 moves it), and an existing handoff.txt to handoff.prev.txt, so a review start never reads an earlier phase's
 hand-off as this phase's; loop-dir goes to loop-dir.prev, so a wait never returns an earlier phase's packet before
-this phase's review starts.
+this phase's review starts. `--new-run` also renames run-notes.txt to run-notes.prev.txt; `--resume` and a plain
+start leave it.
 """
 import json
 import os
@@ -408,6 +409,9 @@ def main():
     script_utils.move_aside(run_folder, code_wait.HANDOFF_FILE, code_wait.PREVIOUS_HANDOFF_FILE, CALLER)
     script_utils.move_aside(run_folder, stop_file_names.LOOP_DIR_FILE, stop_file_names.PREVIOUS_LOOP_DIR_FILE, CALLER)
     script_utils.move_aside(run_folder, code_wait.SCOPE_FILE, code_wait.PREVIOUS_SCOPE_FILE, CALLER)
+    if "--new-run" in sys.argv[1:]:
+        script_utils.move_aside(run_folder, stop_file_names.RUN_NOTES_FILE, stop_file_names.PREVIOUS_RUN_NOTES_FILE,
+                                CALLER)
     if "--resume" not in sys.argv[1:]:
         resume_review_gate.clear_resume(run_folder)
 

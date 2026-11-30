@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1381 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1382 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-30, [read_jsonl keeps a row that holds a Unicode line separator](notes/2026-11-30-read-jsonl-keeps-a-row-that-holds-a-unicode-line.md).
+Latest change: 2026-11-30, [The review loop gives the caller's run notes to every reviewer and fix coder](notes/2026-11-30-the-review-loop-gives-the-caller-s-run-notes-to.md).
 
 ## Top gains
 

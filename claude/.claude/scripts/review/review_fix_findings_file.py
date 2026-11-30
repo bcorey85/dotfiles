@@ -91,7 +91,8 @@ def move_other_findings_aside(state):
     file_packet_id = state.get(FINDINGS_PACKET_KEY)
     if not findings_file.exists() or file_packet_id == state["packet_id"]:
         return []
-    moved_file = findings_file.with_name(f"ask-findings-{uuid.uuid4().hex}.md")
+    moved_name = f"{findings_file.stem}-{uuid.uuid4().hex}{findings_file.suffix}"
+    moved_file = findings_file.with_name(moved_name)
     script_utils.move_aside(moved_file.parent, ASK_FINDINGS_NAME, moved_file.name, "review_fix.py asks-done")
     if not moved_file.exists():
         return []

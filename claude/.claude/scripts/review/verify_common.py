@@ -269,9 +269,11 @@ def context_fingerprint(context, top, timeout=None):
 
 class BranchCredit(typing.NamedTuple):
     """covers: a logged branch review credits the tree. problem: why the saved record could not be read (None when it
-    was read), for the caller to report under its own name."""
+    was read), for the caller to report under its own name. merge_base: the base the credited review measured from
+    (None when the saved context holds none)."""
     covers: bool
     problem: str | None = None
+    merge_base: str | None = None
 
 
 def branch_review_covers(repo_dir, timeout=None):
@@ -301,7 +303,8 @@ def branch_review_covers(repo_dir, timeout=None):
         ask_open = bool(context.get(REVIEW_ASKS)) and context.get(REVIEW_ASKS_RULED_TREE) != logged_tree
         if ask_open:
             return BranchCredit(False)
-        return BranchCredit(logged_tree == context_fingerprint(context, top, timeout=timeout))
+        covers = logged_tree == context_fingerprint(context, top, timeout=timeout)
+        return BranchCredit(covers, merge_base=context.get("mergeBase"))
     except (VerifyError, OSError, ValueError, KeyError, TypeError) as error:
         return BranchCredit(False, f"verify credit unread: {error}")
 

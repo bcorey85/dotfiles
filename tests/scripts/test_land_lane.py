@@ -10,20 +10,25 @@ import unittest
 import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from toolkit_paths import LAND_LANE_SCRIPT, TOOLS_DIR
+from gh_stub import FAILED, GIT_ENV, GREEN, GhStub, listing, run_entry
+from toolkit_paths import LAND_LANE_SCRIPT, LIB_DIR, SCRIPTS_DIR, TOOLS_DIR
 
+if str(LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
+import full_check_receipt
 import land_lane
 import suite_receipt
 
 SUITE_RECEIPT_SCRIPT = TOOLS_DIR / "suite_receipt.py"
+TEST_SOURCE_LINE = "TEST_SOURCE = GITHUB_RUN\n"
+LOCAL_SOURCE_LINE = "TEST_SOURCE = LOCAL_SUITE\n"
 
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
+class LandLaneFixture(unittest.TestCase):
+    """The repos, the lane and the helpers; it holds no test."""
 
-class LandLaneTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -86,11 +91,42 @@ class LandLaneTest(unittest.TestCase):
         if suite:
             self.write_suite(suite)
         env = {**os.environ, **(extra_env or {})}
-        return subprocess.run([sys.executable, str(LAND_LANE_SCRIPT), str(self.lane), "--main", str(self.main),
+        return subprocess.run([sys.executable, str(self.land_script()), str(self.lane), "--main", str(self.main),
                                *extra_arguments], capture_output=True, text=True, env=env)
+
+    def record_green_receipt(self, scope="full"):
+        """A green suite receipt for the lane's work tree, written through suite_receipt.py record."""
+        tree = subprocess.run([sys.executable, str(SUITE_RECEIPT_SCRIPT), "tree", str(self.lane)],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        summary = self.tmp / "summary.json"
+        summary.write_text(json.dumps({"tests": 5, "failed_files": []}))
+        subprocess.run([sys.executable, str(SUITE_RECEIPT_SCRIPT), "record", str(self.lane), "--tree", tree,
+                        "--exit", "0", "--scope", scope, "--summary", str(summary)], check=True)
+
+    def land_script(self):
+        return LAND_LANE_SCRIPT
 
     def origin_master(self):
         return self.git(self.remote, "rev-parse", "master")
+
+
+class LandLaneTest(LandLaneFixture):
+    """The local-suite behavior: the script runs from a copy of the scripts folder whose TEST_SOURCE is LOCAL_SUITE."""
+
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        scripts_copy = pathlib.Path(temp.name) / "scripts"
+        shutil.copytree(SCRIPTS_DIR, scripts_copy, ignore=shutil.ignore_patterns("__pycache__"))
+        copied = scripts_copy / "tools" / "land_lane.py"
+        source = copied.read_text()
+        assert TEST_SOURCE_LINE in source, "land_lane.py has no TEST_SOURCE line to switch"
+        copied.write_text(source.replace(TEST_SOURCE_LINE, LOCAL_SOURCE_LINE, 1))
+        cls.local_suite_script = copied
+
+    def land_script(self):
+        return self.local_suite_script
 
     def test_origin_ahead_lands_in_one_run(self):
         self.lane_commit("lane.txt", "lane\n")
@@ -422,7 +458,7 @@ class LandLaneTest(unittest.TestCase):
     def test_rerun_line_uses_resolved_paths_and_the_given_options(self):
         self.lane_commit("lane.txt", "lane\n")
         self.write_suite("exit 3")
-        finished = subprocess.run([sys.executable, str(LAND_LANE_SCRIPT), "lane", "--main", "main", "--remote",
+        finished = subprocess.run([sys.executable, str(self.land_script()), "lane", "--main", "main", "--remote",
                                    "origin"], capture_output=True, text=True, cwd=self.tmp)
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         rerun_line = next(line for line in finished.stdout.splitlines() if line.startswith("rerun: "))
@@ -437,15 +473,6 @@ class LandLaneTest(unittest.TestCase):
         with patched_check, self.assertRaises(land_lane.GitStepError) as raised:
             land_lane.receipt_covers_tree("lane", "origin/master")
         self.assertNotIn("repair or remove", str(raised.exception))
-
-    def record_green_receipt(self):
-        """A green suite receipt for the lane's work tree, written through suite_receipt.py record."""
-        tree = subprocess.run([sys.executable, str(SUITE_RECEIPT_SCRIPT), "tree", str(self.lane)],
-                              capture_output=True, text=True, check=True).stdout.strip()
-        summary = self.tmp / "summary.json"
-        summary.write_text(json.dumps({"tests": 5, "failed_files": []}))
-        subprocess.run([sys.executable, str(SUITE_RECEIPT_SCRIPT), "record", str(self.lane), "--tree", tree,
-                        "--exit", "0", "--scope", "full", "--summary", str(summary)], check=True)
 
     def test_lane_already_up_to_date_with_no_proof_runs_the_suite(self):
         self.lane_commit("lane.txt", "lane\n")
@@ -492,11 +519,203 @@ class LandLaneTest(unittest.TestCase):
         self.assertIn("elsewhere", main_text)
 
     def test_help_exits_zero_and_bad_arguments_exit_two(self):
-        helped = subprocess.run([sys.executable, str(LAND_LANE_SCRIPT), "--help"], capture_output=True, text=True)
+        helped = subprocess.run([sys.executable, str(self.land_script()), "--help"], capture_output=True, text=True)
         self.assertEqual(helped.returncode, 0)
         self.assertIn("Usage:", helped.stdout)
-        bad = subprocess.run([sys.executable, str(LAND_LANE_SCRIPT), "--bogus"], capture_output=True, text=True)
+        bad = subprocess.run([sys.executable, str(self.land_script()), "--bogus"], capture_output=True, text=True)
         self.assertEqual(bad.returncode, 2)
+
+
+class HookAndSourceTest(LandLaneFixture):
+    """The check_pass hook point and the test source, with the script as the tree holds it (GitHub source)."""
+
+    def setUp(self):
+        super().setUp()
+        self.gh = GhStub(self.tmp / "gh")
+        environment = {**self.gh.environment(), "MERGE_GATE_RUN_TIMEOUT": "0"}
+        patcher = unittest.mock.patch.dict(os.environ, environment)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def land_in_process(self, check_pass):
+        local_source = unittest.mock.patch.object(land_lane, "TEST_SOURCE", land_lane.LOCAL_SUITE)
+        with local_source:
+            return land_lane.land(str(self.lane), str(self.main), "origin", "master", check_pass=check_pass)
+
+    def test_check_pass_runs_once_per_pass_with_the_lane_state(self):
+        self.lane_commit("lane.txt", "lane\n")
+        calls = []
+
+        def check_pass(lane, remote_base, vouched):
+            calls.append((lane, remote_base, vouched))
+
+        landed = self.land_in_process(check_pass)
+        self.assertEqual(len(calls), 1)
+        lane, remote_base, vouched = calls[0]
+        self.assertEqual((lane, remote_base), (str(self.lane), "origin/master"))
+        self.assertEqual(vouched, land_lane.LaneState(head=self.git(self.lane, "rev-parse", "HEAD"), branch="lane"))
+        self.assertEqual(landed.commit, vouched.head)
+        self.assertTrue(self.marker.exists())
+
+    def test_check_pass_runs_again_after_a_rejected_push(self):
+        self.lane_commit("lane.txt", "lane\n")
+        calls = []
+
+        def check_pass(lane, remote_base, vouched):
+            calls.append(vouched.head)
+            if len(calls) == 1:
+                self.push_from_elsewhere("elsewhere.txt", "e\n")
+
+        landed = self.land_in_process(check_pass)
+        self.assertEqual(len(calls), 2)
+        self.assertNotEqual(calls[0], calls[1])
+        self.assertEqual(self.origin_master(), landed.commit)
+
+    def test_a_land_error_from_check_pass_stops_before_the_suite_and_the_push(self):
+        self.lane_commit("lane.txt", "lane\n")
+        before = self.origin_master()
+
+        def check_pass(lane, remote_base, vouched):
+            raise land_lane.LandError("a check failed")
+
+        with self.assertRaises(land_lane.LandError):
+            self.land_in_process(check_pass)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(self.origin_master(), before)
+
+    def test_a_green_run_lands_with_no_suite_and_the_lane_branch_goes_first(self):
+        self.lane_commit("lane.txt", "lane\n")
+        self.gh.set_state(list=[listing(run_entry(5, GREEN))])
+        finished = self.land()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        head = self.git(self.lane, "rev-parse", "HEAD")
+        self.assertIn(f"land_lane: no merge, script-tests.yml green on {head[:7]}; pushed {head[:7]}",
+                      finished.stdout)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(self.git(self.remote, "rev-parse", "lane"), head)
+        self.assertEqual(self.origin_master(), head)
+
+    def test_a_red_run_stops_before_the_push(self):
+        self.lane_commit("lane.txt", "lane\n")
+        before = self.origin_master()
+        self.gh.set_state(list=[listing(run_entry(5, FAILED))])
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("failure", finished.stdout)
+        self.assertIn("rerun: ", finished.stdout)
+        self.assertEqual(self.origin_master(), before)
+
+    def test_a_green_suite_receipt_does_not_land_without_a_run(self):
+        self.lane_commit("lane.txt", "lane\n")
+        self.record_green_receipt()
+        before = self.origin_master()
+        self.gh.set_state(list=[listing()], after_dispatch=[listing()])
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("no script-tests.yml run appeared", finished.stdout)
+        self.assertNotIn("receipt", finished.stdout)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(self.origin_master(), before)
+
+    def record_full_check(self, ci=False, skipped=False):
+        """A passed full-check run for the lane tree as it stands, written through full_check_receipt."""
+        lane = str(self.lane)
+        run_id = full_check_receipt.write_started_row(lane, "tests/run.sh", "tests/run.sh")
+        tree = full_check_receipt.current_tree(lane)
+        full_check_receipt.write_finished_row(lane, run_id, "passed", 0, False, ci, True, tree, "", skipped=skipped)
+
+    def test_neither_a_ci_gate_nor_a_skipped_full_check_lands_without_a_run(self):
+        self.lane_commit("lane.txt", "lane\n")
+        before = self.origin_master()
+        cases = {"ci": {"ci": True}, "skipped": {"skipped": True}}
+        for label, options in cases.items():
+            with self.subTest(label=label):
+                self.record_full_check(**options)
+                self.gh.set_state(list=[listing()], after_dispatch=[listing()])
+                finished = self.land()
+                self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+                self.assertIn("no script-tests.yml run appeared", finished.stdout)
+                self.assertNotIn("receipt", finished.stdout)
+                self.assertEqual(self.origin_master(), before)
+
+    def test_a_refused_dispatch_stops_land_lane_with_the_run_text_and_a_rerun_line(self):
+        self.lane_commit("lane.txt", "lane\n")
+        before = self.origin_master()
+        self.gh.set_state(list=[listing()], dispatch_exit=1, dispatch_stderr="no workflow_dispatch")
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("cannot be started", finished.stdout)
+        self.assertIn("rerun: ", finished.stdout)
+        self.assertEqual(self.origin_master(), before)
+
+    def test_a_merge_conflict_stops_before_any_run_is_read(self):
+        self.write(self.lane, "shared.txt", "lane\n")
+        self.git(self.lane, "commit", "-qam", "lane edit")
+        self.push_from_elsewhere("shared.txt", "elsewhere\n")
+        before = self.origin_master()
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("merge aborted", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+        self.assertEqual(self.origin_master(), before)
+
+    def test_a_lane_that_moves_during_the_run_wait_stops_before_the_push(self):
+        self.lane_commit("lane.txt", "lane\n")
+        before = self.origin_master()
+        move = f"git -C {self.lane} commit --allow-empty -qm untested"
+        self.gh.set_state(list=[listing(run_entry(5, GREEN))], hooks={"1": move})
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("moved during the suite or the GitHub run", finished.stdout)
+        self.assertIn("nothing was pushed to the base branch", finished.stdout)
+        self.assertEqual(self.origin_master(), before)
+
+    def test_a_rejected_push_goes_round_again_with_the_github_source(self):
+        self.lane_commit("lane.txt", "lane\n")
+        other = self.tmp / "mover-clone"
+        mover = (f"git clone -q {self.remote} {other} && cd {other} && echo x > moved.txt && git add moved.txt && "
+                 "git commit -qm moved && git push -q origin HEAD:master")
+        self.gh.set_state(list=[listing(run_entry(5, GREEN))], hooks={"1": mover})
+        finished = self.land()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertEqual(self.origin_master(), self.git(self.lane, "rev-parse", "HEAD"))
+        self.assertIn("moved.txt", self.git(self.remote, "ls-tree", "--name-only", "master").split())
+
+    def test_the_other_stops_behave_as_before_with_the_github_source(self):
+        self.lane_commit("lane.txt", "lane\n")
+        self.write(self.lane, "dirty.txt", "x\n")
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("uncommitted changes", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+        (self.lane / "dirty.txt").unlink()
+        self.git(self.main, "checkout", "-q", "--detach")
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("detached", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+
+    def test_a_local_edit_in_main_to_a_lane_file_stops_before_any_run_is_read(self):
+        self.write(self.lane, "shared.txt", "lane\n")
+        self.git(self.lane, "commit", "-qam", "lane edit")
+        self.write(self.main, "shared.txt", "dirty\n")
+        before = self.origin_master()
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("shared.txt", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+        self.assertEqual(self.origin_master(), before)
+
+    def test_main_on_another_branch_stops_before_any_run_is_read(self):
+        self.lane_commit("lane.txt", "lane\n")
+        before = self.origin_master()
+        self.git(self.main, "checkout", "-q", "-b", "side")
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("side", finished.stdout)
+        self.assertIn("master", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+        self.assertEqual(self.origin_master(), before)
 
 
 if __name__ == "__main__":

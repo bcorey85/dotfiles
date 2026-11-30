@@ -63,6 +63,8 @@ SIGNAL_BUT_NO_PROMPT_READ = {
     "test_ledger_write.py": "runs a skill's script",
     "test_log_escape_check.py": "runs a review skill's script",
     "test_log_review_metrics.py": "runs a review skill's script",
+    "test_merge_gate.py": "copies the scripts tree, reads no markdown",
+    "test_merge_gate_paths.py": "names a signal module but reads no prompt",
     "test_parallel_tests.py": "names a signal module but reads no prompt",
     "test_phase_asks_chain.py": "names a signal module but reads no prompt",
     "test_pyright_config.py": "lists the skill script folders, reads no markdown",

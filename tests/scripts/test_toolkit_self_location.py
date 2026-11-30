@@ -50,6 +50,12 @@ LEDGER_DIR = "makes the folder that holds the ledger files"
 ALLOWED_HITS = [
     ("scripts/lib/shell_statements.py", 'toolkit_dir = os.path.join(os.path.expanduser("~"), ".claude")',
      "names the live install folders that scripts are run from: a command's path is judged against them"),
+    ("scripts/lib/steering_files.py", 'candidate = pathlib.Path.home() / "dotfiles"',
+     "names the main checkout's agent file, whose lines a hillclimb run lists; no code is loaded from it"),
+    ("scripts/lib/steering_files.py", 'resolved.is_relative_to(real_home / "dotfiles"',
+     "judges a loaded file's path against the main checkout's git-ignored folders"),
+    ("scripts/lib/steering_files.py", 'resolved.parent == real_home / ".claude"',
+     "judges a loaded file's path against the user's own rules folder"),
     ("scripts/gates/inline_interpreter_hint.py", "PILOT_OFF_SWITCH = ",
      "flag file the user touches to turn the security pilot off: a marker under the home folder, not code"),
     ("scripts/gates/emit_orchestration.py", "SessionStart hook: inject", "docstring text"),

@@ -490,11 +490,13 @@ class _Renderer:
         self._tool_use_result(record)
         self._unprinted_fields(record, (*ROW_META_KEYS, "message", "toolUseResult"))
 
-    def _extra_fields(self, fields):
-        """Print each string in `fields` that no printed text holds, when it has 60 characters or more or sits under
-        a key of FULL_LENGTH_FIELDS (any length). Count the copies of printed text as "row field copy", the other
-        short strings as "short row field", then the ids and the values that are no text. A short string is a copy
-        only when it equals a printed text."""
+    def _unprinted_fields(self, item, handled_keys):
+        """Print or count the fields of a row, message or content block other than `handled_keys`, which its
+        caller prints, counts or drops. Print each string that no printed text holds, when it has 60 characters or
+        more or sits under a key of FULL_LENGTH_FIELDS (any length). Count the copies of printed text as "row field
+        copy", the other short strings as "short row field", then the ids and the values that are no text. A short
+        string is a copy only when it equals a printed text."""
+        fields = {key: value for key, value in item.items() if key not in handled_keys}
         ids = []
         others = []
         copy_bytes = 0
@@ -515,10 +517,6 @@ class _Renderer:
         if short_bytes:
             self._count_left_out("short row field", short_bytes)
         self._count_dropped(ids, others)
-
-    def _unprinted_fields(self, item, printed_keys):
-        """Print or count the fields of a content block that its own printing leaves out."""
-        self._extra_fields({key: value for key, value in item.items() if key not in printed_keys})
 
     def _content_item(self, item):
         kind = item.get("type") if isinstance(item, dict) else None

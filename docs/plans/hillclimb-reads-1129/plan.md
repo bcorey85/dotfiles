@@ -324,3 +324,5 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
   prefix `WORKER_TITLE_START` names; that script is not edited. The branch merges fix/hillclimb-bar at cbd7a5e29.
 - Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the branch-end refactor fixed 6 findings, all repeated code or
   a reader outside its owner, with no test changed.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the review before the push starts at the merge 909912cb5, since
+  the base the push gate named (86bbc5b86) conflicts with that merge in two generated doc files. 4 findings fixed, no ask.

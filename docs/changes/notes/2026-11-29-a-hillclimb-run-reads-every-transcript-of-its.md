@@ -27,9 +27,9 @@ No gain in found moments on these synthetic sessions: the runs without the chang
 
 ### Live runs
 
-Two synthetic sessions hold 25 planted moments: A 9 defects and 7 waste (7 transcripts, 65 pages), B with two lanes 4 defects and 5 waste (9 transcripts, 53 pages). They sit at the start, middle and end of the files, some inside long results. Main session claude-opus-5-5, readers claude-sonnet-5-5. Both arms load a SKILL.md as it ships: off is fix/hillclimb-bar at 017e06c21, on is this branch. Only the tool paths, the price tool and the agent-evals path point at copies or stubs.
+Two synthetic sessions hold 25 planted moments: A 9 defects and 7 waste (7 transcripts, 65 pages), B with two lanes 4 defects and 5 waste (9 transcripts, 53 pages). They sit at the start, middle and end of the files, some inside long results. Main session claude-opus-5-5, readers claude-sonnet-5-5. Each arm loads a whole SKILL.md with only paths replaced: off is fix/hillclimb-bar at 017e06c21, on is this branch's text, either that of 2076af1a2 or an earlier draft that no commit holds (the table names which). Only the tool paths, the price tool and the agent-evals path in it are replaced, to point at copies or stubs.
 
-Runs per arm per session: 2. agent-evals-c3 cut them from 3 on 2026-11-29, because the fixture is at its ceiling in both arms and a third run cannot show a difference. The runs on-A1, on-A2, on-B1 and on-B2 loaded the text before 2076af1a2. on-B3 loaded the text of 2076af1a2, n=1, so the text as it ships has no recall claim beyond that run.
+Runs per arm per session: 2. agent-evals-c3 cut them from 3 on 2026-11-29, because the fixture is at its ceiling in both arms and a third run cannot show a difference. The runs on-A1, on-A2, on-B1 and on-B2 loaded the text before 2076af1a2. on-B3 loaded the text of 2076af1a2, n=1, so the text of 2076af1a2 has no recall claim beyond that run, and the later SKILL.md lines have none.
 
 | run | text | found | missed | found by the readers alone | false lines | moment lines, of them unplanted | main opened a transcript (calls) | seconds |
 |---|---|---|---|---|---|---|---|---|

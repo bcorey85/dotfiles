@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1367 changes
+1370 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -59,6 +59,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Hillclimb names a cut only with a work-log count](notes/2026-11-29-hillclimb-names-a-cut-only-with-a-work-log-count.md) [skill/hillclimb] The hillclimb skill names a cut only with a work-log count behind it; with no rows, or no data-ingest folder, it says the work logs cannot answer and names no cut.
+* [Hillclimb queues a candidate only when it clears the triage bar](notes/2026-11-29-hillclimb-queues-a-candidate-only-when-it-clears.md) [skill/hillclimb] The hillclimb skill looks for waste first, queues a candidate only when it clears a triage bar (a waste moment with a toolkit cause seen once, a cut with a work-log count), skips a moment only one repo or a fleet of parallel sessions triggers, and names a ticket session as its main input.
 * [cut_off_turn reads pending calls newest first](notes/2026-11-29-cut-off-turn-reads-pending-calls-newest-first.md) [shared/cut-off-turn] pending_calls takes the records from the decided one on and scans for open calls newest first, so three helpers and the search for the decided record by identity go.
 * [herdr-api calls run through one private helper](notes/2026-11-29-herdr-api-calls-run-through-one-private-helper.md) [shared/herdr-agents, shared/cut-off-turn] herdr_reply and herdr_api share one call that runs herdr-api and decides when it failed, and the last-turn classifier drops a condition that decided nothing.
 * [The code-reviewer fixes only behavior bugs a person will likely hit](notes/2026-11-29-the-code-reviewer-fixes-only-behavior-bugs-a.md) [agent/code-reviewer] code-reviewer reports a behavior defect as a fix only when a person reaches it in normal use, it is likely, it costs something real and the reviewer verified it; the opencode port matches.
@@ -112,6 +114,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [A coder's discard of uncommitted edits is denied](notes/2026-11-29-a-coder-s-discard-of-uncommitted-edits-is-denied.md) [agent/coder, script/git-discipline-gate] The git discipline gate now denies a coder's restore or checkout of paths that hold uncommitted edits, and tells the coder to undo its own edit with Edit.
 * [A herdr-lane-continue prompt is no longer read as the user's ruling](notes/2026-11-29-a-herdr-lane-continue-prompt-is-no-longer-read-as.md) [shared/human-turn-lookup, script/herdr-lane-continue] human_turn_lookup refuses a human-origin turn whose text starts with the herdr-lane-continue marker, so ruling_relay no longer records that prompt as the user's ruling.
 * [one check decides the lane-continue prompt](notes/2026-11-29-one-check-decides-the-lane-continue-prompt.md) [script/cut-off-turn, script/human-turn-lookup, script/lane-status] cut_off_turn and human_turn_lookup now share one test for the herdr-lane-continue prompt, so a reminder block before the marker no longer splits them.
 * [A /code run cannot end on a ticked close pass without /close-branch and ticked boxes](notes/2026-11-29-a-code-run-cannot-end-on-a-ticked-close-pass.md) [script/fork-close-pass, script/staged-claim-gate, script/coder-gate] A script check sends a /code fork back at SubagentStop and at SubagentHandback when a coder ticked a close-pass phase and the fork never ran /close-branch, or a counted criteria box is still open.

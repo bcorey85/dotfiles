@@ -15,7 +15,11 @@
   6. when the payload's agent_type is a coder: add, stage, mv, rm, commit, reset, update-index, read-tree,
      cherry-pick, revert, am, merge, pull, rebase; switch or checkout of a branch with -m/--merge/--conflict or
      -f/--force (switch also --discard-changes and --orphan); restore --staged; apply --cached, --index, --3way or
-     --intent-to-add (-3, -N); checkout <tree-ish> [--] <paths>, and checkout -p <tree-ish>
+     --intent-to-add (-3, -N); checkout <tree-ish> [--] <paths>, and checkout -p <tree-ish>; it also covers a
+     `restore` or `checkout` of paths whose tracked files hold uncommitted edits, read before the command runs (a
+     file deleted from the work tree passes); left out: paths from a runner (`xargs`), `checkout-index -f`,
+     --pathspec-from-file, `-p` with no path, `restore <path> --`, the --git-dir base, a path word with an
+     escape, a joined redirection or an expansion other than a glob, aliases and assume-unchanged files
   7. in a main checkout: a forced push (-f, --force*, +refspec, --mirror), a push naming main or master (or --all,
      --mirror), reset --hard, clean -f (or -c clean.requireForce=false, a --config-env clean.requireForce key, a
      GIT_CONFIG_* variable), a discard of the whole work tree (checkout -f, switch -f or --discard-changes, checkout
@@ -118,7 +122,13 @@ import suites_on_github
 import user_prompts
 from git_calls import REPO_ENVIRONMENT_NAMES, git_call, git_calls, git_dir_holder, is_linked_worktree
 from git_commit_calls import is_sole_git_command
-from git_destructive_calls import config_trigger_note, destructive_reason, is_force_push
+from git_destructive_calls import (
+    config_trigger_note,
+    creates_or_detaches,
+    destructive_reason,
+    is_force_push,
+    pathspecs_of,
+)
 from git_subcommand_options import (
     CONFLICT_SHORTEST,
     GIT_FALSE_VALUES,
@@ -168,10 +178,13 @@ AMEND_DENIED = ("[git-discipline-gate] git commit --amend is blocked: never rewr
                 "same command stays blocked.")
 INDEX_WRITING_COMMANDS = {"add", "stage", "mv", "rm", "commit", "reset", "update-index", "read-tree", "cherry-pick",
                           "revert", "am", "merge", "pull", "rebase"}
+CODER_WAY_OUT = "To undo your own edit, reverse it with Edit; when Edit cannot, report the file to your caller."
 CODER_INDEX_DENIED = ("[git-discipline-gate] a coder may not write the index: the index is the user's, and files "
                       "already staged are ones the user chose. Move files with plain `mv` and leave staging, "
-                      "commits, merges, pulls and rebases to the main session. To discard worktree "
-                      "edits, run `git restore <paths>` or `git checkout -- <paths>`.")
+                      "commits, merges, pulls and rebases to the main session. " + CODER_WAY_OUT)
+CODER_DISCARD_DENIED = ("[git-discipline-gate] a coder may not discard uncommitted work: {cause}. An earlier call may "
+                        "have written it. " + CODER_WAY_OUT)
+LS_FILES_TIMEOUT_SECONDS = 5
 PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last review: run /review on this branch, "
                           "then push")
 PUSH_UNREVIEWED_DENIED_WITH_BASE = ("[git-discipline-gate] code changed since the last review: run /review "
@@ -340,8 +353,8 @@ def checkout_writes_index(arguments):
     `git checkout -p <tree-ish>`, and a forced or merging checkout (`-m`, `--merge`, `--conflict`, `-f`, `--force`)
     with no paths after `--`.
 
-    `git checkout -- <paths>` and a plain `git checkout <branch>` pass; `-b`, `-B` and `--orphan` make a branch, not
-    a path checkout.
+    `git checkout -- <paths>` and a plain `git checkout <branch>` write no index; `-b`, `-B` and `--orphan` make a
+    branch, not a path checkout.
     """
     options = options_before_separator(arguments)
     has_paths_after_separator = len(arguments) - len(options) > 1
@@ -398,6 +411,58 @@ def writes_index(call):
     return False
 
 
+def discarded_paths(call):
+    """The pathspecs a `restore` or `checkout` call may overwrite from the index or a tree; empty when the call
+    names no path to read (another subcommand, a `checkout` that makes a branch or detaches HEAD, or a call with
+    no path word)."""
+    if call.subcommand == "restore":
+        return pathspecs_of(call)
+    if call.subcommand != "checkout":
+        return []
+    options = options_before_separator(call.arguments)
+    if creates_or_detaches(options, SWITCH_VALUE_LETTERS["checkout"]):
+        return []
+    return pathspecs_of(call)
+
+
+def edited_files(folder, paths):
+    """The sorted names `git ls-files -m -- <paths>` lists and `git ls-files -d -- <paths>` does not: tracked files
+    with uncommitted edits that still exist in the work tree. None as soon as one read fails.
+    Never call it with no paths: `ls-files` then lists the whole tree. `ls-files` reads the index without
+    rewriting it, so it works while another call holds `index.lock`."""
+    modified = script_utils.git_output(folder, "ls-files", "-m", "--", *paths, timeout=LS_FILES_TIMEOUT_SECONDS)
+    if modified is None:
+        return None
+    deleted = script_utils.git_output(folder, "ls-files", "-d", "--", *paths, timeout=LS_FILES_TIMEOUT_SECONDS)
+    if deleted is None:
+        return None
+    deleted_names = set(deleted.splitlines())
+    modified_names = set(modified.splitlines())
+    return sorted(modified_names - deleted_names)
+
+
+def check_coder_discard(call):
+    """Rule 6, discard half: deny a `restore` or `checkout` of paths that hold uncommitted edits. Fails closed on
+    purpose: a call that names another work tree, whose folder the gate cannot place, or whose paths git cannot
+    list, is denied."""
+    paths = discarded_paths(call)
+    if not paths:
+        return
+    if call.work_tree:
+        raise DenyError(CODER_DISCARD_DENIED.format(
+            cause="this call names another work tree (`--work-tree`), which the gate does not read"))
+    if not call.placed:
+        raise DenyError(CODER_DISCARD_DENIED.format(
+            cause="the gate cannot tell which folder this call runs in; rerun it alone with a literal folder, "
+                  "unquoted (`git -C <dir> ...`)"))
+    edited = edited_files(call.directory, paths)
+    if edited is None:
+        raise DenyError(CODER_DISCARD_DENIED.format(cause="git could not list the changes of the named paths"))
+    if not edited:
+        return
+    raise DenyError(CODER_DISCARD_DENIED.format(cause=f"{edited[0]} holds uncommitted changes"))
+
+
 def payload_of(raw):
     """The hook input as a dict, empty for blank input. Raises on input jq rejects."""
     if raw.strip() == "":
@@ -426,12 +491,14 @@ def is_direct_edit_repo(directory):
 
 def check_coder_index(payload, calls):
     """Rule 6. Passes when agent_type is absent or not a coder (the main session, omp); an internal error fails
-    closed in main()."""
+    closed in main(). An index write in any call is denied first, then each call's discard of edited files."""
     agent_type = jq_str(jq_get(payload, "agent_type"))
     if not script_utils.CODERS.match(agent_type):
         return
     if any(writes_index(call) for call in calls):
         raise DenyError(CODER_INDEX_DENIED)
+    for call in calls:
+        check_coder_discard(call)
 
 
 def check_autostash(command, calls):

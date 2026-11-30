@@ -553,15 +553,18 @@ Add `lib/declared_names.py`, `lib/import_statements.py` and `code/plan_importer_
 
 #### Automated Verification:
 
-- [ ] **CI-verified**: the GitHub script-tests run on the pushed hash is green. No full suite runs on this machine.
-- [ ] **Agent-run**: every reviewer finding is fixed, shown wrong, or (an ask that changes a ticket AC) put to the user.
+- [x] **CI-verified**: the GitHub script-tests run on the pushed hash is green. No full suite runs on this machine.
+  - run 46342609224 on `f5ec928cb`: success. Later commits of this close pass change only this plan folder.
+- [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or (an ask that changes a ticket AC) put to the user.
+  - branch review on `87006111c`: PASS, no finding; the fix-diff gate's two low findings are the scope comment (fixed) and the assertion kept by decision 37, a session ruling that changes no AC.
 - [x] **Agent-run**: the fix-diff gate passed.
   - PASS WITH WARNINGS, 0 critical, high or medium findings, 385 targeted tests, 0 failed; scope in decision 36.
 - [x] **Agent-run**: every acceptance criterion is mapped to a test or explicitly retired.
   - plan-verifier at `87006111c`: AC1, AC4 to AC7 and AC12 in `test_plan_ban_check.py`; AC2 and AC8 in `test_plan_named_path_check.py`; AC3, AC10 and AC11 in `test_plan_importer_check.py`; AC9 in the last two; AC13 in `test_plan_base.py`; AC14 in the exact-row assertions of all three; AC15 in `test_plan_file_entries.py`, narrowed by decision 34; AC16 and AC17 are manual only.
 - [x] **Agent-run**: concentration counts are stated.
   - largest module `claude/.claude/scripts/lib` 1026 added lines (trigger 100), branch 1734 (trigger 300), concentrated; docs 28%, tests 43%, code 29% of 5889 added lines, counted before the close pass fixes.
-- [ ] **Agent-run**: the recap and smoke-test checklist are delivered.
+- [x] **Agent-run**: the recap and smoke-test checklist are delivered.
+  - `recap.md` in this folder; the checklist runs are the user's.
 
 #### Manual Verification:
 

@@ -52,10 +52,10 @@ Reader tokens on that window, Sonnet readers, read from the readers' own transcr
 | after, every reader | 24 | 124 of 127 | 2.02M | 13.81M |
 | after, without the stopped t7 reader | 23 | 124 of 127 | 1.97M | 13.58M |
 
-The after run is incomplete: `check` exits 1 with 10 of 10 transcripts and 124 of 127 pages read.
+The after run is incomplete: `check` exits 1 with 10 of 10 transcripts and 124 of 127 pages read, and group shared1 is unread, so the after numbers are a floor. The run was listed by the base code and read by the new code. The pair measures no token saving, and this run is no evidence for the page count, the memory or the moments above.
 
 - Reader t7 stopped at page 17 of 23 and gave no cause. Its report ended with the `stopped at page` line the brief requires and did not claim done. A second reader on t7 read pages 17 to 23. The first one's moments are kept.
-- The reader on shared1 read nothing. The run was listed with the base code and names 5 shared blocks that the new pages no longer hold, so `next` stopped with "gone from the disk". The base code has the same stop. The 3 pages left in that group are unread, and no second reader was started on it.
+- The reader on shared1 read nothing. The run was listed with the base code and names 5 shared blocks that the new pages no longer hold, so `next` stopped with "gone from the disk". The base code has the same stop. The 3 pages left in that group are unread. No second reader was started on it.
 - The second t7 reader saw page 17 cut: `next` with no quote reprints a page with exit 1, and the harness showed 10,040 characters of it. The first reader had read that page whole.
 
 ## Watch

@@ -212,7 +212,8 @@ Phase 4 and 5
 ### 24. The reader run goes on after t7 stopped (ruled by session agent-evals-c3, 2026-11-30)
 - Ruling: the rule at Q4 bars a second run; the one round of new readers in SKILL.md step 4 is part of this run. Every reader's tokens count, and the total is given with and without the stopped reader. When `check` still exits 1 after that round, the run is reported incomplete and stops.
 - Facts: reader t7 stopped at page 17 of 23 and gave no cause. Its report carried the `stopped at page` line and did not claim done. A second reader read t7's pages 17 to 23. The first one's moments are kept, merged by the skill's rule.
-- Reader shared1 stopped before its first page: 5 shared blocks of the frozen run are gone under the new pages. The lane did not start the second shared1 reader the round calls for, because the same stop was certain. `check` exits 1: 124 of 127 pages read.
+- Reader shared1 stopped before its first page: 5 shared blocks of the frozen run are gone under the new pages. The lane did not start the second shared1 reader the round calls for, because the same stop was certain. That is the lane's deviation, accepted by agent-evals-c3, 2026-11-30. `check` exits 1: 124 of 127 pages read.
+- Ruling on AC14 (agent-evals-c3, 2026-11-30): met, since both token numbers are in the note. The note names the after run incomplete and its numbers a floor, and claims no saving. The incomplete run proves none of AC5, AC6 and AC12. No more readers run. The cut reprint is not fixed here; agent-evals-c3 adds it to the open item `hillclimb-counts-a-page-read-only-when-the-whole`.
 
 ## Direction & Constraints
 

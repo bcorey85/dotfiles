@@ -342,6 +342,10 @@ As agent-evals-15 reported it, the user ruled on 2026-11-28 that no test suite o
 - **Reasoning:** script-tests run 46333004630 failed only `test_prompt_reader_list.py`. `test_merge_gate_paths.py` names `rule-anchors.sh` as a string and reads no prompt.
 - **Recorded, no code:** `COMPLETED` and `SUCCESS` in `github_run.py` repeat `branch_ci.py` and literals in `ci_run.py`.
 
+### 45. Merge of origin/master 5fd969ede — agent-evals-b9 (session), 2026-11-29, under decision 42 item 6
+- **Choice:** origin/master moved from 653bf62d9 to 5fd969ede (three commits of agent-script-cap) and is merged into this branch, with no rebase. No file conflicted: the merge driver rebuilt the built pages, and `claude/.claude/scripts/CLAUDE.md` merged by text. Those commits change no script under `claude/.claude/scripts/`. land_lane verdicts equal master's on the 1955 commands (157 denied by both) and the 2337 test-file strings (28 by both): 0 differ.
+- **Reasoning:** f3099d745 no longer fast-forwarded master, so the landing failed and nothing was pushed.
+
 ## Phase 0 test waiver (2026-11-28)
 
 Ruled by orchestrator agent-evals-15 (owner session) on 2026-11-28:

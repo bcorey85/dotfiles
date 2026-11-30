@@ -15,7 +15,7 @@ asked: "2026-11-29: the user asked that a hillclimb run read every transcript of
 
 ## Change
 
-`tools/hillclimb_reads.py` lists the transcripts of a session, its lane sessions and its workers, prints each in pages that join to the whole text, and records a print and an exact quote for each page. `check` exits 0 only when every page of every transcript has both. A group is at most 8 pages, and a page printed to a reader that compacted after it counts as unread. The skill sends each group to a Sonnet reader, runs `check` before the report, prints its first line, and queues nothing when the run is incomplete. The main session opens no transcript of the run.
+`tools/hillclimb_reads.py` lists the transcripts of a session, its lane sessions and its workers, prints each in pages that join to the whole text, and records a print and an exact quote for each page. `check` exits 0 only when every page of every transcript has both. A run with no page to read stops at `list` and is incomplete at `check`. The working folder, version and branch fields of a row are named as left out, with their rows and bytes. A group is at most 8 pages, and a page printed to a reader that compacted after it counts as unread. The skill sends each group to a Sonnet reader, runs `check` before the report, prints its first line, and queues nothing when the run is incomplete. The main session opens no transcript of the run.
 
 ## Evidence
 

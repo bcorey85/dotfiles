@@ -17,7 +17,7 @@ NO_TRANSCRIPT_HOLDS = "no transcript holds it"
 NOT_LOOKED_UP = "not looked up"
 COMPACT_BOUNDARY = "compact_boundary"
 TOOL_RESULT_WORD = b"tool_result"
-COMPACT_WORDS = (b"compact_boundary", b"isCompactSummary")
+COMPACT_WORDS = (COMPACT_BOUNDARY.encode(), b"isCompactSummary")
 PRINT_HEADER = re.compile(read_run_store.PRINT_MARK.pattern.encode())
 
 

@@ -36,6 +36,8 @@ LEFT_OUT_TRANSPORT_KINDS = ("data-flow-records", "data-flow-incomplete", "sessio
                             "tools-used")
 ROW_META_KEYS = ("type", "timestamp", "cwd", "version", "gitBranch", "userType", "entrypoint", "isSidechain", "slug",
                  "isMeta", "isCompactSummary")
+UNSHOWN_META_KEYS = ("cwd", "version", "gitBranch", "userType", "entrypoint", "slug")
+METADATA_KIND = "row metadata"
 RENDERED_KEYS = ("rendered", "renderedInHumanTurn")
 IDS_KIND = "ids"
 NON_TEXT_KIND = "non-text fields"
@@ -458,6 +460,18 @@ class _Renderer:
             line_size = len(line)
             left_out_bytes = max(line_size - printed_bytes, 0)
             self._count_left_out(kind, left_out_bytes)
+        else:
+            self._count_row_metadata(record)
+
+    def _count_row_metadata(self, record):
+        """Count the string values of the row keys that the row header does not show as left out."""
+        metadata_bytes = 0
+        for key in UNSHOWN_META_KEYS:
+            value = record.get(key)
+            if isinstance(value, str):
+                metadata_bytes += utf8_size(value)
+        if metadata_bytes:
+            self._count_left_out(METADATA_KIND, metadata_bytes)
 
     def _count_dropped(self, ids, others):
         """Count the ids and the values that are no text of a row as left out."""
@@ -489,6 +503,7 @@ class _Renderer:
             self._emit_block("json", _json(content))
         self._tool_use_result(record)
         self._unprinted_fields(record, (*ROW_META_KEYS, "message", "toolUseResult"))
+        self._count_row_metadata(record)
 
     def _unprinted_fields(self, item, handled_keys):
         """Print or count the fields of a row, message or content block other than `handled_keys`, which its
@@ -614,6 +629,7 @@ class _Renderer:
         else:
             self._emit_block("attachment", _json(attachment))
         self._unprinted_fields(record, (*ROW_META_KEYS, "attachment", *RENDERED_KEYS))
+        self._count_row_metadata(record)
 
     def _rendered_attachment(self, attachment, rendered):
         for text in rendered:

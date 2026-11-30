@@ -488,6 +488,21 @@ def new_run(args):
     return run, notes
 
 
+def require_pages(args, renderings):
+    """Stop a new run that has no page to read, before any state is written."""
+    if any(rendering.spans for rendering in renderings.values()):
+        return
+    if args.since is None and args.until is None:
+        raise StopError("no row of the run's transcripts holds text to read")
+    if args.until is None:
+        window = f"from {args.since}"
+    elif args.since is None:
+        window = f"to {args.until}"
+    else:
+        window = f"{args.since}..{args.until}"
+    raise StopError(f"no row of the run's transcripts is in the window {window}; give another --since/--until")
+
+
 def cmd_list(args):
     if args.run is not None:
         if args.sessions or args.since is not None or args.until is not None:
@@ -499,6 +514,7 @@ def cmd_list(args):
     else:
         run, notes = new_run(args)
         renderings = settle(run, freeze_shared=True)
+        require_pages(args, renderings)
     read_run_store.write_run(run["run_id"], run)
     if emit(list_text(run, renderings, notes)):
         return DONE
@@ -836,6 +852,8 @@ def cmd_check(args):
     for entry in new_items:
         tally.unread_transcripts.add(entry["item"])
         tally.problems.append(new_line(entry, args.run))
+    if not tally.problems and not tally.total_pages:
+        tally.problems.append("the run has no page to read")
     listed = counted_transcripts(run, renderings)
     text = check_text(run, tally, listed + new_items, notes)
     if tally.problems:

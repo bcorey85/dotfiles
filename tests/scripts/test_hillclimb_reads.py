@@ -587,6 +587,40 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("--since", result.stderr)
 
+    def test_list_with_a_window_that_holds_no_row_stops_and_writes_no_run(self):
+        self.write(f"{SESSION}.jsonl", [user_row("hello")])
+        result = self.run_script("list", SESSION, "--since", "2030-01-01T00:00:00Z", "--until", "2030-01-02T00:00:00Z")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no row of the run's transcripts is in the window", result.stderr)
+        self.assertIn("give another --since/--until", result.stderr)
+        self.assertFalse((self.state / "hillclimb-reads").exists())
+
+    def test_list_of_transcripts_with_no_row_and_no_window_stops(self):
+        self.write(f"{SESSION}.jsonl", [], raw="")
+        result = self.run_script("list", SESSION)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no row of the run's transcripts holds text to read", result.stderr)
+
+    def test_list_with_one_window_bound_names_only_that_bound(self):
+        self.write(f"{SESSION}.jsonl", [user_row("old", "2020-01-01T00:00:00.000Z")])
+        since = self.run_script("list", SESSION, "--since", "2021-01-01T00:00:00Z")
+        self.assertEqual(since.returncode, 1)
+        self.assertIn("in the window from 2021-01-01T00:00:00Z;", since.stderr)
+        self.assertNotIn("None", since.stderr)
+        self.write(f"{SESSION}.jsonl", [user_row("new", "2030-01-01T00:00:00.000Z")])
+        until = self.run_script("list", SESSION, "--until", "2020-01-01T00:00:00Z")
+        self.assertEqual(until.returncode, 1)
+        self.assertIn("in the window to 2020-01-01T00:00:00Z;", until.stderr)
+        self.assertNotIn("None", until.stderr)
+
+    def test_check_of_a_run_with_no_page_is_incomplete(self):
+        run, _ = self.start(None, "--since", "2026-11-29T10:00:00Z")
+        self.write(f"{SESSION}.jsonl", [user_row("before the window", "2026-11-29T09:00:00.000Z")])
+        checked = self.run_script("check", run)
+        self.assertEqual(checked.returncode, 1, checked.stdout)
+        self.assertIn("INCOMPLETE: read 0 of 0 transcripts, 0 of 0 pages", checked.stdout)
+        self.assertIn("the run has no page to read", checked.stdout)
+
     def test_a_session_id_with_a_glob_character_stops(self):
         result = self.run_script("list", "*")
         self.assertEqual(result.returncode, 1)

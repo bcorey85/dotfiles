@@ -100,7 +100,7 @@ Each moment carries its transcript file, row and a short quote. A cost repeated 
 Price each moment with one call, and paste the line it prints, unchanged, on that candidate's line in the report:
 
 - Export file: `python3 ~/.claude/scripts/tools/moment_price.py price <file> <first>-<last>`
-- Live session: `python3 ~/.claude/scripts/tools/moment_price.py price --session <id> --since <first block ts> --until <last block ts>`, with the row times of the moment's line.
+- Live session: `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --since <first row time> --until <last row time>`, with the row times of the moment's line and the session id that `list` prints before its transcript file.
 - The script stops with a reason: paste `unpriced: <reason>` in place of the line.
 
 ## Read the environment

@@ -326,3 +326,6 @@ branch is verified. `<out>` is a new empty folder and `<work>` is `<out>/work`, 
   a reader outside its owner, with no test changed.
 - Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the review before the push starts at the merge 909912cb5, since
   the base the push gate named (86bbc5b86) conflicts with that merge in two generated doc files. 4 findings fixed, no ask.
+- Ruling by session dotfiles-hillclimb-reads, 2026-11-29: the branch-exit review found 3 fixes and 1 nit, all fixed: a
+  run with no page is refused, row metadata is counted as left out, and the price line of SKILL.md names the session id
+  and row times in place of block times, a wording no live run loaded. No ask.

@@ -416,6 +416,40 @@ class RowFieldTests(unittest.TestCase):
         self.assertEqual(rendering.left_out["short row field"], [1, len("assistant") + len("end_turn")])
 
 
+META = {"cwd": "/home/u/proj", "version": "2.1.0", "gitBranch": "main", "userType": "external",
+        "entrypoint": "cli", "slug": "calm-owl"}
+META_BYTES = sum(len(value) for value in META.values())
+
+
+class RowMetadataTests(unittest.TestCase):
+
+    def test_conversation_row_counts_the_unshown_string_metadata(self):
+        rendering = pages.render_transcript(rows_bytes(user("hello", **META)))
+        self.assertEqual(rendering.left_out["row metadata"], [1, META_BYTES])
+        self.assertNotIn("/home/u/proj", rendering.text)
+
+    def test_attachment_row_counts_the_unshown_string_metadata(self):
+        row = {"type": "attachment", "timestamp": STAMP, "attachment": {"type": "note", "text": "hello there"},
+               **META}
+        rendering = pages.render_transcript(rows_bytes(row))
+        self.assertEqual(rendering.left_out["row metadata"], [1, META_BYTES])
+
+    def test_system_row_counts_the_unshown_string_metadata(self):
+        row = {"type": "system", "timestamp": STAMP, "content": "ok", **META}
+        rendering = pages.render_transcript(rows_bytes(row))
+        self.assertEqual(rendering.left_out["row metadata"], [1, META_BYTES])
+
+    def test_transport_row_counts_its_metadata_once_in_the_rest_of_the_line(self):
+        row = {"type": "custom-title", "timestamp": STAMP, "customTitle": "short", **META}
+        rendering = pages.render_transcript(rows_bytes(row))
+        self.assertNotIn("row metadata", rendering.left_out)
+        self.assertEqual(rendering.left_out["custom-title"], [1, len(line_of(row))])
+
+    def test_a_row_with_no_string_metadata_counts_none(self):
+        rendering = pages.render_transcript(rows_bytes(user("hello", isSidechain=False)))
+        self.assertNotIn("row metadata", rendering.left_out)
+
+
 class TextRowTests(unittest.TestCase):
     def test_system_and_queue_rows_print_every_string_and_count_ids_and_non_text(self):
         system = {"type": "system", "timestamp": STAMP, "content": "ok", "level": "info", "durationMs": 1234,

@@ -29,7 +29,9 @@ Readers were the only way to find waste a script can count.
 
 ## Result
 
-Run 0622b7786b16, listed and read by the code of 7fbcbbdcb (session 74021271, window 13:00Z to 13:27Z), under a 6 GB cap: exit 0, 10 s, 42 MiB. `moments: 50 (13 harness-caused)`, `transcripts: 78 read, 3098 not opened`, no line that did not parse, `shell steps not read: 413`.
+The reader run was on 7fbcbbdcb. Of this branch's own files only a docstring (`lane_sessions`) and docs differ since; the merge of origin/master (efd674f68) came after it too.
+
+Run 0622b7786b16 (session 74021271, window 13:00Z to 13:27Z), under a 6 GB cap: exit 0, 10 s, 42 MiB. `moments: 50 (13 harness-caused)`, `transcripts: 78 read, 3098 not opened`, no line that did not parse, `shell steps not read: 413`.
 
 | kind | moments |
 |---|---|
@@ -64,6 +66,8 @@ An earlier run, 2969aa165e38, was listed by the base code and ended incomplete a
 ## Watch
 
 The `shell steps not read` count of the next run: a re-read through a step the shell reader cannot split makes no moment.
+
+A run with a forked lane (`herdr-worktree --fork`): a moment before the fork is expected to print once under the parent and once under the fork. Read from the code only, not verified on a real forked transcript.
 
 ## Back-out
 

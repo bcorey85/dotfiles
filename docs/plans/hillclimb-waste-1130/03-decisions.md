@@ -232,6 +232,11 @@ Phase 4 and 5
   Dropped by the lane: in this lane's 124 transcripts (16 compactions in the main one) no user or assistant row repeats a tool result. Only `api-request-blob` rows do, and `makes_own_calls` skips them. Whether one of those 124 was resumed was not checked.
 - No further simplify round: /review, CI, freeze, reader run.
 
+### 27. Branch-wide review of 4d9769277 (ruled by session agent-evals-c3, 2026-11-30)
+- Fixed: the `lane_sessions()` docstring and spec.md:199 say an old fork parent is "not read whole", as AC20 and G1 do. CI reruns; no new reader run.
+- Ask, ruled no change: a forked lane's transcript holds its parent's rows, so a parent moment can print under both. Reason: only a run with a forked lane meets it. It is named in the change note's Watch section as unverified; no queue item.
+- origin/master is merged before the last CI run. Master had moved from 0dcfaf3db to efd674f68 by then.
+
 ## Direction & Constraints
 
 ### Conduct (agent-evals-c3, 2026-11-30)

@@ -48,7 +48,7 @@ def lane_sessions(session_id, heads, until_epoch=None, since_epoch=None):
     """The LaneScan of the lanes that session `session_id` started. `heads` is the command's
     `run_transcripts.HeadCache`. A transcript call made after `until_epoch` (when given) is skipped before its branch
     is read, and so is a lane entry started after it. A file last written before `since_epoch` is old: an old fork
-    parent is not opened, the first-branch search stops at BRANCH_SEARCH_BYTES in every file, and the any-row search
+    parent is not read whole, the first-branch search stops at BRANCH_SEARCH_BYTES in every file, and the any-row search
     of a forked lane stops there only in an old file. Raises LaneBranchError for
     a call whose branch the shell expands (`call_branch`)."""
     sessions = []

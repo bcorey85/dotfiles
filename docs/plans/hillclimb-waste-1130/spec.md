@@ -196,7 +196,7 @@ A result that quotes the stored mark prints once, and four row kinds leave the p
 **File**: `claude/.claude/scripts/lib/lane_sessions.py`
 **Changes**: `lane_sessions(session_id, heads, until_epoch=None, since_epoch=None)`. An old file is one `written_before` `since_epoch`; a file written in the window keeps today's whole reads.
 - `_launcher_rows` reads line by line and skips an old copy.
-- An old fork parent is not opened. No call counts as inherited from it, so its lanes join the run, and one note names the parent.
+- An old fork parent is not read whole. No call counts as inherited from it, so its lanes join the run, and one note names the parent.
 - `_read_head` and `_parent_row_ids` take an old file's fork parents from its head rows (`run_transcripts.fork_parents`).
 - `_first_branch` on every file, and `_holds_branch` on an old file, search at most `BRANCH_SEARCH_BYTES = 4 * 1024 * 1024`. Each time a search stops there with no answer, a note names the session, once for each session.
 - The notes join `LaneScan.notes`. `_parent_row_ids` and `_HeadTable` hand their notes back; no module state.

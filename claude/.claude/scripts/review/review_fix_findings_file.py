@@ -1,12 +1,14 @@
 """review_fix_findings_file.py: the findings file `review_fix.py asks-done` writes for the fix run: the finding text of
 each accepted or modified ask, the file itself, and the checks of whether the file still holds a packet's asks."""
+import uuid
+
 import approval_restore
 import plan_format
 import script_utils
 from handback import is_plan_impact_ask
 from review_asks import APPLIED, MODIFIED, REJECTED, USER_RULED_KEY
 from review_fix_deciders import ask_deciders
-from review_fix_state import ASK_FINDINGS_NAME, review_fix_dir
+from review_fix_state import ASK_FINDINGS_NAME, FINDINGS_PACKET_KEY, review_fix_dir
 from ruled_change_text import SESSION_CLAUSE, UNNAMED_CLAUSE, USER_CLAUSE, changed_text
 from script_utils import one_line
 
@@ -80,6 +82,21 @@ def write_findings_file(finding_lines):
     findings_text = findings_file_text(finding_lines)
     script_utils.write_text_atomically(findings_file, findings_text)
     return findings_file
+
+
+def move_other_findings_aside(state):
+    """Moves a findings file that another packet's ruling wrote to a new name beside it, so the write that follows
+    loses no ask. The line that names the new path and the packet, or no line when nothing moved."""
+    findings_file = review_fix_dir() / ASK_FINDINGS_NAME
+    file_packet_id = state.get(FINDINGS_PACKET_KEY)
+    if not findings_file.exists() or file_packet_id == state["packet_id"]:
+        return []
+    moved_name = f"{findings_file.stem}-{uuid.uuid4().hex}{findings_file.suffix}"
+    moved_file = findings_file.with_name(moved_name)
+    script_utils.move_aside(moved_file.parent, ASK_FINDINGS_NAME, moved_file.name, "review_fix.py asks-done")
+    if not moved_file.exists():
+        return []
+    return [f"The findings file held the asks of packet {file_packet_id or 'not on record'}; it is now {moved_file}."]
 
 
 def findings_file_holds(finding_lines):

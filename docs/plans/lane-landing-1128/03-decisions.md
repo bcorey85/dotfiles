@@ -279,6 +279,38 @@ As agent-evals-15 reported it, the user ruled on 2026-11-28 that no test suite o
 - **Choice:** A dotfiles lane commits and pushes its own branch itself, with no wait for the user; the user approves master only (agent-evals CLAUDE.md, f98ca30c). It covers every commit of `feature/auto-merge-gate`, the Phase 1 fix of run 46271338419 included. Per phase, after its review converges: stage only the branch's own files, commit, run `pull_keep_index.py`, push the branch, and go on only when the script-tests run on that sha is green. A hook denial of a commit or push is a stop, reported to agent-evals-b9.
 - **Not covered:** master, `settings.json`, any CLAUDE.md outside the approved owner lines, and the landing.
 
+### 35. Phase 2 cap rulings — agent-evals-b9 (session), 2026-11-29
+- **Choice:** (A) Scope accepted: `lib/shell_command.py`, `lib/shell_command_words.py`, `lib/shell_expansion.py`, `tests/scripts/test_shell_command.py` and `tests/scripts/test_toolkit_self_location.py`, only for the raw-word reader and the allowlist lines. (B) Accepted: `gate_steps` reads unpeeled words; only a literal `cd` stands beside the gate step (the second is agent-evals-b9's ruling, not the fork's). (C) One fix round, then one converged review with the full-check gate skipped: read `-S` and `--split-string` as code only when the program is `env`; drop the `<` and ssh-tail guesses unless their first word is an interpreter or the script; each false deny found, plus `git log -S` and `rg -S`, gets a test that passes it; `-mmerge_gate` and `-mland_lane`, with and without arguments, are denied, the only land_lane change; `env -S`, `--split-string=` and the backtick span are denied, each with a test; the four helpers move only if the review confirms the module owner; docstrings and Back-out are fixed. Deleting reader code is preferred to adding it. No third round: a round that does not converge is a stop. (D) Known limit, glob and brace script words only: AC19 and AC20 each gain the exception sentence, and the rule 12 docstring carries it. agent-evals-b9 reports it to the user with the landing.
+- **Reasoning:** no parser sees every expanded script word; the script's own AC18 checks run in every form.
+- **Alternatives rejected:** more reader code for expanded words.
+- **Trade-off accepted:** a glob or brace form of the gate is not denied, for a coder included.
+
+### 36. Phase 1 review asks recorded — agent-evals-b9 (session), 2026-11-29
+- **Choice:** the two open phase asks of Phase 1 are recorded as accepted session rulings, as decision 31 items 1 and 2 ruled them.
+
+### 37. Phase 2 cut, replacing 35 A, C and D — agent-evals-b9 (session), 2026-11-29
+- **Choice:** (1) The expansion reading, `GateNaming`, the module-set check and the embedded code beyond HEAD's plus `env -S` and backticks are deleted. land_lane's verdicts change only by `-mland_lane`, `env -S` and backticks; a cProfile run keeps HEAD's verdict. (2) The three unruled asks are dropped with the code; `shell_expansion.py` and its test, and each `shell_command*.py` line the kept forms do not use, return to HEAD. (3) AC19, AC20 and the rule 12 docstring take this exception: "except a run whose script word the reader does not resolve: one reached through a variable, glob or brace expansion, or through a program the reader does not model; land_lane.py has the same limit. The committed script still runs AC18's checks; an altered copy does not." AC19's word "variables" stays for a path whose last part is the literal name. (4) Tests: every spec Denied, Allowed and Mentions line, the five earlier false denies, `env -S`, `--split-string=`, backtick, `-m` joined and split, and the three false denies of the last review. (5) One cut round, then one review; no new form to detect. A finding blocks only if it breaks a listed test, the trusted-path check, the bare-form coder deny or land_lane's HEAD verdicts, or denies a command that does not run the gate. Any other is recorded as a ruling under item 3's limit. (6) No convergence is a stop, and agent-evals-b9 takes it to the user.
+- **Reasoning:** each round of added reader code brought new false denies and new missed forms; an edited copy does not run AC18's checks, so the earlier exception text claimed too much.
+- **Alternatives rejected:** another round that adds forms to the reader.
+- **Trade-off accepted:** a run the reader does not resolve is not denied, for a coder included, the same as for land_lane.py.
+
+### 38. Decision 37 item 3's text widened — agent-evals-b9 (session), 2026-11-29
+- **Choice:** in AC19, AC20 and the rule 12 docstring, "one reached through a variable, glob or brace expansion" becomes "one reached through a variable, glob, brace expansion, process substitution or quoted command substitution, or a path built by command substitution".
+- **Reasoning:** the cut lets these forms pass, and HEAD's land_lane reader misses them too. agent-evals-b9 queues the gap for both scripts as a separate item; it is not fixed here.
+
+### 39. Phase 2 scope, replacing 37 and 35 A, C and D — the user, 2026-11-29, as agent-evals-b9 reported it; the build list and the review terms are agent-evals-b9's (session)
+- **Choice:** (the user) Phase 2 uses land_lane's detector as committed at f20d45bec, with only the script and module name as parameters. A session must use the gate's exact form, and coders are denied. Forms the reader misses are a listed limit. (agent-evals-b9) `shell_command.py`, `shell_command_words.py`, `shell_expansion.py` and their tests stay at f20d45bec. `land_lane_calls.py` gains `gate_steps`, the plain check with the literal-cd rule and `is_trusted_gate_path`, and land_lane's verdicts differ in 0 commands. The tests are the spec's Phase 2 list only. AC19, AC20, the rule 12 docstring, the spec and the change note carry one limit sentence, which replaces decision 38's text.
+- **Review:** (agent-evals-b9) one review with the full-check gate skipped. A finding blocks only if it breaks a listed test, the trusted-path check, the plain-form coder deny or a land_lane verdict; any other is recorded as ruled here, with no code. A repair pass for an unblocking finding is reverted and the run stops.
+- **Reasoning:** each round of added reader code brought new false denies and new missed forms.
+- **Alternatives rejected:** the `-m` joined, `env -S`, backtick, cluster and `-ok` readers.
+- **Trade-off accepted:** the user was told the cost: a missed form can run the gate, or an altered copy or environment that skips its checks.
+
+### 40. Phase 2 takes the converged tree — agent-evals-b9 (session), 2026-11-29
+- **Choice:** the review converged on the tree its two fix rounds left, and Phase 2 commits that tree. This changes decision 39's "test list only" and "revert and stop", which were agent-evals-b9's terms. `names_script` is replaced by `shell_command_words.word_names_command`, `runs_land_lane` by `runs_script(command, SCRIPT_NAME)`, and `MergeGateRuleTest` gains six denied forms. The land_lane verdicts differ in 0 of 1955 commands. The review fork's rejection of the owner-line ask is overruled: the scripts CLAUDE.md owner line names `runs_script` in Phase 3.
+- **Recorded, no code:** the plain form passes with no lane argument; a trailing `&` passes as plain; only the literal `python3` is plain; tests pin only `coder` of `CODERS`; each command is parsed twice.
+- **Reasoning:** both replacements keep the detector's behavior, which is what the user ruled on.
+- **Alternatives rejected:** hold until a review converges with no fix pass.
+
 ## Phase 0 test waiver (2026-11-28)
 
 Ruled by orchestrator agent-evals-15 (owner session) on 2026-11-28:

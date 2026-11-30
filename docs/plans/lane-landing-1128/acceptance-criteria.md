@@ -20,8 +20,8 @@
 - **AC16** — An edit to the scripts CLAUDE.md that touches only owner lines lands through the gate; any other edit to it goes to the user.
 - **AC17** — A branch that edits the gate itself, its path list, the push gate, the safety gates, the suite receipt tool or the suite entry script goes to the user.
 - **AC18** — The gate refuses to run from a lane's copy, or when its own file or any file it trusts differs from the main checkout's committed copy, and names the offending files.
-- **AC19** — Only the plain form `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>` (with optional base and remote) is let through; wrappers, variables, interpreter options, launchers, a lane-copy path or a missing target are denied.
-- **AC20** — A coder agent running the gate is denied.
+- **AC19** — Only the plain form `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>` (with optional base and remote) is let through; wrappers, variables, interpreter options, launchers, a lane-copy path or a missing target are denied; the reader is land_lane.py's: a run it does not see (such as through a variable, a substitution, env -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed script still runs AC18's checks, an altered copy or environment need not.
+- **AC20** — A coder agent running the gate is denied; the reader is land_lane.py's: a run it does not see (such as through a variable, a substitution, env -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed script still runs AC18's checks, an altered copy or environment need not.
 - **AC21** — Running land_lane.py from a session is still denied, and the denial points to the gate command.
 - **AC22** — A direct push of master from a session is still denied.
 - **AC23** — A lane that holds nothing master lacks reports "nothing to land", pushes nothing and exits success; a lane that is the main checkout itself stops.

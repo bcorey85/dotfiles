@@ -40,7 +40,11 @@
      ends an open merge as the command's only step besides `cd`/`pushd`/`popd` in a folder the gate read, when
      its staged paths all belong to the merge (merge_in_progress.py)
  12. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
-     rule sees it; only the user runs it, as a `!` line
+     rule sees it; only the user runs it, as a `!` line. A step that runs tools/merge_gate.py passes only as the plain
+     `python3 <main checkout's merge_gate.py> <lane worktree>` with only plain `cd <dir>` steps before it, and never for
+     a coder; the reader is land_lane.py's: a run it does not see (such as through a variable, a substitution, env
+     -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed
+     script still runs AC18's checks, an altered copy or environment need not.
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.
@@ -436,19 +440,34 @@ def run(raw):
         check_branch(call)
 
     check_shared_clone_commit(command, calls, payload_cwd)
-    check_land_lane(command)
+    check_land_lane(payload, command)
     check_push_reviewed(command, calls, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
 
 
-def check_land_lane(command):
+def check_land_lane(payload, command):
     """Rule 12: a step that runs tools/land_lane.py, which pushes to master inside Python, where no git-push rule sees
-    the push. Fails closed like the rest of the gate: a step the parser cannot read is still cut on its operators."""
-    if not land_lane_calls.runs_land_lane(command):
+    the push. A command that runs merge_gate.py passes only in its plain form with the trusted script word, and never
+    for a coder.
+    Fails closed like the rest of the gate: a step the parser cannot read is still cut on its operators."""
+    if land_lane_calls.runs_script(command, land_lane_calls.SCRIPT_NAME):
+        raise DenyError("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
+                        "Do not run it. Hand the user the `!` line that runs it instead. To land a lane branch, run "
+                        "`python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`.")
+    steps = land_lane_calls.gate_steps(command)
+    if not steps:
         return
-    raise DenyError("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
-                    "Do not run it. Hand the user the `!` line that runs it instead.")
+    agent_type = jq_str(jq_get(payload, "agent_type"))
+    if script_utils.CODERS.match(agent_type):
+        raise DenyError("[git-discipline-gate] merge_gate.py pushes to master; a coder never runs it.")
+    home = os.path.expanduser("~")
+    if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home) for step in steps):
+        return
+    raise DenyError("[git-discipline-gate] merge_gate.py runs only as `python3 ~/.claude/scripts/tools/"
+                    "merge_gate.py <lane worktree> [--base B] [--remote R]`: the main checkout's copy, with no "
+                    "wrapper, variable, quote, redirection, pipe, interpreter option or launcher, and no other step "
+                    "in the command but a plain `cd <dir>` before it.")
 
 
 def bare_commit_in_shared_clone(call, directory, sole_step=None):

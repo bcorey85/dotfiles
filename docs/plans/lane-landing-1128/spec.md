@@ -15,7 +15,7 @@ One command, `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`, la
 
 - [x] Phase 0: Contracts — the path owner and its config, frozen at plan approval (risk: high)
 - [x] Phase 1: Walking skeleton — merge_gate.py with every check, the pull before the push and the retry recompute (risk: high)
-- [ ] Phase 2: Rule 12 allows the gate's own form and denies coders (risk: high)
+- [x] Phase 2: Rule 12 allows the gate's own form and denies coders (risk: high)
 - [ ] Phase 3: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
@@ -400,6 +400,11 @@ The case table for the path rules lives in `test_merge_gate_paths.py` only. `tes
 - Phase 1 also changes `claude/.claude/scripts/lib/script_utils.py` (`agent_evals_dir`), `claude/.claude/scripts/gates/settled_lessons_hook.py` and `tests/scripts/test_script_utils.py` (agent-evals-15, 2026-11-28).
 - `github_run.py` reads `git remote get-url <remote>` and passes `--repo <url>` to `gh run list` and `gh workflow run`, so the run is read from the repo that was pushed to (agent-evals-15, 2026-11-28).
 - Phase 1 also changes `tests/changed_scope.py` (one `SIGNAL_BUT_NO_PROMPT_READ` entry) and `tests/scripts/test_toolkit_self_location.py` (one `ALLOWED_HITS` entry): run 46271338419 on 68df00d96 was red on both lists (agent-evals-b9, 2026-11-29).
+- Phase 2 also changes `tests/scripts/test_toolkit_self_location.py` (two `ALLOWED_HITS` lines for the deny texts), and no shell module (the user, 2026-11-29).
+- `plain` in `gate_steps` is True only for the last step of a command that holds no quote, variable, redirection or pipe and has only `cd` to one literal word before it; `words[0]` is `python3` (agent-evals-b9 and the user, 2026-11-29).
+- `shell_command_words.word_names_command` replaces `names_script`, and `runs_script(command, SCRIPT_NAME)` replaces `runs_land_lane` (agent-evals-b9, 2026-11-29).
+- `MODULE_NAMES` holds both module names in place of `GATE_MODULE_NAME`.
+- Rule 12's limit (the user, 2026-11-29): the reader is land_lane.py's: a run it does not see (such as through a variable, a substitution, env -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed script still runs AC18's checks, an altered copy or environment need not.
 
 ## References
 

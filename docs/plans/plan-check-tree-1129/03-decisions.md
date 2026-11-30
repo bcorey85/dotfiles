@@ -266,15 +266,14 @@
 - Ruled by agent-evals-c3-owner (criteria owner `session`), 2026-11-29. Not the user's ruling. No Done when line changes.
 
 ### 36. The fix-diff gate as run
-- **Result:** PASS WITH WARNINGS, 0 critical, high or medium findings; 385 targeted tests, 0 failed. Two low findings: the scope comment in the spec (fixed as text), and one redundant `assertNotIn` in `test_plan_ban_check.py`, kept; its deletion is an open ask for the user.
+- **Result:** PASS WITH WARNINGS, 0 critical, high or medium findings; 385 targeted tests, 0 failed. Two low findings: the scope comment in the spec (fixed as text), and one redundant `assertNotIn` in `test_plan_ban_check.py`, kept; its deletion was an ask for the user (decision 37).
 - **Not read by the gate:** `plan_named_path_check.py`, `plan_check.py` (run only), the bodies of `test_plan_named_path_check`, `test_git_tree_files`, `test_import_statements` and `test_code_text`, the ticket, the research file, the review round files, the decision log before about line 44, the rest of the spec, `toolkit-script-rules.md`.
 - **Earlier gate's ask:** whether a docstring-only edit of a production file makes decision 28's rows stale is answered by decision 30's Staleness line, which decisions 33 and 34 replace for later code.
 - Recorded by agent-evals-6b, 2026-11-29. No Done when line changes.
 
-### 37. The redundant assertion in `test_plan_ban_check.py`: recommendation, ask open
-- **Recommendation:** keep the `assertNotIn` at line 207. Keeping it removes no test line and changes no acceptance criterion.
-- **Status:** the ask of decision 36 stays open until the user answers; `verify-log` accepts only the user's ruling.
-- Recommended by agent-evals-c3-owner, a session, 2026-11-29. No ruling. No Done when line changes.
+### 37. The redundant assertion in `test_plan_ban_check.py` stays
+- **Ruling:** keep the `assertNotIn` at line 207. Keeping it removes no test line and changes no acceptance criterion. This closes the ask of decision 36.
+- Ruled by the user, 2026-11-29, to agent-evals-c3; recorded by agent-evals-6b. No Done when line changes.
 
 Decisions 2 to 18, where no ruling is named, are ruled by this session (criteria owner `session`), 2026-11-29.
 

@@ -19,7 +19,7 @@
 - [x] Phase 1: Walking skeleton — a ban grep that hits an unlisted file fails the plan (risk: low)
 - [x] Phase 2: A path marked new that exists fails the plan (risk: low)
 - [x] Phase 3: An importer outside the file list fails the plan — atomic: the moved tables and the import reader have no caller without the check (risk: low)
-- [ ] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [x] Phase 4: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
 
 ## Decisions
 
@@ -556,7 +556,7 @@ Add `lib/declared_names.py`, `lib/import_statements.py` and `code/plan_importer_
 - [x] **CI-verified**: the GitHub script-tests run on the pushed hash is green. No full suite runs on this machine.
   - run 46342609224 on `f5ec928cb`: success. Later commits of this close pass change only this plan folder.
 - [x] **Agent-run**: every reviewer finding is fixed, shown wrong, or (an ask that changes a ticket AC) put to the user.
-  - branch review on `87006111c`: PASS, no finding; the fix-diff gate's two low findings are the scope comment (fixed) and the redundant assertion, put to the user and unanswered (decision 37).
+  - branch review on `87006111c`: PASS, no finding; the fix-diff gate's two low findings are the scope comment (fixed) and the redundant assertion, kept on the user's ruling (decision 37).
 - [x] **Agent-run**: the fix-diff gate passed.
   - PASS WITH WARNINGS, 0 critical, high or medium findings, 385 targeted tests, 0 failed; scope in decision 36.
 - [x] **Agent-run**: every acceptance criterion is mapped to a test or explicitly retired.

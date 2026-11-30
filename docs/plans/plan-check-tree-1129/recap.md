@@ -7,7 +7,7 @@ Run `git diff --stat` against the plan's base. The product files are `plan_ban_c
 
 ### Close pass
 - Fix-diff gate: PASS WITH WARNINGS, 385 targeted tests, 0 failed. It did not read every file: decision 36 lists those left out.
-- Branch review on `87006111c`: PASS, no finding. One low finding, the redundant assertion, is an open ask for the user (decision 37: keep it, as recommended).
+- Branch review on `87006111c`: PASS, no finding. One low finding, the redundant assertion, stays on the user's ruling (decision 37).
 - Phase 1's closing review was denied and never run (decision 20). A test edit was denied and dropped (decision 30).
 
 ### Criteria changes (session rulings, none the user's)
@@ -35,7 +35,6 @@ Run in a scratch repo with a committed tree; the plan file is uncommitted, so th
 - [ ] AC17: read `git diff` of `agents/plan-reviewer.md` and each CLAUDE.md. Any edit there comes from a merged branch, not from this plan.
 
 ### Open items
-- The user's ruling on the redundant assertion.
 - The smoke checklist and AC17 are the user's.
 - `adr: no PR yet`.
 

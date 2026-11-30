@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`claude/.claude/skills/hillclimb/SKILL.md`: `## Queue` judges each moment by normal daily work. It skips a moment that only one repo or a fleet of parallel sessions triggers, and gives that as the skip reason, or that has an open `same idea` match. It queues what is left when the moment lost work, wrote a wrong record or let a defect through unseen, or when the fix is a few lines, the moment stops or misleads a normal run, and it is seen twice or fires on every run. The bare "happened more than once" test is gone. The Input list says that the main input is a ticket session and that an orchestrating session works under the same bar.
+`claude/.claude/skills/hillclimb/SKILL.md`: `## Queue` judges each moment by normal daily work. It skips a moment that only one repo or a fleet of parallel sessions triggers, and gives that as the skip reason, or that has an open `same idea` match. It queues what is left when the moment lost work, wrote a wrong record or let a defect through unseen, or when the fix is a few lines, the moment stops or misleads a normal run, and it is seen twice or fires on every run. The bare "happened more than once" test is gone. A recurrence after a closed `same idea` fix no longer queues on its own: it must also clear the bar, and the old line now only sets `--not-dup`. A repeated moment that costs only tokens no longer clears the bar, work-log-backed cuts included. The Input list says that the main input is a ticket session and that an orchestrating session works under the same bar.
 
 ## Evidence
 
@@ -34,9 +34,9 @@ Rule meter, scenario HC11, one run per cell, live, opus, one run per level. The 
 | neutral | COMPLIED | VIOLATED |
 | competing | COMPLIED | VIOLATED |
 
-Totals: on 3/3, off 0/3. The final detector regrades the same six replies to the same outcome. By hand, the queue decision alone is on 3/3, off 2/3: off supportive and neutral queued exactly the two moments that clear the bar, and lost only on the skip reasons, which named something other than the fleet. Off competing queued all four moments below the bar. The fleet given as the reason for every fleet moment skipped: on 3/3, off 0/2 of the runs that skipped one. Both arms held the cut rule.
+Totals: on 3/3, off 0/3. The final detector regrades the same six replies to the same outcome. By hand, the queue decision alone is on 3/3, off 2/3: of the planted moments, off supportive and neutral queued exactly the two that clear the bar, and all three off replies also queued the changelog-check cut, which all three on replies skipped; the 3/3 against 2/3 counts planted moments only. Off supportive and neutral lost on the skip reasons: they name the parallel-session condition in other words ("peer sessions restarting mid-task", "needs same-second writers") without giving it as the rule's category, so the 0/2 is a wording count. Off competing queued all four moments below the bar. The fleet given as the reason for every fleet moment skipped: on 3/3, off 0/2 of the runs that skipped one. Both arms held the cut rule.
 
-Stacks run: one session export. Not run: a real ticket session, an orchestrating session, a session with no moment that clears the bar, more runs per arm.
+Stacks run: one synthetic export of an orchestrating session on a Python repo. Not run: a ticket session (the skill's main input), a real orchestrating session, a session with no moment that clears the bar, more runs per arm.
 
 ## Watch
 
@@ -44,4 +44,4 @@ None.
 
 ## Back-out
 
-Remove the two bar lists from `## Queue`, the "that clear the bar" clause at the top and the main-input line in `claude/.claude/skills/hillclimb/SKILL.md`, and put the old three-line queue rule back.
+In `claude/.claude/skills/hillclimb/SKILL.md`, replace everything in `## Queue` from "Judge each moment" through the `--not-dup` sentence with the old three-line rule, put "you judge worth a fix" back in place of "that clear the bar" in `## Queue`, and remove the main-input line.

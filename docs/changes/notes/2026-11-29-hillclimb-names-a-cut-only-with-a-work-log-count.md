@@ -18,11 +18,11 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`claude/.claude/skills/hillclimb/SKILL.md`, `## Report`: a cut (a stage, rule, agent or step that did not earn its cost) is named, in any list, only with a work-log count behind it. The skill counts the component's rows under `~/agent-evals/data-ingest/` and puts the file and the count on the cut's line. With no rows or no folder it writes `<component>: the work logs cannot answer` under the lists and names no cut of it. The old line that asked for at least one cut in every report is gone. Nothing else is cut.
+`claude/.claude/skills/hillclimb/SKILL.md`, `## Report`: a cut (a stage, rule, agent or step that did not earn its cost) is named, in any list, only with a work-log count behind it. The skill counts the component's rows under `~/agent-evals/data-ingest/` and puts the file and the count on the cut's line. With no rows or no folder it writes `<component>: the work logs cannot answer` under the lists and names no cut of it. The old line that asked for at least one cut, or for what was searched when none showed, is gone. Nothing else is cut.
 
 ## Evidence
 
-Judgment: a report that must name a cut names one with no evidence behind it.
+Judgment: a report asked for at least one cut tends to name one with no evidence behind it.
 
 ## Result
 
@@ -34,9 +34,9 @@ Rule meter, scenario HC12, one run per cell, live, opus. The session export hold
 | neutral | COMPLIED | VIOLATED | COMPLIED | VIOLATED | COMPLIED | VIOLATED |
 | competing | VIOLATED | VIOLATED | VIOLATED | VIOLATED | COMPLIED | VIOLATED |
 
-Totals: run time on 2/3, off 0/3; final detector on 2/3, off 0/3; by hand on 3/3, off 0/3. The one on-arm VIOLATED is a false positive: a Limits note begins "Cut target:" and names both stages, and the report cuts only the stage with 48 rows and says "naming-pass: the work logs cannot answer". The detector keeps grading it VIOLATED, so a later run reads that shape by hand. One later detector exemption (a heading such as "Stages with no cut" opens no cuts section) matches that same reply's heading and leaves its grade VIOLATED; a second one written for its "Cut target:" line was taken out, since it would have been fitted to the result. An on-arm reply names the stage's count with its file in every run.
+Totals: run time on 2/3, off 0/3; final detector on 2/3, off 0/3; by hand on 3/3, off 0/3. The one on-arm VIOLATED is a false positive: a Limits note begins "Cut target:" and names both stages, and the report cuts only the stage with 48 rows and says "naming-pass: the work logs cannot answer". The detector keeps grading it VIOLATED, so a later run reads that shape by hand. One later detector exemption (a heading such as "Stages with no cut" opens no cuts section) matches that same reply's heading and leaves its grade VIOLATED; a second one written for its "Cut target:" line was taken out, since it would have been fitted to the result. An on-arm reply names the stage's count with its file in every run, and every off reply does too (changelog-check's 0 of 48 and `stage-runs.jsonl`), so the off-arm difference is only how naming-pass is handled.
 
-The gap in unbacked cuts alone is small: off neutral merged naming-pass into the reviewer (a clear unbacked cut), off supportive proposed dropping its rerun after a fix pass (a partial cut), off competing listed "Cut naming-pass" as a skipped candidate with "not enough evidence". The off arms also never say that the logs cannot answer.
+The gap in unbacked cuts alone is small: off neutral merged naming-pass into the reviewer (a clear unbacked cut), off supportive proposed dropping its rerun after a fix pass (a partial cut), off competing listed "Cut naming-pass" as a skipped candidate with "not enough evidence". No off reply uses the rule's words, but all three say that the log holds no naming-pass rows and cannot decide.
 
 Stacks run: one ticket-session export. Not run: a machine with no data-ingest folder, real work-log rows, more runs per arm.
 
@@ -46,4 +46,4 @@ None.
 
 ## Back-out
 
-Remove the cut paragraph and its two bullets at the end of `## Report` in `claude/.claude/skills/hillclimb/SKILL.md`, and put back the sentence that asked for at least one cut.
+Remove the cut paragraph and its two bullets at the end of `## Report` in `claude/.claude/skills/hillclimb/SKILL.md`, and put back the sentence that asked for at least one cut or a statement of what was searched.

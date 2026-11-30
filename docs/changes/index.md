@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1369 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1371 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
 Latest change: 2026-11-30, [A go-ahead covers landing a dotfiles lane through merge_gate.py](notes/2026-11-30-a-go-ahead-covers-landing-a-dotfiles-lane-through.md).
 

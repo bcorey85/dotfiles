@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1406 changes
+1407 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -24,6 +24,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [code-reviewer stops on credential reads instead of working around them](notes/2026-12-04-code-reviewer-stops-on-credential-reads-instead-of.md) [agent/code-reviewer] Carved credential files (.npmrc, .env, .pypirc, .netrc, keys/tokens) out of code-reviewer's blocked-command workaround rule so reviewers never read or print them and stop immediately on a blocked credential read.
 * [Hillclimb records a sighting on each open match that clears the bar](notes/2026-12-04-hillclimb-records-a-sighting-on-each-open-match.md) [skill/hillclimb, script/build-queue] Hillclimb runs build_queue.py sighting on open matches that clear the bar and lists them under Raised, adding each new sighting's measured cost into queue order.
 * [Hillclimb report names every skipped work defect and the three costliest skipped waste moments](notes/2026-12-04-hillclimb-report-names-every-skipped-work-defect.md) [skill/hillclimb] Under Skipped after the counts, hillclimb lists each skipped defect in the work and the three costliest skipped waste moments with their price lines while keeping the rest as counts.
 * [Hillclimb queue items carry measured session waste and build_queue orders open work by it](notes/2026-12-04-hillclimb-queue-items-carry-measured-session-waste.md) [skill/hillclimb, script/build-queue] Hillclimb passes --session-cost and --session-count on build_queue.py new, and build_queue.py orders items of the same hotfix state by summed measured cost largest first.

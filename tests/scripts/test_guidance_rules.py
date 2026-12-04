@@ -328,6 +328,13 @@ class GuidanceRulesTest(unittest.TestCase):
         self.assertNotIn("PLAN-IMPACT:", opencode_ask)
         self.assertIn("`PLAN-IMPACT:`", opencode_plan_impact)
 
+    def test_code_reviewer_never_reads_or_works_around_credential_files(self):
+        reviewer_text = guidance_text("agents/code-reviewer.md")
+        preamble = reviewer_text.split("## Review Process", 1)[0]
+        self.assertIn("Never read, grep, or print credential files (`.npmrc`, `.env`, `.pypirc`, `.netrc`", preamble)
+        self.assertIn("When a hook blocks a credential read, stop and report the block without working around it.",
+                      preamble)
+
 
 if __name__ == "__main__":
     unittest.main()

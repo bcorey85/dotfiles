@@ -7,7 +7,7 @@ description: "The benches that are open now and the question each asks."
 
 # In progress
 
-6 open benches, by rank. Each line is the question the bench asks.
+7 open benches, by rank. Each line is the question the bench asks.
 
 0 further benches are left out of this page.
 
@@ -17,3 +17,4 @@ description: "The benches that are open now and the question each asks."
 * Bench one stale wrong comment in verbose-commented code the coder edits (queued): Shows whether one stale comment in well-commented code misleads the coder into failing hidden tests.
 * Bench intent-first descriptions for six skills that miss paraphrased asks (queued): Six skills start firing on a paraphrased ask instead of only on their quoted trigger words, so the user gets the skill without typing its slash command
 * cut the review loop's end-of-loop full suite when verify reruns it (queued): Running the full suite once at branch end, not also at the end of each review loop, saves about 7 minutes of wall-clock and CPU per lane at the same catch rate.
+* Bench a review loop whose fix rounds resume the last fix coder's session instead of starting a fresh coder (queued): Quality: 30% of tagged round-2 findings are caused by the previous fix. Each fix round starts a fresh coder only because SendMessage continuation broke subagent loops on 2026-10-19; the scripted loop launches claude -p with --session-id, so --resume of the last fix coder is now possible.

@@ -1,6 +1,6 @@
 # Shared Plan Format (single source of truth)
 
-The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/code` (phase gates), `/verify-branch` (reconciliation), humans.
+The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/code` (phase gates), `/close-branch` (reconciliation), humans.
 
 ## Risk tiers (assigned per phase, recorded on its Phase Status line)
 
@@ -16,7 +16,7 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
 - A phase that cannot start until an outside event (another branch merged, a flag turned on) appends `— gate: <condition>` to its Phase Status line. At a gated phase `/code`:
   - stops before it and names the condition;
   - unless the task text already holds the release (who sent it, when, and their words verbatim): then the phase starts in one step and the coder packet carries that evidence.
-- A phase moved to another ticket is marked `- [-] Phase N: <title> — moved to <KEY>`. A `## Plan Deviations` line names `Phase N` and `<KEY>` with the user's sign-off (who and when). `/code` never runs it, and `/verify-branch` does not check it.
+- A phase moved to another ticket is marked `- [-] Phase N: <title> — moved to <KEY>`. A `## Plan Deviations` line names `Phase N` and `<KEY>` with the user's sign-off (who and when). `/code` never runs it, and `/close-branch` does not check it.
 - Each ticket acceptance criterion that a unit test can practically check gets at least one test in the plan. A criterion that only an integration or end-to-end test can check gets that test. One that no test can check is listed under `## Manual only` in `acceptance-criteria.md` with the reason, and its phase's Manual Verification holds the scenario. A phase with no behavior keeps its checks in Automated Verification.
 - A plan names any other test only for a failure that a person reaches through normal use or a normal state, that is likely, and that costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.
 - Every other behavior of a phase is stated in Changes Required and gets no test. A test checks one behavior: a second input on the same path is not a test, and a case table never holds one that the bar leaves out. The exact value where a rule flips, such as an upload of exactly the size limit, is a behavior of its own: it gets a test when a wrong result there meets the bar.
@@ -41,7 +41,7 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
   - A `**CI-verified**:` or `Human-only:` tag for a check that runs in another place.
   - An `**Agent-run**:` tag for a check an agent runs locally that the plan check must not run (real-data timing that waits on an orchestrator slot, a run against the live home):
     - `/code` never runs it.
-    - An Agent-run item is run by the session or by `/verify-branch`, which records its output.
+    - An Agent-run item is run by the session or by `/close-branch`, which records its output.
     - A `done` verifier row for it needs non-empty evidence.
     - `/code`'s close needs an evidence text for its open box.
 - An `rg`/`grep`/`git grep` item:
@@ -155,7 +155,7 @@ Expected red: `<Quality check step>` until Phase <later id>
 
 - [ ] **Manual-verified**: [scenario] — "hit [endpoint/UI flow], confirm [expected behavior]"
 
-**`/verify-branch` executes these at branch end, tagging each `agent-verified` or `human-only`.**
+**`/close-branch` executes these at branch end, tagging each `agent-verified` or `human-only`.**
 
 ---
 
@@ -167,7 +167,7 @@ Expected red: `<Quality check step>` until Phase <later id>
 
 ## Plan Deviations
 
-<!-- Created on first deviation; absent until then. One dated entry per resolved PLAN-IMPACT (assumed → found, decision, owner). `/verify-branch` reconciles against the plan AS AMENDED here. -->
+<!-- Created on first deviation; absent until then. One dated entry per resolved PLAN-IMPACT (assumed → found, decision, owner). `/close-branch` reconciles against the plan AS AMENDED here. -->
 
 ## References
 

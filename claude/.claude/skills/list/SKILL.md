@@ -1,6 +1,7 @@
 ---
 name: list
-description: List the changes proposed in this conversation as one numbered list, best first, so the user can pick them by number. Use after an audit, review, research pass or plan that proposed edits. Triggers on "ol of proposed changes", "list the proposed changes", "numbered list of changes", "what are you proposing", "/list".
+description: List the changes proposed in this conversation as one numbered list, best first, so the user can pick by number.
+disable-model-invocation: true
 ---
 
 # List — the proposed changes as a numbered list

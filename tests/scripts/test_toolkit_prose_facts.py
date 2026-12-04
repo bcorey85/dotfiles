@@ -72,8 +72,8 @@ def section_of(text, heading):
 
 
 class ToolkitProseFactsTest(unittest.TestCase):
-    def test_verify_branch_does_not_call_itself_the_only_run_site(self):
-        self.assertNotIn("only run site", skill_text("verify-branch"))
+    def test_verify_branch_skill_is_removed_in_favor_of_close_branch(self):
+        self.assertFalse((CLAUDE_DIR / "skills" / "verify-branch" / "SKILL.md").exists())
 
     def test_orient_boundaries_state_its_only_writes(self):
         boundaries = section_of(skill_text("orient"), "Boundaries")
@@ -88,7 +88,7 @@ class ToolkitProseFactsTest(unittest.TestCase):
 
     def test_plan_verifier_and_test_intent_reviewer_name_close_branch(self):
         expected_names = {
-            "plan-verifier": ("/verify-branch", "/close-branch"),
+            "plan-verifier": ("/close-branch",),
             "test-intent-reviewer": ("/test-audit", "/close-branch", "scope: bug-pinning"),
         }
         for agent, names in expected_names.items():

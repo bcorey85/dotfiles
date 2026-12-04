@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1404 changes
+1406 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -29,6 +29,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [Hillclimb queue items carry measured session waste and build_queue orders open work by it](notes/2026-12-04-hillclimb-queue-items-carry-measured-session-waste.md) [skill/hillclimb, script/build-queue] Hillclimb passes --session-cost and --session-count on build_queue.py new, and build_queue.py orders items of the same hotfix state by summed measured cost largest first.
 * [Hillclimb raises an open match that loses work, writes a wrong record, or ships unseen](notes/2026-12-04-hillclimb-raises-an-open-match-that-loses-work.md) [skill/hillclimb] When an open same-idea match loses work, writes a wrong record, or ships a defect unseen and is not yet a hotfix, hillclimb marks it with build_queue.py set --hotfix and lists it under Raised.
 * [Hillclimb reader brief moves to its own file and drops non-defects](notes/2026-12-04-hillclimb-reader-brief-moves-to-its-own-file-and.md) [skill/hillclimb] The hillclimb reader brief lives in skills/hillclimb/reader-brief.md so each reader launch is a one-line prompt, and readers list only real waste or defects.
+* [triage, todos, list and debug skills are user-invoked only](notes/2026-12-04-triage-todos-list-and-debug-skills-are-user.md) [skill/triage, skill/todos, skill/list, skill/debug] Four unused or non-triggering skills leave the always-loaded model skill list and keep one-line slash-menu descriptions, cutting routing noise while staying reachable via slash commands.
 * [Hillclimb queue template: Done when asks for a command or file read](notes/2026-11-30-hillclimb-queue-template-done-when-asks-for-a.md) [skill/hillclimb] The Done when line of the hillclimb queue template asks for a command or a file read that shows the result, and names a test only for a bug that loses work, writes a wrong record, crashes or ships a defect unseen.
 * [hillclimb reads print whole pages, limit by bytes, one page per call](notes/2026-11-30-hillclimb-reads-print-whole-pages-limit-by-bytes.md) [skill/hillclimb, script/hillclimb-reads, script/transcript-pages] A hillclimb page print is limited in UTF-8 bytes to fit the Bash result, a Bash call prints one page, a refused quote prints no page body, and a quote must come from the end of the page.
 * [The script-tests GitHub run splits its test jobs over six parts](notes/2026-11-30-the-script-tests-github-run-splits-its-test-jobs.md) [script/parallel-tests, script/tests-run, script/suite-receipt] The script-tests GitHub run splits its test jobs over six runners, and one final job checks that the parts together ran every test.
@@ -39,6 +40,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Delete verify-branch and consolidate branch closing into close-branch](notes/2026-12-04-delete-verify-branch-and-consolidate-branch.md) [skill/verify-branch, skill/close-branch, rule/orchestration, shared/lane-brief, agent/plan-verifier] Deletes the duplicate verify-branch skill and folds its referenced exit-code, logging, and Jira-refetch blocks into close-branch so every branch exit runs one canonical skill.
 * [Second cull-all run removes 86 review loop tests](notes/2026-11-30-second-cull-all-run-removes-86-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 514 to 428 tests after the second cull-all run, on the user's yes to a shown list.
 * [First cull-all run removes 65 review loop tests](notes/2026-11-30-first-cull-all-run-removes-65-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 579 to 514 tests after the first cull-all run, on the user's yes to a shown list.
 * [73 low-value tests are deleted from three script test files](notes/2026-11-30-73-low-value-tests-are-deleted-from-three-script.md) [script/review-fix, script/git-discipline-gate, script/verify-prep, script/verify-log] 73 tests the user approved for deletion are gone from the test files of review-fix, the git discipline gate and the verify-branch scripts.

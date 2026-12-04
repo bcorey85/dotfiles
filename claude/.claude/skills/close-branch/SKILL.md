@@ -10,6 +10,8 @@ One pass over the finished branch: every reviewer reads the same tree at once, o
 
 ## Step 1: scripts first
 
+When the task dir has a `00-ticket.md`, first refetch the ticket per `~/.claude/skills/_shared/jira-ticket.md` and rewrite that file's `## Comments` section from it.
+
 Run these from the repo root, in one response:
 
 ```bash
@@ -17,7 +19,16 @@ Run these from the repo root, in one response:
 python3 ~/.claude/skills/refactor/scripts/refactor_flow.py branch-prep
 ```
 
-verify-prep's exit codes are those in `~/.claude/skills/verify-branch/SKILL.md` Step 0; follow that table. Note the merge-base it prints as `<base>`, and pass `--base <base>` to `branch-prep` when the two bases differ. Then run, in one response:
+`verify-prep` exit codes:
+
+| Exit | Meaning                                                                                                            | Do                                                                                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | ready                                                                                                              | continue with the printed prompts                                                                                                                                                  |
+| 2    | loud failure (no criteria, missing file, no base, empty diff, detached HEAD, unknown option, bad notes-paths list) | report the message to the user; never treat it as a pass                                                                                                                           |
+| 3    | several task dirs                                                                                                  | ask which; rerun with the answer                                                                                                                                                   |
+| 4    | no plan                                                                                                            | ticket-only: fetch the ticket per `~/.claude/skills/_shared/jira-ticket.md`, write its raw fields to the ticket path the message names, rerun `verify-prep --ticket-file <that path>` |
+
+For a sprint-branch cut pass `--base <ref>`. The ticket's ACs are always in scope, plan or no plan. Never check them yourself in place of the gate. Note the merge-base `verify-prep` prints as `<base>`, and pass `--base <base>` to `branch-prep` when the two bases differ. Then run, in one response:
 
 ```bash
 python3 ~/.claude/scripts/code/concentration.py <base>
@@ -65,8 +76,18 @@ The gate FAILS on a red full check, a critical or high finding, a criterion stil
 
 ## Step 5: log
 
-1. Rerun `verify-prep`. Log every finding from Steps 2 to 4 with `~/.claude/scripts/review/verify-log review --result <PASS|PASS WITH WARNINGS|NEEDS CHANGES> --rows <file>`, in the row shape `~/.claude/skills/verify-branch/SKILL.md` Step 1 gives (`actioned` `fixed`, `skipped_fp`, or `ask`). Rerun `verify-prep`; it must report the review as ran.
-2. Log the plan-verifier's verdicts with `verify-log --rows <file>`, as `~/.claude/skills/verify-branch/SKILL.md` Step 3 says, with each criterion the gate showed covered moved to `done` and its covering test as the evidence. On gaps, follow that file's Routing for gaps; on asks open, its Routing for asks.
+1. Rerun `verify-prep`. Log every finding from Steps 2 to 4 (`[]` when none) with `~/.claude/scripts/review/verify-log review --result <PASS|PASS WITH WARNINGS|NEEDS CHANGES> --rows <file>`. Each entry is `{"desc": "<one line>", "file": "<path>", "line": 0, "class": "<bug|smell|...>", "actioned": "<fixed|skipped_fp|ask>"}`: `actioned` is `fixed`, or `skipped_fp` for a finding the coder showed wrong (nothing is deferred); `class` is optional; `disposition` is optional except on an open ask, which needs `"disposition": "ask"`. Rerun `verify-prep`; it must report the review as ran.
+2. Convert the plan-verifier's verdict table to a JSON list (moving each criterion the gate showed covered to `done` with its covering test as the evidence) and log it with `~/.claude/scripts/review/verify-log --rows <file>`:
+
+   ```json
+   [{"item": "<criterion>", "verdict": "done|partial|missing|failed-check|needs-manual|overridden|no-criterion",
+     "file": "<path>", "line": 0, "evidence": "<one line>", "signoff": "<who and when; overridden only>"}]
+   ```
+
+   - `N/A — no criteria in scope` is not a pass: surface it to the user and log with `verify-log --rows - --result NA` and `[]`.
+   - Include one row per verdicted item verbatim, one `failed-check` row per ✗ automated check in Job 2 (`item` = command, `evidence` = failure), one `missing` row per ⚠️ MISSING id (`AC3: ...`), and a row for every criteria-file id and every ticket label (`Ticket #n`, or `ACn` when there is no ticket/criteria heading, and `Comment #n`, where `no-criterion` applies only to `Comment #n`). Any un-verdicted label gets a `missing` row (`Ticket #2: not verdicted`). `line` is a number or a range such as `12-20`. A `partial`, `missing`, `failed-check`, or unsigned `overridden` row is a gap.
+   - **Gaps**: list them. Read `~/.claude/skills/_shared/escape-ratchet.md` (batching rule across the list), add `"guard": "<rung>"` and `"severity": "<high|medium|low>"` to those rows, and rerun `verify-log --rows <file> --escapes-only` to log the drift-gate escapes. Offer `/fix` (or `/code` for net-new work) and re-run `/close-branch` after.
+   - **Asks open**: the run is not clean. Put each listed ask to the user and record the ruling in the plan's decision log (`03-decisions.md` or `## Plan Deviations`), then rerun `verify-prep` and `verify-log` with `--asks-ruled "<who, what, when>"`, or fix the code and review again.
 3. Log the smell-reviewer's run: write its findings to the input path `branch-prep` printed, in the shape `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py log --help` prints, with no `handoff` key; read `~/.claude/skills/_shared/escape-ratchet.md` for each escape's `miss_reason` and `guards`; then run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py log --mode branch --base <base> --input <that path>`. Skip the `NEXT:` line `log` prints and go on to Step 6.
 
 ## Step 6: recap

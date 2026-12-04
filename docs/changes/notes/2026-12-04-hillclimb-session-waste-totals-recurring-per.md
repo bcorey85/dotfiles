@@ -22,7 +22,7 @@ Fixture unit test in `tests/scripts/test_hillclimb_session_waste.py` and a live 
 
 ## Result
 
-Fixture test and `tests/lint.sh` pass; local 7-day run completed in 24 s and ranked the top recurring toolkit sources.
+Fixture test, `tests/lint.sh`, and `tests/duplicate_code.py` pass; local 7-day run completed in 24 s and ranked the top recurring toolkit sources.
 
 ## Watch
 

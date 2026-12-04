@@ -344,7 +344,7 @@ def scan_projects(projects_dir, days, include_bench=False, now=None):
     return {"days": days, "files": scanned_files, "sessions": len(scanned_sessions), "sources": rows}
 
 
-def format_models(models):
+def format_waste_models(models):
     parts = []
     ordered = sorted(models.items(), key=lambda pair: (-(pair[1]["fresh"] + pair[1]["cache_read"]), pair[0]))
     for model, counts in ordered:
@@ -361,12 +361,12 @@ def format_report(summary, top):
     for rank, item in enumerate(shown, 1):
         lines.append(
             f"{rank}. {item['source']} · {item['sessions']} sessions · {item['tokens']:,} tokens"
-            f" · {format_models(item['models'])}"
+            f" · {format_waste_models(item['models'])}"
         )
     return "\n".join(lines)
 
 
-def build_parser():
+def waste_parser():
     parser = argparse.ArgumentParser(prog=SCRIPT, description=__doc__.splitlines()[0])
     parser.add_argument("--days", type=float, default=DEFAULT_DAYS, help="window in days (default 7)")
     parser.add_argument("--top", type=int, default=DEFAULT_TOP, help="max sources to print (0 = all, default 20)")
@@ -377,7 +377,7 @@ def build_parser():
 
 
 def main(argv=None):
-    parser = build_parser()
+    parser = waste_parser()
     args = parser.parse_args(argv)
     if args.days <= 0:
         parser.error("--days must be > 0")

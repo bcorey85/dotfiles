@@ -6,7 +6,10 @@
   moment_price.py price --session <id> --since <ts> --until <ts> [--since <ts> --until <ts> ...] [--json]
   moment_price.py check <export.md>
 
-A block, request or minute shared by several ranges counts once. Both sources parse into one list of Call records,
+`--session` reads the transcripts of a session id, or the one transcript of a subagent's id, and reads the ledger when
+the id names no transcript. A compaction inside a window is named in the label, not priced.
+
+A block, request or minute shared by several ranges counts once. All three sources parse into one list of Call records,
 and price_calls is the only function that sums them. A file that does not parse, a range outside the file, a window
 with no rows, and a ledger that cannot be read all stop with a message and a non-zero exit; none prints a zero
 price. Exit codes: 0 done, 1 a stop, 2 a bad command line."""
@@ -19,8 +22,14 @@ import sys
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import code_context
 import iso_time
+import reader_compaction
+import run_transcripts
 import script_utils
+import session_registry
+import transcript_lines
+import transcript_time
 from merged_ranges import merged_ranges
 
 SESSION_LINE = re.compile(r"# Session \S+: .+ \(repo: .+\)")
@@ -37,6 +46,7 @@ LEDGER_COLUMNS = ["ts", "model", "input_tokens", "cache_creation_tokens", "cache
 # the start, started at or before the end.
 REQUEST_SLACK = datetime.timedelta(hours=1)
 SESSION_COLUMN = "session"
+USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 
 
 class StopError(Exception):
@@ -48,7 +58,7 @@ class UsageError(Exception):
 
 
 class Call(NamedTuple):
-    """One block or one ledger row. A user block has is_call False and no tokens; its time still counts."""
+    """One block, ledger row or transcript call. A user block has is_call False and no tokens; its time still counts."""
     index: int
     seconds: float
     model: str
@@ -59,9 +69,16 @@ class Call(NamedTuple):
 
 
 class LiveRow(NamedTuple):
-    """One ledger row: its Call, stamped at the request's end, and the second the request started."""
+    """One ledger row or transcript call: its Call, stamped at the request's end, and the second the request started."""
     call: Call
     start_seconds: float
+
+
+class LiveRead(NamedTuple):
+    """The LiveRows of a session, the seconds of each compaction, and whether they came from transcripts."""
+    rows: list
+    compactions: list
+    from_transcripts: bool
 
 
 class Price(NamedTuple):
@@ -212,6 +229,125 @@ def read_live_rows(session, windows):
     return [live_call(number, row, command) for number, row in enumerate(rows, start=1)]
 
 
+def transcript_files(session):
+    """The transcript files of a session id, or of an agent id (the one `agent-<id>.jsonl`); empty when the id names
+    no transcript, so the ledger path runs."""
+    if SESSION_ID.fullmatch(session) is None:
+        return []
+    found = [transcript.path for transcript in run_transcripts.every_transcript_of(session)]
+    if found:
+        return found
+    agent_name = script_utils.subagent_transcript_name(session)
+    return sorted(session_registry.projects_dir().glob(f"*/*/subagents/{agent_name}"))
+
+
+def row_seconds(row, where):
+    """The `timestamp` of a transcript row as epoch seconds; stops when it is missing or not ISO."""
+    try:
+        return transcript_time.epoch_of_timestamp(row.get("timestamp"))
+    except (ValueError, AttributeError):
+        raise StopError(f"{where}: bad timestamp {row.get('timestamp')!r}; expected an ISO timestamp") from None
+
+
+def whole_counts(entry, where):
+    """The four usage counts of `entry`; stops when one is not a whole number."""
+    tokens = [entry.get(key) for key in USAGE_KEYS]
+    if not all(isinstance(count, int) and not isinstance(count, bool) for count in tokens):
+        raise StopError(f"{where}: usage needs whole numbers for {', '.join(USAGE_KEYS)}")
+    return tokens
+
+
+def usage_counts(usage, where):
+    """The four usage counts of a row. A row whose top-level counts are all 0 and that has a non-empty `iterations`
+    list holds its real counts there, so those are summed."""
+    tokens = whole_counts(usage, where)
+    iterations = usage.get("iterations")
+    if any(tokens) or not isinstance(iterations, list) or not iterations:
+        return tokens
+    totals = [0, 0, 0, 0]
+    for entry in iterations:
+        if not isinstance(entry, dict):
+            raise StopError(f"{where}: usage iterations needs objects with {', '.join(USAGE_KEYS)}")
+        for position, count in enumerate(whole_counts(entry, where)):
+            totals[position] += count
+    return totals
+
+
+def assistant_call(row, seconds, where):
+    """(message id, Call) of an assistant row, stamped at the row's time; None for a `<synthetic>` row. Stops when the
+    row lacks the id, model or token counts."""
+    message = row.get("message")
+    if not isinstance(message, dict):
+        raise StopError(f"{where}: assistant row without a message object")
+    model = message.get("model")
+    if model == code_context.SYNTHETIC_MODEL:
+        return None
+    usage = message.get("usage")
+    message_id = message.get("id")
+    if not isinstance(message_id, str) or not isinstance(model, str) or not isinstance(usage, dict):
+        raise StopError(f"{where}: assistant row needs message id, model and usage")
+    tokens = usage_counts(usage, where)
+    return message_id, Call(0, seconds, model, tokens[0] + tokens[1], tokens[2], tokens[3], True)
+
+
+def read_transcripts(files):
+    """The LiveRow list of the calls in the transcript files, each message id once with the tokens of its last row,
+    and the seconds of every compaction. A call starts at the latest time of any earlier user or assistant row of its
+    file, or at its own time when there is none or that time is later."""
+    starts = {}
+    calls = {}
+    compactions = []
+    for file in files:
+        previous_seconds = None
+        try:
+            file_rows = transcript_lines.strict_rows(file)
+        except transcript_lines.TranscriptReadError as error:
+            raise StopError(str(error)) from None
+        for number, row in file_rows:
+            where = f"{file}:{number}"
+            kind = row.get("type")
+            if kind == "system" and row.get("subtype") == reader_compaction.COMPACT_BOUNDARY:
+                compactions.append(row_seconds(row, where))
+            if kind not in script_utils.CONVERSATION_RECORD_TYPES:
+                continue
+            seconds = row_seconds(row, where)
+            made = assistant_call(row, seconds, where) if kind == "assistant" else None
+            if made is not None:
+                message_id, call = made
+                start = seconds if previous_seconds is None else min(previous_seconds, seconds)
+                starts.setdefault(message_id, start)
+                calls[message_id] = call
+            previous_seconds = seconds if previous_seconds is None else max(previous_seconds, seconds)
+    rows = [LiveRow(call._replace(index=number), starts[message_id])
+            for number, (message_id, call) in enumerate(calls.items(), start=1)]
+    return LiveRead(rows, compactions, True)
+
+
+def read_session(session, windows):
+    """The LiveRead of a session: from its transcripts when it has any, else from the ledger."""
+    files = transcript_files(session)
+    if not files:
+        return LiveRead(read_live_rows(session, windows), [], False)
+    return read_transcripts(files)
+
+
+def empty_window_message(session, window, read):
+    if read.from_transcripts:
+        return f"no transcript calls for session {session} in the window {window.label}"
+    command = ledger_command(ledger_sql(session, [window]))
+    return (f"no otel_api_request rows for session {session} in the window {window.label}; "
+            f"rows may not be collected yet; rerun after `ledger collect`; check with: {command}")
+
+
+def compaction_note(read, windows):
+    """` (N compactions not priced)` for the compactions inside any window; empty when there are none."""
+    inside = {seconds for seconds in read.compactions
+              if any(window.since.timestamp() <= seconds <= window.until.timestamp() for window in windows)}
+    if not inside:
+        return ""
+    return f" ({len(inside)} compactions not priced)"
+
+
 def overlaps(row, window):
     """Whether the request ended at or after the window's start and started at or before its end."""
     return row.call.seconds >= window.since.timestamp() and row.start_seconds <= window.until.timestamp()
@@ -219,18 +355,17 @@ def overlaps(row, window):
 
 def live_selection(session, windows):
     """The calls of the rows that overlap any window, each row once, in row order. A window that no row overlaps
-    stops the call with the query for that window alone."""
-    rows = read_live_rows(session, windows)
+    stops the call, naming the window (and, for a ledger read, its query)."""
+    read = read_session(session, windows)
+    rows = read.rows
     for window in windows:
         if any(overlaps(row, window) for row in rows):
             continue
-        command = ledger_command(ledger_sql(session, [window]))
-        raise StopError(f"no otel_api_request rows for session {session} in the window {window.label}; "
-                        f"rows may not be collected yet; rerun after `ledger collect`; check with: {command}")
+        raise StopError(empty_window_message(session, window, read))
     calls = [row.call for row in rows if any(overlaps(row, window) for window in windows)]
     merged = merged_ranges([(window.since, window.until) for window in windows])
     span_seconds = sum(window_span_seconds(since, until, "merged window") for since, until in merged)
-    label = ", ".join(window.label for window in windows)
+    label = ", ".join(window.label for window in windows) + compaction_note(read, windows)
     return Selection(calls, label, span_seconds)
 
 

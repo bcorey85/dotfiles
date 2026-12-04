@@ -1,4 +1,4 @@
-"""Tests for tools/moment_price.py: one priced line per moment, from an export file or from the ledger."""
+"""Tests for tools/moment_price.py: one priced line per moment, from an export file, a transcript or the ledger."""
 import json
 import os
 import pathlib
@@ -46,8 +46,10 @@ class MomentPriceTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
+        self.config = self.folder / "config"
         self.env = {**os.environ, "PATH": os.pathsep.join([str(self.folder), "/usr/bin", "/bin"]),
-                    "CARGO_HOME": str(self.folder / "no-cargo"), script_utils.LEDGER_BACKOFF_ENV: "0"}
+                    "CARGO_HOME": str(self.folder / "no-cargo"), script_utils.LEDGER_BACKOFF_ENV: "0",
+                    "CLAUDE_CONFIG_DIR": str(self.config)}
 
     def run_script(self, *args):
         command = [sys.executable, str(SCRIPT), *map(str, args)]
@@ -840,6 +842,56 @@ class MomentPriceTest(unittest.TestCase):
         expected = (f"moment_price price: no otel_api_request rows for session 7f3a-2c in the window {SINCE}..{UNTIL}; "
                     f'rows may not be collected yet; rerun after `ledger collect`; check with: ledger query "{sql}"\n')
         self.assertEqual(expected, done.stderr)
+
+    # A session priced from its transcripts, with no ledger on PATH.
+
+    TRANSCRIPT_SESSION = "4eec32e2-1966-42a2-97f9-7fbdb1197ac3"
+    AGENT_ID = "a1b2c3d4e5f6a7b8"
+    TRANSCRIPT_SINCE = "2026-11-22T14:55:00.000Z"
+    TRANSCRIPT_UNTIL = "2026-11-22T14:56:00.000Z"
+
+    @staticmethod
+    def transcript_row(kind, clock, message_id=None, model="opus", tokens=(0, 0, 0, 0)):
+        row = {"type": kind, "timestamp": f"2026-11-22T14:{clock}.000Z"}
+        if kind == "assistant":
+            usage = dict(zip(("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
+                              "output_tokens"), tokens, strict=True))
+            row["message"] = {"id": message_id, "model": model, "usage": usage}
+        return json.dumps(row) + "\n"
+
+    def plant_transcripts(self):
+        """A session file (one message id on two rows, a `<synthetic>` row) and one subagent file."""
+        project = self.config / "projects" / "some-project"
+        (project / self.TRANSCRIPT_SESSION / "subagents").mkdir(parents=True)
+        top_rows = [self.transcript_row("user", "55:30"),
+                    self.transcript_row("assistant", "55:35", "msg_1", tokens=(1, 10, 100, 5)),
+                    self.transcript_row("assistant", "55:40", "msg_1", tokens=(2, 20, 200, 50)),
+                    self.transcript_row("assistant", "55:45", "msg_s", model="<synthetic>")]
+        (project / f"{self.TRANSCRIPT_SESSION}.jsonl").write_text("".join(top_rows))
+        agent_rows = [self.transcript_row("user", "55:41"),
+                      self.transcript_row("assistant", "55:50", "msg_2", tokens=(4, 0, 400, 40))]
+        agent_file = project / self.TRANSCRIPT_SESSION / "subagents" / f"agent-{self.AGENT_ID}.jsonl"
+        agent_file.write_text("".join(agent_rows))
+
+    def test_a_session_is_priced_from_its_transcripts_with_each_call_once(self):
+        self.plant_transcripts()
+
+        done = self.run_script("price", "--session", self.TRANSCRIPT_SESSION, "--since", self.TRANSCRIPT_SINCE,
+                               "--until", self.TRANSCRIPT_UNTIL)
+
+        expected = (f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} · 2 calls · 1 min · 716 tokens"
+                    " · opus 26 fresh / 600 cache read / 90 output\n")
+        self.assertEqual((0, expected, ""), (done.returncode, done.stdout, done.stderr))
+
+    def test_an_agent_id_is_priced_from_its_own_transcript(self):
+        self.plant_transcripts()
+
+        done = self.run_script("price", "--session", self.AGENT_ID, "--since", self.TRANSCRIPT_SINCE,
+                               "--until", self.TRANSCRIPT_UNTIL)
+
+        expected = (f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} · 1 calls · 1 min · 444 tokens"
+                    " · opus 4 fresh / 400 cache read / 40 output\n")
+        self.assertEqual((0, expected, ""), (done.returncode, done.stdout, done.stderr))
 
 
 if __name__ == "__main__":

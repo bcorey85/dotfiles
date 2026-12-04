@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1395 changes
+1396 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -45,6 +45,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [Hillclimb list and check hold one transcript at a time and skip stale files](notes/2026-11-30-hillclimb-list-and-check-hold-one-transcript-at-a.md) [script/run-rendering, script/hillclimb-reads, script/lane-sessions, script/reader-compaction, script/run-transcripts] hillclimb_reads.py renders one transcript at a time, renders no transcript last written before the window, and prints count lines in place of a line for each item with no row and each other file.
 * [A hillclimb page prints a result that quotes the stored mark once](notes/2026-11-30-a-hillclimb-page-prints-a-result-that-quotes-the.md) [script/transcript-pages, script/stored-result] The page renderer takes a tool result as stored only when its text starts with the stored tag and a header names the file, so a result that quotes the mark prints once.
 * [The review base fold takes the merged-in side of notes-path conflicts](notes/2026-11-30-push-gate-launch-folds-merged-in-parents-into-the.md) [shared/merge-free-base, script/code-review-start, script/phase-start] A review launch accepts the push gate's base when a merged-in parent conflicts with it only in notes paths.
+* [moment_price prices a session from its transcripts](notes/2026-11-30-moment-price-prices-a-session-from-its-transcripts.md) [script/moment-price] price --session prices a session id or a subagent id from its transcripts with no ledger, reads the ledger when the id names no transcript, and names a compaction inside a window.
 
 ## Week of 2026-11-23
 

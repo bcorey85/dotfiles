@@ -30,7 +30,7 @@ import script_utils
 from age_text import age_text
 from process_group import pid_is_alive
 from review_fix_state import REVIEW_FIX_COMMAND
-from review_loop_prompt_file import PLAN_KEY, PROMPT_FILE, REPO_KEY, PromptFileError, read_prompt
+from review_loop_prompt_file import LOOP_FOLDER, PLAN_KEY, PROMPT_FILE, REPO_KEY, PromptFileError, read_prompt
 
 REQUESTS_FOLDER = "reviewer-requests"
 PID_FILE = "loop.pid"
@@ -58,7 +58,6 @@ LAUNCH_TIME_KEY = "launched_at"
 LAUNCH_DETACH_KEY = "detach"
 # `review_fix.py launch` keeps each run at <git path of LAUNCH_STATE_NAME>/loop-script/<agent id>.
 LAUNCH_STATE_NAME = "review-script"
-LOOP_FOLDER = "loop-script"
 
 
 class ManifestError(Exception):

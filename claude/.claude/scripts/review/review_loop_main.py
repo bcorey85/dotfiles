@@ -52,10 +52,12 @@ from review_loop_prompt_file import (
     header_list,
     header_post_cap_passes,
     header_ruled,
+    header_run_notes,
     header_skipped_gates,
     read_findings,
     read_prompt,
     reviewer_brief,
+    script_run_dir,
 )
 from review_loop_ruled import adopted_rulings, rejected_ask_questions, rejected_ask_records
 from review_loop_ruling_check import RulingBrokenError, RulingCheckFaultError
@@ -134,6 +136,7 @@ def build_loop(request):
     loop.reviewers = request.reviewers
     loop.later_phase_files = later_phase_files(header)
     loop.guidance = header.get("guidance", "")
+    loop.run_notes = header_run_notes(header)
     loop.resolved_texts = plan_format.resolved_plan_texts(handoff)
     loop.change = ChangeUnderReview(repo)
     loop.rejected_asks = rejected_ask_records(request.session, repo)
@@ -285,7 +288,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, stop_on_sigterm)
     PARENT_SESSION["label"] = session_registry.session_display_name(args.session) or f"session {args.session}"
     repo = str(pathlib.Path(args.repo).resolve())
-    out = pathlib.Path(args.state_dir) / "loop-script" / args.agent_id
+    out = script_run_dir(args.state_dir, args.agent_id)
     out.mkdir(parents=True, exist_ok=True)
     started = now()
     progress = {"iter": 0, "fixed": [], "files_touched": set()}

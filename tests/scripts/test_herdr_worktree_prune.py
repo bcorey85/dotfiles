@@ -2321,6 +2321,29 @@ class RemoveVerbTest(PruneTestCase):
         self.assertTrue(tree.exists())
         self.assertTrue(plan_file.exists())
 
+    def test_a_pushed_unmerged_lane_keeps_its_ignored_plan_file_on_close(self):
+        tree = self.pushed_lane("lane-a")
+        (self.lab.main / ".git" / "info" / "exclude").write_text("/docs/plans/\n")
+        plan_file = self.add_plan_file(tree, "lane-a")
+
+        kept = self.remove(tree)
+
+        self.assertEqual(kept.returncode, 1, kept.stdout)
+        self.assertIn("uncommitted changes", kept.stderr)
+        self.assertTrue(tree.exists())
+        self.assertTrue(plan_file.exists())
+
+    def test_a_merged_lane_keeps_an_ignored_plan_file_under_another_slug_on_close(self):
+        tree = self.lab.merged_lane("lane-a")
+        (self.lab.main / ".git" / "info" / "exclude").write_text("/docs/plans/\n")
+        plan_file = self.add_plan_file(tree, "other-slug")
+
+        kept = self.remove(tree)
+
+        self.assertEqual(kept.returncode, 1, kept.stdout)
+        self.assertTrue(tree.exists())
+        self.assertTrue(plan_file.exists())
+
     def test_a_lane_that_only_fast_forwarded_keeps_its_plan_file_on_close(self):
         tree = self.lab.lane("lane-a", commits=0)
         base = self.lab.tip("feature/lane-a")

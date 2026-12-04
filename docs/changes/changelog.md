@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1378 changes
+1392 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,16 +15,32 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [A command counts the mechanical waste in the transcripts of a hillclimb run](notes/2026-11-30-a-command-counts-the-mechanical-waste-in-the.md) [script/hillclimb-waste, script/transcript-waste, script/bash-opened-paths, skill/hillclimb] hillclimb_waste.py prints each mechanical waste moment of the transcripts of a hillclimb run, with file, rows, times and its own cost, and keeps the moments the harness causes apart.
+* [The Stop hook asks for one timed retry when a /code run dies on a server error](notes/2026-11-30-the-stop-hook-asks-for-one-timed-retry-when-a-code.md) [script/staged-claim-gate, script/overload-retry] A main session whose /code run died on an overload or 5xx error is sent back, once per stop chain, to launch a timed wait that names the run.
 * [test-audit has a cull-all mode for tests older than the branch](notes/2026-11-30-test-audit-has-a-cull-all-mode.md) [agent/mutation-tester, agent/test-intent-reviewer, skill/test-audit] `/test-audit cull-all <test paths>` judges every test in the given files, confirms each covered cut with a mutation and deletes only what the user approves; the default audit still deletes only tests the branch added.
 
 ### Changed
 
+* [The script-tests GitHub run splits its test jobs over six parts](notes/2026-11-30-the-script-tests-github-run-splits-its-test-jobs.md) [script/parallel-tests, script/tests-run, script/suite-receipt] The script-tests GitHub run splits its test jobs over six runners, and one final job checks that the parts together ran every test.
+* [Hillclimb pages leave out the system prompt and tool schema rows](notes/2026-11-30-hillclimb-pages-leave-out-the-system-prompt-and.md) [script/transcript-pages] Four row kinds (api-request-blob, api-request-shape, prompt_snapshot, deferred_tools_record) print their header line only and count as left out under their kind.
 * [A plan names a test only for a criterion or a likely, costly failure](notes/2026-11-30-a-plan-names-a-test-only-for-a-criterion-or-a.md) [shared/plan-format, skill/eng-spec, skill/architect-core] A plan names at least one test for each acceptance criterion a unit test can check, and any other test only for a failure that is reached in normal use, likely and costly.
 * [A new test needs a likely, costly failure](notes/2026-11-30-a-test-needs-a-likely-costly-failure.md) [agent/test-reviewer, agent/coder, skill/coder-core] The coder writes a test, and the test-reviewer asks for one, only for an acceptance criterion, a plan-named test, or a failure that is reached in normal use, likely and costly; a new row or case in an existing test meets the same bar.
 * [A go-ahead covers landing a dotfiles lane through merge_gate.py](notes/2026-11-30-a-go-ahead-covers-landing-a-dotfiles-lane-through.md) [rule/global-claude-md] The global go-ahead sentence, the dotfiles CLAUDE.md merge line and the improvement-loop page now say that merge_gate.py lands a dotfiles lane with no user step.
 
+### Removed
+
+* [Second cull-all run removes 86 review loop tests](notes/2026-11-30-second-cull-all-run-removes-86-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 514 to 428 tests after the second cull-all run, on the user's yes to a shown list.
+* [First cull-all run removes 65 review loop tests](notes/2026-11-30-first-cull-all-run-removes-65-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 579 to 514 tests after the first cull-all run, on the user's yes to a shown list.
+* [73 low-value tests are deleted from three script test files](notes/2026-11-30-73-low-value-tests-are-deleted-from-three-script.md) [script/review-fix, script/git-discipline-gate, script/verify-prep, script/verify-log] 73 tests the user approved for deletion are gone from the test files of review-fix, the git discipline gate and the verify-branch scripts.
+
 ### Fixed
 
+* [Ignored plan files keep a lane's worktree and plan folders resolve in a repo that ignores docs/plans](notes/2026-11-30-ignored-plan-files-keep-a-lane-s-worktree-and-plan.md) [script/herdr-worktree-prune, script/resolve-task-dir] A worktree holding git-ignored plan files is kept on close or prune as untracked ones are, and --home prints the docs/plans path when git ignores it.
+* [The review loop gives the caller's run notes to every reviewer and fix coder](notes/2026-11-30-the-review-loop-gives-the-caller-s-run-notes-to.md) [agent/review-loop, skill/code] The review loop gives a /code run's notes to every reviewer and fix coder.
+* [read_jsonl keeps a row that holds a Unicode line separator](notes/2026-11-30-read-jsonl-keeps-a-row-that-holds-a-unicode-line.md) [script/script-utils] read_jsonl splits rows on the newline only, so a row that holds a raw U+2028, U+2029 or U+0085 is no longer lost.
+* [Hillclimb list and check hold one transcript at a time and skip stale files](notes/2026-11-30-hillclimb-list-and-check-hold-one-transcript-at-a.md) [script/run-rendering, script/hillclimb-reads, script/lane-sessions, script/reader-compaction, script/run-transcripts] hillclimb_reads.py renders one transcript at a time, renders no transcript last written before the window, and prints count lines in place of a line for each item with no row and each other file.
+* [A hillclimb page prints a result that quotes the stored mark once](notes/2026-11-30-a-hillclimb-page-prints-a-result-that-quotes-the.md) [script/transcript-pages, script/stored-result] The page renderer takes a tool result as stored only when its text starts with the stored tag and a header names the file, so a result that quotes the mark prints once.
+* [The review base fold takes the merged-in side of notes-path conflicts](notes/2026-11-30-push-gate-launch-folds-merged-in-parents-into-the.md) [shared/merge-free-base, script/code-review-start, script/phase-start] A review launch accepts the push gate's base when a merged-in parent conflicts with it only in notes paths.
 * [moment_price prices a session from its transcripts](notes/2026-11-30-moment-price-prices-a-session-from-its-transcripts.md) [script/moment-price] price --session prices a session id or a subagent id from its transcripts with no ledger, reads the ledger when the id names no transcript, and names a compaction inside a window.
 
 ## Week of 2026-11-23
@@ -133,6 +149,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [The toolkit now denies a second /code launch on a plan whose code-fork still runs](notes/2026-11-29-the-toolkit-now-denies-a-second-code-launch-on-a.md) [script/code-launch-gate] A Skill code launch on a plan whose code fork from the same session still runs is denied, with a message to use SendMessage.
 * [A coder's discard of uncommitted edits is denied](notes/2026-11-29-a-coder-s-discard-of-uncommitted-edits-is-denied.md) [agent/coder, script/git-discipline-gate] The git discipline gate now denies a coder's restore or checkout of paths that hold uncommitted edits, and tells the coder to undo its own edit with Edit.
 * [A herdr-lane-continue prompt is no longer read as the user's ruling](notes/2026-11-29-a-herdr-lane-continue-prompt-is-no-longer-read-as.md) [shared/human-turn-lookup, script/herdr-lane-continue] human_turn_lookup refuses a human-origin turn whose text starts with the herdr-lane-continue marker, so ruling_relay no longer records that prompt as the user's ruling.
 * [one check decides the lane-continue prompt](notes/2026-11-29-one-check-decides-the-lane-continue-prompt.md) [script/cut-off-turn, script/human-turn-lookup, script/lane-status] cut_off_turn and human_turn_lookup now share one test for the herdr-lane-continue prompt, so a reminder block before the marker no longer splits them.

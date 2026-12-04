@@ -178,3 +178,23 @@ class SessionRegistryTest(unittest.TestCase):
         self.register("", "sid-unnamed", os.getpid(), "1.json")
         with self.assertRaises(session_registry.SessionLookupError):
             session_registry.live_row("")
+
+    def test_process_start_is_the_live_rows_started_at_in_seconds(self):
+        def row_with(started_at, pid):
+            row = {"pid": pid, "name": "n", "sessionId": "sid-s"}
+            if started_at is not None:
+                row["startedAt"] = started_at
+            (self.home / "sessions" / "1.json").write_text(json.dumps(row))
+
+        cases = (("ms value", 1700000000000, os.getpid(), 1700000000.0),
+                 ("dead pid", 1700000000000, 2 ** 22 + 12345, None),
+                 ("missing", None, os.getpid(), None),
+                 ("string", "1700000000000", os.getpid(), None),
+                 ("bool", True, os.getpid(), None))
+        for label, started_at, pid, expected in cases:
+            with self.subTest(label):
+                row_with(started_at, pid)
+                self.assertEqual(session_registry.process_start_epoch("sid-s"), expected)
+        with self.subTest("no row"):
+            (self.home / "sessions" / "1.json").unlink()
+            self.assertIsNone(session_registry.process_start_epoch("sid-s"))

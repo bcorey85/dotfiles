@@ -80,12 +80,15 @@ reason is printed:
     an open lane, when it is on a branch (a squash or rebase merge looks
     unmerged: check by hand); a tip equal to a checkout or linked worktree
     branch's tip does not count as merged into it;
-  - git status is clean (ignored files do not count), no submodule, no nested
-    repository at any depth inside an ignored folder. Exception, on a merged
-    branch only: untracked files under docs/plans/<lane>/, where <lane> is the
-    last `/` segment of the branch name, do not count; --apply and --remove
-    delete exactly those files, then run the plain `git worktree remove`. Any
-    other untracked file, any modified or staged file keeps the tree;
+  - git status is clean (ignored files do not count, except plan files below),
+    no submodule, no nested repository at any depth inside an ignored folder.
+    Exception, on a merged branch only: untracked and ignored files under
+    docs/plans/<lane>/, where <lane> is the last `/` segment of the branch
+    name, do not count; --apply and --remove delete exactly those files, then
+    run the plain `git worktree remove`. On any other branch they keep the
+    tree. A plan file under any other folder of docs/plans/, ignored or not,
+    keeps the tree, as does any other untracked file or any modified or staged
+    file;
   - no stash entry was made on its branch (an entry that names no branch counts
     when its first parent is the branch tip);
   - no live process has its working directory inside it;
@@ -97,7 +100,7 @@ reason is printed:
     when the list cannot be read every tree is kept as `cannot check`).
 The close rules (--check, --remove) need no merge but a push: every commit of
 the branch is on a head `git ls-remote --heads origin` lists now (else `not
-pushed`; a failed step is `cannot check`), untracked plan files go only when
+pushed`; a failed step is `cannot check`), untracked and ignored plan files go only when
 the branch is merged and, when the closing lane has an entry for this tree,
 that entry's base_commit is known and differs from the branch tip and the
 branch's reflog holds a commit, cherry-pick, revert, am or clean merge of its
@@ -145,7 +148,13 @@ from worktree_git import (
     run,
     show,
 )
-from worktree_plan_files import PlanFileDeletion, delete_plan_files, is_plan_file_entry, plan_folder
+from worktree_plan_files import (
+    PlanFileDeletion,
+    delete_plan_files,
+    is_lane_plan_file,
+    is_plan_file_entry,
+    plan_root_files,
+)
 from worktree_processes import Process, read_processes, wait_for_processes_to_leave
 from worktree_pushed import pushed_verdict
 
@@ -153,6 +162,7 @@ HERDR_TIMEOUT_SECONDS = 20
 USAGE_LINE = ("usage: herdr-worktree-prune [--apply] [--branches] [-h|--help] | --check <path> [--lane <name>] | "
               "--remove <path> [--lane <name>] [--wait <seconds>]")
 SUBMODULE_MODE = "160000"
+PLAN_FILES_NAMED = 3
 REMOTE_HEAD_PREFIX = "refs/remotes/origin/"
 
 # Reason codes: the totals line counts kept trees by these.
@@ -525,8 +535,8 @@ def has_closing_entry(world, tree):
 
 
 def plan_files_are_leftover(repo, world, tree):
-    """True when the tree's untracked plan folder is leftover, not work: the branch is merged and, under the close
-    rules, a closing lane entry for this tree (if there is one) records a base that differs from the tip and the
+    """True when the tree's untracked or ignored plan folder is leftover, not work: the branch is merged and, under
+    the close rules, a closing lane entry for this tree (if there is one) records a base that differs from the tip and the
     branch's reflog holds a commit of its own that the tip still contains (a fast-forward or a reset leaves
     none). With no entry for this tree, merged is enough."""
     _, verdict = merge_verdict_of(repo, world, tree)
@@ -540,20 +550,36 @@ def plan_files_are_leftover(repo, world, tree):
     return has_own_commit(tree.path, tree.branch)
 
 
+def check_plan_files(repo, world, tree):
+    """Keep the tree for a plan file it must not lose: any file under the plan root outside the tree's own plan
+    folder, a nested repository there, or the folder's own files when they are not leftover."""
+    names = plan_root_files(tree)
+    if isinstance(names, str):
+        return Keep(CANNOT_CHECK, names)
+    lane_files = [name for name in names if is_lane_plan_file(tree, name)]
+    held = [name for name in names if name not in lane_files]
+    if lane_files and not plan_files_are_leftover(repo, world, tree):
+        held = names
+    if not held:
+        return None
+    shown = ", ".join(held[:PLAN_FILES_NAMED])
+    more = f" and {len(held) - PLAN_FILES_NAMED} more" if len(held) > PLAN_FILES_NAMED else ""
+    return Keep(DIRTY, f"uncommitted changes: {len(held)} plan files stay: {shown}{more}")
+
+
 def check_tree_state(repo, world, tree):
-    """Dirty, submodule and ignored nested repo, from one git status and one ls-files."""
+    """Dirty, plan files, submodule and ignored nested repo, from one git status and two ls-files."""
     status = git(tree.path, "status", "--porcelain=v1", "-z", "--untracked-files=all",
                  "--ignore-submodules=none", "--ignored=matching")
     if status.returncode != 0:
         return Keep(CANNOT_CHECK, f"git status failed: {status.stderr.strip()}")
     entries = [entry for entry in status.stdout.split("\0") if entry]
-    plan_entry_prefix = f"?? {plan_folder(tree)}"
-    has_plan_entries = any(is_plan_file_entry(entry, plan_entry_prefix) for entry in entries)
-    plan_files_go = has_plan_entries and plan_files_are_leftover(repo, world, tree)
-    changes = [entry for entry in entries
-               if not entry.startswith("!! ") and not (plan_files_go and is_plan_file_entry(entry, plan_entry_prefix))]
+    changes = [entry for entry in entries if not entry.startswith("!! ") and not is_plan_file_entry(entry)]
     if changes:
         return Keep(DIRTY, f"uncommitted changes: {len(changes)} staged, modified or untracked entries")
+    plan_keep = check_plan_files(repo, world, tree)
+    if plan_keep is not None:
+        return plan_keep
     staged = git(tree.path, "ls-files", "-s", "-z")
     if staged.returncode != 0:
         return Keep(CANNOT_CHECK, f"git ls-files failed: {staged.stderr.strip()}")

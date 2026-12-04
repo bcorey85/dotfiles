@@ -217,6 +217,17 @@ class HillclimbReadsCase(unittest.TestCase):
         checked = self.run_script("check", result.stdout.split()[1])
         self.assertIn("bench children not read: 1,", checked.stdout)
 
+    def test_list_prints_a_note_naming_a_session_whose_old_copy_the_lane_search_skipped(self):
+        old = self.write(f"{SESSION}.jsonl", [call_row("herdr-worktree fix/one")])
+        os.utime(old, (1, 1))
+        live_project = self.config / "projects" / "-other"
+        self.write(f"{SESSION}.jsonl", [assistant_row(LONG_LINE)], project=live_project)
+        self.write(f"{LANE_ONE}.jsonl", [lane_row("fix/one")])
+        result = self.run_script("list", "--since", "2026-11-29T10:00:00Z", env={**self.env, SESSION_ENV: SESSION})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, re.compile(rf"^note: session {SESSION} has a transcript last written "
+                                                   r"before the window that is not read", re.MULTILINE))
+
     def test_since_leaves_rows_out(self):
         rows = [user_row("early", "2026-11-29T09:00:00.000Z"), assistant_row(LONG_LINE, "2026-11-29T11:00:00.000Z")]
         result = self.start(rows, "--since", "2026-11-29T10:00:00Z")[1]

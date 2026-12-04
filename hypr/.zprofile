@@ -7,3 +7,7 @@
 if [[ $- == *i* ]] && [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && [ "$XDG_VTNR" = 1 ]; then
     exec start-hyprland
 fi
+
+
+# Added by Antigravity CLI installer
+export PATH="/home/brandon/.local/bin:$PATH"

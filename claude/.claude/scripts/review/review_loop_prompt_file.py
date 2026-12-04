@@ -27,6 +27,8 @@ The prompt file is header lines (`key: value`), a blank line, then the handoff b
   ci-gate: <CI run>         the caller's ruling that this CI run is the test gate: no local full check runs
   skip-gates: <gate>, <gate>  gates the caller turned off (full-check): the loop runs none of them and the packet
                             reads each as skipped by the caller, unless a ci-gate: line is given, which wins
+  run-notes: <file>         the caller's run notes, a text file whose text every reviewer and fix coder prompt holds;
+                            a named file that is unreadable or blank stops the run
   iter: <n>                 review rounds an earlier run of the same review already used
   fix_rounds: <n>           fix rounds an earlier run of the same review already reported
   post_cap_passes: <kind>, <kind>
@@ -41,11 +43,13 @@ import plan_format
 import script_utils
 from handback_store import AdoptedRuling
 from review_loop_post_cap import post_cap_kinds
+from stop_file_names import RUN_NOTES_FILE
 
 # Who runs the reviewers (--reviewers): `claude -p` calls of the loop script, or the main session as its subagents.
 REVIEWERS_HEADLESS = "headless"
 REVIEWERS_MAIN = "main"
 PROMPT_FILE = "prompt.txt"
+LOOP_FOLDER = "loop-script"
 BASE_KEY = "base"
 GIVEN_BASE_KEY = "given-base"
 # Prompt header keys. The /code run record's plan key is a separate fact, owned by phase_asks.PLAN_KEY.
@@ -67,6 +71,7 @@ REVIEWER_MODEL_KEY = "reviewer-model"
 CODER_MODEL_KEY = "coder-model"
 CI_GATE_KEY = "ci-gate"
 SKIP_GATES_KEY = "skip-gates"
+RUN_NOTES_KEY = "run-notes"
 FULL_CHECK_GATE = "full-check"
 SKIPPABLE_GATES = (FULL_CHECK_GATE,)
 ITER_KEY = "iter"
@@ -205,6 +210,33 @@ def header_fix_rounds(header):
     return header_whole_number(header, FIX_ROUNDS_KEY)
 
 
+def read_run_notes_file(notes_file):
+    """The text of a run notes file. A file that cannot be read, or is blank, stops the run and names the file."""
+    try:
+        notes = pathlib.Path(notes_file).read_text()
+    except (OSError, UnicodeDecodeError) as error:
+        raise PromptFileError(f"{notes_file}: {error}; expected the run notes as a text file") from error
+    if not notes.strip():
+        raise PromptFileError(f"{notes_file}: the run notes file is blank; expected the run notes as a text file")
+    return notes
+
+
+def copy_run_notes(notes_file, loop_dir):
+    """Check the run notes file and copy it to <loop dir>/run-notes.txt: the copy's path, which the header names."""
+    notes = read_run_notes_file(notes_file)
+    copy = pathlib.Path(loop_dir) / RUN_NOTES_FILE
+    script_utils.write_text_atomically(copy, notes)
+    return copy
+
+
+def header_run_notes(header):
+    """The run notes the header's run-notes line names: "" when the header has none."""
+    notes_file = header.get(RUN_NOTES_KEY, "")
+    if not notes_file:
+        return ""
+    return read_run_notes_file(notes_file)
+
+
 def write_findings(path, findings):
     pathlib.Path(path).write_text(json.dumps(findings, indent=2) + "\n")
 
@@ -290,9 +322,14 @@ def reviewer_brief(header, handoff, repo):
     return "\n".join(lines)
 
 
+def script_run_dir(state_dir, agent_id):
+    """The folder of a script run: <state dir>/loop-script/<agent id>."""
+    return pathlib.Path(state_dir) / LOOP_FOLDER / agent_id
+
+
 def write_script_prompt(state_dir, agent_id, prompt):
     """(prompt file, log file) of a script run under <state dir>/loop-script/<agent id>, with the prompt written."""
-    script_dir = pathlib.Path(state_dir) / "loop-script" / agent_id
+    script_dir = script_run_dir(state_dir, agent_id)
     script_dir.mkdir(parents=True, exist_ok=True)
     prompt_file = script_dir / PROMPT_FILE
     prompt_file.write_text(prompt)

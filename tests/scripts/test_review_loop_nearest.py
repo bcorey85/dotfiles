@@ -58,7 +58,7 @@ def make_review_run(repo, review_base=""):
     """The few LoopRun fields review_request reads, with no loop around them."""
     return types.SimpleNamespace(
         repo=str(repo), review_base=review_base, prior_issues=[], round_two_fix_diff_path="", asks=[], brief="",
-        test_strategy="", no_code_rulings=[], ruled_out=set(), iter_count=1)
+        test_strategy="", no_code_rulings=[], ruled_out=set(), iter_count=1, run_notes="")
 
 
 class NearestFunctionsPromptTests(unittest.TestCase):

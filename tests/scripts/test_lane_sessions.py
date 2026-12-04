@@ -19,8 +19,11 @@ MAIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 LANE = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 NESTED = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 FORKED = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+PARENT = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 CALL_TIME = "2026-11-29T10:00:00.000Z"
 CALL_EPOCH = transcript_time.epoch_of_timestamp(CALL_TIME)
+SINCE_EPOCH = CALL_EPOCH + 7200
+FILLER = {"type": "user", "message": {"role": "user", "content": "x" * 1000}}
 
 
 def call_row(command):
@@ -228,6 +231,78 @@ class LaneSessionTests(unittest.TestCase):
         self.assertEqual(scan.sessions, [])
         self.assertEqual(len(scan.notes), 1)
         self.assertIn("lane.json", scan.notes[0])
+
+    def scan_since(self, session):
+        return lane_sessions.lane_sessions(session, run_transcripts.HeadCache(), None, SINCE_EPOCH)
+
+    def test_a_subagent_file_written_in_the_window_under_an_old_lane_is_found(self):
+        self.put(MAIN, call_row("herdr-worktree fix/one"), mtime=SINCE_EPOCH + 60)
+        self.put(LANE, user_row("fix/one"))
+        self.put("agent-1", user_row("fix/one"), project=self.project / LANE / "subagents", mtime=SINCE_EPOCH + 60)
+        scan = self.scan_since(MAIN)
+        self.assertEqual(scan.sessions, [LANE])
+        found = [transcript.path.name for transcript in run_transcripts.every_transcript_of(LANE)]
+        self.assertIn("agent-1.jsonl", found)
+
+    def test_a_branch_first_seen_past_256_kib_links_its_lane(self):
+        self.put(MAIN, call_row("herdr-worktree fix/one"))
+        self.put(LANE, *[FILLER] * 300, user_row("fix/one"))
+        self.assertEqual(scan_of(MAIN).sessions, [LANE])
+
+    def test_an_old_fork_parent_is_not_opened_and_its_lanes_join_with_a_note(self):
+        inherited = with_message_id(call_row("herdr-worktree fix/parent"), "msg_parent")
+        self.put(PARENT, inherited, mtime=SINCE_EPOCH - 60)
+        self.put(LANE, user_row("fix/parent"), mtime=SINCE_EPOCH + 60)
+        self.put(FORKED, derived_row(PARENT, "fork"), inherited, mtime=SINCE_EPOCH + 120)
+        scan = self.scan_since(FORKED)
+        self.assertEqual(scan.sessions, [LANE])
+        notes = [note for note in scan.notes if "fork parent" in note]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("not read", notes[0])
+
+    def test_an_old_copy_of_the_sessions_own_transcript_is_skipped_with_a_note(self):
+        other_project = self.project.parent / "-other"
+        self.put(MAIN, call_row("herdr-worktree fix/one"), mtime=SINCE_EPOCH - 60)
+        self.put(MAIN, call_row("ls"), project=other_project, mtime=SINCE_EPOCH + 60)
+        self.put(LANE, user_row("fix/one"), mtime=SINCE_EPOCH + 60)
+        scan = self.scan_since(MAIN)
+        self.assertEqual(scan.sessions, [])
+        notes = [note for note in scan.notes if MAIN in note and "not read" in note]
+        self.assertEqual(len(notes), 1)
+
+    def test_a_fork_parent_with_one_old_and_one_live_copy_gets_one_note_and_keeps_its_live_rows_inherited(self):
+        other_project = self.project.parent / "-other"
+        old_row = with_message_id(call_row("herdr-worktree fix/old"), "msg_old")
+        live_row = with_message_id(call_row("herdr-worktree fix/live"), "msg_live")
+        self.put(PARENT, old_row, mtime=SINCE_EPOCH - 60)
+        self.put(PARENT, live_row, project=other_project, mtime=SINCE_EPOCH + 60)
+        self.put(LANE, user_row("fix/old"), mtime=SINCE_EPOCH + 60)
+        self.put(NESTED, user_row("fix/live"), mtime=SINCE_EPOCH + 60)
+        self.put(FORKED, derived_row(PARENT, "fork"), old_row, live_row, mtime=SINCE_EPOCH + 120)
+        scan = self.scan_since(FORKED)
+        self.assertEqual(scan.sessions, [LANE])
+        notes = [note for note in scan.notes if "fork parent" in note]
+        self.assertEqual(len(notes), 1)
+        self.assertIn(PARENT, notes[0])
+
+    def test_a_search_that_stops_at_the_cap_hands_back_one_note_per_session(self):
+        self.put(MAIN, call_row("herdr-worktree fix/one"), call_row("herdr-worktree fix/two"))
+        self.put(LANE, *[FILLER] * 5, user_row("fix/one"))
+        with mock.patch.object(lane_sessions, "BRANCH_SEARCH_BYTES", 2000):
+            scan = scan_of(MAIN)
+        stopped = [note for note in scan.notes if "lane search stopped" in note]
+        self.assertEqual(len(stopped), 1)
+        self.assertIn("2000 bytes", stopped[0])
+
+    def test_an_old_lane_file_with_the_branch_past_the_cap_is_not_linked_and_hands_back_one_note(self):
+        self.put(MAIN, call_row("herdr-worktree fix/one"), mtime=SINCE_EPOCH + 60)
+        self.put(LANE, *[FILLER] * 5, user_row("fix/one"), mtime=SINCE_EPOCH - 60)
+        self.put(FORKED, derived_row(MAIN, "fork"), *[FILLER] * 5, user_row("fix/one"), mtime=SINCE_EPOCH - 60)
+        with mock.patch.object(lane_sessions, "BRANCH_SEARCH_BYTES", 2000):
+            scan = self.scan_since(MAIN)
+        self.assertEqual(scan.sessions, [])
+        stopped = [note for note in scan.notes if FORKED in note]
+        self.assertEqual(len(stopped), 1)
 
     def test_call_branch_skips_option_values_and_help(self):
         self.assertEqual(lane_sessions.call_branch(["--prompt", "words here", "fix/x", "--base", "dev"], 1), "fix/x")

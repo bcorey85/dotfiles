@@ -475,6 +475,15 @@
             "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/code/fork_children.py hook"
           }
         ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/code_launch_gate.py"
+          }
+        ]
       }
     ],
     "SessionStart": [

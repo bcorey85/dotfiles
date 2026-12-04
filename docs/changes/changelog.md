@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1391 changes
+1395 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -18,6 +18,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [Hillclimb hotfix Phase 3: steering files and their answers](notes/2026-11-30-hillclimb-hotfix-phase-3-steering-files-and-their.md) [script/hillclimb-reads, skill/hillclimb, shared/script-utils] Hillclimb check lists the steering files a run loaded and the steering verb holds an answer for each long one.
 * [Hillclimb readers save their moments in the run's moments file](notes/2026-11-30-hillclimb-readers-save-their-moments-in-the-run-s.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste, script/reader-moments] Readers save moments with quotes through the moments verb, hillclimb_waste.py saves its mechanical rows, and check names each group with no saved list.
 * [A command counts the mechanical waste in the transcripts of a hillclimb run](notes/2026-11-30-a-command-counts-the-mechanical-waste-in-the.md) [script/hillclimb-waste, script/transcript-waste, script/bash-opened-paths, skill/hillclimb] hillclimb_waste.py prints each mechanical waste moment of the transcripts of a hillclimb run, with file, rows, times and its own cost, and keeps the moments the harness causes apart.
+* [The Stop hook asks for one timed retry when a /code run dies on a server error](notes/2026-11-30-the-stop-hook-asks-for-one-timed-retry-when-a-code.md) [script/staged-claim-gate, script/overload-retry] A main session whose /code run died on an overload or 5xx error is sent back, once per stop chain, to launch a timed wait that names the run.
 * [test-audit has a cull-all mode for tests older than the branch](notes/2026-11-30-test-audit-has-a-cull-all-mode.md) [agent/mutation-tester, agent/test-intent-reviewer, skill/test-audit] `/test-audit cull-all <test paths>` judges every test in the given files, confirms each covered cut with a mutation and deletes only what the user approves; the default audit still deletes only tests the branch added.
 
 ### Changed
@@ -38,6 +39,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Ignored plan files keep a lane's worktree and plan folders resolve in a repo that ignores docs/plans](notes/2026-11-30-ignored-plan-files-keep-a-lane-s-worktree-and-plan.md) [script/herdr-worktree-prune, script/resolve-task-dir] A worktree holding git-ignored plan files is kept on close or prune as untracked ones are, and --home prints the docs/plans path when git ignores it.
+* [The review loop gives the caller's run notes to every reviewer and fix coder](notes/2026-11-30-the-review-loop-gives-the-caller-s-run-notes-to.md) [agent/review-loop, skill/code] The review loop gives a /code run's notes to every reviewer and fix coder.
 * [read_jsonl keeps a row that holds a Unicode line separator](notes/2026-11-30-read-jsonl-keeps-a-row-that-holds-a-unicode-line.md) [script/script-utils] read_jsonl splits rows on the newline only, so a row that holds a raw U+2028, U+2029 or U+0085 is no longer lost.
 * [Hillclimb list and check hold one transcript at a time and skip stale files](notes/2026-11-30-hillclimb-list-and-check-hold-one-transcript-at-a.md) [script/run-rendering, script/hillclimb-reads, script/lane-sessions, script/reader-compaction, script/run-transcripts] hillclimb_reads.py renders one transcript at a time, renders no transcript last written before the window, and prints count lines in place of a line for each item with no row and each other file.
 * [A hillclimb page prints a result that quotes the stored mark once](notes/2026-11-30-a-hillclimb-page-prints-a-result-that-quotes-the.md) [script/transcript-pages, script/stored-result] The page renderer takes a tool result as stored only when its text starts with the stored tag and a header names the file, so a result that quotes the mark prints once.
@@ -149,6 +152,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [The toolkit now denies a second /code launch on a plan whose code-fork still runs](notes/2026-11-29-the-toolkit-now-denies-a-second-code-launch-on-a.md) [script/code-launch-gate] A Skill code launch on a plan whose code fork from the same session still runs is denied, with a message to use SendMessage.
 * [A coder's discard of uncommitted edits is denied](notes/2026-11-29-a-coder-s-discard-of-uncommitted-edits-is-denied.md) [agent/coder, script/git-discipline-gate] The git discipline gate now denies a coder's restore or checkout of paths that hold uncommitted edits, and tells the coder to undo its own edit with Edit.
 * [A herdr-lane-continue prompt is no longer read as the user's ruling](notes/2026-11-29-a-herdr-lane-continue-prompt-is-no-longer-read-as.md) [shared/human-turn-lookup, script/herdr-lane-continue] human_turn_lookup refuses a human-origin turn whose text starts with the herdr-lane-continue marker, so ruling_relay no longer records that prompt as the user's ruling.
 * [one check decides the lane-continue prompt](notes/2026-11-29-one-check-decides-the-lane-continue-prompt.md) [script/cut-off-turn, script/human-turn-lookup, script/lane-status] cut_off_turn and human_turn_lookup now share one test for the herdr-lane-continue prompt, so a reminder block before the marker no longer splits them.

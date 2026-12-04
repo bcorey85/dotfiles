@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-925 fix notes
+929 fix notes
 
 Recent: the 7 days up to 2026-11-30, the newest note.
 
@@ -28,9 +28,9 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/quality-check-cap | 25 | 3 |
 | script/pull-keep-index | 24 | 5 |
 | script/shell-write-gate | 24 | 0 |
-| script/staged-claim-gate | 22 | 8 |
+| script/staged-claim-gate | 23 | 9 |
+| agent/review-loop | 21 | 1 |
 | skill/code | 21 | 2 |
-| agent/review-loop | 20 | 0 |
 | script/shell-command | 19 | 2 |
 | script/verify-prep | 19 | 1 |
 | script/code-review-start | 18 | 5 |
@@ -55,11 +55,11 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/phase-asks | 9 | 2 |
 | script/phase-start | 9 | 5 |
 | script/check-scope | 8 | 0 |
+| script/herdr-worktree-prune | 8 | 6 |
 | script/parallel-tests | 8 | 2 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
-| script/herdr-worktree-prune | 7 | 5 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 2 |
 | script/wait-loop-gate | 7 | 4 |
@@ -147,6 +147,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 1 |
+| script/resolve-task-dir | 2 | 2 |
 | script/review-loop-coder | 2 | 0 |
 | script/rule-anchors | 2 | 1 |
 | script/ruled-change-text | 2 | 0 |
@@ -187,6 +188,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/ci-run | 1 | 1 |
 | script/clone-pairs | 1 | 0 |
 | script/close-pass-boxes | 1 | 1 |
+| script/code-launch-gate | 1 | 1 |
 | script/code-phase-start | 1 | 0 |
 | script/code-run-names | 1 | 1 |
 | script/code-step-gates | 1 | 0 |
@@ -223,6 +225,7 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/merged-ranges | 1 | 1 |
 | script/nvim-jump | 1 | 0 |
 | script/one-script-change | 1 | 1 |
+| script/overload-retry | 1 | 1 |
 | script/owner-lines | 1 | 0 |
 | script/permission-question-gate | 1 | 1 |
 | script/phase-change-file | 1 | 1 |
@@ -241,7 +244,6 @@ Recent: the 7 days up to 2026-11-30, the newest note.
 | script/reader-moments | 1 | 1 |
 | script/refactor-log-input | 1 | 0 |
 | script/reply-json | 1 | 0 |
-| script/resolve-task-dir | 1 | 1 |
 | script/resume-review-gate | 1 | 1 |
 | script/review | 1 | 0 |
 | script/review-fix-names | 1 | 0 |

@@ -172,7 +172,7 @@ def file_line(path, label):
 
 
 def span_plans(files):
-    """The plan files the branch adds or changes: the plans /code works from are committed on the branch."""
+    """The plan files the branch commits; a git-ignored plan is not listed."""
     return [path for path, label in files
             if "deleted" not in label and PurePosixPath(path).match(plan_format.PLAN_FILES_GLOB)]
 

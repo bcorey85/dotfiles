@@ -72,6 +72,7 @@ ALLOWED_HITS = [
     ("scripts/code/code_relay.py", "python3 ~/.claude/scripts/code/code_relay.py", PRINTED),
     ("scripts/review/open_child_gate.py", "code_wait.py agent <agentId>", PRINTED),
     ("scripts/review/review_fix_state.py", "REVIEW_FIX_COMMAND = ", PRINTED),
+    ("scripts/gates/code_launch_gate.py", "python3 ~/.claude/scripts/code/fork_children.py", PRINTED),
     ("scripts/gates/git_discipline_gate.py", "python3 ~/.claude/scripts/tools/pull_keep_index.py <repo>", PRINTED),
     ("scripts/gates/git_discipline_gate.py", "python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>", PRINTED),
     ("scripts/gates/git_discipline_gate.py", "merge_gate.py runs only as `python3 ~/.claude/scripts/tools/", PRINTED),

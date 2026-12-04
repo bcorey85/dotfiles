@@ -3,7 +3,7 @@
 
     python3 ~/.claude/scripts/code/code_review_start.py <lane> <plan> <phase> <handoff file>
         --base <phase start sha> [--coder-model <model>] [--ci-gate <CI run>] [--skip-gate full-check]...
-        [--dry-run | --detach]
+        [--run-notes <file>] [--dry-run | --detach]
 
 `--skip-gate full-check` turns the loop's full check off: the prompt gets a `skip-gates:` line, the packet's full
 check reads `not run (skipped by the caller)` unless a `--ci-gate` is also given, which wins, and a detached run
@@ -11,6 +11,10 @@ keeps the option for its child.
 `--coder-model` runs the loop's fix coder on that model: the prompt gets a `coder-model:` line, and a detached run
 keeps the option for its child. `--ci-gate` names the CI run the caller ruled to be the test gate: the prompt gets a
 `ci-gate:` line, the loop runs no local full check, and a detached run keeps the option for its child.
+`--run-notes` gives the caller's run notes, a text file, to every reviewer and fix coder of the loop: the file is copied
+to `run-notes.txt` in the loop's folder, the prompt gets a `run-notes:` line naming the copy (`--dry-run` prints the
+given file's path), and a detached run keeps the option for its child. A file that is missing, unreadable or blank
+stops the start.
 
 The base may be the start record's head (the base `phase_start.py --resume` prints), an ancestor of it (a
 merge-base), or the current HEAD when the record's head is an ancestor of it. A --base that is no ancestor of HEAD is
@@ -44,6 +48,7 @@ handoff somewhere else. A missing handoff file stops the run with its path: phas
 handoff aside, so write this phase's there first.
 """
 
+import functools
 import hashlib
 import json
 import os
@@ -92,9 +97,14 @@ from review_loop_prompt_file import (
     PLAN_KEY,
     REPO_KEY,
     REVIEWERS_MAIN,
+    RUN_NOTES_KEY,
     SKIP_GATES_KEY,
+    PromptFileError,
+    copy_run_notes,
     holder_row,
     loop_script_command,
+    read_run_notes_file,
+    script_run_dir,
     skippable_gate_problem,
     write_script_prompt,
 )
@@ -417,9 +427,11 @@ class ReviewScope(NamedTuple):
 
 SCOPE_FILE_FLAG = "--scope-file"
 # Each flag below, when absent, reads as "": the coder runs on its agent's own model (--coder-model),
-# the loop runs the local full check (--ci-gate), and no gate is turned off (--skip-gate).
+# the loop runs the local full check (--ci-gate), no gate is turned off (--skip-gate), and the
+# prompts hold no run notes (--run-notes).
 CODER_MODEL_FLAG = "--coder-model"
 CI_GATE_FLAG = "--ci-gate"
+RUN_NOTES_FLAG = "--run-notes"
 SKIP_GATE_FLAG = "--skip-gate"
 
 
@@ -477,13 +489,13 @@ def review_scope(repo, base, coder_handoff, plan=NO_PLAN, phase=""):
 
 
 def review_prompt(repo, lane, plan, phase, handoff, phase_changed=(), holders=(), review_base=None, coder_model="",
-                  held_changed=(), held_targeted=(), given_base=None, ci_run="", skip_gate=""):
+                  held_changed=(), held_targeted=(), given_base=None, ci_run="", skip_gate="", run_notes=""):
     """A later phase's file that this phase's diff already changed stays the phase's own, so a fix pass may edit the
     lines the phase wrote there. A held file is another session's, so the loop neither reviews nor edits it; the
     held-by line carries the holder rows that prove it. The base line makes the loop review the commits since the
     base too, so a phase the user committed before a resume is still reviewed. A `coder_model` adds the line that
     runs the fix coder on it. A `ci_run` adds the line that makes the loop run no local full check, and a `skip_gate`
-    the `skip-gates:` line that turns that gate off."""
+    the `skip-gates:` line that turns that gate off. A `run_notes` file adds the `run-notes:` line that names it."""
     header = ["mode: review-first", "caller: code", f"lane: {lane}", f"{REPO_KEY}: {repo}"]
     if review_base is not None:
         header.append(f"{BASE_KEY}: {review_base}")
@@ -504,7 +516,8 @@ def review_prompt(repo, lane, plan, phase, handoff, phase_changed=(), holders=()
         header.append(f"{TOOL_FAULT_KEY}: {code_wait.held_fault_text(held_changed)}")
     if held_targeted:
         header.append(f"{HELD_TARGETED_KEY}: {LIST_SEPARATOR.join(held_targeted)}")
-    for key, value in ((CODER_MODEL_KEY, coder_model), (CI_GATE_KEY, ci_run), (SKIP_GATES_KEY, skip_gate)):
+    for key, value in ((CODER_MODEL_KEY, coder_model), (CI_GATE_KEY, ci_run), (SKIP_GATES_KEY, skip_gate),
+                       (RUN_NOTES_KEY, run_notes)):
         if value:
             header.append(f"{key}: {value}")
 
@@ -633,6 +646,27 @@ def option_value(argv, flag):
     return value
 
 
+def run_notes_option(argv):
+    """The file `--run-notes` names, or "" when the flag is absent. A missing, unreadable or blank file exits."""
+    run_notes = option_value(argv, RUN_NOTES_FLAG)
+    if not run_notes:
+        return ""
+    try:
+        read_run_notes_file(run_notes)
+    except PromptFileError as error:
+        sys.exit(f"code_review_start: {RUN_NOTES_FLAG} {error}")
+    return run_notes
+
+
+def copied_run_notes(run_notes, state_dir, agent_id):
+    """The copy of the run notes file in the run's folder, which the prompt names: "" when there are no run notes."""
+    if not run_notes:
+        return ""
+    run_dir = script_run_dir(state_dir, agent_id)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    return str(copy_run_notes(run_notes, run_dir))
+
+
 def skip_gate_option(argv):
     """The gates every `--skip-gate` names, unique and joined for the `skip-gates:` line, or "" when the flag is
     absent. A name outside SKIPPABLE_GATES exits."""
@@ -672,10 +706,12 @@ def main(argv):
     coder_model = option_value(argv, CODER_MODEL_FLAG)
     ci_run = option_value(argv, CI_GATE_FLAG)
     skip_gate = skip_gate_option(argv)
-    prompt = review_prompt(repo, lane, plan, phase, handoff, scope.phase_changed, scope.holders, scope.review_base,
-                           coder_model, scope.held_changed, scope.held_targeted, scope.given_base, ci_run, skip_gate)
+    run_notes = run_notes_option(argv)
+    prompt_naming = functools.partial(
+        review_prompt, repo, lane, plan, phase, handoff, scope.phase_changed, scope.holders, scope.review_base,
+        coder_model, scope.held_changed, scope.held_targeted, scope.given_base, ci_run, skip_gate)
     if "--dry-run" in argv:
-        print(prompt)
+        print(prompt_naming(run_notes))
         for note in scope.notes:
             print(note)
         return 0
@@ -704,6 +740,7 @@ def main(argv):
     (folder / PID_FILE).write_text(str(os.getpid()))
 
     handback_hook.record_script_dispatch(session_id, repo)
+    prompt = prompt_naming(copied_run_notes(run_notes, state_dir, agent_id))
     prompt_file, log_path = write_script_prompt(state_dir, agent_id, prompt)
     commands = phase_gate_commands(repo, plan, phase, scope.review_base or base, handoff)
     # The fork runs the reviewers as its own subagents; `code_wait.py review` finds their requests in this folder.

@@ -7,9 +7,9 @@ description: "Ideas that were tried and dropped or put on hold, and what would r
 
 # Ruled out
 
-133 ideas that were tried and set aside. Rejected means removed or not adopted; on hold means kept as it is until new evidence comes.
+137 ideas that were tried and set aside. Rejected means removed or not adopted; on hold means kept as it is until new evidence comes.
 
-156 further findings are left out of this page.
+163 further findings are left out of this page.
 
 ## Rejected
 
@@ -62,7 +62,15 @@ description: "Ideas that were tried and dropped or put on hold, and what would r
 
 ## On hold
 
+* 2026-11-29 [Rule meter rerun with a clean off arm: D, E and F stand, UQ01 flips](../../../agent-evals/findings/2026-11-29-rule-meter-rerun-with-a-clean-off-arm-d-e-and-f.md) - HOLD: Leaving the domain-naming, code-paragraph and no-blockquote lines out still saves about 170 always-loaded words: with the live CLAUDE.md kept out of both arms they lost 1 of 24 rule-off runs. The UQ01 question-marking line flips: 8/8 with it, 0/8 without (was 2/2 vs 2/2), so the line earns a rule-workflow proposal. [watch: no watch]
+  What would reopen it: none recorded
+* 2026-11-29 [Hillclimb repeated-moment line shows no off-arm violation in two smokes](../../../agent-evals/findings/2026-11-29-hillclimb-repeated-moment-line-shows-no-off-arm.md) - HOLD: With the hillclimb repeated-moment price line cut, 7 of 8 competing smoke runs still priced every turn in one call and the eighth pasted unpriced, so the meter stopped at its gate and the line is not shown to change reports [watch: no watch]
+  What would reopen it: none recorded
 * 2026-11-28 [The eng-spec queue-ticket sentence makes a lane run the script; the verify-branch exit 4 row needs no edit](../../../agent-evals/findings/2026-11-28-the-eng-spec-queue-ticket-sentence-makes-a-lane.md) - HOLD: QT01: opus runs queue_ticket.py for both items 9/9 with the eng-spec sentence, 0/9 without any queue sentence; QT02: 9/9 in both arms, so the verify-branch exit 4 row needs no edit. [watch: no watch]
+  What would reopen it: none recorded
+* 2026-11-27 [Comment-bloat gate cap cannot matter on the verbose fixture: no cap-2 or cap-3 run holds a block the gate reads](../../../agent-evals/findings/2026-11-27-comment-bloat-gate-cap-cannot-matter-on-the.md) - HOLD: One smoke run each at cap 2 and cap 3 on the verbose shop fixture: the gate fired and nudged in neither, and no added comment run reaches 2 lines, so the cap round was dropped before seal. [watch: no watch]
+  What would reopen it: none recorded
+* 2026-11-27 [Comments in the code lift the coder's full hidden-test pass from 1 of 8 (none) to 7 of 8 (minimal) and 8 of 8 (verbose)](../../../agent-evals/findings/2026-11-27-comments-in-the-code-lift-the-coder-s-full-hidden-test.md) - HOLD: Eight Sonnet coder runs per arm on a refund feature in a 295-line shop app: full 13-of-13 hidden-test pass 1, 7 and 8 runs for none, minimal and verbose comments; verbose costs 62% more cache read than minimal for one more full pass. [watch: no watch]
   What would reopen it: none recorded
 * 2026-11-27 [The code phase-end block's check-yourself lines draw two or three file-line questions in 8 of 8 runs against 0 of 8](../../../agent-evals/findings/2026-11-27-the-code-phase-end-block-s-check-yourself-lines.md) - HOLD: With the check-yourself lines in skills/code/phase-end-block.md, Opus printed two or more questions ending on a path:line of a changed file at the phase stop in 8 of 8 runs; with them removed, 0 of 8 (PQ01, neutral prompt). [watch: no watch]
   What would reopen it: none recorded

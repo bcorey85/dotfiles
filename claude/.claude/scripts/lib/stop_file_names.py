@@ -1,5 +1,5 @@
-"""The names of the stop files a /code fork writes into its run folder. No imports: the Write gate loads this module
-on every code-fork Write, so it must stay free of anything slow."""
+"""The names of the stop files, the loop-dir file and the run notes files in a /code run folder. No imports: the
+Write gate loads this module on every code-fork Write, so it must stay free of anything slow."""
 
 STOP_FILE = "stop.md"
 REVIEW_STOP_FILE = "review-stop.md"
@@ -18,3 +18,5 @@ MOVED_ASIDE_STOPS = {
 PREVIOUS_STOP_FILES = tuple(MOVED_ASIDE_STOPS)
 LOOP_DIR_FILE = "loop-dir"  # holds the path of the running loop's folder, where its reviewer requests go
 PREVIOUS_LOOP_DIR_FILE = "loop-dir.prev"  # where phase_start.py moves the last phase's loop-dir
+RUN_NOTES_FILE = "run-notes.txt"  # the run's notes the fork wrote, and the copy in each review loop's folder
+PREVIOUS_RUN_NOTES_FILE = "run-notes.prev.txt"  # where phase_start.py --new-run moves the last run's notes

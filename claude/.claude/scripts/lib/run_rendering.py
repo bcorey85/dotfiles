@@ -30,6 +30,7 @@ class ItemSummary(NamedTuple):
     left_out: dict
     named_stored: frozenset
     opened: bool
+    turn_pages: tuple = ()
 
 
 class PassFacts:
@@ -53,7 +54,7 @@ def summarize(run, entry, rendering):
     page_chars = tuple(len(body) for body in rendering.bodies())
     return ItemSummary(len(rendering.text), page_chars, rendering.first_time,
                        rendering.last_time, {kind: list(found) for kind, found in rendering.left_out.items()},
-                       frozenset(rendering.named_stored), opened)
+                       frozenset(rendering.named_stored), opened, rendering.turn_pages)
 
 
 def is_stale(run, entry):
@@ -279,7 +280,7 @@ def assign_groups(run, summaries):
         summary = summaries.get(entry["item"])
         if summary is not None:
             kind = group_kind(entry)
-            items.append(page_groups.ItemPages(entry["item"], kind, summary.page_chars))
+            items.append(page_groups.ItemPages(entry["item"], kind, summary.page_chars, summary.turn_pages))
     run["groups"] = page_groups.add_groups(run["groups"], items)
 
 

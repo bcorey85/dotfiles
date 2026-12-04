@@ -280,10 +280,10 @@ class HillclimbReadsCase(unittest.TestCase):
         for number, letter in enumerate("cba", 1):
             self.write(f"{SESSION}/subagents/agent-{letter}.jsonl", [user_row(letter * 120000, stamp_at(number))])
         result = self.start()[1]
-        expected = [r"^group s1: 8 pages, items 2$", r"^group s2: 8 pages, items 2$", r"^group s3: 5 pages, items 1$",
+        expected = [r"^group s1: 7 pages, items 1$", r"^group s2: 7 pages, items 1$", r"^group s3: 7 pages, items 1$",
                     r"agent-c\.jsonl unknown agent type .* group s1$",
-                    r"agent-b\.jsonl unknown agent type .* group s1,s2$",
-                    r"agent-a\.jsonl unknown agent type .* group s2,s3$"]
+                    r"agent-b\.jsonl unknown agent type .* group s2$",
+                    r"agent-a\.jsonl unknown agent type .* group s3$"]
         for pattern in expected:
             self.assertRegex(result.stdout, re.compile(pattern, re.MULTILINE))
 
@@ -768,7 +768,7 @@ class HillclimbReadsCase(unittest.TestCase):
         run, _ = self.start()
         self.write(f"{SESSION}/subagents/agent-d.jsonl", [user_row("d" * 10, stamp_at(4))])
         again = self.run_script("list", "--run", run).stdout
-        for name, pages, items in (("s1", 8, 2), ("s2", 8, 2), ("s3", 5, 1), ("s4", 1, 1)):
+        for name, pages, items in (("s1", 7, 1), ("s2", 7, 1), ("s3", 7, 1), ("s4", 1, 1)):
             self.assertRegex(again, re.compile(rf"^group {name}: {pages} pages, items {items}$", re.MULTILINE))
         self.assertRegex(again, re.compile(r"agent-d\.jsonl unknown agent type .* group s4$", re.MULTILINE))
 
@@ -1306,6 +1306,19 @@ class HillclimbReadsCase(unittest.TestCase):
         for verb in verbs:
             self.run_script(*verb)
             self.assertEqual(self.project_files(), before, f"after {verb[0]}")
+
+    def test_mid_transcript_group_prints_earlier_pages_header_line(self):
+        # 10 pages (~25k chars per turn across 10 turns) splits across t1 and t2.
+        rows = []
+        for turn in range(1, 11):
+            body = f"turn-{turn:02d}-" + ("x" * 100 + "\n") * 230
+            rows.append(user_row(f"prompt {turn} " + body, stamp=f"2026-11-29T10:{turn:02d}:00.000Z"))
+        run, listed = self.start(rows)
+        self.assertIn("group t2:", listed.stdout)
+        second = self.run_script("next", run, "t2")
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("mid-transcript group: starts at page ", second.stdout)
+        self.assertIn("earlier pages 1-", second.stdout)
 
 
 if __name__ == "__main__":

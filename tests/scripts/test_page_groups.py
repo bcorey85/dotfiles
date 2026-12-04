@@ -62,6 +62,16 @@ class PageGroupsTests(unittest.TestCase):
         groups = page_groups.add_groups({}, [ItemPages("a", "t", (1, 200000, 1))])
         self.assertEqual(groups, {"t1": [["a", 1, 1]], "t2": [["a", 2, 2]], "t3": [["a", 3, 3]]})
 
+    def test_a_transcript_that_fits_one_group_is_never_split(self):
+        items = [ItemPages("a", "s", (10,) * 5), ItemPages("b", "s", (10,) * 4)]
+        groups = page_groups.add_groups({}, items)
+        self.assertEqual(groups, {"s1": [["a", 1, 5]], "s2": [["b", 1, 4]]})
+
+    def test_a_long_transcript_splits_at_a_turn_start_page(self):
+        items = [ItemPages("a", "t", (10,) * 12, turn_pages=(5, 10))]
+        groups = page_groups.add_groups({}, items)
+        self.assertEqual(groups, {"t1": [["a", 1, 4]], "t2": [["a", 5, 12]]})
+
 
 if __name__ == "__main__":
     unittest.main()

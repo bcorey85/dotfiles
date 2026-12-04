@@ -228,6 +228,7 @@ class Rendering:
     steering_named: set
     first_time: str | None
     last_time: str | None
+    turn_pages: tuple = ()
     body_cache: list | None = None
 
     def bodies(self):
@@ -270,11 +271,45 @@ def render_transcript(raw, window=OPEN_WINDOW, shared_hashes=frozenset(), stored
         return f"{bisect.bisect_right(starts, offset):0{PAGE_SLOT_WIDTH}d}"
 
     text = renderer.joined(page_number)
+    spans = page_spans(text)
     blocks = {ref: text[start:end] for ref, (start, end) in renderer.spans.items()}
     blocks.update(renderer.row_texts)
-    return Rendering(text, page_spans(text), renderer.row_starts, renderer.left_out, blocks, renderer.block_hashes,
+    turns = _turn_pages(spans, renderer.human_turn_offsets, renderer.turn_offsets)
+    return Rendering(text, spans, renderer.row_starts, renderer.left_out, blocks, renderer.block_hashes,
                      renderer.shared_texts, renderer.named_stored, renderer.steering_named, renderer.first_time,
-                     renderer.last_time)
+                     renderer.last_time, turns)
+
+
+def _has_human_text(record):
+    """Whether a `user` row carries human text rather than only `tool_result` blocks."""
+    message = record.get("message")
+    if not isinstance(message, dict):
+        return False
+    content = message.get("content")
+    if isinstance(content, str):
+        return bool(content.strip())
+    if isinstance(content, list):
+        return any(not (isinstance(part, dict) and part.get("type") == "tool_result") for part in content)
+    return False
+
+
+def _offsets_to_pages(starts, offsets):
+    """Sorted distinct 1-based page numbers > 1 where any offset in `offsets` lands."""
+    pages = set()
+    for offset in offsets:
+        if offset <= 0:
+            continue
+        page = bisect.bisect_right(starts, offset)
+        if page > 1:
+            pages.add(page)
+    return tuple(sorted(pages))
+
+
+def _turn_pages(spans, human_offsets, all_offsets):
+    """1-based page numbers where a turn starts: human turns when present, else any user/assistant turn."""
+    starts = [start for start, _end in spans]
+    human = _offsets_to_pages(starts, human_offsets)
+    return human if human else _offsets_to_pages(starts, all_offsets)
 
 
 class _PageSlot:
@@ -294,6 +329,8 @@ class _Renderer:
         self.length = 0
         self.expanded = []
         self.row_starts = []
+        self.human_turn_offsets = []
+        self.turn_offsets = []
         self.left_out = {}
         self.counted = set()
         self.spans = {}
@@ -360,6 +397,13 @@ class _Renderer:
         self.first_time = self.first_time or time_text
         self.last_time = time_text or self.last_time
         self.row_starts.append((self.length, number))
+        if record is not None and not record.get("isMeta"):
+            row_kind = record.get("type")
+            if row_kind == "user" and _has_human_text(record):
+                self.human_turn_offsets.append(self.length)
+                self.turn_offsets.append(self.length)
+            elif row_kind == "assistant":
+                self.turn_offsets.append(self.length)
         self._rendered_row(number, line, record, time_text, unfinished)
 
     def _rendered_row(self, number, line, record, time_text, unfinished):

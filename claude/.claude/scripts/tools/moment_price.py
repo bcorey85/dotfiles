@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
-"""moment_price.py: price one hillclimb moment, one or more block ranges or time windows of one session, as one line.
+"""moment_price.py: price one hillclimb moment, one or more block ranges, transcript rows/calls, or time windows of one
+session, as one line; or print the token cost of a hillclimb run itself.
 
   moment_price.py price <export.md> <first>-<last> [<first>-<last> ...] [--json]    (`<n>` alone names one block)
                                                                        (`5-6,14-15` reads as `5-6 14-15`)
+  moment_price.py price --session <id> --rows <spec> [--file <name>] [--json]
+  moment_price.py price --session <id> --call <id> [--json]
   moment_price.py price --session <id> --since <ts> --until <ts> [--since <ts> --until <ts> ...] [--json]
+  moment_price.py run-cost <run-id> [--main-session <id>] [--since <ts>] [--json]
   moment_price.py check <export.md>
 
 `--session` reads the transcripts of a session id, or the one transcript of a subagent's id, and reads the ledger when
-the id names no transcript. A compaction inside a window is named in the label, not priced.
+the id names no transcript. `--rows` and `--call` count only the matching calls (another call in the same window adds
+nothing); `--since`/`--until` labels its price line `(whole window)`. A compaction inside a window is named in the
+label, not priced.
 
 A block, request or minute shared by several ranges counts once. All three sources parse into one list of Call records,
 and price_calls is the only function that sums them. A file that does not parse, a range outside the file, a window
 with no rows, and a ledger that cannot be read all stop with a message and a non-zero exit; none prints a zero
 price. Exit codes: 0 done, 1 a stop, 2 a bad command line."""
 import argparse
+import collections
 import datetime
 import json
 import pathlib
@@ -24,6 +31,7 @@ from typing import NamedTuple
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import code_context
 import iso_time
+import read_run_store
 import reader_compaction
 import run_transcripts
 import script_utils
@@ -74,11 +82,22 @@ class LiveRow(NamedTuple):
     start_seconds: float
 
 
+class TranscriptCall(NamedTuple):
+    """One assistant call from a transcript, with its message id, source file, transcript row numbers and tool ids."""
+    message_id: str
+    file: pathlib.Path
+    row: LiveRow
+    rows: frozenset
+    tool_ids: frozenset
+
+
 class LiveRead(NamedTuple):
-    """The LiveRows of a session, the seconds of each compaction, and whether they came from transcripts."""
+    """The LiveRows of a session, the seconds of each compaction, whether they came from transcripts, and the
+    indexed TranscriptCall records when read from transcripts."""
     rows: list
     compactions: list
     from_transcripts: bool
+    transcript_calls: tuple = ()
 
 
 class Price(NamedTuple):
@@ -290,15 +309,34 @@ def assistant_call(row, seconds, where):
     return message_id, Call(0, seconds, model, tokens[0] + tokens[1], tokens[2], tokens[3], True)
 
 
+def _record_tool_links(kind, row, number, message_id, tool_owner, call_rows, call_tools):
+    """Link assistant tool_use ids and user tool_result rows back to their assistant message id."""
+    if kind == "assistant" and message_id is not None:
+        for block in script_utils.record_blocks(row, "tool_use"):
+            tool_id = block.get("id")
+            if isinstance(tool_id, str):
+                call_tools[message_id].add(tool_id)
+                tool_owner[tool_id] = message_id
+    elif kind == "user":
+        for block in script_utils.record_blocks(row, "tool_result"):
+            owner = tool_owner.get(block.get("tool_use_id"))
+            if owner is not None:
+                call_rows[owner].add(number)
+
+
 def read_transcripts(files):
     """The LiveRow list of the calls in the transcript files, each message id once with the tokens of its last row,
     and the seconds of every compaction. A call starts at the latest time of any earlier user or assistant row of its
     file, or at its own time when there is none or that time is later."""
     starts = {}
     calls = {}
+    call_file = {}
+    call_rows = collections.defaultdict(set)
+    call_tools = collections.defaultdict(set)
     compactions = []
     for file in files:
         previous_seconds = None
+        tool_owner = {}
         try:
             file_rows = transcript_lines.strict_rows(file)
         except transcript_lines.TranscriptReadError as error:
@@ -312,15 +350,24 @@ def read_transcripts(files):
                 continue
             seconds = row_seconds(row, where)
             made = assistant_call(row, seconds, where) if kind == "assistant" else None
+            message_id = None
             if made is not None:
                 message_id, call = made
                 start = seconds if previous_seconds is None else min(previous_seconds, seconds)
                 starts.setdefault(message_id, start)
                 calls[message_id] = call
+                call_file.setdefault(message_id, file)
+                call_rows[message_id].add(number)
+            _record_tool_links(kind, row, number, message_id, tool_owner, call_rows, call_tools)
             previous_seconds = seconds if previous_seconds is None else max(previous_seconds, seconds)
-    rows = [LiveRow(call._replace(index=number), starts[message_id])
-            for number, (message_id, call) in enumerate(calls.items(), start=1)]
-    return LiveRead(rows, compactions, True)
+    rows = []
+    indexed = []
+    for number, (message_id, call) in enumerate(calls.items(), start=1):
+        live_row = LiveRow(call._replace(index=number), starts[message_id])
+        rows.append(live_row)
+        indexed.append(TranscriptCall(message_id, call_file[message_id], live_row,
+                                      frozenset(call_rows[message_id]), frozenset(call_tools[message_id])))
+    return LiveRead(rows, compactions, True, tuple(indexed))
 
 
 def read_session(session, windows):
@@ -365,8 +412,79 @@ def live_selection(session, windows):
     calls = [row.call for row in rows if any(overlaps(row, window) for window in windows)]
     merged = merged_ranges([(window.since, window.until) for window in windows])
     span_seconds = sum(window_span_seconds(since, until, "merged window") for since, until in merged)
-    label = ", ".join(window.label for window in windows) + compaction_note(read, windows)
+    label = ", ".join(window.label for window in windows) + " (whole window)" + compaction_note(read, windows)
     return Selection(calls, label, span_seconds)
+
+
+def parse_row_specs(specs):
+    """(set of 1-based row numbers, formatted labels) for repeatable `--rows` specs like `41` or `12-15,20`."""
+    wanted = set()
+    labels = []
+    parts = [part.strip() for spec in specs for part in spec.split(",") if part.strip()]
+    if not parts:
+        raise StopError("--rows needs at least one row number or range such as 41 or 41-45")
+    for text in parts:
+        match = RANGE.fullmatch(text)
+        if match is None:
+            raise StopError(f"{text!r}: expected a row number <n> or range <first>-<last>")
+        first = int(match.group(1))
+        last = int(match.group(2) or first)
+        if first < 1 or first > last:
+            raise StopError(f"{text!r}: expected 1 <= first <= last")
+        wanted.update(range(first, last + 1))
+        labels.append(str(first) if first == last else f"{first}-{last}")
+    return wanted, labels
+
+
+def filter_transcript_files(files, file_filter):
+    """Filter transcript files by `--file` basename or suffix; stops when none or more than one matches."""
+    if not file_filter:
+        return files
+    matched = [file for file in files if file.name == file_filter or file.as_posix().endswith(file_filter)]
+    if not matched:
+        names = ", ".join(file.name for file in files)
+        raise StopError(f"--file {file_filter!r} matches no transcript; available: {names}")
+    if len(matched) > 1:
+        names = ", ".join(str(file) for file in matched)
+        raise StopError(f"--file {file_filter!r} matches {len(matched)} transcripts: {names}")
+    return matched
+
+
+def calls_selection(session, row_specs, call_specs, file_filter):
+    """Select only the transcript calls matching `--rows` or `--call`; other calls in the same window add nothing."""
+    files = transcript_files(session)
+    if not files:
+        raise StopError(f"no transcripts found for session {session}; --rows and --call require transcript files")
+    files = filter_transcript_files(files, file_filter)
+    read = read_transcripts(files)
+    if row_specs:
+        wanted_rows, labels = parse_row_specs(row_specs)
+        matched = [tc for tc in read.transcript_calls if tc.rows & wanted_rows]
+        if not matched:
+            raise StopError(f"no transcript calls match rows {', '.join(labels)} in session {session}")
+        matched_files = sorted({tc.file.name for tc in matched})
+        if not file_filter and len(matched_files) > 1:
+            raise StopError(f"rows {', '.join(labels)} match {len(matched_files)} transcripts "
+                            f"({', '.join(matched_files)}); pass --file <name>")
+        label = "rows " + ", ".join(labels)
+    else:
+        wanted_ids = [part.strip() for spec in call_specs for part in spec.split(",") if part.strip()]
+        if not wanted_ids:
+            raise StopError("--call needs at least one message id or tool_use id")
+        wanted_set = set(wanted_ids)
+        matched = [tc for tc in read.transcript_calls if tc.message_id in wanted_set or (tc.tool_ids & wanted_set)]
+        found_ids = set()
+        for tc in matched:
+            found_ids.add(tc.message_id)
+            found_ids.update(tc.tool_ids)
+        missing = [call_id for call_id in wanted_ids if call_id not in found_ids]
+        if missing:
+            raise StopError(f"call ids not found in session {session}: {', '.join(missing)}")
+        label = "calls " + ", ".join(wanted_ids)
+    spans = [(tc.row.start_seconds, tc.row.call.seconds) for tc in matched]
+    merged = merged_ranges(spans)
+    span_seconds = sum(max(0.0, end - start) for start, end in merged)
+    return Selection([tc.row.call for tc in matched], label, span_seconds)
 
 
 def export_selection(export, range_texts):
@@ -460,12 +578,20 @@ def total_tokens(price):
     return grand_total
 
 
+def format_models(per_model):
+    """Model token breakdown string, largest first, or `0 tokens` when empty."""
+    if not per_model:
+        return "0 tokens"
+    parts = [f"{model} {totals['fresh']:,} fresh / {totals['cache_read']:,} cache read / {totals['output']:,} output"
+             for model, totals in sorted(per_model.items(), key=model_order)]
+    return " · ".join(parts)
+
+
 def format_line(price):
     """The output line of a Price."""
     parts = [price.label, f"{price.calls} calls", f"{price.minutes} min", f"{total_tokens(price):,} tokens"]
-    for model, totals in sorted(price.per_model.items(), key=model_order):
-        parts.append(f"{model} {totals['fresh']:,} fresh / {totals['cache_read']:,} cache read / "
-                     f"{totals['output']:,} output")
+    if price.per_model:
+        parts.append(format_models(price.per_model))
     return " · ".join(parts)
 
 
@@ -474,30 +600,114 @@ def format_json(price):
                        "tokens": total_tokens(price), "models": price.per_model}, indent=2)
 
 
+def reader_files_of_run(log_rows):
+    """Subagent transcript files that received at least one page print in `log_rows`."""
+    by_session = collections.defaultdict(set)
+    for row in log_rows:
+        if row.get("kind") == read_run_store.PRINT_ROW and row.get("session") and row.get("print_id"):
+            by_session[row["session"]].add(row["print_id"])
+    files = []
+    seen = set()
+    for session, print_ids in by_session.items():
+        for transcript in run_transcripts.every_transcript_of(session):
+            if transcript.top_level or transcript.path in seen:
+                continue
+            try:
+                lines = transcript.path.read_bytes().split(b"\n")
+            except OSError:
+                continue
+            if reader_compaction.print_positions(lines, print_ids):
+                seen.add(transcript.path)
+                files.append(transcript.path)
+    return sorted(files)
+
+
+def run_start_epoch(run, log_rows, since_arg):
+    """Start epoch of a hillclimb run for counting its main-session calls."""
+    if since_arg:
+        return parse_timestamp(since_arg).timestamp()
+    if run.get("started_epoch") is not None:
+        return float(run["started_epoch"])
+    if run.get("until_recorded") and run.get("until_epoch") is not None:
+        return float(run["until_epoch"])
+    starts = [row["call_started"] for row in log_rows if isinstance(row.get("call_started"), (int, float))]
+    return float(min(starts)) if starts else 0.0
+
+
+def run_cost_summary(run_id, main_session_arg, since_arg):
+    """(readers Price, main Price) for a hillclimb run."""
+    try:
+        run = read_run_store.load_run(run_id)
+        log_rows = read_run_store.read_log_rows(run_id)
+    except read_run_store.RunStoreError as error:
+        raise StopError(str(error)) from None
+    reader_files = reader_files_of_run(log_rows)
+    reader_calls = [row.call for row in read_transcripts(reader_files).rows] if reader_files else []
+    readers_price = price_calls(reader_calls, "readers", 0)
+    main_session = main_session_arg or (run.get("scope") or {}).get("current")
+    main_calls = []
+    if main_session:
+        start_epoch = run_start_epoch(run, log_rows, since_arg)
+        top_files = [t.path for t in run_transcripts.every_transcript_of(main_session) if t.top_level]
+        if top_files:
+            main_calls = [row.call for row in read_transcripts(top_files).rows if row.call.seconds >= start_epoch]
+    main_price = price_calls(main_calls, "main", 0)
+    return readers_price, main_price
+
+
+def format_run_cost(run_id, readers_price, main_price, as_json):
+    total = total_tokens(readers_price) + total_tokens(main_price)
+    if as_json:
+        return json.dumps({
+            "run_id": run_id,
+            "tokens": total,
+            "readers": {"calls": readers_price.calls, "tokens": total_tokens(readers_price),
+                        "models": readers_price.per_model},
+            "main": {"calls": main_price.calls, "tokens": total_tokens(main_price),
+                     "models": main_price.per_model},
+        }, indent=2)
+    return (f"run {run_id} cost · {total:,} tokens"
+            f" · readers ({readers_price.calls} calls): {format_models(readers_price.per_model)}"
+            f" · main ({main_price.calls} calls): {format_models(main_price.per_model)}")
+
+
 def check_session_usage(args):
     """Stops a bad `price --session` command line, before any read."""
     session_usage = "price --session <id> --since <ts> --until <ts>"
-    if args.target or "" in args.since or "" in args.until:
+    if args.target:
         raise UsageError(session_usage)
-    since_count, until_count = len(args.since), len(args.until)
-    if since_count != until_count and max(since_count, until_count) >= 2:
-        raise UsageError(f"{session_usage}, one --until for each --since: "
-                         f"got {since_count} --since and {until_count} --until")
-    if not args.since or not args.until:
+    has_rows = bool(args.rows)
+    has_calls = bool(args.call)
+    has_window = bool(args.since or args.until)
+    if sum((has_rows, has_calls, has_window)) != 1:
         raise UsageError(session_usage)
+    if args.file and not has_rows:
+        raise UsageError("--file applies only with --rows")
+    if has_window:
+        if "" in args.since or "" in args.until:
+            raise UsageError(session_usage)
+        since_count, until_count = len(args.since), len(args.until)
+        if since_count != until_count and max(since_count, until_count) >= 2:
+            raise UsageError(f"{session_usage}, one --until for each --since: "
+                             f"got {since_count} --since and {until_count} --until")
+        if not args.since or not args.until:
+            raise UsageError(session_usage)
 
 
 def check_export_usage(args):
     """Stops a bad `price <export.md>` command line, before any read."""
-    if len(args.target) < 2 or any(args.since) or any(args.until):
+    if len(args.target) < 2 or any(args.since) or any(args.until) or args.rows or args.call or args.file:
         raise UsageError("price <export.md> <first>-<last>")
 
 
 def run_price_verb(args):
     if args.session:
         check_session_usage(args)
-        windows = parse_windows(args.since, args.until)
-        selection = live_selection(args.session, windows)
+        if args.rows or args.call:
+            selection = calls_selection(args.session, args.rows, args.call, args.file)
+        else:
+            windows = parse_windows(args.since, args.until)
+            selection = live_selection(args.session, windows)
     else:
         check_export_usage(args)
         selection = export_selection(args.target[0], args.target[1:])
@@ -505,8 +715,19 @@ def run_price_verb(args):
     print(format_json(price) if args.json else format_line(price))
 
 
+def run_cost_verb(args):
+    if len(args.target) != 1 or args.session or args.rows or args.call or args.file or args.until:
+        raise UsageError("run-cost <run-id> [--main-session <id>] [--since <ts>] [--json]")
+    if len(args.since) > 1:
+        raise UsageError("run-cost takes at most one --since")
+    since_arg = args.since[0] if args.since else None
+    readers_price, main_price = run_cost_summary(args.target[0], args.main_session, since_arg)
+    print(format_run_cost(args.target[0], readers_price, main_price, args.json))
+
+
 def run_check_verb(args):
-    if len(args.target) != 1 or args.session or any(args.since) or any(args.until) or args.json:
+    if (len(args.target) != 1 or args.session or any(args.since) or any(args.until)
+            or args.rows or args.call or args.file or args.main_session or args.json):
         raise UsageError("check <export.md>")
     calls = parse_export(args.target[0])
     print(f"ok: {len(calls)} blocks")
@@ -514,11 +735,15 @@ def run_check_verb(args):
 
 def build_moment_parser():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("verb", choices=["price", "check"])
+    parser.add_argument("verb", choices=["price", "check", "run-cost"])
     parser.add_argument("target", nargs="*")
     parser.add_argument("--session")
     parser.add_argument("--since", action="append", default=[])
     parser.add_argument("--until", action="append", default=[])
+    parser.add_argument("--rows", action="append", default=[])
+    parser.add_argument("--call", action="append", default=[])
+    parser.add_argument("--file")
+    parser.add_argument("--main-session")
     parser.add_argument("--json", action="store_true")
     return parser
 
@@ -526,7 +751,8 @@ def build_moment_parser():
 def main(argv):
     parser = build_moment_parser()
     args = parser.parse_args(argv)
-    run = run_price_verb if args.verb == "price" else run_check_verb
+    runners = {"price": run_price_verb, "check": run_check_verb, "run-cost": run_cost_verb}
+    run = runners[args.verb]
     try:
         run(args)
     except UsageError as usage:

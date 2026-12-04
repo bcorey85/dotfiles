@@ -206,10 +206,10 @@ def require_unprinted_call(run_id, item):
     return call
 
 
-def print_and_record(run_id, entry, rendering, index, footer):
+def print_and_record(run_id, entry, rendering, index, footer, group_first_page=1):
     """Print a page and, only after the flush worked, record the print. Returns the exit code."""
     print_id = read_run_store.new_print_id()
-    text = page_print.page_text(run_id, entry, rendering, index, footer, print_id)
+    text = page_print.page_text(run_id, entry, rendering, index, footer, print_id, group_first_page)
     call = require_unprinted_call(run_id, entry["item"])
     if not emit(text):
         print("stdout could not be written; the print is not recorded", file=sys.stderr)
@@ -291,9 +291,10 @@ def new_run(args):
     window_end = until_epoch if until_epoch is not None else datetime.datetime.now(datetime.timezone.utc).timestamp()
     if since_epoch is not None and since_epoch > window_end:
         raise StopError(f"--since {args.since} is later than the end of the window; the run would read nothing")
+    started_epoch = datetime.datetime.now(datetime.timezone.utc).timestamp()
     run = {"run_id": read_run_store.new_run_id(), "scope": scope, "items": [], "groups": {}, "shared_hashes": [],
            "until": args.until, "since_epoch": since_epoch, "until_epoch": until_epoch,
-           "until_recorded": False, "stored_files": []}
+           "started_epoch": started_epoch, "until_recorded": False, "stored_files": []}
     files, notes = discover(run)
     holds_current = scope["current"] in {transcript.session_id for transcript in files.transcripts}
     if holds_current and args.until is None:
@@ -449,11 +450,19 @@ def next_target(pages, rows, not_held):
     return first
 
 
-def print_next_page(run_id, entry, rendering, index, footer, quoted_page):
+def range_first_page(run, group, item, page):
+    """The first page of `item`'s range in `group` that holds `page`, or 1."""
+    for range_item, first_page, last_page in run["groups"][group]:
+        if range_item == item and first_page <= page <= last_page:
+            return first_page
+    return 1
+
+
+def print_next_page(run_id, entry, rendering, index, footer, quoted_page, group_first_page=1):
     """Print the page `next` works on. A one-page-rule refusal after this call recorded a quote (`quoted_page` names
     its page) says so."""
     try:
-        return print_and_record(run_id, entry, rendering, index, footer)
+        return print_and_record(run_id, entry, rendering, index, footer, group_first_page)
     except CallAlreadyPrintedError as error:
         if quoted_page is None:
             raise
@@ -497,7 +506,8 @@ def cmd_next(args):
         if quote is None:
             footer = page_print.next_footer(args.run, args.group, body)
             rendering = require_rendering(run, entry)
-            return print_next_page(args.run, entry, rendering, index, footer, quoted_page)
+            first_page = range_first_page(run, args.group, entry["item"], index + 1)
+            return print_next_page(args.run, entry, rendering, index, footer, quoted_page, first_page)
         problem = transcript_pages.check_quote(body, quote)
         if problem:
             raise StopError(f"NEEDS A QUOTE for page {index + 1} of {label}: {problem}; run `next` without --quote "

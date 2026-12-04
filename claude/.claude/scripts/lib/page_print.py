@@ -35,7 +35,7 @@ def left_out_summary(left_out):
     return f"left out: {len(left_out)} kinds, {total_rows} rows, {total_bytes} bytes; list gives each kind"
 
 
-def page_text(run_id, entry, rendering, index, footer, print_id):
+def page_text(run_id, entry, rendering, index, footer, print_id, group_first_page=1):
     """The whole print of page `index` (0-based) of an item: header (with the print id), body, footer, escaped as it
     is written. Raises PrintTooLarge above PRINT_BYTES."""
     total = len(rendering.spans)
@@ -47,6 +47,9 @@ def page_text(run_id, entry, rendering, index, footer, print_id):
     if span:
         header += f" · rows #{span[0]}-#{span[1]}"
     lines = [header + " ==="]
+    if group_first_page > 1:
+        lines.append(f"mid-transcript group: starts at page {group_first_page}; "
+                     f"earlier pages 1-{group_first_page - 1} are outside this group")
     if index == 0:
         summary = left_out_summary(rendering.left_out)
         if summary:

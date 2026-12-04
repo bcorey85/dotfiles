@@ -1,4 +1,5 @@
 """Tests for tools/moment_price.py: one priced line per moment, from an export file, a transcript or the ledger."""
+import datetime
 import json
 import os
 import pathlib
@@ -217,7 +218,7 @@ class MomentPriceTest(unittest.TestCase):
 
         done = self.run_script(*self.live_args())
 
-        expected = (f"{SINCE}..{UNTIL} · 2 calls · 2 min · 3,185 tokens"
+        expected = (f"{SINCE}..{UNTIL} (whole window) · 2 calls · 2 min · 3,185 tokens"
                     " · opus 160 fresh / 3,000 cache read / 25 output\n")
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
@@ -269,7 +270,7 @@ class MomentPriceTest(unittest.TestCase):
 
         done = self.run_script(*self.live_args())
 
-        expected = (f"{SINCE}..{UNTIL} · 3 calls · 2 min · 3,705 tokens"
+        expected = (f"{SINCE}..{UNTIL} (whole window) · 3 calls · 2 min · 3,705 tokens"
                     " · opus 160 fresh / 3,000 cache read / 25 output"
                     " · sonnet 10 fresh / 500 cache read / 10 output\n")
         self.assertEqual((0, expected), (done.returncode, done.stdout))
@@ -280,7 +281,7 @@ class MomentPriceTest(unittest.TestCase):
         done = self.run_script("price", "--session", ONE_BLOCK_SESSION, "--since", ONE_BLOCK_SINCE,
                                "--until", ONE_BLOCK_UNTIL)
 
-        expected = (f"{ONE_BLOCK_SINCE}..{ONE_BLOCK_UNTIL} · 1 calls · 0 min · 950 tokens"
+        expected = (f"{ONE_BLOCK_SINCE}..{ONE_BLOCK_UNTIL} (whole window) · 1 calls · 0 min · 950 tokens"
                     " · opus 10 fresh / 900 cache read / 40 output\n")
         self.assertEqual((0, expected, ""), (done.returncode, done.stdout, done.stderr))
 
@@ -478,7 +479,8 @@ class MomentPriceTest(unittest.TestCase):
 
         done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
 
-        label = f"{self.FIRST_WINDOW[0]}..{self.FIRST_WINDOW[1]}, {self.SECOND_WINDOW[0]}..{self.SECOND_WINDOW[1]}"
+        label = (f"{self.FIRST_WINDOW[0]}..{self.FIRST_WINDOW[1]}, "
+                 f"{self.SECOND_WINDOW[0]}..{self.SECOND_WINDOW[1]} (whole window)")
         expected = f"{label} · 2 calls · 1 min · 3,185 tokens · opus 160 fresh / 3,000 cache read / 25 output\n"
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
@@ -521,7 +523,7 @@ class MomentPriceTest(unittest.TestCase):
         cases = {
             "export": (["price", RETRO, "1-2"], ["price", RETRO, "1-2", "1-2"], "blocks 1-2, 1-2"),
             "live": (self.window_args((SINCE, UNTIL)), self.window_args((SINCE, UNTIL), (SINCE, UNTIL)),
-                     f"{SINCE}..{UNTIL}, {SINCE}..{UNTIL}"),
+                     f"{SINCE}..{UNTIL}, {SINCE}..{UNTIL} (whole window)"),
         }
         for name, (once, twice, label) in cases.items():
             with self.subTest(name):
@@ -551,7 +553,8 @@ class MomentPriceTest(unittest.TestCase):
         reversed_order = self.priced_json(*self.window_args(later, earlier))
         one_window = self.priced_json(*self.window_args(union))
 
-        self.assertEqual(f"{later[0]}..{later[1]}, {earlier[0]}..{earlier[1]}", reversed_order["label"])
+        self.assertEqual(f"{later[0]}..{later[1]}, {earlier[0]}..{earlier[1]} (whole window)",
+                         reversed_order["label"])
         self.assertEqual({**in_order, "label": reversed_order["label"]}, reversed_order)
         self.assertEqual(1, in_order["minutes"])
         self.assertEqual(one_window["minutes"], in_order["minutes"])
@@ -879,7 +882,7 @@ class MomentPriceTest(unittest.TestCase):
         done = self.run_script("price", "--session", self.TRANSCRIPT_SESSION, "--since", self.TRANSCRIPT_SINCE,
                                "--until", self.TRANSCRIPT_UNTIL)
 
-        expected = (f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} · 2 calls · 1 min · 716 tokens"
+        expected = (f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} (whole window) · 2 calls · 1 min · 716 tokens"
                     " · opus 26 fresh / 600 cache read / 90 output\n")
         self.assertEqual((0, expected, ""), (done.returncode, done.stdout, done.stderr))
 
@@ -889,9 +892,79 @@ class MomentPriceTest(unittest.TestCase):
         done = self.run_script("price", "--session", self.AGENT_ID, "--since", self.TRANSCRIPT_SINCE,
                                "--until", self.TRANSCRIPT_UNTIL)
 
-        expected = (f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} · 1 calls · 1 min · 444 tokens"
+        expected = (f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} (whole window) · 1 calls · 1 min · 444 tokens"
                     " · opus 4 fresh / 400 cache read / 40 output\n")
         self.assertEqual((0, expected, ""), (done.returncode, done.stdout, done.stderr))
+
+    def test_rows_and_call_ids_price_only_selected_calls_not_others_in_window(self):
+        project = self.config / "projects" / "some-project"
+        project.mkdir(parents=True)
+        rows = [
+            json.dumps({"type": "user", "timestamp": "2026-11-22T14:55:30.000Z",
+                        "message": {"role": "user", "content": "hi"}}) + "\n",
+            json.dumps({"type": "assistant", "timestamp": "2026-11-22T14:55:35.000Z",
+                        "message": {"id": "msg_wasted", "model": "opus",
+                                    "usage": {"input_tokens": 10, "cache_creation_input_tokens": 0,
+                                              "cache_read_input_tokens": 100, "output_tokens": 20},
+                                    "content": [{"type": "tool_use", "id": "toolu_wasted",
+                                                 "name": "Bash", "input": {}}]}}) + "\n",
+            json.dumps({"type": "user", "timestamp": "2026-11-22T14:55:36.000Z",
+                        "message": {"role": "user", "content": [{"type": "tool_result",
+                                                                 "tool_use_id": "toolu_wasted",
+                                                                 "content": "ok"}]}}) + "\n",
+            json.dumps({"type": "assistant", "timestamp": "2026-11-22T14:55:37.000Z",
+                        "message": {"id": "msg_other", "model": "opus",
+                                    "usage": {"input_tokens": 900, "cache_creation_input_tokens": 0,
+                                              "cache_read_input_tokens": 9000, "output_tokens": 100},
+                                    "content": [{"type": "text", "text": "done"}]}}) + "\n",
+        ]
+        (project / f"{self.TRANSCRIPT_SESSION}.jsonl").write_text("".join(rows))
+
+        by_row = self.priced_json("price", "--session", self.TRANSCRIPT_SESSION, "--rows", "3")
+        by_call = self.priced_json("price", "--session", self.TRANSCRIPT_SESSION, "--call", "toolu_wasted")
+        self.assertEqual((1, 130, "rows 3"), (by_row["calls"], by_row["tokens"], by_row["label"]))
+        self.assertEqual((1, 130, "calls toolu_wasted"), (by_call["calls"], by_call["tokens"], by_call["label"]))
+
+    def test_run_cost_prints_readers_and_main_tokens_by_model(self):
+        state = self.folder / "state"
+        run_id = "abcdef123456"
+        run_dir = state / "hillclimb-reads" / run_id
+        run_dir.mkdir(parents=True)
+        main_session = self.TRANSCRIPT_SESSION
+        print_id = "0123456789abcdef"
+        project = self.config / "projects" / "some-project"
+        (project / main_session / "subagents").mkdir(parents=True)
+        # One call before the run (excluded) and one call during the run (included).
+        top_rows = [
+            self.transcript_row("assistant", "55:00", "msg_before", model="opus", tokens=(900, 0, 9000, 100)),
+            self.transcript_row("assistant", "56:10", "msg_main", model="opus", tokens=(50, 0, 500, 25)),
+        ]
+        (project / f"{main_session}.jsonl").write_text("".join(top_rows))
+        reader_rows = [
+            json.dumps({"type": "user", "timestamp": "2026-11-22T14:56:05.000Z",
+                        "message": {"role": "user", "content": [{"type": "tool_result",
+                                                                 "tool_use_id": "t1",
+                                                                 "content": f"=== print {print_id} ==="}]}}) + "\n",
+            self.transcript_row("assistant", "56:08", "msg_reader", model="sonnet", tokens=(20, 0, 200, 10)),
+        ]
+        (project / main_session / "subagents" / f"agent-{self.AGENT_ID}.jsonl").write_text("".join(reader_rows))
+        started = datetime.datetime(2026, 11, 22, 14, 56, 0, tzinfo=datetime.timezone.utc).timestamp()
+        (run_dir / "run.json").write_text(json.dumps({
+            "run_id": run_id, "scope": {"explicit": [], "current": main_session},
+            "items": [], "groups": {}, "started_epoch": started,
+        }))
+        (run_dir / "reads.jsonl").write_text(json.dumps({
+            "kind": "print", "item": "x", "page": 1, "hash": "h",
+            "print_id": print_id, "session": main_session,
+        }) + "\n")
+        env = {**self.env, "XDG_STATE_HOME": str(state)}
+        done = subprocess.run([sys.executable, str(SCRIPT), "run-cost", run_id],
+                              env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, done.returncode, done.stderr)
+        expected = (f"run {run_id} cost · 805 tokens"
+                    " · readers (1 calls): sonnet 20 fresh / 200 cache read / 10 output"
+                    " · main (1 calls): opus 50 fresh / 500 cache read / 25 output\n")
+        self.assertEqual(expected, done.stdout)
 
 
 if __name__ == "__main__":

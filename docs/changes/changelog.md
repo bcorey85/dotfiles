@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1396 changes
+1404 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [hillclimb_session_waste totals recurring per-source toolkit context cost across sessions](notes/2026-12-04-hillclimb-session-waste-totals-recurring-per.md) [skill/hillclimb] A new tool totals startup files, hook text, skill and agent loads, repeated identical tool calls, and refused calls across recent sessions on this machine, fresh tokens apart from cache reads.
 * [Hillclimb hotfix Phase 3: steering files and their answers](notes/2026-11-30-hillclimb-hotfix-phase-3-steering-files-and-their.md) [script/hillclimb-reads, skill/hillclimb, shared/script-utils] Hillclimb check lists the steering files a run loaded and the steering verb holds an answer for each long one.
 * [Hillclimb readers save their moments in the run's moments file](notes/2026-11-30-hillclimb-readers-save-their-moments-in-the-run-s.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste, script/reader-moments] Readers save moments with quotes through the moments verb, hillclimb_waste.py saves its mechanical rows, and check names each group with no saved list.
 * [A command counts the mechanical waste in the transcripts of a hillclimb run](notes/2026-11-30-a-command-counts-the-mechanical-waste-in-the.md) [script/hillclimb-waste, script/transcript-waste, script/bash-opened-paths, skill/hillclimb] hillclimb_waste.py prints each mechanical waste moment of the transcripts of a hillclimb run, with file, rows, times and its own cost, and keeps the moments the harness causes apart.
@@ -23,6 +24,11 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Hillclimb records a sighting on each open match that clears the bar](notes/2026-12-04-hillclimb-records-a-sighting-on-each-open-match.md) [skill/hillclimb, script/build-queue] Hillclimb runs build_queue.py sighting on open matches that clear the bar and lists them under Raised, adding each new sighting's measured cost into queue order.
+* [Hillclimb report names every skipped work defect and the three costliest skipped waste moments](notes/2026-12-04-hillclimb-report-names-every-skipped-work-defect.md) [skill/hillclimb] Under Skipped after the counts, hillclimb lists each skipped defect in the work and the three costliest skipped waste moments with their price lines while keeping the rest as counts.
+* [Hillclimb queue items carry measured session waste and build_queue orders open work by it](notes/2026-12-04-hillclimb-queue-items-carry-measured-session-waste.md) [skill/hillclimb, script/build-queue] Hillclimb passes --session-cost and --session-count on build_queue.py new, and build_queue.py orders items of the same hotfix state by summed measured cost largest first.
+* [Hillclimb raises an open match that loses work, writes a wrong record, or ships unseen](notes/2026-12-04-hillclimb-raises-an-open-match-that-loses-work.md) [skill/hillclimb] When an open same-idea match loses work, writes a wrong record, or ships a defect unseen and is not yet a hotfix, hillclimb marks it with build_queue.py set --hotfix and lists it under Raised.
+* [Hillclimb reader brief moves to its own file and drops non-defects](notes/2026-12-04-hillclimb-reader-brief-moves-to-its-own-file-and.md) [skill/hillclimb] The hillclimb reader brief lives in skills/hillclimb/reader-brief.md so each reader launch is a one-line prompt, and readers list only real waste or defects.
 * [Hillclimb queue template: Done when asks for a command or file read](notes/2026-11-30-hillclimb-queue-template-done-when-asks-for-a.md) [skill/hillclimb] The Done when line of the hillclimb queue template asks for a command or a file read that shows the result, and names a test only for a bug that loses work, writes a wrong record, crashes or ships a defect unseen.
 * [hillclimb reads print whole pages, limit by bytes, one page per call](notes/2026-11-30-hillclimb-reads-print-whole-pages-limit-by-bytes.md) [skill/hillclimb, script/hillclimb-reads, script/transcript-pages] A hillclimb page print is limited in UTF-8 bytes to fit the Bash result, a Bash call prints one page, a refused quote prints no page body, and a quote must come from the end of the page.
 * [The script-tests GitHub run splits its test jobs over six parts](notes/2026-11-30-the-script-tests-github-run-splits-its-test-jobs.md) [script/parallel-tests, script/tests-run, script/suite-receipt] The script-tests GitHub run splits its test jobs over six runners, and one final job checks that the parts together ran every test.
@@ -39,6 +45,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [moment_price prices exact rows or call ids, marks whole-window prices, and reports run cost](notes/2026-12-04-moment-price-prices-exact-rows-or-call-ids-marks.md) [script/moment-price, skill/hillclimb] Live-session pricing accepts exact transcript rows or call ids so unrelated calls in the same window add nothing, window-only prices label themselves (whole window), and run-cost prints the run's own reader and main-session tokens.
+* [Hillclimb reader groups keep one transcript together and warn when mid-transcript](notes/2026-12-04-hillclimb-reader-groups-keep-one-transcript.md) [skill/hillclimb, script/hillclimb-reads] A transcript that fits one group is never split, longer transcripts split at turn boundaries, and a mid-transcript group prints a header naming the earlier pages it does not hold.
 * [Ignored plan files keep a lane's worktree and plan folders resolve in a repo that ignores docs/plans](notes/2026-11-30-ignored-plan-files-keep-a-lane-s-worktree-and-plan.md) [script/herdr-worktree-prune, script/resolve-task-dir] A worktree holding git-ignored plan files is kept on close or prune as untracked ones are, and --home prints the docs/plans path when git ignores it.
 * [The review loop gives the caller's run notes to every reviewer and fix coder](notes/2026-11-30-the-review-loop-gives-the-caller-s-run-notes-to.md) [agent/review-loop, skill/code] The review loop gives a /code run's notes to every reviewer and fix coder.
 * [read_jsonl keeps a row that holds a Unicode line separator](notes/2026-11-30-read-jsonl-keeps-a-row-that-holds-a-unicode-line.md) [script/script-utils] read_jsonl splits rows on the newline only, so a row that holds a raw U+2028, U+2029 or U+0085 is no longer lost.

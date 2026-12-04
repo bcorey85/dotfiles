@@ -1,4 +1,5 @@
 """Checks that each prose rule a toolkit fix added is still in the guidance file the affected agents load."""
+import json
 import sys
 import unittest
 
@@ -334,6 +335,11 @@ class GuidanceRulesTest(unittest.TestCase):
         self.assertIn("Never read, grep, or print credential files (`.npmrc`, `.env`, `.pypirc`, `.netrc`", preamble)
         self.assertIn("When a hook blocks a credential read, stop and report the block without working around it.",
                       preamble)
+
+        deny = set(json.loads((toolkit_paths.CLAUDE_DIR / "settings.json").read_text())["permissions"]["deny"])
+        for rule in ("Read(**/.npmrc)", "Read(~/.npmrc)", "Read(**/.env)", "Grep(**/.npmrc)", "Grep(**/.env)"):
+            self.assertIn(rule, deny)
+        self.assertNotIn("Read(**/.env.*)", deny)
 
 
 if __name__ == "__main__":

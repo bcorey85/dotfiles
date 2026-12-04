@@ -14,7 +14,7 @@ test: "tests/scripts/test_guidance_rules.py::GuidanceRulesTest::test_code_review
 
 ## Change
 
-Updated `claude/.claude/agents/code-reviewer.md` preamble so credential files (`.npmrc`, `.env`, `.pypirc`, `.netrc`, keys, or tokens) are explicitly never read, grepped, or printed — even when gitignored or referenced by CI — and a blocked credential read stops and reports the block instead of falling into the general blocked-command workaround clause. Added regression check in `tests/scripts/test_guidance_rules.py` and updated `docs/rule-anchors.md`. Generated CB Security Hooks (`block-credential-read.sh`, `bash-safety-gate.sh`) were left untouched.
+Updated `claude/.claude/agents/code-reviewer.md` preamble so credential files (`.npmrc`, `.env`, `.pypirc`, `.netrc`, keys, or tokens) are explicitly never read, grepped, or printed — even when gitignored or referenced by CI — and a blocked credential read stops and reports the block instead of falling into the general blocked-command workaround clause. Added `Read`/`Grep` deny rules for credential files (keeping `.env.example`/`.env.sample`/`.env.template` readable) to `claude/.claude/settings.json` `permissions.deny`. Added regression checks in `tests/scripts/test_guidance_rules.py` and updated `docs/rule-anchors.md`. Generated CB Security Hooks (`block-credential-read.sh`, `bash-safety-gate.sh`) were left untouched.
 
 ## Evidence
 

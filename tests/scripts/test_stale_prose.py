@@ -637,6 +637,33 @@ class StaleProseTest(unittest.TestCase):
 
         self.assertEqual({("README.md", 1), ("README.md", 2), ("README.md", 3)}, set(found))
 
+    def test_removed_symbol_in_existing_dated_note_is_skipped_while_live_doc_and_comment_stay(self):
+        self.commit_files({
+            "src/widget.ts": TS_BEFORE,
+            "docs/changes/notes/2026-11-28-old-note.md": "Fixed fetchWidget behavior.\n",
+            "docs/guide.md": "Call fetchWidget.\n",
+            "src/other.ts": "// fetchWidget helper\nexport const x = 1;\n",
+        })
+        self.write("src/widget.ts", TS_AFTER)
+
+        done = self.run_script()
+
+        self.assertEqual(1, done.returncode, done.stderr)
+        self.assertNotIn("2026-11-28-old-note.md", done.stdout)
+        self.assertIn("docs/guide.md:1:", done.stdout)
+        self.assertIn("src/other.ts:1:", done.stdout)
+
+    def test_removed_symbol_only_in_existing_dated_note_exits_zero(self):
+        self.commit_files({
+            "src/widget.ts": TS_BEFORE,
+            "docs/changes/notes/2026-11-28-old-note.md": "Fixed fetchWidget behavior.\n",
+        })
+        self.write("src/widget.ts", TS_AFTER)
+
+        done = self.run_script()
+
+        self.assertEqual((0, stale_prose.NOTHING_NEW), (done.returncode, done.stdout.strip()), done.stdout)
+
 
 class DeclaredNamesTest(unittest.TestCase):
     def test_each_suffix_family_reads_its_declaration_and_keywords_declare_nothing(self):

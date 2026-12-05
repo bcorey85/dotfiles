@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1432 changes
+1434 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Shape clones covers Rust functions and SQL CTEs](notes/2026-12-04-shape-clones-covers-rust-functions-and-sql-ctes.md) [skill/refactor] shape_clones now extracts normalized Rust fn bodies and SQL WITH CTE blocks alongside Python and TypeScript.
 * [Add git_preflight.py and auto-merge docs/rule-anchors.md](notes/2026-12-04-add-git-preflight-py-and-auto-merge-docs-rule.md) [rule/claude-md] Add read-only git_preflight.py to verify patches, pre-commit hooks, remote conflicts, and trunk branch before user-facing git commands, and register docs/rule-anchors.md for the built-page merge driver.
 * [Register toolkit skills and support Antigravity CLI transcripts in hillclimb](notes/2026-12-04-register-toolkit-skills-and-support-antigravity.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste] Stow ~/.gemini/config/skills.json for agy skill discovery, add agy conversation and subagent transcript support to hillclimb scripts, and update hillclimb skill prose for agy.
 * [One command reverts the last auto-merged dotfiles change and pauses the merge gate](notes/2026-12-04-one-command-reverts-the-last-auto-merged-dotfiles.md) [script/merge-gate, script/merge-gate-revert] merge_gate_revert.py reverts the newest gate merge on master and pauses merge_gate.py; merge_gate.py records merges, refuses while paused, and self-pauses when the 30-day revert rate reaches 20%.
@@ -57,6 +58,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Skip existing dated records in stale_prose and bound disposition timeout with stderr progress](notes/2026-12-04-skip-existing-dated-records-in-stale-prose-and.md) [script/stale-prose, script/review-loop-script] Skip existing dated prose records (YYYY-MM-DD-*) in stale_prose.py so renames do not rewrite past notes, and bound review-loop disposition calls to 120 s with flushed stderr step progress.
 * [Review loop skips lens split on tiny or docs-only diffs and scopes UI lenses to UI files](notes/2026-12-04-review-loop-skips-lens-split-on-tiny-or-docs-only.md) [script/review-loop-plan] Skip the two-reviewer lens split on tiny or docs-only diffs, and send backend lenses instead of UI/CSS lenses when no UI file is in the diff.
 * [herdr-worktree-prune credits linked branches only by lane base_branch and allows empty gitlinks](notes/2026-12-04-herdr-worktree-prune-credits-linked-branches-only.md) [script/herdr-worktree-prune] Record optional base_branch on lane entries so prune credits a linked branch only for lanes recorded on it, and allow removing clean worktrees whose only 160000 entries are empty gitlinks with no modules dir.
 * [code_wait returns under subagent Bash timeouts and as soon as the loop packet is ready](notes/2026-12-04-code-wait-returns-under-subagent-bash-timeouts-and.md) [script/code-wait] Cap code_wait.WAIT_SECONDS at 90 s so subagent Bash calls with 110-115 s timeouts return in the foreground, and return from follow_run as soon as final_output() is ready instead of waiting for process exit.

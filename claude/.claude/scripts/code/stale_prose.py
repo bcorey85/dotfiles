@@ -31,6 +31,7 @@ import script_utils
 import source_text
 
 PROSE_SUFFIXES = (".md", ".mdx", ".rst", ".txt")
+DATED_RECORD_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-")
 DESCRIPTION_SUFFIXES = (".yaml", ".yml", ".json")
 CODE_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".go", ".rs", ".java", ".kt", ".py", ".rb")
 DESCRIPTION_LINE = re.compile(r"""^\s*(?:-\s+)?["']?(?:description|summary|title)["']?\s*:""", re.IGNORECASE)
@@ -373,7 +374,14 @@ def holds_old_literal(text, literals):
     return any(re.search(rf"(?<![\w$.]){re.escape(literal)}(?![\w$])", text) for literal in literals)
 
 
-def prose_hits(root, symbols, diff_files, old_literals):
+def is_existing_dated_record(path, added_files):
+    """Whether `path` is a dated prose record (YYYY-MM-DD-...) that already existed at the base commit."""
+    if suffix_of(path) not in PROSE_SUFFIXES or path in added_files:
+        return False
+    return DATED_RECORD_NAME.match(pathlib.PurePath(path).name) is not None
+
+
+def prose_hits(root, symbols, diff_files, old_literals, added_files=()):
     """{name: [(path, line number, text)]} for the prose lines that name each symbol. A symbol in old_literals
     changed only in a literal value: only its lines that also hold one of those literals count."""
     added_lines = set()
@@ -385,7 +393,7 @@ def prose_hits(root, symbols, diff_files, old_literals):
     comment_cache = {}
     hits = {}
     for (path, number), text in sorted(candidates.items()):
-        if (path, number) in added_lines:
+        if (path, number) in added_lines or is_existing_dated_record(path, added_files):
             continue
         matched = [name for name, pattern in patterns.items() if pattern.search(text)]
         if not matched or not is_prose_line(root, path, number, text, comment_cache):
@@ -478,8 +486,9 @@ def run(base):
     diff_text = git_stdout(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
                            "--no-prefix", base_sha, "--", *pathspecs)
     diff_files = source_text.parse_unified_diff(diff_text)
+    added_files = set(git_stdout(root, "diff", "--name-only", "--diff-filter=A", base_sha).splitlines())
     symbols, old_literals = changed_symbols(diff_files, root, base_sha)
-    hits = prose_hits(root, symbols, diff_files, old_literals) if symbols else {}
+    hits = prose_hits(root, symbols, diff_files, old_literals, added_files) if symbols else {}
     rows = ordered_hits(symbols, hits, shown)
     if not any(row[4] for row in rows):
         print(NOTHING_NEW)

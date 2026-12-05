@@ -7,14 +7,14 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-955 fix notes
+956 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
-| script/review-loop-script | 84 | 2 |
+| script/review-loop-script | 85 | 3 |
 | script/review-fix | 83 | 3 |
 | script/handback | 61 | 1 |
 | script/review-commit-gate | 46 | 0 |
@@ -157,6 +157,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/session-registry | 2 | 0 |
 | script/signoff-lines | 2 | 0 |
 | script/source-text | 2 | 0 |
+| script/stale-prose | 2 | 1 |
 | script/sweep-scratchpads | 2 | 0 |
 | script/unread-overwrite | 2 | 1 |
 | script/user-prompts | 2 | 0 |
@@ -270,7 +271,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |
 | script/spec-budget-gate | 1 | 0 |
-| script/stale-prose | 1 | 0 |
 | script/standing-rulings | 1 | 0 |
 | script/statusline-command | 1 | 1 |
 | script/stored-result | 1 | 1 |

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1432 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1434 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [verify-prep lists input sizes, scopes clean base merges, and narrows incremental regrades](notes/2026-12-04-verify-prep-lists-input-sizes-scopes-clean-base.md).
+Latest change: 2026-12-04, [Skip existing dated records in stale_prose and bound disposition timeout with stderr progress](notes/2026-12-04-skip-existing-dated-records-in-stale-prose-and.md).
 
 ## Top gains
 

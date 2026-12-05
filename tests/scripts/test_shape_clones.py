@@ -744,5 +744,164 @@ class TypeScriptNoteTest(ShapeRepoTestCase):
         self.assertEqual(1, len(result.pairs))
 
 
+FIND_BY_KEY_RS = """\
+pub fn find_by_key<'a>(items: &'a [Item], wanted: &str) -> Option<&'a Item> {
+    if items.is_empty() {
+        return None;
+    }
+    for item in items {
+        if item.id == wanted {
+            return Some(item);
+        }
+    }
+    None
+}
+"""
+
+RENAMED_COPY_RS = """\
+/// Look up a node by key.
+pub fn get_node_from_plan<'b>(plan_nodes: &'b [PlanNode], node_id: &str) -> Option<&'b PlanNode> {
+    #[allow(clippy::needless_return)]
+    if plan_nodes.is_empty() {
+        /* outer /* nested */ comment */
+        return None;
+    }
+    for node in plan_nodes {
+        if node.key == node_id {
+            return Some(node);
+        }
+    }
+    None
+}
+"""
+
+COUNT_UNDER_RS = """\
+fn count_under(values: &[i64], limit: i64) -> usize {
+    let mut total = 0usize;
+    for value in values {
+        if *value < limit {
+            total += 1;
+        }
+    }
+    total
+}
+"""
+
+COUNT_UP_TO_RS = COUNT_UNDER_RS.replace("count_under", "tally_up_to").replace("*value < limit", "*value <= limit")
+
+DAILY_TOTALS_SQL = """\
+CREATE VIEW v_daily_cost AS
+WITH daily_totals AS (
+    SELECT
+        t.day AS bucket,
+        COUNT(*) AS row_count,
+        SUM(t.cost_usd) AS total_amount
+    FROM ledger_rows t
+    WHERE t.cost_usd > 0
+      AND t.kind = 'turn'
+    GROUP BY t.day
+)
+SELECT * FROM daily_totals;
+"""
+
+RENAMED_DAILY_SQL = """\
+-- Summary of token counts per session day
+WITH session_totals(bucket, row_count, total_amount) AS NOT MATERIALIZED (
+    SELECT
+        r.session_day AS day_key,
+        COUNT(*) AS n,
+        SUM(r.tokens) AS total_tokens
+    FROM events r
+    WHERE r.tokens > 10
+      AND r.event_type = 'msg'
+    GROUP BY r.session_day
+),
+extra_cte AS (
+    SELECT x.a, x.b, x.c FROM other_table x WHERE x.a = 1 AND x.b = 2 AND x.c = 3
+)
+SELECT * FROM session_totals;
+"""
+
+NEAR_DAILY_SQL = DAILY_TOTALS_SQL.replace("daily_totals", "near_totals").replace("t.cost_usd > 0", "t.cost_usd >= 0")
+
+
+class RustShapeTest(ShapeRepoTestCase):
+    def test_renamed_rust_fn_is_a_renamed_copy_pair(self):
+        self.write("src/finders.rs", FIND_BY_KEY_RS)
+        self.write("src/nodes.rs", RENAMED_COPY_RS)
+
+        result = self.shapes("src/nodes.rs")
+
+        self.assertEqual([("get_node_from_plan", "find_by_key", 0)], self.pair_names(result))
+
+    def test_one_token_rust_variant_is_a_near_match_pair(self):
+        self.write("src/counts.rs", COUNT_UNDER_RS)
+        self.write("src/tally.rs", COUNT_UP_TO_RS)
+
+        result = self.shapes("src/tally.rs")
+
+        self.assertEqual([("tally_up_to", "count_under", 1)], self.pair_names(result))
+
+    def test_trait_decls_and_fn_pointer_types_are_skipped_and_raw_strings_do_not_break_braces(self):
+        code = (
+            'trait Finder { fn find(&self, key: &str) -> Option<usize>; }\n'
+            'type Callback = fn(i32) -> i32;\n'
+            'fn with_raw_str(items: &[Item], wanted: &str) -> Option<&Item> {\n'
+            '    let _s = r#"not a brace } { fn fake() {}"#;\n'
+            '    let _c = \'}\';\n'
+            '    if items.is_empty() { return None; }\n'
+            '    for item in items { if item.id == wanted { return Some(item); } }\n'
+            '    None\n'
+            '}\n'
+        )
+        self.write("src/raw.rs", code)
+        read = shape_clones.read_functions(self.root)
+        self.assertEqual(["with_raw_str"], [shape.name for shape in read.shapes])
+
+    def test_added_rust_fn_gets_nearest_helper_catalog_listing(self):
+        self.write("src/finders.rs", FIND_BY_KEY_RS)
+        self.write("src/nodes.rs", RENAMED_COPY_RS)
+
+        result = self.shapes("src/nodes.rs")
+
+        self.assertEqual(1, len(result.listings))
+        self.assertEqual("get_node_from_plan", result.listings[0].added.name)
+        self.assertEqual("find_by_key", result.listings[0].neighbours[0][0].name)
+
+
+class SqlCteShapeTest(ShapeRepoTestCase):
+    def test_renamed_sql_cte_is_a_renamed_copy_pair(self):
+        self.write("views/daily.sql", DAILY_TOTALS_SQL)
+        self.write("views/sessions.sql", RENAMED_DAILY_SQL)
+
+        result = self.shapes("views/sessions.sql")
+
+        self.assertEqual([("session_totals", "daily_totals", 0)], self.pair_names(result))
+
+    def test_one_token_sql_cte_variant_is_a_near_match_pair(self):
+        self.write("views/daily.sql", DAILY_TOTALS_SQL)
+        self.write("views/near.sql", NEAR_DAILY_SQL)
+
+        result = self.shapes("views/near.sql")
+
+        self.assertEqual([("near_totals", "daily_totals", 1)], self.pair_names(result))
+
+    def test_multiple_ctes_in_one_with_clause_are_all_extracted(self):
+        self.write("views/sessions.sql", RENAMED_DAILY_SQL)
+
+        read = shape_clones.read_functions(self.root)
+
+        self.assertEqual(["session_totals", "extra_cte"], [shape.name for shape in read.shapes])
+
+    def test_added_sql_cte_gets_nearest_helper_catalog_listing(self):
+        self.write("views/daily.sql", DAILY_TOTALS_SQL)
+        self.write("views/sessions.sql", RENAMED_DAILY_SQL)
+
+        result = self.shapes("views/sessions.sql")
+
+        self.assertEqual(["session_totals"], [listing.added.name for listing in result.listings])
+        self.assertEqual("daily_totals", result.listings[0].neighbours[0][0].name)
+
+
 if __name__ == "__main__":
     unittest.main()

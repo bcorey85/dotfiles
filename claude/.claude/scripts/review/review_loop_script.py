@@ -162,6 +162,7 @@ SKILLS = SCRIPT_DIR.parent.parent / "skills" / "review"
 ROUND_BUDGET = 2
 FIRST_ROUND = 1  # the only round labeled against the whole change; a resumed loop starts past it, unlabeled
 LOG_TIMEOUT_SECONDS = 60
+DISPOSITION_TIMEOUT_SECONDS = 120
 
 
 def disposition_call(text, repo, out):
@@ -180,6 +181,7 @@ def disposition_call(text, repo, out):
         ("fix", "ask", "nit"),
         '{"fix": [..], "ask": [..], "nit": [..]}',
         model="sonnet",
+        timeout=DISPOSITION_TIMEOUT_SECONDS,
     )
     return finding_records(
         {"fix": parsed.get("fix", []), "ask": parsed.get("ask", []), "nit": parsed.get("nit", []), "assessment": ""}
@@ -569,6 +571,7 @@ class LoopRun(
             review_loop_untracked.note_removal(f"review{self.iter_count}-main", removal)
         reviews = []
         for (role, agent, _prompt), (text, wall) in zip(requests, replies, strict=True):
+            print(f"[review-loop] read {role} ({wall}s)", file=sys.stderr, flush=True)
             record_main_dispatch(self.out, role, agent, wall)
             reviews.append(self.read_review(text))
         return reviews

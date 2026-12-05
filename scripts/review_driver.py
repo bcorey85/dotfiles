@@ -38,9 +38,27 @@ DEFAULT_ROLE_MODELS = {
 
 
 HARNESS_REVIEW_FLAGS = {
-    "claude": ("--disallowedTools", "Agent", "Edit", "Write", "NotebookEdit"),
     "agy": ("--mode", "plan"),
 }
+
+
+def load_role_tools(agents_dir, role):
+    if not agents_dir:
+        return None
+    path = os.path.join(agents_dir, f"{role}.md")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if line.startswith("tools:"):
+            names = [part.strip() for part in line.split(":", 1)[1].split(",") if part.strip()]
+            return ",".join(names) if names else None
+    return None
 
 
 def run_core(*args):
@@ -51,7 +69,15 @@ def run_core(*args):
 
 
 def invoke_harness(
-    harness, repo, prompt, schema_json=None, model=None, effort=None, skip_permissions=False, read_only=False
+    harness,
+    repo,
+    prompt,
+    schema_json=None,
+    model=None,
+    effort=None,
+    tools=None,
+    skip_permissions=False,
+    read_only=False,
 ):
     binary = HARNESS_BIN[harness]
     cmd = [binary, "-p", prompt, "--output-format", "json"]
@@ -61,6 +87,8 @@ def invoke_harness(
         cmd += ["--model", model]
     if effort:
         cmd += ["--effort", effort]
+    if harness == "claude" and tools:
+        cmd += ["--tools", tools]
     if read_only:
         cmd += list(HARNESS_REVIEW_FLAGS.get(harness, ()))
     if skip_permissions and not (read_only and harness == "agy"):
@@ -169,6 +197,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
             schema_json=schema_json,
             model=model_for_role(role, opts),
             effort=opts["effort"],
+            tools=load_role_tools(opts.get("agents_dir"), role),
             skip_permissions=opts["skip_permissions"],
             read_only=True,
         )
@@ -229,7 +258,12 @@ def run_loop(
         "agents_dir": agents_dir,
         "skip_permissions": skip_permissions,
     }
-    coder_opts = {"model": model_for_role("coder", opts), "effort": effort, "skip_permissions": skip_permissions}
+    coder_opts = {
+        "model": model_for_role("coder", opts),
+        "effort": effort,
+        "tools": load_role_tools(agents_dir, "coder"),
+        "skip_permissions": skip_permissions,
+    }
 
     with tempfile.TemporaryDirectory() as tmpdir:
         _, schema_obj = run_core("schema")

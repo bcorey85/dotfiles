@@ -52,6 +52,7 @@ import simplify_flow
 import single_caller_census
 import source_text
 import sweep_markers
+import ts_dead_weight
 import untracked_listing
 from flow_common import (
     CLAUDE,
@@ -326,6 +327,9 @@ def _print_branch_report(span, base, base_source, opts_head, root, jscpd_timeout
     else:
         census_lines = single_caller_census.census_report_lines(root, span.diff_ref)
         print("\n".join(census_lines))
+        ts_lines = ts_dead_weight.report_lines(root, span.diff_ref)
+        if ts_lines:
+            print("\n".join(ts_lines))
     print()
     print(_branch_next(base, log_input))
 

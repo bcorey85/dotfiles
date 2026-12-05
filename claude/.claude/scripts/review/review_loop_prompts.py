@@ -6,6 +6,7 @@ import path_summary
 import plan_format
 import script_utils
 import single_caller_census
+import ts_dead_weight
 from coder_report import ALREADY_APPLIED_MARKER, SKIPPED_MARKER
 
 ISSUE_CHARS = 240
@@ -131,6 +132,7 @@ def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_ask
             lines.append(nearest_functions)
     if agent == "smell-reviewer" and not fix_diff_path:
         lines += single_caller_census.census_report_lines(repo, census_base or "HEAD", set(owned))
+        lines += ts_dead_weight.report_lines(repo, census_base or "HEAD", set(owned))
     if no_code_rulings:
         lines.append(NO_CODE_REVIEW_RULE)
         lines += [f"  - {script_utils.one_line(text, ISSUE_CHARS)}" for text in no_code_rulings]

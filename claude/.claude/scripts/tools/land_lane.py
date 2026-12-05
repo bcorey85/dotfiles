@@ -50,6 +50,7 @@ SUITE_COMMAND = "bash tests/run.sh"
 DEFAULT_MAIN = "~/dotfiles"
 DEFAULT_BASE = "master"
 DEFAULT_REMOTE = "origin"
+TRACKED_PLANS_DIR = "docs/plans"
 LOG_TAIL_LINES = 20
 # Words git prints when a push is refused because the remote branch moved.
 REJECTED_WORDS = ("non-fast-forward", "fetch first", "[rejected]")
@@ -268,6 +269,18 @@ class LandedPass(NamedTuple):
     base_sha: str = ""
 
 
+def stop_on_tracked_plan_files(lane):
+    """Stop when the lane tracks any file under docs/plans/, printing the line that removes it from the index."""
+    tracked = land_git_text(lane, "ls-files", "--", TRACKED_PLANS_DIR)
+    if not tracked:
+        return
+    quoted = shlex.quote(str(lane))
+    raise LandError(
+        f"{lane} tracks files under {TRACKED_PLANS_DIR}/; remove them before landing: "
+        f"git -C {quoted} rm -r --cached {TRACKED_PLANS_DIR} && git -C {quoted} commit -m 'untrack {TRACKED_PLANS_DIR}'"
+    )
+
+
 def land_once(lane, main, remote, base, check_pass=None):
     """One pass of steps 0 to 6; the LandedPass. `check_pass(lane, remote_base, vouched)` runs between the merge
     and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller."""
@@ -276,11 +289,18 @@ def land_once(lane, main, remote, base, check_pass=None):
     stop_on_dirty_lane(lane)
     stop_unless_main_has_base(main, base)
     land_git(lane, "fetch", remote)
-    preflight(main, land_git_text(lane, "rev-parse", "HEAD"), base_ref)
+    pre_merge_head = land_git_text(lane, "rev-parse", "HEAD")
+    preflight(main, pre_merge_head, base_ref)
     merge_phrase = merge_if_behind(lane, base_ref, remote_base)
     vouched = read_lane_state(lane)
-    if check_pass is not None:
-        check_pass(lane, remote_base, vouched)
+    try:
+        stop_on_tracked_plan_files(lane)
+        if check_pass is not None:
+            check_pass(lane, remote_base, vouched)
+    except Exception:
+        if merge_phrase == "merged":
+            land_git(lane, "reset", "--hard", pre_merge_head)
+        raise
     outcome = f"{merge_phrase}, {tests_pass(lane, remote, remote_base, vouched)}"
     stop_unless_main_has_base(main, base)
     preflight(main, vouched.head)

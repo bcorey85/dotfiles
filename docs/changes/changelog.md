@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1435 changes
+1436 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Add plan_edit.py for Phase Status ticks and Plan Deviations, and guard review loop against index staging](notes/2026-12-05-add-plan-edit-py-for-phase-status-ticks-and-plan.md) [script/plan-edit, script/review-loop-script, skill/code] Add code/plan_edit.py to tick Phase Status lines and append Plan Deviations bullets without a coder agent, and guard review_loop_script.py against coder passes that stage files without committing.
 * [Shape clones covers Rust functions and SQL CTEs](notes/2026-12-04-shape-clones-covers-rust-functions-and-sql-ctes.md) [skill/refactor] shape_clones now extracts normalized Rust fn bodies and SQL WITH CTE blocks alongside Python and TypeScript.
 * [Add git_preflight.py and auto-merge docs/rule-anchors.md](notes/2026-12-04-add-git-preflight-py-and-auto-merge-docs-rule.md) [rule/claude-md] Add read-only git_preflight.py to verify patches, pre-commit hooks, remote conflicts, and trunk branch before user-facing git commands, and register docs/rule-anchors.md for the built-page merge driver.
 * [Register toolkit skills and support Antigravity CLI transcripts in hillclimb](notes/2026-12-04-register-toolkit-skills-and-support-antigravity.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste] Stow ~/.gemini/config/skills.json for agy skill discovery, add agy conversation and subagent transcript support to hillclimb scripts, and update hillclimb skill prose for agy.

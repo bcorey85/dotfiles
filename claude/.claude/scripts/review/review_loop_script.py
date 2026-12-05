@@ -725,6 +725,8 @@ class LoopRun(
         if restore_named:
             # The restore pass of a named test runs inside this call and must not clear this pass's put-backs.
             self.put_back_findings = []
+        head_before = script_utils.head_commit(self.repo)
+        index_before = script_utils.git_output(self.repo, "write-tree")
         try:
             try:
                 result = coder_call(
@@ -751,10 +753,25 @@ class LoopRun(
                 self.check_rulings_kept(call_name, findings, result, ruling_backup)
                 self.stop_on_stray_files(scope_guard, findings, result)
             self.stop_on_outside_writes(call_name, findings, result)
+            self.stop_on_index_change(call_name, head_before, index_before)
         finally:
             self.discard_ruling_backup(ruling_backup)
 
         return self.restore_named_tests(call_name, named, result)
+
+    def stop_on_index_change(self, call_name, head_before, index_before):
+        """When HEAD did not move, restore the git index and fail if the coder pass staged or unstaged files."""
+        if not index_before or script_utils.head_commit(self.repo) != head_before:
+            return
+        index_after = script_utils.git_output(self.repo, "write-tree")
+        if not index_after or index_after == index_before:
+            return
+        script_utils.run_command(["git", "read-tree", index_before], self.repo)
+        self.record_fault(f"{call_name} changed the git index (staged files); restored index to pre-dispatch state")
+        raise CoderFailedError(
+            f"the {call_name} coder pass changed the git index without committing; restored index to its "
+            "pre-dispatch state (never stage files in a review loop)"
+        )
 
     def pass_scope(self, files_in_scope):
         """The paths a coder pass may change: the files in its scope and the ones earlier passes touched. The held,

@@ -7,26 +7,26 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-957 fix notes
+958 fix notes
 
-Recent: the 7 days up to 2026-12-04, the newest note.
+Recent: the 7 days up to 2026-12-05, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
-| script/review-loop-script | 85 | 3 |
-| script/review-fix | 83 | 3 |
-| script/handback | 61 | 1 |
+| script/review-loop-script | 86 | 3 |
+| script/review-fix | 83 | 2 |
+| script/handback | 61 | 0 |
 | script/review-commit-gate | 46 | 0 |
-| script/full-check | 39 | 3 |
+| script/full-check | 39 | 1 |
 | script/review-loop-gate | 35 | 0 |
 | script/script-utils | 35 | 2 |
 | script/coder-gate | 34 | 1 |
 | script/review-loop | 34 | 0 |
-| script/plan-format | 33 | 2 |
-| script/git-discipline-gate | 32 | 9 |
+| script/plan-format | 33 | 0 |
+| script/git-discipline-gate | 32 | 4 |
 | script/quality-check-cap | 25 | 0 |
-| script/pull-keep-index | 24 | 2 |
+| script/pull-keep-index | 24 | 1 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 3 |
 | agent/review-loop | 21 | 1 |
@@ -38,36 +38,36 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/code-wait | 17 | 1 |
 | script/review-launch | 17 | 0 |
 | script/verify-log | 17 | 3 |
-| script/inline-interpreter-hint | 16 | 2 |
+| script/inline-interpreter-hint | 16 | 1 |
 | script/criteria-dry-run | 15 | 0 |
 | script/herdr-worktree | 14 | 3 |
-| script/log-review-finding | 13 | 1 |
+| script/log-review-finding | 13 | 0 |
 | script/refactor-flow | 13 | 0 |
 | script/verify-common | 12 | 0 |
 | script/check-output | 11 | 0 |
 | script/lane-status | 11 | 2 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 0 |
-| script/herdr-worktree-prune | 10 | 5 |
-| script/memory-cap-scope | 10 | 2 |
+| script/herdr-worktree-prune | 10 | 4 |
+| script/memory-cap-scope | 10 | 1 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 1 |
 | script/herdr-lane-resume | 9 | 3 |
 | script/phase-asks | 9 | 0 |
 | script/phase-start | 9 | 1 |
 | script/check-scope | 8 | 0 |
-| script/parallel-tests | 8 | 2 |
+| script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
-| script/rg-path-gate | 7 | 2 |
-| script/wait-loop-gate | 7 | 1 |
+| script/rg-path-gate | 7 | 1 |
+| script/wait-loop-gate | 7 | 0 |
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 0 |
-| script/agent-model-guard | 6 | 1 |
+| script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
@@ -85,7 +85,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/format-changed | 5 | 0 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
-| script/hook-input | 5 | 1 |
+| script/hook-input | 5 | 0 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
@@ -112,7 +112,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
 | script/review-scope | 3 | 0 |
-| script/settings-hook | 3 | 2 |
+| script/settings-hook | 3 | 0 |
 | script/shell-command-words | 3 | 0 |
 | script/shell-quoting | 3 | 0 |
 | script/shell-steps | 3 | 1 |
@@ -139,7 +139,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/hillclimb-waste | 2 | 2 |
 | script/hook-python | 2 | 0 |
 | script/human-turn-lookup | 2 | 1 |
-| script/land-lane | 2 | 1 |
+| script/land-lane | 2 | 0 |
 | script/ledger-deferred | 2 | 0 |
 | script/log-escape-check | 2 | 0 |
 | script/log-review-check | 2 | 0 |
@@ -220,7 +220,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/install-memory-sample | 1 | 0 |
 | script/install-stow | 1 | 0 |
 | script/lane-env | 1 | 0 |
-| script/lane-push | 1 | 1 |
+| script/lane-push | 1 | 0 |
 | script/lane-sessions | 1 | 1 |
 | script/ledger-hook | 1 | 0 |
 | script/lint | 1 | 0 |
@@ -236,17 +236,18 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/owner-lines | 1 | 0 |
 | script/permission-question-gate | 1 | 0 |
 | script/phase-change-file | 1 | 0 |
+| script/plan-edit | 1 | 1 |
 | script/plan-review-reports | 1 | 0 |
 | script/plan-verification | 1 | 0 |
 | script/post-merge | 1 | 0 |
 | script/process-group | 1 | 0 |
 | script/process-table | 1 | 0 |
-| script/push-asks | 1 | 1 |
+| script/push-asks | 1 | 0 |
 | script/pyrightconfig | 1 | 0 |
 | script/pytest-config | 1 | 0 |
 | script/questions-check | 1 | 0 |
-| script/queue-ticket | 1 | 1 |
-| script/queue-ticket-text | 1 | 1 |
+| script/queue-ticket | 1 | 0 |
+| script/queue-ticket-text | 1 | 0 |
 | script/reader-compaction | 1 | 1 |
 | script/reader-moments | 1 | 1 |
 | script/refactor-log-input | 1 | 0 |
@@ -273,9 +274,9 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/simplify-slices | 1 | 0 |
 | script/spec-budget-gate | 1 | 0 |
 | script/standing-rulings | 1 | 0 |
-| script/statusline-command | 1 | 1 |
+| script/statusline-command | 1 | 0 |
 | script/stored-result | 1 | 1 |
-| script/suites-on-github | 1 | 1 |
+| script/suites-on-github | 1 | 0 |
 | script/system-resources | 1 | 0 |
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |

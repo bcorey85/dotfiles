@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-955 fix notes
+956 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -68,6 +68,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 1 |
+| script/format-changed | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
 | script/herdr-worktree-watch | 6 | 1 |
@@ -82,7 +83,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/code-relay | 5 | 0 |
 | script/deferred-push-check | 5 | 0 |
 | script/fork-children | 5 | 0 |
-| script/format-changed | 5 | 0 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 1 |

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1433 changes
+1434 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -57,6 +57,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Format hook skips markdown with multiline code spans in lists](notes/2026-12-04-format-hook-skips-markdown-with-multiline-code.md) [script/format-changed] format_files.py skips markdown files containing a multi-line inline code span inside a list item so turn-end formatting leaves untouched lines and list indentation intact.
 * [Skip existing dated records in stale_prose and bound disposition timeout with stderr progress](notes/2026-12-04-skip-existing-dated-records-in-stale-prose-and.md) [script/stale-prose, script/review-loop-script] Skip existing dated prose records (YYYY-MM-DD-*) in stale_prose.py so renames do not rewrite past notes, and bound review-loop disposition calls to 120 s with flushed stderr step progress.
 * [Review loop skips lens split on tiny or docs-only diffs and scopes UI lenses to UI files](notes/2026-12-04-review-loop-skips-lens-split-on-tiny-or-docs-only.md) [script/review-loop-plan] Skip the two-reviewer lens split on tiny or docs-only diffs, and send backend lenses instead of UI/CSS lenses when no UI file is in the diff.
 * [herdr-worktree-prune credits linked branches only by lane base_branch and allows empty gitlinks](notes/2026-12-04-herdr-worktree-prune-credits-linked-branches-only.md) [script/herdr-worktree-prune] Record optional base_branch on lane entries so prune credits a linked branch only for lanes recorded on it, and allow removing clean worktrees whose only 160000 entries are empty gitlinks with no modules dir.

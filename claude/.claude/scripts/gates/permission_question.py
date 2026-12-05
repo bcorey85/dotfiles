@@ -110,6 +110,17 @@ OUTWARD_STEP = re.compile(
 # A quoted span counts as a cited question only when its whole inner text is the question.
 OPENING_QUESTION = re.compile(r"\A(?:" + PERMISSION_QUESTION.pattern + r")\Z", re.IGNORECASE)
 TAIL_CHARACTERS = 400
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+# A reply that names a repo/project rule reserving the decision for the user (e.g. glossary term changes).
+RULE_SOURCE = re.compile(
+    r"\b(?:CLAUDE\.md|AGENTS\.md|(?:repo|project|glossary|standing)\s+rules?|the\s+rule\s+in\s+[\w./-]+)\b",
+    re.IGNORECASE)
+USER_DECISION_REQUIRED = re.compile(
+    r"\b(?:reserves?|requires?|needs?|asks?\s+for|only\s+the\s+user)\b[^.!?\n]{0,80}"
+    r"\b(?:user(?:'|\N{RIGHT SINGLE QUOTATION MARK})?s?|your|human|dev)\b"
+    r"|\b(?:user(?:'|\N{RIGHT SINGLE QUOTATION MARK})?s?|your|human|dev)\s+"
+    r"(?:approval|ruling|sign-?off|yes|decision|go-?ahead)\b",
+    re.IGNORECASE)
 REQUEST_OPENING = re.compile(r"\A\W*(?:(?:can|could|would|will) you|please)\b", re.IGNORECASE)
 QUESTION_OPENING = re.compile(
     r"\A\W*(?:what|why|how|when|where|which|who|whose|is|are|was|were|do|does|did|can|could|will|would|should|"
@@ -138,8 +149,17 @@ def answers_users_question(transcript_path):
     return asks_a_question(prompt)
 
 
+def names_rule_reserved_decision(message):
+    """Whether any sentence in the message names a repo rule that reserves the decision for the user."""
+    for sentence in SENTENCE_END.split(message):
+        if RULE_SOURCE.search(sentence) and USER_DECISION_REQUIRED.search(sentence):
+            return True
+    return False
+
+
 def closing_question(message):
-    """The last permission question in the message's tail that names no outward step, or None."""
+    """The last permission question in the message's tail that names no outward step and no repo-rule-reserved
+    decision, or None."""
     unquoted_message = without_quoted_spans(OPENING_QUESTION, message.strip())
     tail = unquoted_message[-TAIL_CHARACTERS:]
     matches = list(PERMISSION_QUESTION.finditer(tail))
@@ -150,5 +170,7 @@ def closing_question(message):
     # The opening phrase is not searched: its `to` is an infinitive, not a destination.
     asked_step = last_match.group(0)[last_match.end("opening") - last_match.start():]
     if OUTWARD_STEP.search(asked_step):
+        return None
+    if names_rule_reserved_decision(unquoted_message):
         return None
     return last_match.group(0)

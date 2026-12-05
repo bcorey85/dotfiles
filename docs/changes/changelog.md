@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1417 changes
+1418 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -51,6 +51,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Fix five staged_claim_gate false positives and background launch blind spots](notes/2026-12-04-fix-five-staged-claim-gate-false-positives-and.md) [script/staged-claim-gate] staged_claim_gate recognizes forked Skill and background Bash launches, interpretation phrasing, go-ahead plans, and repo-rule-reserved asks.
 * [full_check reports not run when a single-part Quality check misses the diff](notes/2026-12-04-full-check-reports-not-run-when-a-single-part.md) [script/full-check, script/check-parts] full_check returns not run with a note naming the untouched changed part instead of running and reporting passed when a resolved Quality check command stays inside one subfolder and the diff touches only another.
 * [piped_stdin_text returns empty when an open stdin pipe has no data](notes/2026-12-04-piped-stdin-text-returns-empty-when-an-open-stdin.md) [script/review-fix, script/script-utils] script_utils.piped_stdin_text checks readability with select before reading stdin so review_fix.py packet returns immediately when stdin is an open, empty pipe or socket.
 * [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md) [script/review-loop-script] A reviewer report whose every line states no findings is read as an empty disposition and starts no Sonnet disposition session; any other content beside the statement still starts it.

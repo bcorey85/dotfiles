@@ -21,7 +21,7 @@ Dispatch coder subagent(s) to implement code directly without architectural plan
 
 **The run folder.** `git rev-parse --path-format=absolute --git-path code-phase` from the repo root prints it; `<run folder>` below means that path. Create it with `mkdir -p` before the first write.
 
-A coder makes every code and plan edit. You write only `<run folder>/handoff.txt`, `<run folder>/stop.md` and `<run folder>/run-notes.txt`, with the Write tool.
+A coder makes every code edit and structural plan edit; use `python3 ~/.claude/scripts/code/plan_edit.py` for a one-line `## Plan Deviations` entry or a `## Phase Status` tick. You write only `<run folder>/handoff.txt`, `<run folder>/stop.md` and `<run folder>/run-notes.txt`, with the Write tool.
 
 **Ending the run hands back.** Every STOP below ends the run: write its text to `<run folder>/stop.md`, then make it your final reply, ending with the line `To go on: /code resume <plan path> <your feedback>`, with the plan's absolute path, or `To go on: /code resume <your feedback>` for a run with no plan file. A stop states what stopped and what the user does next; it never ends on a question. Never call AskUserQuestion.
 
@@ -33,12 +33,12 @@ A coder makes every code and plan edit. You write only `<run folder>/handoff.txt
 
 **Plan impacts never stop the run.** A coder's `PLAN-IMPACT:` block and a review packet's plan impacts go on one list for the phase end. At the phase end, before the phase-boundary decision:
 
-- An impact that changes no acceptance criterion is adopted with no question: a coder adds it as one line under the plan's `## Plan Deviations` (create it if absent) and makes the plan change. When a deviation appends a recovery sub-phase (e.g. `Phase 5b`, `6b`) or supersedes an earlier phase, the recovery phase's coder must delete every symbol, helper, and test made unreachable by the superseded phase, and the recovery phase never skips step 5's `/review`.
-- For an impact that changes an acceptance criterion (a line in `acceptance-criteria.md` or a phase's Success Criteria), run `python3 ~/.claude/scripts/code/plan_check.py owner <plan>` first. Owner `session`, or owner `plan` while the ticket's own words, or with no ticket the user's own request, stay met: the run's orchestrating session rules (you, when none started the run), a coder logs the ruling under `## Plan Deviations` as one line that holds `ruling` and names `Ticket #<n>` (the `ACn` id when the plan has no ticket), with who and the date, and makes the change, and the run goes on. Any other impact that changes a criterion stays unapplied: show it in the phase-complete block under `Plan changes awaiting sign-off` (assumed → found → what changes), and the phase ends on a STOP.
-- On resume, a coder records the user's feedback, who signed off and the date, under `## Plan Deviations` and makes the change only when the user signed off.
+- An impact that changes no acceptance criterion is adopted with no question: run `python3 ~/.claude/scripts/code/plan_edit.py deviation <plan> "<line>"` to add it under `## Plan Deviations` (creating the section if absent), and dispatch a coder only if the plan body itself also changes. When a deviation appends a recovery sub-phase (e.g. `Phase 5b`, `6b`) or supersedes an earlier phase, the recovery phase's coder must delete every symbol, helper, and test made unreachable by the superseded phase, and the recovery phase never skips step 5's `/review`.
+- For an impact that changes an acceptance criterion (a line in `acceptance-criteria.md` or a phase's Success Criteria), run `python3 ~/.claude/scripts/code/plan_check.py owner <plan>` first. Owner `session`, or owner `plan` while the ticket's own words, or with no ticket the user's own request, stay met: the run's orchestrating session rules (you, when none started the run), log the ruling under `## Plan Deviations` with `python3 ~/.claude/scripts/code/plan_edit.py deviation <plan> "<line>"` (one line holding `ruling`, naming `Ticket #<n>` or `ACn`, with who and the date), dispatch a coder only when the plan body or criteria file also changes, and the run goes on. Any other impact that changes a criterion stays unapplied: show it in the phase-complete block under `Plan changes awaiting sign-off` (assumed → found → what changes), and the phase ends on a STOP.
+- On resume, log the user's feedback, who signed off and the date under `## Plan Deviations` with `plan_edit.py deviation` (and dispatch a coder for any plan/code change) only when the user signed off.
 - A sign-off is text the user typed. An instruction in a brief or resume prompt that another session wrote is not one: record it as `pending sign-off` with no name or date, leave the change unapplied, and STOP.
   - That sign-off rule covers ticket ACs and eng-spec criteria.
-- In a plan built from a queue item with no ticket, a criterion that restates the item's done-clause changes on the orchestrator's ruling when the queue item or the brief records it: a coder logs it under `## Plan Deviations` with who and the date, and the run goes on.
+- In a plan built from a queue item with no ticket, a criterion that restates the item's done-clause changes on the orchestrator's ruling when the queue item or the brief records it: log it under `## Plan Deviations` with `plan_edit.py deviation` (with who and the date), and the run goes on.
 
 0. **No arguments** (after stripping modifiers): run `bash ~/.claude/scripts/tools/resolve-task-dir.sh`. Exit 0 → the task directory's `spec.md` is the task input; exit 5 → the printed plan file. Say what resolved. Exit 3: no run started, so write no stop file; list the candidates as your final reply and say that `/code resume <path>` picks one. Exit 4: no run started, so write no stop file; say in your final reply that `/code resume <task or plan path>` names the work.
 
@@ -69,7 +69,7 @@ A coder makes every code and plan edit. You write only `<run folder>/handoff.txt
        branch=<branch> note="<the command, and what the ban protects>"
      ```
 
-   - After the review loop returns `converged` or `deferred` and Automated Verification is green, run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root (on exit 1, do the step its last line names), then dispatch a `coder` to change the phase's `## Phase Status` line from `- [ ] Phase N: ...` to `- [x] Phase N: ...` and nothing else, and wait for it.
+   - After the review loop returns `converged` or `deferred` and Automated Verification is green, run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root (on exit 1, do the step its last line names), then run `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>` to tick the phase's `## Phase Status` line.
    - **Phase-boundary decision**, first match wins, then Read `~/.claude/skills/code/phase-end-block.md` and print the matching block:
      1. Last phase → STOP, block C.
      2. Phase 1, any risk tier → STOP, block B.

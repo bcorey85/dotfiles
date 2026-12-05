@@ -196,6 +196,15 @@ def save_pending_record(repo, pending, in_flight):
             raise
 
 
+def _index_snapshot(repo):
+    """Read-only snapshot of staged index entries (`git diff --cached --raw -z`), or None outside a git repo."""
+    try:
+        done = script_utils.run_git(repo, "diff", "--cached", "--raw", "-z", timeout=10)
+    except (OSError, Exception):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
 def run_loop(request):
     """Walks the graph. Returns the outcome mapping. `request.progress` holds what a crash still reports: iter, fixed
     and files_touched, updated in place as the loop goes. `request.reviewers` says who runs the reviewers."""
@@ -208,6 +217,7 @@ def run_loop(request):
     scope_fields = [f"{key}={value}" for key, value in run_scope.items()]
     run_identity = {"lane": header["lane"], **run_scope}
     loop, check_command = build_loop(request)
+    initial_index = _index_snapshot(request.repo)
     RUNNING.update(loop=loop, repo=request.repo)
     try:
         header_findings = read_findings(header)
@@ -226,6 +236,12 @@ def run_loop(request):
         loop.resume_approval_asks([parse_finding(text) for text in findings])
         first_pass(loop, findings, header.get(NO_REVIEW_KEY) == YES, structure_pass_skipped)
         walk(loop, check_command, request.gate_commands)
+        final_index = _index_snapshot(request.repo)
+        if initial_index is not None and final_index is not None and final_index != initial_index:
+            loop.stop("critical-blocker", [
+                "the git index changed during the review loop; review-loop steps must never stage files "
+                "(inspect `git diff --cached --name-status`)"
+            ])
     except (LaterPhaseEditError, CoderFailedError, NamedTestRemovedError, RulingBrokenError,
             RulingCheckFaultError, StrayFileError, OutsideWriteError) as error:
         loop.stop("critical-blocker", [str(error)])

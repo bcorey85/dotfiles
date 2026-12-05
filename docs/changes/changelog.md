@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1449 changes
+1450 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,6 +31,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Add plan_edit.py, relay findings counts in code_relay, and guard git index in review loop](notes/2026-12-05-add-plan-edit-py-relay-findings-counts-in-code.md) [script/plan-edit, skill/code, script/review-loop-closure] Add plan_edit.py for one-line plan edits, print applied/skipped/open counts from review.out in code_relay.py, and fail review-loop runs if the git index changed.
 * [Refactor and close-branch load arguments once](notes/2026-12-04-refactor-and-close-branch-load-arguments-once.md) [skill/refactor, skill/close-branch] Refactor keeps $ARGUMENTS only in its final section and close-branch names the verify-prep operand by word instead of pasting $ARGUMENTS into a shell code block.
 * [Refactor log template defaults to non-escape](notes/2026-12-04-refactor-log-template-defaults-to-non-escape.md) [skill/refactor, script/refactor-log-input] LOG_TEMPLATE in refactor_log_input.py defaults to escape: false with no miss_reason or guard so an accepted low nit with no change is not logged as a review escape.
 * [Concentration gate flags growing god files and Rust test-binary fan-out](notes/2026-12-04-concentration-gate-flags-growing-god-files-and.md) [script/concentration] Concentration gate flags growing god files, shared test-helper sinks, and standalone Rust integration binaries importing mod common.

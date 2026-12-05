@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-971 fix notes
+972 fix notes
 
 Recent: the 7 days up to 2026-12-05, the newest note.
 
@@ -152,6 +152,7 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
+| script/review-loop-closure | 2 | 2 |
 | script/review-loop-coder | 2 | 0 |
 | script/review-loop-prompts | 2 | 1 |
 | script/rule-anchors | 2 | 0 |
@@ -239,6 +240,7 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/owner-lines | 1 | 0 |
 | script/permission-question-gate | 1 | 0 |
 | script/phase-change-file | 1 | 0 |
+| script/plan-edit | 1 | 1 |
 | script/plan-review-reports | 1 | 0 |
 | script/plan-verification | 1 | 0 |
 | script/post-merge | 1 | 0 |
@@ -256,7 +258,6 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/resume-review-gate | 1 | 0 |
 | script/review | 1 | 0 |
 | script/review-fix-names | 1 | 0 |
-| script/review-loop-closure | 1 | 1 |
 | script/review-loop-docs-kind | 1 | 0 |
 | script/review-loop-fix-induced | 1 | 0 |
 | script/review-loop-held | 1 | 0 |

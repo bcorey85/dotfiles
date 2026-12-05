@@ -141,6 +141,34 @@ def user_text_reply(repo, text, add_unreviewed_note):
     return 0, f"{rule}\n-----BEGIN USER TEXT-----\n{text}\n-----END USER TEXT-----"
 
 
+def findings_counts_line(folder):
+    """Applied, skipped, and open counts taken from `<folder>/review.out`, or None when absent or unreadable."""
+    review_out = folder / code_wait.REVIEW_OUTPUT
+    if not review_out.is_file():
+        return None
+    packet, error = handback.stored_packet(review_out.read_text())
+    if error or packet is None:
+        return None
+    applied = len(packet["fixed"])
+    skipped = len(packet["skipped_fp"]) + len(packet["nit"])
+    open_asks = sum(1 for entry in packet["ask"] if "drop_reason" not in entry)
+    open_count = len(packet["findings_remaining"]) + len(packet["held_unfixed"]) + open_asks
+    return f"Findings (from review record): {applied} applied, {skipped} skipped, {open_count} open"
+
+
+def with_findings_counts(text, folder):
+    """Insert the findings counts line before `To go on:` (or at the end) when `review.out` has a valid packet."""
+    counts_line = findings_counts_line(folder)
+    if not counts_line or counts_line in text:
+        return text
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith(GO_ON_PREFIX):
+            lines.insert(index, counts_line)
+            return "\n".join(lines)
+    return f"{text}\n\n{counts_line}"
+
+
 def relay_bounced_stop(repo, folder, previous_stop, stamp, origin):
     """Relay a stop that was bounced and then moved aside by the resume's phase_start (stop.md) or review_launch
     (review-stop.md), which wrote no new stop. The user still gets the unreviewed note when the tree is still edited.
@@ -149,6 +177,8 @@ def relay_bounced_stop(repo, folder, previous_stop, stamp, origin):
     top = script_utils.repo_root(repo) if origin == STOP_FILE else None
     if top is not None:
         text = with_resume_path(text, str(top))
+    if origin == STOP_FILE:
+        text = with_findings_counts(text, folder)
     script_utils.write_text_atomically(folder / RELAYED_FILE, stamp + "\n")
     if top is not None:
         code_stop_record.record_stop(os.environ.get("CLAUDE_CODE_SESSION_ID"), folder, top, go_on_line(text))
@@ -178,6 +208,8 @@ def relay(repo):
     top = script_utils.repo_root(repo) if stop.name == STOP_FILE else None
     if top is not None:
         text = with_resume_path(text, str(top))
+    if stop.name == STOP_FILE:
+        text = with_findings_counts(text, folder)
     go_on = go_on_line(text)
     waits = go_on is not None
     bounced = folder / BOUNCED_FILE

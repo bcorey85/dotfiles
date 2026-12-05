@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-962 fix notes
+964 fix notes
 
 Recent: the 7 days up to 2026-12-05, the newest note.
 
@@ -59,13 +59,13 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
+| skill/refactor | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
 | script/rg-path-gate | 7 | 1 |
 | script/wait-loop-gate | 7 | 0 |
-| skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
@@ -111,6 +111,7 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/hunk-review-pane | 3 | 0 |
 | script/land-lane | 3 | 1 |
 | script/log-spec-run | 3 | 0 |
+| script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
@@ -151,7 +152,6 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
-| script/refactor-log-input | 2 | 1 |
 | script/review-loop-coder | 2 | 0 |
 | script/rule-anchors | 2 | 0 |
 | script/ruled-change-text | 2 | 0 |

@@ -29,10 +29,10 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
    **Ruled asks**: when the invoking message lists asks already ruled in this run, drop every finding that matches one, never undo its outcome, and pass the list to each reviewer you dispatch.
 
-2. **Determine the mode** — first match wins:
-   - `$ARGUMENTS` starts with `simplify`, or names a target plus a complexity complaint ("this is too complex", "reduce the complexity in X", "why is this so convoluted") → **Simplify mode** (step 7). Bare `simplify` with no target: list top-level source dirs and ask — never the whole repo in one dispatch.
-   - `$ARGUMENTS` starts with `audit` → **Audit mode** (step 6). Bare `audit` with no target: list top-level source dirs and ask — never the whole repo in one dispatch.
-   - `$ARGUMENTS` empty or generic ("cleanup", "final pass", "second pass", "the branch") → **Branch audit mode** (step 3).
+2. **Determine the mode** — first match wins, reading the argument from `## Code to refactor` below:
+   - Starts with `simplify`, or names a target plus a complexity complaint ("this is too complex", "reduce the complexity in X", "why is this so convoluted") → **Simplify mode** (step 7). Bare `simplify` with no target: list top-level source dirs and ask — never the whole repo in one dispatch.
+   - Starts with `audit` → **Audit mode** (step 6). Bare `audit` with no target: list top-level source dirs and ask — never the whole repo in one dispatch.
+   - Empty or generic ("cleanup", "final pass", "second pass", "the branch") → **Branch audit mode** (step 3).
    - Otherwise → **Targeted mode** (step 4).
 
 3. **Branch audit (default)**: target = entire branch diff. Do NOT ask focus, do NOT read changed files.
@@ -43,7 +43,7 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
    c. **Work list** = finder findings + the sweep matches; present as a statement, not a question. `[design-decision]` and every `### Ask` finding → user, never coder list. Log a `[plan-structure]` ask with `"disposition": "ask"`, `"plan_structure": true`; `log` refuses it as `fixed` unless it carries `"ruled_by": "user"` or `"session"`. Nothing found → say so, run step 5's `log` (empty-handed), and stop.
 
-4. **Targeted mode** — when `$ARGUMENTS` names specific code or a specific goal:
+4. **Targeted mode** — when the argument names specific code or a specific goal:
    - Read the referenced files; name the goal (structure, readability, perf, maintainability, pattern alignment)
    - **Ask the deletion question before the extraction question**: a different data model, moved decision, or stronger invariant making the complexity unnecessary (boundary checks, unrepresentable illegal states, one canonical owner).
    - **Every change must earn its keep**: state what it deletes or what bug class it kills. Shape-only moves aren't worth the diff — drop them. Redesign (not refactor) → `/eng-spec`.

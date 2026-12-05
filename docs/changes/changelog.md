@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1411 changes
+1412 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -48,6 +48,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Script refusals and help name close-branch, not the deleted verify-branch skill](notes/2026-12-04-script-refusals-and-help-name-close-branch-not-the.md) [script/merge-gate, script/verify-log, script/verify-prep, script/plan-format] The merge gate's no-credit refusal now says run /close-branch, and the verify scripts' help names /close-branch, so a refused lane is no longer sent to a skill that was deleted.
 * [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md) [script/review-loop-script] A reviewer report whose every line states no findings is read as an empty disposition and starts no Sonnet disposition session; any other content beside the statement still starts it.
 * [rg path gate rewrites a chain whose last rg step has no path](notes/2026-12-04-rg-path-gate-rewrites-a-chain-whose-last-rg-step.md) [script/rg-path-gate] A chain of plain read-only steps whose last step is a no-path rg now runs with the dot path on that step alone, instead of costing the agent a denied call and a re-send.
 * [verify-log review credits the tree when it refuses an already-counted review](notes/2026-12-04-verify-log-review-credits-the-tree-when-it-refuses.md) [script/verify-log] After a clean merge of a moved master, verify-log review still refuses with exit 2 but now records push credit for the current HEAD, so the push gate no longer denies the push.

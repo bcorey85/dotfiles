@@ -9,13 +9,13 @@ repo that holds this script. Steps, in order:
      stops.
   2. The lane must be inside a git work tree other than the main checkout, and clean.
   3. `pull_keep_index.py <lane>` runs, so commits pushed to the lane's upstream are read by the checks below.
-  4. The saved /verify-branch credit of the lane is read once, before any merge.
+  4. The saved /close-branch credit of the lane is read once, before any merge.
   5. land_lane's steps run (see land_lane.py), with these checks between the merge and the test result, on every pass
      (the path list and the diff are read again after a rejected push). When <remote>/<base> already holds the lane
      HEAD, nothing is landed. Every check runs and prints, unless a git or tool call cannot run, which stops the run:
        paths          every changed path is in `.claude/merge-gate-paths` as committed at <remote>/<base>
        excluded       no changed path is an excluded file or name (merge_gate_paths.py)
-       verify-branch  a /verify-branch review is logged for this tree with no open ask, measured from a commit
+       verify-branch  a /close-branch review is logged for this tree with no open ask, measured from a commit
                       <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
@@ -66,8 +66,8 @@ OUTPUT_TAIL_LINES = 20
 CHANGE_FILE_CHECK = ".githooks/change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
-RUN_VERIFY_BRANCH = "run /verify-branch"
-NO_CREDIT_DETAIL = f"no /verify-branch review is logged for this tree with no open ask; {RUN_VERIFY_BRANCH}"
+RUN_VERIFY_BRANCH = "run /close-branch"
+NO_CREDIT_DETAIL = f"no /close-branch review is logged for this tree with no open ask; {RUN_VERIFY_BRANCH}"
 RULE_METER_DETAIL = "a rule edit needs meter evidence the gate does not read yet"
 
 

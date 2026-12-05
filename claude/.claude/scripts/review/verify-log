@@ -2,9 +2,9 @@
 """verify-log --rows <file|-> [--result NA] [--escapes-only] [--asks-ruled "<who, what, when>"]
 verify-log review --result <PASS|PASS WITH WARNINGS|NEEDS CHANGES> --rows <file|-> [--findings <n>]
 
-Logging half of /verify-branch. Reads the context verify-prep saved, and refuses to write unless a branch-wide review
-covers the tree verify-prep measured (or one logged on an earlier tree that a converged /review carries forward) and
-the tree has not changed since (exit 2: rerun verify-prep).
+Logging half of /close-branch (its Step 5). Reads the context verify-prep saved, and refuses to write unless a
+branch-wide review covers the tree verify-prep measured (or one logged on an earlier tree that a converged /review
+carries forward) and the tree has not changed since (exit 2: rerun verify-prep).
 
 rows: a JSON list; each row {"item","verdict","file","line","evidence", optional "severity","guard","signoff"}.
 Every criterion id verify-prep saved needs a verdict row naming it, `missing` included; any id with no row exits 2 and
@@ -441,7 +441,7 @@ def refuse_open_close_pass_rows(rows, context):
         box_lines = "\n".join(f"  {plan_rel}:{line} {text}" for line, text in open_boxes)
         raise vc.VerifyError(
             f"row `{log_text(row['item'], 120)}` is `done`, but the close pass has open criteria boxes:\n{box_lines}\n"
-            "  Inside /close-branch Step 5, leave the row out. Anywhere else (/verify-branch included), finish the "
+            "  Inside /close-branch Step 5, leave the row out. Anywhere else, finish the "
             "pass and tick the boxes, or send the row as `partial`.\n  Nothing was written")
 
 

@@ -112,7 +112,7 @@ def invoke_harness(
         cmd += ["--tools", tools]
     if read_only:
         cmd += list(HARNESS_REVIEW_FLAGS.get(harness, ()))
-    if skip_permissions and not (read_only and harness == "agy"):
+    if skip_permissions:
         cmd += ["--dangerously-skip-permissions"]
     proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
     if proc.returncode != 0:

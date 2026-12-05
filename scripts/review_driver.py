@@ -37,6 +37,12 @@ DEFAULT_ROLE_MODELS = {
 }
 
 
+HARNESS_REVIEW_FLAGS = {
+    "claude": ("--disallowedTools", "Agent", "Edit", "Write", "NotebookEdit"),
+    "agy": ("--mode", "plan"),
+}
+
+
 def run_core(*args):
     proc = subprocess.run([sys.executable, CORE, *args], capture_output=True, text=True)
     if proc.returncode != 0 and not proc.stdout.strip():
@@ -44,7 +50,9 @@ def run_core(*args):
     return proc.returncode, json.loads(proc.stdout)
 
 
-def invoke_harness(harness, repo, prompt, schema_json=None, model=None, effort=None, skip_permissions=False):
+def invoke_harness(
+    harness, repo, prompt, schema_json=None, model=None, effort=None, skip_permissions=False, read_only=False
+):
     binary = HARNESS_BIN[harness]
     cmd = [binary, "-p", prompt, "--output-format", "json"]
     if schema_json:
@@ -53,7 +61,9 @@ def invoke_harness(harness, repo, prompt, schema_json=None, model=None, effort=N
         cmd += ["--model", model]
     if effort:
         cmd += ["--effort", effort]
-    if skip_permissions:
+    if read_only:
+        cmd += list(HARNESS_REVIEW_FLAGS.get(harness, ()))
+    if skip_permissions and not (read_only and harness == "agy"):
         cmd += ["--dangerously-skip-permissions"]
     proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
     if proc.returncode != 0:
@@ -116,6 +126,7 @@ def review_prompt(role, files, base_commit, notes=None, agents_dir=None):
     prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {role}. "
     return (
         f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}.{note_line}"
+        "\nYou are read-only: do NOT edit any files and do NOT spawn subagents."
         "\nReturn ONLY JSON matching the enforced schema (ignore any prose report format). "
         "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
         "or multiple corrections are defensible, 'advisory' for minor nits. "
@@ -159,6 +170,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
             model=model_for_role(role, opts),
             effort=opts["effort"],
             skip_permissions=opts["skip_permissions"],
+            read_only=True,
         )
         for item in reply.get("findings", []):
             item.setdefault("reviewer", role)

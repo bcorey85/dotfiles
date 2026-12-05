@@ -132,12 +132,12 @@ def diff_fingerprint(repo, base_commit):
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
-def select_reviewers(summary):
+def select_reviewers(summary, round_num=1):
     reviewers = ["code-reviewer"]
     has_test = any("test" in os.path.basename(p).lower() or "/tests/" in f"/{p}" for p in summary["files"])
     if has_test:
         reviewers.append("test-reviewer")
-    if summary["added_lines"] >= SMELL_MIN_ADDED_LINES or summary["new_files"]:
+    if round_num == 1 and (summary["added_lines"] >= SMELL_MIN_ADDED_LINES or summary["new_files"]):
         reviewers.append("smell-reviewer")
     return reviewers
 
@@ -219,7 +219,7 @@ def cmd_start(args):
         "phase": "review" if summary["files"] else "done",
         "done_reason": None if summary["files"] else "empty_diff",
         "diff": summary,
-        "reviewers": select_reviewers(summary),
+        "reviewers": select_reviewers(summary, round_num=1),
         "findings": [],
         "rulings": {},
         "checks": [],
@@ -416,11 +416,12 @@ def cmd_verify(args):
         state["last_digests"] = now_digests
         state["last_fix_files"] = changed_files
         state["diff"] = summary
-        state["reviewers"] = select_reviewers(summary)
         if state["round"] < state["max_rounds"]:
             state["round"] += 1
+            state["reviewers"] = select_reviewers(summary, round_num=state["round"])
             state["phase"] = "review"
         else:
+            state["reviewers"] = select_reviewers(summary, round_num=state["round"])
             state["phase"] = "done"
             state["done_reason"] = "max_rounds_reached"
     else:

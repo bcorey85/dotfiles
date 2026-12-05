@@ -22,7 +22,7 @@ The verify-branch skill was deleted and its job moved into /close-branch. `tools
 
 ## Evidence
 
-The existing assertions on the old wording in `test_merge_gate.py`, `test_plan_format.py` and `test_verify_branch_script.py` were updated; they and the close-pass tests pass.
+The existing assertions on the old wording in `test_merge_gate.py`, `test_plan_format.py`, `test_verify_branch_script.py` and `test_herdr_phase_change.py` (the case at line 226 became /close-branch) were updated; they and the close-pass tests pass.
 
 ## Result
 
@@ -34,4 +34,4 @@ None.
 
 ## Back-out
 
-Revert the five script files, `docs/improvement-loop.md` and the three test edits.
+Revert the five script files, `docs/improvement-loop.md` and the four test edits.

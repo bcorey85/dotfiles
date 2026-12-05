@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1442 changes
+1443 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -60,6 +60,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [land_lane: refuse tracked docs/plans and reset refused master merge](notes/2026-12-05-land-lane-refuse-tracked-docs-plans-and-reset.md) [script/land-lane, script/merge-gate] land_lane.py refuses branches tracking docs/plans files and resets a newly created master merge commit when a pre-push check refuses.
 * [Fix safety bypasses in rg_path_gate, wait_loop_gate, spec_budget_gate, format_changed, and stage.mjs](notes/2026-12-05-fix-safety-bypasses-in-rg-path-gate-wait-loop-gate.md) [script/rg-path-gate, script/wait-loop-gate, script/spec-budget-gate, script/format-changed, skill/stage] Excludes sed -e from rg_path_gate read-only siblings, checks timeout per statement in wait_loop_gate, fixes whitespace/dir bugs in spec_budget_gate, fails closed on unreadable format_changed snapshots, and tightens stage.mjs reexport/diff/binary checks.
 * [code_review_start: identify own live loop with unserved requests and accept --ruled-out](notes/2026-12-04-code-review-start-identify-own-live-loop-with.md) [script/code-review-start, skill/code] code_review_start.py identifies a live loop belonging to the same lane and phase with any unserved reviewer requests, and accepts repeatable --ruled-out paths.
 * [comment-bloat-gate checks extensionless shebang scripts](notes/2026-12-04-comment-bloat-gate-checks-extensionless-shebang.md) [script/comment-bloat-gate] comment_bloat_gate.py reads the first line of extensionless files via lib/shebang.py and checks sh, bash, zsh, and python scripts with the matching comment leader.

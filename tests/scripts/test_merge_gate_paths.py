@@ -237,7 +237,10 @@ class CommittedConfigTests(unittest.TestCase):
     def test_the_committed_path_list_holds_the_planned_entries(self):
         text = (toolkit_paths.REPO_ROOT / merge_gate_paths.GATE_PATHS_FILE).read_text()
         entries = [entry for _, entry in path_list.list_entries(text)]
-        self.assertEqual(entries, ["claude/.claude/scripts/", "tests/scripts/", "docs/changes/"])
+        self.assertEqual(
+            entries,
+            ["claude/.claude/scripts/", "tests/scripts/", "docs/changes/", "scripts/.local/bin/"],
+        )
 
 
 class PathListTests(unittest.TestCase):

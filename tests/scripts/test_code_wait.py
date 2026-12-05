@@ -1308,8 +1308,21 @@ class ReviewerRequestTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--loop needs the loop folder", errors)
 
+    def test_a_launched_loop_with_packet_ready_returns_on_first_call_while_pid_still_runs(self):
+        (self.loop_dir / code_wait.reviewer_dispatch.PID_FILE).write_text(f"{os.getpid()}\n")
+        (self.loop_dir / code_wait.reviewer_dispatch.LAUNCH_FILE).write_text(
+            json.dumps({"packet_args": ["--skill", "fix", "--lane", "code"]}))
+        (self.loop_dir / code_wait.reviewer_dispatch.PACKET_FILE).write_text("status: converged\n")
+        pathlib.Path(self.entries[0]["report_file"]).write_text("PASS\n")
+
+        code, output, _ = self.run_main("review", "--loop", str(self.loop_dir))
+
+        self.assertEqual(code, 0)
+        self.assertNotIn(code_wait.STILL_WORKING, output)
+        self.assertIn("review_fix.py packet --skill fix --lane code", output)
+
     def test_every_wait_ends_before_the_harness_backgrounds_the_call(self):
-        self.assertLess(code_wait.WAIT_SECONDS + code_wait.POLL_SECONDS, 180)
+        self.assertLess(code_wait.WAIT_SECONDS + code_wait.POLL_SECONDS, 110)
 
 
 if __name__ == "__main__":

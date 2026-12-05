@@ -10,12 +10,19 @@ import source_paths
 import worktree_snapshot
 
 LARGE_ADDED_LINES = source_paths.LARGE_ADDED_LINES
+LENS_SPLIT_MIN_LINES = 10
 LENS_A = ("Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open; "
           "stale async results arriving late; cache invalidation after writes. Trace each changed handler through "
           "every state it can be entered from.")
 LENS_B = ("Own inputs and surfaces: edge inputs (empty, zero, huge, malformed, duplicate); layout, CSS and "
           "accessibility of every changed element; contracts with unchanged code the change reuses or sits next to. "
           "Read the whole enclosing function and every unchanged helper the change calls.")
+BACKEND_LENS_A = ("Own callers, state and failure paths: state transitions across retries, partial writes, or "
+                  "cancellation; stale async or cached results; error handling and resource cleanup. Trace each "
+                  "changed handler or function through every caller and failure path it can be entered from.")
+BACKEND_LENS_B = ("Own inputs, data and contracts: edge inputs (empty, zero, huge, malformed, duplicate); "
+                  "data-shape, schema and boundary assumptions; contracts with unchanged code the change reuses "
+                  "or sits next to. Read the whole enclosing function and every unchanged helper the change calls.")
 # The [added, status] of a named file that has no change in the review's range.
 UNCHANGED_ENTRY = (0, "M")
 
@@ -156,6 +163,23 @@ class LensOwned(list):
         self.lens = lens
 
 
+def should_split_lenses(files, code_owned, added):
+    """Whether round one splits code review across two lensed reviewers: multiple files, at least
+    LENS_SPLIT_MIN_LINES added counted source lines, and not a docs-only diff."""
+    if len(files) <= 1 or len(code_owned) <= 1:
+        return False
+    if added < LENS_SPLIT_MIN_LINES:
+        return False
+    return not all(source_paths.is_doc_path(path) for path in code_owned)
+
+
+def lenses_for_paths(paths):
+    """The two code-reviewer lenses for `paths`: UI lenses when any path is a UI file, backend lenses otherwise."""
+    if any(source_paths.is_ui_path(path) for path in paths):
+        return LENS_A, LENS_B
+    return BACKEND_LENS_A, BACKEND_LENS_B
+
+
 def first_round_plan(files, structure_pass_skipped=False):
     """Which reviewers go out in the first round, and who owns which files."""
     source = [path for path in files if not source_paths.is_test_path(path)]
@@ -173,9 +197,10 @@ def first_round_plan(files, structure_pass_skipped=False):
     if large and not structure_pass_skipped:
         dispatches.append(("smell-reviewer", list(files)))
     code_owned = dispatches[0][1]
-    if len(files) > 1 and len(code_owned) > 1:
-        dispatches[0] = ("code-reviewer", LensOwned(code_owned, LENS_A))
-        dispatches.insert(1, ("code-reviewer", LensOwned(code_owned, LENS_B)))
+    if should_split_lenses(files, code_owned, added):
+        lens_a, lens_b = lenses_for_paths(code_owned)
+        dispatches[0] = ("code-reviewer", LensOwned(code_owned, lens_a))
+        dispatches.insert(1, ("code-reviewer", LensOwned(code_owned, lens_b)))
     return dispatches
 
 

@@ -26,6 +26,7 @@ import numstat
 import plan_format
 import script_utils
 import verify_common as vc
+import verify_prep_scope as vps
 
 USAGE = __doc__.splitlines()[0]
 REVIEW_PROMPT = ("Branch-wide peer review, report only: review the whole branch diff against its base branch (git diff "
@@ -256,14 +257,15 @@ def parse_status(raw):
 
 def measure_diff(top, merge_base):
     changes = parse_numstat(vc.run(["git", "diff", "--numstat", "-z", merge_base], cwd=top, check=True).stdout)
+    diff_bytes = len(vc.run(["git", "diff", merge_base], cwd=top, check=True).stdout.encode("utf-8"))
     status = vc.run(["git", "status", "--porcelain", "-z", "--untracked-files=all"], cwd=top, check=True).stdout
     tracked, untracked = parse_status(status)
     insertions = sum(added for added, _, _ in changes)
     deletions = sum(removed for _, removed, _ in changes)
     churn = sorted(((added + removed, name) for added, removed, name in changes), reverse=True)
     return {"files": len(changes), "insertions": insertions, "deletions": deletions,
-            "diffLoc": insertions + deletions, "uncommitted": tracked, "untracked": untracked,
-            "hotspots": [name for _, name in churn[:5]]}
+            "diffLoc": insertions + deletions, "diffBytes": diff_bytes, "uncommitted": tracked,
+            "untracked": untracked, "hotspots": [name for _, name in churn[:5]]}
 
 
 def untracked_note(untracked):
@@ -297,13 +299,19 @@ def print_plan(context):
                  f"{criteria['manualVerification']}")
     lines.append("")
 
+    size_lines = vps.size_guidance_lines(context)
     step = 1
     if not context["review"]["ran"]:
+        merge_scope = context.get("cleanBaseMerge")
         lines.append(f"STEP {step}: branch-wide code review has NOT run on this tree "
                      f"({context['review']['reason']}).")
         lines.append("  Dispatch Agent subagent_type=code-reviewer (omit model) with this prompt:")
         lines.append("  ---")
-        lines.append("  " + REVIEW_PROMPT.format(base=context["mergeBase"]))
+        if merge_scope:
+            lines.append("  " + vps.scoped_merge_review_prompt(merge_scope))
+        else:
+            lines.append("  " + REVIEW_PROMPT.format(base=context["mergeBase"]))
+        lines += size_lines
         lines += gate_env_lines
         if diff["uncommitted"]:
             lines.append(f"  {diff['uncommitted']} uncommitted file(s) are outside `base...HEAD`: also read `git diff` "
@@ -363,8 +371,17 @@ def print_plan(context):
         records = vc.review_records_read(context["review"])
         lines.append(f"  review state: not read from the ledger ({context['review']['reason']}); {records} "
                      "stood in. Name this skipped input in your report.")
+    lines += size_lines
     lines += gate_env_lines
-    lines += [f"  {ticket_line}" for ticket_line in criteria["ticketLines"]]
+    narrowed = context.get("narrowedVerify")
+    if narrowed:
+        lines.append(f"  incremental verify: only regrade criteria whose cited files changed since "
+                     f"{narrowed['sha'][:10]} ({', '.join(narrowed['changed'])}), plus Automated Verification:")
+        lines += [f"  {ticket_line}" for ticket_line in narrowed["regrade"]]
+        lines.append(f"  carry-over (already done at {narrowed['sha'][:10]}, do not regrade):")
+        lines += [f"  - {ticket_line} (graded at {narrowed['sha'][:10]})" for ticket_line in narrowed["carryOver"]]
+    else:
+        lines += [f"  {ticket_line}" for ticket_line in criteria["ticketLines"]]
     criteria_owner = criteria["criteriaOwner"]
     lines.append(f"  criteria owner: {criteria_owner['owner']} — {criteria_owner['rule']}")
     lines.append("  run rules:")
@@ -418,21 +435,31 @@ def main(argv):
             earlier_context = {}
     earlier_escapes = earlier_context.get("escapes", [])
     review_logged_tree = earlier_context.get(vc.REVIEW_LOGGED_TREE)
+    review_logged_head = earlier_context.get("reviewLoggedHead")
+    last_verify = earlier_context.get("lastVerify")
     review = vc.review_state(repo, branch, fingerprint, review_logged_tree, top)
 
     plan_file = plan_path or ticket_path
     plan_rel = script_utils.repo_relative(top, plan_file) or str(plan_file)
     env_assignments = gate_env.repo_gate_env(top, script_utils.repo_relative(top, plan_path) if plan_path else None)
     head = vc.script_utils.git_output(top, "rev-parse", "HEAD")
+    clean_base_merge = (
+        vps.clean_base_merge_scope(top, review_logged_head, head, base_ref)
+        if not review["ran"] and diff["uncommitted"] == 0 and not diff["untracked"]
+        else None
+    )
+    narrowed_verify = vps.narrow_verifier_criteria(top, head, criteria["ticketLines"], last_verify, diff["untracked"])
     context = {"repo": repo, "top": str(top), "head": head, "branch": branch, "note": note,
                "ticket": str(ticket_path) if ticket_path else None,
                "plan": str(plan_path) if plan_path else None, "planRel": plan_rel, "criteriaPath": criteria_path,
                "gateEnv": env_assignments,
                "baseRef": base_ref, "mergeBase": merge_base, "diff": diff, "criteria": criteria,
                "excludeRel": exclude_rel, "notesEntries": notes_entries, "fingerprint": fingerprint, "review": review,
+               "cleanBaseMerge": clean_base_merge, "narrowedVerify": narrowed_verify,
                "fullCheck": vc.full_check_state(top),
                "verifierOutputDir": str(fresh_verifier_output_dir(top)),
-               vc.REVIEW_LOGGED_TREE: review_logged_tree, vc.REVIEW_ASKS: earlier_context.get(vc.REVIEW_ASKS),
+               vc.REVIEW_LOGGED_TREE: review_logged_tree, "reviewLoggedHead": review_logged_head,
+               "lastVerify": last_verify, vc.REVIEW_ASKS: earlier_context.get(vc.REVIEW_ASKS),
                vc.REVIEW_ASKS_RULED_TREE: earlier_context.get(vc.REVIEW_ASKS_RULED_TREE),
                "logged": False, "escapes": earlier_escapes}
     vc.save_context(state_path, context)

@@ -209,7 +209,7 @@ class EmptiedDirectoriesTest(unittest.TestCase):
 
     def test_an_unread_step_is_reported_on_stderr(self):
         with unittest.mock.patch("sys.stderr") as stderr:
-            self.emptied("echo 1 > x")
+            self.emptied("rm 1 > x")
         self.assertTrue(stderr.write.called)
 
     def test_a_symlink_target_names_the_link_not_what_it_points_at(self):

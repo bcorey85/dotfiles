@@ -172,10 +172,12 @@ def names_container_program(word):
 def unnamed_docker_runs(command, directory):
     """The fixed form of each docker or podman `run` step of the command that names no container, `directory` being
     where the command starts. A `--help` call starts no container and is left out. This check fails open: a step the
-    shell reader cannot parse is reported on stderr and skipped."""
+    shell reader cannot parse is skipped, and reported on stderr only when it names `docker` or `podman`."""
     code = shell_statements.shell_code(command)
-    placed_calls = shell_steps.placed_commands(code, os.path.abspath(directory), peel_containers=False,
-                                               skip_unread=True)
+    placed_calls = shell_steps.placed_commands(
+        code, os.path.abspath(directory), peel_containers=False, skip_unread=True,
+        warn_commands=shell_command.CONTAINER_PROGRAMS,
+    )
     forms = []
     for placed in placed_calls:
         if not placed.words or not names_container_program(placed.words[0]):

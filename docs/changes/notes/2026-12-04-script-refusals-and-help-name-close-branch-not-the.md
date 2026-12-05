@@ -6,7 +6,7 @@ description: "The merge gate's no-credit refusal now says run /close-branch, and
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-04T19:26:41-06:00"}
 seq: 13
 kind: "fix"
-components: ["script/merge-gate", "script/verify-log", "script/verify-prep", "script/plan-format"]
+components: ["script/merge-gate", "script/verify-log", "script/verify-prep", "script/plan-format", "script/resolve-task-dir"]
 evidence: ["tests"]
 watches: []
 test: ""

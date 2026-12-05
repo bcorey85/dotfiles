@@ -66,8 +66,8 @@ OUTPUT_TAIL_LINES = 20
 CHANGE_FILE_CHECK = ".githooks/change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
-RUN_VERIFY_BRANCH = "run /close-branch"
-NO_CREDIT_DETAIL = f"no /close-branch review is logged for this tree with no open ask; {RUN_VERIFY_BRANCH}"
+RUN_CLOSE_BRANCH = "run /close-branch"
+NO_CREDIT_DETAIL = f"no /close-branch review is logged for this tree with no open ask; {RUN_CLOSE_BRANCH}"
 RULE_METER_DETAIL = "a rule edit needs meter evidence the gate does not read yet"
 
 
@@ -157,10 +157,10 @@ def check_verify_branch(credit, credited_head, lane, base_ref, head):
     if not credit.covers:
         return CheckResult(VERIFY_BRANCH, [credit.problem or NO_CREDIT_DETAIL])
     if not credit.merge_base:
-        return CheckResult(VERIFY_BRANCH, ["the saved review names no base it was measured from; " + RUN_VERIFY_BRANCH])
+        return CheckResult(VERIFY_BRANCH, ["the saved review names no base it was measured from; " + RUN_CLOSE_BRANCH])
     if not script_utils.is_ancestor(lane, credit.merge_base, base_ref):
         return CheckResult(VERIFY_BRANCH, [f"the review was measured from {credit.merge_base}, which {base_ref} "
-                                           f"does not contain; {RUN_VERIFY_BRANCH}"])
+                                           f"does not contain; {RUN_CLOSE_BRANCH}"])
     if commits_after_credit(lane, base_ref, credited_head, head):
         return CheckResult(VERIFY_BRANCH, [NO_CREDIT_DETAIL])
     return CheckResult(VERIFY_BRANCH, [])

@@ -108,6 +108,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/herdr-wake-limited | 3 | 1 |
 | script/hunk-review-pane | 3 | 0 |
 | script/log-spec-run | 3 | 0 |
+| script/resolve-task-dir | 3 | 2 |
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
 | script/review-scope | 3 | 0 |
@@ -148,7 +149,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
-| script/resolve-task-dir | 2 | 1 |
 | script/review-loop-coder | 2 | 0 |
 | script/rule-anchors | 2 | 0 |
 | script/ruled-change-text | 2 | 0 |

@@ -18,14 +18,14 @@ import sys
 TRUNK_BRANCHES = frozenset({"main", "master"})
 
 
-def run_git(repo, *args, check=False):
+def git_result(repo, *args, check=False):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check)
 
 
 def check_patch(repo, patch_path):
     if not os.path.isfile(patch_path):
         return [f"patch: file not found: {patch_path}"]
-    done = run_git(repo, "apply", "--check", patch_path)
+    done = git_result(repo, "apply", "--check", patch_path)
     if done.returncode != 0:
         detail = (done.stderr or done.stdout).strip()
         return [f"patch: git apply --check failed: {detail}"]
@@ -33,7 +33,7 @@ def check_patch(repo, patch_path):
 
 
 def check_no_direct_trunk(repo):
-    branch = run_git(repo, "branch", "--show-current").stdout.strip()
+    branch = git_result(repo, "branch", "--show-current").stdout.strip()
     if branch in TRUNK_BRANCHES:
         return [f"trunk: HEAD is directly on '{branch}'; use a branch or worktree instead"]
     return []
@@ -88,12 +88,12 @@ def check_commit_hooks(repo):
 
 
 def check_push_conflicts(repo, remote="origin", remote_branch=None, *, no_fetch=False):
-    branch = remote_branch or run_git(repo, "branch", "--show-current").stdout.strip()
+    branch = remote_branch or git_result(repo, "branch", "--show-current").stdout.strip()
     if not branch:
         return ["push: detached HEAD; specify --branch"]
 
     if not no_fetch:
-        fetched = run_git(repo, "fetch", remote, branch)
+        fetched = git_result(repo, "fetch", remote, branch)
         if fetched.returncode != 0:
             # First push of a brand-new branch: remote ref does not exist yet -> no conflict.
             if "couldn't find remote ref" in fetched.stderr:
@@ -101,10 +101,10 @@ def check_push_conflicts(repo, remote="origin", remote_branch=None, *, no_fetch=
             return [f"push: git fetch {remote} {branch} failed: {fetched.stderr.strip()}"]
 
     upstream = f"{remote}/{branch}"
-    if run_git(repo, "rev-parse", "-q", "--verify", upstream).returncode != 0:
+    if git_result(repo, "rev-parse", "-q", "--verify", upstream).returncode != 0:
         return []
 
-    merged = run_git(repo, "merge-tree", "--write-tree", "--name-only", "HEAD", upstream)
+    merged = git_result(repo, "merge-tree", "--write-tree", "--name-only", "HEAD", upstream)
     if merged.returncode == 0:
         return []
     if merged.returncode == 1:

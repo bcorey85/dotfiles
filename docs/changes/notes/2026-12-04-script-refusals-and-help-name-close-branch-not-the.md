@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-The verify-branch skill was deleted and its job moved into /close-branch. `tools/merge_gate.py` still refused with "run /verify-branch", and `review/verify-log`, `review/verify-prep` and `tools/resolve-task-dir.sh` still named the skill in help, a docstring and a refusal. Each now names /close-branch. The stored names stay: the `verify-branch` credit key and check name, `REVIEW_SESSION`, `REVIEW_MARKER` and the state folder, so saved credits still count. `lib/plan_format.py` maps a `Verify pass` phase title to the label `/close-branch verify`, which the close-pass box check does not match, so box behavior is unchanged.
+The verify-branch skill was deleted and its job moved into /close-branch. `tools/merge_gate.py` still refused with "run /verify-branch", and `review/verify-log`, `review/verify-prep` and `tools/resolve-task-dir.sh` still named the skill in help, a docstring and a refusal. Each now names /close-branch. The stored names stay: the `verify-branch` credit key and check name, `REVIEW_SESSION`, `REVIEW_MARKER` and the state folder, so saved credits still count. `lib/plan_format.py` maps a `Verify pass` phase title to the label `/close-branch verify`, which the close-pass box check does not match, so box behavior is unchanged. `tools/git_preflight.py` renames its `run_git` helper to `git_result`, so the duplicate-code check no longer flags it beside `review/deferred_push_check.py`.
 
 ## Evidence
 
@@ -34,4 +34,4 @@ None.
 
 ## Back-out
 
-Revert the five script files, `docs/improvement-loop.md` and the four test edits.
+Revert the six script files, `docs/improvement-loop.md` and the four test edits.

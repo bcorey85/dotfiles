@@ -9,6 +9,7 @@ import dataclasses
 import itertools
 from typing import NamedTuple
 
+import agy_transcripts
 import bash_opened_paths
 import code_context
 import hook_input
@@ -268,6 +269,7 @@ class _Reader:
         self.clock = transcript_pages.RowClock(head_time)
         self.calls = []
         self.by_id = {}
+        self.pending_agy_calls = []
         self.writes = 0
         self.usage = {}
         self.requests = set()
@@ -307,6 +309,67 @@ class _Reader:
             self._attachment(row, record)
         elif kind == "queue-operation":
             self._queue(row, record)
+        elif agy_transcripts.is_agy_record(record):
+            self._agy_row(row, epoch, record)
+
+    def _agy_row(self, row, epoch, record):
+        kind = record.get("type")
+        if kind == "CHECKPOINT":
+            self._compaction(row)
+        elif kind == "PLANNER_RESPONSE":
+            self._agy_planner(row, epoch, record)
+        elif kind == "GENERIC":
+            self._agy_generic(row, record)
+
+    def _agy_planner(self, row, epoch, record):
+        key = f"agy-step-{record.get('step_index', row.number)}"
+        if key not in self.requests:
+            self.requests.add(key)
+            self.request_index += 1
+        self._agy_record_usage(key, record)
+        for tool_call in record.get("tool_calls") or []:
+            if not isinstance(tool_call, dict):
+                continue
+            name = str(tool_call.get("name", ""))
+            tool_input = agy_transcripts.decode_tool_args(tool_call.get("args"))
+            is_write = name in ("edit_file", "write_file")
+            input_chars = len(script_utils.canonical_json(tool_input))
+            call = _Call(len(self.calls), name, call_key(name, tool_input), call_target(tool_input), is_write,
+                         False, [], row, epoch, input_chars, key, self.writes)
+            self.writes += is_write
+            call.requests_after = self.request_index - self.compaction_base
+            call.compactions_at = self.compactions
+            call.compaction_row_at = self.compaction_row
+            self.calls.append(call)
+            self.pending_agy_calls.append(call)
+
+    def _agy_record_usage(self, key, record):
+        input_tokens = record.get("input_tokens")
+        cache_read = record.get("cache_read_tokens")
+        output_tokens = record.get("output_tokens")
+        if not any(isinstance(val, int) for val in (input_tokens, cache_read, output_tokens)):
+            return
+        self.usage[key] = {
+            "input_tokens": input_tokens if isinstance(input_tokens, int) else 0,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": cache_read if isinstance(cache_read, int) else 0,
+            "output_tokens": output_tokens if isinstance(output_tokens, int) else 0,
+        }
+
+    def _agy_generic(self, row, record):
+        if not self.pending_agy_calls:
+            return
+        call = self.pending_agy_calls.pop(0)
+        content = record.get("content")
+        text = content if isinstance(content, str) else ""
+        error_text = agy_transcripts.generic_error_text(record)
+        call.result_row = row
+        call.result_hash = transcript_pages.text_hash(text)
+        call.result_chars = len(text)
+        if error_text:
+            call.error = classify_error(error_text)
+        if len(text) >= OVERSIZED_CHARS:
+            self.oversized.append(call)
 
     def _compaction(self, row):
         if self.compactions and self.request_index == self.compaction_base:

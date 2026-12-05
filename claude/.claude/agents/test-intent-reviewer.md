@@ -51,7 +51,7 @@ For every changed assertion, classify it:
 
 ## Step 4 — Cull check (added tests only)
 
-For every test **added** in the diff — never a modified pre-existing test, and never a test covering an acceptance criterion (those are requirements) — ask: **what implementation bug would make this test fail?** Name a concrete, plausible defect in our code that this test, and no sibling test, would catch. A sibling is any test in the suite, at any layer, that calls the same unit: grep the suite for them, not only the diff. If you can't, classify it **CULL**. A test that sends the unit a different input shape from every sibling is never a CULL, and every CULL names as `file:line` the surviving test with the same input shape. An assert whose expected value is copied from a registry or a constant is a cull shape, unless an acceptance criterion names the value. One smoke test per unit is exempt (it is the redundant 2nd+ that culls). Coverage _gaps_ stay `test-reviewer`'s.
+For every test **added** in the diff — never a modified pre-existing test, and never a test covering an acceptance criterion (those are requirements) — ask: **what implementation bug would make this test fail?** Name a concrete, plausible defect in our code that this test, and no sibling test, would catch. A sibling is any test in the suite, at any layer, that calls the same unit: grep the suite for them, not only the diff. If you can't, classify it **CULL**. A test that sends the unit a different input shape from every sibling is never a CULL, and every CULL names as `file:line` the surviving test with the same input shape. A test that pins verbatim markdown prose or message wording, self-mocks the unit under test, calls a private helper directly, or asserts a value copied from a registry or constant is a cull shape, unless an acceptance criterion names the value. One smoke test per unit is exempt (it is the redundant 2nd+ that culls). Coverage _gaps_ stay `test-reviewer`'s.
 
 **When the thought experiment is not decidable by reading, stop — do NOT run the mutation.** Classify it **REQUIRES-MUTATION**: state the exact mutation, which test should kill it, and let the dispatcher route it to `mutation-tester`. You are read-only — never seek write access, never report an unobserved outcome, never improvise execution. Unroutable → `REQUIRES-MUTATION — unrouted`, left unresolved.
 
@@ -71,7 +71,7 @@ Judge every test in the files the dispatch lists, whoever added it. For each tes
 2. It covers a criterion the test, the ticket or the plan names → `KEEP`.
 3. Another test, which you open and read, fails on the same mutation with the same input shape → `CULL-COVERED`, naming that survivor as `file:line`.
 4. The failure is reached in normal use, is likely, and loses work, writes a wrong record, crashes, ships a defect unseen or breaks security → `KEEP`.
-5. Otherwise → `CULL-MINOR`, naming the failure that will no longer be caught.
+5. Otherwise — including tests that only pin verbatim markdown prose or message wording, self-mock the unit under test, or call a private helper directly — → `CULL-MINOR`, naming the failure that will no longer be caught.
 
 Never name a survivor that you cull. Never propose folding tests into a table. Report one line per test: `test file:line | verdict | code file:line | mutation | survivor or failure`.
 

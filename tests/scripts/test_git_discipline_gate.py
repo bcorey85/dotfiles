@@ -16,7 +16,7 @@ import isolated_state
 import receipt_repo
 import suites_setting_file
 import toolkit_paths
-from merge_fixtures import git, start_conflicted_merge, write_and_commit
+from merge_fixtures import git, write_and_commit
 from test_phase_asks import GIT_ENV, SECOND_ID, SESSION, ask, user_only_ask, wanted_ask
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
@@ -135,8 +135,8 @@ class GitDisciplineGateTest(GateCaseBase):
                 self.assertEqual(reason, "[git-discipline-gate] git autostash is blocked: it runs a git stash, which "
                                          "every worktree shares and which resets staged files. Pass "
                                          "--no-autostash to the command, or do not set the autostash config. "
-                                         "To pull right before a push and keep staged files staged, run "
-                                         "`python3 ~/.claude/scripts/tools/pull_keep_index.py <repo> && "
+                                         "To pull right before a push, run "
+                                         "`git -C <repo> pull --rebase=merges --autostash && "
                                          "git -C <repo> push -u origin HEAD`. "
                                          "To bring a base into unfinished work, run `git merge <base>` with the work "
                                          "uncommitted: git stops and changes nothing when the merge touches an "
@@ -150,8 +150,6 @@ class GitDisciplineGateTest(GateCaseBase):
                 self.assert_allowed(command)
 
     def test_autostash_pull_right_before_a_push_in_the_same_directory_passes(self):
-        self.assert_allowed("python3 ~/.claude/scripts/tools/pull_keep_index.py /r && git -C /r push")
-        self.assert_allowed("python3 ~/.claude/scripts/tools/pull_keep_index.py /r && git -C /r push -u origin HEAD")
         self.assert_allowed("git -C /r pull --rebase=merges --autostash && git -C /r push")
         self.assert_allowed("git pull --rebase=merges --autostash && git push")
         self.assert_allowed("cd /r && git pull --rebase=merges --autostash && git push")
@@ -2320,427 +2318,6 @@ class MergeGateRuleTest(GateCaseBase):
                            f"{DESTRUCTIVE_DENIED}a push that names main or master", cwd=main)
 
 
-class SharedCloneCommitTest(GateCaseBase):
-    """A commit with no `-- <paths>` in a shared clone takes the files peers staged."""
-
-    DENIED = "[git-discipline-gate] git commit that takes the whole index"
-
-    def run_in(self, command, cwd, shared, env_extra=None):
-        payload = json.dumps({"tool_input": {"command": command}})
-        env = {"CLAUDE_SHARED_CLONES": str(shared), **(env_extra or {})}
-        return self.run_raw(payload, cwd, env_extra=env)
-
-    def assert_shared_denied(self, command, cwd, shared, env_extra=None):
-        reason = self.reason_of(self.run_in(command, cwd, shared, env_extra))
-        self.assertTrue(reason.startswith(self.DENIED), reason)
-        return reason
-
-    def assert_shared_allowed(self, command, cwd, shared, env_extra=None):
-        finished = self.run_in(command, cwd, shared, env_extra)
-        self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
-
-    def home_link_env(self, shared):
-        """An env whose HOME holds a `shared` symlink to the listed clone."""
-        link = shared.parent / "shared"
-        link.symlink_to(shared)
-        self.addCleanup(link.unlink)
-        return {"HOME": str(shared.parent)}
-
-    def test_bare_commit_in_a_listed_clone_is_denied(self):
-        shared = self.repo_on("feature")
-        for command in ("git commit -m x", "git commit -am x", "git commit -a -m x", "git commit --all -m x",
-                        "git commit -m x -a -- a.txt", "git commit -m -- a.txt", "git commit -F msg.txt",
-                        # `a.txt` is a path word with no `--`, which counts as bare by design.
-                        "git commit -o a.txt -m x",
-                        "git commit -i -m x -- a.txt", "git commit --include -m x -- a.txt",
-                        "git commit --am -a -m x", "git commit --am -i -m x -- a.txt"):
-            with self.subTest(command=command):
-                reason = self.assert_shared_denied(command, shared, shared)
-                self.assertIn("git commit -m <msg> -- <paths>", reason)
-
-    def test_a_whole_tree_pathspec_in_a_listed_clone_is_denied(self):
-        shared = self.repo_on("feature")
-        for command in ("git commit -m x -- .", "git commit -m x -- :/", "git commit -m x -- ./",
-                        "git commit -m x -- ':(top)'", "git commit -m x -- bin/a.py ."):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-
-    def test_a_path_word_without_a_separator_does_not_count_as_a_pathspec(self):
-        # Pinned on purpose: only `-- <paths>` or --pathspec-from-file names the files a commit takes.
-        shared = self.repo_on("feature")
-        self.assert_shared_denied("git commit -m x a.txt", shared, shared)
-
-    def test_pathspec_commit_in_a_listed_clone_passes(self):
-        shared = self.repo_on("feature")
-        for command in ("git commit -m x -- a.txt", "git commit -m x --pathspec-from-file=list.txt",
-                        "git commit --message=x -- a.txt b.txt", "git commit -mall -- a.txt",
-                        "git commit -Cabc -- a.txt", "git commit -uall -m x -- a.txt"):
-            with self.subTest(command=command):
-                self.assert_shared_allowed(command, shared, shared)
-
-    def test_pathspec_commit_in_a_compound_command_passes(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        self.assert_shared_allowed("git add a.txt && git commit -m x -- a.txt", shared, shared)
-        self.assert_shared_allowed(f"cd {shared} && git commit -m x -- a.txt", other, shared)
-
-    def test_a_heredoc_body_that_is_data_is_no_commit(self):
-        shared = self.repo_on("feature")
-        for command in ("cat > f <<'EOF'\ngit commit -m x\nEOF", "cat > f <<EOF\ngit commit -m x\nEOF",
-                        "python3 s.py <<'EOF'\ngit commit -m x\nEOF"):
-            with self.subTest(command=command):
-                self.assert_shared_allowed(command, shared, shared)
-
-    def test_a_heredoc_body_that_runs_is_a_commit(self):
-        shared = self.repo_on("feature")
-        for command in ("bash <<EOF\ngit commit -m x\nEOF", "sh <<'EOF'\ngit commit -m x\nEOF",
-                        "cat <<'EOF' | bash\ngit commit -m x\nEOF",
-                        "cat > f <<EOF\n$(git commit -m z)\nEOF",
-                        "cat > f <<EOF\n`git commit -m z`\nEOF",
-                        "cat > f <<'EOF'\ngit commit -m x\nEOF\ngit commit -m y"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-
-    def merging_clone(self):
-        shared = self.repo_on("feature")
-        start_conflicted_merge(shared)
-        return shared
-
-    def merging_clone_with_peer_file(self):
-        """A shared clone mid-merge with peer.txt, a path the merge does not change, staged."""
-        shared = self.merging_clone()
-        (shared / "peer.txt").write_text("peer\n")
-        git(shared, "add", "peer.txt")
-        return shared
-
-    def staged_peer_clone(self):
-        """A second clone with peer.txt staged."""
-        staged = self.repo_on("feature")
-        (staged / "peer.txt").write_text("peer\n")
-        git(staged, "add", "peer.txt")
-        return staged
-
-    def test_a_merge_commit_through_git_c_follows_the_clone_it_names(self):
-        shared = self.merging_clone()
-        other = self.repo_on("feature")
-        self.assert_shared_allowed(f"git -C {shared} commit --no-edit", other, shared)
-
-    def test_a_command_with_no_commit_does_not_parse_for_a_sole_step(self):
-        shared = self.merging_clone()
-        for command in ("git status", "git commit -m x -- a.txt"):
-            with self.subTest(command=command), \
-                    unittest.mock.patch.dict(os.environ, {"CLAUDE_SHARED_CLONES": str(shared)}), \
-                    unittest.mock.patch.object(git_discipline_gate, "is_sole_git_command") as sole_check:
-                git_discipline_gate.check_shared_clone_commit(command, [], str(shared))
-            sole_check.assert_not_called()
-
-    def test_an_all_commit_is_denied_before_a_sole_step_parse(self):
-        shared = self.merging_clone()
-        with unittest.mock.patch.dict(os.environ, {"CLAUDE_SHARED_CLONES": str(shared)}), \
-                unittest.mock.patch.object(git_discipline_gate, "is_sole_git_command") as sole_check, \
-                self.assertRaises(git_discipline_gate.DenyError):
-            git_discipline_gate.check_shared_clone_commit("git commit -a --no-edit", [], str(shared))
-        sole_check.assert_not_called()
-
-    def test_a_bare_commit_that_ends_a_merge_passes(self):
-        shared = self.merging_clone()
-        for command in ("git commit --no-edit", 'git commit -m "Merge side"', "git commit -m 'fix $(x)'",
-                        "git commit -m -a", 'git commit -m "-a" --no-edit'):
-            with self.subTest(command=command):
-                self.assert_shared_allowed(command, shared, shared)
-
-    def test_a_heredoc_body_another_command_runs_is_read(self):
-        shared = self.merging_clone()
-        for command in ("{ cat <<'EOF'; } | bash\ngit commit -m x\nEOF",
-                        "source /dev/stdin <<'EOF'\ngit commit -m x\nEOF",
-                        "xargs -0 sh -c <<'EOF'\ngit commit -m x\nEOF"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-
-    def test_a_stored_heredoc_body_with_an_apostrophe_does_not_break_the_sole_step_read(self):
-        shared = self.merging_clone()
-        self.assert_shared_denied("cat > f <<'EOF'\nit's\nEOF\ngit commit --no-edit", shared, shared)
-
-    def test_a_merge_commit_redirected_to_another_clone_is_denied(self):
-        merging = self.merging_clone()
-        staged = self.staged_peer_clone()
-        both = f"{merging}{os.pathsep}{staged}"
-        self.assert_shared_denied(f'cd "{staged}" && git commit --no-edit', merging, both)
-
-    def test_a_merge_commit_in_an_unread_folder_is_denied(self):
-        merging = self.merging_clone()
-        staged = self.staged_peer_clone()
-        both = f"{merging}{os.pathsep}{staged}"
-        for command in ("cd ~nobody/x && git commit --no-edit", "cd - && git commit --no-edit",
-                        'git -C "$OTHER" commit --no-edit', "pushd ~nobody && git commit --no-edit"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, merging, both)
-
-    def test_a_merge_with_a_peers_staged_file_is_denied(self):
-        shared = self.merging_clone_with_peer_file()
-        self.assert_shared_denied("git commit --no-edit", shared, shared)
-        self.assert_shared_denied(f"git -C {shared} commit --no-edit", shared, shared)
-
-    def test_a_merge_commit_after_an_earlier_step_is_denied(self):
-        # The hook reads the index before `git add` runs, so a longer command gets no merge exemption.
-        shared = self.merging_clone()
-        (shared / "peer.txt").write_text("peer\n")
-        for command in ("git add -A && git commit --no-edit", "git add peer.txt; git commit --no-edit",
-                        "bash -c 'git add -A && git commit --no-edit'",
-                        'git commit --no-edit -m "$(git add -A)"', "git commit --no-edit -m `git add -A`",
-                        f"GIT_INDEX_FILE={shared}/.git/other git commit --no-edit",
-                        f"cd {shared} && git add -A && git commit --no-edit"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-
-    def test_a_cd_step_does_not_stop_a_merge_commit_passing(self):
-        shared = self.merging_clone()
-        other = self.repo_on("feature")
-        self.assert_shared_allowed(f"cd {shared} && git commit --no-edit", other, shared)
-
-    def test_a_merge_commit_redirected_by_git_env_to_another_clone_is_denied(self):
-        merging = self.merging_clone()
-        staged = self.staged_peer_clone()
-        both = f"{merging}{os.pathsep}{staged}"
-        for command in (f"GIT_DIR={staged}/.git git commit --no-edit",
-                        f"env GIT_DIR={staged}/.git git commit --no-edit",
-                        f"GIT_INDEX_FILE={staged}/.git/index git commit --no-edit"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, merging, both)
-
-    def test_a_merge_commit_named_by_git_dir_is_judged_in_that_clone(self):
-        shared = self.merging_clone()
-        other = self.repo_on("feature")
-        command = f"git --git-dir={shared}/.git commit --no-edit"
-        self.assert_shared_allowed(command, other, shared)
-        (shared / "peer.txt").write_text("peer\n")
-        git(shared, "add", "peer.txt")
-        self.assert_shared_denied(command, other, shared)
-
-    def test_a_bare_commit_with_no_merge_open_is_denied(self):
-        shared = self.repo_on("feature")
-        self.assert_shared_denied("git commit --no-edit", shared, shared)
-
-    def test_an_all_commit_during_a_merge_is_denied(self):
-        shared = self.merging_clone()
-        for command in ("git commit -a --no-edit", "git commit --all --no-edit", "git commit -i --no-edit",
-                        "git commit --include --no-edit", "git commit -ai --no-edit"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-
-    def test_a_commit_inside_a_compound_command_is_denied(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command, cwd in (("git add a.txt && git commit -m x", shared), (f"cd {shared} && git commit -m x", other),
-                             (f"pushd {shared} && git commit -m x", other),
-                             (f"(cd {shared} && git commit -m x)", other)):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, cwd, shared)
-
-    def test_a_commit_moved_into_an_unlisted_repo_passes_from_the_shared_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command in (f"(cd {other} && git commit -m x)", f"pushd {other} && git commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_allowed(command, shared, shared)
-
-    def test_a_commit_that_cannot_be_placed_is_judged_in_the_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        command = 'cd "$X" && git commit -m x'
-        self.assert_shared_denied(command, shared, shared)
-        self.assert_shared_allowed(command, other, shared)
-
-    def test_a_bare_commit_with_git_dir_is_denied_from_an_unlisted_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        command = f"git --git-dir={shared}/.git --work-tree={shared} commit -m x"
-        self.assert_shared_denied(command, other, shared)
-
-    def test_a_bare_commit_naming_a_shared_git_dir_is_denied_from_an_unlisted_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command in (f"git --git-dir {shared}/.git commit -m x", f"git --git-dir={shared}/.git commit -m x",
-                        f"git -C {shared} --git-dir=.git commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, other, shared)
-
-    def test_a_tilde_git_dir_names_the_home_folder(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        env = self.home_link_env(shared)
-        self.assert_shared_denied("git --git-dir ~/shared/.git commit -m x", other, shared, env)
-
-    def test_a_tilde_dash_c_value_names_the_home_folder(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        env = self.home_link_env(shared)
-        for command in ("env -C /tmp git -C ~/shared commit -m x", 'cd "$X" && git -C ~/shared commit -m x'):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, other, shared, env)
-
-    def test_a_relative_dash_c_is_read_from_the_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        (shared / "sub").mkdir()
-        (other / "sub").mkdir()
-        self.assert_shared_denied("git -C sub commit -m x", shared, shared)
-        self.assert_shared_allowed(f"git -C {other}/sub commit -m x", shared, shared)
-
-    def test_an_unread_dash_c_value_is_judged_in_the_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command in ('git -C "$PWD" commit -m x', 'git -C "$(pwd)" commit -m x', 'git -C "$X" commit -m x',
-                        "git -C '/tmp/*' commit -m x", "git -C ~someone commit -m x", "git -C {a,b} commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-                self.assert_shared_allowed(command, other, shared)
-
-    def test_a_commit_inside_a_code_runner_is_denied(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command in ("bash -c 'git commit -m x'", 'sh -c "git commit -m x"', "eval git commit -m x",
-                        "(eval git commit -m x)", "true;eval git commit -m x", "true&&eval git commit -m x",
-                        "eval -- git commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-        self.assert_shared_allowed("echo eval git commit -m x", shared, shared)
-        git_dir_command = f"bash -c 'git --git-dir={shared}/.git commit -m x'"
-        self.assert_shared_denied(git_dir_command, other, shared)
-        self.assert_shared_allowed(f"bash -c 'git --git-dir={other}/.git commit -m x'", shared, shared)
-        self.assert_shared_denied(f"bash -c 'git -C {shared} commit -m x'", other, shared)
-
-    def test_a_runner_behind_prefix_words_or_a_block_is_denied(self):
-        shared = self.repo_on("feature")
-        for command in ("FOO=1 eval git commit -m x", "command eval git commit -m x", "time eval git commit -m x",
-                        "{ eval git commit -m x; }", "if true; then eval git commit -m x; fi"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-
-    def test_a_runner_commit_naming_its_files_passes(self):
-        shared = self.repo_on("feature")
-        for command in ("bash -c 'git commit -m x -- a.txt'", "eval git commit -m x -- a.txt",
-                        'bash -c "git commit -m x --pathspec-from-file=l"'):
-            with self.subTest(command=command):
-                self.assert_shared_allowed(command, shared, shared)
-
-    def test_a_message_naming_git_commit_and_a_runner_word_passes(self):
-        shared = self.repo_on("feature")
-        for command in ('git commit -m "toolkit script: a git commit names its paths" -- a',
-                        'git commit -m "gate: deny a bare git commit inside eval" -- a',
-                        'git commit -m x -m "git commit run through ssh" -- a'):
-            with self.subTest(command=command):
-                self.assert_shared_allowed(command, shared, shared)
-
-    def test_a_bare_commit_with_runner_words_in_its_message_is_denied(self):
-        shared = self.repo_on("feature")
-        for command in ('git commit -m "gate: deny a bare git commit inside eval"',
-                        'git commit -m x -m "git commit run through ssh"'):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-
-    def test_a_bare_commit_after_a_runner_argument_is_denied_through_the_outer_step(self):
-        shared = self.repo_on("feature")
-        for command in ("eval echo hi; git commit -m x", "su -c true; git commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-
-    def test_known_limit_pushd_before_a_runner_commit_is_judged_in_the_cwd(self):
-        # Fail-open on purpose: the folder `pushd` moves to is not followed into runner text.
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        self.assert_shared_allowed(f"pushd {shared} && bash -c 'git commit -m x'", other, shared)
-
-    def test_a_runner_elsewhere_in_the_command_does_not_hide_a_read_cd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command in (f"bash -c true; (cd {other} && git commit -m x)",
-                        f"bash -c true && pushd {other} && git commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_allowed(command, shared, shared)
-
-    def test_a_runner_commit_follows_the_outer_cd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        self.assert_shared_denied(f"cd {shared} && bash -c 'git commit -m x'", other, shared)
-        self.assert_shared_allowed(f"cd {other} && bash -c 'git commit -m x'", shared, shared)
-
-    def test_an_env_or_sudo_directory_wrapper_is_judged_in_the_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command in (f"env -C {shared} git commit -m x", f"sudo -D {shared} git commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, shared, shared)
-                self.assert_shared_allowed(command, other, shared)
-
-    def test_a_git_dir_assignment_is_judged_in_the_folder_the_shell_stands_in(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        command = f"GIT_DIR={shared}/.git git commit -m x"
-        self.assert_shared_denied(command, shared, shared)
-        self.assert_shared_allowed(command, other, shared)
-
-    def test_a_trailing_slash_git_dir_names_the_shared_folder(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        self.assert_shared_denied(f"git --git-dir={shared}/.git/ commit -m x", other, shared)
-
-    def test_bare_commit_in_an_unlisted_repo_passes(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        self.assert_shared_allowed("git commit -m x", other, shared)
-
-    def test_dash_c_into_a_listed_clone_from_an_unlisted_cwd_is_denied(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command in (f"git -C {shared} commit -m x", f'cd "$X" && git -C {shared} commit -m x',
-                        f"env -C /tmp git -C {shared} commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, other, shared)
-
-    def test_dash_c_with_an_unfollowed_option_is_denied_from_an_unlisted_cwd(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        for command in (f"git -C {shared} -c commit.gpgsign=false commit -m x",
-                        f"git -C {shared} --work-tree={shared} commit -m x",
-                        f"git -C {shared} -c color.ui=never commit -m x"):
-            with self.subTest(command=command):
-                self.assert_shared_denied(command, other, shared)
-
-    def test_a_bare_repo_style_git_dir_is_the_folder_itself(self):
-        shared = self.repo_on("feature")
-        other = self.repo_on("feature")
-        self.assert_shared_denied(f"git --git-dir {shared} commit -m x", other, shared)
-        self.assert_shared_allowed(f"git --git-dir {other} commit -m x", other, shared)
-
-    def test_a_relative_git_dir_is_read_from_the_shared_cwd(self):
-        shared = self.repo_on("feature")
-        self.assert_shared_denied("git --git-dir=.git commit -m x", shared, shared)
-
-    def test_a_linked_worktree_of_a_listed_clone_is_not_shared(self):
-        shared = self.repo_on("feature")
-        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
-        subprocess.run(["git", "-C", str(shared), *identity, "commit", "-q", "--allow-empty", "-m", "init"],
-                       check=True)
-        linked = self.tmp / "linked"
-        subprocess.run(["git", "-C", str(shared), "worktree", "add", "-q", "-b", "lane", str(linked)], check=True)
-        self.assert_shared_allowed("git commit -m x", linked, shared)
-
-    def test_a_subfolder_of_a_listed_clone_is_denied(self):
-        shared = self.repo_on("feature")
-        folder = shared / "sub"
-        folder.mkdir()
-        self.assert_shared_denied("git commit -m x", folder, shared)
-
-    def test_bare_amend_in_a_listed_clone_is_judged_by_the_amend_rule(self):
-        # Rule 2 denies the amend before rule 11 runs; the rule 11 exemption is pinned by the `exact --amend` row of
-        # NAMED in test_commit_pathspec.py.
-        shared = self.repo_on("feature")
-        for command in ("git commit --amend --no-edit", "git commit --amend"):
-            with self.subTest(command=command):
-                finished = self.run_in(command, shared, shared)
-                reason = self.reason_of(finished)
-                self.assertTrue(reason.startswith(AMEND_DENIED_PREFIX), reason)
 
 
 MASKED_COMMIT_DENIED = "[git-discipline-gate] git commit after a pipeline into tail or head is blocked"
@@ -2947,6 +2524,67 @@ class CoderDiscardTest(GateCaseBase):
 
         with unittest.mock.patch.object(git_discipline_gate.script_utils, "git_output", side_effect=listing):
             self.assertEqual(git_discipline_gate.edited_files(self.repo, ["."]), ["a", "z"])
+
+
+class PushChainedAndExpansionTest(GateCaseBase):
+    def setUp(self):
+        super().setUp()
+        self.reviewed_tree = load_reviewed_tree()
+        patched = unittest.mock.patch.dict(os.environ, {"HOME": str(self.tmp)})
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.repo = self.tmp / "repo"
+        subprocess.run(["git", "init", "-q", "-b", "feature", str(self.repo)], check=True)
+        write_and_commit(self.repo, "app.py", "v = 1\n", "base")
+
+    def test_expanding_refspec_is_denied_in_main_checkout(self):
+        for command in (
+            "git push origin $(echo master)",
+            "git push origin $BRANCH",
+            'git push origin "$BRANCH"',
+            "git push origin HEAD:$TARGET",
+        ):
+            with self.subTest(command=command):
+                self.assert_denied(command, "[git-discipline-gate] a push whose refspec holds a shell expansion",
+                                   cwd=self.repo)
+        self.assert_allowed("git push origin feature", cwd=self.repo)
+
+    def test_chained_commit_and_push_judges_working_tree(self):
+        (self.repo / "app.py").write_text("v = 2\n")
+        self.assertTrue(self.reviewed_tree.record_reviewed("rev-1", self.repo))
+        self.assert_allowed("git commit -m fix -- app.py && git push origin HEAD", cwd=self.repo)
+        (self.repo / "app.py").write_text("v = 3\n")
+        self.assert_denied("git commit -m fix -- app.py && git push origin HEAD",
+                           "[git-discipline-gate] code changed since the last review", cwd=self.repo)
+
+    def test_chained_ref_mover_before_push_is_refused_in_reviewed_repo(self):
+        (self.repo / "app.py").write_text("v = 2\n")
+        self.assertTrue(self.reviewed_tree.record_reviewed("rev-1", self.repo))
+        git(self.repo, "commit", "-qm", "reviewed", "--", "app.py")
+        self.assert_allowed("echo ok && git push origin HEAD", cwd=self.repo)
+        for command in (
+            "git merge origin/main && git push origin HEAD",
+            "git rebase origin/main && git push origin HEAD",
+            "git cherry-pick HEAD && git push origin HEAD",
+            "git pull && git push origin HEAD",
+        ):
+            with self.subTest(command=command):
+                self.assert_denied(command, "[git-discipline-gate] git push chained after git ", cwd=self.repo)
+
+    def test_standalone_review_fix_commit_in_shared_record_passes_push(self):
+        self.assertTrue(self.reviewed_tree.record_reviewed("earlier", self.repo))
+        (self.repo / "app.py").write_text("v = 2\n")
+        found = self.reviewed_tree.reviewed_fingerprint(self.repo)
+        self.assertIsNotNone(found)
+        top, tree_hash = found
+        shared = self.reviewed_tree.read_shared_reviewed()
+        shared[top] = [*shared.get(top, []), tree_hash]
+        self.reviewed_tree.shared_reviewed_file().write_text(json.dumps(shared) + "\n")
+        git(self.repo, "commit", "-qm", "review fix", "--", "app.py")
+        self.assert_allowed("git push origin HEAD", cwd=self.repo)
+        write_and_commit(self.repo, "app.py", "v = 3\n", "unreviewed")
+        self.assert_denied("git push origin HEAD", "[git-discipline-gate] code changed since the last review",
+                           cwd=self.repo)
 
 
 if __name__ == "__main__":

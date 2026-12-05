@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1420 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1425 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Review-fix asks-done protects pending runs, shares parent-held runs, and allows post-launch corrections](notes/2026-12-04-review-fix-asks-done-protects-pending-runs-shares.md).
+Latest change: 2026-12-04, [Block prose-pinning, self-mocking, private-helper and wording-pinned tests](notes/2026-12-04-block-prose-pinning-self-mocking-private-helper.md).
 
 ## Top gains
 

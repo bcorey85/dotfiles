@@ -12,6 +12,7 @@ import pathlib
 import re
 from typing import NamedTuple
 
+import agy_transcripts
 import api_error_stop
 import loop_transcript
 import script_utils
@@ -68,6 +69,28 @@ class RunFiles:
     bench_bytes: int
 
 
+def _agy_transcripts_of(session_id):
+    """Top-level and child `invoke_subagent` transcripts of an agy conversation id, in discovery order."""
+    top_path = agy_transcripts.transcript_path(session_id)
+    if top_path is None:
+        return []
+    found = [Transcript(top_path, session_id, TOP_LEVEL, True)]
+    seen = {session_id}
+    queue = [(top_path, session_id)]
+    while queue:
+        current_path, _current_id = queue.pop(0)
+        for child_id, agent_type in agy_transcripts.child_conversations(current_path):
+            if child_id in seen:
+                continue
+            seen.add(child_id)
+            child_path = agy_transcripts.transcript_path(child_id)
+            if child_path is None:
+                continue
+            found.append(Transcript(child_path, session_id, agent_type, False))
+            queue.append((child_path, child_id))
+    return found
+
+
 def every_transcript_of(session_id):
     """Every transcript of one session, top-level files first, each folder in path order."""
     found = []
@@ -79,6 +102,7 @@ def every_transcript_of(session_id):
                 continue
             agent_type = nested_agent_type(nested)
             found.append(Transcript(nested, session_id, agent_type, False))
+    found.extend(_agy_transcripts_of(session_id))
     return found
 
 
@@ -306,6 +330,9 @@ def cutoff_epoch(session_ids, since_epoch):
     for session_id in session_ids:
         for top_file in session_registry.session_transcripts(session_id):
             starts.append(first_row_epoch(top_file))
+        agy_top = agy_transcripts.transcript_path(session_id)
+        if agy_top is not None:
+            starts.append(first_row_epoch(agy_top))
     known = [start for start in starts if start is not None]
     earliest = min(known) if known and len(known) == len(starts) else None
     bounds = [bound for bound in (since_epoch, earliest) if bound is not None]

@@ -886,15 +886,17 @@ def repo_name(cwd):
     return name or pathlib.Path(cwd).resolve().name
 
 
-def run_retrying(argv, retry_exit_codes, attempts, backoff_seconds, timeout_seconds, sleep=time.sleep, **run_kwargs):
+def run_retrying(argv, retry_exit_codes, attempts, backoff_seconds, timeout_seconds, sleep=time.sleep, stop_if=None,
+                 **run_kwargs):
     """Run argv with captured text output, at most `attempts` times, and return the last CompletedProcess. A run is
     tried again, after sleeping backoff_seconds times the number of runs so far, when its exit code is in
-    retry_exit_codes or it does not finish in timeout_seconds. Any other exit code is returned at once. When the last
-    run times out, subprocess.TimeoutExpired is raised; when it exits with a retry code, that result is returned."""
+    retry_exit_codes or it does not finish in timeout_seconds. Any other exit code, or a result for which `stop_if`
+    returns True, is returned at once. When the last run times out, subprocess.TimeoutExpired is raised; when it exits
+    with a retry code, that result is returned."""
     for attempt in range(1, attempts + 1):
         is_last = attempt == attempts
         done = _run_text_or_none_on_timeout(argv, timeout_seconds, is_last, run_kwargs)
-        if done is not None and (done.returncode not in retry_exit_codes or is_last):
+        if done is not None and (done.returncode not in retry_exit_codes or is_last or (stop_if and stop_if(done))):
             return done
         sleep(backoff_seconds * attempt)
 
@@ -925,6 +927,7 @@ def attempts_within(wait_seconds, backoff_seconds):
 # wait_seconds of pauses between tries (LEDGER_WAIT_SECONDS by default; each try may also run up to
 # LEDGER_CALL_TIMEOUT_SECONDS), then reports the read as not done; the ledger never blocks the work.
 LEDGER_BUSY_EXIT = 75
+LEDGER_NO_CACHE_META = "no cache_meta"
 LEDGER_WAIT_SECONDS = 90
 LEDGER_BACKOFF_SECONDS = 3
 LEDGER_CALL_TIMEOUT_SECONDS = 60
@@ -997,12 +1000,15 @@ def read_ledger(args, wait_seconds=LEDGER_WAIT_SECONDS):
     waited = round(backoff * attempts * (attempts - 1) / 2)
     command = " ".join(["ledger", *args])
     try:
-        done = run_retrying([ledger, *args], (LEDGER_BUSY_EXIT,), attempts, backoff, timeout)
+        done = run_retrying([ledger, *args], (LEDGER_BUSY_EXIT,), attempts, backoff, timeout,
+                            stop_if=lambda result: LEDGER_NO_CACHE_META in (result.stderr or ""))
     except subprocess.TimeoutExpired:
         raise LedgerBusyError(f"{command}: no answer within {timeout:g} s per try ({waited} s of pauses)") from None
     if done.returncode != LEDGER_BUSY_EXIT:
         return done
 
+    if LEDGER_NO_CACHE_META in (done.stderr or ""):
+        waited = 0
     raise LedgerBusyError(f"{command}: {ledger_failure_reason(done)} ({waited} s of pauses)")
 
 
@@ -1133,7 +1139,27 @@ def texts_name_path(finding_texts, path, root):
 
 def path_has_tail(path, tail):
     """True when `path` is `tail` or ends with `/` and `tail`."""
-    return path == tail or path.endswith(f"/{tail}")
+    return bool(tail) and (path == tail or path.endswith(f"/{tail}"))
+
+
+def path_in_repo(path, repo):
+    """`path` relative to `repo` when it is absolute and sits under it, else unchanged."""
+    if not path or not pathlib.PurePath(path).is_absolute():
+        return path
+    try:
+        return pathlib.PurePath(path).relative_to(repo).as_posix()
+    except ValueError:
+        return path
+
+
+def matching_repo_path(path, targets, repo):
+    """The path in `targets` that `path` names (exact when `path` is a file in `repo`, else the sole tail match),
+    None when none matches."""
+    rel = path_in_repo(path, repo)
+    if bool(rel) and (pathlib.Path(repo) / rel).is_file():
+        return rel if rel in targets else None
+    matches = [target for target in sorted(targets) if path_has_tail(target, rel)]
+    return matches[0] if len(matches) == 1 else None
 
 
 def texts_name_path_by_suffix(finding_texts, path, root, known_paths):

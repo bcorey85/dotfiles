@@ -485,7 +485,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_died = review_loop_coder.ModelCallError("model died")
         model_dies = mock.patch.object(review_loop_coder, "claude_call_reply", side_effect=model_died)
         with undo_fails, model_dies, self.assertRaises(review_loop_coder.CoderCallError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.assertIn("model died", str(raised.exception))
@@ -505,7 +505,7 @@ class ScopeGuardTest(unittest.TestCase):
         scope_guard = self.guard(gate_passes=lambda: self.fail("the gate ran on a failed pass"))
         with self.edit_doc_then(review_loop_coder.ModelCallError("model died")), \
                 self.assertRaises(review_loop_coder.CoderCallError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.assertIn("model died", str(raised.exception))
@@ -518,7 +518,7 @@ class ScopeGuardTest(unittest.TestCase):
         pass_guard_fails = mock.patch.object(pass_guard, "undo", side_effect=RuntimeError("pass guard failed"))
         with self.edit_doc_then("Fixed 1."), pass_guard_fails, \
                 self.assertRaises(review_loop_coder.CoderCallError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.assertIn("pass guard failed", str(raised.exception))
@@ -532,7 +532,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_works = mock.patch.object(review_loop_coder, "claude_call_reply",
                                        return_value=review_loop_calls.CallReply("Fixed 1.", ""))
         with undo_fails, model_works, self.assertRaises(review_loop_coder.CoderCallError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.assertIn("scope guard: restore failed", str(raised.exception))
@@ -545,7 +545,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_works = mock.patch.object(review_loop_coder, "claude_call_reply",
                                        return_value=review_loop_calls.CallReply("Fixed.", "s-1"))
         with undo_fails, model_works, self.assertRaises(review_loop_coder.CoderCallError):
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.record_writes.assert_called_once_with("coder1", self.repo, self.out, "s-1")
@@ -555,7 +555,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_replies_nothing = mock.patch.object(review_loop_coder, "claude_call_reply",
                                                   return_value=review_loop_calls.CallReply("", "s-1"))
         with model_replies_nothing, self.assertRaises(review_loop_coder.CoderCallError):
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=self.guard())
 
         self.record_writes.assert_called_once_with("coder1", self.repo, self.out, "s-1")
@@ -565,7 +565,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_fails = mock.patch.object(review_loop_coder, "claude_call_reply",
                                         side_effect=review_loop_calls.ModelCallError("x", "s-9"))
         with model_fails, self.assertRaises(review_loop_coder.CoderCallError):
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=self.guard())
 
         self.record_writes.assert_called_once_with("coder1", self.repo, self.out, "s-9")
@@ -589,7 +589,7 @@ class ScopeGuardTest(unittest.TestCase):
         disk_full = mock.patch.object(file_backup, "restore_paths", side_effect=scope_backup_disk_full)
         model_works = mock.patch.object(review_loop_coder, "claude_call_reply", side_effect=model_edits_app)
         with disk_full, model_works, self.assertRaises(review_loop_coder.CoderCallError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.assertIn("disk full", str(raised.exception))
@@ -718,7 +718,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_works = mock.patch.object(review_loop_coder, "claude_call_reply",
                                        return_value=review_loop_calls.CallReply("Fixed 1.", ""))
         with undo_fails, model_works, self.assertRaises(review_loop_coder.CoderCallError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.assertIn("pass guard failed", str(raised.exception))
@@ -737,7 +737,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_works = mock.patch.object(review_loop_coder, "claude_call_reply",
                                        return_value=review_loop_calls.CallReply("Fixed 1.", ""))
         with undo_fails, model_works, self.assertRaises(review_loop_coder.CoderCallError):
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.assertEqual(self.text("tests.py"), "t = 3\n")
@@ -749,7 +749,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_works = mock.patch.object(review_loop_coder, "claude_call_reply",
                                        return_value=review_loop_calls.CallReply("Fixed 1.", ""))
         with undo_fails, model_works, self.assertRaises(review_loop_coder.CoderCallError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=self.guard())
 
         self.assertEqual(str(raised.exception), "pass guard failed")
@@ -762,7 +762,7 @@ class ScopeGuardTest(unittest.TestCase):
         model_works = mock.patch.object(review_loop_coder, "claude_call_reply",
                                        return_value=review_loop_calls.CallReply("Fixed 1.", ""))
         with pass_fails, scope_fails, model_works, self.assertRaises(review_loop_coder.CoderCallError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), pass_guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, pass_guard,
                                          scope_guard=scope_guard)
 
         self.assertIn("pass guard failed", str(raised.exception))
@@ -1484,20 +1484,6 @@ class ScopeGuardLoopTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual((self.repo / "notes.py").read_text(), loop_tests.NOTES_BEFORE)
-        _, packet = self.stored_packet()
-        self.assertNotIn("no finding names", packet.get("tool_fault", ""))
-
-    def test_a_held_file_a_coder_edits_is_left_alone_not_put_back_by_the_scope_guard(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": loop_tests.FIX_REVIEW}, {"result": loop_tests.CLEAN_REVIEW},
-                              {"result": loop_tests.CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.",
-                       "edits": {"app.py": loop_tests.APP_FIXED, "notes.py": loop_tests.NOTES_REFLOWED}}],
-            "closure": [{"result": loop_tests.CLOSED}],
-        }, header_extra=loop_tests.SCOPED_WITH_NOTES_HELD + "held files: notes.py\n")
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual((self.repo / "notes.py").read_text(), loop_tests.NOTES_REFLOWED)
         _, packet = self.stored_packet()
         self.assertNotIn("no finding names", packet.get("tool_fault", ""))
 

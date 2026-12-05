@@ -19,18 +19,18 @@ $ARGUMENTS
 
 - Load the `toolkit-writing` skill first. Its terms (no-op, duplicate, cache, sprawl, weak pointer, sediment, dense rule) judge every steering file you read.
 - The main input is a ticket session: one session that took one ticket to done. An orchestrating session works too, under the same bar.
-- No argument: the current session with its subagents. When it started lanes, also each lane session with its subagents.
-- Session ids, or words that find them with `mcp__ledger__search`: those sessions with their subagents.
+- No argument: the current session with its subagents. When it started lanes, also each lane session with its subagents. In Antigravity CLI (`agy`), pass the conversation ID explicitly to `hillclimb_reads.py list <conversation-id>` (it also discovers child `invoke_subagent` conversations).
+- Session or conversation ids, or words that find them with `mcp__ledger__search`: those sessions with their subagents.
 
 ## Read the run
 
 1. Run `python3 ~/.claude/scripts/tools/hillclimb_reads.py list`, with the session ids when you have them. Pass `--until $(date -u +%Y-%m-%dT%H:%M:%SZ)` when a session you read is still open: the run reads only rows up to that time, so it can finish. It prints the run id, every item that has a page or is gone, a count of the rest, and the groups.
 2. Run `python3 ~/.claude/scripts/tools/hillclimb_waste.py <run>`. Each line is a moment, saved in the run's moments file as a `mechanical` row; its file, row and target stand for its quote. You decide whether a repeat was needed. A question about a line goes to each reader that holds pages of that transcript. Keep the harness lines apart. When it exits above 0, report its message and go on with the readers.
-3. Launch one `general-purpose` agent with `model: sonnet` for each group, up to 6 at a time. Its prompt is one line naming the brief file, the run id and the group: `Read ~/.claude/skills/hillclimb/reader-brief.md and follow it for run <run> group <group>.`
-4. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, launch one new reader on that group. When it says an item is new or a page is in group `none`, run `list --run <run>` and launch a reader on each new group. For each group it says has no moments list, ask that group's reader to save it with `SendMessage`; when the reader is gone, launch a new one on the group. Then run `check` again.
+3. Launch one `general-purpose` agent with `model: sonnet` for each group (or `invoke_subagent` with `TypeName: self` and `Model: flash` or `inherit` in `agy`), up to 6 at a time. Its prompt is one line naming the brief file, the run id and the group: `Read ~/.claude/skills/hillclimb/reader-brief.md and follow it for run <run> group <group>.`
+4. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, launch one new reader on that group. When it says an item is new or a page is in group `none`, run `list --run <run>` and launch a reader on each new group. For each group it says has no moments list, ask that group's reader to save it with `SendMessage` (`send_message` in `agy`); when the reader is gone, launch a new one on the group. Then run `check` again.
 5. Done when `check` exits 0. When it still exits 1 after one round of new readers, the run is incomplete.
 
-Never open a transcript of the run yourself, before or after `check`: no page, and no script, `jq` or `rg` over its file. The one exception is `hillclimb_waste.py`. When a moment needs more than its line gives, ask the reader of its `group` with `SendMessage`.
+Never open a transcript of the run yourself, before or after `check`: no page, and no script, `jq` or `rg` over its file. The one exception is `hillclimb_waste.py`. When a moment needs more than its line gives, ask the reader of its `group` with `SendMessage` (`send_message` in `agy`).
 
 ## Find the moments
 

@@ -50,10 +50,10 @@ from review_loop_findings import (
     repeats_an_ask,
     ruled_plan_impact,
 )
-from review_loop_held import held_path_in_repo, names_held_file
 from review_loop_packet import located
 from review_loop_prompts import user_ruled_issue
 from ruled_change_text import is_no_code_finding, ruled_note
+from script_utils import path_has_tail, path_in_repo
 from source_paths import is_doc_path
 
 # The fix coder's agent name: the gate of its plan impacts and of its approval asks.
@@ -116,7 +116,7 @@ def rejected_ask_questions(session_id, repo):
 def names_changed_path(finding_path, changed_path, repo):
     """Whether a finding's path (a reviewer's text: repo-relative, a tail of it, or absolute under `repo`) names the
     repo-relative `changed_path`."""
-    return names_held_file(held_path_in_repo(finding_path, repo), changed_path)
+    return path_has_tail(changed_path, path_in_repo(finding_path, repo))
 
 
 def ruling_line(finding):
@@ -509,7 +509,7 @@ class RuledFindings:
         with `wanted_edit_target`, which names the exact path. Returns whether it filed any."""
         filed = False
         for finding in self.findings_on_reverted_paths(findings, reverted):
-            path = held_path_in_repo(finding.path, self.repo)
+            path = path_in_repo(finding.path, self.repo)
             changes = []
             for part in finding.each_part:
                 part_change = ask_parts(part.text).change
@@ -647,7 +647,7 @@ class RuledFindings:
         """The `findings` whose path is one of the `reverted` approval-only paths: their fix lived in an edit the loop
         put back, so none of them is fixed."""
         reverted_paths = set(reverted)
-        return [finding for finding in findings if held_path_in_repo(finding.path, self.repo) in reverted_paths]
+        return [finding for finding in findings if path_in_repo(finding.path, self.repo) in reverted_paths]
 
     def keep_unreverted_open(self, findings, reverted):
         """Keeps `findings` open except those on a reverted approval-only path: those are filed as user-only asks, or
@@ -711,7 +711,7 @@ class RuledFindings:
     def approval_ruled_paths(self, findings):
         """The repo-relative paths that a finding the user ruled on (or a session's accepted approval ask) names."""
         ruling_findings = [finding for finding in findings if self.is_approval_ruling(finding)]
-        return {held_path_in_repo(finding.path, self.repo) for finding in ruling_findings}
+        return {path_in_repo(finding.path, self.repo) for finding in ruling_findings}
 
     def names_ruled_wanted_target(self, path, findings):
         """True when a finding that `is_approval_ruling` accepts (a user's ruling, or a session's accepted ask for a
@@ -827,7 +827,7 @@ class RuledFindings:
             return True
         if finding.text not in self.session_ruled:
             return False
-        path = held_path_in_repo(finding.path, self.repo)
+        path = path_in_repo(finding.path, self.repo)
         if session_rules_approval_path(path) and wanted_edit_target(path) in finding.text:
             return True
         if ruled_note(finding.text) is not None:

@@ -67,7 +67,7 @@ Write no other test. A new case, row, assertion or fixture in an existing test m
 
 Put the tests in the project's test layout. Assert what the plan and the acceptance criteria state, not what your code happens to do.
 
-Before you write a test, search the suite for tests that call the same function, at every layer. Before you keep a test, name the bug that it alone would catch. If another test in the suite already catches that bug, delete your test. Also delete it if it only checks a mock, the framework, a restated implementation, or a value copied from a registry or a constant that no acceptance criterion names.
+Before you write a test, search the suite for tests that call the same function, at every layer. Before you keep a test, name the bug that it alone would catch. If another test in the suite already catches that bug, delete your test. Also delete it if it only checks a mock, self-mocks the unit under test, calls a private helper directly, pins verbatim markdown prose or message wording, checks the framework, restates the implementation, or asserts a value copied from a registry or constant that no acceptance criterion names.
 
 When a rule's cases are already tested at one layer, another entry point that applies the rule gets at most one wiring test. Test one input per code branch: a second input on the same branch is not a test.
 

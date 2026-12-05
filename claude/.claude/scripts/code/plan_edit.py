@@ -2,8 +2,8 @@
 """Make one-line plan edits without dispatching a coder agent: append one `## Plan Deviations` line or tick one
 `## Phase Status` line, and refuse any other edit.
 
-    python3 ~/.claude/scripts/code/plan_edit.py deviation <plan> "<line>"
-    python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <phase>
+    plan_edit.py deviation <plan> "<line>"
+    plan_edit.py tick <plan> <phase>
 """
 
 import argparse

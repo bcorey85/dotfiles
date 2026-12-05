@@ -21,7 +21,7 @@ queue: "code-fork-final-report-says-all-findings-applied"
 
 ## Evidence
 
-`tests/scripts/test_plan_edit.py` (2/2 pass), `tests/scripts/test_code_relay.py` (37/37 pass), `tests/scripts/test_review_loop_script.py` pass, `tests/duplicate_code.py` exits 0, and `tests/lint.sh` passes on all changed files.
+`tests/scripts/test_plan_edit.py` (2/2 pass), `tests/scripts/test_code_relay.py` (37/37 pass), `tests/scripts/test_review_loop_script.py` (399/399 pass), `tests/scripts/test_rule_anchors.py` (4/4 pass), `tests/scripts/test_toolkit_self_location.py` (4/4 pass), `tests/duplicate_code.py` exits 0, and `tests/lint.sh` passes on all changed files.
 
 ## Result
 

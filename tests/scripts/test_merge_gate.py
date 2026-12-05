@@ -873,6 +873,24 @@ class MergeGateTest(unittest.TestCase):
         self.assertEqual(bad.returncode, 2)
         self.assertIn("Usage:", bad.stderr)
 
+    def test_refused_gate_resets_lane_head_to_pre_run_head_after_merging_master(self):
+        self.ready_lane()
+        pre_run_head = git(self.lane, "rev-parse", "HEAD")
+        write(self.main, "other-master-file.txt", "master moved\n")
+        git(self.main, "add", "other-master-file.txt")
+        git(self.main, "commit", "-qm", "advance master")
+        git(self.main, "push", "-q", "origin", "HEAD:master")
+        write(self.main, ".githooks/change-file-check", "#!/bin/sh\necho missing change note >&2\nexit 1\n")
+        git(self.main, "commit", "-qam", "fail change-file check")
+        git(self.main, "push", "-q", "origin", "HEAD:master")
+        before = self.origin_master()
+
+        finished = self.run_gate()
+
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "change-file")
+        self.assertEqual(git(self.lane, "rev-parse", "HEAD"), pre_run_head)
+
 
 class TrustChainTest(unittest.TestCase):
     """Every file the gate runs, imports or launches outside lib/ is one a lane cannot land by itself."""

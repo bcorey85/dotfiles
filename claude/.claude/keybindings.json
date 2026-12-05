@@ -17,6 +17,12 @@
         "ctrl+alt+d": "scroll:halfPageDown",
         "ctrl+alt+u": "scroll:halfPageUp"
       }
+    },
+    {
+      "context": "Chat",
+      "bindings": {
+        "ctrl+alt+g": "command:orca-agent-view"
+      }
     }
   ]
 }

@@ -81,6 +81,7 @@ from review_fix_state import (
     ASK_FINDINGS_NAME,  # noqa: F401
     ASK_LOGGER,
     ASKS_DECIDED_BY_KEY,
+    ASKS_LAUNCHED_KEY,
     PENDING_LAUNCH_KEY,
     UsageError,
     current_packet_ruled_last,
@@ -516,7 +517,9 @@ def command_asks_done(argv):
     relayed = verified_fix_relay(options, asks)
     repo = repo_for_outcomes(target.get("relaunch_args") or [], asks, outcomes)
     refuse_damaged_approval_paths(repo, asks)
-    restorable = [index for index, _, _ in approval_restore.restorable_paths(repo, asks, outcomes)] if repo else []
+    restorable = set(approval_restore.saved_restored_indexes(target))
+    if repo:
+        restorable |= {index for index, _, _ in approval_restore.restorable_paths(repo, asks, outcomes)}
     planned_outcomes = approval_restore.outcomes_without_restored(outcomes, restorable)
     refuse_pending_run_conflict(state, target, bool(finding_ask_indexes(asks, planned_outcomes)))
     finding_outcomes = approval_restore.restore_for_asks_done(target, repo, outcomes)
@@ -528,8 +531,10 @@ def command_asks_done(argv):
     findings_file = write_unprinted_fix_run(state, target, finding_lines, run_packets)
 
     expected_lines = packets_finding_lines(run_packets) if len(run_packets) > 1 else stored_finding_lines(target)
+    already_launched = (bool(target.get(ASKS_LAUNCHED_KEY))
+                        and target.get("asks_launch_line") != state.get(PENDING_LAUNCH_KEY))
     run_replaced = (not findings_file and bool(target.get("asks_launch_line"))
-                    and not findings_file_holds(expected_lines))
+                    and (already_launched or not findings_file_holds(expected_lines)))
 
     logged_now = log_fix_ask_outcomes(target, asks, outcomes, decided_by)
     ask_counts, failures = logged_now.ask_counts, logged_now.failures

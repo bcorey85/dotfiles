@@ -27,6 +27,7 @@ from review_fix_run import (
     answer_of,
     correction_packets,
     outcome_failure_line,
+    packet_has_unlaunched_findings,
     print_fix_run,
     read_outcomes,
     record_last_ruled,
@@ -103,18 +104,21 @@ def log_corrected_outcomes(state, indexes, outcomes, notes, decided_by, relayed=
     needs_repo = touches_rejection or any(is_approval_ask(item) for item in corrected_asks)
     kept_outcomes = approval_restore.outcomes_without_restored(
         outcomes, approval_restore.saved_restored_indexes(state))
-    leaves_fix_run = bool(finding_ask_indexes(state["asks"], kept_outcomes))
+    # A legacy launched state without LAUNCHED_INDEXES_KEY already sent its previously accepted asks to a coder.
+    legacy_launched = (not state.get(PENDING_LAUNCH_KEY) and state.get("asks_launch_line")
+                       and LAUNCHED_INDEXES_KEY not in state)
+    prior_launched = set(packet_finding_indexes(state) if legacy_launched else (state.get(LAUNCHED_INDEXES_KEY) or []))
+    still_launched = prior_launched - set(indexes)
+    leaves_fix_run = any(index not in still_launched for index in finding_ask_indexes(state["asks"], kept_outcomes))
     active_held = active_held_packet(state)
     if active_held is not None:
-        leaves_fix_run = leaves_fix_run or bool(unlaunched_finding_indexes(active_held))
+        leaves_fix_run = leaves_fix_run or packet_has_unlaunched_findings(state, active_held)
     needs_launch_repo = leaves_fix_run and not state.get("relaunch_args")
     repo = required_packet_repo(state.get("relaunch_args") or []) if needs_repo or needs_launch_repo else None
     refuse_damaged_approval_paths(repo, corrected_asks)
     approval_restore.refuse_corrections_of_state(state, indexes, outcomes)
-    # A legacy launched state without LAUNCHED_INDEXES_KEY already sent its previously accepted asks to a coder.
-    if (not state.get(PENDING_LAUNCH_KEY) and state.get("asks_launch_line")
-            and LAUNCHED_INDEXES_KEY not in state):
-        state[LAUNCHED_INDEXES_KEY] = packet_finding_indexes(state)
+    if legacy_launched:
+        state[LAUNCHED_INDEXES_KEY] = sorted(prior_launched)
         state[ASKS_LAUNCHED_KEY] = True
     launched = set(state.get(LAUNCHED_INDEXES_KEY) or [])
     for index in indexes:

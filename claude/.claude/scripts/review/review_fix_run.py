@@ -32,7 +32,6 @@ from review_fix_findings_file import (
     held_run_in_file,
     holds_stored_answers,
     packets_finding_lines,
-    stored_finding_lines,
     unlaunched_finding_indexes,
     write_findings_file,
 )
@@ -399,12 +398,13 @@ def remove_stale_findings_lines(target):
 
 def expected_run_lines(state, target_packet, launch_line):
     """The findings-file lines expected for `launch_line` of `target_packet` (including its pair partner when both
-    packets share `launch_line`)."""
+    packets share `launch_line`, or only its held packet when only that one owns `launch_line`)."""
     held = active_held_packet(state)
-    if (held is not None and state.get("asks_launch_line") == launch_line
-            and held.get("asks_launch_line") == launch_line):
-        return packets_finding_lines([state, held])
-    return stored_finding_lines(target_packet)
+    if held is not None and held.get("asks_launch_line") == launch_line:
+        if state.get("asks_launch_line") == launch_line:
+            return packets_finding_lines([state, held])
+        return packets_finding_lines([held])
+    return packets_finding_lines([target_packet])
 
 
 def run_was_replaced(state, held_packet, launch_line, retryable, target_packet=None):

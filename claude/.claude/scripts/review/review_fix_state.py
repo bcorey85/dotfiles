@@ -132,9 +132,11 @@ def clear_asks_launch_pending(findings_file):
         if packet.get("asks_launch_line") != pending_line:
             continue
         packet[ASKS_LAUNCHED_KEY] = True
-        launched = set(packet.get(LAUNCHED_INDEXES_KEY) or [])
-        launched.update(packet.pop(PENDING_INDEXES_KEY, None) or [])
-        packet[LAUNCHED_INDEXES_KEY] = sorted(launched)
+        pending_indexes = packet.pop(PENDING_INDEXES_KEY, None)
+        if pending_indexes is not None:
+            launched = set(packet.get(LAUNCHED_INDEXES_KEY) or [])
+            launched.update(pending_indexes)
+            packet[LAUNCHED_INDEXES_KEY] = sorted(launched)
     save_fix_state(state, state_file)
 
 

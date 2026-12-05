@@ -51,13 +51,54 @@ def starts_turn(record):
     return not any(isinstance(block, dict) and block.get("type") == "tool_result" for block in content)
 
 
+def _record_blocks(record):
+    content = (record.get("message") or {}).get("content")
+    if not isinstance(content, list):
+        return []
+    return [block for block in content if isinstance(block, dict)]
+
+
+def _launches_in_result(record, skill_calls):
+    """Whether a user tool_result record reports a background forked Skill or an auto-backgrounded Bash task."""
+    tool_use_result = record.get("toolUseResult")
+    if not isinstance(tool_use_result, dict):
+        return False
+    blocks = _record_blocks(record)
+    result_ids = {block.get("tool_use_id") for block in blocks if block.get("type") == "tool_result"}
+    if not result_ids:
+        return False
+    if tool_use_result.get("backgroundTaskId"):
+        return True
+    if not (result_ids & skill_calls):
+        return False
+    import loop_transcript
+
+    return loop_transcript.background_fork_id(tool_use_result) is not None
+
+
+def _update_turn_launches(record, skill_calls):
+    """Track Skill call ids from one record and return whether the record launched background work."""
+    launched = False
+    for block in _record_blocks(record):
+        if block.get("type") != "tool_use":
+            continue
+        name = block.get("name")
+        tool_input = block.get("input") or {}
+        if tool_call_flags.launches_background(name, tool_input):
+            launched = True
+        if name == "Skill" and block.get("id"):
+            skill_calls.add(block["id"])
+    return launched or _launches_in_result(record, skill_calls)
+
+
 def turn_launched_background(transcript_path):
-    """Whether the current turn of a transcript launched a background Bash or Agent call. A turn start clears it.
-    False for an empty or unreadable path; a torn line is skipped."""
+    """Whether the current turn of a transcript launched a background Bash, Agent or forked Skill call. A turn start
+    clears it. False for an empty or unreadable path; a torn line is skipped."""
     if not transcript_path:
         return False
 
     launched = False
+    skill_calls = set()
     try:
         with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
             for line in transcript:
@@ -66,11 +107,11 @@ def turn_launched_background(transcript_path):
                     continue
                 if starts_turn(record):
                     launched = False
+                    skill_calls.clear()
                 if not script_utils.makes_own_calls(record):
                     continue
-                for name, tool_input in script_utils.record_tool_calls(record):
-                    if tool_call_flags.launches_background(name, tool_input):
-                        launched = True
+                if _update_turn_launches(record, skill_calls):
+                    launched = True
     except OSError as error:
         # An unreadable transcript counts as no background launch, so a progress line still blocks.
         print(f"user_prompts: cannot read {transcript_path}: {type(error).__name__}: {error}", file=sys.stderr)

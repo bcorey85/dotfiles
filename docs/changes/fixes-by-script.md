@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-943 fix notes
+945 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -24,11 +24,11 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/coder-gate | 34 | 1 |
 | script/review-loop | 34 | 0 |
 | script/plan-format | 33 | 2 |
-| script/git-discipline-gate | 30 | 7 |
+| script/git-discipline-gate | 31 | 8 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 2 |
 | script/shell-write-gate | 24 | 0 |
-| script/staged-claim-gate | 23 | 2 |
+| script/staged-claim-gate | 24 | 3 |
 | agent/review-loop | 21 | 1 |
 | skill/code | 21 | 0 |
 | script/shell-command | 19 | 0 |
@@ -145,6 +145,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/log-review-check | 2 | 0 |
 | script/mcp-ledger | 2 | 0 |
 | script/memory-sample | 2 | 0 |
+| script/merge-gate | 2 | 2 |
 | script/mutation-lock | 2 | 0 |
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
@@ -223,7 +224,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/log-agent-usage | 1 | 0 |
 | script/log-skill-use | 1 | 0 |
 | script/merge-built-page | 1 | 0 |
-| script/merge-gate | 1 | 1 |
 | script/merge-gate-revert | 1 | 1 |
 | script/merge-in-progress | 1 | 0 |
 | script/merged-ranges | 1 | 1 |

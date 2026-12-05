@@ -19,7 +19,8 @@ repo that holds this script. Steps, in order:
                       <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
-       rule-meter     the diff holds no rule-prose file
+       rule-meter     any rule-prose diff carries rule-meter on/off counts in its change note's Result (or is a
+                      kind: fix wiring edit)
        rule-anchors   `rule-anchors.sh check` passes in the lane
      When any check fails the test result is not asked for and nothing is pushed to <base>.
   6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit.
@@ -31,8 +32,10 @@ but the pull of the main checkout failed (never rerun: the push is done). Every 
 `rerun: <command>`. Every line the gate itself prints starts with `merge_gate: `; land_lane's preflight names, a local
 suite's log tail and pull_keep_index.py's output are passed through."""
 import argparse
+import json
 import os
 import pathlib
+import re
 import shlex
 import sys
 from typing import NamedTuple
@@ -69,7 +72,14 @@ SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
 RUN_VERIFY_BRANCH = "run /verify-branch"
 NO_CREDIT_DETAIL = f"no /verify-branch review is logged for this tree with no open ask; {RUN_VERIFY_BRANCH}"
-RULE_METER_DETAIL = "a rule edit needs meter evidence the gate does not read yet"
+RULE_METER_DETAIL = "a rule edit needs meter evidence in its change note's Result section (on/off counts)"
+CHANGE_NOTE_PATTERN = re.compile(r"^docs/changes/notes/20[^/]*\.md$")
+RATIO_PATTERN = re.compile(r"\b(\d+)\s*(?:of|/)\s*(\d+)\b", re.IGNORECASE)
+VERDICT_PATTERN = re.compile(r"\b(COMPLIED|VIOLATED)\b")
+ARM_ON_PATTERN = re.compile(r"\b(on|with the rule|new text|rule[- ]on)\b", re.IGNORECASE)
+ARM_OFF_PATTERN = re.compile(r"\b(off|without(?: it| the rule)?|master'?s|rule[- ]off)\b", re.IGNORECASE)
+METER_WORD_PATTERN = re.compile(r"\brule[- ]meter\b", re.IGNORECASE)
+RESULT_SECTION_PATTERN = re.compile(r"^## Result\s*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 
 
 class NothingToLandError(Exception):
@@ -190,10 +200,69 @@ def check_kind_fields(lane):
     return CheckResult(KIND_FIELDS, tail or [f"build_changes.py exited {finished.returncode}"])
 
 
-def check_rule_meter(paths):
+def parse_change_note(text):
+    """Return `(frontmatter_dict, result_section_text)` from a change note."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}, ""
+    meta = {}
+    body_start = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            body_start = index + 1
+            break
+        if ":" not in lines[index]:
+            continue
+        key, raw_value = lines[index].split(":", 1)
+        try:
+            meta[key.strip()] = json.loads(raw_value.strip())
+        except ValueError:
+            continue
+    if body_start is None:
+        return {}, ""
+    body = "\n".join(lines[body_start:])
+    match = RESULT_SECTION_PATTERN.search(body)
+    return meta, (match.group(1).strip() if match else "")
+
+
+def note_has_rule_meter_evidence(text):
+    """True when a change note is a non-rule `fix` wiring edit or carries valid rule-meter counts in Result."""
+    meta, result = parse_change_note(text)
+    if meta.get("kind") == "fix":
+        return True
+    if not result:
+        return False
+    ratios = [
+        (int(num), int(den))
+        for num, den in RATIO_PATTERN.findall(result)
+        if int(den) >= 1 and int(num) <= int(den)
+    ]
+    verdicts = VERDICT_PATTERN.findall(result)
+    if len(ratios) < 2 and len(verdicts) < 2:
+        return False
+    evidence = meta.get("evidence") or []
+    evidence_names_meter = any(isinstance(item, str) and METER_WORD_PATTERN.search(item) for item in evidence)
+    names_both_arms = bool(ARM_ON_PATTERN.search(result) and ARM_OFF_PATTERN.search(result))
+    return evidence_names_meter or names_both_arms
+
+
+def changed_note_entries(entries):
+    """Raw diff entries that add or modify a change note under docs/changes/notes/20*.md."""
+    return [
+        entry for entry in entries
+        if entry.status in ("A", "M") and any(CHANGE_NOTE_PATTERN.match(path) for path in entry.paths)
+    ]
+
+
+def check_rule_meter(lane, entries, paths):
     prose = merge_gate_paths.rule_prose_paths(paths)
     if not prose:
         return CheckResult(RULE_METER, [])
+    note_entries = changed_note_entries(entries)
+    for entry in note_entries:
+        text = land_lane.land_git(lane, "cat-file", "blob", entry.new_sha).stdout
+        if note_has_rule_meter_evidence(text):
+            return CheckResult(RULE_METER, [])
     return CheckResult(RULE_METER, [*prose, RULE_METER_DETAIL])
 
 
@@ -223,7 +292,7 @@ def static_checks(credit, credited_head, main):
             check_verify_branch(credit, credited_head, lane, base_ref, vouched.head),
             check_change_file(lane, main, base_ref, vouched.head),
             check_kind_fields(lane),
-            check_rule_meter(paths),
+            check_rule_meter(lane, entries, paths),
             check_rule_anchors(lane, main),
         ]
         for result in results:
@@ -327,9 +396,25 @@ def refused_dispatch_line(lane):
             "the lane branch, then rerun")
 
 
+def main_gate_path():
+    """The gate script path in the main checkout, even when invoked from a linked worktree's copy."""
+    script = pathlib.Path(__file__).resolve()
+    top = script_utils.repo_root(TOOLS_DIR)
+    if top is None:
+        return str(script)
+    checkout = script_utils.main_checkout_dir(top)
+    if checkout is None:
+        return str(script)
+    try:
+        relative = script.relative_to(top.resolve())
+    except ValueError:
+        return str(script)
+    return str(checkout.folder.resolve() / relative)
+
+
 def rerun_line(lane, args):
     """The line that reruns the gate on the lane, the way this run was asked to."""
-    script_path = str(pathlib.Path(__file__).resolve())
+    script_path = main_gate_path()
     command = shlex.join(["python3", script_path, lane, "--base", args.base, "--remote", args.remote])
     return f"rerun: {command}"
 

@@ -2234,41 +2234,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                 skipped_items = [entry["item"] for entry in loop.skipped_fp]
                 self.assertEqual(skipped_items, [on_app] if expected_fp else [], f"{label}: skipped_fp")
 
-    def test_the_gate_and_lint_repairs_pass_the_reverted_paths_to_mark_repaired(self):
-        reverted_result = review_loop_coder.CoderResult("", [], ["c.py"], ["CLAUDE.md"])
-        loop_script = self.load_script_module()
-        gate = loop_script.full_check_gate
-        problem = [("ruff check app.py", "app.py:1:1: N802 bad name")]
-
-        lint_loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
-        with (
-            mock.patch.object(gate.format_files, "lint_problems", side_effect=[problem, []]),
-            mock.patch.object(loop_script.format_files, "run_formatters", return_value=[]),
-            mock.patch.object(lint_loop, "review_scope", return_value=["a.py"]),
-            mock.patch.object(lint_loop, "repair", return_value=reverted_result),
-            mock.patch.object(lint_loop, "mark_repaired") as lint_marked,
-            mock.patch.object(lint_loop, "run_check", return_value=""),
-        ):
-            lint_loop.full_check_pass("true")
-        self.assertEqual(lint_marked.call_args.args[2:], (["CLAUDE.md"],), "the lint repair")
-
-        gate_loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
-
-        def failing_check(_command):
-            gate_loop.full_check = "failed (exit 1)"
-            return "boom"
-
-        with (
-            mock.patch.object(gate.format_files, "lint_problems", return_value=[]),
-            mock.patch.object(gate_loop, "review_scope", return_value=["a.py"]),
-            mock.patch.object(gate_loop, "repair", return_value=reverted_result),
-            mock.patch.object(gate_loop, "mark_repaired") as gate_marked,
-            mock.patch.object(gate_loop, "recheck_full_check"),
-            mock.patch.object(gate_loop, "run_check", side_effect=failing_check),
-        ):
-            gate_loop.full_check_pass("true")
-        self.assertEqual(gate_marked.call_args.args[2:], (["CLAUDE.md"],), "the gate repair")
-
     def test_a_nit_on_a_held_file_never_reaches_the_fix_coder(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         nit_review = FIX_REVIEW.replace("## Nit\nNone", "## Nit\n- `notes.py:1` rename the value")
@@ -3546,27 +3511,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(outcome["status"], "critical-blocker")
         self.assertIn("plan.md:5:", " ".join(outcome["blockers"]))
-
-    def test_run_loop_resumes_the_approval_asks_with_the_runs_findings_before_the_first_pass(self):
-        findings_file = self.scratch / "findings.json"
-        finding_text = "`CLAUDE.md:1` [bug] Should the rule stay? Proposed change: keep it."
-        findings_file.write_text(json.dumps([finding_text]))
-        loop_main, request = self.gate_command_request("echo ran", True, f"findings: {findings_file}")
-        calls = []
-        with (
-            mock.patch.object(
-                loop_main.LoopRun, "resume_approval_asks", side_effect=lambda findings: calls.append("resume")
-            ) as resume,
-            mock.patch.object(loop_main, "first_pass", side_effect=lambda *args: calls.append("first_pass")),
-            mock.patch.object(loop_main, "walk"),
-            mock.patch.object(loop_main, "write_telemetry", return_value=([], [])),
-        ):
-            loop_main.run_loop(request)
-
-        self.assertEqual(calls, ["resume", "first_pass"])
-        resume.assert_called_once()
-        resumed_texts = [finding.text for finding in resume.call_args.args[0]]
-        self.assertEqual(resumed_texts, [finding_text])
 
     def test_the_outcome_keeps_the_user_only_asks(self):
         loop_script = self.load_script_module()
@@ -6576,33 +6520,6 @@ class FixRoundWiringTest(unittest.TestCase):
     def loop(self, tmp):
         loop_script = load_script_module()
         return loop_script.LoopRun(tmp, pathlib.Path(tmp), "", (), {"fixed": [], "files_touched": set()})
-
-    def test_a_review_round_fix_pass_lints_the_files_it_changed_before_the_next_round(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            loop = self.loop(tmp)
-            finding = finding_record.parse_finding("`app.py:1` rename the value")
-            result = review_loop_coder.CoderResult("1. fixed", ["diff"], ["app.py"])
-            with (
-                mock.patch.object(loop, "repair", return_value=result),
-                mock.patch.object(loop, "lint_fixed_files") as linted,
-                mock.patch.object(loop, "review_scope", return_value=["app.py"]),
-                mock.patch.object(loop, "plan_second_round"),
-            ):
-                loop.fix_round([("code-reviewer", ["app.py"], [finding])], [])
-
-        linted.assert_called_once_with(["app.py"])
-
-    def test_a_fix_first_pass_lints_the_files_it_changed(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            loop = self.loop(tmp)
-            result = review_loop_coder.CoderResult("1. fixed", ["diff"], ["app.py"])
-            with (
-                mock.patch.object(loop, "repair", return_value=result),
-                mock.patch.object(loop, "lint_fixed_files") as linted,
-            ):
-                loop.fix_first(["`app.py:1` rename the value"])
-
-        linted.assert_called_once_with(["app.py"])
 
     def test_the_lint_repair_runs_after_the_prior_issues_are_built(self):
         with tempfile.TemporaryDirectory() as tmp:

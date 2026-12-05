@@ -623,9 +623,7 @@ class CodeReviewStartTest(unittest.TestCase):
 
         self.assertEqual(held, code_review_start.NO_HELD_FILES)
         self.assertEqual(len(notes), 1)
-        self.assertIn("no single other live session is proven to have written a start-dirty file whose bytes are "
-                      "unchanged and that the run does not own (none, several, or a transcript was not read), so no "
-                      "file is held", notes[0])
+        self.assertIn("no file is held", notes[0])
         self.assertIn(notes[0], stderr.getvalue())
 
     def test_the_run_session_id_is_passed_so_it_is_never_its_own_holder(self):
@@ -1005,8 +1003,8 @@ class CodeReviewStartTest(unittest.TestCase):
                           {**os.environ, "CLAUDE_CODE_SESSION_ID": "test-session"})
 
         self.assertEqual(len(prompts), 1)
-        self.assertIn("tool fault: held files changed since the run start (by the coder or by the session that holds "
-                      "them); review left them out, so check them: shared.py", prompts[0])
+        self.assertIn("tool fault:", prompts[0])
+        self.assertIn("shared.py", prompts[0])
         self.assertIn("held files this phase names: mine.py", prompts[0])
 
     def write_start_record(self, holder=True, **fields):

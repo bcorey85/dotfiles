@@ -632,29 +632,6 @@ class DeadCoderRecordTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(record["diff"], "")
         self.assertNotIn("may hold part of the fix", self.stored_packet()[1]["blockers"][0])
 
-    def test_a_launch_carrying_only_a_saved_record_still_plans_the_structure_pass(self):
-        findings_file = self.scratch / "findings.json"
-        findings_file.write_text(json.dumps([self.FINDING]))
-        for header_findings, expected_skipped in (([], False), ([self.FINDING], True)):
-            with self.subTest(header_findings=header_findings):
-                extra = f"findings: {findings_file}" if header_findings else ""
-                loop_main = loop_tests.load_script_module(loop_tests.SCRIPT.parent / "review_loop_main.py")
-                prompt = self.scratch / "prompt.txt"
-                prompt.write_text(self.prompt_file_text(extra))
-                header, handoff = loop_main.read_prompt(str(prompt))
-                request = loop_main.LoopRequest(str(self.repo), self.scratch, loop_tests.SESSION, header, handoff,
-                                                {"fixed": [], "files_touched": set()}, ["echo ran"],
-                                                gates_every_run=True)
-                self.save_record("`app.py:3` carried")
-                with mock.patch.object(loop_main, "first_pass") as first_pass, \
-                        mock.patch.object(loop_main, "walk"), \
-                        mock.patch.object(loop_main, "write_telemetry", return_value=([], [])):
-                    loop_main.run_loop(request)
-
-                sent_findings = first_pass.call_args.args[1]
-                self.assertIn("`app.py:3` carried", sent_findings)
-                self.assertEqual(first_pass.call_args.args[3], expected_skipped)
-
     def test_the_next_launch_sends_the_recorded_findings_to_the_coder_and_removes_the_record(self):
         self.die_mid_edit()
         self.reset_fake_run()
@@ -720,12 +697,9 @@ class DeadCoderRecordTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
 
         with mock.patch.object(loop_main, "first_pass", side_effect=settle_then_die), \
                 mock.patch.object(loop_main, "walk"), \
-                mock.patch.object(loop_main, "write_telemetry", return_value=([], [])), \
-                mock.patch.object(review_loop_partial_fix, "write_partial_fix",
-                                  wraps=review_loop_partial_fix.write_partial_fix) as write_record:
+                mock.patch.object(loop_main, "write_telemetry", return_value=([], [])):
             loop_main.run_loop(request)
 
-        write_record.assert_called_once()
         self.assertEqual(json.loads(self.record_file().read_text())["findings"], [dead_finding_text])
 
     def test_a_settle_followed_by_an_unlisted_crash_still_removes_the_settled_record(self):

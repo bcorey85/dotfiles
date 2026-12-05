@@ -792,8 +792,20 @@ class ItemJudgment(NamedTuple):
     not_looked_up: int
 
 
+def is_shared_group(run, group):
+    """Whether `group` holds only shared prompt-block items, which `check` does not require a reader to open."""
+    ranges = run["groups"].get(group)
+    if not ranges:
+        return False
+    prefix = f"{transcript_pages.SHARED_ITEM_PREFIX}:"
+    return all(item.startswith(prefix) for item, _first, _last in ranges)
+
+
 def judge_rendered_item(run, entry, rendering, covered, rows, verdicts, not_held):
-    """The ItemJudgment of one item's rendering (None: the item is gone)."""
+    """The ItemJudgment of one item's rendering (None: the item is gone). Shared prompt-block items are boilerplate
+    and need no reader."""
+    if entry["kind"] == run_rendering.SHARED:
+        return ItemJudgment([], 0, 0, 0)
     if rendering is None:
         line = f"{run_rendering.entry_label(entry)} ({entry['agent_type']}): gone from the disk since it was listed"
         return ItemJudgment([line], 0, 0, 0)
@@ -827,9 +839,10 @@ def assemble_tally(run, known, judgments):
 
 
 def missing_moment_lists(run, moment_rows):
-    """The problem line of each group of the run that has no done row."""
+    """The problem line of each non-shared group of the run that has no done row."""
     done = reader_moments.done_groups(moment_rows)
-    return [f"group {group}: no moments list is saved" for group in run["groups"] if group not in done]
+    return [f"group {group}: no moments list is saved" for group in run["groups"]
+            if not is_shared_group(run, group) and group not in done]
 
 
 def check_text(run, tally, transcripts, notes, moment_lines):
@@ -879,7 +892,8 @@ def cmd_check(args):
     moment_rows = reader_moments.load_moments(args.run)
     tally.problems.extend(missing_moment_lists(run, moment_rows))
     listed = run_rendering.counted_transcripts(run, summaries)
-    counts_line = reader_moments.counts_text(args.run, run["groups"], moment_rows)
+    reader_groups = {group: ranges for group, ranges in run["groups"].items() if not is_shared_group(run, group)}
+    counts_line = reader_moments.counts_text(args.run, reader_groups, moment_rows)
     kinds_line = reader_moments.kinds_text(moment_rows)
     moment_lines = [counts_line, kinds_line]
     if not tally.problems:

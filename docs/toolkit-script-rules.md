@@ -53,6 +53,6 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 - Run a changed test file through `python3 tests/parallel_tests.py <test file name>`, never through `python3 -m unittest` alone: the runner caps the workers and keeps each run inside a 600 s tool call.
 - Add a test only for a bug a person will likely hit in normal use that loses work, writes a wrong record, crashes or ships a defect unseen, and that no existing test catches. It fails without the change. Any other fix gets no test code at all.
 - A new case, row, assertion, branch or fixture in an existing test meets the same bar. A test checks one behavior: never grow one to hold another fix.
-- Test the command a caller runs. Never test a private helper or a message's wording.
+- Test the command a caller runs. Never test a private helper, a message's verbatim wording, verbatim markdown prose in `SKILL.md`/`CLAUDE.md`/`agents/*.md`, or self-mocking call chains on the unit under test (`tests/lint.sh` fails all four).
 - Before hand-over, run the draft over every real input that you collected and report "parsed N of M". Name each failure as a bad input or a script gap. For the plan format, `REAL_PLANS=1 bash tests/run.sh` runs that sweep over `~/dev`; the default run never reads `~/dev`.
 - Before you say that the change is done, run the tests the Quality check line of `~/dotfiles/CLAUDE.md` names for it: one script's change runs its own test file, not the full suite.

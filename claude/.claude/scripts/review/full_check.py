@@ -146,6 +146,7 @@ NOT_RUN_CALLER_SKIPPED = "not run (skipped by the caller)"
 NOT_RUN_SETTING_SKIPPED = "not run (skipped by the suites-on-GitHub setting)"
 # The repo's files give a check, but the changed paths touch none of its parts: nothing to run, nothing missing.
 NOT_RUN_NO_PART = "not run (the change touches no part of the discovered check)"
+NOT_RUN_WRONG_PART_PREFIX = "not run (the check covers "
 NO_CHECK_NOTE = ("no full check ran: no local entry, no CLAUDE.md `Quality check:` line and no Makefile or package "
                  "check was found. Add the line `Quality check (<repo name>): `<command>`` "
                  "to your machine-local CLAUDE.local.md.")
@@ -164,8 +165,17 @@ def caller_ci_result(ci_run, not_verified=""):
     return result
 
 
+def not_run_wrong_part_result(covered, untouched):
+    """The result when every step of the resolved check stays in `covered` and the diff touches only `untouched`."""
+    return f"{NOT_RUN_WRONG_PART_PREFIX}{', '.join(covered)}, not {', '.join(untouched)})"
+
+
 def fault_note(result):
     """The packet's tool-fault note for a full-check result that left no check standing, else an empty string."""
+    if result.startswith(NOT_RUN_WRONG_PART_PREFIX):
+        detail = result[len("not run ("):-1]
+        return (f"no full check ran for the changed code: {detail}. "
+                "Update the Quality check entry or run its tests directly.")
     return FAULT_NOTES.get(result, "")
 
 # Where the command came from, kept in the receipt's started row.
@@ -467,6 +477,26 @@ def skip_outcome(skipped, setting_skipped):
     return None
 
 
+def pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped):
+    """(result, satisfied, is_skipped, skipped_by) when no check command should run, else None."""
+    if ci_run:
+        # Fail closed: the receipt is satisfied only when lib/ci_run.py finds that the run verifies the tree.
+        not_verified = unverified_reason(repo, ci_run, log)
+        return caller_ci_result(ci_run, not_verified), not not_verified, False, ""
+    skip = skip_outcome(skipped, setting_skipped)
+    if skip:
+        skipped_result, skipped_by = skip
+        return skipped_result, True, True, skipped_by
+    if check_command is None:
+        narrowed_away = not in_ci and not left_out and discovered_check_narrowed_away(repo, base)
+        return no_command_result(in_ci, left_out, narrowed_away), True, False, ""
+    mismatch = check_parts.uncovered_diff_parts(check_command, repo, changed_paths_since(repo, base))
+    if mismatch:
+        covered, untouched = mismatch
+        return not_run_wrong_part_result(covered, untouched), False, False, ""
+    return None
+
+
 def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
         source=None, ci_run="", skipped=False, setting_skipped=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
@@ -509,19 +539,10 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
                                                   satisfied, details["tree"], log, is_skipped, skipped_by)
         return result, tail, details
 
-    if ci_run:
-        # Fail closed: the receipt is satisfied only when lib/ci_run.py finds that the run verifies the tree.
-        not_verified = unverified_reason(repo, ci_run, log)
-        return finish(caller_ci_result(ci_run, not_verified), "", satisfied=not not_verified)
-
-    skip = skip_outcome(skipped, setting_skipped)
-    if skip:
-        skipped_result, skipped_by = skip
-        return finish(skipped_result, "", satisfied=True, is_skipped=True, skipped_by=skipped_by)
-
-    if check_command is None:
-        narrowed_away = not in_ci and not left_out and discovered_check_narrowed_away(repo, base)
-        return finish(no_command_result(in_ci, left_out, narrowed_away), "", satisfied=True)
+    early = pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped)
+    if early is not None:
+        early_result, satisfied, is_skipped, skipped_by = early
+        return finish(early_result, "", satisfied=satisfied, is_skipped=is_skipped, skipped_by=skipped_by)
 
     if run_id:
         write_step_rows(repo, run_id, check_command)

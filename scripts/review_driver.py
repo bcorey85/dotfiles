@@ -41,6 +41,27 @@ HARNESS_REVIEW_FLAGS = {
     "agy": ("--mode", "plan"),
 }
 
+RULINGS_SCHEMA = {
+    "type": "object",
+    "required": ["rulings"],
+    "additionalProperties": False,
+    "properties": {
+        "rulings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["id", "decision", "reason"],
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string", "minLength": 1},
+                    "decision": {"type": "string", "enum": ["accept", "reject"]},
+                    "reason": {"type": "string", "minLength": 1},
+                },
+            },
+        }
+    },
+}
+
 
 def load_role_tools(agents_dir, role):
     if not agents_dir:
@@ -211,6 +232,43 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
     return rec["next"]
 
 
+def rule_asks_prompt(asks, notes=None):
+    bullets = "\n".join(f"- [{a['id']}] {a['file']}:{a['line']} {a['title']}: {a['detail']}" for a in asks)
+    note_line = f"\nCaller notes: {notes}\n" if notes else ""
+    return (
+        "Nobody is at the keyboard: decide each review ask on its own merits from the codebase and diff."
+        f"{note_line}\nYou are read-only: do NOT edit files and do NOT spawn subagents.\n"
+        "Return ONLY JSON matching the schema with decision 'accept' (fix it) or 'reject' (leave as is) "
+        f"and a short reason for each id:\n{bullets}\n"
+    )
+
+
+def run_rule_asks_step(harness, repo, action, opts, state_path):
+    schema_json = json.dumps(RULINGS_SCHEMA, separators=(",", ":"))
+    reply = invoke_harness(
+        harness,
+        repo,
+        rule_asks_prompt(action["asks"], notes=action.get("notes")),
+        schema_json=schema_json,
+        model=model_for_role("coder", opts),
+        effort=opts["effort"],
+        tools="Read,Glob,Grep",
+        skip_permissions=opts["skip_permissions"],
+        read_only=True,
+    )
+    by_id = {r["id"]: r for r in reply.get("rulings", []) if isinstance(r, dict) and "id" in r}
+    last_next = action
+    for ask in action["asks"]:
+        ruling = by_id.get(ask["id"])
+        decision = ruling["decision"] if ruling and ruling.get("decision") in ("accept", "reject") else "reject"
+        reason = ruling["reason"] if ruling and ruling.get("reason") else "no ruling returned"
+        _, res = run_core(
+            "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason
+        )
+        last_next = res["next"]
+    return last_next
+
+
 def run_loop(
     harness,
     repo,
@@ -225,6 +283,7 @@ def run_loop(
     effort=None,
     agents_dir=DEFAULT_AGENTS_DIR,
     skip_permissions=False,
+    rule_asks=False,
     resume=False,
 ):
     if resume and os.path.isfile(state_path):
@@ -274,7 +333,9 @@ def run_loop(
             if kind == "review":
                 action = run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path)
             elif kind == "ask":
-                return action
+                if not rule_asks:
+                    return action
+                action = run_rule_asks_step(harness, repo, action, opts, state_path)
             elif kind == "fix":
                 prompt = fix_prompt(action["fixes"], notes=action.get("notes"), agents_dir=agents_dir)
                 invoke_harness(harness, repo, prompt, **coder_opts)
@@ -310,6 +371,11 @@ def main(argv=None):
         help="directory of <role>.md prompt files (frontmatter and Output Format stripped)",
     )
     parser.add_argument("--skip-permissions", action="store_true")
+    parser.add_argument(
+        "--rule-asks",
+        action="store_true",
+        help="headless mode: rule each ask on its merits via the session model instead of pausing",
+    )
     parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
     args = parser.parse_args(argv)
     result = run_loop(
@@ -326,6 +392,7 @@ def main(argv=None):
         effort=args.effort,
         agents_dir=args.agents_dir,
         skip_permissions=args.skip_permissions,
+        rule_asks=args.rule_asks,
         resume=args.resume,
     )
     print(json.dumps(result, indent=2))

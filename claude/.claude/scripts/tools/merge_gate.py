@@ -42,6 +42,7 @@ sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"),
 import git_raw_diff
 import land_lane
 import merge_gate_paths
+import merge_gate_state
 import pull_keep_index
 import script_utils
 import verify_common
@@ -358,7 +359,8 @@ def print_stop(stop, lane, main, args):
 
 
 def finish_landing(landed, main, args):
-    """Print the summary of a pushed pass and pull the main checkout; the exit code."""
+    """Print the summary of a pushed pass, record the gate merge, and pull the main checkout; the exit code."""
+    merge_gate_state.record_merge(landed.commit, args.base)
     short = landed.commit[:7]
     say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
     if land_lane.pull_main(str(main)) == 0:
@@ -368,10 +370,24 @@ def finish_landing(landed, main, args):
     return EXIT_PULL_FAILED
 
 
+def stop_if_paused():
+    """Raise LandError when the pause file exists or the 30-day revert rate triggers a self-pause."""
+    pause_path = merge_gate_state.pause_file_path()
+    reason = merge_gate_state.pause_reason()
+    if reason is None:
+        _reading, reason = merge_gate_state.check_and_self_pause()
+    if reason is None:
+        return
+    raise land_lane.LandError(
+        f"merge gate is paused ({reason}); pause file: {pause_path} "
+        "(run `merge_gate_revert.py resume` or remove the file to resume)")
+
+
 def land_with_checks(lane, args):
     """Steps 1 to 6, the push and the pull of the main checkout; the exit code."""
     main = None
     try:
+        stop_if_paused()
         main = trusted_main()
         lane = lane_top_outside_main(lane, main)
         land_lane.stop_on_dirty_lane(lane)

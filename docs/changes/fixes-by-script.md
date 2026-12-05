@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-940 fix notes
+941 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -222,6 +222,8 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/log-agent-usage | 1 | 0 |
 | script/log-skill-use | 1 | 0 |
 | script/merge-built-page | 1 | 0 |
+| script/merge-gate | 1 | 1 |
+| script/merge-gate-revert | 1 | 1 |
 | script/merge-in-progress | 1 | 0 |
 | script/merged-ranges | 1 | 1 |
 | script/nvim-jump | 1 | 0 |

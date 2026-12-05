@@ -21,8 +21,10 @@ _spec.loader.exec_module(merge_gate_paths)
 
 NULL_SHA = "0" * 40
 PLANNED_EXCLUDED_FILES = (
-    "claude/.claude/scripts/tools/merge_gate.py", "claude/.claude/scripts/tools/land_lane.py",
+    "claude/.claude/scripts/tools/merge_gate.py", "claude/.claude/scripts/tools/merge_gate_revert.py",
+    "claude/.claude/scripts/tools/land_lane.py",
     "claude/.claude/scripts/lib/land_lane_calls.py", "claude/.claude/scripts/lib/merge_gate_paths.py",
+    "claude/.claude/scripts/lib/merge_gate_state.py",
     "claude/.claude/scripts/lib/path_list.py", "claude/.claude/scripts/lib/github_run.py",
     "claude/.claude/scripts/tools/suite_receipt.py", "tests/run.sh", ".claude/merge-gate-paths",
     "claude/.claude/scripts/bash-safety-gate.sh", "claude/.claude/scripts/write-edit-safety-gate.sh",
@@ -237,7 +239,8 @@ class CommittedConfigTests(unittest.TestCase):
     def test_the_committed_path_list_holds_the_planned_entries(self):
         text = (toolkit_paths.REPO_ROOT / merge_gate_paths.GATE_PATHS_FILE).read_text()
         entries = [entry for _, entry in path_list.list_entries(text)]
-        self.assertEqual(entries, ["claude/.claude/scripts/", "tests/scripts/", "docs/changes/"])
+        self.assertEqual(
+            entries, ["claude/.claude/scripts/", "tests/scripts/", "docs/changes/", "scripts/.local/bin/"])
 
 
 class PathListTests(unittest.TestCase):

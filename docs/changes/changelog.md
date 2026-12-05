@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1414 changes
+1415 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [One command reverts the last auto-merged dotfiles change and pauses the merge gate](notes/2026-12-04-one-command-reverts-the-last-auto-merged-dotfiles.md) [script/merge-gate, script/merge-gate-revert] merge_gate_revert.py reverts the newest gate merge on master and pauses merge_gate.py; merge_gate.py records merges, refuses while paused, and self-pauses when the 30-day revert rate reaches 20%.
 * [hillclimb_session_waste totals recurring per-source toolkit context cost across sessions](notes/2026-12-04-hillclimb-session-waste-totals-recurring-per.md) [skill/hillclimb] A new tool totals startup files, hook text, skill and agent loads, repeated identical tool calls, and refused calls across recent sessions on this machine, fresh tokens apart from cache reads.
 * [Hillclimb hotfix Phase 3: steering files and their answers](notes/2026-11-30-hillclimb-hotfix-phase-3-steering-files-and-their.md) [script/hillclimb-reads, skill/hillclimb, shared/script-utils] Hillclimb check lists the steering files a run loaded and the steering verb holds an answer for each long one.
 * [Hillclimb readers save their moments in the run's moments file](notes/2026-11-30-hillclimb-readers-save-their-moments-in-the-run-s.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste, script/reader-moments] Readers save moments with quotes through the moments verb, hillclimb_waste.py saves its mechanical rows, and check names each group with no saved list.

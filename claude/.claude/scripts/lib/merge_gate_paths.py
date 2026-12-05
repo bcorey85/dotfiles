@@ -20,9 +20,11 @@ EXCLUDED_NAMES = frozenset({"settings.json", "settings.local.json", "orchestrati
                            | format_files.PROMPT_MARKDOWN_NAMES)
 EXCLUDED_FILES = frozenset({
     "claude/.claude/scripts/tools/merge_gate.py",
+    "claude/.claude/scripts/tools/merge_gate_revert.py",
     "claude/.claude/scripts/tools/land_lane.py",
     "claude/.claude/scripts/lib/land_lane_calls.py",
     "claude/.claude/scripts/lib/merge_gate_paths.py",
+    "claude/.claude/scripts/lib/merge_gate_state.py",
     "claude/.claude/scripts/lib/path_list.py",
     "claude/.claude/scripts/lib/github_run.py",
     "claude/.claude/scripts/tools/suite_receipt.py",

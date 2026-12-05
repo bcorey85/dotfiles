@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1426 changes
+1427 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Add git_preflight.py and auto-merge docs/rule-anchors.md](notes/2026-12-04-add-git-preflight-py-and-auto-merge-docs-rule.md) [rule/claude-md] Add read-only git_preflight.py to verify patches, pre-commit hooks, remote conflicts, and trunk branch before user-facing git commands, and register docs/rule-anchors.md for the built-page merge driver.
 * [Register toolkit skills and support Antigravity CLI transcripts in hillclimb](notes/2026-12-04-register-toolkit-skills-and-support-antigravity.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste] Stow ~/.gemini/config/skills.json for agy skill discovery, add agy conversation and subagent transcript support to hillclimb scripts, and update hillclimb skill prose for agy.
 * [One command reverts the last auto-merged dotfiles change and pauses the merge gate](notes/2026-12-04-one-command-reverts-the-last-auto-merged-dotfiles.md) [script/merge-gate, script/merge-gate-revert] merge_gate_revert.py reverts the newest gate merge on master and pauses merge_gate.py; merge_gate.py records merges, refuses while paused, and self-pauses when the 30-day revert rate reaches 20%.
 * [hillclimb_session_waste totals recurring per-source toolkit context cost across sessions](notes/2026-12-04-hillclimb-session-waste-totals-recurring-per.md) [skill/hillclimb] A new tool totals startup files, hook text, skill and agent loads, repeated identical tool calls, and refused calls across recent sessions on this machine, fresh tokens apart from cache reads.

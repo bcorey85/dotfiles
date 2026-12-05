@@ -2,6 +2,7 @@
 
 A stand-in `claude` on PATH answers each call with a canned reply chosen by the agent of the call. Set
 REVIEW_LOOP_SCRIPT to run against another copy, such as a staged one."""
+
 import collections
 import importlib.util
 import json
@@ -61,7 +62,7 @@ AGENT_ID = "agent-1"
 FINDING_ID = re.compile(r"[0-9a-f]{16}")
 PLAN_CHANGE_STATUS = handback.STATUSES[2]
 
-FAKE_CLAUDE = '''#!/usr/bin/env python3
+FAKE_CLAUDE = """#!/usr/bin/env python3
 import fcntl
 import json
 import os
@@ -154,7 +155,7 @@ if not reply.get("no_transcript"):
 if not reply.get("no_json"):
     print(json.dumps({"result": reply.get("result", ""), "session_id": session_id, "usage": usage}))
 sys.exit(reply.get("exit", 0))
-'''
+"""
 
 APP_BEFORE = "limit = 1\nlimit = 2\nlimit = 3\nlimit = 4\nlimit = 5\n"
 APP_AFTER_EDIT = "limit = 1\nlimit = 2\nlimit = 3\nlimit = 4\nlimit = 6\n"
@@ -167,14 +168,18 @@ NOTES_HOLDER = {"path": "notes.py", "session": "lane-b", "claim": "dirty at the 
 SCRATCH_HOLDER = {"path": "held_scratch.txt", "session": "lane-b", "claim": "dirty at the run start, unchanged now"}
 HELD_FILE_REASON = review_loop_held.held_reason(NOTES_HOLDER)
 SCOPED_WITH_NOTES_HELD = "files: app.py\n" + f"held-by: {json.dumps([NOTES_HOLDER])}\n"
-FIX_REVIEW = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-              "Overall Assessment: NEEDS CHANGES\n")
+FIX_REVIEW = (
+    "## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+    "Overall Assessment: NEEDS CHANGES\n"
+)
 # A check starts with this to fail only with the diff: the base run on HEAD has no diff and passes.
 FAILS_ONLY_WITH_THE_DIFF = "git diff --quiet HEAD -- app.py && exit 0; "
 CLOSED = '{"receipt": "one exit, all re-read", "open": []}'
 OPEN_MEMBER = {"receipt": "one member still open", "open": ["`app.py:4` the same limit is wrong here too"]}
-LATE_FIX = ("## Fix\n- `app.py:5` the last limit skips the unit\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-            "Overall Assessment: NEEDS CHANGES\n")
+LATE_FIX = (
+    "## Fix\n- `app.py:5` the last limit skips the unit\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+    "Overall Assessment: NEEDS CHANGES\n"
+)
 FIX_THEN_CLEAN = {
     "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
     "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
@@ -200,9 +205,11 @@ class SkipHeldItemsTest(unittest.TestCase):
 
         repo = pathlib.Path("/work/repo")
         first_kept, first_held = review_loop_held.skip_held_items(
-            [held_item, real_item], {"notes.py"}, {"app.py"}, held_unfixed, repo, holders)
+            [held_item, real_item], {"notes.py"}, {"app.py"}, held_unfixed, repo, holders
+        )
         second_kept, second_held = review_loop_held.skip_held_items(
-            [held_item], {"notes.py"}, {"app.py"}, held_unfixed, repo, holders)
+            [held_item], {"notes.py"}, {"app.py"}, held_unfixed, repo, holders
+        )
 
         self.assertEqual((first_kept, first_held), ([real_item], [held_item]))
         self.assertEqual((second_kept, second_held), ([], [held_item]))
@@ -213,7 +220,8 @@ class SkipHeldItemsTest(unittest.TestCase):
         held_unfixed = []
 
         kept, held_items = review_loop_held.skip_held_items(
-            [held_item], {"notes.py"}, set(), held_unfixed, pathlib.Path("/work/repo"), {})
+            [held_item], {"notes.py"}, set(), held_unfixed, pathlib.Path("/work/repo"), {}
+        )
 
         self.assertEqual((kept, held_items, held_unfixed), ([held_item], [], []))
 
@@ -224,8 +232,7 @@ class PriorIssueEntriesTest(unittest.TestCase):
         fixed = finding_record.parse_finding("`app.py:2` the limit is wrong for `limit`")
         skipped = finding_record.parse_finding("`lib.py:3` the name is bad")
 
-        entries = load_script_module().prior_issue_entries(
-            [put_back, fixed, skipped], {3: "not a bug"}, [put_back])
+        entries = load_script_module().prior_issue_entries([put_back, fixed, skipped], {3: "not a bug"}, [put_back])
 
         self.assertEqual([entry["status"] for entry in entries], ["partial", "fixed", "skipped"])
         self.assertEqual(entries[0]["reason"], "the loop put the file back to keep a recorded ruling")
@@ -260,7 +267,6 @@ class SplitHeldFindingsTest(unittest.TestCase):
                 kept, held_items = review_loop_held.split_held_findings([item], held, owned, repo)
                 self.assertEqual((kept, held_items), ([], [item]) if is_held else ([item], []))
 
-
     def test_an_exact_path_to_an_owned_root_file_is_kept_beside_a_held_nested_file_of_the_same_name(self):
         with tempfile.TemporaryDirectory() as directory:
             (pathlib.Path(directory) / "notes.py").write_text("a = 1\n")
@@ -278,22 +284,27 @@ class ImplicitHoldersTest(unittest.TestCase):
         found = None
         if live_row is not None:
             found = review_loop_held.dirty_writers.HolderPaths(live_row, list(written))
-        with mock.patch.object(review_loop_held.dirty_writers, "holder_with_paths",
-                               return_value=found) as lookup:
+        with mock.patch.object(review_loop_held.dirty_writers, "holder_with_paths", return_value=found) as lookup:
             result = review_loop_held.implicit_holders(
-                "/repo", {"theirs.py", "named.py"}, known or {"named.py": {}}, list(only_files), "own-id")
+                "/repo", {"theirs.py", "named.py"}, known or {"named.py": {}}, list(only_files), "own-id"
+            )
         return result, lookup
 
     def test_a_dirty_file_outside_the_file_scope_is_held_by_the_live_other_session(self):
         result, lookup = self.holders(self.OTHER)
 
         lookup.assert_called_once_with("/repo", ["theirs.py"], "own-id")
-        self.assertEqual(result, {"theirs.py": review_loop_held.holder_row(
-            "theirs.py", "lane-b", "dirty, outside the run's --file scope")})
+        self.assertEqual(
+            result,
+            {"theirs.py": review_loop_held.holder_row("theirs.py", "lane-b", "dirty, outside the run's --file scope")},
+        )
 
     def test_only_the_files_the_proven_writer_wrote_are_held(self):
-        with mock.patch.object(review_loop_held.dirty_writers, "holder_with_paths",
-                               return_value=review_loop_held.dirty_writers.HolderPaths(self.OTHER, ["a.py"])):
+        with mock.patch.object(
+            review_loop_held.dirty_writers,
+            "holder_with_paths",
+            return_value=review_loop_held.dirty_writers.HolderPaths(self.OTHER, ["a.py"]),
+        ):
             result = review_loop_held.implicit_holders("/repo", {"a.py", "b.py"}, {}, ["app.py"], "own-id")
 
         self.assertEqual(list(result), ["a.py"])
@@ -326,6 +337,7 @@ class RulingCheckHost(review_loop_ruling_check.RulingCheck):
     """The host surface RulingCheck needs: keep_open records `kept_open`; drop_open removes findings from
     `open_fixes`; coder_held_files returns `held`; findings_on_reverted_paths returns the findings listed in
     `reverted_findings`; keep_unreverted_open is the real one."""
+
     reverted_findings = ()
     held = frozenset()
     open_fixes: typing.ClassVar[list] = ["on-claude-md"]
@@ -403,17 +415,30 @@ class ClosureCheckTest(unittest.TestCase):
         def claude_call(*_args, **_kwargs):
             return reply
 
-        return review_loop_closure.closure_check(pathlib.Path("/repo"), pathlib.Path("/out"), ["app.py:3 - limit"],
-                                                 claude_call)
+        return review_loop_closure.closure_check(
+            pathlib.Path("/repo"), pathlib.Path("/out"), ["app.py:3 - limit"], claude_call
+        )
 
     def test_a_receipt_with_a_raw_quote_still_reads_its_open_list(self):
         cases = [
-            ("empty open list", 'Done.\n{"receipt": "load_state(repo)["stage"] re-read", "open": []}', [],
-             'load_state(repo)["stage"] re-read'),
-            ("one open member", '{"receipt": "a "b" c", "open": ["app.py:4 - same limit - fix it"]}',
-             ["app.py:4 - same limit - fix it"], 'a "b" c'),
-            ("receipt ending in an escaped quote", '{"receipt": "a "b" and \\"c\\"", "open": []}', [],
-             'a "b" and \\"c\\"'),
+            (
+                "empty open list",
+                'Done.\n{"receipt": "load_state(repo)["stage"] re-read", "open": []}',
+                [],
+                'load_state(repo)["stage"] re-read',
+            ),
+            (
+                "one open member",
+                '{"receipt": "a "b" c", "open": ["app.py:4 - same limit - fix it"]}',
+                ["app.py:4 - same limit - fix it"],
+                'a "b" c',
+            ),
+            (
+                "receipt ending in an escaped quote",
+                '{"receipt": "a "b" and \\"c\\"", "open": []}',
+                [],
+                'a "b" and \\"c\\"',
+            ),
             ("no receipt key", 'Done.\n{"open": [], "note": "a "b""}', [], ""),
         ]
         for message, reply, expected, expected_receipt in cases:
@@ -485,8 +510,9 @@ class SkipLabelsTest(unittest.TestCase):
             (repo / "mine.py").unlink()
             return []
 
-        loop = types.SimpleNamespace(repo=repo, out=repo / "out", iter_count=1, dispatches=[], reviewer_model="",
-                                     review_request=mock.Mock())
+        loop = types.SimpleNamespace(
+            repo=repo, out=repo / "out", iter_count=1, dispatches=[], reviewer_model="", review_request=mock.Mock()
+        )
         with mock.patch.object(module.reviewer_dispatch, "request_round", request_round):
             self.addCleanup(module.review_loop_untracked.UNTRACKED_FAULTS.clear)
             module.LoopRun.reviews_from_main(loop)
@@ -511,10 +537,19 @@ class SkipLabelsTest(unittest.TestCase):
             fast_done.set()
             return 0, '{"result": "ok"}', ""
 
-        requests = [module.ReviewRequest("review1-slow", "slow", "p"),
-                    module.ReviewRequest("review1-fast", "fast", "p")]
-        loop = types.SimpleNamespace(repo=repo, out=repo / "out", iter_count=1, dispatches=["slow", "fast"],
-                                     reviewer_model="", reviewers="", read_review=lambda text: text)
+        requests = [
+            module.ReviewRequest("review1-slow", "slow", "p"),
+            module.ReviewRequest("review1-fast", "fast", "p"),
+        ]
+        loop = types.SimpleNamespace(
+            repo=repo,
+            out=repo / "out",
+            iter_count=1,
+            dispatches=["slow", "fast"],
+            reviewer_model="",
+            reviewers="",
+            read_review=lambda text: text,
+        )
         loop.review_request = lambda dispatch: requests[loop.dispatches.index(dispatch)]
         loop.review_one = lambda request: module.LoopRun.review_one(loop, request)
         self.addCleanup(module.review_loop_untracked.UNTRACKED_FAULTS.clear)
@@ -557,10 +592,12 @@ class WithoutRevertedTest(unittest.TestCase):
             diff_files[name] = pathlib.Path(folder.name) / f"{name}.diff"
             diff_files[name].write_text("diff")
             review_loop_closure.FIX_DIFF_STATS.append(
-                {"path": name, "added": 1, "removed": 0, "diff_file": str(diff_files[name])})
+                {"path": name, "added": 1, "removed": 0, "diff_file": str(diff_files[name])}
+            )
         self.addCleanup(review_loop_closure.FIX_DIFF_STATS.clear)
         result = review_loop_coder.CoderResult(
-            "Fixed 1.", ["--- a/app.py\n+++ b/app.py", "--- a/CLAUDE.md\n+++ b/CLAUDE.md"], ["app.py", "CLAUDE.md"])
+            "Fixed 1.", ["--- a/app.py\n+++ b/app.py", "--- a/CLAUDE.md\n+++ b/CLAUDE.md"], ["app.py", "CLAUDE.md"]
+        )
 
         kept = review_loop_coder.without_reverted(result, ["CLAUDE.md"], 0)
 
@@ -625,15 +662,29 @@ class ReviewLoopHarness:
         git(self.repo, "commit", "-q", "-m", "files")
 
     def prompt_file_text(self, header_extra="", footer=""):
-        return ("mode: review-first\ncaller: code\nlane: code\nplan: plan.md\nphase: 2\n"
-                f"{header_extra}\nhandoff:\n  files:\n    - path: app.py\n{footer}")
+        return (
+            "mode: review-first\ncaller: code\nlane: code\nplan: plan.md\nphase: 2\n"
+            f"{header_extra}\nhandoff:\n  files:\n    - path: app.py\n{footer}"
+        )
 
     def script_command(self, prompt, session=SESSION):
         gate_flags = [flag for command in getattr(self, "gate_commands", []) for flag in ("--gate-command", command)]
         if getattr(self, "gates_every_run", False):
             gate_flags.append("--gates-every-run")
-        return [sys.executable, str(SCRIPT), str(self.repo), "--state-dir", str(self.state_dir), "--session", session,
-                "--agent-id", AGENT_ID, "--prompt-file", str(prompt), *gate_flags]
+        return [
+            sys.executable,
+            str(SCRIPT),
+            str(self.repo),
+            "--state-dir",
+            str(self.state_dir),
+            "--session",
+            session,
+            "--agent-id",
+            AGENT_ID,
+            "--prompt-file",
+            str(prompt),
+            *gate_flags,
+        ]
 
     def run_script(self, scenario, header_extra="", quality_check=None, claude_md=None, footer="", session=SESSION):
         if quality_check:
@@ -676,11 +727,13 @@ class ReviewLoopHarness:
 
 class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_converged_two_round_run_writes_packet_and_rows(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         row, packet = self.stored_packet()
@@ -705,8 +758,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         usage = self.usage_rows()
         self.assertEqual(len(usage), 1)
-        self.assertEqual((usage[0]["agent"], usage[0]["model"], usage[0]["driver"]),
-                         ("review-loop", "script", "script"))
+        self.assertEqual(
+            (usage[0]["agent"], usage[0]["model"], usage[0]["driver"]), ("review-loop", "script", "script")
+        )
         self.assertEqual((usage[0]["calls"], usage[0]["tokens"]), (4, 80))
 
     def answer_round(self, round_number, text, process):
@@ -728,8 +782,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.fake_dir / "scenario.json").write_text(json.dumps(FIX_THEN_CLEAN))
         prompt = self.scratch / "prompt.txt"
         prompt.write_text(self.prompt_file_text())
-        process = subprocess.Popen([*self.script_command(prompt), "--reviewers", "main"], stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, env=self.env)
+        process = subprocess.Popen(
+            [*self.script_command(prompt), "--reviewers", "main"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=self.env,
+        )
         self.addCleanup(process.kill)
 
         first = self.answer_round(1, FIX_REVIEW, process)
@@ -737,18 +796,24 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         _stdout, stderr = process.communicate(timeout=120)
 
         self.assertEqual(process.returncode, 0, stderr)
-        self.assertEqual([(request["role"], request["agent"]) for request in first + second],
-                         [("review1-code-reviewer", "code-reviewer"), ("review2-code-reviewer", "code-reviewer")])
+        self.assertEqual(
+            [(request["role"], request["agent"]) for request in first + second],
+            [("review1-code-reviewer", "code-reviewer"), ("review2-code-reviewer", "code-reviewer")],
+        )
         self.assertIn("app.py", pathlib.Path(first[0]["prompt_file"]).read_text())
         self.assertNotIn("code-reviewer", [call["key"] for call in self.fake_calls()])
         _row, packet = self.stored_packet()
         self.assertEqual((packet["status"], packet["iter"]), ("converged", 2))
         self.assertEqual(packet["fixed"][0]["file_line"], "app.py:2")
-        calls = [json.loads(line)
-                 for line in (self.state_dir / "loop-script" / AGENT_ID / "calls.jsonl").read_text().splitlines()]
+        calls = [
+            json.loads(line)
+            for line in (self.state_dir / "loop-script" / AGENT_ID / "calls.jsonl").read_text().splitlines()
+        ]
         main_rows = [call for call in calls if call.get("via") == "main"]
-        self.assertEqual([(call["role"], call["tokens"]) for call in main_rows],
-                         [("review1-code-reviewer", 0), ("review2-code-reviewer", 0)])
+        self.assertEqual(
+            [(call["role"], call["tokens"]) for call in main_rows],
+            [("review1-code-reviewer", 0), ("review2-code-reviewer", 0)],
+        )
 
     def findings_header(self, *findings):
         findings_file = self.scratch / "findings.json"
@@ -756,11 +821,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         return f"mode: fix-first\nfindings: {findings_file}\n"
 
     def test_a_fix_first_run_sends_the_given_findings_to_the_coder_before_any_reviewer(self):
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:2 the limit is wrong for `limit`"))
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header("app.py:2 the limit is wrong for `limit`"),
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         keys = [call["key"] for call in self.fake_calls()]
@@ -771,12 +839,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["files_touched"], ["app.py"])
 
     def test_a_fix_first_run_marks_only_the_callers_skip_as_given_in_the_packet(self):
-        completed = self.run_script({
-            "coder": [{"result": "SKIPPED 1: the caller's wording is off", "edits": {"app.py": APP_FIXED}},
-                      {"result": "SKIPPED 1: the limit is meant to be 5", "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:3 the caller's finding [bug]"))
+        completed = self.run_script(
+            {
+                "coder": [
+                    {"result": "SKIPPED 1: the caller's wording is off", "edits": {"app.py": APP_FIXED}},
+                    {"result": "SKIPPED 1: the limit is meant to be 5", "edits": {"app.py": APP_FIXED}},
+                ],
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header("app.py:3 the caller's finding [bug]"),
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -788,11 +861,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_fix_first_finding_the_coder_re_asks_in_open_questions_is_skipped_not_fixed(self):
         report = 'Reworded the message.\nOPEN QUESTIONS: ["app.py:2 should the limit be denied instead?"]'
-        completed = self.run_script({
-            "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:2 Proposed change: deny the limit") + self.USER_RULED_HEADER)
+        completed = self.run_script(
+            {
+                "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header("app.py:2 Proposed change: deny the limit") + self.USER_RULED_HEADER,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -805,11 +881,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_fix_first_finding_a_session_ruled_and_the_coder_re_asks_is_skipped_not_fixed(self):
         report = 'Reworded the message.\nOPEN QUESTIONS: ["app.py:2 should the limit be denied instead?"]'
-        completed = self.run_script({
-            "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:2 Proposed change: deny the limit") + "session-ruled: 1\n")
+        completed = self.run_script(
+            {
+                "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header("app.py:2 Proposed change: deny the limit") + "session-ruled: 1\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -835,23 +914,46 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         return self.run_script(scenario, header_extra=header)
 
     def test_a_fix_pass_that_keeps_what_a_ruling_dropped_is_put_back_and_stops_the_run(self):
-        against = json.dumps({"verdicts": [
-            {"ruling": "app.py:2 drop the prefix strip", "verdict": "against", "file": "app.py",
-             "kept": "the prefix strip"},
-            {"ruling": "app.py:2 other ruling", "verdict": "kept"},
-            {"ruling": "notes.py:1 second ruling", "verdict": "against", "file": "notes.py", "kept": "the dict"}]})
-        completed = self.ruled_run([against], header_extra="held files: notes.py\n",
-                                   edits={"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED,
-                                          "new_helper.py": "value = 1\n"})
+        against = json.dumps(
+            {
+                "verdicts": [
+                    {
+                        "ruling": "app.py:2 drop the prefix strip",
+                        "verdict": "against",
+                        "file": "app.py",
+                        "kept": "the prefix strip",
+                    },
+                    {"ruling": "app.py:2 other ruling", "verdict": "kept"},
+                    {
+                        "ruling": "notes.py:1 second ruling",
+                        "verdict": "against",
+                        "file": "notes.py",
+                        "kept": "the dict",
+                    },
+                ]
+            }
+        )
+        completed = self.ruled_run(
+            [against],
+            header_extra="held files: notes.py\n",
+            edits={"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED, "new_helper.py": "value = 1\n"},
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["status"], "critical-blocker")
-        self.assertEqual(packet["against_ruling"],
-                         [{"ruling": "app.py:2 drop the prefix strip", "file": "app.py", "kept": "the prefix strip"},
-                          {"ruling": "notes.py:1 second ruling", "file": "notes.py", "kept": "the dict"}])
-        self.assertIn("went against the accepted ruling on app.py: app.py:2 drop the prefix strip; it kept: the "
-                      "prefix strip. The pass was put back. fix pass", packet["blockers"][0])
+        self.assertEqual(
+            packet["against_ruling"],
+            [
+                {"ruling": "app.py:2 drop the prefix strip", "file": "app.py", "kept": "the prefix strip"},
+                {"ruling": "notes.py:1 second ruling", "file": "notes.py", "kept": "the dict"},
+            ],
+        )
+        self.assertIn(
+            "went against the accepted ruling on app.py: app.py:2 drop the prefix strip; it kept: the "
+            "prefix strip. The pass was put back. fix pass",
+            packet["blockers"][0],
+        )
         self.assertIn("on notes.py: notes.py:1 second ruling; it kept: the dict.", packet["blockers"][0])
         printed = self.review_fix_packet_output()
         self.assertIn("went against the accepted ruling on app.py: app.py:2 drop the prefix strip", printed)
@@ -859,8 +961,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("drop the prefix strip", json.dumps(packet["findings_remaining"]), "the finding stays open")
         self.assertFalse((self.repo / "new_helper.py").exists(), "a file the pass created is deleted")
         self.assertEqual((self.repo / "app.py").read_text(), APP_AFTER_EDIT)
-        self.assertEqual((self.repo / "notes.py").read_text(), NOTES_REFLOWED,
-                         "a held file with a holder row is not in the backup, so the put-back leaves it")
+        self.assertEqual(
+            (self.repo / "notes.py").read_text(),
+            NOTES_REFLOWED,
+            "a held file with a holder row is not in the backup, so the put-back leaves it",
+        )
         self.assertNotIn("code-reviewer", [call["key"] for call in self.fake_calls()])
         self.assertEqual(list(self.scratch.rglob("ruling-check/*/files")), [], "the backup is discarded")
 
@@ -901,8 +1006,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(self.judge_calls()), 1)
 
     def test_an_adopted_ruling_alone_makes_a_ruling_check_call(self):
-        row = {"number": 1, "text": "drop the prefix strip", "finding_text": None, "owner": "session",
-               "ruled_at": "2026-11-13 11:32:00Z"}
+        row = {
+            "number": 1,
+            "text": "drop the prefix strip",
+            "finding_text": None,
+            "owner": "session",
+            "ruled_at": "2026-11-13 11:32:00Z",
+        }
         completed = self.ruled_run(None, ruled_header=f"adopted: {json.dumps([row])}\n")
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
@@ -911,8 +1021,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_an_existing_file_a_ruled_finding_names_outside_the_pass_scope_is_put_back(self):
         helper_before = "helper = 1\n"
         self.commit_files({"helper.py": helper_before})
-        against = json.dumps({"verdicts": [
-            {"ruling": "helper.py:1 drop the helper", "verdict": "against", "file": "helper.py", "kept": "helper"}]})
+        against = json.dumps(
+            {
+                "verdicts": [
+                    {
+                        "ruling": "helper.py:1 drop the helper",
+                        "verdict": "against",
+                        "file": "helper.py",
+                        "kept": "helper",
+                    }
+                ]
+            }
+        )
         scenario = {
             "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "helper.py": "helper = 2\n"}}],
             "ruling-check": [{"result": against}],
@@ -927,12 +1047,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.commit_files({"held_extra.py": "held = 1\n"})
         held_before = "held = 5\n"
         (self.repo / "held_extra.py").write_text(held_before)
-        against = json.dumps({"verdicts": [
-            {"ruling": "app.py:2 drop the prefix strip", "verdict": "against", "file": "app.py",
-             "kept": "the prefix strip"}]})
+        against = json.dumps(
+            {
+                "verdicts": [
+                    {
+                        "ruling": "app.py:2 drop the prefix strip",
+                        "verdict": "against",
+                        "file": "app.py",
+                        "kept": "the prefix strip",
+                    }
+                ]
+            }
+        )
         # A run scoped to app.py holds the dirty held_extra.py; with no other live session it has no holder row.
-        completed = self.ruled_run([against], header_extra="files: app.py\n",
-                                   edits={"app.py": APP_FIXED, "held_extra.py": "held = 2\n"})
+        completed = self.ruled_run(
+            [against], header_extra="files: app.py\n", edits={"app.py": APP_FIXED, "held_extra.py": "held = 2\n"}
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual((self.repo / "held_extra.py").read_bytes(), held_before.encode())
@@ -940,14 +1070,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def assert_claude_md_finding_in_ask_after_ruling_check(self, replies):
         """A ruled run whose coder edits CLAUDE.md and app.py, the judge answering `replies`."""
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-            "ruling-check": [{"result": reply} for reply in replies],
-        }, header_extra=self.findings_header("CLAUDE.md:1 Proposed change: reword the rule",
-                                             "app.py:2 Proposed change: drop the prefix strip")
-                        + "session-ruled: 1, 2\n")
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+                "ruling-check": [{"result": reply} for reply in replies],
+            },
+            header_extra=self.findings_header(
+                "CLAUDE.md:1 Proposed change: reword the rule", "app.py:2 Proposed change: drop the prefix strip"
+            )
+            + "session-ruled: 1, 2\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -956,8 +1090,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual((self.repo / "CLAUDE.md").read_text(), "Quality check: `true`\n")
 
     def test_a_claude_md_finding_lands_in_ask_when_the_judge_finds_the_pass_against_a_ruling(self):
-        against = json.dumps({"verdicts": [
-            {"ruling": "app.py:2 drop the prefix strip", "verdict": "against", "file": "app.py", "kept": "k"}]})
+        against = json.dumps(
+            {
+                "verdicts": [
+                    {"ruling": "app.py:2 drop the prefix strip", "verdict": "against", "file": "app.py", "kept": "k"}
+                ]
+            }
+        )
         self.assert_claude_md_finding_in_ask_after_ruling_check([against])
 
     def test_a_claude_md_finding_lands_in_ask_when_the_judge_reply_cannot_be_read(self):
@@ -972,8 +1111,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         ruling_lines = [line for line in prompt.splitlines() if line.startswith("- [")]
         self.assertEqual(len(ruling_lines), 1, "a text held as user_ruled and session_ruled shows once")
         self.assertTrue(ruling_lines[0].startswith("- [user_ruled] "), ruling_lines[0])
-        marked = review_loop_prompts.user_ruled_issue("app.py:2 Proposed change: drop the prefix strip",
-                                                      "2026-11-13 11:32:00Z")
+        marked = review_loop_prompts.user_ruled_issue(
+            "app.py:2 Proposed change: drop the prefix strip", "2026-11-13 11:32:00Z"
+        )
         self.assertEqual(ruling_lines[0], f"- [user_ruled] {marked}", "the judge sees the mark the coder saw")
         self.assertNotIn("[accepted]", prompt)
         self.assertNotIn("[rejected]", prompt)
@@ -988,8 +1128,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertTrue(ruling_lines[0].startswith("- [session_ruled] "), ruling_lines[0])
 
     def test_the_judge_prompt_tags_an_adopted_ruling_as_adopted(self):
-        row = {"number": 1, "text": "drop the prefix strip", "finding_text": None, "owner": "session",
-               "ruled_at": "2026-11-13 11:32:00Z"}
+        row = {
+            "number": 1,
+            "text": "drop the prefix strip",
+            "finding_text": None,
+            "owner": "session",
+            "ruled_at": "2026-11-13 11:32:00Z",
+        }
         completed = self.ruled_run(None, ruled_header=f"adopted: {json.dumps([row])}\n")
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
@@ -1143,8 +1288,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         result = types.SimpleNamespace(changed=["app.py"], reverted=["CLAUDE.md"], diffs=["d"])
         backup = file_backup.Backup(self.repo, self.scratch / "copies", [], [])
 
-        failing = mock.patch.object(review_loop_ruling_check, "reply_with_one_retry",
-                                    side_effect=review_loop_ruling_check.ModelCallError("down"))
+        failing = mock.patch.object(
+            review_loop_ruling_check,
+            "reply_with_one_retry",
+            side_effect=review_loop_ruling_check.ModelCallError("down"),
+        )
         with failing, self.assertRaises(review_loop_ruling_check.RulingCheckFaultError):
             host.check_rulings_kept("fix-1", ["on-claude-md", "on-app"], result, backup)
 
@@ -1152,28 +1300,37 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(host.open_fixes, [])
 
     def test_a_code_edit_against_a_no_code_ruling_reaches_the_packet_and_the_next_reviewer_prompt(self):
-        ruled = ruled_change_text.changed_text("app.py:2 [bug] Proposed change: deny the limit",
-                                               "Make no code change.", ruled_change_text.USER_CLAUSE)
-        completed = self.run_script({
-            "coder": [{"result": "Reworded the message.", "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header(ruled))
+        ruled = ruled_change_text.changed_text(
+            "app.py:2 [bug] Proposed change: deny the limit", "Make no code change.", ruled_change_text.USER_CLAUSE
+        )
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Reworded the message.", "edits": {"app.py": APP_FIXED}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header(ruled),
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
-        self.assertEqual(packet["no_code_ruling_broken"],
-                         [{"ruling": "app.py:2 Make no code change.", "file": "app.py"}])
+        self.assertEqual(
+            packet["no_code_ruling_broken"], [{"ruling": "app.py:2 Make no code change.", "file": "app.py"}]
+        )
         reviewer_prompt = [call for call in self.fake_calls() if call["key"] == "code-reviewer"][-1]["prompt"]
         self.assertIn(review_loop_prompts.NO_CODE_REVIEW_RULE, reviewer_prompt)
         self.assertIn("Make no code change.", reviewer_prompt)
 
     def test_a_coder_that_dies_after_editing_against_a_no_code_ruling_still_reaches_the_packet(self):
-        ruled = ruled_change_text.changed_text("app.py:2 [bug] Proposed change: deny the limit",
-                                               "Make no code change.", ruled_change_text.USER_CLAUSE)
-        completed = self.run_script({
-            "coder": [{"result": "Prompt is too long", "edits": {"app.py": APP_FIXED}, "exit": 1}],
-        }, header_extra=self.findings_header(ruled))
+        ruled = ruled_change_text.changed_text(
+            "app.py:2 [bug] Proposed change: deny the limit", "Make no code change.", ruled_change_text.USER_CLAUSE
+        )
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Prompt is too long", "edits": {"app.py": APP_FIXED}, "exit": 1}],
+            },
+            header_extra=self.findings_header(ruled),
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1181,14 +1338,28 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["no_code_ruling_broken"], [{"ruling": ruling, "file": "app.py"}])
 
     def test_a_no_code_ruling_edit_the_judge_puts_back_leaves_no_broken_entry_in_the_packet(self):
-        ruled = ruled_change_text.changed_text("app.py:2 [bug] Proposed change: deny the limit",
-                                               "Make no code change.", ruled_change_text.USER_CLAUSE)
-        against = json.dumps({"verdicts": [
-            {"ruling": "app.py:2 Make no code change.", "verdict": "against", "file": "app.py", "kept": "the edit"}]})
-        completed = self.run_script({
-            "coder": [{"result": "Reworded the message.", "edits": {"app.py": APP_FIXED}}],
-            "ruling-check": [{"result": against}],
-        }, header_extra=self.findings_header(ruled) + "user-ruled: 1\nuser-ruled-at: 2026-11-13 11:32:00Z\n")
+        ruled = ruled_change_text.changed_text(
+            "app.py:2 [bug] Proposed change: deny the limit", "Make no code change.", ruled_change_text.USER_CLAUSE
+        )
+        against = json.dumps(
+            {
+                "verdicts": [
+                    {
+                        "ruling": "app.py:2 Make no code change.",
+                        "verdict": "against",
+                        "file": "app.py",
+                        "kept": "the edit",
+                    }
+                ]
+            }
+        )
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Reworded the message.", "edits": {"app.py": APP_FIXED}}],
+                "ruling-check": [{"result": against}],
+            },
+            header_extra=self.findings_header(ruled) + "user-ruled: 1\nuser-ruled-at: 2026-11-13 11:32:00Z\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1249,11 +1420,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn(path, packet["dropped_asks"][0])
 
     def test_a_coder_edit_to_a_claude_md_file_is_reverted_and_reported_as_a_dropped_ask(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1262,25 +1435,28 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual((self.repo / "CLAUDE.md").read_text(), "Quality check: `true`\n")
 
     def test_a_finding_whose_only_edit_was_a_reverted_claude_md_is_skipped_not_fixed(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["fixed"], [])
-        self.assertEqual([entry["reason"] for entry in packet["skipped_fp"]],
-                         ["the coder made no change"])
+        self.assertEqual([entry["reason"] for entry in packet["skipped_fp"]], ["the coder made no change"])
 
-    CLAUDE_MD_FIX_REVIEW = FIX_REVIEW.replace("`app.py:2` the limit is wrong for `limit`",
-                                              "`CLAUDE.md:1` the rule is wrong for `limit`")
+    CLAUDE_MD_FIX_REVIEW = FIX_REVIEW.replace(
+        "`app.py:2` the limit is wrong for `limit`", "`CLAUDE.md:1` the rule is wrong for `limit`"
+    )
 
     def assert_one_user_only_ask_on_claude_md(self, packet):
         """The reverted approval-file edit is one user-only ask carrying the finding's change, never an open fix."""
-        self.assertEqual([(entry["file_line"], entry.get("user_only")) for entry in packet["ask"]],
-                         [("CLAUDE.md:1", True)])
+        self.assertEqual(
+            [(entry["file_line"], entry.get("user_only")) for entry in packet["ask"]], [("CLAUDE.md:1", True)]
+        )
         self.assertIn("the rule is wrong for `limit`", packet["ask"][0]["change"])
         self.assertEqual(packet["findings_remaining"], [])
         self.assertEqual(packet["skipped_fp"], [])
@@ -1290,38 +1466,50 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual((self.repo / "CLAUDE.md").read_text(), "Quality check: `true`\n")
 
     def test_a_coder_failure_that_edited_claude_md_leaves_one_user_only_ask_not_an_open_fix(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}],
-            "coder": [{"result": "Prompt is too long", "edits": {"CLAUDE.md": "# Rules\n"}, "exit": 1}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}],
+                "coder": [{"result": "Prompt is too long", "edits": {"CLAUDE.md": "# Rules\n"}, "exit": 1}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assert_one_user_only_ask_on_claude_md(packet)
 
     def test_a_claude_md_finding_left_open_by_a_plan_held_skip_leaves_no_open_fix_when_a_later_coder_failure_reverts_it(
-            self):
-        plan_held_skip = ("Skipped 1: needs the user's sign-off.\nPLAN-IMPACT:\n  assumed: AC2 as written\n"
-                          "  found: the rule is wrong for `limit`\n  changes: the wording\n"
-                          "  acceptance_criteria: AC2\n  cause: plan\nPLAN-IMPACT: yes")
-        completed = self.run_script({
-            "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}, {"result": self.CLAUDE_MD_FIX_REVIEW}],
-            "coder": [{"result": plan_held_skip},
-                      {"result": "Prompt is too long", "edits": {"CLAUDE.md": "# Rules\n"}, "exit": 1}],
-        })
+        self,
+    ):
+        plan_held_skip = (
+            "Skipped 1: needs the user's sign-off.\nPLAN-IMPACT:\n  assumed: AC2 as written\n"
+            "  found: the rule is wrong for `limit`\n  changes: the wording\n"
+            "  acceptance_criteria: AC2\n  cause: plan\nPLAN-IMPACT: yes"
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}, {"result": self.CLAUDE_MD_FIX_REVIEW}],
+                "coder": [
+                    {"result": plan_held_skip},
+                    {"result": "Prompt is too long", "edits": {"CLAUDE.md": "# Rules\n"}, "exit": 1},
+                ],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["findings_remaining"], [])
-        self.assertEqual([(entry["file_line"], entry.get("user_only")) for entry in packet["ask"]],
-                         [("CLAUDE.md:1", True)])
+        self.assertEqual(
+            [(entry["file_line"], entry.get("user_only")) for entry in packet["ask"]], [("CLAUDE.md:1", True)]
+        )
 
     def test_a_finding_on_a_reverted_claude_md_becomes_a_user_only_ask_when_the_coder_also_changed_another_file(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1330,32 +1518,38 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn(review_loop_findings.REVERTED_APPROVAL_EDIT_REASON, packet["dropped_asks"][0])
 
     def test_a_finding_on_a_reverted_claude_md_is_a_user_only_ask_not_skipped_when_it_was_the_only_edit(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": self.CLAUDE_MD_FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assert_one_user_only_ask_on_claude_md(packet)
 
     def test_a_coder_created_agents_md_file_is_removed_and_reported_as_a_dropped_ask(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "AGENTS.md": "# Rules\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "AGENTS.md": "# Rules\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assert_reverted_and_reported(packet, "AGENTS.md")
 
     def test_a_coder_that_dies_after_editing_a_claude_md_file_still_reports_the_reverted_edit(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": "Prompt is too long", "edits": {"CLAUDE.md": "# Rules\n"}, "exit": 1}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}],
+                "coder": [{"result": "Prompt is too long", "edits": {"CLAUDE.md": "# Rules\n"}, "exit": 1}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1365,22 +1559,27 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_coder_edit_to_a_claude_md_file_the_user_accepted_the_ask_for_files_no_new_ask(self):
         ask_text = accepted_approval_ask_text("CLAUDE.md")
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header(ask_text) + self.USER_RULED_HEADER)
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "CLAUDE.md": "# Rules\n"}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header(ask_text) + self.USER_RULED_HEADER,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["ask"], [])
 
     def test_a_coder_edit_to_a_file_that_only_ends_in_claude_md_files_no_ask(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "NOT_CLAUDE.md": "# Notes\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "NOT_CLAUDE.md": "# Notes\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1388,11 +1587,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_fix_first_finding_the_user_did_not_rule_on_stays_fixed_when_open_questions_name_it(self):
         report = 'Reworded the message.\nOPEN QUESTIONS: ["app.py:2 should the limit be denied instead?"]'
-        completed = self.run_script({
-            "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:2 Proposed change: deny the limit"))
+        completed = self.run_script(
+            {
+                "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header("app.py:2 Proposed change: deny the limit"),
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1400,11 +1602,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([entry["finding"] for entry in packet["fixed"]], ["app.py:2 Proposed change: deny the limit"])
 
     def test_a_fix_first_run_marks_a_no_change_skip_as_given_in_the_packet(self):
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1."}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header("app.py:2 the limit is wrong for `limit`"))
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Fixed 1."}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header("app.py:2 the limit is wrong for `limit`"),
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1414,8 +1619,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_base_line_reviews_the_commits_since_that_ref(self):
         base = git(self.repo, "rev-parse", "HEAD")
         self.commit_files({"app.py": APP_AFTER_EDIT})
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
-                                    header_extra=f"base: {base}\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
+            header_extra=f"base: {base}\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         reviews = [call for call in self.fake_calls() if call["key"] == "code-reviewer"]
@@ -1426,8 +1633,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_the_packet_names_the_base_as_given_and_the_base_used(self):
         base = git(self.repo, "rev-parse", "HEAD")
         self.commit_files({"app.py": APP_AFTER_EDIT})
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
-                                    header_extra=f"base: {base}\ngiven-base: master\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
+            header_extra=f"base: {base}\ngiven-base: master\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1436,11 +1645,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_fix_the_coder_commits_on_a_clean_tree_counts_as_fixed_and_is_reviewed(self):
         base = git(self.repo, "rev-parse", "HEAD")
         self.commit_files({"app.py": APP_AFTER_EDIT})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "commit_all": True}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=f"base: {base}\n")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "commit_all": True}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=f"base: {base}\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(git(self.repo, "log", "-1", "--format=%s"), "mid-loop")
@@ -1453,11 +1665,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("+limit = 20", reviews[1]["prompt"] + self.round_fix_diff_text())
 
     def test_a_fix_the_coder_commits_on_a_dirty_tree_is_reviewed_as_its_own_diff(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "commit_all": True}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "commit_all": True}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1476,8 +1690,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         return "\n".join(diff.read_text() for diff in diffs)
 
     def test_a_files_line_scopes_the_review_to_those_files(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
-                                    header_extra="files: notes.py\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
+            header_extra="files: notes.py\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         reviews = [call for call in self.fake_calls() if call["key"] == "code-reviewer"]
@@ -1490,11 +1706,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         theirs = "value = {'a': 1, 'b': 3}  # another session's edit\n"
         (self.repo / "notes.py").write_text(theirs)
         review = FIX_REVIEW.replace("## Ask", "- `notes.py:1` the keys are out of order\n\n## Ask", 1)
-        completed = self.run_script({
-            "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits_when_named": {"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits_when_named": {"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED}}
+                ],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual((self.repo / "notes.py").read_bytes(), theirs.encode())
@@ -1504,8 +1725,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         for review_call in reviews:
             self.assertNotIn("notes.py", review_call["prompt"])
         coder = next(call for call in self.fake_calls() if call["key"] == "coder")
-        self.assertIn("Never edit these files: another session holds uncommitted edits in them. When an issue needs "
-                      "one of them, skip it and say so: notes.py", coder["prompt"])
+        self.assertIn(
+            "Never edit these files: another session holds uncommitted edits in them. When an issue needs "
+            "one of them, skip it and say so: notes.py",
+            coder["prompt"],
+        )
         self.assertNotIn("notes.py", coder["prompt"].partition("Files in scope: ")[2].splitlines()[0])
         _row, packet = self.stored_packet()
         self.assertEqual((packet["status"], packet["files_touched"]), ("converged", ["app.py"]))
@@ -1519,11 +1743,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         theirs = "value = {'a': 1, 'b': 3}  # another session's edit\n"
         (self.repo / "notes.py").write_text(theirs)
         review = FIX_REVIEW.replace("## Ask", "- `notes.py:1` the keys are out of order\n\n## Ask", 1)
-        completed = self.run_script({
-            "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits_when_named": {"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra="held files: notes.py\n")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits_when_named": {"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED}}
+                ],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra="held files: notes.py\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual((self.repo / "notes.py").read_bytes(), theirs.encode())
@@ -1535,18 +1764,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         _row, packet = self.stored_packet()
         self.assertEqual((packet["status"], packet["files_touched"]), ("converged", ["app.py"]))
         self.assertEqual([entry["file_line"] for entry in packet["held_unfixed"]], ["notes.py:1"])
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]],
-                         ["held by the caller: named held by the caller"])
+        self.assertEqual(
+            [entry["reason"] for entry in packet["held_unfixed"]], ["held by the caller: named held by the caller"]
+        )
         self.assertEqual(packet["skipped_fp"], [])
 
     def test_a_held_file_that_changes_during_the_coder_call_is_left_and_named_in_the_hand_back(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         later = "value = {'a': 1, 'b': 4}  # the other session's edit made during the coder call\n"
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "outside_edits": {"notes.py": later}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "outside_edits": {"notes.py": later}}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual((self.repo / "notes.py").read_text(), later)
@@ -1561,10 +1794,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         theirs = "value = {'a': 1, 'b': 3}  # another session's edit\n"
         (self.repo / "notes.py").write_text(theirs)
         later = "value = {'a': 1, 'b': 4}  # the other session's edit made during the coder call\n"
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": "boom", "exit": 1, "outside_edits": {"notes.py": later}}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}],
+                "coder": [{"result": "boom", "exit": 1, "outside_edits": {"notes.py": later}}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual((self.repo / "notes.py").read_text(), later)
@@ -1577,10 +1813,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_finding_on_a_held_file_never_reaches_the_fix_coder(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         held_review = "## Fix\n- `notes.py:1` the keys are out of order\n\n## Ask\nNone\n\n## Nit\nNone\n"
-        completed = self.run_script({
-            "code-reviewer": [{"result": held_review}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": held_review}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
@@ -1591,11 +1830,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_finding_on_a_file_with_no_named_holder_is_sent_to_the_coder_not_held_unfixed(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # edited, no session proven\n")
         review = "## Fix\n- `notes.py:1` the keys are out of order\n\n## Ask\nNone\n\n## Nit\nNone\n"
-        completed = self.run_script({
-            "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"notes.py": "value = {'a': 1, 'b': 2}\n"}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra="files: app.py\n")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"notes.py": "value = {'a': 1, 'b': 2}\n"}}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra="files: app.py\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         coders = [call for call in self.fake_calls() if call["key"] == "coder"]
@@ -1609,12 +1851,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_plan_routed_design_decision_on_a_held_file_never_reaches_the_fix_coder(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_design = ("## Fix\n- `notes.py:1` [design-decision] plan-impact: the owner moves to a new table\n\n"
-                       "## Ask\nNone\n\n## Nit\nNone\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": held_design}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        held_design = (
+            "## Fix\n- `notes.py:1` [design-decision] plan-impact: the owner moves to a new table\n\n"
+            "## Ask\nNone\n\n## Nit\nNone\n"
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": held_design}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
@@ -1624,13 +1871,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_plan_ask_on_a_held_file_never_reaches_the_fix_coder(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_ask = ("## Fix\nNone\n\n## Ask\n- `notes.py:1` [plan-drift] "
-                    f"{PLAN_CHANGE_STATUS}: the owner moves to a new table; acceptance_criteria: none\n\n"
-                    "## Nit\nNone\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": held_ask}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        held_ask = (
+            "## Fix\nNone\n\n## Ask\n- `notes.py:1` [plan-drift] "
+            f"{PLAN_CHANGE_STATUS}: the owner moves to a new table; acceptance_criteria: none\n\n"
+            "## Nit\nNone\n"
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": held_ask}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
@@ -1646,11 +1898,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.repo / "pkg/deep/lib.py").write_text("a = 2\n")
         (self.repo / "sub/deep/lib.py").write_text("b = 2  # another session's edit\n")
         tail_review = "## Fix\n- `deep/lib.py:1` the value is wrong\n\n## Ask\nNone\n\n## Nit\nNone\n"
-        completed = self.run_script({
-            "code-reviewer": [{"result": tail_review}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra="files: app.py, pkg/deep/lib.py\n")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": tail_review}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra="files: app.py, pkg/deep/lib.py\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         coder = next(call for call in self.fake_calls() if call["key"] == "coder")
@@ -1665,13 +1920,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.repo / "sub/deep/lib.py").write_text("b = 2  # another session's edit\n")
         app_review = "## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n## Ask\nNone\n\n## Nit\nNone\n"
         tail_review = "## Fix\n- `deep/lib.py:1` the value is wrong\n\n## Ask\nNone\n\n## Nit\nNone\n"
-        completed = self.run_script({
-            "code-reviewer": [{"result": app_review}, {"result": tail_review}, {"result": CLEAN_REVIEW},
-                              {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "pkg/deep/lib.py": "a = 1\n"}},
-                      {"result": "Fixed 1.", "edits": {"pkg/deep/lib.py": "a = 2\n"}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [
+                    {"result": app_review},
+                    {"result": tail_review},
+                    {"result": CLEAN_REVIEW},
+                    {"result": CLEAN_REVIEW},
+                ],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "pkg/deep/lib.py": "a = 1\n"}},
+                    {"result": "Fixed 1.", "edits": {"pkg/deep/lib.py": "a = 2\n"}},
+                ],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         coders = [call for call in self.fake_calls() if call["key"] == "coder"]
@@ -1682,12 +1946,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_design_ask_on_a_held_file_is_skipped_and_never_reaches_the_packet_asks(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_ask = ("## Fix\nNone\n\n## Ask\n- `notes.py:1` [design] should the keys be sorted? "
-                    "Proposed change: sort them\n\n## Nit\nNone\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": held_ask}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        held_ask = (
+            "## Fix\nNone\n\n## Ask\n- `notes.py:1` [design] should the keys be sorted? "
+            "Proposed change: sort them\n\n## Nit\nNone\n"
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": held_ask}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
@@ -1698,10 +1967,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_given_finding_on_a_held_file_is_skipped_and_no_coder_runs(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD + self.findings_header("notes.py:1 the keys are out of order"))
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD + self.findings_header("notes.py:1 the keys are out of order"),
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
@@ -1713,18 +1985,23 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         open_member = "`notes.py:1` the same limit is wrong here too"
         closure = json.dumps({"receipt": "one member still open", "open": [open_member]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": closure}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": closure}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder-class"], [])
         _row, packet = self.stored_packet()
         self.assertEqual(packet["open_classes"], [])
-        self.assertEqual([(entry["file_line"], entry["reason"]) for entry in packet["held_unfixed"]],
-                         [("notes.py:1", HELD_FILE_REASON)])
+        self.assertEqual(
+            [(entry["file_line"], entry["reason"]) for entry in packet["held_unfixed"]],
+            [("notes.py:1", HELD_FILE_REASON)],
+        )
         self.assertEqual(packet["skipped_fp"], [])
         self.assertIn("held by another session", packet["class_closure"])
         self.assertIn("notes.py:1", packet["class_closure"])
@@ -1733,11 +2010,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def assert_packet_carries_the_member_left_alone(self, closure, class_coder, branch_text=None):
         left_alone = "`log.py:2` prints the limit, not a bound"
         closure_reply = json.dumps({**closure, "left_alone": [left_alone]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, *class_coder],
-            "closure": [{"result": closure_reply}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, *class_coder],
+                "closure": [{"result": closure_reply}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1752,11 +2032,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_an_empty_receipt_with_members_left_alone_still_renders_the_missing_receipt_line(self):
         closure_reply = json.dumps({"receipt": "", "open": [], "left_alone": ["`log.py:2` prints the limit"]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": closure_reply}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": closure_reply}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1771,12 +2054,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         held_member = "`notes.py:1` the same limit is wrong here too"
         sent_member = "`app.py:4` the same limit is wrong here too"
         closure = json.dumps({"receipt": "two members still open", "open": [held_member, sent_member]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": closure}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": closure}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1792,11 +2080,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         held_member = "`notes.py:1` the same limit is wrong here too"
         sent_member = "`app.py:4` the same limit is wrong here too"
         closure = json.dumps({"receipt": "two members still open", "open": [held_member, sent_member]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Nothing to change."}],
-            "closure": [{"result": closure}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Nothing to change."}],
+                "closure": [{"result": closure}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -1804,23 +2095,29 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         _open_part, _sep, held_part = packet["class_closure"].partition("; skipped, held by another session: ")
         self.assertIn(held_member, held_part)
         self.assertTrue(
-            packet["class_closure"].startswith("class members still open, the class repair changed nothing"))
+            packet["class_closure"].startswith("class members still open, the class repair changed nothing")
+        )
 
     def test_a_class_member_whose_repair_was_a_reverted_claude_md_edit_is_a_user_only_ask_never_open(self):
         member = "`CLAUDE.md:1` the same limit is wrong here too"
         closure = json.dumps({"receipt": "one member still open", "open": [member]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules\n"}}],
-            "closure": [{"result": closure}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 1.", "edits": {"CLAUDE.md": "# Rules\n"}},
+                ],
+                "closure": [{"result": closure}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["open_classes"], [], "the reverted member is a user-only ask, not an open class")
-        self.assertEqual([(entry["file_line"], entry.get("user_only")) for entry in packet["ask"]],
-                         [("CLAUDE.md:1", True)])
+        self.assertEqual(
+            [(entry["file_line"], entry.get("user_only")) for entry in packet["ask"]], [("CLAUDE.md:1", True)]
+        )
         self.assertEqual(packet["skipped_fp"], [])
         self.assertEqual(len(packet["fixed"]), 1, "only the app.py finding is fixed")
         self.assertEqual((self.repo / "CLAUDE.md").read_text(), "Quality check: `true`\n")
@@ -1828,25 +2125,35 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
             packet["class_closure"],
             "the class repair fixed none of the class members the closure check found open"
             "; filed as an approval ask unless it repeats one the session rejected, their fix was an approval-only "
-            "edit the loop reverted: " + member)
+            "edit the loop reverted: " + member,
+        )
 
     def test_a_class_repair_that_changes_other_files_but_reverts_every_member_claims_no_fix(self):
         member = "`CLAUDE.md:1` the same limit is wrong here too"
         closure = json.dumps({"receipt": "one member still open", "open": [member]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED + "# again\n", "CLAUDE.md": "# Rules\n"}}],
-            "closure": [{"result": closure}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED + "# again\n", "CLAUDE.md": "# Rules\n"}},
+                ],
+                "closure": [{"result": closure}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["open_classes"], [], "the reverted member is a user-only ask, not an open class")
-        self.assertTrue(packet["class_closure"].startswith("the class repair fixed none of the class members"),
-                        packet["class_closure"])
-        self.assertIn("filed as an approval ask unless it repeats one the session rejected, their fix was an "
-                      "approval-only edit the loop reverted: " + member, packet["class_closure"])
+        self.assertTrue(
+            packet["class_closure"].startswith("the class repair fixed none of the class members"),
+            packet["class_closure"],
+        )
+        self.assertIn(
+            "filed as an approval ask unless it repeats one the session rejected, their fix was an "
+            "approval-only edit the loop reverted: " + member,
+            packet["class_closure"],
+        )
         self.assertNotIn("fixed these class members", packet["class_closure"])
 
     def test_a_gate_or_lint_repair_that_only_reverted_a_claude_md_edit_leaves_its_finding_to_the_user_ask(self):
@@ -1868,20 +2175,27 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         reverted_member = "`CLAUDE.md:1` the same limit is wrong here too"
         fixed_member = "`app.py:4` the same limit is wrong here too"
         closure = json.dumps({"receipt": "two members open", "open": [fixed_member, reverted_member]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_FIXED + "# again\n", "CLAUDE.md": "# Rules\n"}}],
-            "closure": [{"result": closure}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_FIXED + "# again\n", "CLAUDE.md": "# Rules\n"}},
+                ],
+                "closure": [{"result": closure}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["open_classes"], [], "the reverted member is a user-only ask, not an open class")
-        self.assertTrue(packet["class_closure"].endswith(
-            "filed as an approval ask unless it repeats one the session rejected, their fix was an approval-only "
-            "edit the loop reverted: " + reverted_member),
-            packet["class_closure"])
+        self.assertTrue(
+            packet["class_closure"].endswith(
+                "filed as an approval ask unless it repeats one the session rejected, their fix was an approval-only "
+                "edit the loop reverted: " + reverted_member
+            ),
+            packet["class_closure"],
+        )
         fixed_lines = [item["file_line"] for item in packet["fixed"]]
         self.assertNotIn("CLAUDE.md:1", fixed_lines)
         self.assertEqual(fixed_lines, ["app.py:2", "app.py:4"])
@@ -1911,8 +2225,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                 on_app = finding_record.parse_finding("`app.py:2` the limit is wrong")
                 skips = {1: "Skipped 1: not needed", 2: "Skipped 2: not needed"}
 
-                skipped, open_fixes = loop.record_skips([on_claude_md, on_app], skips, changed, plan_held,
-                                                        [on_claude_md])
+                skipped, open_fixes = loop.record_skips(
+                    [on_claude_md, on_app], skips, changed, plan_held, [on_claude_md]
+                )
 
                 self.assertEqual(skipped, [on_app], f"{label}: the reverted finding is not in the skipped list")
                 self.assertEqual(open_fixes, [on_app] if expected_open else [], f"{label}: open fixes")
@@ -1926,12 +2241,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         problem = [("ruff check app.py", "app.py:1:1: N802 bad name")]
 
         lint_loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
-        with mock.patch.object(gate.format_files, "lint_problems", side_effect=[problem, []]), \
-                mock.patch.object(loop_script.format_files, "run_formatters", return_value=[]), \
-                mock.patch.object(lint_loop, "review_scope", return_value=["a.py"]), \
-                mock.patch.object(lint_loop, "repair", return_value=reverted_result), \
-                mock.patch.object(lint_loop, "mark_repaired") as lint_marked, \
-                mock.patch.object(lint_loop, "run_check", return_value=""):
+        with (
+            mock.patch.object(gate.format_files, "lint_problems", side_effect=[problem, []]),
+            mock.patch.object(loop_script.format_files, "run_formatters", return_value=[]),
+            mock.patch.object(lint_loop, "review_scope", return_value=["a.py"]),
+            mock.patch.object(lint_loop, "repair", return_value=reverted_result),
+            mock.patch.object(lint_loop, "mark_repaired") as lint_marked,
+            mock.patch.object(lint_loop, "run_check", return_value=""),
+        ):
             lint_loop.full_check_pass("true")
         self.assertEqual(lint_marked.call_args.args[2:], (["CLAUDE.md"],), "the lint repair")
 
@@ -1941,23 +2258,28 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
             gate_loop.full_check = "failed (exit 1)"
             return "boom"
 
-        with mock.patch.object(gate.format_files, "lint_problems", return_value=[]), \
-                mock.patch.object(gate_loop, "review_scope", return_value=["a.py"]), \
-                mock.patch.object(gate_loop, "repair", return_value=reverted_result), \
-                mock.patch.object(gate_loop, "mark_repaired") as gate_marked, \
-                mock.patch.object(gate_loop, "recheck_full_check"), \
-                mock.patch.object(gate_loop, "run_check", side_effect=failing_check):
+        with (
+            mock.patch.object(gate.format_files, "lint_problems", return_value=[]),
+            mock.patch.object(gate_loop, "review_scope", return_value=["a.py"]),
+            mock.patch.object(gate_loop, "repair", return_value=reverted_result),
+            mock.patch.object(gate_loop, "mark_repaired") as gate_marked,
+            mock.patch.object(gate_loop, "recheck_full_check"),
+            mock.patch.object(gate_loop, "run_check", side_effect=failing_check),
+        ):
             gate_loop.full_check_pass("true")
         self.assertEqual(gate_marked.call_args.args[2:], (["CLAUDE.md"],), "the gate repair")
 
     def test_a_nit_on_a_held_file_never_reaches_the_fix_coder(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         nit_review = FIX_REVIEW.replace("## Nit\nNone", "## Nit\n- `notes.py:1` rename the value")
-        completed = self.run_script({
-            "code-reviewer": [{"result": nit_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": nit_review}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         coder_calls = [call for call in self.fake_calls() if call["key"] == "coder"]
@@ -1969,22 +2291,32 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([entry["file_line"] for entry in packet["nit"]], ["notes.py:1"])
 
     def test_an_iter_line_counts_the_rounds_an_earlier_run_used(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
-                                    header_extra="iter: 1\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]}, header_extra="iter: 1\n"
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["iter"], 2)
 
     def test_a_finding_open_after_round_two_dispatches_no_third_round(self):
-        (self.fake_dir / "scenario.json").write_text(json.dumps({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}] * 3,
-            "closure": [{"result": CLOSED}] * 3,
-        }))
+        (self.fake_dir / "scenario.json").write_text(
+            json.dumps(
+                {
+                    "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}] * 3,
+                    "closure": [{"result": CLOSED}] * 3,
+                }
+            )
+        )
         prompt = self.scratch / "prompt.txt"
         prompt.write_text(self.prompt_file_text())
-        process = subprocess.Popen([*self.script_command(prompt), "--reviewers", "main"], stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, env=self.env)
+        process = subprocess.Popen(
+            [*self.script_command(prompt), "--reviewers", "main"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=self.env,
+        )
         self.addCleanup(process.kill)
 
         self.answer_round(1, FIX_REVIEW, process)
@@ -1993,8 +2325,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(process.returncode, 0, stderr)
         requests_dir = self.state_dir / "loop-script" / AGENT_ID / "reviewer-requests"
-        self.assertEqual(sorted(manifest.name for manifest in requests_dir.glob("round-*.json")),
-                         ["round-1.json", "round-2.json"])
+        self.assertEqual(
+            sorted(manifest.name for manifest in requests_dir.glob("round-*.json")), ["round-1.json", "round-2.json"]
+        )
         runs = fake_ledger.recorded_rows(self.env, "review_run")
         self.assertEqual(len(runs), 2)
 
@@ -2002,11 +2335,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         base = git(self.repo, "rev-parse", "HEAD")
         self.commit_files({"app.py": APP_AFTER_EDIT})
         self.prompt_file_text = lambda header_extra="", footer="": (
-            f"mode: review-first\ncaller: review\nlane: none\nbase: {base}\n\nhandoff:\n  files:\n"
-            "    - path: app.py\n")
-        completed = self.run_script({"code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-                                     "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-                                     "closure": [{"result": CLOSED}]})
+            f"mode: review-first\ncaller: review\nlane: none\nbase: {base}\n\nhandoff:\n  files:\n    - path: app.py\n"
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         runs = fake_ledger.recorded_rows(self.env, "review_run")
@@ -2021,17 +2358,21 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_fix_coder_that_removes_the_mechanism_the_change_added_stops_the_loop(self):
         self.start_with_a_twelve_line_change()
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["status"], handback.FIX_REMOVED_CHANGE)
-        self.assertEqual(["the fix passes removed 12 of the 12 source lines the change under review adds; "
-                          "most lost in app.py (12)"], packet["blockers"])
+        self.assertEqual(
+            ["the fix passes removed 12 of the 12 source lines the change under review adds; most lost in app.py (12)"],
+            packet["blockers"],
+        )
         keys = [call["key"] for call in self.fake_calls()]
         self.assertNotIn("closure", keys)
         self.assertEqual(1, keys.count("code-reviewer"))
@@ -2041,11 +2382,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_commit_of_the_change_while_reviewers_run_does_not_read_as_a_fix_that_removed_it(self):
         added = self.start_with_a_twelve_line_change()
         fixed = APP_BEFORE + added.replace("mechanism = 0", "mechanism = 100")
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW, "commit_all": True}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": fixed}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW, "commit_all": True}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": fixed}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(git(self.repo, "log", "-1", "--format=%s"), "mid-loop")
@@ -2055,12 +2398,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_fix_coder_that_deletes_an_untracked_file_it_did_not_make_finds_it_restored_and_noted(self):
         scratch = self.repo / "scratch.txt"
         scratch.write_text("select 1;\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
-            "smell-reviewer": [{"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(scratch)]}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
+                "smell-reviewer": [{"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(scratch)]}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(scratch.read_text(), "select 1;\n")
@@ -2072,11 +2417,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_held_untracked_file_the_coder_deletes_is_put_back_too(self):
         held_file = self.repo / "held_scratch.txt"
         held_file.write_text("select 1;\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(held_file)]}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra="files: app.py\n" + f"held-by: {json.dumps([NOTES_HOLDER, SCRATCH_HOLDER])}\n")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(held_file)]}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra="files: app.py\n" + f"held-by: {json.dumps([NOTES_HOLDER, SCRATCH_HOLDER])}\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(held_file.read_text(), "select 1;\n")
@@ -2087,11 +2435,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_held_untracked_file_with_no_holder_row_the_coder_deletes_is_put_back(self):
         held_file = self.repo / "held_scratch.txt"
         held_file.write_text("select 1;\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(held_file)]}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(held_file)]}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(held_file.read_text(), "select 1;\n")
@@ -2101,11 +2452,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_fix_that_moves_the_added_lines_into_a_new_file_converges(self):
         added = self.start_with_a_twelve_line_change()
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE, "lib_helper.py": added}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE, "lib_helper.py": added}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2114,11 +2467,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_fix_that_moves_the_added_lines_into_a_test_file_stops_the_loop(self):
         added = self.start_with_a_twelve_line_change()
         (self.repo / "tests").mkdir()
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE, "tests/test_mechanism.py": added}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE, "tests/test_mechanism.py": added}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2130,13 +2485,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.commit_files({"old_name.py": original})
         (self.repo / "app.py").write_text(APP_BEFORE)
         git(self.repo, "mv", "old_name.py", "new_name.py")
-        edited = "".join(f"constant_{number} = {number + 100}\n" if number < 6 else f"constant_{number} = {number}\n"
-                         for number in range(12))
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"new_name.py": edited}}],
-            "closure": [{"result": CLOSED}],
-        })
+        edited = "".join(
+            f"constant_{number} = {number + 100}\n" if number < 6 else f"constant_{number} = {number}\n"
+            for number in range(12)
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"new_name.py": edited}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2148,12 +2507,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.repo / "app.py").write_text(APP_BEFORE)
         (self.repo / "old_name.py").rename(self.repo / "new_name.py")
         trimmed = "".join(f"constant_{number} = {number}\n" for number in range(8))
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "smell-reviewer": [{"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"new_name.py": trimmed}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "smell-reviewer": [{"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"new_name.py": trimmed}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2164,12 +2525,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.start_with_a_twelve_line_change()
         original = "".join(f"constant_{number} = {number}\n" for number in range(12))
         self.commit_files({"old_name.py": original})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "renames": {"old_name.py": "new_name.py"},
-                       "edits": {"app.py": APP_BEFORE}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "renames": {"old_name.py": "new_name.py"}, "edits": {"app.py": APP_BEFORE}}
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2178,13 +2542,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_fix_that_edits_a_few_of_the_added_lines_still_converges(self):
         added = self.start_with_a_twelve_line_change()
-        fixed = APP_BEFORE + added.replace("mechanism = 0", "mechanism = 100").replace("mechanism = 1\n",
-                                                                                         "mechanism = 101\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": fixed}}],
-            "closure": [{"result": CLOSED}],
-        })
+        fixed = APP_BEFORE + added.replace("mechanism = 0", "mechanism = 100").replace(
+            "mechanism = 1\n", "mechanism = 101\n"
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": fixed}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2193,13 +2560,19 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_class_coder_that_removes_the_mechanism_the_change_added_stops_the_loop(self):
         added = self.start_with_a_twelve_line_change()
         closure = json.dumps({"receipt": "one member still open", "open": ["`app.py:4` the same limit is wrong here"]})
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE + added.replace("mechanism = 0",
-                                                                                            "mechanism = 100")}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_BEFORE}}],
-            "closure": [{"result": closure}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {
+                        "result": "Fixed 1.",
+                        "edits": {"app.py": APP_BEFORE + added.replace("mechanism = 0", "mechanism = 100")},
+                    },
+                    {"result": "Closed the class.", "edits": {"app.py": APP_BEFORE}},
+                ],
+                "closure": [{"result": closure}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2209,12 +2582,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_gate_repair_coder_that_removes_the_mechanism_the_change_added_stops_the_loop(self):
         added = self.start_with_a_twelve_line_change()
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE + added, "broken.flag": "x\n"}},
-                      {"result": "Repaired.", "edits": {"app.py": APP_BEFORE}}],
-            "closure": [{"result": CLOSED}],
-        }, quality_check="test ! -f broken.flag")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_BEFORE + added, "broken.flag": "x\n"}},
+                    {"result": "Repaired.", "edits": {"app.py": APP_BEFORE}},
+                ],
+                "closure": [{"result": CLOSED}],
+            },
+            quality_check="test ! -f broken.flag",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2226,11 +2604,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         added = "".join(f"def test_case_{number}(): pass\n" for number in range(12))
         (self.repo / "tests").mkdir()
         (self.repo / "tests" / "test_app.py").write_text(added)
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
-            "coder": [{"result": "Fixed 1.", "edits": {"tests/test_app.py": ""}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
+                "coder": [{"result": "Fixed 1.", "edits": {"tests/test_app.py": ""}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2238,12 +2618,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_fix_that_empties_an_untracked_new_file_the_change_added_stops_the_loop(self):
         (self.repo / "feature.py").write_text("".join(f"mechanism = {number}\n" for number in range(12)))
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "smell-reviewer": [{"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"feature.py": ""}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "smell-reviewer": [{"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"feature.py": ""}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2279,8 +2661,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def run_clean_review_with_gates(self, gate_commands, every_run, quality_check=None):
         self.gates_every_run = every_run
-        return self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]},
-                               quality_check=quality_check)
+        return self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]}, quality_check=quality_check
+        )
 
     def test_gate_commands_run_on_a_converged_run_with_no_fix_when_the_loop_gates_every_run(self):
         marker = self.scratch / "ran.txt"
@@ -2317,9 +2700,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         prompt = self.scratch / "prompt.txt"
         prompt.write_text(self.prompt_file_text(header_extra))
         header, handoff = loop_main.read_prompt(str(prompt))
-        request = loop_main.LoopRequest(str(self.repo), self.scratch, SESSION, header, handoff,
-                                        {"fixed": [], "files_touched": set()}, [command],
-                                        gates_every_run=gates_every_run)
+        request = loop_main.LoopRequest(
+            str(self.repo),
+            self.scratch,
+            SESSION,
+            header,
+            handoff,
+            {"fixed": [], "files_touched": set()},
+            [command],
+            gates_every_run=gates_every_run,
+        )
         return loop_main, request
 
     def built_loop_for_gate_command(self, command, gates_every_run):
@@ -2334,16 +2724,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         return 0
 
     def test_the_loop_runs_a_part_whose_files_the_diff_touches_after_the_loop_was_built(self):
-        self.commit_files({"CLAUDE.md": "", "package.json": '{"scripts": {"lint": "eslint ."}}',
-                           "pytest.ini": "[pytest]\naddopts = -q\n"})
+        self.commit_files(
+            {
+                "CLAUDE.md": "",
+                "package.json": '{"scripts": {"lint": "eslint ."}}',
+                "pytest.ini": "[pytest]\naddopts = -q\n",
+            }
+        )
         (self.repo / "app.py").write_text(APP_BEFORE)
         (self.repo / "app.js").write_text("1\n")
         loop_main, request = self.gate_command_request("echo scoped", False)
         loop, check_command = loop_main.build_loop(request)
 
         (self.repo / "app.py").write_text(APP_BEFORE + "limit = 6\n")
-        with mock.patch.object(loop_main.full_check, "run_check_command_retrying_collision",
-                               side_effect=self.fake_check_run):
+        with mock.patch.object(
+            loop_main.full_check, "run_check_command_retrying_collision", side_effect=self.fake_check_run
+        ):
             loop.run_check(check_command)
 
         self.assertIn("npm run lint", loop.full_check_command)
@@ -2421,8 +2817,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(1, [call["key"] for call in self.fake_calls()].count("coder"))
 
     def test_a_stale_prose_check_that_cannot_run_is_named_in_the_scoped_tests_line(self):
-        completed = self.run_with_scoped_tests(["grep -q 'limit = 20' app.py", self.stale_prose_command(127)],
-                                               FIX_THEN_CLEAN)
+        completed = self.run_with_scoped_tests(
+            ["grep -q 'limit = 20' app.py", self.stale_prose_command(127)], FIX_THEN_CLEAN
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2442,16 +2839,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_prose_repair_in_a_ci_repo_is_followed_by_the_scoped_tests(self):
         reply = {"result": "Fixed the claim.", "edits": {"app.py": APP_FIXED + "# corrected claim\n"}}
 
-        completed = self.run_with_a_stale_prose_hit(reply, ["! grep -q 'corrected claim' app.py"],
-                                                    claude_md="Quality check: `true`\nFull suite: CI\n")
+        completed = self.run_with_a_stale_prose_hit(
+            reply, ["! grep -q 'corrected claim' app.py"], claude_md="Quality check: `true`\nFull suite: CI\n"
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["status"], "critical-blocker")
         self.assertIn("scoped tests failing", packet["blockers"][0])
         self.assertIn("corrected claim", packet["blockers"][0])
-        self.assertIn(f"If a test needs an env var the repo's CI sets, add it under {self.repo.name!r} in ",
-                      packet["blockers"][0])
+        self.assertIn(
+            f"If a test needs an env var the repo's CI sets, add it under {self.repo.name!r} in ", packet["blockers"][0]
+        )
         self.assertIn("gate-env.json.", packet["blockers"][0])
 
     def test_a_stale_prose_hit_the_coder_fixes_converges_and_gets_one_final_read(self):
@@ -2483,8 +2882,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         git(self.repo, "add", "Makefile")
         git(self.repo, "commit", "-q", "-m", "make")
 
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    claude_md="Run make ci before you push.\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]}, claude_md="Run make ci before you push.\n"
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -2494,14 +2894,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_ci_gate_header_runs_no_local_check_and_the_packet_names_the_ci_run(self):
         marker = self.repo / "ran"
 
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]}, header_extra="ci-gate: run-42\n",
-                                    quality_check=f"touch {marker}")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]},
+            header_extra="ci-gate: run-42\n",
+            quality_check=f"touch {marker}",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertFalse(marker.exists(), "the Quality check command must not run under a ci-gate header")
-        self.assertEqual(packet["full_check"],
-                         "not run (CI gate: run-42); not verified: the text names no CI run id")
+        self.assertEqual(packet["full_check"], "not run (CI gate: run-42); not verified: the text names no CI run id")
         self.assertEqual(packet["status"], "converged")
         self.assertEqual(packet["full_check_command"], "")
 
@@ -2521,8 +2923,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_skip_gates_header_runs_no_check_command_and_the_packet_reads_skipped(self):
         marker = self.repo / "ran"
 
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    header_extra="skip-gates: full-check\n", quality_check=f"touch {marker}")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]},
+            header_extra="skip-gates: full-check\n",
+            quality_check=f"touch {marker}",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -2532,18 +2937,19 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["status"], "converged")
 
     def test_a_ci_gate_header_wins_over_a_skip_gates_header_in_the_packet(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    header_extra="skip-gates: full-check\nci-gate: run-42\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]}, header_extra="skip-gates: full-check\nci-gate: run-42\n"
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual(packet["full_check"],
-                         "not run (CI gate: run-42); not verified: the text names no CI run id")
+        self.assertEqual(packet["full_check"], "not run (CI gate: run-42); not verified: the text names no CI run id")
 
     def test_a_stale_prose_hit_report_over_the_tail_limit_reaches_the_coder_whole_in_its_issues_file(self):
         script = self.scratch / "stale_prose.py"
-        script.write_text("import sys\nprint('HEADER-OF-THE-REPORT')\nprint('x' * 13000)\nprint('LAST-HIT-LINE')\n"
-                          "sys.exit(1)\n")
+        script.write_text(
+            "import sys\nprint('HEADER-OF-THE-REPORT')\nprint('x' * 13000)\nprint('LAST-HIT-LINE')\nsys.exit(1)\n"
+        )
         self.save_gate_commands([f"python3 {script}"])
         scenario = {**FIX_THEN_CLEAN, "coder": [*FIX_THEN_CLEAN["coder"], {"result": "Every claim still holds."}]}
 
@@ -2564,15 +2970,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         _row, packet = self.stored_packet()
         log_path = self.state_dir / "loop-script" / AGENT_ID / "scoped-tests.log"
         self.assertIn("early line", log_path.read_text())
-        self.assertEqual(f"failed: {failing_run}; failing tests: test tests::x_total ... FAILED | "
-                         f"thread 'tests::x_total' (2268265) panicked at src/lib.rs:8:9:; full output: {log_path}",
-                         packet["scoped_tests"])
+        self.assertEqual(
+            f"failed: {failing_run}; failing tests: test tests::x_total ... FAILED | "
+            f"thread 'tests::x_total' (2268265) panicked at src/lib.rs:8:9:; full output: {log_path}",
+            packet["scoped_tests"],
+        )
         self.assertIn("  left: 3\n right: 4", packet["blockers"][0])
         self.assertIn(str(log_path), packet["blockers"][0])
 
     def test_a_loop_that_made_no_fix_runs_no_scoped_tests(self):
-        completed = self.run_with_scoped_tests(["false"], {"code-reviewer": [{"result": CLEAN_REVIEW}],
-                                                           "smell-reviewer": [{"result": CLEAN_REVIEW}]})
+        completed = self.run_with_scoped_tests(
+            ["false"], {"code-reviewer": [{"result": CLEAN_REVIEW}], "smell-reviewer": [{"result": CLEAN_REVIEW}]}
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2587,8 +2996,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.repo / "tests" / "test_app.py").write_text("def test_one():\n    assert 1 == 1\n")
 
         clean = [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}]
-        scenario = {**FIX_THEN_CLEAN, "test-reviewer": clean, "smell-reviewer": clean,
-                    "code-reviewer": [{"result": FIX_REVIEW}, *clean, *clean]}
+        scenario = {
+            **FIX_THEN_CLEAN,
+            "test-reviewer": clean,
+            "smell-reviewer": clean,
+            "code-reviewer": [{"result": FIX_REVIEW}, *clean, *clean],
+        }
 
         completed = self.run_with_scoped_tests([], scenario)
 
@@ -2601,23 +3014,27 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.repo / "fresh.py").write_text(APP_BEFORE)
         fresh_review = FIX_REVIEW.replace("app.py:2", "fresh.py:2")
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": fresh_review}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
-            "smell-reviewer": [{"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {str(self.repo / "fresh.py"): APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": fresh_review}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
+                "smell-reviewer": [{"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {str(self.repo / "fresh.py"): APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual(packet["fixed"][0]["file_line"], "fresh.py:2")
 
     def test_a_fix_the_coder_made_no_change_for_is_skipped_not_listed_as_fixed(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1."}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1."}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2628,11 +3045,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_round_two_fix_diff_over_one_argument_limit_reaches_the_reviewer_whole(self):
         long_fix = "".join(f"limit_{line} = {line}\n" for line in range(12000))
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": long_fix}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": long_fix}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -2646,8 +3065,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_untracked_binary_file_does_not_stop_a_clean_review(self):
         (self.repo / "logo.png").write_bytes(b"\x89PNG\xff\xfe\x00")
 
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}] * 2,
-                                     "smell-reviewer": [{"result": CLEAN_REVIEW}]})
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}] * 2, "smell-reviewer": [{"result": CLEAN_REVIEW}]}
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -2658,8 +3078,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         # as when the /code run ended before the loop handed back.
         store = self.scratch / "handback"
         store.mkdir()
-        (store / f"{SESSION}.jsonl").write_text(json.dumps({"kind": "dispatch", "session_id": SESSION,
-                                                                 "repo": str(self.repo)}) + "\n")
+        (store / f"{SESSION}.jsonl").write_text(
+            json.dumps({"kind": "dispatch", "session_id": SESSION, "repo": str(self.repo)}) + "\n"
+        )
 
     def reviewed_repos(self):
         # The repos the shared reviewed-tree record credits, which the push check reads.
@@ -2671,11 +3092,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_converged_loop_records_its_tree_when_its_code_run_ended_first(self):
         self.launch_after_dispatch()
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn(os.path.realpath(self.repo), self.reviewed_repos())
@@ -2683,10 +3106,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_failed_loop_records_no_reviewed_tree(self):
         self.launch_after_dispatch()
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+            }
+        )
 
         self.assertNotEqual(completed.returncode, 0)
         self.assertNotIn(os.path.realpath(self.repo), self.reviewed_repos())
@@ -2696,8 +3121,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         message = review_loop_packet.packet_message(review_loop_packet.crash_outcome(progress, "boom:\n- line two"))
 
         sent = json.loads(message)
-        self.assertEqual((sent["status"], sent["blockers"], sent["tool_fault"]),
-                         ("critical-blocker", ["boom:\n- line two"], "boom:\n- line two"))
+        self.assertEqual(
+            (sent["status"], sent["blockers"], sent["tool_fault"]),
+            ("critical-blocker", ["boom:\n- line two"], "boom:\n- line two"),
+        )
         self.assertEqual(handback.load(message)["blockers"], ["boom:\n- line two"])
 
     def test_the_crash_outcome_has_every_key_a_finished_loop_outcome_has(self):
@@ -2711,10 +3138,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(set(), set(finished) - set(crashed))
 
     def test_failed_reviewer_call_is_a_critical_blocker_not_a_clean_review(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+            }
+        )
 
         self.assertNotEqual(completed.returncode, 0)
         row, packet = self.stored_packet()
@@ -2723,11 +3152,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertFalse(row["no_reviewer"])
 
     def test_the_second_reviewer_reads_the_fix_diff_from_a_file_not_from_its_prompt(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         second_prompt = [call["prompt"] for call in self.fake_calls() if call["key"] == "code-reviewer"][1]
@@ -2736,10 +3167,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("+limit = 20", pathlib.Path(diff_path).read_text())
 
     def test_a_too_long_reviewer_prompt_is_a_tool_fault_not_a_finding(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": "Prompt is too long", "exit": 1}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": "Prompt is too long", "exit": 1}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+            }
+        )
 
         self.assertNotEqual(completed.returncode, 0)
         _, packet = self.stored_packet()
@@ -2749,10 +3182,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_coder_that_dies_after_editing_reports_its_files_and_its_reply(self):
         limit_hit = "You've hit your usage limit"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": limit_hit, "edits": {"app.py": APP_FIXED}, "exit": 1}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}],
+                "coder": [{"result": limit_hit, "edits": {"app.py": APP_FIXED}, "exit": 1}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -2763,10 +3198,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(packet["findings_remaining"]), 1)
 
     def test_a_coder_call_that_fails_stops_loudly_and_keeps_the_findings_in_the_packet(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": "Prompt is too long", "exit": 1}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}],
+                "coder": [{"result": "Prompt is too long", "exit": 1}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -2786,14 +3223,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         finding = mock.MagicMock(path="", text="`app.py:2` the limit is wrong")
 
         git_error = sys.modules["script_utils"].GitCallError("scope guard: git failed")
-        with mock.patch.object(scope_guard_module, "guard_pass", side_effect=git_error), \
-                mock.patch.object(ruled_out_module, "begin_pass") as begin_pass, \
-                mock.patch.object(loop, "issue_text", return_value="issue"), \
-                self.assertRaises(loop_script.CoderFailedError) as raised:
+        with (
+            mock.patch.object(scope_guard_module, "guard_pass", side_effect=git_error),
+            mock.patch.object(ruled_out_module, "begin_pass") as begin_pass,
+            mock.patch.object(loop, "issue_text", return_value="issue"),
+            self.assertRaises(loop_script.CoderFailedError) as raised,
+        ):
             loop.repair("coder1", [finding])
 
-        self.assertIn("the coder1 pass could not start: the scope guard could not read the repo: "
-                      "scope guard: git failed", str(raised.exception))
+        self.assertIn(
+            "the coder1 pass could not start: the scope guard could not read the repo: scope guard: git failed",
+            str(raised.exception),
+        )
         self.assertIn(finding, loop.open_fixes)
         begin_pass.assert_not_called()
 
@@ -2804,9 +3245,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         loop.held_holders = {"proven.py": {"session": "lane-b"}}
         finding = mock.MagicMock(path="", text="`app.py:2` the limit is wrong")
 
-        with mock.patch.object(ruled_out_module, "begin_pass", side_effect=RuntimeError("stop here")) as begin_pass, \
-                mock.patch.object(loop, "issue_text", return_value="issue"), \
-                self.assertRaises(RuntimeError):
+        with (
+            mock.patch.object(ruled_out_module, "begin_pass", side_effect=RuntimeError("stop here")) as begin_pass,
+            mock.patch.object(loop, "issue_text", return_value="issue"),
+            self.assertRaises(RuntimeError),
+        ):
             loop.repair("coder1", [finding])
 
         self.assertEqual(begin_pass.call_args.args[-1], {"proven.py"})
@@ -2820,12 +3263,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         scope_guard = mock.MagicMock()
         scope_guard.undo.side_effect = RuntimeError("restore failed")
 
-        with mock.patch.object(scope_guard_module, "guard_pass", return_value=scope_guard), \
-                mock.patch.object(coder_module, "claude_call_reply",
-                                   return_value=review_loop_calls.CallReply("Fixed.", "")), \
-                mock.patch.object(review_loop_outside_writes, "record_pass_writes"), \
-                mock.patch.object(loop, "issue_text", return_value="issue"), \
-                self.assertRaises(loop_script.CoderFailedError) as raised:
+        with (
+            mock.patch.object(scope_guard_module, "guard_pass", return_value=scope_guard),
+            mock.patch.object(
+                coder_module, "claude_call_reply", return_value=review_loop_calls.CallReply("Fixed.", "")
+            ),
+            mock.patch.object(review_loop_outside_writes, "record_pass_writes"),
+            mock.patch.object(loop, "issue_text", return_value="issue"),
+            self.assertRaises(loop_script.CoderFailedError) as raised,
+        ):
             loop.repair("coder1", [finding])
 
         message = str(raised.exception)
@@ -2839,9 +3285,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         finding = mock.MagicMock(path=str(pathlib.Path(loop.repo) / "pkg" / "app.py"), text="`app.py:2` wrong")
         stop = RuntimeError("stop after the guard call")
 
-        with mock.patch.object(scope_guard_module, "guard_pass", side_effect=stop) as guard_pass, \
-                mock.patch.object(loop, "issue_text", return_value="issue"), \
-                self.assertRaises(RuntimeError):
+        with (
+            mock.patch.object(scope_guard_module, "guard_pass", side_effect=stop) as guard_pass,
+            mock.patch.object(loop, "issue_text", return_value="issue"),
+            self.assertRaises(RuntimeError),
+        ):
             loop.repair("coder1", [finding])
 
         allowed = guard_pass.call_args.args[3]
@@ -2849,15 +3297,21 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertNotIn(str(loop.repo), str(allowed))
 
     def test_the_fix_coder_prompt_stays_small_with_a_huge_finding_set_and_held_file_list(self):
-        many_findings = "".join(f"- `app.py:2` [bug] finding {index} " + "the value is wrong " * 100 + "\n"
-                                for index in range(200))
+        many_findings = "".join(
+            f"- `app.py:2` [bug] finding {index} " + "the value is wrong " * 100 + "\n" for index in range(200)
+        )
         review = f"## Fix\n{many_findings}\n## Ask\nNone\n\n## Nit\nNone\n"
         held_names = [f"evalset/blind/cache/intent/{index:040x}.json" for index in range(7000)]
         held_names.reverse()
 
-        completed = self.run_script({"code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
-                                     "coder": [{"result": "Fixed."}], "closure": [{"result": CLOSED}]},
-                                    header_extra=f"held files: {', '.join(held_names)}\n")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed."}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=f"held files: {', '.join(held_names)}\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         prompt = next(call["prompt"] for call in self.fake_calls() if call["key"] == "coder")
@@ -2877,8 +3331,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         later_phase = {f"later/part{index}/file.py" for index in range(60)}
         small_items = [f"nit {index} " + "long " * 200 for index in range(60)]
 
-        prompt = loop_script.coder_prompt(str(self.repo), ["`app.py:2` wrong limit"], small_items, files, briefs,
-                                          later_phase_files=later_phase)
+        prompt = loop_script.coder_prompt(
+            str(self.repo), ["`app.py:2` wrong limit"], small_items, files, briefs, later_phase_files=later_phase
+        )
 
         self.assertLess(len(prompt), 30000)
         self.assertIn(str(briefs / "files-in-scope.txt"), prompt)
@@ -2895,8 +3350,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertTrue(all(len(line) <= 245 for line in listed), "a small item was not cut")
 
     def test_a_repo_with_no_declared_check_is_reviewed_and_its_packet_says_no_full_check_ran(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    claude_md="Run make ci before you push.\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]}, claude_md="Run make ci before you push.\n"
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -2909,9 +3365,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         asks = {
             "bare": f"- {PLAN_CHANGE_STATUS}: the fix needs a new column the plan rules out",
             "tagged": f"- `src/a.py:12` [plan-drift] — {PLAN_CHANGE_STATUS}: the fix needs a new column the plan "
-                      "rules out",
+            "rules out",
             "opening with its file line": f"- `app.py:3` [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new "
-                                          "column the plan rules out",
+            "column the plan rules out",
         }
 
         for name, ask in asks.items():
@@ -2928,10 +3384,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                 self.assertEqual([call["key"] for call in self.fake_calls()], ["code-reviewer"])
 
     def test_full_check_failing_after_one_repair_maps_to_critical_blocker(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Repaired."}],
-        }, quality_check="false")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Repaired."}],
+            },
+            quality_check="false",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -2943,10 +3402,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def run_scoped_tests_with_autofix(self, scoped_results):
         loop_script = self.load_script_module()
         loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": {"app.py"}})
-        runs = [loop_script.coder_gate.ScopedRun(*result, [], [], False)
-                for result in scoped_results]
-        with mock.patch.object(loop_script.coder_gate, "scoped_run", side_effect=runs) as scoped, \
-                mock.patch.object(loop, "autofix_touched_files", return_value=True) as autofix:
+        runs = [loop_script.coder_gate.ScopedRun(*result, [], [], False) for result in scoped_results]
+        with (
+            mock.patch.object(loop_script.coder_gate, "scoped_run", side_effect=runs) as scoped,
+            mock.patch.object(loop, "autofix_touched_files", return_value=True) as autofix,
+        ):
             passed = loop.run_test_commands(["npm run lint"])
         return loop, passed, scoped.call_count, autofix.call_count
 
@@ -2955,21 +3415,27 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         `failing_output`; the commit holds failing.txt with one old failing test, so the base run is real."""
         self.commit_files({"failing.txt": "FAIL: test_old (shop.tests.OldTest)\n"})
         command = "cat failing.txt; exit 1"
-        red = (f"failed: {command}", [f"`{command}` (exit 1):\n{failing_output}"],
-               [(command, "exit 1", failing_output)])
+        red = (
+            f"failed: {command}",
+            [f"`{command}` (exit 1):\n{failing_output}"],
+            [(command, "exit 1", failing_output)],
+        )
         loop_script = self.load_script_module()
         loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": {"app.py"}})
         loop.gates_every_run = named_tests
         unnamed_lines = [f"not run: {command}" for command in unrun]
         run = loop_script.coder_gate.ScopedRun(*red, [], unnamed_lines, bool(unrun))
-        with mock.patch.object(loop_script.coder_gate, "scoped_run", return_value=run), \
-                mock.patch.object(loop, "autofix_touched_files", return_value=False):
+        with (
+            mock.patch.object(loop_script.coder_gate, "scoped_run", return_value=run),
+            mock.patch.object(loop, "autofix_touched_files", return_value=False),
+        ):
             passed = loop.run_test_commands([command], budgeted=named_tests, stop_when_unrun=named_tests)
         return loop, passed
 
     LINT_STEPS: typing.ClassVar[dict] = {
         "full_check_pass": ("true",),
-        "recheck_full_check": ("true", "full check failing after the class repair")}
+        "recheck_full_check": ("true", "full check failing after the class repair"),
+    }
 
     def run_full_check_pass_with_lint(self, lint_results, formatted=(), step="full_check_pass"):
         """The loop method `step` (a key of LINT_STEPS) with lint_problems returning each of `lint_results` in turn;
@@ -2979,14 +3445,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         loop_script = self.load_script_module()
         loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": {"b.py"}})
         gate = loop_script.full_check_gate
-        with mock.patch.object(gate.format_files, "lint_problems", side_effect=lint_results) as lint, \
-                mock.patch.object(loop_script.format_files, "run_formatters",
-                                  return_value=list(formatted)) as formatters, \
-                mock.patch.object(loop, "review_scope", return_value=["a.py"]), \
-                mock.patch.object(loop, "repair",
-                                  return_value=review_loop_coder.CoderResult("", [], ["c.py"])) as repair, \
-                mock.patch.object(loop, "mark_repaired") as mark_repaired, \
-                mock.patch.object(loop, "run_check", return_value="") as run_check:
+        with (
+            mock.patch.object(gate.format_files, "lint_problems", side_effect=lint_results) as lint,
+            mock.patch.object(loop_script.format_files, "run_formatters", return_value=list(formatted)) as formatters,
+            mock.patch.object(loop, "review_scope", return_value=["a.py"]),
+            mock.patch.object(loop, "repair", return_value=review_loop_coder.CoderResult("", [], ["c.py"])) as repair,
+            mock.patch.object(loop, "mark_repaired") as mark_repaired,
+            mock.patch.object(loop, "run_check", return_value="") as run_check,
+        ):
             getattr(loop, step)(*self.LINT_STEPS[step])
         return loop, repair, run_check, lint, formatters, mark_repaired
 
@@ -3003,11 +3469,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         run_check.assert_not_called()
 
     def test_every_linter_output_and_command_reaches_the_stop_message(self):
-        problems = [("ruff check app.py", "app.py:1:1: N802 bad name"),
-                    ("oxlint a.ts", "a.ts: no-debugger found")]
+        problems = [("ruff check app.py", "app.py:1:1: N802 bad name"), ("oxlint a.ts", "a.ts: no-debugger found")]
 
         loop, _repair, _run_check, _lint, _formatters, _marked = self.run_full_check_pass_with_lint(
-            [problems, problems])
+            [problems, problems]
+        )
 
         remaining = "\n".join(loop.remaining)
         for expected in ("ruff check app.py", "N802 bad name", "oxlint a.ts", "no-debugger found"):
@@ -3017,7 +3483,8 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         problem = [("ruff check app.py", "app.py:1:1: N802 bad name")]
 
         loop, repair, run_check, lint, formatters, mark_repaired = self.run_full_check_pass_with_lint(
-            [problem, []], formatted=["c.py"])
+            [problem, []], formatted=["c.py"]
+        )
 
         self.assertEqual(formatters.call_args.args[1], ["a.py", "b.py"])
         self.assertEqual(lint.call_args_list[1].args[1], ["a.py", "b.py", "c.py"])
@@ -3031,8 +3498,7 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_lint_left_by_a_class_or_scoped_test_repair_stops_critical_blocker_and_the_recheck_never_runs(self):
         problem = [("ruff check app.py", "app.py:1:1: N802 bad name")]
 
-        loop, repair, run_check, *_ = self.run_full_check_pass_with_lint(
-            [problem, problem], step="recheck_full_check")
+        loop, repair, run_check, *_ = self.run_full_check_pass_with_lint([problem, problem], step="recheck_full_check")
 
         self.assertEqual(loop.status, "critical-blocker")
         self.assertIn("N802 bad name", "\n".join(loop.remaining))
@@ -3048,8 +3514,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertTrue(loop.scoped_tests.startswith("pre-existing failure"), loop.scoped_tests)
 
     def test_a_named_run_with_a_pre_existing_failure_and_an_unrun_command_stops_the_loop(self):
-        loop, passed = self.run_scoped_tests_red("FAIL: test_old (shop.tests.OldTest)\n",
-                                                 unrun=["slow command"], named_tests=True)
+        loop, passed = self.run_scoped_tests_red(
+            "FAIL: test_old (shop.tests.OldTest)\n", unrun=["slow command"], named_tests=True
+        )
 
         self.assertFalse(passed)
         self.assertEqual(loop.status, "critical-blocker")
@@ -3070,9 +3537,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_standing_ruling_that_does_not_parse_stops_the_loop_naming_the_file_and_line(self):
         loop_main, request = self.gate_command_request("echo ran", True)
         error = loop_main.plan_format.PlanFormatError("plan.md:5: a standing ruling line reads 'x'; expected `form`")
-        with mock.patch.object(loop_main, "walk", side_effect=error), \
-                mock.patch.object(loop_main, "first_pass"), \
-                mock.patch.object(loop_main, "write_telemetry", return_value=([], [])):
+        with (
+            mock.patch.object(loop_main, "walk", side_effect=error),
+            mock.patch.object(loop_main, "first_pass"),
+            mock.patch.object(loop_main, "write_telemetry", return_value=([], [])),
+        ):
             outcome = loop_main.run_loop(request)
 
         self.assertEqual(outcome["status"], "critical-blocker")
@@ -3084,11 +3553,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         findings_file.write_text(json.dumps([finding_text]))
         loop_main, request = self.gate_command_request("echo ran", True, f"findings: {findings_file}")
         calls = []
-        with mock.patch.object(loop_main.LoopRun, "resume_approval_asks",
-                               side_effect=lambda findings: calls.append("resume")) as resume, \
-                mock.patch.object(loop_main, "first_pass", side_effect=lambda *args: calls.append("first_pass")), \
-                mock.patch.object(loop_main, "walk"), \
-                mock.patch.object(loop_main, "write_telemetry", return_value=([], [])):
+        with (
+            mock.patch.object(
+                loop_main.LoopRun, "resume_approval_asks", side_effect=lambda findings: calls.append("resume")
+            ) as resume,
+            mock.patch.object(loop_main, "first_pass", side_effect=lambda *args: calls.append("first_pass")),
+            mock.patch.object(loop_main, "walk"),
+            mock.patch.object(loop_main, "write_telemetry", return_value=([], [])),
+        ):
             loop_main.run_loop(request)
 
         self.assertEqual(calls, ["resume", "first_pass"])
@@ -3107,8 +3579,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_named_run_with_a_command_error_or_setup_fault_stops_the_loop(self):
         loop_script = self.load_script_module()
-        cases = [("command error: cmd (no such file)", loop_script.coder_gate.RESULT_COMMAND_ERROR),
-                 ("setup fault: cmd", loop_script.coder_gate.RESULT_SETUP_FAULT)]
+        cases = [
+            ("command error: cmd (no such file)", loop_script.coder_gate.RESULT_COMMAND_ERROR),
+            ("setup fault: cmd", loop_script.coder_gate.RESULT_SETUP_FAULT),
+        ]
         for result, outcome in cases:
             with self.subTest(outcome=outcome):
                 loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
@@ -3128,12 +3602,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         for gates_every_run, expected_status in ((True, "critical-blocker"), (False, "converged")):
             for label in labels:
                 with self.subTest(label=label, gates_every_run=gates_every_run):
-                    loop = loop_script.LoopRun(self.repo, self.scratch, "", (),
-                                               {"fixed": [], "files_touched": set()})
+                    loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
                     loop.gates_every_run = gates_every_run
                     run = loop_script.coder_gate.ScopedRun(f"{label}: cmd", [], [], [], [f"{label}: cmd"], True)
-                    with mock.patch.object(loop_script.coder_gate, "scoped_run", return_value=run), \
-                            mock.patch.object(loop, "stale_prose_pass", return_value=False):
+                    with (
+                        mock.patch.object(loop_script.coder_gate, "scoped_run", return_value=run),
+                        mock.patch.object(loop, "stale_prose_pass", return_value=False),
+                    ):
                         loop.scoped_tests_pass("check", ["cmd"])
 
                     self.assertEqual(loop.status, expected_status)
@@ -3146,12 +3621,21 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         loop = loop_script.LoopRun(self.repo, self.scratch, "", (), {"fixed": [], "files_touched": set()})
         loop.gates_every_run = True
         ran = loop_script.coder_gate.CommandRun(
-            [loop_script.coder_gate.GateFailure(failing, "exit 1", "FAIL: test_old (shop.tests.OldTest)\n"),
-             loop_script.coder_gate.GateFailure(
-                 wrong, "exit 4", "ERROR: file or directory not found: missing/test_x.py")],
-            [], [], [], [])
-        with mock.patch.object(loop_script.coder_gate, "run_commands", return_value=ran), \
-                mock.patch.object(loop, "autofix_touched_files", return_value=False):
+            [
+                loop_script.coder_gate.GateFailure(failing, "exit 1", "FAIL: test_old (shop.tests.OldTest)\n"),
+                loop_script.coder_gate.GateFailure(
+                    wrong, "exit 4", "ERROR: file or directory not found: missing/test_x.py"
+                ),
+            ],
+            [],
+            [],
+            [],
+            [],
+        )
+        with (
+            mock.patch.object(loop_script.coder_gate, "run_commands", return_value=ran),
+            mock.patch.object(loop, "autofix_touched_files", return_value=False),
+        ):
             passed = loop.run_test_commands([failing, wrong], budgeted=True, stop_when_unrun=True)
 
         self.assertFalse(passed)
@@ -3181,8 +3665,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(marker.read_text(), "ran\n")
 
     def test_a_scoped_failure_new_to_the_diff_on_top_of_a_pre_existing_one_stops_the_loop(self):
-        loop, passed = self.run_scoped_tests_red("FAIL: test_old (shop.tests.OldTest)\n"
-                                                 "FAIL: test_new (shop.tests.NewTest)\n")
+        loop, passed = self.run_scoped_tests_red(
+            "FAIL: test_old (shop.tests.OldTest)\nFAIL: test_new (shop.tests.NewTest)\n"
+        )
 
         self.assertFalse(passed)
         self.assertEqual(loop.status, "critical-blocker")
@@ -3198,13 +3683,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("expected 20, got 99", loop.remaining[0])
 
     def test_a_full_check_failure_with_a_new_line_on_top_of_a_pre_existing_one_is_a_blocker(self):
-        check = ("echo 'FAIL: test_old'; "
-                 "test -z \"$(git diff HEAD --name-only)\" || echo 'FAIL: test_new'; exit 1")
+        check = "echo 'FAIL: test_old'; test -z \"$(git diff HEAD --name-only)\" || echo 'FAIL: test_new'; exit 1"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Repaired."}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Repaired."}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3215,12 +3702,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         runs = self.scratch / "runs.log"
         check = f"echo run >> {runs}; echo 'FAIL: test_old'; exit 1"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_FIXED + "limit = 7\n"}}],
-            "closure": [{"result": '{"receipt": "one site left", "open": ["app.py:4 - same limit - fix it"]}'}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_FIXED + "limit = 7\n"}},
+                ],
+                "closure": [{"result": '{"receipt": "one site left", "open": ["app.py:4 - same limit - fix it"]}'}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3231,14 +3723,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_check_that_fails_only_while_the_diff_holds_a_new_failure_is_pre_existing_after_the_repair(self):
         runs = self.scratch / "runs.log"
-        check = (f"echo run >> {runs}; echo 'FAIL: test_old'; "
-                 "grep -q 'limit = 6' app.py && echo 'FAIL: test_new'; exit 1")
+        check = (
+            f"echo run >> {runs}; echo 'FAIL: test_old'; grep -q 'limit = 6' app.py && echo 'FAIL: test_new'; exit 1"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Repaired.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Repaired.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3249,8 +3745,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(runs.read_text().splitlines()), 3)
 
     def test_the_autofix_formatters_skip_ruff_format_and_unconfigured_prettier_on_a_lint_only_repo(self):
-        recorder = ("#!/bin/sh\necho \"$(basename $0) $*\" >> \"$FAKE_CLAUDE_DIR/tools.log\"\n"
-                    "[ \"$1\" = format ] || exit 0\nshift\nfor f in \"$@\"; do echo '# formatted' >> \"$f\"; done\n")
+        recorder = (
+            '#!/bin/sh\necho "$(basename $0) $*" >> "$FAKE_CLAUDE_DIR/tools.log"\n'
+            '[ "$1" = format ] || exit 0\nshift\nfor f in "$@"; do echo \'# formatted\' >> "$f"; done\n'
+        )
         for tool in (self.fake_ruff, self.fake_ruff.parent / "npx"):
             tool.write_text(recorder)
             tool.chmod(0o755)
@@ -3259,12 +3757,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.repo / "notes.md").write_text("# notes\nchanged\n")
         check = f"{FAILS_ONLY_WITH_THE_DIFF}grep -q '# formatted' app.py || {{ echo 'FAIL: unformatted'; exit 1; }}"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "notes.md": "# notes\nmore\n"}},
-                      {"result": "Repaired."}],
-            "closure": [{"result": CLOSED}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "notes.md": "# notes\nmore\n"}},
+                    {"result": "Repaired."},
+                ],
+                "closure": [{"result": CLOSED}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3274,21 +3777,28 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([call for call in tool_calls if call.startswith(("npx", "ruff format"))], [])
 
     def write_fake_ruff_that_appends_a_formatted_marker(self):
-        self.fake_ruff.write_text("#!/bin/sh\n[ \"$1\" = format ] || exit 0\nshift\n"
-                                  "for a in \"$@\"; do [ \"$a\" = --check ] && exit 0; done\n"
-                                  "for f in \"$@\"; do echo '# formatted' >> \"$f\"; done\n")
+        self.fake_ruff.write_text(
+            '#!/bin/sh\n[ "$1" = format ] || exit 0\nshift\n'
+            'for a in "$@"; do [ "$a" = --check ] && exit 0; done\n'
+            'for f in "$@"; do echo \'# formatted\' >> "$f"; done\n'
+        )
 
     def test_a_formatter_fix_clears_the_failure(self):
         self.write_fake_ruff_that_appends_a_formatted_marker()
         self.commit_files({"ruff.toml": "[format]\n"})
-        check = (f"{FAILS_ONLY_WITH_THE_DIFF}grep -q '# formatted' app.py || {{ echo 'FAIL: unformatted'; exit 1; }}; "
-                 "echo '2 passed in 1s'")
+        check = (
+            f"{FAILS_ONLY_WITH_THE_DIFF}grep -q '# formatted' app.py || {{ echo 'FAIL: unformatted'; exit 1; }}; "
+            "echo '2 passed in 1s'"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Repaired."}],
-            "closure": [{"result": CLOSED}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Repaired."}],
+                "closure": [{"result": CLOSED}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3302,10 +3812,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.commit_files({"ruff.toml": "[format]\n"})
         check = "grep -q '# formatted' app.py || { echo 'FAIL: unformatted'; exit 1; }; echo '2 passed in 1s'"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3315,16 +3828,23 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertTrue((self.repo / "app.py").read_text().endswith("# formatted\n"))
 
     def test_a_full_check_that_fails_lint_names_the_lint_error_in_its_blocker(self):
-        self.commit_files({"run.sh": f"{FAILS_ONLY_WITH_THE_DIFF}\n"
-                                     "printf 'C901 `command_asks_done` is too complex (12 > 10)\\n'\n"
-                                     "printf '  --> app.py:3:1\\n'\n"
-                                     "for n in $(seq 1 60); do echo \"test_$n.py OK\"; done\n"
-                                     "echo '60 tests, 0 failed'\nexit 1\n"})
+        self.commit_files(
+            {
+                "run.sh": f"{FAILS_ONLY_WITH_THE_DIFF}\n"
+                "printf 'C901 `command_asks_done` is too complex (12 > 10)\\n'\n"
+                "printf '  --> app.py:3:1\\n'\n"
+                'for n in $(seq 1 60); do echo "test_$n.py OK"; done\n'
+                "echo '60 tests, 0 failed'\nexit 1\n"
+            }
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Repaired."}],
-        }, quality_check="bash run.sh")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Repaired."}],
+            },
+            quality_check="bash run.sh",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3334,9 +3854,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertNotIn("0 failed", packet["blockers"][0])
 
     def test_a_full_check_that_finds_no_package_manifest_stops_as_a_setup_fault_with_no_coder_repair(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-        }, quality_check="echo 'ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND No package.json found'; exit 1")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+            },
+            quality_check="echo 'ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND No package.json found'; exit 1",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3426,8 +3949,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.run_clean_review_after_a_dispatch("echo '2 tests, 0 failed'")
         with mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"]}):
             handback_store.record("another-session", "dispatch", repo=str(self.repo.resolve()))
-            handback_store.record("another-session", "handback", status=handback.SETUP_FAULT_STATUS,
-                                  message=json.dumps({"status": handback.SETUP_FAULT_STATUS}))
+            handback_store.record(
+                "another-session",
+                "handback",
+                status=handback.SETUP_FAULT_STATUS,
+                message=json.dumps({"status": handback.SETUP_FAULT_STATUS}),
+            )
 
         resumed = self.run_clean_review_after_a_dispatch(None, ["echo scoped"])
 
@@ -3470,8 +3997,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.run_clean_review_after_a_dispatch("echo '2 tests, 0 failed'")
         with mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"]}):
             handback_store.record(SESSION, "dispatch", repo=str(self.scratch / "other-repo"))
-            handback_store.record(SESSION, "handback", status=handback.SETUP_FAULT_STATUS,
-                                  message=json.dumps({"status": handback.SETUP_FAULT_STATUS}))
+            handback_store.record(
+                SESSION,
+                "handback",
+                status=handback.SETUP_FAULT_STATUS,
+                message=json.dumps({"status": handback.SETUP_FAULT_STATUS}),
+            )
 
         resumed = self.run_clean_review_after_a_dispatch(None, ["echo scoped"])
 
@@ -3481,10 +4012,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertFalse(packet["check_overridden"])
 
     def test_a_full_check_that_misses_a_module_from_outside_the_repo_gets_one_coder_repair(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Repaired."}],
-        }, quality_check="echo \"ModuleNotFoundError: No module named 'requests'\"; exit 1")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Repaired."}],
+            },
+            quality_check="echo \"ModuleNotFoundError: No module named 'requests'\"; exit 1",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3493,14 +4027,19 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([call["key"] for call in self.fake_calls()].count("coder"), 1)
 
     def test_a_setup_fault_in_the_full_check_after_the_coder_repair_stops_as_a_setup_fault(self):
-        check = (f"{FAILS_ONLY_WITH_THE_DIFF}"
-                 "if test -f .git/check-ran; then echo ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND; "
-                 "else touch .git/check-ran; echo 'FAIL: test_x'; fi; exit 1")
+        check = (
+            f"{FAILS_ONLY_WITH_THE_DIFF}"
+            "if test -f .git/check-ran; then echo ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND; "
+            "else touch .git/check-ran; echo 'FAIL: test_x'; fi; exit 1"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1."}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1."}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3509,9 +4048,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(coder_calls), 1)
 
     RED_CHECK = f"{FAILS_ONLY_WITH_THE_DIFF}echo 'FAIL: test_x'; exit 1"
-    EXPECTED_RED_PLAN = ("## Phase Status\n\n- [x] Phase 1: Skeleton (risk: low)\n- [ ] Phase 2: Limits (risk: low)\n"
-                         "- [ ] Phase 3: Notes (risk: low)\n\n## Phase 1: Skeleton\n\n## Phase 2: Limits\n\n"
-                         f"Expected red: `{RED_CHECK}` until Phase 3\n\n## Phase 3: Notes\n")
+    EXPECTED_RED_PLAN = (
+        "## Phase Status\n\n- [x] Phase 1: Skeleton (risk: low)\n- [ ] Phase 2: Limits (risk: low)\n"
+        "- [ ] Phase 3: Notes (risk: low)\n\n## Phase 1: Skeleton\n\n## Phase 2: Limits\n\n"
+        f"Expected red: `{RED_CHECK}` until Phase 3\n\n## Phase 3: Notes\n"
+    )
 
     def test_a_check_the_phase_declares_expected_red_converges_with_no_repair(self):
         self.commit_files({"plan.md": self.EXPECTED_RED_PLAN})
@@ -3537,10 +4078,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertTrue(scoped_tests.startswith("failed: grep -q 'limit = 99' app.py"), scoped_tests)
 
     def test_a_coder_pass_that_edits_a_later_phase_file_stops_the_loop(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED}}],
-        }, header_extra="later-phase files: notes.py")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED}}],
+            },
+            header_extra="later-phase files: notes.py",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3549,8 +4093,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(1, [call["key"] for call in self.fake_calls()].count("code-reviewer"))
 
     def test_the_coder_prompt_carries_the_later_phase_files_and_the_guidance(self):
-        completed = self.run_script(FIX_THEN_CLEAN,
-                                    header_extra="later-phase files: notes.py, lib/audit.py\nguidance: keep ints")
+        completed = self.run_script(
+            FIX_THEN_CLEAN, header_extra="later-phase files: notes.py, lib/audit.py\nguidance: keep ints"
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         coder_prompt = next(call["prompt"] for call in self.fake_calls() if call["key"] == "coder")
@@ -3558,14 +4103,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("lib/audit.py, notes.py", coder_prompt)
         self.assertIn("it changes neither: keep ints", coder_prompt)
 
-    RULED_PLAN = ("# Plan\n\n## Automated Verification\n\n- [ ] **Build-verified**: `CARGO_BUILD_JOBS=4 cargo build`\n"
-                  "- [ ] **Lint-clean**: `cargo clippy`\n\n## Constraints\n\n"
-                  "- C1: run builds with `CARGO_BUILD_JOBS=4` while the timing slice runs.\n")
+    RULED_PLAN = (
+        "# Plan\n\n## Automated Verification\n\n- [ ] **Build-verified**: `CARGO_BUILD_JOBS=4 cargo build`\n"
+        "- [ ] **Lint-clean**: `cargo clippy`\n\n## Constraints\n\n"
+        "- C1: run builds with `CARGO_BUILD_JOBS=4` while the timing slice runs.\n"
+    )
 
     def test_a_fix_on_a_plan_line_a_ruling_covers_becomes_an_ask(self):
         self.commit_files({"plan.md": self.RULED_PLAN})
-        drift_review = FIX_REVIEW.replace("`app.py:2` the limit is wrong for `limit`",
-                                          "`plan.md:5` the build line drifted from the plan; restore `cargo build`")
+        drift_review = FIX_REVIEW.replace(
+            "`app.py:2` the limit is wrong for `limit`",
+            "`plan.md:5` the build line drifted from the plan; restore `cargo build`",
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": drift_review}]})
 
@@ -3578,15 +4127,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_ruled_plan_fix_raised_again_after_a_rejection_logs_no_finding_row_and_is_not_counted(self):
         self.commit_files({"plan.md": self.RULED_PLAN})
-        drift_review = FIX_REVIEW.replace("`app.py:2` the limit is wrong for `limit`",
-                                          "`plan.md:5` the build line drifted from the plan; restore `cargo build`")
+        drift_review = FIX_REVIEW.replace(
+            "`app.py:2` the limit is wrong for `limit`",
+            "`plan.md:5` the build line drifted from the plan; restore `cargo build`",
+        )
         first = self.run_script({"code-reviewer": [{"result": drift_review}]})
         self.assertEqual(first.returncode, 0, first.stderr)
         _, first_packet = self.stored_packet()
         self.assertEqual(len(first_packet["ask"]), 1)
         self.reset_fake_run()
-        with mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"],
-                                          "CLAUDE_CODE_SESSION_ID": SESSION}):
+        with mock.patch.dict(
+            os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"], "CLAUDE_CODE_SESSION_ID": SESSION}
+        ):
             review_asks.record_rejected_asks([SESSION], os.path.realpath(self.repo), first_packet["ask"], [REJECTED])
         first_finding_count = len(self.finding_rows())
         first_run_count = len(fake_ledger.recorded_rows(self.env, "review_run"))
@@ -3618,15 +4170,19 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(stop["ask_rows"], [{"file": "app.py", "line": 3, "finding_id": finding_id}])
 
     def test_a_design_decision_fix_counts_as_an_ask_in_the_metrics_row(self):
-        design_review = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                         "- `app.py:4` [design-decision] pick one owner for the limits\n\n"
-                         "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n")
+        design_review = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            "- `app.py:4` [design-decision] pick one owner for the limits\n\n"
+            "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": design_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": design_review}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -3636,16 +4192,20 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual((metrics[0]["fix"], metrics[0]["ask"], metrics[0]["fixed"]), ("1", "1", "1"))
 
     def test_a_finding_row_takes_the_class_its_reviewer_tagged_and_other_when_untagged(self):
-        tagged_review = ("## Fix\n- [bug] `app.py:2` the docstring promises 20 but `limit` is 2\n\n"
-                         "## Ask\n- [perf] `app.py:3` should the limit be cached?\n\n"
-                         "## Nit\n- `app.py:5` [smell] the docs could name the unit\n\n"
-                         "Overall Assessment: NEEDS CHANGES\n")
+        tagged_review = (
+            "## Fix\n- [bug] `app.py:2` the docstring promises 20 but `limit` is 2\n\n"
+            "## Ask\n- [perf] `app.py:3` should the limit be cached?\n\n"
+            "## Nit\n- `app.py:5` [smell] the docs could name the unit\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": tagged_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": tagged_review}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         classes = {row["disposition"]: row["class"] for row in self.finding_rows()}
@@ -3659,11 +4219,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
             self.assertIn(f"[{finding_class}]", first_review_prompt)
 
     def test_run_and_finding_rows_count_rounds_from_one(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         run_iters = [row["iter"] for row in fake_ledger.recorded_rows(self.env, "review_run")]
@@ -3672,28 +4234,37 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_refiled_long_finding_reworded_lightly_is_one_row(self):
         long_title = "the limit is wrong for `limit` because " + "the caller passes a stale value " * 8
-        first = (f"## Fix\n- `app.py:2` {long_title}\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                 "Overall Assessment: NEEDS CHANGES\n")
+        first = (
+            f"## Fix\n- `app.py:2` {long_title}\n\n## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n"
+        )
         reworded = first.replace("stale value", "old value", 2)
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": first}, {"result": reworded}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": first}, {"result": reworded}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertGreater(len(long_title), 200)
         self.assertEqual([row["iter"] for row in self.finding_rows()], ["1"])
 
     def test_a_finding_the_second_round_files_again_is_one_row(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         findings = self.finding_rows()
@@ -3702,8 +4273,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(sum(int(row["n_findings"]) for row in runs), len(findings))
 
     def test_a_rerun_of_the_review_logs_the_same_finding_under_the_same_id(self):
-        ask_review = ("## Fix\nNone\n\n## Ask\n- `app.py:3` should the limit be configurable?\n"
-                      "- `app.py:4` should the limit be cached?\n\n## Nit\nNone\n")
+        ask_review = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` should the limit be configurable?\n"
+            "- `app.py:4` should the limit be cached?\n\n## Nit\nNone\n"
+        )
         scenario = {"code-reviewer": [{"result": ask_review}, {"result": ask_review}]}
 
         for _run in range(2):
@@ -3739,7 +4312,8 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (claude_home / "agents" / "coder.md").write_text("---\nname: coder\nskills:\n  - coder-core\n---\n\nBody.\n")
         (claude_home / "skills" / "coder-core").mkdir(parents=True)
         (claude_home / "skills" / "coder-core" / "SKILL.md").write_text(
-            "---\nname: coder-core\n---\n\n# Coder Core\nRule one.\n")
+            "---\nname: coder-core\n---\n\n# Coder Core\nRule one.\n"
+        )
         commands = []
 
         def run_process(command, *args, **kwargs):
@@ -3749,9 +4323,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         out = self.scratch / "out"
         out.mkdir()
         preloaded_skills_prompt = module.script_utils.preloaded_skills_prompt
-        with mock.patch.object(module.script_utils, "run_process", run_process), \
-                mock.patch.object(module.script_utils, "preloaded_skills_prompt",
-                                  lambda agent: preloaded_skills_prompt(agent, claude_home)):
+        with (
+            mock.patch.object(module.script_utils, "run_process", run_process),
+            mock.patch.object(
+                module.script_utils,
+                "preloaded_skills_prompt",
+                lambda agent: preloaded_skills_prompt(agent, claude_home),
+            ),
+        ):
             module.claude_call("fix", "prompt", self.repo, out, agent="coder")
 
         command = commands[0]
@@ -3761,8 +4340,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_two_ask_bullets_stay_two_items(self):
         module = self.load_script_module()
-        review = ("## Fix\nNone\n\n## Ask\n- `app.py:3` first question?\n  more on the first\n"
-                  "2. `app.py:4` second question?\n\n## Nit\nNone\n")
+        review = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` first question?\n  more on the first\n"
+            "2. `app.py:4` second question?\n\n## Nit\nNone\n"
+        )
 
         asks = module.parse_review(review)["ask"]
 
@@ -3779,9 +4360,11 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_an_ask_with_nested_bullets_and_a_trailing_paragraph_parses_as_one_ask(self):
         module = self.load_script_module()
-        review = ("## Fix\nNone\n\n## Ask\n- `app.py:3` the limit is fixed in two places:\n"
-                  "  - the list endpoint caps at 10\n  - the export caps at 10\n\n"
-                  "  Should both read one setting? Change if accepted: read both from settings\n\n## Nit\nNone\n")
+        review = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` the limit is fixed in two places:\n"
+            "  - the list endpoint caps at 10\n  - the export caps at 10\n\n"
+            "  Should both read one setting? Change if accepted: read both from settings\n\n## Nit\nNone\n"
+        )
 
         asks = module.parse_review(review)["ask"]
         entry = review_loop_packet.ask_entry(asks[0], "code-reviewer", None)
@@ -3793,8 +4376,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_asks_indented_alike_under_the_heading_stay_separate(self):
         module = self.load_script_module()
-        review = ("## Fix\nNone\n\n## Ask\n  - `app.py:3` first question?\n  - `app.py:4` second question?\n\n"
-                  "## Nit\nNone\n")
+        review = (
+            "## Fix\nNone\n\n## Ask\n  - `app.py:3` first question?\n  - `app.py:4` second question?\n\n## Nit\nNone\n"
+        )
 
         asks = module.parse_review(review)["ask"]
 
@@ -3802,8 +4386,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_located_bullet_after_a_lead_in_list_still_starts_its_own_ask(self):
         module = self.load_script_module()
-        review = ("## Fix\nNone\n\n## Ask\n- `app.py:3` first question?\n\nThese hold:\n- The counts agree.\n"
-                  "- `app.py:9` second question?\n\n## Nit\nNone\n")
+        review = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` first question?\n\nThese hold:\n- The counts agree.\n"
+            "- `app.py:9` second question?\n\n## Nit\nNone\n"
+        )
 
         asks = module.parse_review(review)["ask"]
 
@@ -3812,12 +4398,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_the_notes_after_a_sections_none_line_are_no_findings(self):
         module = self.load_script_module()
-        review = ("### Fix\nNone. The four owned files match spec.md:76-145:\n- Every column matches the plan.\n"
-                  "- `drizzle-kit check` passes.\n\n### Ask\nNone.\n\n"
-                  "The new `find*` helpers repeat `matters/repository.ts:17`, so I did not flag it.\n\n"
-                  "### Nit\nNone.\n\nAll four owned files match spec Phase 0:\n"
-                  "- **Journal:** the new `when` is later than the previous entry's.\n"
-                  "- **Seed:** the truncate list is complete.\n")
+        review = (
+            "### Fix\nNone. The four owned files match spec.md:76-145:\n- Every column matches the plan.\n"
+            "- `drizzle-kit check` passes.\n\n### Ask\nNone.\n\n"
+            "The new `find*` helpers repeat `matters/repository.ts:17`, so I did not flag it.\n\n"
+            "### Nit\nNone.\n\nAll four owned files match spec Phase 0:\n"
+            "- **Journal:** the new `when` is later than the previous entry's.\n"
+            "- **Seed:** the truncate list is complete.\n"
+        )
 
         parsed = module.parse_review(review)
 
@@ -3825,29 +4413,36 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_finding_that_opens_with_a_bare_file_line_keeps_its_bullets(self):
         module = self.load_script_module()
-        review = ("### Fix\nsrc/invoices/schema.ts:111 — [smell] Three places name the rate-source values:\n"
-                  "- The column type is the inline union `'general' | 'override'`.\n"
-                  "- `BillingRateSource` defines the same values at src/timekeepers/schema.ts:5-6.\n\n"
-                  "Nothing keeps them in step. The fix:\n- Type the column `.$type<BillingRateSource>()`.\n\n"
-                  "src/invoices/schema.ts:120 — [bug] The index predicate names its table.\n")
+        review = (
+            "### Fix\nsrc/invoices/schema.ts:111 — [smell] Three places name the rate-source values:\n"
+            "- The column type is the inline union `'general' | 'override'`.\n"
+            "- `BillingRateSource` defines the same values at src/timekeepers/schema.ts:5-6.\n\n"
+            "Nothing keeps them in step. The fix:\n- Type the column `.$type<BillingRateSource>()`.\n\n"
+            "src/invoices/schema.ts:120 — [bug] The index predicate names its table.\n"
+        )
 
         fixes = module.parse_review(review)["fix"]
 
-        self.assertEqual([(fix.path, fix.line) for fix in fixes],
-                         [("src/invoices/schema.ts", 111), ("src/invoices/schema.ts", 120)])
+        self.assertEqual(
+            [(fix.path, fix.line) for fix in fixes], [("src/invoices/schema.ts", 111), ("src/invoices/schema.ts", 120)]
+        )
         self.assertIn("defines the same values", fixes[0].text)
         self.assertTrue(fixes[0].text.endswith("Type the column `.$type<BillingRateSource>()`."))
 
     def test_a_section_that_opens_with_a_sentence_about_none_keeps_its_findings(self):
         module = self.load_script_module()
-        review = ("### Fix\nNone of the three changed queries filters by tenant:\n"
-                  "- src/matters/repository.ts:12 — `findMatters` reads every tenant's rows.\n"
-                  "- src/entries/repository.ts:40 — `findEntries` reads every tenant's rows.\n")
+        review = (
+            "### Fix\nNone of the three changed queries filters by tenant:\n"
+            "- src/matters/repository.ts:12 — `findMatters` reads every tenant's rows.\n"
+            "- src/entries/repository.ts:40 — `findEntries` reads every tenant's rows.\n"
+        )
 
         fixes = module.parse_review(review)["fix"]
 
-        self.assertEqual([(fix.path, fix.line) for fix in fixes],
-                         [("src/matters/repository.ts", 12), ("src/entries/repository.ts", 40)])
+        self.assertEqual(
+            [(fix.path, fix.line) for fix in fixes],
+            [("src/matters/repository.ts", 12), ("src/entries/repository.ts", 40)],
+        )
 
     def test_bullets_under_a_colon_line_that_opens_a_section_stay_separate_findings(self):
         module = self.load_script_module()
@@ -3855,35 +4450,93 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         fixes = module.parse_review(review)["fix"]
 
-        self.assertEqual([fix.text for fix in fixes],
-                         ["Two problems:", "The cache never expires.", "The lock leaks."])
+        self.assertEqual([fix.text for fix in fixes], ["Two problems:", "The cache never expires.", "The lock leaks."])
+
+    def test_a_no_findings_report_needs_no_disposition_session(self):
+        module = self.load_script_module()
+        reports = [
+            "No findings",
+            "No findings.",
+            "Zero findings.",
+            "No Fix, Ask or Nit items.",
+            "PASS",
+            "No test, test-gap, nit or style findings are reported",
+            "**No findings.**",
+            "- No findings.\n",
+        ]
+        for report in reports:
+            with self.subTest(report=report):
+                self.assertIsNone(module.parse_review(report))
+                self.assertTrue(module.report_says_no_findings(report))
+
+    def test_a_report_with_any_other_content_still_needs_the_session(self):
+        module = self.load_script_module()
+        reports = [
+            "No findings.\nThe handler in `app.py:3` returns 500 on the empty list.",
+            'No findings.\nTraceback (most recent call last):\n  File "x.py", line 1, in <module>',
+            "PASS\n- The lock leaks.",
+            "No findings. The cache never expires.",
+            "The diff is clean.",
+            "",
+            "No findings\n\n## Fix\n- The lock leaks.",
+        ]
+        for report in reports:
+            with self.subTest(report=report):
+                self.assertFalse(module.report_says_no_findings(report))
+
+    def test_read_review_reaches_an_empty_disposition_without_starting_a_session(self):
+        module = self.load_script_module()
+        empty = module.finding_records({"fix": [], "ask": [], "nit": [], "assessment": ""})
+        run = types.SimpleNamespace(repo="/tmp/review-loop-probe", out=None)
+        with mock.patch.object(module, "disposition_call", side_effect=AssertionError("no session")):
+            read = module.LoopRun.read_review(run, "No findings")
+        self.assertEqual(read, empty)
+
+    def test_read_review_with_a_prose_finding_still_starts_the_session(self):
+        module = self.load_script_module()
+        empty = module.finding_records({"fix": [], "ask": [], "nit": [], "assessment": ""})
+        calls = []
+        run = types.SimpleNamespace(repo="/tmp/review-loop-probe", out=None)
+        with mock.patch.object(
+            module, "disposition_call", side_effect=lambda text, repo, out: calls.append(text) or empty
+        ):
+            read = module.LoopRun.read_review(run, "No findings. The cache never expires.")
+        self.assertEqual(read, empty)
+        self.assertEqual(calls, ["No findings. The cache never expires."])
 
     def test_a_line_that_opens_with_a_none_word_after_the_first_finding_is_finding_text(self):
         module = self.load_script_module()
-        review = ("### Fix\n- a.py:3 [bug] the loop never ends when the list is empty\n"
-                  "  Empty input reaches `walk` and spins forever\n"
-                  "- b.py:9 [bug] crash on the second call\n"
-                  "  None of the callers reset `state`, so it crashes\n\n"
-                  "- Empty catch in c.py:4 swallows the error\n- None.\n\n### Ask\nNone.\n")
+        review = (
+            "### Fix\n- a.py:3 [bug] the loop never ends when the list is empty\n"
+            "  Empty input reaches `walk` and spins forever\n"
+            "- b.py:9 [bug] crash on the second call\n"
+            "  None of the callers reset `state`, so it crashes\n\n"
+            "- Empty catch in c.py:4 swallows the error\n- None.\n\n### Ask\nNone.\n"
+        )
 
         fixes = module.parse_review(review)["fix"]
 
-        self.assertEqual([fix.text for fix in fixes], [
-            "a.py:3 [bug] the loop never ends when the list is empty Empty input reaches `walk` and spins forever",
-            "b.py:9 [bug] crash on the second call None of the callers reset `state`, so it crashes",
-            "Empty catch in c.py:4 swallows the error",
-        ])
+        self.assertEqual(
+            [fix.text for fix in fixes],
+            [
+                "a.py:3 [bug] the loop never ends when the list is empty Empty input reaches `walk` and spins forever",
+                "b.py:9 [bug] crash on the second call None of the callers reset `state`, so it crashes",
+                "Empty catch in c.py:4 swallows the error",
+            ],
+        )
 
     def test_a_reply_of_bold_head_items_with_a_tagged_sub_bullet_falls_back_to_the_disposition_call(self):
         module = self.load_script_module()
         for sub_bullet_indent in ("", "  "):
             with self.subTest(sub_bullet_indent=sub_bullet_indent):
-                review = ("### Coverage Gaps in Business Logic\n\n"
-                          "**19 of 21 check constraints have no test.**\n"
-                          "`backend/src/modules/invoices/schema.ts:58-101`. Add one rejection test per check.\n\n"
-                          "**The draft test sets one field.**\n"
-                          "`backend/src/modules/invoices/schema.test.ts:63` only sets one finalize field.\n"
-                          f"{sub_bullet_indent}- Fix: set all 12 finalize fields in the draft test.\n")
+                review = (
+                    "### Coverage Gaps in Business Logic\n\n"
+                    "**19 of 21 check constraints have no test.**\n"
+                    "`backend/src/modules/invoices/schema.ts:58-101`. Add one rejection test per check.\n\n"
+                    "**The draft test sets one field.**\n"
+                    "`backend/src/modules/invoices/schema.test.ts:63` only sets one finalize field.\n"
+                    f"{sub_bullet_indent}- Fix: set all 12 finalize fields in the draft test.\n"
+                )
 
                 self.assertIsNone(module.parse_review(review))
 
@@ -3903,10 +4556,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_fully_tagged_reply_with_a_bold_report_header_field_still_parses(self):
         module = self.load_script_module()
-        review = ("**Scope**: the invoice tests\n\n"
-                  "- fix: `app.py:3` the limit is 5\n"
-                  "- ask: `app.py:4` should the limit be configurable?\n"
-                  "- nit: `app.py:5` name the test for the limit\n")
+        review = (
+            "**Scope**: the invoice tests\n\n"
+            "- fix: `app.py:3` the limit is 5\n"
+            "- ask: `app.py:4` should the limit be configurable?\n"
+            "- nit: `app.py:5` name the test for the limit\n"
+        )
 
         parsed = module.parse_review(review)
 
@@ -3914,16 +4569,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_report_in_the_test_reviewer_template_form_parses_with_no_disposition_call(self):
         module = self.load_script_module()
-        review = ("## Test Review Report\n\n"
-                  "**Scope**: the invoice tests\n\n"
-                  "---\n\n"
-                  "### Coverage Gaps in Business Logic\n\n"
-                  "- fix: `src/invoices/finalize.ts:40` — `finalize` has no test for the voided state.\n\n"
-                  "### Assertions the Spec Does Not Support\n\n"
-                  "- ask: `src/invoices/finalize.test.ts:12` — pins status `open`; the criteria are silent — "
-                  "change: keep it.\n\n"
-                  "### Test Hygiene Issues\n\n"
-                  "- nit: `src/invoices/finalize.test.ts:3` — name the test for its outcome.\n")
+        review = (
+            "## Test Review Report\n\n"
+            "**Scope**: the invoice tests\n\n"
+            "---\n\n"
+            "### Coverage Gaps in Business Logic\n\n"
+            "- fix: `src/invoices/finalize.ts:40` — `finalize` has no test for the voided state.\n\n"
+            "### Assertions the Spec Does Not Support\n\n"
+            "- ask: `src/invoices/finalize.test.ts:12` — pins status `open`; the criteria are silent — "
+            "change: keep it.\n\n"
+            "### Test Hygiene Issues\n\n"
+            "- nit: `src/invoices/finalize.test.ts:3` — name the test for its outcome.\n"
+        )
 
         parsed = module.parse_review(review)
 
@@ -3950,8 +4607,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_lens_reviewer_prompt_ends_with_its_lens_line_and_a_plain_one_carries_none(self):
         module = self.load_script_module()
-        loop = mock.Mock(repo=self.repo, prior_issues=[], round_two_fix_diff_path="", asks=[], brief="",
-                         test_strategy="", iter_count=1, no_code_rulings=[], ruled_out=set(), run_notes="")
+        loop = mock.Mock(
+            repo=self.repo,
+            prior_issues=[],
+            round_two_fix_diff_path="",
+            asks=[],
+            brief="",
+            test_strategy="",
+            iter_count=1,
+            no_code_rulings=[],
+            ruled_out=set(),
+            run_notes="",
+        )
         lensed = ("code-reviewer", review_loop_plan.LensOwned(["a.py", "b.py"], review_loop_plan.LENS_B))
         plain = ("code-reviewer", ["a.py"])
 
@@ -3964,8 +4631,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_lens_split_with_no_test_reviewer_gives_every_test_file_a_reviewer(self):
         module = self.load_script_module()
-        files = {"a.py": [5, "M"], "b.py": [5, "M"], "c.py": [5, "M"],
-                 "tests/test_a.py": [100, "M"], "tests/test_b.py": [100, "M"], "tests/test_c.py": [100, "M"]}
+        files = {
+            "a.py": [5, "M"],
+            "b.py": [5, "M"],
+            "c.py": [5, "M"],
+            "tests/test_a.py": [100, "M"],
+            "tests/test_b.py": [100, "M"],
+            "tests/test_c.py": [100, "M"],
+        }
 
         dispatches = module.first_round_plan(files)
 
@@ -3983,8 +4656,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertNotEqual(finding_id("code-reviewer"), finding_id("smell-reviewer"))
 
     def test_two_near_identical_asks_at_one_line_are_two_asks(self):
-        two_asks = ("## Fix\nNone\n\n## Ask\n- `app.py:3` should the limit apply to the first caller?\n"
-                    "- `app.py:3` should the limit apply to the second caller?\n\n## Nit\nNone\n")
+        two_asks = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` should the limit apply to the first caller?\n"
+            "- `app.py:3` should the limit apply to the second caller?\n\n## Nit\nNone\n"
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": two_asks}]})
 
@@ -3995,39 +4670,57 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(asks), 2)
 
     def test_an_ask_that_only_points_back_to_another_ask_is_dropped(self):
-        asks_with_a_pointer = ("## Fix\nNone\n\n## Ask\n- `app.py:3` should the window be pinned?\n"
-                               "- `app.py:4` should the limit be cached?\n"
-                               "- The open ask about pinning the window still stands.\n"
-                               "- After ask 1 is answered, should the cache key change too?\n\n## Nit\nNone\n")
+        asks_with_a_pointer = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` should the window be pinned?\n"
+            "- `app.py:4` should the limit be cached?\n"
+            "- The open ask about pinning the window still stands.\n"
+            "- After ask 1 is answered, should the cache key change too?\n\n## Nit\nNone\n"
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": asks_with_a_pointer}]})
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual([item["question"] for item in packet["ask"]][-1],
-                         "After ask 1 is answered, should the cache key change too?")
+        self.assertEqual(
+            [item["question"] for item in packet["ask"]][-1],
+            "After ask 1 is answered, should the cache key change too?",
+        )
         self.assertEqual(len(packet["ask"]), 3)
         asks = [row for row in self.finding_rows() if row["disposition"] == "ask"]
         self.assertEqual(len(asks), 3)
-        self.assertEqual(packet["dropped_asks"], ["ask only points back to another ask, so it was dropped: "
-                                                  "'The open ask about pinning the window still stands.'"])
+        self.assertEqual(
+            packet["dropped_asks"],
+            [
+                "ask only points back to another ask, so it was dropped: "
+                "'The open ask about pinning the window still stands.'"
+            ],
+        )
 
     def test_a_pointer_ask_repeated_in_a_later_round_is_one_dropped_ask_warning(self):
-        pointer_and_ask = ("## Ask\n- `app.py:3` should the window be pinned?\n"
-                           "- The open ask about pinning the window still stands.\n\n## Nit\nNone\n")
+        pointer_and_ask = (
+            "## Ask\n- `app.py:3` should the window be pinned?\n"
+            "- The open ask about pinning the window still stands.\n\n## Nit\nNone\n"
+        )
         first_round = "## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n" + pointer_and_ask
         second_round = "## Fix\nNone\n\n" + pointer_and_ask
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": first_round}, {"result": second_round}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": first_round}, {"result": second_round}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual(packet["dropped_asks"], ["ask only points back to another ask, so it was dropped: "
-                                                  "'The open ask about pinning the window still stands.'"])
+        self.assertEqual(
+            packet["dropped_asks"],
+            [
+                "ask only points back to another ask, so it was dropped: "
+                "'The open ask about pinning the window still stands.'"
+            ],
+        )
 
     def test_an_ask_the_session_rejected_comes_back_as_a_dropped_ask_not_a_stop(self):
         ask_report = "## Fix\nNone\n\n## Ask\n- `app.py:3` [bug] should the window be pinned?\n\n## Nit\nNone\n"
@@ -4036,8 +4729,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         _, first_packet = self.stored_packet()
         self.assertEqual(len(first_packet["ask"]), 1)
         self.reset_fake_run()
-        with mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"],
-                                          "CLAUDE_CODE_SESSION_ID": SESSION}):
+        with mock.patch.dict(
+            os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"], "CLAUDE_CODE_SESSION_ID": SESSION}
+        ):
             review_asks.record_rejected_asks([SESSION], os.path.realpath(self.repo), first_packet["ask"], [REJECTED])
         # The reviewer words the same ask again, on another line.
         again = "## Fix\nNone\n\n## Ask\n- `app.py:9` [bug] should the window be pinned?\n\n## Nit\nNone\n"
@@ -4048,15 +4742,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         _, packet = self.stored_packet()
         self.assertEqual(packet["ask"], [])
         self.assertEqual(len(packet["dropped_asks"]), 1, packet["dropped_asks"])
-        self.assertTrue(packet["dropped_asks"][0].startswith(f"{review_loop_findings.REJECTED_ASK_REASON}, so it "
-                                                             "was dropped"), packet["dropped_asks"])
+        self.assertTrue(
+            packet["dropped_asks"][0].startswith(f"{review_loop_findings.REJECTED_ASK_REASON}, so it was dropped"),
+            packet["dropped_asks"],
+        )
         self.assertIn("should the window be pinned?", packet["dropped_asks"][0])
 
     def test_a_design_fix_the_session_rejected_is_dropped_when_raised_again(self):
         plan_text = "PLAN-IMPACT: the reword is narrower than the ticket. acceptance_criteria: none"
         rejected_ask = {"file_line": "app.py:3", "question": plan_text}
-        with mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"],
-                                          "CLAUDE_CODE_SESSION_ID": SESSION}):
+        with mock.patch.dict(
+            os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"], "CLAUDE_CODE_SESSION_ID": SESSION}
+        ):
             review_asks.record_rejected_asks([SESSION], os.path.realpath(self.repo), [rejected_ask], [REJECTED])
         again = f"## Fix\n- `app.py:3` [design-decision] {plan_text}\n\n## Ask\nNone\n\n## Nit\nNone\n"
 
@@ -4067,14 +4764,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["plan_impacts"], [])
         self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
         self.assertEqual(len(packet["dropped_asks"]), 1, packet["dropped_asks"])
-        self.assertTrue(packet["dropped_asks"][0].startswith(f"{review_loop_findings.REJECTED_ASK_REASON}, so it "
-                                                             "was dropped"), packet["dropped_asks"])
+        self.assertTrue(
+            packet["dropped_asks"][0].startswith(f"{review_loop_findings.REJECTED_ASK_REASON}, so it was dropped"),
+            packet["dropped_asks"],
+        )
 
     def test_a_repeated_ask_logs_no_finding_row_and_is_not_counted(self):
         ask_question = "should the window be pinned?"
-        two_of_a_kind = ("## Fix\nNone\n\n## Ask\n"
-                         f"- `app.py:3` [bug] {ask_question}\n"
-                         f"- `app.py:4` [bug] {ask_question}\n\n## Nit\nNone\n")
+        two_of_a_kind = (
+            "## Fix\nNone\n\n## Ask\n"
+            f"- `app.py:3` [bug] {ask_question}\n"
+            f"- `app.py:4` [bug] {ask_question}\n\n## Nit\nNone\n"
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": two_of_a_kind}]})
 
@@ -4090,8 +4791,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stderr)
         _, first_packet = self.stored_packet()
         self.reset_fake_run()
-        with mock.patch.dict(os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"],
-                                          "CLAUDE_CODE_SESSION_ID": SESSION}):
+        with mock.patch.dict(
+            os.environ, {"HANDBACK_STORE_DIR": self.env["HANDBACK_STORE_DIR"], "CLAUDE_CODE_SESSION_ID": SESSION}
+        ):
             review_asks.record_rejected_asks([SESSION], os.path.realpath(self.repo), first_packet["ask"], [REJECTED])
         again = "## Fix\nNone\n\n## Ask\n- `app.py:9` [bug] should the window be pinned?\n\n## Nit\nNone\n"
         first_finding_count = len(self.finding_rows())
@@ -4107,10 +4809,12 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_pass_notes_and_a_repeated_ask_leave_exactly_one_ask_and_show_as_dropped_asks(self):
         ask_question = "should the window be pinned?"
-        notes_and_a_repeat = ("## Fix\nNone\n\n## Ask\n"
-                              f"- `app.py:3` [bug] {ask_question}\n"
-                              f"- `app.py:4` [bug] {ask_question}\n"
-                              "- I checked the other claims against the code and each one holds.\n\n## Nit\nNone\n")
+        notes_and_a_repeat = (
+            "## Fix\nNone\n\n## Ask\n"
+            f"- `app.py:3` [bug] {ask_question}\n"
+            f"- `app.py:4` [bug] {ask_question}\n"
+            "- I checked the other claims against the code and each one holds.\n\n## Nit\nNone\n"
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": notes_and_a_repeat}]})
 
@@ -4120,17 +4824,19 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(packet["dropped_asks"]), 2, packet["dropped_asks"])
         repeat_entry = next(entry for entry in packet["dropped_asks"] if "app.py:4" in entry)
         note_entry = next(entry for entry in packet["dropped_asks"] if "I checked the other claims" in entry)
-        self.assertTrue(repeat_entry.startswith(f"{review_loop_findings.REPEATED_ASK_REASON}, so it was dropped"),
-                        repeat_entry)
-        self.assertTrue(note_entry.startswith(f"{review_loop_findings.NOTE_ASK_REASON}, so it was dropped"),
-                        note_entry)
+        self.assertTrue(
+            repeat_entry.startswith(f"{review_loop_findings.REPEATED_ASK_REASON}, so it was dropped"), repeat_entry
+        )
+        self.assertTrue(note_entry.startswith(f"{review_loop_findings.NOTE_ASK_REASON}, so it was dropped"), note_entry)
 
     def test_pass_notes_in_several_wordings_and_a_repeated_ask_leave_exactly_one_ask(self):
         ask_question = "should the window be pinned?"
-        notes = ["(none new; the open ask is left as it was)",
-                 "I checked every claim against the code, and each one holds.",
-                 "Checks run (no defects found):",
-                 "`python3 tests/parallel_tests.py x.py` gave 36 tests, 0 failed."]
+        notes = [
+            "(none new; the open ask is left as it was)",
+            "I checked every claim against the code, and each one holds.",
+            "Checks run (no defects found):",
+            "`python3 tests/parallel_tests.py x.py` gave 36 tests, 0 failed.",
+        ]
         ask_lines = [f"`app.py:3` [bug] {ask_question}", *notes, f"`app.py:7` [bug] {ask_question}"]
         ask_section = "".join(f"- {line}\n" for line in ask_lines)
         report = f"## Fix\nNone\n\n## Ask\n{ask_section}\n## Nit\nNone\n"
@@ -4143,16 +4849,20 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(packet["dropped_asks"]), len(notes) + 1, packet["dropped_asks"])
 
     def test_two_fixes_at_one_line_are_two_rows_with_distinct_ids(self):
-        two_at_one_line = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                           "- `app.py:2` the name `limit` shadows the module setting\n\n"
-                           "## Ask\nNone\n\n## Nit\nNone\n\n"
-                           "Overall Assessment: NEEDS CHANGES\n")
+        two_at_one_line = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            "- `app.py:2` the name `limit` shadows the module setting\n\n"
+            "## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": two_at_one_line}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1 and 2.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": two_at_one_line}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1 and 2.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         findings = self.finding_rows()
@@ -4162,15 +4872,19 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(first_run["n_findings"], "2")
 
     def test_two_fixes_identical_apart_from_their_line_are_two_rows_with_distinct_ids(self):
-        same_title = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                      "- `app.py:4` the limit is wrong for `limit`\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                      "Overall Assessment: NEEDS CHANGES\n")
+        same_title = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            "- `app.py:4` the limit is wrong for `limit`\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": same_title}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1 and 2.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": same_title}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1 and 2.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         findings = self.finding_rows()
@@ -4178,13 +4892,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len({row["finding_id"] for row in findings}), 2)
 
     def test_an_ask_with_the_title_of_an_earlier_fix_is_its_own_row_and_ask(self):
-        same_title_ask = ("## Fix\nNone\n\n## Ask\n- `app.py:2` the limit is wrong for `limit`?\n\n## Nit\nNone\n")
+        same_title_ask = "## Fix\nNone\n\n## Ask\n- `app.py:2` the limit is wrong for `limit`?\n\n## Nit\nNone\n"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": same_title_ask}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": same_title_ask}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4194,34 +4910,46 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len({row["finding_id"] for row in findings}), 2)
 
     def test_a_finding_that_drops_out_in_round_two_keeps_its_row_and_the_other_is_not_refiled_as_it(self):
-        fix_and_nit = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n## Ask\nNone\n\n"
-                       "## Nit\n- `app.py:2` the docs could name the unit\n\nOverall Assessment: NEEDS CHANGES\n")
-        nit_only = ("## Fix\nNone\n\n## Ask\nNone\n\n## Nit\n- `app.py:2` the docs could name the unit\n\n"
-                    "Overall Assessment: PASS\n")
+        fix_and_nit = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n## Ask\nNone\n\n"
+            "## Nit\n- `app.py:2` the docs could name the unit\n\nOverall Assessment: NEEDS CHANGES\n"
+        )
+        nit_only = (
+            "## Fix\nNone\n\n## Ask\nNone\n\n## Nit\n- `app.py:2` the docs could name the unit\n\n"
+            "Overall Assessment: PASS\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": fix_and_nit}, {"result": nit_only}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": fix_and_nit}, {"result": nit_only}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         findings = self.finding_rows()
-        self.assertEqual(sorted((row["disposition"], row["actioned"]) for row in findings),
-                         [("fix", "fixed"), ("nit", "none")])
+        self.assertEqual(
+            sorted((row["disposition"], row["actioned"]) for row in findings), [("fix", "fixed"), ("nit", "none")]
+        )
         self.assertEqual(len({row["finding_id"] for row in findings}), 2)
 
     def test_a_reworded_ask_in_round_two_keeps_one_row_and_one_ask_id(self):
-        first_ask = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n"
-                     "## Ask\n- `app.py:3` should the limit be configurable?\n\n## Nit\nNone\n")
-        reworded_ask = ("## Fix\nNone\n\n"
-                        "## Ask\n- `app.py:3` should the limit become configurable per caller?\n\n## Nit\nNone\n")
+        first_ask = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n"
+            "## Ask\n- `app.py:3` should the limit be configurable?\n\n## Nit\nNone\n"
+        )
+        reworded_ask = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` should the limit become configurable per caller?\n\n## Nit\nNone\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": first_ask}, {"result": reworded_ask}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": first_ask}, {"result": reworded_ask}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4231,15 +4959,21 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(asks), 1)
 
     def test_two_distinct_findings_in_one_file_from_one_reviewer_are_two_rows(self):
-        other_fix_review = ("## Fix\n- `app.py:5` the last limit skips the unit\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                            "Overall Assessment: NEEDS CHANGES\n")
+        other_fix_review = (
+            "## Fix\n- `app.py:5` the last limit skips the unit\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": other_fix_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": other_fix_review}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         findings = self.finding_rows()
@@ -4247,15 +4981,21 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len({row["finding_id"] for row in findings}), 2)
 
     def test_a_finding_whose_line_moved_is_one_row(self):
-        moved_review = ("## Fix\n- `app.py:3` the limit is wrong for `limit`\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                        "Overall Assessment: NEEDS CHANGES\n")
+        moved_review = (
+            "## Fix\n- `app.py:3` the limit is wrong for `limit`\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": moved_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": moved_review}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual([row["iter"] for row in self.finding_rows()], ["1"])
@@ -4263,31 +5003,47 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual((metrics[0]["fix"], metrics[0]["fixed"]), ("1", "1"))
 
     def test_a_skip_in_round_one_and_a_fix_in_round_two_are_each_logged_with_their_outcome(self):
-        two_fix_review = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                          "- `notes.py:1` the keys of `value` are out of order\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                          "Overall Assessment: NEEDS CHANGES\n")
-        new_fix_review = ("## Fix\n- `app.py:4` the fourth limit repeats the third\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                          "Overall Assessment: NEEDS CHANGES\n")
+        two_fix_review = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            "- `notes.py:1` the keys of `value` are out of order\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
+        new_fix_review = (
+            "## Fix\n- `app.py:4` the fourth limit repeats the third\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": two_fix_review}, {"result": new_fix_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.\nSKIPPED 2: the order is deliberate", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": two_fix_review}, {"result": new_fix_review}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.\nSKIPPED 2: the order is deliberate", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         actioned = {(row["iter"], row["path_key"]): row["actioned"] for row in self.finding_rows()}
-        self.assertEqual(actioned, {("1", "app.py"): "fixed", ("1", "notes.py"): "skipped_fp",
-                                    ("2", "app.py"): "fixed"})
+        self.assertEqual(
+            actioned, {("1", "app.py"): "fixed", ("1", "notes.py"): "skipped_fp", ("2", "app.py"): "fixed"}
+        )
 
     def test_round_two_scope_ignores_files_a_format_hook_would_reflow(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED},
-                       "edits_when_format_hook_on": {"notes.py": NOTES_REFLOWED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {
+                        "result": "Fixed 1.",
+                        "edits": {"app.py": APP_FIXED},
+                        "edits_when_format_hook_on": {"notes.py": NOTES_REFLOWED},
+                    }
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         calls = self.fake_calls()
@@ -4314,11 +5070,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(full_keys, ["code-reviewer", "code-reviewer", "smell-reviewer"])
 
     def test_real_handoff_is_the_only_handoff_in_each_reviewer_prompt(self):
-        self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         reviewer_prompts = [call["prompt"] for call in self.fake_calls() if call["key"] == "code-reviewer"]
         self.assertEqual(len(reviewer_prompts), 2)
@@ -4333,8 +5091,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                 self.assertNotIn(label, scope_text)
 
     def test_ask_change_marker_splits_question_from_change(self):
-        ask_review = ("## Fix\nNone\n\n## Ask\n- `app.py:3` the limit is fixed — should it be configurable? — "
-                      "change: read the limit from settings\n\n## Nit\nNone\n")
+        ask_review = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` the limit is fixed — should it be configurable? — "
+            "change: read the limit from settings\n\n## Nit\nNone\n"
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": ask_review}]})
 
@@ -4348,12 +5108,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         open_member = "`app.py:4` the same limit is wrong here too"
         closure = json.dumps({"receipt": "one member still open", "open": [open_member]})
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": closure}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": closure}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4376,11 +5140,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         snapshot = "".join(f'{{"row": {number}, "marker": "SNAPSHOT-LINE"}}\n' for number in range(20000))
         self.assertGreater(len(snapshot), 400_000)
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "generated/snapshot.json": snapshot}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, "generated/snapshot.json": snapshot}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         closure_prompt = next(call["prompt"] for call in self.fake_calls() if call["key"] == "closure")
@@ -4399,11 +5165,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_class_closure_reply_with_braces_in_its_prose_still_reads_the_closing_object(self):
         closure = f"Closed. Every `{{CUBE}}.flag` site re-read.\n\n```json\n{CLOSED}\n```"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": closure}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": closure}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4438,12 +5206,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         finding = "`app.py:2` the limit is 5, should be 20"
         good = json.dumps({"fix": [finding], "ask": [], "nit": []})
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": "The limit looks wrong."}, {"result": CLEAN_REVIEW}],
-            "disposition": [{"result": "not json"}, {"result": good}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": "The limit looks wrong."}, {"result": CLEAN_REVIEW}],
+                "disposition": [{"result": "not json"}, {"result": good}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4451,11 +5221,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([call["key"] for call in self.fake_calls()].count("disposition"), 2)
 
     def coder_impact_packet(self, report):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return self.stored_packet()[1]
@@ -4475,17 +5247,20 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_coder_plan_impact_report_with_no_edits_keeps_the_finding_open_and_applies_nothing(self):
         report = "Cannot fix 1: it needs a new column the plan rules out.\nplan-impact: yes"
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": report}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": report}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertEqual(packet["skipped_fp"], [])
-        self.assertEqual([entry["finding"] for entry in packet["findings_remaining"]],
-                         ["`app.py:2` the limit is wrong for `limit`"])
+        self.assertEqual(
+            [entry["finding"] for entry in packet["findings_remaining"]], ["`app.py:2` the limit is wrong for `limit`"]
+        )
         self.assertIs(packet["plan_impacts"][0]["applied"], False)
         self.assertEqual([row["actioned"] for row in self.finding_rows() if row["iter"] == "1"], ["none"])
 
@@ -4501,11 +5276,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                 # Code, not a comment: a fix pass that adds only a comment line is judged by the comment rules.
                 fixed_source = APP_FIXED + f"edit_{number} = 1\n"
                 second_review = f"## Fix\n- {finding}\n\n## Ask\nNone\n\n## Nit\nNone\n"
-                completed = self.run_script({
-                    "code-reviewer": [{"result": FIX_REVIEW}, {"result": second_review}, {"result": CLEAN_REVIEW}],
-                    "coder": [{"result": report}, {"result": "Fixed 1.", "edits": {"app.py": fixed_source}}],
-                    "closure": [{"result": CLOSED}],
-                })
+                completed = self.run_script(
+                    {
+                        "code-reviewer": [{"result": FIX_REVIEW}, {"result": second_review}, {"result": CLEAN_REVIEW}],
+                        "coder": [{"result": report}, {"result": "Fixed 1.", "edits": {"app.py": fixed_source}}],
+                        "closure": [{"result": CLOSED}],
+                    }
+                )
 
                 self.assertEqual(completed.returncode, 0, completed.stderr)
                 _, packet = self.stored_packet()
@@ -4515,32 +5292,37 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_fixing_a_different_finding_in_the_same_file_keeps_the_held_finding_open(self):
         report = "Cannot fix 1: it needs a new column the plan rules out.\nplan-impact: yes"
         second_review = "## Fix\n- `app.py:5` the timeout is never read\n\n## Ask\nNone\n\n## Nit\nNone\n"
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": second_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": report}, {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": second_review}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": report}, {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual([entry["finding"] for entry in packet["findings_remaining"]],
-                         ["`app.py:2` the limit is wrong for `limit`"])
+        self.assertEqual(
+            [entry["finding"] for entry in packet["findings_remaining"]], ["`app.py:2` the limit is wrong for `limit`"]
+        )
 
     def test_a_finding_skipped_beside_an_impact_that_is_not_held_is_a_plain_skip_not_an_open_fix(self):
         reports = {
             "adopted": "Skipped 1: the limit is right.\nPLAN-IMPACT:\n  assumed: a column\n  found: none\n"
-                       "  cause: plan\n  acceptance_criteria: none\nplan-impact: yes",
+            "  cause: plan\n  acceptance_criteria: none\nplan-impact: yes",
             "toolkit": "Skipped 1: the limit is right.\nPLAN-IMPACT:\n  assumed: the gate checks it\n"
-                       "  found: its base is old\n  cause: toolkit\nplan-impact: yes",
+            "  found: its base is old\n  cause: toolkit\nplan-impact: yes",
         }
         for name, report in reports.items():
             with self.subTest(name):
                 self.reset_fake_run()
-                completed = self.run_script({
-                    "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-                    "coder": [{"result": report}],
-                    "closure": [{"result": CLOSED}],
-                })
+                completed = self.run_script(
+                    {
+                        "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                        "coder": [{"result": report}],
+                        "closure": [{"result": CLOSED}],
+                    }
+                )
 
                 self.assertEqual(completed.returncode, 0, completed.stderr)
                 _, packet = self.stored_packet()
@@ -4549,35 +5331,41 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                 self.assertEqual(handback.held_plan_impacts(packet), [])
 
     def test_a_coder_plan_impact_block_with_no_criterion_change_and_a_plan_cause_is_adopted_by_rule(self):
-        report = ("Fixed 1.\nPLAN-IMPACT:\n  assumed: a column\n  found: none\n  cause: plan\n"
-                  "  acceptance_criteria: none\nplan-impact: yes")
+        report = (
+            "Fixed 1.\nPLAN-IMPACT:\n  assumed: a column\n  found: none\n  cause: plan\n"
+            "  acceptance_criteria: none\nplan-impact: yes"
+        )
 
         packet = self.coder_impact_packet(report)
 
         self.assertEqual(packet["status"], "converged")
-        self.assertEqual([(entry["ac_change"], entry["adopted"], entry["cause"]) for entry in packet["plan_impacts"]],
-                         [(False, True, "plan")])
+        self.assertEqual(
+            [(entry["ac_change"], entry["adopted"], entry["cause"]) for entry in packet["plan_impacts"]],
+            [(False, True, "plan")],
+        )
         self.assertTrue(packet["plan_impacts"][0]["text"].startswith("PLAN-IMPACT:"))
 
     def test_a_coder_plan_impact_of_a_toolkit_cause_is_recorded_with_its_cause_and_never_adopted(self):
-        report = ("Fixed 1.\nPLAN-IMPACT:\n  assumed: the gate checks it\n  found: its base is old\n"
-                  "  cause: toolkit\n  acceptance_criteria: none\nplan-impact: yes")
+        report = (
+            "Fixed 1.\nPLAN-IMPACT:\n  assumed: the gate checks it\n  found: its base is old\n"
+            "  cause: toolkit\n  acceptance_criteria: none\nplan-impact: yes"
+        )
 
         packet = self.coder_impact_packet(report)
 
         self.assertEqual(packet["status"], "converged")
-        self.assertEqual([(entry["cause"], entry["adopted"]) for entry in packet["plan_impacts"]],
-                         [("toolkit", False)])
-
+        self.assertEqual([(entry["cause"], entry["adopted"]) for entry in packet["plan_impacts"]], [("toolkit", False)])
 
     def test_a_coder_plan_impact_with_no_cause_line_is_held_and_a_reviewer_ask_reads_as_plan(self):
-        report = ("Fixed 1.\nPLAN-IMPACT:\n  assumed: a column\n  found: none\nplan-impact: yes")
+        report = "Fixed 1.\nPLAN-IMPACT:\n  assumed: a column\n  found: none\nplan-impact: yes"
 
         packet = self.coder_impact_packet(report)
 
         self.assertEqual(packet["status"], "converged")
-        self.assertEqual([(entry["cause"], entry["adopted"]) for entry in packet["plan_impacts"]],
-                         [(plan_format.NO_CAUSE_LINE, False)])
+        self.assertEqual(
+            [(entry["cause"], entry["adopted"]) for entry in packet["plan_impacts"]],
+            [(plan_format.NO_CAUSE_LINE, False)],
+        )
         self.assertEqual(packet["plan_impacts"], handback.held_plan_impacts(packet))
 
         ask_review = f"## Fix\nNone\n\n## Ask\n- {PLAN_CHANGE_STATUS}: the fix needs a new column\n\n## Nit\nNone\n"
@@ -4585,21 +5373,27 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.run_script({"code-reviewer": [{"result": ask_review}]})
         self.assertEqual([entry["cause"] for entry in self.stored_packet()[1]["plan_impacts"]], ["plan"])
 
-    RESOLVED_FOOTER = ("    plan_impact: RESOLVED - Adopt plan change.\n    carried-findings:\n"
-                       f"      - plan impact: `app.py:3` [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new column "
-                       "the plan rules out\n")
+    RESOLVED_FOOTER = (
+        "    plan_impact: RESOLVED - Adopt plan change.\n    carried-findings:\n"
+        f"      - plan impact: `app.py:3` [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new column "
+        "the plan rules out\n"
+    )
 
     def held_ask_review(self, location="`app.py:3`"):
-        return ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n## Ask\n"
-                f"- {location} [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new column the plan rules out\n\n"
-                "## Nit\nNone\n")
+        return (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n## Ask\n"
+            f"- {location} [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new column the plan rules out\n\n"
+            "## Nit\nNone\n"
+        )
 
     def test_a_plan_impact_ask_never_stops_the_loop_and_the_round_s_fixes_still_run(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": self.held_ask_review()}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": self.held_ask_review()}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4610,8 +5404,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         coder_prompt = next(call["prompt"] for call in self.fake_calls() if call["key"] == "coder")
         self.assertNotIn("needs a new column", coder_prompt)
         self.assertEqual(packet["ask"], [])
-        self.assertEqual([(entry["ac_change"], entry["adopted"], entry["cause"]) for entry in packet["plan_impacts"]],
-                         [(True, False, "plan")])
+        self.assertEqual(
+            [(entry["ac_change"], entry["adopted"], entry["cause"]) for entry in packet["plan_impacts"]],
+            [(True, False, "plan")],
+        )
         self.assertIn("needs a new column", packet["plan_impacts"][0]["text"])
 
     def test_a_plan_impact_ask_reads_the_same_with_a_line_range_or_a_list_of_ranges(self):
@@ -4619,11 +5415,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
             with self.subTest(location):
                 self.reset_fake_run()
 
-                completed = self.run_script({
-                    "code-reviewer": [{"result": self.held_ask_review(location)}, {"result": CLEAN_REVIEW}],
-                    "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-                    "closure": [{"result": CLOSED}],
-                })
+                completed = self.run_script(
+                    {
+                        "code-reviewer": [{"result": self.held_ask_review(location)}, {"result": CLEAN_REVIEW}],
+                        "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                        "closure": [{"result": CLOSED}],
+                    }
+                )
 
                 self.assertEqual(completed.returncode, 0, completed.stderr)
                 _, packet = self.stored_packet()
@@ -4633,32 +5431,38 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                 self.assertEqual([call["key"] for call in self.fake_calls()].count("code-reviewer"), 2)
 
     def test_a_plan_impact_ask_that_changes_no_criterion_is_adopted_and_fixed_in_the_same_round(self):
-        adopted_ask = ("## Fix\nNone\n\n## Ask\n- `app.py:2` [plan-drift] "
-                       f"{PLAN_CHANGE_STATUS}: the limit is wrong for `limit`; acceptance_criteria: none\n\n"
-                       "## Nit\nNone\n")
+        adopted_ask = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:2` [plan-drift] "
+            f"{PLAN_CHANGE_STATUS}: the limit is wrong for `limit`; acceptance_criteria: none\n\n"
+            "## Nit\nNone\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": adopted_ask}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": adopted_ask}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertEqual(packet["status"], "converged")
-        self.assertEqual([(entry["ac_change"], entry["adopted"]) for entry in packet["plan_impacts"]],
-                         [(False, True)])
+        self.assertEqual([(entry["ac_change"], entry["adopted"]) for entry in packet["plan_impacts"]], [(False, True)])
         coder_prompt = next(call["prompt"] for call in self.fake_calls() if call["key"] == "coder")
         self.assertIn("the limit is wrong", coder_prompt)
         self.assertEqual(packet["ask"], [])
         self.assertIn("the limit is wrong", " ".join(entry["finding"] for entry in packet["fixed"]))
 
     def test_a_resolved_handoff_makes_a_plan_marked_item_a_plain_fix(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": self.held_ask_review()}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 2.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, footer=self.RESOLVED_FOOTER)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": self.held_ask_review()}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 2.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            },
+            footer=self.RESOLVED_FOOTER,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4669,17 +5473,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("needs a new column", coder_prompt)
 
     def test_a_resolved_block_handoff_makes_a_plan_marked_item_a_plain_fix(self):
-        disagreement = (f"`app.py:3` [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new column the plan rules out")
-        block = ("RESOLVED: the user ruled on this disagreement. Review the code against the ruling.\n"
-                 "Decision: Adopt plan change\nThe ruling:\n  add the column\nPLAN-IMPACT:\n"
-                 f"  {disagreement}")
+        disagreement = f"`app.py:3` [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new column the plan rules out"
+        block = (
+            "RESOLVED: the user ruled on this disagreement. Review the code against the ruling.\n"
+            "Decision: Adopt plan change\nThe ruling:\n  add the column\nPLAN-IMPACT:\n"
+            f"  {disagreement}"
+        )
         footer = "    plan_impact: |\n" + "".join(f"      {line}\n" for line in block.splitlines())
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": self.held_ask_review()}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 2.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, footer=footer)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": self.held_ask_review()}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 2.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            },
+            footer=footer,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4687,21 +5496,30 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         coder_prompt = next(call["prompt"] for call in self.fake_calls() if call["key"] == "coder")
         self.assertIn("needs a new column", coder_prompt)
 
-    RULED_FINDING = ("app.py:2 [plan-drift] PLAN-IMPACT: the reworded AC2 is narrower than the ticket. "
-                     "Question for the user: do you accept AC2? acceptance_criteria: AC2.")
+    RULED_FINDING = (
+        "app.py:2 [plan-drift] PLAN-IMPACT: the reworded AC2 is narrower than the ticket. "
+        "Question for the user: do you accept AC2? acceptance_criteria: AC2."
+    )
     USER_RULED_HEADER = "user-ruled: 1\nuser-ruled-at: 2026-11-13 11:32:00Z\n"
-    CODER_IMPACT_ON_AC2 = ("SKIPPED 1: needs the user's sign-off.\nPLAN-IMPACT:\n  assumed: AC2 as written\n"
-                           "  found: the reword is narrower\n  cause: plan\n  acceptance_criteria: AC2\n"
-                           "plan-impact: yes")
-    REVIEWER_IMPACT_ON_AC2 = ("## Fix\nNone\n\n## Ask\n- `app.py:2` [plan-drift] PLAN-IMPACT: the reword of AC2 "
-                              "is narrower than the ticket. acceptance_criteria: AC2\n\n## Nit\nNone\n")
+    CODER_IMPACT_ON_AC2 = (
+        "SKIPPED 1: needs the user's sign-off.\nPLAN-IMPACT:\n  assumed: AC2 as written\n"
+        "  found: the reword is narrower\n  cause: plan\n  acceptance_criteria: AC2\n"
+        "plan-impact: yes"
+    )
+    REVIEWER_IMPACT_ON_AC2 = (
+        "## Fix\nNone\n\n## Ask\n- `app.py:2` [plan-drift] PLAN-IMPACT: the reword of AC2 "
+        "is narrower than the ticket. acceptance_criteria: AC2\n\n## Nit\nNone\n"
+    )
 
     def run_ruled_fix(self, header_extra):
-        return self.run_script({
-            "coder": [{"result": self.CODER_IMPACT_ON_AC2, "edits": {"app.py": APP_FIXED}}, {"result": "Fixed 1."}],
-            "code-reviewer": [{"result": self.REVIEWER_IMPACT_ON_AC2}, {"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header(self.RULED_FINDING) + header_extra)
+        return self.run_script(
+            {
+                "coder": [{"result": self.CODER_IMPACT_ON_AC2, "edits": {"app.py": APP_FIXED}}, {"result": "Fixed 1."}],
+                "code-reviewer": [{"result": self.REVIEWER_IMPACT_ON_AC2}, {"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header(self.RULED_FINDING) + header_extra,
+        )
 
     def test_a_user_ruled_finding_reaches_the_fix_coder_marked_with_the_ruling_time(self):
         completed = self.run_ruled_fix(self.USER_RULED_HEADER)
@@ -4714,11 +5532,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         long_finding = self.RULED_FINDING + " " + "The reword drops the second clause of the ticket. " * 8
         self.assertGreater(len(long_finding), 240)
 
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header(long_finding) + self.USER_RULED_HEADER)
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header(long_finding) + self.USER_RULED_HEADER,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         issues = self.fake_calls()[0]["prompt"].partition("## Issues")[2]
@@ -4728,11 +5549,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         other = "app.py:5 [bug] the limit is off by one."
         header = self.findings_header(self.RULED_FINDING, other) + self.USER_RULED_HEADER
 
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 2.", "edits": {"app.py": APP_FIXED}}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=header)
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Fixed 2.", "edits": {"app.py": APP_FIXED}}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=header,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         issues = self.fake_calls()[0]["prompt"].partition("## Issues")[2]
@@ -4741,34 +5565,48 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("AC2", marked[0])
 
     def test_a_coder_plan_impact_on_the_criterion_of_an_accepted_finding_is_still_held(self):
-        completed = self.run_script({
-            "coder": [{"result": self.CODER_IMPACT_ON_AC2, "edits": {"app.py": APP_FIXED}}, {"result": "Fixed 1."}],
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header(self.RULED_FINDING) + self.USER_RULED_HEADER)
+        completed = self.run_script(
+            {
+                "coder": [{"result": self.CODER_IMPACT_ON_AC2, "edits": {"app.py": APP_FIXED}}, {"result": "Fixed 1."}],
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header(self.RULED_FINDING) + self.USER_RULED_HEADER,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual([(entry["gate"], entry["adopted"], entry["settled"]) for entry in packet["plan_impacts"]],
-                         [("coder", False, False)])
+        self.assertEqual(
+            [(entry["gate"], entry["adopted"], entry["settled"]) for entry in packet["plan_impacts"]],
+            [("coder", False, False)],
+        )
         self.assertEqual(len(handback.held_plan_impacts(packet)), 1)
 
     def test_a_coder_plan_impact_a_handoff_ruling_settles_is_adopted_settled_and_not_held(self):
-        disagreement = (f"`app.py:3` [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new column the plan rules "
-                        "out. acceptance_criteria: AC2")
-        block = ("RESOLVED: the user ruled on this disagreement. Review the code against the ruling.\n"
-                 "Decision: Adopt plan change\nThe ruling:\n  add the column\nPLAN-IMPACT:\n"
-                 f"  {disagreement}")
+        disagreement = (
+            f"`app.py:3` [plan-drift] {PLAN_CHANGE_STATUS}: the fix needs a new column the plan rules "
+            "out. acceptance_criteria: AC2"
+        )
+        block = (
+            "RESOLVED: the user ruled on this disagreement. Review the code against the ruling.\n"
+            "Decision: Adopt plan change\nThe ruling:\n  add the column\nPLAN-IMPACT:\n"
+            f"  {disagreement}"
+        )
         footer = "    plan_impact: |\n" + "".join(f"      {line}\n" for line in block.splitlines())
-        coder_impact = ("Fixed 1.\nPLAN-IMPACT:\n  assumed: no new column\n"
-                        "  found: the fix needs a new column the plan rules out\n  cause: plan\n"
-                        "  acceptance_criteria: AC2\nplan-impact: yes")
+        coder_impact = (
+            "Fixed 1.\nPLAN-IMPACT:\n  assumed: no new column\n"
+            "  found: the fix needs a new column the plan rules out\n  cause: plan\n"
+            "  acceptance_criteria: AC2\nplan-impact: yes"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": coder_impact, "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, footer=footer)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": coder_impact, "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            },
+            footer=footer,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4777,11 +5615,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(handback.held_plan_impacts(packet), [])
 
     def test_a_reviewer_plan_impact_on_a_ruled_criterion_goes_to_the_coder_not_the_asks(self):
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Fixed 1."}],
-            "code-reviewer": [{"result": self.REVIEWER_IMPACT_ON_AC2}, {"result": CLEAN_REVIEW}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=self.findings_header(self.RULED_FINDING) + self.USER_RULED_HEADER)
+        completed = self.run_script(
+            {
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Fixed 1."}],
+                "code-reviewer": [{"result": self.REVIEWER_IMPACT_ON_AC2}, {"result": CLEAN_REVIEW}],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=self.findings_header(self.RULED_FINDING) + self.USER_RULED_HEADER,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4790,11 +5631,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([call["key"] for call in self.fake_calls()].count("coder"), 2)
 
     def test_a_plan_drift_ask_beside_a_plan_impact_on_one_criterion_logs_no_ask_row(self):
-        both = ("## Fix\nNone\n\n## Ask\n"
-                "- `app.py:2` [plan-drift] PLAN-IMPACT: the reword of AC2 is narrower than the ticket. "
-                "acceptance_criteria: AC2\n"
-                "- `app.py:5` [plan-drift] does AC2 still hold for deletes? acceptance_criteria: AC2\n\n"
-                "## Nit\nNone\n")
+        both = (
+            "## Fix\nNone\n\n## Ask\n"
+            "- `app.py:2` [plan-drift] PLAN-IMPACT: the reword of AC2 is narrower than the ticket. "
+            "acceptance_criteria: AC2\n"
+            "- `app.py:5` [plan-drift] does AC2 still hold for deletes? acceptance_criteria: AC2\n\n"
+            "## Nit\nNone\n"
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": both}]})
 
@@ -4813,42 +5656,54 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([entry["gate"] for entry in packet["plan_impacts"]], ["coder", "code-reviewer"])
 
     def test_a_plan_impact_first_raised_after_the_ruling_is_held_and_never_sent_to_the_coder(self):
-        new_impact = ("## Fix\nNone\n\n## Ask\n- `app.py:7` [plan-drift] "
-                      f"{PLAN_CHANGE_STATUS}: the tenant table needs a shard key\n\n## Nit\nNone\n")
+        new_impact = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:7` [plan-drift] "
+            f"{PLAN_CHANGE_STATUS}: the tenant table needs a shard key\n\n## Nit\nNone\n"
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": new_impact}]}, footer=self.RESOLVED_FOOTER)
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
-        self.assertEqual([(entry["ac_change"], entry["adopted"]) for entry in packet["plan_impacts"]],
-                         [(True, False)])
+        self.assertEqual([(entry["ac_change"], entry["adopted"]) for entry in packet["plan_impacts"]], [(True, False)])
         self.assertNotIn("coder", [call["key"] for call in self.fake_calls()])
 
     def test_a_plan_impact_ask_carries_beside_the_round_s_asks_and_design_items(self):
-        plan_change = ("## Fix\n- `app.py:3` [design-decision] pick one owner for the limits\n\n## Ask\n"
-                       f"- {PLAN_CHANGE_STATUS}: the fix needs a new column\n"
-                       "- `app.py:1` should the limit be configurable? — change: read it from the config\n\n"
-                       "## Nit\nNone\n")
-        later = ("## Fix\n- `app.py:4` [design-decision] split the limits module\n\n## Ask\n"
-                 "- `app.py:5` should the cap be per tenant? — change: key the cap by tenant\n\n## Nit\nNone\n")
+        plan_change = (
+            "## Fix\n- `app.py:3` [design-decision] pick one owner for the limits\n\n## Ask\n"
+            f"- {PLAN_CHANGE_STATUS}: the fix needs a new column\n"
+            "- `app.py:1` should the limit be configurable? — change: read it from the config\n\n"
+            "## Nit\nNone\n"
+        )
+        later = (
+            "## Fix\n- `app.py:4` [design-decision] split the limits module\n\n## Ask\n"
+            "- `app.py:5` should the cap be per tenant? — change: key the cap by tenant\n\n## Nit\nNone\n"
+        )
         (self.repo / "fresh.py").write_text("created = True\n")
 
-        completed = self.run_script({"code-reviewer": [{"result": plan_change}] * 2,
-                                     "smell-reviewer": [{"result": later}]})
+        completed = self.run_script(
+            {"code-reviewer": [{"result": plan_change}] * 2, "smell-reviewer": [{"result": later}]}
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertEqual(packet["status"], "converged")
         self.assertIn("needs a new column", packet["plan_impacts"][0]["text"])
         questions = " | ".join(entry["question"] for entry in packet["ask"])
-        for carried in ("pick one owner for the limits", "should the limit be configurable?",
-                        "split the limits module", "should the cap be per tenant?"):
+        for carried in (
+            "pick one owner for the limits",
+            "should the limit be configurable?",
+            "split the limits module",
+            "should the cap be per tenant?",
+        ):
             self.assertIn(carried, questions)
         self.assertNotIn("needs a new column", questions)
 
     def test_a_design_decision_with_a_plan_impact_mark_is_held_and_does_not_stop_the_loop(self):
-        design_plan_change = ("## Fix\n- `app.py:3` [design-decision] plan-impact: the owner moves to a new table\n\n"
-                              "## Ask\nNone\n\n## Nit\nNone\n")
+        design_plan_change = (
+            "## Fix\n- `app.py:3` [design-decision] plan-impact: the owner moves to a new table\n\n"
+            "## Ask\nNone\n\n## Nit\nNone\n"
+        )
 
         completed = self.run_script({"code-reviewer": [{"result": design_plan_change}]})
 
@@ -4859,14 +5714,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["ask"], [])
 
     def test_a_fix_fixed_in_a_round_that_also_held_a_plan_impact_is_counted_fixed(self):
-        re_report = ("## Fix\nNone\n\n## Ask\n"
-                     f"- {PLAN_CHANGE_STATUS}: the fix needs a new column\n\n## Nit\nNone\n")
+        re_report = f"## Fix\nNone\n\n## Ask\n- {PLAN_CHANGE_STATUS}: the fix needs a new column\n\n## Nit\nNone\n"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": re_report}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": re_report}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4884,8 +5740,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         merged = review_loop_findings.merge_findings([first, second, other_file, third])
 
         self.assertEqual(len(merged), 2)
-        self.assertEqual([(part.path, part.line) for part in merged[0].parts],
-                         [("app.py", 2), ("app.py", 9), ("app.py", 14)])
+        self.assertEqual(
+            [(part.path, part.line) for part in merged[0].parts], [("app.py", 2), ("app.py", 9), ("app.py", 14)]
+        )
         self.assertEqual([part.parts for part in merged[0].parts], [(), (), ()])
         self.assertEqual(merged[0].text, f"{first.text} Also reported: {second.text} Also reported: {third.text}")
         self.assertEqual(merged[1], other_file)
@@ -4906,29 +5763,32 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         later = f"## Fix\nNone\n\n## Ask\n{same_ask}{plan_change_ask}\n## Nit\nNone\n"
         (self.repo / "fresh.py").write_text("created = True\n")
 
-        completed = self.run_script({"code-reviewer": [{"result": first}] * 2,
-                                     "smell-reviewer": [{"result": later}]})
+        completed = self.run_script({"code-reviewer": [{"result": first}] * 2, "smell-reviewer": [{"result": later}]})
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertEqual(packet["status"], "converged")
-        self.assertEqual([entry["question"] for entry in packet["ask"]],
-                         ["`app.py:1` should the limit be configurable?"])
-        shared_ask_rows = [row for row in self.finding_rows()
-                           if row["disposition"] == "ask" and row.get("line") == "1"]
+        self.assertEqual(
+            [entry["question"] for entry in packet["ask"]], ["`app.py:1` should the limit be configurable?"]
+        )
+        shared_ask_rows = [row for row in self.finding_rows() if row["disposition"] == "ask" and row.get("line") == "1"]
         self.assertEqual(len(shared_ask_rows), 1)
 
     def test_a_coder_report_of_plan_impact_keeps_the_fixes_it_applied_and_the_loop_goes_on(self):
-        two_fixes = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                     "- `app.py:4` the fourth value has no test\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                     "Overall Assessment: NEEDS CHANGES\n")
+        two_fixes = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            "- `app.py:4` the fourth value has no test\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
         report = "SKIPPED 2: it needs a new column the plan rules out.\nplan-impact: yes"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": two_fixes}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": two_fixes}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": report, "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -4937,16 +5797,19 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([row["actioned"] for row in self.finding_rows() if row["line"] == "4"], ["none"])
         self.assertEqual(len(packet["plan_impacts"]), 1)
         self.assertTrue(packet["plan_impacts"][0]["applied"])
-        self.assertEqual([e["finding"] for e in packet["findings_remaining"]],
-                         ["`app.py:4` the fourth value has no test"])
+        self.assertEqual(
+            [e["finding"] for e in packet["findings_remaining"]], ["`app.py:4` the fourth value has no test"]
+        )
         self.assertEqual(packet["skipped_fp"], [])
         self.assertIn("app.py", packet["files_touched"])
 
     def test_a_crash_after_a_fix_round_keeps_the_fixed_finding_in_the_crash_packet(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+            }
+        )
 
         self.assertNotEqual(completed.returncode, 0)
         _, packet = self.stored_packet()
@@ -4968,18 +5831,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def assert_every_headless_role_is_named_as_a_child_of(self, label):
         finding = "`app.py:2` the limit is 5, should be 20"
         scenario = {
-            "code-reviewer": [{"result": "The limit looks wrong."}, {"result": CLEAN_REVIEW},
-                              {"result": CLEAN_REVIEW}],
+            "code-reviewer": [{"result": "The limit looks wrong."}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
             "smell-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
             "test-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "disposition": [{"result": "not json"},
-                            {"result": json.dumps({"fix": [finding], "ask": [], "nit": []})}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_FIXED + "limit = 7\n"}}],
+            "disposition": [{"result": "not json"}, {"result": json.dumps({"fix": [finding], "ask": [], "nit": []})}],
+            "coder": [
+                {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                {"result": "Closed the class.", "edits": {"app.py": APP_FIXED + "limit = 7\n"}},
+            ],
             "closure": [{"result": '{"receipt": "one site left", "open": ["app.py:4 - same limit - fix it"]}'}],
         }
-        roles = ["review1-code-reviewer", "disposition", "disposition-retry", "coder1",
-                 "class-closure", "coder-class"]
+        roles = ["review1-code-reviewer", "disposition", "disposition-retry", "coder1", "class-closure", "coder-class"]
 
         completed = self.run_script(scenario, quality_check="test -f app.py")
 
@@ -5002,11 +5864,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assert_every_headless_role_is_named_as_a_child_of(f"session {SESSION}")
 
     def test_the_gate_env_of_the_prompt_reaches_the_full_check_and_the_coder_brief(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        }, quality_check='test "$GATE_TEST_FLAG" = on', footer="gate-env: GATE_TEST_FLAG=on\n")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            },
+            quality_check='test "$GATE_TEST_FLAG" = on',
+            footer="gate-env: GATE_TEST_FLAG=on\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5015,17 +5881,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("gate-env: GATE_TEST_FLAG=on", coder_prompt)
 
     def test_a_quoted_gate_env_value_with_a_space_reaches_the_full_check_whole(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-        }, quality_check='test "$A" = 1 && test "$B" = "x y"', footer="gate-env: A=1 B='x y'\n")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+            },
+            quality_check='test "$A" = 1 && test "$B" = "x y"',
+            footer="gate-env: A=1 B='x y'\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
         self.assertEqual(packet["status"], "converged")
 
     def test_a_bulleted_quality_check_line_in_claude_md_needs_no_check_finder(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    claude_md="- Quality check: `true`\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]}, claude_md="- Quality check: `true`\n"
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5033,8 +5904,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertNotIn("check-finder", [call["key"] for call in self.fake_calls()])
 
     def test_a_repo_whose_full_suite_runs_in_ci_converges_on_its_declared_check_with_no_tests(self):
-        repos = [("Quality check: `true`\nFull suite: CI\n", "passed (check only; CI runs the full suite)"),
-                 ("- Full suite: CI\n", "not run (CI)")]
+        repos = [
+            ("Quality check: `true`\nFull suite: CI\n", "passed (check only; CI runs the full suite)"),
+            ("- Full suite: CI\n", "not run (CI)"),
+        ]
         for claude_md, full_check_result in repos:
             with self.subTest(claude_md=claude_md):
                 self.reset_fake_run()
@@ -5049,8 +5922,9 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_check_only_pass_in_a_ci_repo_runs_the_scoped_tests(self):
         self.save_gate_commands(["grep -q 'limit = 99' app.py"])
 
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    claude_md="Quality check: `true`\nFull suite: CI\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]}, claude_md="Quality check: `true`\nFull suite: CI\n"
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5093,10 +5967,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_failing_check_that_rewrote_a_tracked_file_leaves_it_out_of_the_repairs_files_touched(self):
         check = f"{FAILS_ONLY_WITH_THE_DIFF}echo generated v2 > notes.py; echo 'FAIL: test_x'; exit 1"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Repaired.", "edits": {"app.py": APP_FIXED}}, {"result": "Repaired."}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Repaired.", "edits": {"app.py": APP_FIXED}}, {"result": "Repaired."}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5107,11 +5984,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_file_the_check_rewrote_counts_as_touched_when_the_repair_coder_edits_it_too(self):
         check = f"{FAILS_ONLY_WITH_THE_DIFF}echo generated v2 > notes.py; echo 'FAIL: test_x'; exit 1"
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Repaired.", "edits": {"notes.py": "repaired by the coder\n"}},
-                      {"result": "Repaired."}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Repaired.", "edits": {"notes.py": "repaired by the coder\n"}},
+                    {"result": "Repaired."},
+                ],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5120,15 +6002,22 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertNotIn("notes.py", packet["check_changed"])
 
     def test_a_file_the_check_changed_and_a_repair_coder_then_edited_is_reported_as_edited_not_changed(self):
-        check = (f"{FAILS_ONLY_WITH_THE_DIFF}if [ -f marker ]; then echo '2 passed in 1s'; else echo x > marker; "
-                 "echo generated v2 > notes.py; echo 'FAIL: test_x'; exit 1; fi")
+        check = (
+            f"{FAILS_ONLY_WITH_THE_DIFF}if [ -f marker ]; then echo '2 passed in 1s'; else echo x > marker; "
+            "echo generated v2 > notes.py; echo 'FAIL: test_x'; exit 1; fi"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Repaired.", "edits": {"notes.py": "repaired by the coder\n"}},
-                      {"result": "Repaired."}],
-            "closure": [{"result": CLOSED}],
-        }, quality_check=check)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Repaired.", "edits": {"notes.py": "repaired by the coder\n"}},
+                    {"result": "Repaired."},
+                ],
+                "closure": [{"result": CLOSED}],
+            },
+            quality_check=check,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5141,8 +6030,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.fake_dir / "scenario.json").write_text(json.dumps({"code-reviewer": [{"result": CLEAN_REVIEW}]}))
         prompt = self.scratch / "prompt.txt"
         prompt.write_text(self.prompt_file_text())
-        script = subprocess.Popen(self.script_command(prompt), env=self.env, start_new_session=True,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        script = subprocess.Popen(
+            self.script_command(prompt),
+            env=self.env,
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         self.addCleanup(script.wait)
         grandchild_file = self.fake_dir / "grandchild.pid"
         deadline = time.time() + 20
@@ -5180,12 +6074,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
             return
 
     def test_a_second_round_fix_gets_one_final_read_and_no_coder_after_it(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         row, packet = self.stored_packet()
@@ -5199,12 +6097,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("app.py", final_prompt)
 
     def test_a_class_repair_after_the_last_read_gets_one_final_read_of_its_diff(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         row, packet = self.stored_packet()
@@ -5216,15 +6118,23 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_capped_run_lists_its_closure_prose_and_late_repair_read_in_walk_order(self):
         self.save_gate_commands([self.stale_prose_command(1)])
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX},
-                              {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}},
-                      {"result": "Fixed the claim.", "edits": {"app.py": APP_AFTER_EDIT + "# corrected claim\n"}}],
-            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [
+                    {"result": FIX_REVIEW},
+                    {"result": FIX_REVIEW},
+                    {"result": LATE_FIX},
+                    {"result": CLEAN_REVIEW},
+                ],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}},
+                    {"result": "Fixed the claim.", "edits": {"app.py": APP_AFTER_EDIT + "# corrected claim\n"}},
+                ],
+                "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -5232,8 +6142,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["fix_rounds"], 2)
         self.assertEqual(packet["post_cap_passes"], ["final read", "class closure", "prose repair", "scoped re-review"])
         summary = review_loop_post_cap.cap_summary_line(packet)
-        expected = ("cap reached after 2 fix round(s); post-cap passes: final read, class closure, prose repair, "
-                    "scoped re-review")
+        expected = (
+            "cap reached after 2 fix round(s); post-cap passes: final read, class closure, prose repair, "
+            "scoped re-review"
+        )
         self.assertEqual(summary, expected)
         printed = self.review_fix_packet_output()
         self.assertIn("cap reached after 2 fix round(s); post-cap passes: final read, class closure", printed)
@@ -5248,18 +6160,28 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         """What `review_fix.py packet` prints for the packet the run stored."""
         row, _packet = self.stored_packet()
         review_fix_script = toolkit_paths.REVIEW_DIR / "review_fix.py"
-        printed = subprocess.run([sys.executable, "-I", str(review_fix_script), "packet", "--skill", "review"],
-                                 input=row["message"], cwd=self.repo, capture_output=True, text=True,
-                                 env={**self.env, "CLAUDE_CODE_SESSION_ID": SESSION})
+        printed = subprocess.run(
+            [sys.executable, "-I", str(review_fix_script), "packet", "--skill", "review"],
+            input=row["message"],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            env={**self.env, "CLAUDE_CODE_SESSION_ID": SESSION},
+        )
         return printed.stdout + printed.stderr
 
     def test_a_run_that_converges_in_round_one_and_then_closes_a_class_reports_one_fix_round_and_no_cap_line(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
-        }, header_extra=self.findings_header("app.py:2 the limit is wrong for `limit`"))
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+            },
+            header_extra=self.findings_header("app.py:2 the limit is wrong for `limit`"),
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -5269,20 +6191,25 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertNotIn("cap reached after", self.review_fix_packet_output())
 
     def test_a_relaunch_header_with_a_word_for_fix_rounds_stops_naming_the_line(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    header_extra="iter: 1\nfix_rounds: many\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]}, header_extra="iter: 1\nfix_rounds: many\n"
+        )
 
         self.assertNotEqual(completed.returncode, 0)
         self.assertIn("expected a whole number", completed.stderr)
         self.assertIn("fix_rounds", completed.stderr)
 
     def test_a_converged_run_counts_its_two_walk_rounds_and_lists_its_closure_passes_apart(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -5292,8 +6219,10 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["post_cap_passes"], ["class closure", "scoped re-review"])
 
     def test_a_relaunch_header_at_the_budget_stays_at_the_budget(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    header_extra="iter: 1\nfix_rounds: 2\npost_cap_passes: final read\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]},
+            header_extra="iter: 1\nfix_rounds: 2\npost_cap_passes: final read\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -5302,12 +6231,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_class_repair_outside_the_review_scope_stays_unreviewed_and_the_packet_names_the_pass(self):
         open_member = {"receipt": "one member still open", "open": ["`notes.py:1` the same limit is wrong here too"]}
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"notes.py": "value = {'a': 1, 'b': 4}\n"}}],
-            "closure": [{"result": json.dumps(open_member)}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Closed the class.", "edits": {"notes.py": "value = {'a': 1, 'b': 4}\n"}},
+                ],
+                "closure": [{"result": json.dumps(open_member)}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         row, packet = self.stored_packet()
@@ -5318,12 +6252,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_final_read_finding_on_a_held_file_is_dropped_and_the_last_fix_counts_as_read(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
         held_review = FIX_REVIEW.replace("app.py:2", "notes.py:1")
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": held_review}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": held_review}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         row, packet = self.stored_packet()
@@ -5334,12 +6273,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_last_fix_that_touches_only_a_held_file_gets_no_final_read(self):
         (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"notes.py": "value = {'a': 1}\n"}}],
-            "closure": [{"result": CLOSED}],
-        }, header_extra=SCOPED_WITH_NOTES_HELD)
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"notes.py": "value = {'a': 1}\n"}},
+                ],
+                "closure": [{"result": CLOSED}],
+            },
+            header_extra=SCOPED_WITH_NOTES_HELD,
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         row, _packet = self.stored_packet()
@@ -5347,26 +6291,36 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertTrue(row["unreviewed_fix"])
 
     def test_a_final_read_ask_reaches_the_packet_and_its_run_row_is_filed(self):
-        late_ask = ("## Fix\nNone\n\n## Ask\n- `app.py:3` should the limit be configurable?\n\n## Nit\nNone\n\n"
-                    "Overall Assessment: APPROVED\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": late_ask}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        late_ask = (
+            "## Fix\nNone\n\n## Ask\n- `app.py:3` should the limit be configurable?\n\n## Nit\nNone\n\n"
+            "Overall Assessment: APPROVED\n"
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": late_ask}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
         self.assertEqual([ask["file_line"] for ask in packet["ask"]], ["app.py:3"])
 
     def test_a_final_read_that_files_a_fix_lists_it_as_remaining_and_sends_no_coder(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         row, packet = self.stored_packet()
@@ -5383,12 +6337,16 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_red_scoped_test_after_a_final_read_fix_stays_a_critical_blocker(self):
         self.save_gate_commands(["grep -q 'limit = 99' app.py"])
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                ],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _row, packet = self.stored_packet()
@@ -5399,38 +6357,46 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         return [call["key"] for call in self.fake_calls()]
 
     def test_a_fix_to_a_test_file_the_code_reviewer_owned_gets_a_second_review(self):
-        fix_in_test = ("## Fix\n- `tests/test_app.py:1` the assertion is wrong for `limit`\n\n## Ask\nNone\n\n"
-                       "## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n")
+        fix_in_test = (
+            "## Fix\n- `tests/test_app.py:1` the assertion is wrong for `limit`\n\n## Ask\nNone\n\n"
+            "## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n"
+        )
         (self.repo / "tests").mkdir()
         self.commit_files({"tests/test_app.py": "assert 1 == 1\n"})
         (self.repo / "tests/test_app.py").write_text("assert 1 == 2\n")
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": fix_in_test}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
-            "coder": [{"result": "Fixed 1.", "edits": {"tests/test_app.py": "assert 2 == 2\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": fix_in_test}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
+                "coder": [{"result": "Fixed 1.", "edits": {"tests/test_app.py": "assert 2 == 2\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(self.call_keys().count("code-reviewer"), 4)
 
     def test_a_correctness_fix_to_a_markdown_file_gets_a_second_review(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1 in the agent file.", "edits": {"CHANGES.md": "the limit is 20\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1 in the agent file.", "edits": {"CHANGES.md": "the limit is 20\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(self.call_keys().count("code-reviewer"), 2)
 
     def test_a_docs_class_fix_that_edits_a_code_file_gets_a_second_review(self):
         docs_review = FIX_REVIEW.replace("`app.py:2` the", "`app.py:2` [docs] the")
-        completed = self.run_script({
-            "code-reviewer": [{"result": docs_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1 in the code.", "edits": {"app.py": "limit = 20\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": docs_review}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1 in the code.", "edits": {"app.py": "limit = 20\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(self.call_keys().count("code-reviewer"), 2)
@@ -5438,12 +6404,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_docs_fix_together_with_a_correctness_fix_gets_a_second_review(self):
         mixed_review = FIX_REVIEW.replace(
             "- `app.py:2` the limit is wrong for `limit`\n",
-            "- `app.py:2` [docs] the limit is wrong for `limit`\n- `app.py:3` [correctness] the offset is wrong\n")
-        completed = self.run_script({
-            "code-reviewer": [{"result": mixed_review}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1 and 2.", "edits": {"CHANGES.md": "the limit is 20\n"}}],
-            "closure": [{"result": CLOSED}],
-        })
+            "- `app.py:2` [docs] the limit is wrong for `limit`\n- `app.py:3` [correctness] the offset is wrong\n",
+        )
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": mixed_review}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1 and 2.", "edits": {"CHANGES.md": "the limit is 20\n"}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(self.call_keys().count("code-reviewer"), 2)
@@ -5451,14 +6420,18 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_new_source_file_with_a_test_sends_the_test_reviewer_and_reads_its_tagged_bullets(self):
         (self.repo / "util.py").write_text("limit = 20\n")
         (self.repo / "util.test.py").write_text("assert limit == 20\n")
-        tagged = ("- ask: `util.test.py:1` should this test pin the limit from the config?\n"
-                  "- nit: `util.test.py:1` name the test for the limit\n")
+        tagged = (
+            "- ask: `util.test.py:1` should this test pin the limit from the config?\n"
+            "- nit: `util.test.py:1` name the test for the limit\n"
+        )
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}] * 2,
-            "test-reviewer": [{"result": tagged}],
-            "smell-reviewer": [{"result": CLEAN_REVIEW}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}] * 2,
+                "test-reviewer": [{"result": tagged}],
+                "smell-reviewer": [{"result": CLEAN_REVIEW}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5468,17 +6441,23 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([entry["file_line"] for entry in packet["nit"]], ["util.test.py:1"])
 
     def test_only_the_test_reviewer_gets_the_plans_test_strategy_section(self):
-        self.commit_files({"plan.md": "# Plan\n\n## Phase 2: Limits\n\nSet the limit.\n\n"
-                                      "## Testing Strategy\n\nEach check constraint has a direct-insert test.\n\n"
-                                      "## Rollout\n\nShip it.\n"})
+        self.commit_files(
+            {
+                "plan.md": "# Plan\n\n## Phase 2: Limits\n\nSet the limit.\n\n"
+                "## Testing Strategy\n\nEach check constraint has a direct-insert test.\n\n"
+                "## Rollout\n\nShip it.\n"
+            }
+        )
         (self.repo / "util.py").write_text("limit = 20\n")
         (self.repo / "util.test.py").write_text("assert limit == 20\n")
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}] * 2,
-            "test-reviewer": [{"result": CLEAN_REVIEW}],
-            "smell-reviewer": [{"result": CLEAN_REVIEW}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}] * 2,
+                "test-reviewer": [{"result": CLEAN_REVIEW}],
+                "smell-reviewer": [{"result": CLEAN_REVIEW}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         prompts = {call["key"]: call["prompt"] for call in self.fake_calls()}
@@ -5491,20 +6470,24 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_test_reviewer_reply_of_bold_head_items_goes_to_the_disposition_call(self):
         (self.repo / "util.py").write_text("limit = 20\n")
         (self.repo / "util.test.py").write_text("assert limit == 20\n")
-        bold_heads = ("**The limit has no test.**\n"
-                      "`util.py:1`. Add a test for it.\n\n"
-                      "**The existing test sets one field.**\n"
-                      "`util.test.py:1` only checks one value.\n"
-                      "- Fix: check the second value too.\n")
+        bold_heads = (
+            "**The limit has no test.**\n"
+            "`util.py:1`. Add a test for it.\n\n"
+            "**The existing test sets one field.**\n"
+            "`util.test.py:1` only checks one value.\n"
+            "- Fix: check the second value too.\n"
+        )
         asked = "`util.py:1` should the limit have a test? change: add a test for it"
         disposition = json.dumps({"fix": [], "ask": [asked], "nit": []})
 
-        completed = self.run_script({
-            "code-reviewer": [{"result": CLEAN_REVIEW}] * 2,
-            "test-reviewer": [{"result": bold_heads}],
-            "smell-reviewer": [{"result": CLEAN_REVIEW}],
-            "disposition": [{"result": disposition}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": CLEAN_REVIEW}] * 2,
+                "test-reviewer": [{"result": bold_heads}],
+                "smell-reviewer": [{"result": CLEAN_REVIEW}],
+                "disposition": [{"result": disposition}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5523,12 +6506,17 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertNotIn("coder", self.call_keys())
 
     def test_a_full_check_that_fails_after_the_class_repair_is_a_critical_blocker(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Closed the class.", "edits": {"broken.flag": "x\n"}}],
-            "closure": [{"result": '{"receipt": "one site left", "open": ["app.py:4 - same limit - fix it"]}'}],
-        }, quality_check="test ! -f broken.flag")
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Closed the class.", "edits": {"broken.flag": "x\n"}},
+                ],
+                "closure": [{"result": '{"receipt": "one site left", "open": ["app.py:4 - same limit - fix it"]}'}],
+            },
+            quality_check="test ! -f broken.flag",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5537,11 +6525,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(self.call_keys().count("coder"), 2)
 
     def test_a_coder_skip_line_moves_the_finding_to_skipped_and_out_of_fixed(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "SKIPPED 1: the limit is meant to be 5", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "SKIPPED 1: the limit is meant to be 5", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         _, packet = self.stored_packet()
@@ -5571,11 +6561,15 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
 
 DECISIONS_PATH = "docs/plans/x/03-decisions.md"
-DECISIONS_TEXT = ("# Decisions\n\n- 2026-11-11: Keep plan as written. Ruled by the session, not the user at "
-                  "2026-11-11 03:17.\n\n  The ruling: kept as written.\n")
-SIGNOFF_FINDING_REVIEW = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                          f"- `{DECISIONS_PATH}:3` [plan-drift] the ruling here is wrong; it should be reversed\n\n"
-                          "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n")
+DECISIONS_TEXT = (
+    "# Decisions\n\n- 2026-11-11: Keep plan as written. Ruled by the session, not the user at "
+    "2026-11-11 03:17.\n\n  The ruling: kept as written.\n"
+)
+SIGNOFF_FINDING_REVIEW = (
+    "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+    f"- `{DECISIONS_PATH}:3` [plan-drift] the ruling here is wrong; it should be reversed\n\n"
+    "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n"
+)
 
 
 class FixRoundWiringTest(unittest.TestCase):
@@ -5588,10 +6582,12 @@ class FixRoundWiringTest(unittest.TestCase):
             loop = self.loop(tmp)
             finding = finding_record.parse_finding("`app.py:1` rename the value")
             result = review_loop_coder.CoderResult("1. fixed", ["diff"], ["app.py"])
-            with mock.patch.object(loop, "repair", return_value=result), \
-                    mock.patch.object(loop, "lint_fixed_files") as linted, \
-                    mock.patch.object(loop, "review_scope", return_value=["app.py"]), \
-                    mock.patch.object(loop, "plan_second_round"):
+            with (
+                mock.patch.object(loop, "repair", return_value=result),
+                mock.patch.object(loop, "lint_fixed_files") as linted,
+                mock.patch.object(loop, "review_scope", return_value=["app.py"]),
+                mock.patch.object(loop, "plan_second_round"),
+            ):
                 loop.fix_round([("code-reviewer", ["app.py"], [finding])], [])
 
         linted.assert_called_once_with(["app.py"])
@@ -5600,8 +6596,10 @@ class FixRoundWiringTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             loop = self.loop(tmp)
             result = review_loop_coder.CoderResult("1. fixed", ["diff"], ["app.py"])
-            with mock.patch.object(loop, "repair", return_value=result), \
-                    mock.patch.object(loop, "lint_fixed_files") as linted:
+            with (
+                mock.patch.object(loop, "repair", return_value=result),
+                mock.patch.object(loop, "lint_fixed_files") as linted,
+            ):
                 loop.fix_first(["`app.py:1` rename the value"])
 
         linted.assert_called_once_with(["app.py"])
@@ -5621,12 +6619,15 @@ class FixRoundWiringTest(unittest.TestCase):
                     loop.put_back_findings = []
                 return result
 
-            with mock.patch.object(loop, "repair", side_effect=repair), \
-                    mock.patch.object(loop, "review_scope", return_value=["app.py"]), \
-                    mock.patch.object(loop, "plan_second_round"), \
-                    mock.patch.object(loop, "mark_repaired"), \
-                    mock.patch.object(full_check_gate.format_files, "lint_problems",
-                                      return_value=[("ruff", "app.py:1:1: E501")]):
+            with (
+                mock.patch.object(loop, "repair", side_effect=repair),
+                mock.patch.object(loop, "review_scope", return_value=["app.py"]),
+                mock.patch.object(loop, "plan_second_round"),
+                mock.patch.object(loop, "mark_repaired"),
+                mock.patch.object(
+                    full_check_gate.format_files, "lint_problems", return_value=[("ruff", "app.py:1:1: E501")]
+                ),
+            ):
                 loop.fix_round([("code-reviewer", ["app.py"], [finding])], [])
 
         self.assertIn(review_loop_pass_names.LINT_FIX_PASS, calls)
@@ -5644,12 +6645,15 @@ class FixRoundWiringTest(unittest.TestCase):
 
             loop.later_phase_files = set()
             loop.change = mock.Mock(added={}, removal=mock.Mock(return_value=({}, 0)))
-            with mock.patch.object(loop, "repair", side_effect=repair), \
-                    mock.patch.object(loop, "review_scope", return_value=["app.py"]), \
-                    mock.patch.object(loop, "plan_second_round"), \
-                    mock.patch.object(loop, "mark_repaired"), \
-                    mock.patch.object(full_check_gate.format_files, "lint_problems",
-                                      return_value=[("ruff", "app.py:1:1: E501")]):
+            with (
+                mock.patch.object(loop, "repair", side_effect=repair),
+                mock.patch.object(loop, "review_scope", return_value=["app.py"]),
+                mock.patch.object(loop, "plan_second_round"),
+                mock.patch.object(loop, "mark_repaired"),
+                mock.patch.object(
+                    full_check_gate.format_files, "lint_problems", return_value=[("ruff", "app.py:1:1: E501")]
+                ),
+            ):
                 loop.fix_round([("code-reviewer", ["app.py"], [finding])], [])
 
         lint_repairs = [result for name, result in loop.late_repairs if name == review_loop_pass_names.LINT_FIX_PASS]
@@ -5669,11 +6673,14 @@ class FixRoundWiringTest(unittest.TestCase):
                 loop.note_late_repair(call_name, lint_result)
                 return lint_result
 
-            with mock.patch.object(loop, "repair", side_effect=repair), \
-                    mock.patch.object(loop, "review_scope", return_value=["app.py", "lint_only.py"]), \
-                    mock.patch.object(loop, "mark_repaired"), \
-                    mock.patch.object(full_check_gate.format_files, "lint_problems",
-                                      return_value=[("ruff", "app.py:1:1: E501")]):
+            with (
+                mock.patch.object(loop, "repair", side_effect=repair),
+                mock.patch.object(loop, "review_scope", return_value=["app.py", "lint_only.py"]),
+                mock.patch.object(loop, "mark_repaired"),
+                mock.patch.object(
+                    full_check_gate.format_files, "lint_problems", return_value=[("ruff", "app.py:1:1: E501")]
+                ),
+            ):
                 loop.fix_round([("code-reviewer", ["app.py"], [finding])], [])
             diff_text = pathlib.Path(loop.round_two_fix_diff_path).read_text()
 
@@ -5698,10 +6705,12 @@ class FixRoundWiringTest(unittest.TestCase):
                 return len(fix_rounds) < 2
 
             loop_script = load_script_module()
-            with mock.patch.object(loop, "review_round", side_effect=review_round), \
-                    mock.patch.object(loop, "fix_round", side_effect=fix_round), \
-                    mock.patch.object(loop, "read_late_repairs"), \
-                    mock.patch.object(loop, "apply_pending_cap"):
+            with (
+                mock.patch.object(loop, "review_round", side_effect=review_round),
+                mock.patch.object(loop, "fix_round", side_effect=fix_round),
+                mock.patch.object(loop, "read_late_repairs"),
+                mock.patch.object(loop, "apply_pending_cap"),
+            ):
                 loop_script.walk(loop, "", ())
 
         self.assertEqual(seen_at_review, [(), ()])
@@ -5757,8 +6766,9 @@ class SignoffLinesLoopTest(ReviewLoopHarness, unittest.TestCase):
     def coder_calls(self):
         return [call for call in self.fake_calls() if call["key"] == "coder"]
 
-    USER_SIGNED_TEXT = DECISIONS_TEXT.replace("Ruled by the session, not the user at 2026-11-11 03:17.",
-                                              "Ruled by Brandon Corey at 2026-11-11 03:17.")
+    USER_SIGNED_TEXT = DECISIONS_TEXT.replace(
+        "Ruled by the session, not the user at 2026-11-11 03:17.", "Ruled by Brandon Corey at 2026-11-11 03:17."
+    )
 
     def test_a_finding_on_an_unreadable_file_reads_as_a_user_sign_off_line(self):
         finding = finding_record.parse_finding(self.RULED_FINDING)
@@ -5773,16 +6783,21 @@ class SignoffLinesLoopTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(self.coder_calls(), [])
         self.assertEqual((self.repo / DECISIONS_PATH).read_text(), DECISIONS_TEXT)
         self.assertEqual(packet["ask"], [])
-        self.assertEqual(packet["handback_edits"], [
-            f"{DECISIONS_PATH}:3 {review_loop_signoffs.HANDBACK_EDIT_NOTE}. Ruled finding: {ruler_mark} "
-            f"{self.RULED_FINDING}"])
+        self.assertEqual(
+            packet["handback_edits"],
+            [
+                f"{DECISIONS_PATH}:3 {review_loop_signoffs.HANDBACK_EDIT_NOTE}. Ruled finding: {ruler_mark} "
+                f"{self.RULED_FINDING}"
+            ],
+        )
 
     def test_a_session_ruled_finding_on_a_session_owned_sign_off_line_is_handed_back_with_the_session(self):
         self.assert_handed_back_to_the_caller("session-ruled: 1\n", f"[ruled by session {SESSION}]")
 
     def test_a_user_ruled_finding_on_a_sign_off_line_is_handed_back_with_the_user_and_time(self):
-        self.assert_handed_back_to_the_caller("user-ruled: 1\nuser-ruled-at: 2026-11-13 11:32:00Z\n",
-                                              "[accepted by the user, ruled 2026-11-13 11:32:00Z]")
+        self.assert_handed_back_to_the_caller(
+            "user-ruled: 1\nuser-ruled-at: 2026-11-13 11:32:00Z\n", "[accepted by the user, ruled 2026-11-13 11:32:00Z]"
+        )
 
     def test_a_session_ruled_finding_on_a_user_sign_off_line_is_filed_as_an_ask_and_no_hand_back_edit(self):
         self.commit_files({DECISIONS_PATH: self.USER_SIGNED_TEXT})
@@ -5841,9 +6856,11 @@ class SignoffLinesLoopTest(ReviewLoopHarness, unittest.TestCase):
         return issues
 
     def review_with(self, decision_finding):
-        return ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                f"- `{DECISIONS_PATH}:1` [plan-drift] {decision_finding}\n\n"
-                "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n")
+        return (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            f"- `{DECISIONS_PATH}:1` [plan-drift] {decision_finding}\n\n"
+            "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n"
+        )
 
     def test_a_finding_that_objects_to_a_ruling_on_another_line_goes_to_ask_named_by_its_own_line(self):
         coder = {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}
@@ -5874,8 +6891,10 @@ class SignoffLinesLoopTest(ReviewLoopHarness, unittest.TestCase):
         nested_path = "packages/a/docs/plans/p/03-decisions.md"
         (self.repo / "packages/a/docs/plans/p").mkdir(parents=True)
         self.commit_files({evidence_path: "{}\n", nested_path: DECISIONS_TEXT})
-        coder = {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED, evidence_path: '{"a": 1}\n',
-                                                 nested_path: "# Decisions\n"}}
+        coder = {
+            "result": "Fixed 1.",
+            "edits": {"app.py": APP_FIXED, evidence_path: '{"a": 1}\n', nested_path: "# Decisions\n"},
+        }
 
         self.run_loop(FIX_REVIEW, coder)
 
@@ -5905,8 +6924,10 @@ class SignoffLinesLoopTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_real_fix_in_a_file_whose_sign_off_line_was_put_back_stays_fixed_and_touched(self):
         plan_path = "docs/plans/x/plan.md"
         self.commit_files({plan_path: self.PLAN_WITH_DEVIATIONS})
-        fixed_plan = ("# Plan\n\n## Phase 1: x\n\n- the wording is clear\n\n## Plan Deviations\n\n"
-                      "- the ruling wording is unclear\n")
+        fixed_plan = (
+            "# Plan\n\n## Phase 1: x\n\n- the wording is clear\n\n## Plan Deviations\n\n"
+            "- the ruling wording is unclear\n"
+        )
         coder = {"result": "Fixed 1 and 2.", "edits": {"app.py": APP_FIXED, plan_path: fixed_plan}}
 
         packet = self.run_loop(self.plan_review(5), coder)
@@ -5921,28 +6942,36 @@ class SignoffLinesLoopTest(ReviewLoopHarness, unittest.TestCase):
     def test_a_put_back_file_leaves_its_findings_open_and_names_each_lost_entry(self):
         two_rulings = DECISIONS_TEXT + "\n- Ruled by the user, 2026-11-12.\n"
         self.commit_files({DECISIONS_PATH: two_rulings})
-        review = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                  f"- `{DECISIONS_PATH}:1` [docs] the heading is bare\n\n"
-                  "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n")
+        review = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            f"- `{DECISIONS_PATH}:1` [docs] the heading is bare\n\n"
+            "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n"
+        )
         coder = {"result": "Fixed 1 and 2.", "edits": {"app.py": APP_FIXED, DECISIONS_PATH: "# Decisions\n"}}
 
         packet = self.run_loop(review, coder)
 
         self.assertEqual((self.repo / DECISIONS_PATH).read_text(), two_rulings)
-        self.assertEqual(sorted(ask["file_line"] for ask in packet["ask"]),
-                         [f"{DECISIONS_PATH}:3", f"{DECISIONS_PATH}:5", f"{DECISIONS_PATH}:7"])
+        self.assertEqual(
+            sorted(ask["file_line"] for ask in packet["ask"]),
+            [f"{DECISIONS_PATH}:3", f"{DECISIONS_PATH}:5", f"{DECISIONS_PATH}:7"],
+        )
         self.assertEqual([item["file_line"] for item in packet["fixed"]], ["app.py:2"])
         self.assertIn(DECISIONS_PATH, json.dumps(packet["findings_remaining"]))
         self.assertEqual(json.dumps(packet["findings_remaining"]).count("the heading is bare"), 1)
 
-    PLAN_WITH_DEVIATIONS = ("# Plan\n\n## Phase 1: x\n\n- the ruling wording is unclear\n\n"
-                            "## Plan Deviations\n\n- Phase 1 moved. Ruled by the session, 2026-11-11.\n"
-                            "- the ruling wording is unclear\n")
+    PLAN_WITH_DEVIATIONS = (
+        "# Plan\n\n## Phase 1: x\n\n- the ruling wording is unclear\n\n"
+        "## Plan Deviations\n\n- Phase 1 moved. Ruled by the session, 2026-11-11.\n"
+        "- the ruling wording is unclear\n"
+    )
 
     def plan_review(self, line):
-        return ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                f"- `docs/plans/x/plan.md:{line}` [docs] the ruling wording is unclear\n\n"
-                "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n")
+        return (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            f"- `docs/plans/x/plan.md:{line}` [docs] the ruling wording is unclear\n\n"
+            "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n"
+        )
 
     def test_an_objection_on_a_phase_line_of_plan_md_reaches_the_coder(self):
         self.commit_files({"docs/plans/x/plan.md": self.PLAN_WITH_DEVIATIONS})
@@ -6014,9 +7043,11 @@ class CommentRemovalLoopTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("removed this code comment", packet["ask"][0]["question"])
 
     def test_a_pass_that_deletes_a_comment_a_finding_names_keeps_it_deleted_with_no_ask(self):
-        review = ("## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
-                  "- `app.py:6` [docs] the comment is stale\n\n"
-                  "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n")
+        review = (
+            "## Fix\n- `app.py:2` the limit is wrong for `limit`\n"
+            "- `app.py:6` [docs] the comment is stale\n\n"
+            "## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: NEEDS CHANGES\n"
+        )
 
         packet = self.run_loop(review)
 
@@ -6025,8 +7056,10 @@ class CommentRemovalLoopTest(ReviewLoopHarness, unittest.TestCase):
 
     def test_a_named_comment_is_exempt_but_a_second_unnamed_one_is_put_back_with_one_ask(self):
         (self.repo / "app.py").write_text(APP_BEFORE + APP_COMMENT + "limit = 6\n# second note\n")
-        review = ("## Fix\n- `app.py:6` [docs] the comment is stale\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                  "Overall Assessment: NEEDS CHANGES\n")
+        review = (
+            "## Fix\n- `app.py:6` [docs] the comment is stale\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
 
         packet = self.run_loop(review, edited=APP_BEFORE + "limit = 6\n")
 
@@ -6046,8 +7079,10 @@ class CommentRemovalLoopTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([ask["file_line"] for ask in packet["ask"]], ["app.py:6"])
 
     def test_a_finding_with_no_line_does_not_exempt_the_comments_of_its_file(self):
-        review = ("## Fix\n- `app.py` the limits are wrong\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
-                  "Overall Assessment: NEEDS CHANGES\n")
+        review = (
+            "## Fix\n- `app.py` the limits are wrong\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
+            "Overall Assessment: NEEDS CHANGES\n"
+        )
 
         packet = self.run_loop(review)
 
@@ -6147,8 +7182,7 @@ class CommentRemovalUnitTest(unittest.TestCase):
 
         self.pass_over("a.py", before, "x = 1\n# first line, merged\ny = 2\n")
 
-        self.assertEqual((self.repo / "a.py").read_text(),
-                         "x = 1\n# first line\n# second line\ny = 2\n")
+        self.assertEqual((self.repo / "a.py").read_text(), "x = 1\n# first line\n# second line\ny = 2\n")
         self.assertEqual(len(self.run_.asks), 1)
         change = review_loop_comment_removal.delete_block_change_text("a.py", ["# first line", "# second line"])
         self.assertIn(f"Change: {change}", self.run_.asks[0].text)
@@ -6208,8 +7242,9 @@ class CommentRemovalUnitTest(unittest.TestCase):
         change = review_loop_comment_removal.delete_block_change_text("a.py", ["# one", "# two"])
         accepted = finding_record.parse_finding(f"a.py:9 [comment] Proposed change: {change}")
 
-        put_back = self.pass_over("a.py", "x = 1\n# one\n# two\n# three\ny = 2\n", "x = 1\ny = 2\n",
-                                  findings=[accepted])
+        put_back = self.pass_over(
+            "a.py", "x = 1\n# one\n# two\n# three\ny = 2\n", "x = 1\ny = 2\n", findings=[accepted]
+        )
 
         self.assertEqual(len(put_back), 1)
         self.assertEqual((self.repo / "a.py").read_text(), "x = 1\n# three\ny = 2\n")
@@ -6381,11 +7416,15 @@ class CommentRemovalUnitTest(unittest.TestCase):
     def test_trailing_comments_docstrings_and_strings_are_not_protected(self):
         cases = {
             "trailing comment": ("x = 1  # old\n", "x = 2  # new\n"),
-            "docstring": ('def f():\n    """Wrong claim.\n    More.\n    """\n    return 1\n',
-                          'def f():\n    """Returns one."""\n    return 1\n'),
+            "docstring": (
+                'def f():\n    """Wrong claim.\n    More.\n    """\n    return 1\n',
+                'def f():\n    """Returns one."""\n    return 1\n',
+            ),
             "multi-line string": ('PROMPT = """a\nThen stop.\n"""\n', 'PROMPT = """a\nThen stop now.\n"""\n'),
-            "markdown heading in a string": ('PLAN = """\n# Plan\n\n## Phase 1\n"""\n',
-                                             'PLAN = """\n# Plan\n\n## Phase 2\n"""\n'),
+            "markdown heading in a string": (
+                'PLAN = """\n# Plan\n\n## Phase 1\n"""\n',
+                'PLAN = """\n# Plan\n\n## Phase 2\n"""\n',
+            ),
         }
         # No finding names a line: a put-back or an ask appears if any of these lines counts as a comment.
         for name, (before, after) in cases.items():
@@ -6456,8 +7495,9 @@ class CommentRemovalUnitTest(unittest.TestCase):
         lines = ["a = 1\n"] * 13
         before = "".join(lines) + "# Retry twice because the API flakes\n# and back off between tries.\nb = 2\n"
         after = "".join(lines) + "b = 2\n"
-        findings = [finding_record.parse_finding(
-            "a.py:10 [bug] the comment `# Retry twice because the API flakes` is stale")]
+        findings = [
+            finding_record.parse_finding("a.py:10 [bug] the comment `# Retry twice because the API flakes` is stale")
+        ]
 
         put_back = self.pass_over("a.py", before, after, findings=findings)
 
@@ -6468,7 +7508,7 @@ class CommentRemovalUnitTest(unittest.TestCase):
     def test_a_quote_split_across_a_line_break_in_the_finding_names_the_comment(self):
         before = "a = 1\n" * 13 + "# moved note\nb = 2\n" + "c = 3\n" * 10
         after = "a = 1\n" * 13 + "b = 2\n" + "c = 3\n" * 10
-        findings = [finding_record.parse_finding("a.py:10 [bug] the comment \"# moved\n   note\" is stale")]
+        findings = [finding_record.parse_finding('a.py:10 [bug] the comment "# moved\n   note" is stale')]
 
         put_back = self.pass_over("a.py", before, after, findings=findings)
 
@@ -6611,11 +7651,9 @@ class CommentRemovalUnitTest(unittest.TestCase):
         for comment in ("#   aligned    note", "# On change: re-read"):
             with self.subTest(comment):
                 change = review_loop_comment_removal.delete_change_text("a.py", comment)
-                accepted = finding_record.parse_finding(
-                    f"a.py:9 [comment] Proposed change: {' '.join(change.split())}")
+                accepted = finding_record.parse_finding(f"a.py:9 [comment] Proposed change: {' '.join(change.split())}")
 
-                put_back = self.pass_over("a.py", f"x = 1\n{comment}\ny = 2\n", "x = 1\ny = 2\n",
-                                          findings=[accepted])
+                put_back = self.pass_over("a.py", f"x = 1\n{comment}\ny = 2\n", "x = 1\ny = 2\n", findings=[accepted])
 
                 self.assertEqual(put_back, [])
 
@@ -6635,8 +7673,12 @@ class RowIdentityAndPassSourceTest(unittest.TestCase):
 
     def entries(self, identity, finding_ids=None):
         ask = finding_record.parse_finding("`app.py:3` [bug] Should it log? Change: log it")
-        outcome = {**review_loop_packet.EMPTY_OUTCOME, "asks": [ask], "ask_ids": finding_ids or {},
-                   "row_identity": identity}
+        outcome = {
+            **review_loop_packet.EMPTY_OUTCOME,
+            "asks": [ask],
+            "ask_ids": finding_ids or {},
+            "row_identity": identity,
+        }
         return review_loop_packet.ask_entries(outcome)
 
     def test_an_ask_with_and_without_a_finding_id_carries_the_identity(self):
@@ -6663,13 +7705,17 @@ class RowIdentityAndPassSourceTest(unittest.TestCase):
 
         self.assertEqual(main.telemetry_scope_fields({"base": "abc123"}, "review"), {"scope": "branch-exit"})
         self.assertEqual(main.telemetry_scope_fields({}, "review"), {"scope": "standalone"})
-        self.assertEqual(main.telemetry_scope_fields({"base": "abc123", "phase": "3"}, "code"),
-                         {"scope": "phase", "phase": "3"})
+        self.assertEqual(
+            main.telemetry_scope_fields({"base": "abc123", "phase": "3"}, "code"), {"scope": "phase", "phase": "3"}
+        )
 
     def test_each_reviewer_pass_has_its_ledger_source_word_and_a_pass_without_one_fails(self):
         post_cap = review_loop_post_cap
-        for kind, word in ((post_cap.REVIEW_ROUND, "round"), (post_cap.FINAL_READ, "last-pass"),
-                           (post_cap.SCOPED_REREVIEW, "fix-diff")):
+        for kind, word in (
+            (post_cap.REVIEW_ROUND, "round"),
+            (post_cap.FINAL_READ, "last-pass"),
+            (post_cap.SCOPED_REREVIEW, "fix-diff"),
+        ):
             with self.subTest(kind=kind):
                 self.assertEqual(post_cap.LEDGER_SOURCES[kind], word)
         for kind in (post_cap.CLASS_CLOSURE, post_cap.PROSE_REPAIR):
@@ -6726,64 +7772,96 @@ class RowIdentityLoopTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual([ask[handback.ROW_IDENTITY_KEY] for ask in coder_asks], [self.PHASE_IDENTITY])
 
     def test_each_round_of_a_fresh_run_has_the_round_source(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-            "closure": [{"result": CLOSED}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
+                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
+                "closure": [{"result": CLOSED}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(set(self.run_sources()), {"round"})
 
     def test_the_first_round_of_a_relaunch_that_seeds_post_cap_passes_has_the_round_source(self):
-        completed = self.run_script({"code-reviewer": [{"result": CLEAN_REVIEW}]},
-                                    header_extra="iter: 1\nfix_rounds: 1\npost_cap_passes: final read\n")
+        completed = self.run_script(
+            {"code-reviewer": [{"result": CLEAN_REVIEW}]},
+            header_extra="iter: 1\nfix_rounds: 1\npost_cap_passes: final read\n",
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(self.run_sources(), ["round"])
 
     def test_a_final_read_has_the_last_pass_source_and_a_scoped_re_review_the_fix_diff_source(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX},
-                              {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}}],
-            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [
+                    {"result": FIX_REVIEW},
+                    {"result": FIX_REVIEW},
+                    {"result": LATE_FIX},
+                    {"result": CLEAN_REVIEW},
+                ],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}},
+                ],
+                "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(self.run_sources(), ["round", "round", "last-pass", "fix-diff"])
 
     def test_a_fix_finding_carries_the_source_word_of_the_pass_that_filed_it(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": LATE_FIX},
-                              {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}}],
-            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [
+                    {"result": FIX_REVIEW},
+                    {"result": FIX_REVIEW},
+                    {"result": LATE_FIX},
+                    {"result": CLEAN_REVIEW},
+                ],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}},
+                ],
+                "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        sources = [row["source"] for row in fake_ledger.recorded_rows(self.env, "review_finding")
-                   if row.get("disposition") == "fix"]
+        sources = [
+            row["source"]
+            for row in fake_ledger.recorded_rows(self.env, "review_finding")
+            if row.get("disposition") == "fix"
+        ]
         self.assertEqual(sources, ["round", "last-pass"])
 
     def test_a_round_fix_the_final_read_reports_again_keeps_the_round_source(self):
-        completed = self.run_script({
-            "code-reviewer": [{"result": FIX_REVIEW}, {"result": LATE_FIX}, {"result": LATE_FIX},
-                              {"result": CLEAN_REVIEW}],
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
-                      {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}}],
-            "closure": [{"result": json.dumps(OPEN_MEMBER)}],
-        })
+        completed = self.run_script(
+            {
+                "code-reviewer": [
+                    {"result": FIX_REVIEW},
+                    {"result": LATE_FIX},
+                    {"result": LATE_FIX},
+                    {"result": CLEAN_REVIEW},
+                ],
+                "coder": [
+                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
+                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT + "# class repaired\n"}},
+                ],
+                "closure": [{"result": json.dumps(OPEN_MEMBER)}],
+            }
+        )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(self.run_sources(), ["round", "round", "last-pass", "fix-diff"])
-        fix_rows = [row for row in fake_ledger.recorded_rows(self.env, "review_finding")
-                    if row.get("disposition") == "fix"]
+        fix_rows = [
+            row for row in fake_ledger.recorded_rows(self.env, "review_finding") if row.get("disposition") == "fix"
+        ]
         self.assertEqual([(row["iter"], row["source"]) for row in fix_rows], [("1", "round"), ("2", "round")])
 
 
@@ -6813,20 +7891,41 @@ class RunNotesLoopTest(ReviewLoopHarness, unittest.TestCase):
         handoff.write_text("handoff:\n  files:\n    - path: app.py\n")
         findings = self.scratch / "findings.md"
         findings.write_text("- `app.py:2` the limit is wrong for `limit`\n")
-        (self.fake_dir / "scenario.json").write_text(json.dumps({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                      {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}}]}))
+        (self.fake_dir / "scenario.json").write_text(
+            json.dumps(
+                {
+                    "coder": [
+                        {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
+                        {"result": "Fixed 1.", "edits": {"app.py": APP_AFTER_EDIT}},
+                    ]
+                }
+            )
+        )
         env = {**self.env, "CLAUDE_CODE_SESSION_ID": SESSION}
         review_fix = str(toolkit_paths.REVIEW_DIR / "review_fix.py")
-        start = [sys.executable, str(toolkit_paths.CODE_DIR / "code_review_start.py"), "lane-a", "-", "1",
-                 str(handoff), "--base", "HEAD"]
+        start = [
+            sys.executable,
+            str(toolkit_paths.CODE_DIR / "code_review_start.py"),
+            "lane-a",
+            "-",
+            "1",
+            str(handoff),
+            "--base",
+            "HEAD",
+        ]
         loop_root = pathlib.Path(git(self.repo, "rev-parse", "--path-format=absolute", "--git-path", "review-script"))
 
         def start_loop_dir(*flags):
             run_folder = pathlib.Path(git(self.repo, "rev-parse", "--path-format=absolute", "--git-path", "code-phase"))
             (run_folder / "loop-dir").unlink(missing_ok=True)
-            process = subprocess.Popen([*start, *flags], cwd=self.repo, env=env, start_new_session=True,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            process = subprocess.Popen(
+                [*start, *flags],
+                cwd=self.repo,
+                env=env,
+                start_new_session=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
             self.addCleanup(process.wait)
             self.stop_group(process.pid)
             self.wait_for((run_folder / "loop-dir").is_file, "loop-dir")
@@ -6834,8 +7933,14 @@ class RunNotesLoopTest(ReviewLoopHarness, unittest.TestCase):
 
         def launch_loop_dir(*args):
             before = set(loop_root.glob("loop-script/*"))
-            done = subprocess.run([sys.executable, review_fix, "launch", *args], cwd=self.repo, env=env,
-                                  capture_output=True, text=True, check=False)
+            done = subprocess.run(
+                [sys.executable, review_fix, "launch", *args],
+                cwd=self.repo,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
             self.assertEqual(done.returncode, 0, done.stderr)
             (loop_dir,) = set(loop_root.glob("loop-script/*")) - before
             pid_text = (loop_dir / "loop.pid").read_text()

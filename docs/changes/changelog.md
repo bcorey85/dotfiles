@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1406 changes
+1409 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -47,6 +47,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md) [script/review-loop-script] A reviewer report whose every line states no findings is read as an empty disposition and starts no Sonnet disposition session; any other content beside the statement still starts it.
+* [rg path gate rewrites a chain whose last rg step has no path](notes/2026-12-04-rg-path-gate-rewrites-a-chain-whose-last-rg-step.md) [script/rg-path-gate] A chain of plain read-only steps whose last step is a no-path rg now runs with the dot path on that step alone, instead of costing the agent a denied call and a re-send.
+* [Hillclimb on a live session passes a cutoff so the run can finish](notes/2026-12-04-hillclimb-on-a-live-session-passes-a-cutoff-so-the.md) [skill/hillclimb] A hillclimb run on a session that is still open passes --until at its first list step and names the cutoff time in the report's first lines, so the run reads only rows up to that time and can finish.
 * [moment_price prices exact rows or call ids, marks whole-window prices, and reports run cost](notes/2026-12-04-moment-price-prices-exact-rows-or-call-ids-marks.md) [script/moment-price, skill/hillclimb] Live-session pricing accepts exact transcript rows or call ids so unrelated calls in the same window add nothing, window-only prices label themselves (whole window), and run-cost prints the run's own reader and main-session tokens.
 * [Hillclimb reader groups keep one transcript together and warn when mid-transcript](notes/2026-12-04-hillclimb-reader-groups-keep-one-transcript.md) [skill/hillclimb, script/hillclimb-reads] A transcript that fits one group is never split, longer transcripts split at turn boundaries, and a mid-transcript group prints a header naming the earlier pages it does not hold.
 * [Ignored plan files keep a lane's worktree and plan folders resolve in a repo that ignores docs/plans](notes/2026-11-30-ignored-plan-files-keep-a-lane-s-worktree-and-plan.md) [script/herdr-worktree-prune, script/resolve-task-dir] A worktree holding git-ignored plan files is kept on close or prune as untracked ones are, and --home prints the docs/plans path when git ignores it.

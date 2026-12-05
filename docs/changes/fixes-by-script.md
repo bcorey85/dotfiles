@@ -7,14 +7,14 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-933 fix notes
+936 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
-| script/review-loop-script | 83 | 1 |
+| script/review-loop-script | 84 | 2 |
 | script/review-fix | 81 | 1 |
 | script/handback | 61 | 1 |
 | script/review-commit-gate | 46 | 0 |
@@ -62,6 +62,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/herdr-phase-change | 7 | 0 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
+| script/rg-path-gate | 7 | 2 |
 | script/wait-loop-gate | 7 | 1 |
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 0 |
@@ -75,7 +76,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/plan-check | 6 | 0 |
 | script/review-loop-ruled | 6 | 0 |
 | script/reviewed-tree | 6 | 0 |
-| script/rg-path-gate | 6 | 1 |
 | script/shell-statements | 6 | 0 |
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |
@@ -118,6 +118,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/tests-run | 3 | 1 |
 | script/transcript-pages | 3 | 3 |
 | script/worktree-snapshot | 3 | 0 |
+| skill/hillclimb | 3 | 3 |
 | skill/stage | 3 | 0 |
 | agent/code-fork | 2 | 0 |
 | agent/code-reviewer | 2 | 0 |
@@ -162,7 +163,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/waiting-review-launch | 2 | 0 |
 | skill/branch-recap | 2 | 0 |
 | skill/close-branch | 2 | 0 |
-| skill/hillclimb | 2 | 2 |
 | skill/test-audit | 2 | 0 |
 | agent/general-purpose | 1 | 0 |
 | agent/mutation-tester | 1 | 0 |

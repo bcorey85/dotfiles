@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1406 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1409 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Hillclimb records a sighting on each open match that clears the bar](notes/2026-12-04-hillclimb-records-a-sighting-on-each-open-match.md).
+Latest change: 2026-12-04, [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md).
 
 ## Top gains
 

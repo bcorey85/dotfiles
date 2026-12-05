@@ -7,14 +7,28 @@ A joined command runs each part whatever an earlier part exited with. After each
 part's code (a 127, tool not found, never replaces an earlier failure's code). The shell code uses only variables that
 zsh also allows to be set (`status` is read-only there)."""
 import collections
+import os
+import pathlib
 import re
 
+import notes_paths
+import shell_steps
 from script_utils import COMMAND_NOT_FOUND_EXIT_CODE
+from shell_directory import path_word
 
 FAILED_PARTS_MARKER = "FAILED PARTS:"
 PART_LINE_WORD = "PART"
 PART_NAME = re.compile(r"[A-Za-z0-9_-]+")
 PART_LINE = re.compile(rf"^{PART_LINE_WORD} (?P<name>{PART_NAME.pattern}) exit (?P<code>\d+)$")
+STEP_DIRECTORY_FLAGS = {
+    "npm": ("--prefix",),
+    "pnpm": ("-C", "--dir"),
+    "yarn": ("--cwd",),
+    "make": ("-C", "--directory"),
+    "gmake": ("-C", "--directory"),
+    "uv": ("--directory", "--project"),
+    "poetry": ("-C", "--directory"),
+}
 
 # One part's name, its exit code and the output it printed before its PART line.
 PartResult = collections.namedtuple("PartResult", "name code text")
@@ -74,3 +88,71 @@ def part_results(output):
         results.append(PartResult(found.group("name"), int(found.group("code")), "\n".join(section)))
         section = []
     return results
+
+
+def step_directory_flag_folder(words):
+    """The subfolder named by a runner's own directory flag (`npm --prefix dir`, `make -C dir`, `pnpm --dir dir`,
+    `yarn --cwd dir`, `uv --directory dir`, `poetry -C dir`), or None."""
+    program = os.path.basename(words[0]) if words else ""
+    flags = STEP_DIRECTORY_FLAGS.get(program)
+    if not flags:
+        return None
+    arguments = words[1:]
+    for index, word in enumerate(arguments):
+        if word == "--":
+            break
+        if word in flags and index + 1 < len(arguments):
+            return path_word(arguments[index + 1])
+        for flag in flags:
+            if word.startswith(flag + "="):
+                return path_word(word.split("=", 1)[1])
+    return None
+
+
+def command_part_folders(command, repo):
+    """Sorted repo-relative subfolder names that every step of `command` stays inside, or None when any step runs at
+    the repo root, outside the repo, in an unknown directory, or when the command cannot be parsed."""
+    repo_path = pathlib.Path(repo).resolve()
+    try:
+        placed = list(shell_steps.placed_commands(command, str(repo_path)))
+    except ValueError:
+        return None
+    if not placed:
+        return None
+
+    folders = set()
+    for step in placed:
+        if step.directory is None:
+            return None
+        step_dir = pathlib.Path(step.directory)
+        flag_folder = step_directory_flag_folder(step.words)
+        if flag_folder is not None:
+            step_dir = step_dir / flag_folder
+        resolved = step_dir.resolve()
+        if resolved == repo_path:
+            return None
+        try:
+            relative = resolved.relative_to(repo_path)
+        except ValueError:
+            return None
+        folders.add(relative.as_posix())
+    return tuple(sorted(folders))
+
+
+def uncovered_diff_parts(command, repo, changed_paths):
+    """(covered folders, untouched changed parts) when every step of `command` stays inside repo subfolder(s) and none
+    of the non-notes `changed_paths` lie under any of them; None otherwise."""
+    if not command or not changed_paths:
+        return None
+    declared_notes = notes_paths.reported_notes_list(repo, "full-check")
+    code_paths = [path for path in changed_paths if not notes_paths.is_notes_path(path, declared_notes)]
+    if not code_paths:
+        return None
+    covered = command_part_folders(command, repo)
+    if not covered:
+        return None
+    for path in code_paths:
+        if any(path == folder or path.startswith(folder + "/") for folder in covered):
+            return None
+    untouched = tuple(sorted({path.split("/", 1)[0] for path in code_paths}))
+    return covered, untouched

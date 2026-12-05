@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1415 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1417 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-04, [One session per checkout ends shared-clone scripts and push lines use autostash](notes/2026-12-04-one-session-per-checkout-ends-shared-clone-scripts.md).
 

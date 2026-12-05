@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-940 fix notes
+942 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -18,7 +18,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/review-fix | 82 | 2 |
 | script/handback | 61 | 1 |
 | script/review-commit-gate | 46 | 0 |
-| script/full-check | 38 | 2 |
+| script/full-check | 39 | 3 |
 | script/review-loop-gate | 35 | 0 |
 | script/script-utils | 35 | 2 |
 | script/coder-gate | 34 | 1 |
@@ -186,6 +186,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/block-credential-read | 1 | 0 |
 | script/branch-ci | 1 | 1 |
 | script/capped-review | 1 | 0 |
+| script/check-parts | 1 | 1 |
 | script/ci-run | 1 | 1 |
 | script/clone-pairs | 1 | 0 |
 | script/close-pass-boxes | 1 | 1 |
@@ -222,6 +223,8 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/log-agent-usage | 1 | 0 |
 | script/log-skill-use | 1 | 0 |
 | script/merge-built-page | 1 | 0 |
+| script/merge-gate | 1 | 1 |
+| script/merge-gate-revert | 1 | 1 |
 | script/merge-in-progress | 1 | 0 |
 | script/merged-ranges | 1 | 1 |
 | script/nvim-jump | 1 | 0 |

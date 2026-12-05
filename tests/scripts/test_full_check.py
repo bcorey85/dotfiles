@@ -1626,5 +1626,42 @@ class DefaultLimitTest(unittest.TestCase):
         self.assertGreaterEqual(limit, 2 * DOTFILES_SUITE_WALL_SECONDS)
 
 
+class ResolvedPartMismatchTest(unittest.TestCase):
+    def test_frontend_only_quality_check_on_backend_only_diff_is_not_run_with_note(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        root = pathlib.Path(scratch.name)
+        home = root / "home"
+        repo = root / "app"
+        (home / ".claude").mkdir(parents=True)
+        (repo / "frontend").mkdir(parents=True)
+        (repo / "backend").mkdir(parents=True)
+        (repo / "frontend" / "index.ts").write_text("export const x = 1;\n")
+        (repo / "backend" / "views.py").write_text("def ok(): return 1\n")
+        git_env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": "/dev/null"}
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "base"], check=True, env=git_env)
+        (repo / "backend" / "views.py").write_text("def ok(): return 2\n")
+        (home / ".claude" / "CLAUDE.local.md").write_text(f"Quality check (app): `cd frontend && {PASSING_SUITE}`\n")
+        log = repo / "full-check.log"
+        env = {**os.environ, "HOME": str(home), "XDG_STATE_HOME": str(root / "state")}
+
+        completed = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), str(repo), "--log", str(log), "--base", "HEAD"],
+            capture_output=True, text=True, timeout=60, env=env,
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        first_line = completed.stdout.splitlines()[0]
+        self.assertTrue(first_line.startswith("full check: not run ("), completed.stdout)
+        self.assertNotIn("full check: passed", completed.stdout)
+        self.assertIn("backend", first_line)
+        self.assertIn("note:", completed.stdout)
+        self.assertIn("backend", completed.stdout.split("note:", 1)[1])
+        self.assertFalse(log.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

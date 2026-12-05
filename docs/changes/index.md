@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1414 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1415 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [piped_stdin_text returns empty when an open stdin pipe has no data](notes/2026-12-04-piped-stdin-text-returns-empty-when-an-open-stdin.md).
+Latest change: 2026-12-04, [full_check reports not run when a single-part Quality check misses the diff](notes/2026-12-04-full-check-reports-not-run-when-a-single-part.md).
 
 ## Top gains
 

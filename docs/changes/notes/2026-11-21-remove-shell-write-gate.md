@@ -34,6 +34,8 @@ The suite passes with the gate gone; the replay corpus holds no shell-write-gate
 
 `remove-shell-write-gate` reads its blocks per coder run; `remove-shell-write-gate-all-blocks` reads every rule's blocks per coder run, to show no other gate takes up the blocks.
 
+Reading 2026-12-04 (`remove-shell-write-gate-all-blocks`): NO CHANGE — before median 1.13 (range 0.80-2.78, 6 bins), after 0.97 (369/380 coder runs). Ruling: kept (user-ruled deletion removed 1,311 hook blocks and 48 patch items, and total coder hook blocks per run did not rise, confirming no other gate absorbed its blocks).
+
 ## Back-out
 
 Restore the six deleted scripts, the four test files and the hook entry from the commit before this change.

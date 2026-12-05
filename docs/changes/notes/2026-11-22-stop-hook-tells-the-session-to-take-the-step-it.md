@@ -48,6 +48,8 @@ Stack: one Python web app, Opus main session. `bash tests/run.sh` passes.
 `stop-hook-take-the-step`: the share of typed-reply turn ends with no question and a reply that only says go on,
 expected down. WORSE or NO CHANGE: restore the old string or say here why it stays.
 
+Reading 2026-12-04 (`stop-hook-take-the-step`): NO CHANGE — before median 0.09 (range 0.04-0.10, 6 bins), after 0.09 (116/1358 turn ends). Ruling: kept (aggregate share stayed flat with no regression, while the replacement bench proved 8/8 vs 0/8 offered-step completion with 0/8 unasked outward actions).
+
 ## Back-out
 
 Restore the old `REASON` string in `gates/permission_question.py` and the two assertions in

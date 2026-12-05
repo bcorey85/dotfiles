@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-952 fix notes
+954 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -59,13 +59,13 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/parallel-tests | 8 | 2 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
+| skill/refactor | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
 | script/rg-path-gate | 7 | 2 |
 | script/wait-loop-gate | 7 | 1 |
-| skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
@@ -150,6 +150,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
+| script/refactor-log-input | 2 | 1 |
 | script/resolve-task-dir | 2 | 1 |
 | script/review-loop-coder | 2 | 0 |
 | script/rule-anchors | 2 | 0 |
@@ -247,7 +248,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/queue-ticket-text | 1 | 1 |
 | script/reader-compaction | 1 | 1 |
 | script/reader-moments | 1 | 1 |
-| script/refactor-log-input | 1 | 0 |
 | script/reply-json | 1 | 0 |
 | script/resume-review-gate | 1 | 0 |
 | script/review | 1 | 0 |

@@ -20,7 +20,7 @@ Added `claude/.claude/scripts/review/verify_scope.py` and wired it into `verify-
 1. Lists every plan/ticket/criteria file and the branch diff with byte/KB sizes in both the `code-reviewer` and `plan-verifier` payloads, marking entries over 25 KB to read in slices one file per call.
 2. Saves `reviewLoggedHead` and `reviewLoggedBase` in `verify-log review`. When `HEAD` is a clean merge of the base onto the reviewed commit (`git merge-tree --write-tree` matches `HEAD^{tree}`, clean working tree, no extra commits), `verify-prep` prints a scoped review prompt covering only files both sides changed and branch callers of merged changes; conflicts or extra commits fall back to the full branch-wide prompt.
 3. Saves `verifiedHead` and `verifiedRows` in `verify-log`. When subsequent commits only touch files cited by logged criterion rows (and no plan/criteria files), `verify-prep` narrows the `plan-verifier` payload to those criteria plus Automated Verification and carries over unchanged rows with their graded SHA; unmapped file changes fall back to the full payload.
-4. Moved the duplicate `run_git` helper shared by `deferred_push_check.py` and `git_preflight.py` into `lib/script_utils.py`.
+4. Moved the duplicate `run_git` helper shared by `deferred_push_check.py` and `git_preflight.py` into `lib/script_utils.py`, and extracted shared whitespace/comment/token helpers in `shape_rust_sql.py` so `duplicate-check` passes.
 
 ## Evidence
 

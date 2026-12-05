@@ -169,24 +169,48 @@ def _match_multi_op(text, pos, ops):
     return None
 
 
-def _tokenize_rust(text):
-    tokens = []
-    pos = 0
-    line = 1
+def _skip_ws_and_line_comment(text, pos, line, line_comment):
     length = len(text)
     while pos < length:
         ch = text[pos]
         if ch in " \t\r":
             pos += 1
-            continue
-        if ch == "\n":
+        elif ch == "\n":
             line += 1
             pos += 1
-            continue
-        if text[pos:pos + 2] == "//":
-            nl = text.find("\n", pos + 2)
+        elif text.startswith(line_comment, pos):
+            nl = text.find("\n", pos + len(line_comment))
             pos = length if nl == -1 else nl
-            continue
+        else:
+            break
+    return pos, line
+
+
+def _scan_common_token(text, pos, line, multi_ops):
+    ch = text[pos]
+    length = len(text)
+    if ch.isdigit():
+        end = _scan_number(text, pos)
+        return RawToken("lit", text[pos:end], line, pos, end), end
+    if _is_ident_start(ch):
+        end = pos + 1
+        while end < length and _is_ident_part(text[end]):
+            end += 1
+        return RawToken("ident", text[pos:end], line, pos, end), end
+    op = _match_multi_op(text, pos, multi_ops)
+    if op is not None:
+        return RawToken("op", op, line, pos, pos + len(op)), pos + len(op)
+    return RawToken("op", ch, line, pos, pos + 1), pos + 1
+
+
+def _tokenize_rust(text):
+    tokens = []
+    pos, line, length = 0, 1, len(text)
+    while pos < length:
+        pos, line = _skip_ws_and_line_comment(text, pos, line, "//")
+        if pos >= length:
+            break
+        ch = text[pos]
         if text[pos:pos + 2] == "/*":
             pos, line = _skip_rust_block_comment(text, pos, line)
             continue
@@ -216,25 +240,8 @@ def _tokenize_rust(text):
             tok, pos, line = _scan_rust_char_or_lifetime(text, pos, line)
             tokens.append(tok)
             continue
-        if ch.isdigit():
-            end = _scan_number(text, pos)
-            tokens.append(RawToken("lit", text[pos:end], line, pos, end))
-            pos = end
-            continue
-        if _is_ident_start(ch):
-            end = pos + 1
-            while end < length and _is_ident_part(text[end]):
-                end += 1
-            tokens.append(RawToken("ident", text[pos:end], line, pos, end))
-            pos = end
-            continue
-        op = _match_multi_op(text, pos, RUST_MULTI_OPS)
-        if op is not None:
-            tokens.append(RawToken("op", op, line, pos, pos + len(op)))
-            pos += len(op)
-            continue
-        tokens.append(RawToken("op", ch, line, pos, pos + 1))
-        pos += 1
+        tok, pos = _scan_common_token(text, pos, line, RUST_MULTI_OPS)
+        tokens.append(tok)
     return tokens
 
 
@@ -421,22 +428,12 @@ def _scan_sql_quoted(text, pos, line, quote_char):
 
 def _tokenize_sql(text):
     tokens = []
-    pos = 0
-    line = 1
-    length = len(text)
+    pos, line, length = 0, 1, len(text)
     while pos < length:
+        pos, line = _skip_ws_and_line_comment(text, pos, line, "--")
+        if pos >= length:
+            break
         ch = text[pos]
-        if ch in " \t\r":
-            pos += 1
-            continue
-        if ch == "\n":
-            line += 1
-            pos += 1
-            continue
-        if text[pos:pos + 2] == "--":
-            nl = text.find("\n", pos + 2)
-            pos = length if nl == -1 else nl
-            continue
         if text[pos:pos + 2] == "/*":
             end_idx = text.find("*/", pos + 2)
             if end_idx == -1:
@@ -466,25 +463,8 @@ def _tokenize_sql(text):
             tokens.append(RawToken("lit", "?", line, pos, pos + 1))
             pos += 1
             continue
-        if ch.isdigit():
-            end = _scan_number(text, pos)
-            tokens.append(RawToken("lit", text[pos:end], line, pos, end))
-            pos = end
-            continue
-        if _is_ident_start(ch):
-            end = pos + 1
-            while end < length and _is_ident_part(text[end]):
-                end += 1
-            tokens.append(RawToken("ident", text[pos:end], line, pos, end))
-            pos = end
-            continue
-        op = _match_multi_op(text, pos, SQL_MULTI_OPS)
-        if op is not None:
-            tokens.append(RawToken("op", op, line, pos, pos + len(op)))
-            pos += len(op)
-            continue
-        tokens.append(RawToken("op", ch, line, pos, pos + 1))
-        pos += 1
+        tok, pos = _scan_common_token(text, pos, line, SQL_MULTI_OPS)
+        tokens.append(tok)
     return tokens
 
 

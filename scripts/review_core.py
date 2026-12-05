@@ -74,6 +74,11 @@ def diff_summary(repo, base_commit):
         if add_str.isdigit():
             added_lines += int(add_str)
     untracked = untracked_files(repo)
+    for rel_path in untracked:
+        abs_path = os.path.join(repo, rel_path)
+        if os.path.isfile(abs_path):
+            with open(abs_path, encoding="utf-8", errors="replace") as handle:
+                added_lines += sum(1 for _ in handle)
     added_tracked = [
         line.split("\t", 1)[1]
         for line in run_git(repo, "diff", "--name-status", "--diff-filter=A", base_commit).splitlines()
@@ -120,7 +125,10 @@ def diff_fingerprint(repo, base_commit):
     head = resolve_commit(repo, "HEAD")
     diff_text = run_git(repo, "diff", base_commit)
     status_text = run_git(repo, "status", "--porcelain", "-uall")
-    payload = f"{head}\n{status_text}\n{diff_text}".encode("utf-8", errors="replace")
+    untracked = untracked_files(repo)
+    untracked_digests = file_digests(repo, untracked)
+    untracked_lines = "\n".join(f"{path}:{untracked_digests.get(path)}" for path in untracked)
+    payload = f"{head}\n{status_text}\n{untracked_lines}\n{diff_text}".encode("utf-8", errors="replace")
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
@@ -322,6 +330,13 @@ def guard_outside_writes(repo, base_commit, allowed_files):
             continue
         subprocess.run(["git", "-C", repo, "checkout", base_commit, "--", rel_path], check=True, capture_output=True)
         reverted.append(rel_path)
+    for rel_path in untracked_files(repo):
+        if rel_path in allowed_files:
+            continue
+        abs_path = os.path.join(repo, rel_path)
+        if os.path.isfile(abs_path):
+            os.remove(abs_path)
+            reverted.append(rel_path)
     return sorted(reverted)
 
 

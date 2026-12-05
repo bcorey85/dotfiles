@@ -27,6 +27,14 @@ HARNESS_PROTECTED_FILES = {
     "agy": ("AGENTS.md", "GEMINI.md"),
 }
 
+# Match the live toolkit's per-role model split (code/smell reviewers on opus, test-reviewer/coder on sonnet).
+DEFAULT_ROLE_MODELS = {
+    "code-reviewer": "opus",
+    "smell-reviewer": "opus",
+    "test-reviewer": "sonnet",
+    "coder": "sonnet",
+}
+
 
 def run_core(*args):
     proc = subprocess.run([sys.executable, CORE, *args], capture_output=True, text=True)
@@ -64,8 +72,8 @@ def review_prompt(role, files, base_commit, notes=None):
     file_list = ", ".join(files)
     note_line = f"\nCaller notes: {notes}\n" if notes else ""
     return (
-        f"You are {role}. Inspect git diff {base_commit} for these changed files: {file_list}.{note_line}"
-        "Return ONLY real defects grounded in the diff as JSON matching the schema. "
+        f"You are {role}. Inspect git diff {base_commit} and read any untracked new files in: {file_list}.{note_line}"
+        "Return ONLY real defects grounded in the diff or new files as JSON matching the schema. "
         "Use severity 'fix' for concrete bugs, 'ask' for ambiguous requirements, 'advisory' for minor nits. "
         "Return an empty findings list if there are no issues."
     )
@@ -77,6 +85,16 @@ def fix_prompt(fixes, notes=None):
     return f"Fix these verified review findings with minimal, clean edits:{note_line}\n{bullets}\n"
 
 
+def model_for_role(role, opts):
+    if opts.get("model"):
+        return opts["model"]
+    if role == "coder" and opts.get("fix_model"):
+        return opts["fix_model"]
+    if role != "coder" and opts.get("review_model"):
+        return opts["review_model"]
+    return DEFAULT_ROLE_MODELS.get(role)
+
+
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
     combined = []
     for role in action["reviewers"]:
@@ -86,7 +104,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
             repo,
             prompt,
             schema_json=schema_json,
-            model=opts["model"],
+            model=model_for_role(role, opts),
             effort=opts["effort"],
             skip_permissions=opts["skip_permissions"],
         )
@@ -109,6 +127,8 @@ def run_loop(
     notes=None,
     max_rounds=2,
     model=None,
+    review_model=None,
+    fix_model=None,
     effort=None,
     skip_permissions=False,
     resume=False,
@@ -136,7 +156,14 @@ def run_loop(
             start_args += ["--protected-files", *protected]
         _, step = run_core(*start_args)
     action = step["next"]
-    opts = {"model": model, "effort": effort, "skip_permissions": skip_permissions}
+    opts = {
+        "model": model,
+        "review_model": review_model,
+        "fix_model": fix_model,
+        "effort": effort,
+        "skip_permissions": skip_permissions,
+    }
+    coder_opts = {"model": model_for_role("coder", opts), "effort": effort, "skip_permissions": skip_permissions}
 
     with tempfile.TemporaryDirectory() as tmpdir:
         _, schema_obj = run_core("schema")
@@ -149,12 +176,12 @@ def run_loop(
             elif kind == "ask":
                 return action
             elif kind == "fix":
-                invoke_harness(harness, repo, fix_prompt(action["fixes"], notes=action.get("notes")), **opts)
+                invoke_harness(harness, repo, fix_prompt(action["fixes"], notes=action.get("notes")), **coder_opts)
                 _, ver = run_core("verify", "--state", state_path)
                 action = ver["next"]
             elif kind == "fix_checks":
                 err = action["check"]["tail"]
-                invoke_harness(harness, repo, f"Fix the failing check command output:\n{err}\n", **opts)
+                invoke_harness(harness, repo, f"Fix the failing check command output:\n{err}\n", **coder_opts)
                 _, ver = run_core("verify", "--state", state_path)
                 action = ver["next"]
             else:
@@ -172,7 +199,9 @@ def main(argv=None):
     parser.add_argument("--check", default=None)
     parser.add_argument("--notes", default=None)
     parser.add_argument("--max-rounds", type=int, default=2)
-    parser.add_argument("--model", default=None)
+    parser.add_argument("--model", default=None, help="override model for all roles")
+    parser.add_argument("--review-model", default=None, help="override model for reviewer roles")
+    parser.add_argument("--fix-model", default=None, help="override model for coder fix passes")
     parser.add_argument("--effort", default=None)
     parser.add_argument("--skip-permissions", action="store_true")
     parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
@@ -186,6 +215,8 @@ def main(argv=None):
         notes=args.notes,
         max_rounds=args.max_rounds,
         model=args.model,
+        review_model=args.review_model,
+        fix_model=args.fix_model,
         effort=args.effort,
         skip_permissions=args.skip_permissions,
         resume=args.resume,

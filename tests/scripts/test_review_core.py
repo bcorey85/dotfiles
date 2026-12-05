@@ -218,6 +218,30 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(rec2["next"]["action"], "fix")
         self.assertTrue(rec2["next"]["fixes"][0].get("fix_induced"))
 
+    def test_untracked_new_file_edit_detected_and_stray_untracked_removed(self):
+        root, repo = self.make_repo()
+        new_file = os.path.join(repo, "feature.py")
+        write_text(new_file, "def double(x):\n    return x + 1\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(
+            fpath, [{"file": "feature.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "x * 2"}]
+        )
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(new_file, "def double(x):\n    return x * 2\n")
+        stray = os.path.join(repo, "stray_scratch.py")
+        write_text(stray, "junk = 1\n")
+
+        rc, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(rc, 0)
+        self.assertTrue(ver["changed_since_review"])
+        self.assertEqual(ver["reverted_outside_scope"], ["stray_scratch.py"])
+        self.assertFalse(os.path.exists(stray))
+        self.assertEqual(ver["next"]["action"], "review")
+        self.assertEqual(ver["next"]["round"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

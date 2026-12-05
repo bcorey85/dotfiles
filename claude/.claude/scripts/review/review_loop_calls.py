@@ -5,6 +5,7 @@ process here; it gets a call log row with no token count, since its tokens land 
 """
 import json
 import os
+import sys
 import threading
 import time
 import typing
@@ -80,12 +81,14 @@ class CallReply(typing.NamedTuple):
     session: str
 
 
-def claude_call(role, prompt, repo, out, agent=None, model=None, tools=None, deletable=(), guarded=True):
+def claude_call(role, prompt, repo, out, agent=None, model=None, tools=None, deletable=(), guarded=True,
+                timeout=None):
     """One `claude -p` model step. Returns the result text; see `claude_call_reply`."""
-    return claude_call_reply(role, prompt, repo, out, agent, model, tools, deletable, guarded).text
+    return claude_call_reply(role, prompt, repo, out, agent, model, tools, deletable, guarded, timeout).text
 
 
-def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=None, deletable=(), guarded=True):
+def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=None, deletable=(), guarded=True,
+                      timeout=None):
     """One `claude -p` model step. Returns a CallReply. A call that fails or prints no JSON reply raises. The
     prompt goes on stdin: a round-two prompt holds the fix diff and can pass the 128 KB limit of one argument.
     `deletable` are the untracked files a finding of the pass asks to delete; the call may remove them.
@@ -105,8 +108,10 @@ def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=Non
     if tools:
         command += ["--tools", tools]
 
+    effective_timeout = CALL_TIMEOUT_SECONDS if timeout is None else timeout
     started = now()
     child_pids = []
+    print(f"[review-loop] start {role} (timeout {effective_timeout}s)", file=sys.stderr, flush=True)
 
     def child_started(pid):
         child_pids.append(pid)
@@ -115,7 +120,7 @@ def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=Non
     guard = review_loop_untracked.begin(repo, out, deletable) if guarded else None
     try:
         return_code, stdout, stderr = script_utils.run_process(command, repo, stdin=prompt,
-                                                               timeout=CALL_TIMEOUT_SECONDS, env=CHILD_ENV,
+                                                               timeout=effective_timeout, env=CHILD_ENV,
                                                                on_start=child_started)
     except BaseException:
         # A call that died has no call number; its notes name the role.
@@ -125,6 +130,7 @@ def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=Non
     finally:
         LIVE_CHILDREN.difference_update(child_pids)
     wall = round(now() - started, 1)
+    print(f"[review-loop] done {role} (rc={return_code}, wall={wall}s)", file=sys.stderr, flush=True)
 
     sequence = next_call_number()
     if guard:
@@ -152,7 +158,7 @@ def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=Non
     reported_error = replied and bool(payload.get("is_error"))
     if return_code != 0 or not replied or reported_error:
         said = f" saying \"{script_utils.one_line(text)}\"" if text.strip() else ""
-        how = f"timed out after {CALL_TIMEOUT_SECONDS} s" if timed_out else f"exit {return_code}"
+        how = f"timed out after {effective_timeout} s" if timed_out else f"exit {return_code}"
         # A reply with is_error set can come with exit 0, so the exit code alone does not say why the call failed.
         raise ModelCallError(f"the {role} call failed ({how}, reply flagged as error: {reported_error})"
                            f"{said}; reply {raw}, stderr {errors}", session)

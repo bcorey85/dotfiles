@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1431 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1432 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Review loop skips lens split on tiny or docs-only diffs and scopes UI lenses to UI files](notes/2026-12-04-review-loop-skips-lens-split-on-tiny-or-docs-only.md).
+Latest change: 2026-12-04, [Skip existing dated records in stale_prose and bound disposition timeout with stderr progress](notes/2026-12-04-skip-existing-dated-records-in-stale-prose-and.md).
 
 ## Top gains
 

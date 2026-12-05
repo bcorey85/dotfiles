@@ -15,11 +15,10 @@ import pathlib
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
+from script_utils import run_git
+
 TRUNK_BRANCHES = frozenset({"main", "master"})
-
-
-def run_git(repo, *args, check=False):
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=check)
 
 
 def check_patch(repo, patch_path):

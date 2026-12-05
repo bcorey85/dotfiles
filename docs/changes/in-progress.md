@@ -7,10 +7,11 @@ description: "The benches that are open now and the question each asks."
 
 # In progress
 
-7 open benches, by rank. Each line is the question the bench asks.
+9 open benches, by rank. Each line is the question the bench asks.
 
 0 further benches are left out of this page.
 
+* Bench one agent with skills against the full multi-agent pipeline on a whole ticket (running): Tokens and design: one long session that loads eng-spec, code and fix rules as skills, keeping only independent reviewers as subagents, against today's main, fork, coder, script loop and reviewers. Two n=1 smokes already show raw Claude matching the toolkit at a fraction of the cost.
 * Review regression suite: pinned findings on sealed cases, run on each reviewer or model change (blocked): A pinned regression suite catches a reviewer or model change that loses real findings before it ships, in place of a one-off bench each time.
 * Review asks the user already answered the same way become standing rulings (blocked): Fewer interruptions: a review ask that matches a pattern the user answered the same way twice before is resolved from a ruling file, as pstack's bugbot-triage does.
 * Bench a UI prototype step in eng-spec against a hidden design preference (queued): Tests whether reacting to running UI variants, instead of answering plan questions, gets the build closer to what the user wanted.
@@ -18,3 +19,4 @@ description: "The benches that are open now and the question each asks."
 * Bench intent-first descriptions for six skills that miss paraphrased asks (queued): Six skills start firing on a paraphrased ask instead of only on their quoted trigger words, so the user gets the skill without typing its slash command
 * cut the review loop's end-of-loop full suite when verify reruns it (queued): Running the full suite once at branch end, not also at the end of each review loop, saves about 7 minutes of wall-clock and CPU per lane at the same catch rate.
 * Bench a review loop whose fix rounds resume the last fix coder's session instead of starting a fresh coder (queued): Quality: 30% of tagged round-2 findings are caused by the previous fix. Each fix round starts a fresh coder only because SendMessage continuation broke subagent loops on 2026-10-19; the scripted loop launches claude -p with --session-id, so --resume of the last fix coder is now possible.
+* Bench one Opus agent with eng-spec as skills against the eng-spec agent pipeline on planning (queued): Planning stage of the one-agent question: one Opus session that plans with eng-spec loaded as skills, against today's /eng-spec with its research, architect and reviewer agents

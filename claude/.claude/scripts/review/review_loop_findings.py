@@ -29,29 +29,37 @@ ASK_CHANGE_MARK = re.compile(rf"\bchange(?P<condition>{CHANGE_IF_CONDITION})?:",
 CHANGE_IF_LABEL_PATTERN = rf"\bchange{CHANGE_IF_CONDITION}\s?:"
 
 # An ask that names another ask in place of a question: "The open ask about pinning the window still stands."
-ASK_POINTER = re.compile(r"\b(?:the|that|this|my)\s+(?:open|earlier|same|previous|prior|above|first|existing|standing)"
-                         r"\s+ask\b|\bask\s+#?\d+\b", re.I)
+ASK_POINTER = re.compile(
+    r"\b(?:the|that|this|my)\s+(?:open|earlier|same|previous|prior|above|first|existing|standing)"
+    r"\s+ask\b|\bask\s+#?\d+\b",
+    re.I,
+)
 ITEM_MARKER = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")
 ITEM_MARKER_STRIP = re.compile(r"^\s*(?:[-*]+|\d+[.)])\s+")
 ASSESSMENT_LINE = re.compile(r"\W*overall assessment\b", re.I)
 # The words that state a section holds nothing: "None", "None new", or "No new findings" and its forms.
-NONE_WORDS = (r"(?:none(?:\s+(?:new|further|other|more|remaining))?|n/a|omitted|empty"
-              r"|no(?:\s+(?:new|further|other|more|remaining))?\s+(?:findings?|issues?|asks?|nits?|concerns?|problems?)"
-              r"(?:\s+(?:found|remain|to\s+report))?)")
+NONE_WORDS = (
+    r"(?:none(?:\s+(?:new|further|other|more|remaining))?|n/a|omitted|empty"
+    r"|no(?:\s+(?:new|further|other|more|remaining))?\s+(?:findings?|issues?|asks?|nits?|concerns?|problems?)"
+    r"(?:\s+(?:found|remain|to\s+report))?)"
+)
 # A bare none marker inside a section, as in "- None." A line that goes on past the word is finding text.
 NONE_LINE = re.compile(r"[\[(*_`]*" + NONE_WORDS + r"[\])*_`]*[.!]?", re.I)
 # A lead-in sentence about none before a section's first item, as in "None of the three queries filters by tenant:".
 NONE_LEAD_IN = re.compile(r"\[?(none|n/a|omitted|empty)[^\]]*\]?\.?", re.I)
 # A section's opening none line: a none word that ends its sentence, as in "None." or "None. What I checked:".
-NONE_OPENING = re.compile(r"[\[(*_`]*" + NONE_WORDS + r"[\])*_`]*"
-                          r"(?:[.:;,!]|\s+[\N{EM DASH}\N{EN DASH}-]|$)", re.I)
+NONE_OPENING = re.compile(
+    r"[\[(*_`]*" + NONE_WORDS + r"[\])*_`]*"
+    r"(?:[.:;,!]|\s+[\N{EM DASH}\N{EN DASH}-]|$)",
+    re.I,
+)
 # A finding's head: its file:line first, after an optional [blocker] tag and bold markup.
-FINDING_HEAD = re.compile(rf"(?:{script_utils.BLOCKER_TAG_PATTERN}\s*)?[*_]*" + script_utils.PATH_LINE.pattern,
-                          re.I)
+FINDING_HEAD = re.compile(rf"(?:{script_utils.BLOCKER_TAG_PATTERN}\s*)?[*_]*" + script_utils.PATH_LINE.pattern, re.I)
 
 
 class AskParts(NamedTuple):
     """An ask's text split at its change mark (see `ask_parts`): the question, and the edit an accepted answer makes."""
+
     question: str
     change: str
 
@@ -66,7 +74,7 @@ def opens_with_plain_mark_then_condition(text, change_marks):
         return False
     if not any(mark.group("condition") for mark in change_marks[1:]):
         return False
-    before_first_mark = text[:first_mark.start()].rstrip(" —-")
+    before_first_mark = text[: first_mark.start()].rstrip(" —-")
     return before_first_mark.endswith("?")
 
 
@@ -89,8 +97,8 @@ def ask_parts(text):
         split_mark = conditional_marks[0]
     if opens_with_plain_mark_then_condition(text, change_marks):
         split_mark = change_marks[0]
-    after_mark = text[split_mark.end():].strip()
-    before_mark = text[:split_mark.start()].rstrip(" —-")
+    after_mark = text[split_mark.end() :].strip()
+    before_mark = text[: split_mark.start()].rstrip(" —-")
     return AskParts(before_mark or after_mark, after_mark or before_mark)
 
 
@@ -119,8 +127,12 @@ def states_an_ask(text):
     separates an ask from a reviewer's note. Only a question that ends the text asks: a `?` followed by an answer
     ("Is X bounded? Yes.") is a note."""
     ends_in_question = text.rstrip(" \t`*_\"')").endswith("?")
-    return bool(ASK_CHANGE_MARK.search(text) or ends_in_question or FINDING_CLASS_TAG.search(text)
-                or PLAN_CHANGE_MARK.match(text))
+    return bool(
+        ASK_CHANGE_MARK.search(text)
+        or ends_in_question
+        or FINDING_CLASS_TAG.search(text)
+        or PLAN_CHANGE_MARK.match(text)
+    )
 
 
 def is_bare_finding_head(line, is_ask_section=False):
@@ -146,8 +158,11 @@ def item_start_lines(lines, is_ask_section=False):
     line at the item indent starts an item and closes a notes list."""
     first_line = next(line for line in lines if line.strip())
     if is_bare_finding_head(first_line, is_ask_section):
-        return {index for index, line in enumerate(lines)
-                if is_bare_finding_head(line, is_ask_section) and indent_of(line) <= indent_of(first_line)}
+        return {
+            index
+            for index, line in enumerate(lines)
+            if is_bare_finding_head(line, is_ask_section) and indent_of(line) <= indent_of(first_line)
+        }
 
     marker_indents = [indent_of(line) for line in lines if ITEM_MARKER.match(line)]
     item_indent = marker_indents[0] if marker_indents else 0
@@ -268,6 +283,7 @@ def tagged_bullets_leave_items_out(lines):
 class OpenBullet(NamedTuple):
     """The tagged bullet that untagged list lines may still continue: the disposition list it sits in (its text is the
     list's last entry), its indent, and whether its text ends in a colon that leads into a list of cases."""
+
     texts: list
     indent: int
     leads_in_list: bool
@@ -316,15 +332,23 @@ def parse_review_texts(text):
     assessment = re.search(r"Overall Assessment\W*\s*:?\W*\s*([A-Z][A-Z ]+[A-Z])", text)
     # A plan-impact line is taken in as an ask: it is never auto-fixed and the loop scans its prefix.
     asks = review_section_findings(ask, is_ask_section=True) + review_section_findings(impact, is_ask_section=True)
-    return {"fix": review_section_findings(fix), "ask": asks,
-            "nit": review_section_findings(nit),
-            "assessment": assessment.group(1).strip() if assessment else ""}
+    return {
+        "fix": review_section_findings(fix),
+        "ask": asks,
+        "nit": review_section_findings(nit),
+        "assessment": assessment.group(1).strip() if assessment else "",
+    }
 
 
 def finding_records(review_texts):
     """The review with each finding's text parsed into a record."""
-    return {**review_texts, **{disposition: [parse_finding(item) for item in review_texts[disposition]]
-                               for disposition in ("fix", "ask", "nit")}}
+    return {
+        **review_texts,
+        **{
+            disposition: [parse_finding(item) for item in review_texts[disposition]]
+            for disposition in ("fix", "ask", "nit")
+        },
+    }
 
 
 def parse_review(text):
@@ -333,6 +357,30 @@ def parse_review(text):
     if review_texts is None:
         return None
     return finding_records(review_texts)
+
+
+# A sectionless report whose every sentence states no findings reaches an empty disposition with no session. One
+# finding beside the statement, or a traceback under it, is not empty: the session starts.
+NO_FINDINGS_STATEMENT = re.compile(
+    r"(?:no|zero)\b[\w ,'\-/()%:]*\bfindings\b[\w ,'\-/()%:]*"
+    r"|no\b[\w ,'\-/()%:]*\b(?:fix|ask|nit)\b[\w ,'\-/()%:]*\bitems\b"
+    r"|pass",
+    re.IGNORECASE,
+)
+LINE_MARKS = re.compile(r"^[\s>*#-]+|[\s*_`]+$")
+
+
+def report_says_no_findings(text):
+    """True when every sentence of every non-blank line of a sectionless report states no findings."""
+    said = [LINE_MARKS.sub("", line).strip() for line in (text or "").splitlines()]
+    statements = [line for line in said if line]
+    if not statements:
+        return False
+    for line in statements:
+        sentences = [part.strip() for part in re.split(r"[.!?;]", line) if part.strip()]
+        if not all(NO_FINDINGS_STATEMENT.fullmatch(sentence) for sentence in sentences):
+            return False
+    return True
 
 
 class ReplyShapeError(ValueError):
@@ -348,6 +396,7 @@ def reply_with_one_retry(claude_call, role, prompt, repo, out, keys, shape, reco
     given. An object that `problem`, when given, returns a problem string for is rejected, and that string goes into
     the retry note and the error. A miss is retried once under "<role>-retry", so the retry has its own row in
     calls.jsonl; a second miss raises ReplyShapeError."""
+
     def parsed_reply(reply):
         """(object, error): the object is None when the reply is rejected, and the error says why."""
         parsed = last_json_object(reply, keys)
@@ -382,8 +431,14 @@ def merge_findings(findings):
     folded into it."""
     merged = []
     for finding in findings:
-        home = next((index for index, kept in enumerate(merged)
-                     if kept.path == finding.path and finding.identifiers & kept.identifiers and finding.path), None)
+        home = next(
+            (
+                index
+                for index, kept in enumerate(merged)
+                if kept.path == finding.path and finding.identifiers & kept.identifiers and finding.path
+            ),
+            None,
+        )
         if home is None:
             merged.append(finding)
         else:
@@ -449,8 +504,9 @@ NOTE_ASK_REASON = "item proposes no change and asks no question, so it is a note
 REPEATED_ASK_REASON = "ask repeats an earlier ask or a plan impact already on record"
 REVERTED_APPROVAL_EDIT_REASON = "the fix coder's edit to an approval-only file was reverted"
 # Filled with `standing_rulings.ruling_label(ruling)`: who ruled and when.
-KEPT_OWNER_LINE_EDIT_REASON = ("no approval ask is needed for an owner-line edit kept under the standing ruling by "
-                               "{ruling}")
+KEPT_OWNER_LINE_EDIT_REASON = (
+    "no approval ask is needed for an owner-line edit kept under the standing ruling by {ruling}"
+)
 
 
 def is_pass_note(ask):
@@ -492,8 +548,7 @@ def repeats_an_ask(ask, earlier_asks, impact_texts, ruled_texts=()):
 def is_plan_item_text(text):
     """Whether `text` is a plan-change item: a plan impact or a plan-drift finding. A text that only names a
     criterion on an `acceptance_criteria:` line, such as a test-gap finding, is no plan item."""
-    return bool(PLAN_CHANGE_MARK.match(text)
-                or parse_finding(text).finding_class == handback.PLAN_DRIFT_CLASS)
+    return bool(PLAN_CHANGE_MARK.match(text) or parse_finding(text).finding_class == handback.PLAN_DRIFT_CLASS)
 
 
 def plan_item_criteria_ids(text):
@@ -570,8 +625,9 @@ RULED_PLAN_NOTE = " — a recorded plan ruling covers this line; the fix would u
 
 def ruled_plan_line(plan_lines, line_number):
     """True when the plan line sits under a ruling heading, or holds a backticked value a ruling line holds."""
-    ruling_indexes = [index for heading in RULING_HEADINGS
-                      for index in script_utils.heading_section_indexes(plan_lines, heading)]
+    ruling_indexes = [
+        index for heading in RULING_HEADINGS for index in script_utils.heading_section_indexes(plan_lines, heading)
+    ]
     target_index = line_number - 1
     if target_index in ruling_indexes:
         return True

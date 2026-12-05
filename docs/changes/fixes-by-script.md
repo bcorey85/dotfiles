@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-966 fix notes
+971 fix notes
 
 Recent: the 7 days up to 2026-12-05, the newest note.
 
@@ -29,13 +29,13 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/pull-keep-index | 24 | 1 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 3 |
+| skill/code | 23 | 2 |
 | script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
-| skill/code | 21 | 0 |
 | script/code-review-start | 19 | 2 |
 | script/shell-command | 19 | 0 |
+| skill/review | 19 | 1 |
 | script/verify-log | 18 | 4 |
-| skill/review | 18 | 0 |
 | script/code-wait | 17 | 1 |
 | script/review-launch | 17 | 0 |
 | script/inline-interpreter-hint | 16 | 1 |
@@ -62,6 +62,7 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/rg-path-gate | 8 | 2 |
 | script/wait-loop-gate | 8 | 1 |
 | skill/refactor | 8 | 1 |
+| script/format-changed | 7 | 2 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
@@ -69,7 +70,6 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
-| script/format-changed | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
 | script/herdr-worktree-watch | 6 | 1 |
@@ -111,6 +111,7 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/herdr-wake-limited | 3 | 1 |
 | script/hunk-review-pane | 3 | 0 |
 | script/log-spec-run | 3 | 0 |
+| script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
@@ -151,7 +152,6 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
-| script/refactor-log-input | 2 | 1 |
 | script/review-loop-coder | 2 | 0 |
 | script/review-loop-prompts | 2 | 1 |
 | script/rule-anchors | 2 | 0 |

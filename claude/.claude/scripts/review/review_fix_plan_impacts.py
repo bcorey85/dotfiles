@@ -194,7 +194,7 @@ def plan_impact_question_lines(plan_impact, packet):
 def session_adoption_lines(impacts, ruling_words_of, ruled_at):
     """The `## Plan Deviations` lines that record `impacts` as adopted by the session at `ruled_at`.
     `ruling_words_of(impact)` gives the words of each ruling."""
-    owner = plan_format.SESSION_RULING_OWNER
+    owner = plan_format.session_ruling_owner()
     choice = plan_format.DECISION_WORDS[plan_format.ADOPT_DECISION]
     lines = []
     for impact in impacts:
@@ -221,9 +221,10 @@ def record_standing_adoption(session_id, rewords, repo, ruled_at, nothing_held):
     ruled-impact row for each. With `nothing_held` (no held impact is left in the packet) it also writes the
     plan-ruling row and credits the reviewed tree as a `decide` ruling does; with a held impact left, that row would
     settle it too, so none is written."""
+    owner = plan_format.session_ruling_owner()
     for impact in rewords:
         handback_store.record_ruled_impact(session_id, impact["text"], repo, decision=plan_format.ADOPT_DECISION,
-                                           owner=plan_format.SESSION_RULING_OWNER, ruled_at=ruled_at)
+                                           owner=owner, ruled_at=ruled_at)
     if not nothing_held:
         return
     handback_store.record(session_id, handback_store.PLAN_RULING, decision=plan_format.ADOPT_DECISION)

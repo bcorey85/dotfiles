@@ -25,11 +25,13 @@ the section to the new ticket.
 """
 import datetime
 import json
+import os
 import pathlib
 import re
 
 import message_text
 import script_utils
+import session_registry
 import source_text
 from ask_outcome_words import RELAY_USAGE
 
@@ -886,10 +888,21 @@ USER_RULING = "user"
 SESSION_RULING = "session"
 
 
+def session_ruling_owner(session_id=None):
+    """Who a session ruling is signed by: the live session's name with `(the session, not the user)` when the
+    session registry names it, else `the session, not the user`."""
+    current_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "") if session_id is None else session_id
+    if current_id:
+        live_name = session_registry.session_display_name(current_id)
+        if live_name:
+            return f"session {live_name} ({SESSION_RULING_OWNER})"
+    return SESSION_RULING_OWNER
+
+
 def ruling_owner(repo_dir, by):
     """Who a plan-impact ruling is signed by: the git user name for `--by user`, the session otherwise."""
     if by != USER_RULING:
-        return SESSION_RULING_OWNER
+        return session_ruling_owner()
     return script_utils.git_output(repo_dir, "config", "user.name") or "the user"
 
 

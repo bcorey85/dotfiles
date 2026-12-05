@@ -280,6 +280,23 @@ class CheckEnvTest(unittest.TestCase):
 
         self.assertEqual(self.base_env, given)
 
+    def test_a_node_repo_without_pnpm_on_path_appends_the_installed_pnpm_dir_after_pyenv_shims(self):
+        (self.main_checkout / ".python-version").write_text("3.12.4\n")
+        frontend = self.linked / "frontend"
+        frontend.mkdir()
+        (frontend / "pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\n")
+        fake_home = self.root / "home"
+        pnpm_dir = fake_home / ".local" / "share" / "pnpm"
+        pnpm_dir.mkdir(parents=True)
+        pnpm_bin = pnpm_dir / "pnpm"
+        pnpm_bin.write_text("#!/bin/sh\nexit 0\n")
+        pnpm_bin.chmod(0o755)
+        caller_env = dict(self.base_env, HOME=str(fake_home))
+
+        result = gate_env.check_env(self.linked, caller_env)
+
+        self.assertEqual(f"{self.shims}{os.pathsep}/usr/bin{os.pathsep}{pnpm_dir}", result["PATH"])
+
 
 if __name__ == "__main__":
     unittest.main()

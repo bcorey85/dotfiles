@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1434 changes
+1435 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -58,6 +58,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [verify-prep adds file/diff size slice guidance, scopes clean base-merge reviews, and narrows incremental verify](notes/2026-12-04-verify-prep-adds-file-diff-size-slice-guidance.md) [script/verify-prep] List plan/ticket/criteria and diff sizes with 30 KB slice-reading guidance in verify-prep prompts, scope branch-wide review after a clean merge of the base, and narrow repeat plan-verifier runs to criteria whose cited files changed.
 * [Skip existing dated records in stale_prose and bound disposition timeout with stderr progress](notes/2026-12-04-skip-existing-dated-records-in-stale-prose-and.md) [script/stale-prose, script/review-loop-script] Skip existing dated prose records (YYYY-MM-DD-*) in stale_prose.py so renames do not rewrite past notes, and bound review-loop disposition calls to 120 s with flushed stderr step progress.
 * [Review loop skips lens split on tiny or docs-only diffs and scopes UI lenses to UI files](notes/2026-12-04-review-loop-skips-lens-split-on-tiny-or-docs-only.md) [script/review-loop-plan] Skip the two-reviewer lens split on tiny or docs-only diffs, and send backend lenses instead of UI/CSS lenses when no UI file is in the diff.
 * [herdr-worktree-prune credits linked branches only by lane base_branch and allows empty gitlinks](notes/2026-12-04-herdr-worktree-prune-credits-linked-branches-only.md) [script/herdr-worktree-prune] Record optional base_branch on lane entries so prune credits a linked branch only for lanes recorded on it, and allow removing clean worktrees whose only 160000 entries are empty gitlinks with no modules dir.

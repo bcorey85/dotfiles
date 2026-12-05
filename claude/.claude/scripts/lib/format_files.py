@@ -26,6 +26,9 @@ PYTHON_SUFFIX = ".py"
 PROMPT_MARKDOWN_DIR = ".claude"
 PROMPT_MARKDOWN_PREFIX = ".config/opencode/"
 PROMPT_MARKDOWN_NAMES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
+LIST_ITEM_START = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
+FENCE_LINE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
+BACKTICK_RUN = re.compile(r"`+")
 RUFF_FORMAT_COMMAND = "ruff format"
 RUFF_HOOK_ID = "ruff"
 RUFF_CHECK_HOOK_ID = "ruff-check"
@@ -525,17 +528,62 @@ def is_prompt_markdown(path):
     return f"/{PROMPT_MARKDOWN_PREFIX}" in f"/{path}"
 
 
+def has_unclosed_code_span(line):
+    """True when a markdown line opens an inline backtick code span that does not close on the same line."""
+    open_length = 0
+    for match in BACKTICK_RUN.finditer(line):
+        length = len(match.group(0))
+        if open_length == 0:
+            open_length = length
+        elif length == open_length:
+            open_length = 0
+    return open_length != 0
+
+
+def _lines_have_multiline_code_span_in_list(lines):
+    in_fence = False
+    in_list_item = False
+    for line in lines:
+        if FENCE_LINE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if LIST_ITEM_START.match(line):
+            in_list_item = True
+        elif not line.strip() or not line[0].isspace():
+            in_list_item = False
+        if in_list_item and has_unclosed_code_span(line):
+            return True
+    return False
+
+
+def has_multiline_code_span_in_list(file_path):
+    """True when a markdown file holds a multi-line inline code span inside a list item. Prettier and oxfmt strip
+    the continuation indent on those spans and move their lines to column 0."""
+    if not file_path.endswith(".md"):
+        return False
+    try:
+        lines = pathlib.Path(file_path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    return _lines_have_multiline_code_span_in_list(lines)
+
+
 # collections.namedtuple, not typing.NamedTuple: the Stop hook imports this module, and typing adds to its start-up.
 SortedFiles = namedtuple("SortedFiles", ["lint", "web", "python", "rust"])
 
 
 def sort_files(repo, paths, include_python, pre_commit):
     """The existing files among `paths`, grouped by the tools that handle them. Leaves out docs/plans/ and prompt
-    markdown, which a model reads literally, and each file the top-level `exclude:` of the repo's pre-commit config
-    matches. `pre_commit` is the repo's PreCommitConfig."""
+    markdown, which a model reads literally, markdown with a multi-line code span in a list item, and each file the
+    top-level `exclude:` of the repo's pre-commit config matches. `pre_commit` is the repo's PreCommitConfig."""
     sorted_files = SortedFiles([], [], [], [])
     for path in paths:
-        if path.startswith(PLANS_DIR) or is_prompt_markdown(path) or not os.path.isfile(os.path.join(repo, path)):
+        full_path = os.path.join(repo, path)
+        if path.startswith(PLANS_DIR) or is_prompt_markdown(path) or not os.path.isfile(full_path):
+            continue
+        if has_multiline_code_span_in_list(full_path):
             continue
         if pre_commit.excludes(path):
             continue

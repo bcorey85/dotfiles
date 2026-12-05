@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1442 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1446 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-05, [Add plan_edit.py, relay findings counts in code_relay, and guard git index in review loop](notes/2026-12-05-add-plan-edit-py-relay-findings-counts-in-code.md).
+Latest change: 2026-12-05, [Refactor log template defaults escape to false and refuses no-change escapes](notes/2026-12-05-refactor-log-template-defaults-escape-to-false-and.md).
 
 ## Top gains
 

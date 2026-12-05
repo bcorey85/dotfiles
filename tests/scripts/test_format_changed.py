@@ -414,6 +414,23 @@ class FormatChangedTest(unittest.TestCase):
         self.repo.hook("Stop")
         self.assertEqual(self.repo.calls(), [])
 
+    def test_markdown_with_multiline_code_span_in_list_is_left_alone(self):
+        before = (
+            "# Guide\n\n"
+            "Intro paragraph.\n\n"
+            "- Run `python3 bin/check.py\n"
+            "  --flag value` to verify.\n"
+        )
+        self.repo.put("GUIDE.md", before)
+        self.repo.git("add", "-A")
+        self.repo.git("commit", "-q", "-m", "add guide")
+        self.repo.hook("UserPromptSubmit")
+        after = before.replace("Intro paragraph.", "Updated intro paragraph.")
+        self.repo.put("GUIDE.md", after)
+        self.repo.hook("Stop")
+        self.assertEqual(self.repo.calls(), [])
+        self.assertEqual((self.repo.repo / "GUIDE.md").read_text(), after)
+
 
 if __name__ == "__main__":
     unittest.main()

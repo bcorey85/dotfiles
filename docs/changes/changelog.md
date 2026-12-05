@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1442 changes
+1446 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Add TS/JS dead-export and single-caller forwarding wrapper check to review loop and refactor branch-prep](notes/2026-12-04-add-ts-js-dead-export-and-single-caller-forwarding.md) [script/single-caller-census, script/review-loop-prompts, script/refactor-flow] Add lib/ts_dead_weight.py to flag TS/JS dead exports with no non-test importer and newly added single-caller forwarding wrappers, wired into smell-reviewer prompts and refactor_flow.py branch-prep.
 * [Auto-close open agent-evals queue items when a dotfiles lane lands](notes/2026-12-04-auto-close-open-agent-evals-queue-items-when-a.md) [script/merge-gate, script/land-lane] land_lane.py and merge_gate.py close open agent-evals queue items named by the landed lane's change notes or ticket.
 * [Shape clones covers Rust functions and SQL CTEs](notes/2026-12-04-shape-clones-covers-rust-functions-and-sql-ctes.md) [skill/refactor] shape_clones now extracts normalized Rust fn bodies and SQL WITH CTE blocks alongside Python and TypeScript.
 * [Add git_preflight.py and auto-merge docs/rule-anchors.md](notes/2026-12-04-add-git-preflight-py-and-auto-merge-docs-rule.md) [rule/claude-md] Add read-only git_preflight.py to verify patches, pre-commit hooks, remote conflicts, and trunk branch before user-facing git commands, and register docs/rule-anchors.md for the built-page merge driver.
@@ -61,10 +62,13 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Refactor log template defaults escape to false and refuses no-change escapes](notes/2026-12-05-refactor-log-template-defaults-escape-to-false-and.md) [skill/refactor, script/refactor-log-input] Default LOG_TEMPLATE in refactor_log_input.py to escape: false (with empty guards) and refuse escape: true when actioned is neither fixed nor ask, so accepted no-change nits never log as review escapes.
+* [land_lane: refuse tracked docs/plans and reset refused master merge](notes/2026-12-05-land-lane-refuse-tracked-docs-plans-and-reset.md) [script/land-lane, script/merge-gate] land_lane.py refuses branches tracking docs/plans files and resets a newly created master merge commit when a pre-push check refuses.
 * [code_review_start: identify own live loop with unserved requests and accept --ruled-out](notes/2026-12-04-code-review-start-identify-own-live-loop-with.md) [script/code-review-start, skill/code] code_review_start.py identifies a live loop belonging to the same lane and phase with any unserved reviewer requests, and accepts repeatable --ruled-out paths.
 * [comment-bloat-gate checks extensionless shebang scripts](notes/2026-12-04-comment-bloat-gate-checks-extensionless-shebang.md) [script/comment-bloat-gate] comment_bloat_gate.py reads the first line of extensionless files via lib/shebang.py and checks sh, bash, zsh, and python scripts with the matching comment leader.
 * [Clear master CI blockers: deduplicate run_git and shape_rust_sql helpers, update herdr lane close test](notes/2026-12-04-clear-master-ci-blockers-deduplicate-run-git-and.md) [script/deferred-push-check, script/git-preflight, skill/refactor, script/herdr-worktree-prune] Deduplicate run_git into script_utils, deduplicate shape_rust_sql tokenizer helpers, and update test_herdr_lane_resume for base_branch credit.
 * [verify-prep adds file/diff size slice guidance, scopes clean base-merge reviews, and narrows incremental verify](notes/2026-12-04-verify-prep-adds-file-diff-size-slice-guidance.md) [script/verify-prep] List plan/ticket/criteria and diff sizes with 30 KB slice-reading guidance in verify-prep prompts, scope branch-wide review after a clean merge of the base, and narrow repeat plan-verifier runs to criteria whose cited files changed.
+* [Format hook skips markdown with multiline code spans in lists](notes/2026-12-04-format-hook-skips-markdown-with-multiline-code.md) [script/format-changed] format_files.py skips markdown files containing a multi-line inline code span inside a list item so turn-end formatting leaves untouched lines and list indentation intact.
 * [Skip existing dated records in stale_prose and bound disposition timeout with stderr progress](notes/2026-12-04-skip-existing-dated-records-in-stale-prose-and.md) [script/stale-prose, script/review-loop-script] Skip existing dated prose records (YYYY-MM-DD-*) in stale_prose.py so renames do not rewrite past notes, and bound review-loop disposition calls to 120 s with flushed stderr step progress.
 * [Review loop skips lens split on tiny or docs-only diffs and scopes UI lenses to UI files](notes/2026-12-04-review-loop-skips-lens-split-on-tiny-or-docs-only.md) [script/review-loop-plan] Skip the two-reviewer lens split on tiny or docs-only diffs, and send backend lenses instead of UI/CSS lenses when no UI file is in the diff.
 * [herdr-worktree-prune credits linked branches only by lane base_branch and allows empty gitlinks](notes/2026-12-04-herdr-worktree-prune-credits-linked-branches-only.md) [script/herdr-worktree-prune] Record optional base_branch on lane entries so prune credits a linked branch only for lanes recorded on it, and allow removing clean worktrees whose only 160000 entries are empty gitlinks with no modules dir.

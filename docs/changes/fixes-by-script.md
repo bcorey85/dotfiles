@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-964 fix notes
+968 fix notes
 
 Recent: the 7 days up to 2026-12-05, the newest note.
 
@@ -41,8 +41,8 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/inline-interpreter-hint | 16 | 1 |
 | script/criteria-dry-run | 15 | 0 |
 | script/herdr-worktree | 14 | 3 |
+| script/refactor-flow | 14 | 1 |
 | script/log-review-finding | 13 | 0 |
-| script/refactor-flow | 13 | 0 |
 | script/verify-common | 12 | 0 |
 | script/check-output | 11 | 0 |
 | script/comment-bloat-gate | 11 | 1 |
@@ -69,6 +69,7 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
+| script/format-changed | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
 | script/herdr-worktree-watch | 6 | 1 |
@@ -82,10 +83,10 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |
 | script/fork-children | 5 | 0 |
-| script/format-changed | 5 | 0 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
+| script/merge-gate | 5 | 5 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
@@ -93,9 +94,9 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/bash-safety-gate | 4 | 0 |
 | script/fork-write-scope | 4 | 0 |
 | script/gate-commands | 4 | 1 |
+| script/land-lane | 4 | 2 |
 | script/lanes | 4 | 1 |
 | script/log-scan | 4 | 0 |
-| script/merge-gate | 4 | 4 |
 | script/moment-price | 4 | 4 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
@@ -109,8 +110,8 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 1 |
 | script/hunk-review-pane | 3 | 0 |
-| script/land-lane | 3 | 1 |
 | script/log-spec-run | 3 | 0 |
+| script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
@@ -151,9 +152,9 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
-| script/refactor-log-input | 2 | 1 |
 | script/review-loop-closure | 2 | 2 |
 | script/review-loop-coder | 2 | 0 |
+| script/review-loop-prompts | 2 | 1 |
 | script/rule-anchors | 2 | 0 |
 | script/ruled-change-text | 2 | 0 |
 | script/session-registry | 2 | 0 |
@@ -261,7 +262,6 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/review-loop-held | 1 | 0 |
 | script/review-loop-partial-fix | 1 | 0 |
 | script/review-loop-plan | 1 | 1 |
-| script/review-loop-prompts | 1 | 0 |
 | script/review-loop-ruled-out | 1 | 0 |
 | script/review-loop-signoffs | 1 | 0 |
 | script/review-loop-stray-files | 1 | 0 |
@@ -272,6 +272,7 @@ Recent: the 7 days up to 2026-12-05, the newest note.
 | script/shape-clones | 1 | 0 |
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |
+| script/single-caller-census | 1 | 1 |
 | script/spec-budget-gate | 1 | 0 |
 | script/standing-rulings | 1 | 0 |
 | script/statusline-command | 1 | 0 |

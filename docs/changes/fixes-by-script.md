@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-958 fix notes
+962 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -22,22 +22,22 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/review-loop-gate | 35 | 0 |
 | script/script-utils | 35 | 2 |
 | script/coder-gate | 34 | 1 |
+| script/plan-format | 34 | 3 |
 | script/review-loop | 34 | 0 |
-| script/plan-format | 33 | 2 |
 | script/git-discipline-gate | 32 | 9 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 2 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 3 |
+| script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
-| script/verify-prep | 21 | 2 |
 | skill/code | 21 | 0 |
+| script/code-review-start | 19 | 2 |
 | script/shell-command | 19 | 0 |
-| script/code-review-start | 18 | 1 |
+| script/verify-log | 18 | 4 |
 | skill/review | 18 | 0 |
 | script/code-wait | 17 | 1 |
 | script/review-launch | 17 | 0 |
-| script/verify-log | 17 | 3 |
 | script/inline-interpreter-hint | 16 | 2 |
 | script/criteria-dry-run | 15 | 0 |
 | script/herdr-worktree | 14 | 3 |
@@ -45,9 +45,9 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/log-review-finding | 13 | 1 |
 | script/verify-common | 12 | 0 |
 | script/check-output | 11 | 0 |
+| script/comment-bloat-gate | 11 | 1 |
 | script/lane-status | 11 | 2 |
 | script/log-escape | 11 | 0 |
-| script/comment-bloat-gate | 10 | 0 |
 | script/herdr-worktree-prune | 10 | 5 |
 | script/memory-cap-scope | 10 | 2 |
 | script/review-asks | 10 | 0 |
@@ -95,6 +95,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/gate-commands | 4 | 1 |
 | script/lanes | 4 | 1 |
 | script/log-scan | 4 | 0 |
+| script/merge-gate | 4 | 4 |
 | script/moment-price | 4 | 4 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
@@ -108,7 +109,9 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 1 |
 | script/hunk-review-pane | 3 | 0 |
+| script/land-lane | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
+| script/resolve-task-dir | 3 | 2 |
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
 | script/review-scope | 3 | 0 |
@@ -139,18 +142,15 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/hillclimb-waste | 2 | 2 |
 | script/hook-python | 2 | 0 |
 | script/human-turn-lookup | 2 | 1 |
-| script/land-lane | 2 | 1 |
 | script/ledger-deferred | 2 | 0 |
 | script/log-escape-check | 2 | 0 |
 | script/log-review-check | 2 | 0 |
 | script/mcp-ledger | 2 | 0 |
 | script/memory-sample | 2 | 0 |
-| script/merge-gate | 2 | 2 |
 | script/mutation-lock | 2 | 0 |
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
-| script/resolve-task-dir | 2 | 1 |
 | script/review-loop-coder | 2 | 0 |
 | script/review-loop-prompts | 2 | 1 |
 | script/rule-anchors | 2 | 0 |

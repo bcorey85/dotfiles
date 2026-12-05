@@ -3,7 +3,7 @@
 
     python3 ~/.claude/scripts/code/code_review_start.py <lane> <plan> <phase> <handoff file>
         --base <phase start sha> [--coder-model <model>] [--ci-gate <CI run>] [--skip-gate full-check]...
-        [--run-notes <file>] [--dry-run | --detach]
+        [--ruled-out <path>]... [--run-notes <file>] [--dry-run | --detach]
 
 `--skip-gate full-check` turns the loop's full check off: the prompt gets a `skip-gates:` line, the packet's full
 check reads `not run (skipped by the caller)` unless a `--ci-gate` is also given, which wins, and a detached run
@@ -85,6 +85,7 @@ from review_loop_prompt_file import (
     PLAN_KEY,
     REPO_KEY,
     REVIEWERS_MAIN,
+    RULED_OUT_FILES_KEY,
     RUN_NOTES_KEY,
     SKIP_GATES_KEY,
     PromptFileError,
@@ -209,6 +210,7 @@ CODER_MODEL_FLAG = "--coder-model"
 CI_GATE_FLAG = "--ci-gate"
 RUN_NOTES_FLAG = "--run-notes"
 SKIP_GATE_FLAG = "--skip-gate"
+RULED_OUT_FLAG = "--ruled-out"
 
 
 def read_scope(scope_file):
@@ -238,7 +240,7 @@ def diff_base(repo, base_commit, base):
         sys.exit(f"code_review_start: the review base could not be built: {error}")
 
 
-def review_scope(repo, base, coder_handoff, plan=NO_PLAN, phase=""):
+def review_scope(repo, base, coder_handoff, plan=NO_PLAN, phase="", ruled_out=()):
     """The ReviewScope of a phase. A base that is no commit keeps the coder's handoff, unless the handoff has a files
     list, which only git fills. The changed files and the loop's base come from the base with merge commits left out."""
     base_commit = script_utils.git_output(repo, "rev-parse", "--verify", f"{base}^{{commit}}")
@@ -249,18 +251,19 @@ def review_scope(repo, base, coder_handoff, plan=NO_PLAN, phase=""):
 
     checked_start_record(repo, base_commit)
     review_base = diff_base(repo, base_commit, base)
-    handoff = handoff_with_git_files(repo, review_base, coder_handoff, (), plan)
-    phase_changed = phase_changed_files(repo, review_base)
+    handoff = handoff_with_git_files(repo, review_base, coder_handoff, ruled_out, plan)
+    phase_changed = phase_changed_files(repo, review_base, ruled_out)
     return ReviewScope(handoff, phase_changed, review_base, base if review_base != base_commit else None)
 
 
 def review_prompt(repo, lane, plan, phase, handoff, phase_changed=(), review_base=None, coder_model="",
-                  given_base=None, ci_run="", skip_gate="", run_notes=""):
+                  given_base=None, ci_run="", skip_gate="", ruled_out="", run_notes=""):
     """A later phase's file that this phase's diff already changed stays the phase's own, so a fix pass may edit the
     lines the phase wrote there. The base line makes the loop review the commits since the base too, so a phase the user
     committed before a resume is still reviewed. A `coder_model` adds the line that runs the fix coder on it. A `ci_run`
     adds the line that makes the loop run no local full check, and a `skip_gate` the `skip-gates:` line that turns that
-    gate off. A `run_notes` file adds the `run-notes:` line that names it."""
+    gate off. `ruled_out` adds the `ruled-out files:` line for paths the user ruled out of scope. A `run_notes` file
+    adds the `run-notes:` line that names it."""
     header = ["mode: review-first", "caller: code", f"lane: {lane}", f"{REPO_KEY}: {repo}"]
     if review_base is not None:
         header.append(f"{BASE_KEY}: {review_base}")
@@ -275,7 +278,7 @@ def review_prompt(repo, lane, plan, phase, handoff, phase_changed=(), review_bas
         if later_files:
             header.append(f"later-phase files: {', '.join(later_files)}")
     for key, value in ((CODER_MODEL_KEY, coder_model), (CI_GATE_KEY, ci_run), (SKIP_GATES_KEY, skip_gate),
-                       (RUN_NOTES_KEY, run_notes)):
+                       (RULED_OUT_FILES_KEY, ruled_out), (RUN_NOTES_KEY, run_notes)):
         if value:
             header.append(f"{key}: {value}")
 
@@ -320,7 +323,45 @@ def phase_gate_commands(repo, plan, phase, base, handoff=""):
     return [*commands, f"python3 {stale_prose_script} --base {base}"]
 
 
-def detach(repo, argv, scope):
+def unserved_request_names(active_loop_dir):
+    """Readable labels for unserved reviewer requests in `active_loop_dir`, or [] when none or unreadable."""
+    if not active_loop_dir or not pathlib.Path(active_loop_dir).is_dir():
+        return []
+    try:
+        pending = reviewer_dispatch.pending_requests(active_loop_dir)
+    except Exception:
+        return []
+    labels = []
+    for entry in pending:
+        role = entry.get("role", "reviewer")
+        round_num = entry.get("round")
+        labels.append(f"round {round_num} {role}" if round_num is not None else role)
+    return labels
+
+
+def running_loop_refusal(repo, lane, phase, running_pid):
+    """Refusal text when a review loop is already running, naming ownership and any unserved reviewer requests."""
+    active_dir = loop_dir(repo)
+    run_info = code_wait.read_phase_run(repo)
+    run_lane = run_info.get("lane")
+    run_phase = run_info.get("phase")
+    unserved = unserved_request_names(active_dir)
+    unserved_clause = f" Unserved reviewer request(s): {', '.join(unserved)}." if unserved else ""
+
+    if run_lane == lane and run_phase == phase:
+        action = (f"Run `{WAIT_COMMAND}` to serve them, or stop pid {running_pid} if the code changed since it started."
+                  if unserved else
+                  f"Wait for it with `{WAIT_COMMAND}`, or stop pid {running_pid} if the code changed since it started.")
+        return (f"code_review_start: this run's own review loop for lane {lane} phase {phase} is still running "
+                f"(pid {running_pid}, loop folder {active_dir}).{unserved_clause} {action}")
+
+    owner_note = f" (lane {run_lane}, phase {run_phase})" if run_lane and run_phase else ""
+    return (f"code_review_start: another review loop of this repo still runs{owner_note} "
+            f"(pid {running_pid}, loop folder {active_dir}).{unserved_clause} "
+            f"Wait for it with `{WAIT_COMMAND}`, or run this phase in its own worktree.")
+
+
+def detach(repo, argv, scope, lane="", phase=""):
     # The fork's Bash call times out at 600 s and a review can run longer, so the loop runs on in its own session and
     # `code_wait.py review` waits for it. The pid file is written here too, before the waiter can look. The child
     # reads the scope from a file, so the held files and the diff base are computed once.
@@ -330,8 +371,7 @@ def detach(repo, argv, scope):
     # Fail closed: a second loop would overwrite the running loop's pid and output, which both runs then misread.
     running_pid = running_review_pid(repo)
     if running_pid is not None:
-        sys.exit(f"code_review_start: another review loop of this repo still runs (pid {running_pid}, loop folder "
-                 f"{loop_dir(repo)}). Wait for it with `{WAIT_COMMAND}`, or run this phase in its own worktree.")
+        sys.exit(running_loop_refusal(repo, lane, phase, running_pid))
     review_output = folder / REVIEW_OUTPUT
     # A folder left by an earlier phase's loop would show its unanswered requests as this loop's.
     (folder / stop_file_names.LOOP_DIR_FILE).unlink(missing_ok=True)
@@ -441,11 +481,29 @@ def skip_gate_option(argv):
     return LIST_SEPARATOR.join(dict.fromkeys(gates))
 
 
-def run_scope(argv, repo, base, coder_handoff, plan, phase):
+def ruled_out_option(argv, repo):
+    """Repo-relative paths every `--ruled-out` names, unique and in order, or [] when absent."""
+    paths = []
+    rest = list(argv)
+    while RULED_OUT_FLAG in rest:
+        rest, value = script_utils.pop_option(rest, RULED_OUT_FLAG)
+        if not value or value.startswith("-"):
+            sys.exit(__doc__)
+        relative = script_utils.repo_relative(repo, value)
+        if relative is None:
+            sys.exit(f"code_review_start: {RULED_OUT_FLAG} {value} is outside the repo {repo}")
+        if (repo / relative).is_dir():
+            sys.exit(f"code_review_start: {RULED_OUT_FLAG} {relative} is a folder; "
+                     f"{RULED_OUT_FLAG} takes one file per flag")
+        paths.append(relative)
+    return list(dict.fromkeys(paths))
+
+
+def run_scope(argv, repo, base, coder_handoff, plan, phase, ruled_out=()):
     """The scope a detached parent saved (`--scope-file`), else the one this call computes."""
     if SCOPE_FILE_FLAG in argv and argv.index(SCOPE_FILE_FLAG) + 1 < len(argv):
         return read_scope(argv[argv.index(SCOPE_FILE_FLAG) + 1])
-    return review_scope(repo, base, coder_handoff, plan, phase)
+    return review_scope(repo, base, coder_handoff, plan, phase, ruled_out=ruled_out)
 
 
 def main(argv):
@@ -459,15 +517,17 @@ def main(argv):
         sys.exit(f"code_review_start: no hand-off file at {handoff_path.resolve()}. Write this phase's hand-off block "
                  "there with Write, then run this step again.")
     coder_handoff = handoff_path.read_text()
-    scope = run_scope(argv, repo, base, coder_handoff, plan, phase)
+    ruled_out = ruled_out_option(argv, repo)
+    scope = run_scope(argv, repo, base, coder_handoff, plan, phase, ruled_out=ruled_out)
     handoff = scope.handoff
     coder_model = option_value(argv, CODER_MODEL_FLAG)
     ci_run = option_value(argv, CI_GATE_FLAG)
     skip_gate = skip_gate_option(argv)
     run_notes = run_notes_option(argv)
+    ruled_out_header = LIST_SEPARATOR.join(ruled_out)
     prompt_naming = functools.partial(
         review_prompt, repo, lane, plan, phase, handoff, scope.phase_changed, scope.review_base,
-        coder_model, scope.given_base, ci_run, skip_gate)
+        coder_model, scope.given_base, ci_run, skip_gate, ruled_out_header)
     if "--dry-run" in argv:
         print(prompt_naming(run_notes))
         return 0
@@ -481,7 +541,7 @@ def main(argv):
                  f"{run_folder / HANDOFF_PHASES_FILE} and run this step again.")
 
     if "--detach" in argv:
-        return detach(repo, argv, scope)
+        return detach(repo, argv, scope, lane=lane, phase=phase)
 
     session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if not session_id:

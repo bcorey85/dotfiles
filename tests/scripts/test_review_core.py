@@ -1,0 +1,223 @@
+"""Failure-class fixture suite for scripts/review_core.py.
+
+Each test reproduces a real failure class mined from review_loop_script.py and review_fix.py fix commits.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(ROOT / "scripts" / "review_core.py"))
+
+
+def run_core(*args):
+    proc = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
+    return proc.returncode, payload, proc.stderr
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def write_findings(path, findings):
+    write_text(path, json.dumps({"findings": findings}))
+
+
+class ReviewCoreFailureClassesTest(unittest.TestCase):
+    def make_repo(self, extra_files=None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = os.path.join(tmp.name, "repo")
+        os.makedirs(repo)
+        subprocess.run(["git", "-C", repo, "init", "-q"], check=True)
+        subprocess.run(["git", "-C", repo, "config", "user.email", "test@example.com"], check=True)
+        subprocess.run(["git", "-C", repo, "config", "user.name", "Test"], check=True)
+        files = {"app.py": "def add(a, b):\n    return a + b\n", "other.py": "VALUE = 1\n"}
+        if extra_files:
+            files.update(extra_files)
+        for rel_path, content in files.items():
+            write_text(os.path.join(repo, rel_path), content)
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "init"], check=True)
+        return tmp.name, repo
+
+    def test_clean_tree_stops_with_empty_diff(self):
+        root, repo = self.make_repo()
+        state = os.path.join(root, "state.json")
+        rc, out, _ = run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        self.assertEqual(rc, 0)
+        self.assertEqual(out["next"]["action"], "done")
+        self.assertEqual(out["next"]["reason"], "empty_diff")
+
+    def test_absent_file_finding_dropped(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(
+            fpath, [{"file": "ghost.py", "line": 1, "severity": "fix", "title": "Missing", "detail": "No file"}]
+        )
+        rc, rec, _ = run_core("record", "--state", state, "--in", fpath)
+        self.assertEqual(rc, 0)
+        self.assertEqual(rec["dropped_missing_files"], ["ghost.py"])
+        self.assertEqual(rec["next"]["action"], "done")
+
+    def test_no_change_fix_pass_not_marked_fixed(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+        rc, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(rc, 0)
+        self.assertFalse(ver["changed_since_review"])
+        self.assertEqual(ver["next"]["reason"], "no_code_change")
+        self.assertEqual(len(ver["next"]["fixed"]), 0)
+        self.assertEqual(len(ver["next"]["open"]), 1)
+
+    def test_self_committed_fix_counts_as_fix_against_base_commit(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # committed fix\n")
+        subprocess.run(["git", "-C", repo, "add", "app.py"], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "fix add"], check=True)
+        rc, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(rc, 0)
+        self.assertTrue(ver["changed_since_review"])
+        self.assertEqual(ver["next"]["action"], "review")
+        self.assertEqual(ver["next"]["round"], 2)
+
+    def test_resume_preserves_round_notes_and_unanswered_ask(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--notes", "keep ints only")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}])
+        run_core("record", "--state", state, "--in", fpath)
+        rc, st, _ = run_core("status", "--state", state)
+        self.assertEqual(rc, 0)
+        self.assertEqual(st["round"], 1)
+        self.assertEqual(st["next"]["action"], "ask")
+        self.assertEqual(st["next"]["notes"], "keep ints only")
+
+    def test_rulings_persist_across_rounds_and_can_be_overturned(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        ask_item = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [ask_item])
+        _, rec, _ = run_core("record", "--state", state, "--in", fpath)
+        ask_id = rec["next"]["asks"][0]["id"]
+        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "reject", "--reason", "no")
+        self.assertEqual(ruled["next"]["action"], "done")
+        _, overturned, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "accept", "--reason", "ok")
+        self.assertEqual(overturned["next"]["action"], "fix")
+        self.assertEqual(overturned["next"]["fixes"][0]["id"], ask_id)
+
+    def test_outside_scope_edit_reverted_and_deleted_untracked_restored(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        untracked = os.path.join(repo, "notes.tmp")
+        write_text(untracked, "keep me\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
+        write_text(os.path.join(repo, "other.py"), "VALUE = 999\n")
+        os.remove(untracked)
+
+        rc, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(rc, 0)
+        self.assertEqual(ver["reverted_outside_scope"], ["other.py"])
+        self.assertEqual(ver["restored_untracked"], ["notes.tmp"])
+        with open(os.path.join(repo, "other.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "VALUE = 1\n")
+        with open(untracked, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "keep me\n")
+
+    def test_sensitive_file_fix_downgraded_to_ask(self):
+        root, repo = self.make_repo(extra_files={"CLAUDE.md": "# rules\n"})
+        write_text(os.path.join(repo, "CLAUDE.md"), "# rules\nline 2\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "CLAUDE.md", "line": 2, "severity": "fix", "title": "Tweak", "detail": "edit"}])
+        rc, rec, _ = run_core("record", "--state", state, "--in", fpath)
+        self.assertEqual(rc, 0)
+        self.assertEqual(rec["next"]["action"], "ask")
+
+    def test_fix_that_reverts_entire_change_stops_with_fix_removed_change(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        rc, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(rc, 0)
+        self.assertEqual(ver["next"]["action"], "done")
+        self.assertEqual(ver["next"]["reason"], "fix_removed_change")
+
+    def test_round_two_tags_fix_induced_and_failing_check_blocks_done(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core(
+            "start",
+            "--repo",
+            repo,
+            "--base",
+            "HEAD",
+            "--state",
+            state,
+            "--check",
+            "python3 -c 'import app; assert app.add(2, 3) == 5'",
+        )
+        f1 = os.path.join(root, "f1.json")
+        write_findings(f1, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", f1)
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+        rc, bad_ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(rc, 1)
+        self.assertEqual(bad_ver["next"]["action"], "fix_checks")
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
+        rc, good_ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(rc, 0)
+        self.assertEqual(good_ver["next"]["action"], "review")
+        self.assertEqual(good_ver["next"]["round"], 2)
+
+        f2 = os.path.join(root, "f2.json")
+        write_findings(f2, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Stray comment", "detail": "rm"}])
+        _, rec2, _ = run_core("record", "--state", state, "--in", f2)
+        self.assertEqual(rec2["next"]["action"], "fix")
+        self.assertTrue(rec2["next"]["fixes"][0].get("fix_induced"))
+
+
+if __name__ == "__main__":
+    unittest.main()

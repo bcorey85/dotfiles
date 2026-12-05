@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Thin dual-harness shell over scripts/review_core.py for Claude Code and Antigravity (agy).
+
+Both harnesses share the same headless interface:
+  <claude|agy> -p <prompt> --output-format json [--json-schema <schema>] [--model <model>] [--effort <effort>]
+
+This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CORE = os.path.join(HERE, "review_core.py")
+
+HARNESS_BIN = {
+    "claude": "claude",
+    "agy": "agy",
+}
+
+
+def run_core(*args):
+    proc = subprocess.run([sys.executable, CORE, *args], capture_output=True, text=True)
+    if proc.returncode != 0 and not proc.stdout.strip():
+        raise RuntimeError(f"review_core.py {' '.join(args)} failed: {proc.stderr.strip()}")
+    return proc.returncode, json.loads(proc.stdout)
+
+
+def invoke_harness(harness, repo, prompt, schema_json=None, model=None, effort=None, skip_permissions=False):
+    binary = HARNESS_BIN[harness]
+    cmd = [binary, "-p", prompt, "--output-format", "json"]
+    if schema_json:
+        cmd += ["--json-schema", schema_json]
+    if model:
+        cmd += ["--model", model]
+    if effort:
+        cmd += ["--effort", effort]
+    if skip_permissions:
+        cmd += ["--dangerously-skip-permissions"]
+    proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"{binary} failed (rc={proc.returncode}): {proc.stderr.strip()}")
+    raw = json.loads(proc.stdout)
+    if isinstance(raw, dict) and isinstance(raw.get("structured_output"), dict):
+        return raw["structured_output"]
+    if isinstance(raw, dict) and isinstance(raw.get("result"), str):
+        try:
+            return json.loads(raw["result"])
+        except json.JSONDecodeError:
+            return {"text": raw["result"]}
+    return raw
+
+
+def review_prompt(role, files, base_commit, notes=None):
+    file_list = ", ".join(files)
+    note_line = f"\nCaller notes: {notes}\n" if notes else ""
+    return (
+        f"You are {role}. Inspect git diff {base_commit} for these changed files: {file_list}.{note_line}"
+        "Return ONLY real defects grounded in the diff as JSON matching the schema. "
+        "Use severity 'fix' for concrete bugs, 'ask' for ambiguous requirements, 'advisory' for minor nits. "
+        "Return an empty findings list if there are no issues."
+    )
+
+
+def fix_prompt(fixes, notes=None):
+    bullets = "\n".join(f"- [{f['id']}] {f['file']}:{f['line']} {f['title']}: {f['detail']}" for f in fixes)
+    note_line = f"\nCaller notes: {notes}\n" if notes else ""
+    return f"Fix these verified review findings with minimal, clean edits:{note_line}\n{bullets}\n"
+
+
+def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
+    combined = []
+    for role in action["reviewers"]:
+        prompt = review_prompt(role, action["files"], action["base_commit"], notes=action.get("notes"))
+        reply = invoke_harness(
+            harness,
+            repo,
+            prompt,
+            schema_json=schema_json,
+            model=opts["model"],
+            effort=opts["effort"],
+            skip_permissions=opts["skip_permissions"],
+        )
+        for item in reply.get("findings", []):
+            item.setdefault("reviewer", role)
+            combined.append(item)
+    findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
+    with open(findings_file, "w", encoding="utf-8") as handle:
+        json.dump({"findings": combined}, handle)
+    _, rec = run_core("record", "--state", state_path, "--in", findings_file)
+    return rec["next"]
+
+
+def run_loop(
+    harness,
+    repo,
+    base_ref,
+    state_path,
+    check_cmd=None,
+    notes=None,
+    max_rounds=2,
+    model=None,
+    effort=None,
+    skip_permissions=False,
+    resume=False,
+):
+    if resume and os.path.isfile(state_path):
+        _, step = run_core("status", "--state", state_path)
+    else:
+        start_args = [
+            "start",
+            "--repo",
+            repo,
+            "--base",
+            base_ref,
+            "--state",
+            state_path,
+            "--max-rounds",
+            str(max_rounds),
+        ]
+        if check_cmd:
+            start_args += ["--check", check_cmd]
+        if notes:
+            start_args += ["--notes", notes]
+        _, step = run_core(*start_args)
+    action = step["next"]
+    opts = {"model": model, "effort": effort, "skip_permissions": skip_permissions}
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _, schema_obj = run_core("schema")
+        schema_json = json.dumps(schema_obj, separators=(",", ":"))
+
+        while action["action"] != "done":
+            kind = action["action"]
+            if kind == "review":
+                action = run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path)
+            elif kind == "ask":
+                return action
+            elif kind == "fix":
+                invoke_harness(harness, repo, fix_prompt(action["fixes"], notes=action.get("notes")), **opts)
+                _, ver = run_core("verify", "--state", state_path)
+                action = ver["next"]
+            elif kind == "fix_checks":
+                err = action["check"]["tail"]
+                invoke_harness(harness, repo, f"Fix the failing check command output:\n{err}\n", **opts)
+                _, ver = run_core("verify", "--state", state_path)
+                action = ver["next"]
+            else:
+                raise RuntimeError(f"unexpected action: {kind}")
+
+    return action
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--harness", required=True, choices=sorted(HARNESS_BIN))
+    parser.add_argument("--repo", default=".")
+    parser.add_argument("--base", default="HEAD")
+    parser.add_argument("--state", required=True)
+    parser.add_argument("--check", default=None)
+    parser.add_argument("--notes", default=None)
+    parser.add_argument("--max-rounds", type=int, default=2)
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--effort", default=None)
+    parser.add_argument("--skip-permissions", action="store_true")
+    parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
+    args = parser.parse_args(argv)
+    result = run_loop(
+        args.harness,
+        os.path.abspath(args.repo),
+        args.base,
+        os.path.abspath(args.state),
+        check_cmd=args.check,
+        notes=args.notes,
+        max_rounds=args.max_rounds,
+        model=args.model,
+        effort=args.effort,
+        skip_permissions=args.skip_permissions,
+        resume=args.resume,
+    )
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

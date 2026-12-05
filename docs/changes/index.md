@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1434 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1435 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [verify-prep adds file/diff size slice guidance, scopes clean base-merge reviews, and narrows incremental verify](notes/2026-12-04-verify-prep-adds-file-diff-size-slice-guidance.md).
+Latest change: 2026-12-04, [comment-bloat-gate checks extensionless shebang scripts](notes/2026-12-04-comment-bloat-gate-checks-extensionless-shebang.md).
 
 ## Top gains
 

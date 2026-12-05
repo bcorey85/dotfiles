@@ -1060,5 +1060,32 @@ class CommentBloatGateTest(unittest.TestCase):
         self.assertEqual(captured.buffer.getvalue().decode(), "comment-bloat-gate: skipped after ValueError: boom\n")
 
 
+class ShebangFileTest(CommentBloatGateTest.__bases__[0]):
+    """A file with no code suffix is code when its first line is a shell or python shebang."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        subprocess.run(["git", "init", "-q", self.tmp.name], check=True)
+        self.home = pathlib.Path(self.tmp.name) / "home"
+        self.home.mkdir()
+
+    source = CommentBloatGateTest.source
+    run_hook = CommentBloatGateTest.run_hook
+    edit = CommentBloatGateTest.edit
+    assert_blocked = CommentBloatGateTest.assert_blocked
+    assert_allowed = CommentBloatGateTest.assert_allowed
+
+    def written(self, first_line, run_length):
+        text = first_line + "\n" + "".join(f"# note {number}\n" for number in range(run_length)) + "echo hi\n"
+        path = self.source("bin/tool", text)
+        return self.edit(path, text, tool="Write")
+
+    def test_shebang_scripts_are_checked_and_plain_extensionless_files_are_skipped(self):
+        self.assert_blocked(self.written("#!/usr/bin/env bash", BLOCKED_RUN_LENGTH))
+        self.assert_blocked(self.written("#!/usr/bin/env python3", BLOCKED_RUN_LENGTH))
+        self.assert_allowed(self.written("echo start", BLOCKED_RUN_LENGTH))
+
+
 if __name__ == "__main__":
     unittest.main()

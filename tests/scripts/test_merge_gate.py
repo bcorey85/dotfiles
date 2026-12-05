@@ -421,6 +421,84 @@ class MergeGateTest(unittest.TestCase):
         self.assert_failed_check(finished, "paths")
         self.assertIn("origin/master:.claude/merge-gate-paths", finished.stdout)
 
+    def test_transitive_import_launched_command_fails_excluded_and_exits_three(self):
+        target = f"{SCRIPTS_RELATIVE}/lib/launched_command.py"
+        original = (self.main / target).read_text()
+        self.lane_change(target, original + "# edit\n")
+        self.credit_lane()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 3, before)
+        self.assert_failed_check(finished, "excluded")
+        self.assertIn(target, finished.stdout)
+
+    def test_skill_edit_with_rule_meter_counts_passes_paths_and_rule_meter_and_lands(self):
+        widened = CONFIG_TEXT + "claude/.claude/skills/\n"
+        subprocess.run(self.mover("tests/scripts/widen.txt", "w", config=widened), shell=True, check=True)
+        git(self.lane, "fetch", "-q", "origin")
+        git(self.lane, "reset", "-q", "--hard", "origin/master")
+        note_text = (
+            '---\n'
+            'type: "Change"\n'
+            'kind: "user-rule"\n'
+            'evidence: ["rule meter"]\n'
+            '---\n\n'
+            '## Result\n'
+            'SC01 complied in 3 of 3 on runs vs 0 of 3 off runs.\n'
+        )
+        write(self.lane, "claude/.claude/skills/x/SKILL.md", "# Skill\nbody\n")
+        write(self.lane, NOTE_PATH, note_text)
+        git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
+        git(self.lane, "commit", "-qm", "lane skill with meter counts")
+        self.credit_lane()
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn("merge_gate: check paths: pass", finished.stdout)
+        self.assertIn("merge_gate: check rule-meter: pass", finished.stdout)
+        self.assertEqual(self.origin_master(), self.lane_head())
+
+    def test_skill_edit_with_fix_kind_wiring_note_passes_rule_meter_and_lands(self):
+        widened = CONFIG_TEXT + "claude/.claude/skills/\n"
+        subprocess.run(self.mover("tests/scripts/widen.txt", "w", config=widened), shell=True, check=True)
+        git(self.lane, "fetch", "-q", "origin")
+        git(self.lane, "reset", "-q", "--hard", "origin/master")
+        note_text = '---\ntype: "Change"\nkind: "fix"\nevidence: ["tests"]\n---\n\n## Result\nWiring fix.\n'
+        write(self.lane, "claude/.claude/skills/x/SKILL.md", "# Skill\nbody\n")
+        write(self.lane, NOTE_PATH, note_text)
+        git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
+        git(self.lane, "commit", "-qm", "lane skill wiring fix")
+        self.credit_lane()
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn("merge_gate: check rule-meter: pass", finished.stdout)
+        self.assertEqual(self.origin_master(), self.lane_head())
+
+    def test_skill_edit_with_pending_meter_note_fails_rule_meter(self):
+        widened = CONFIG_TEXT + "claude/.claude/skills/\n"
+        subprocess.run(self.mover("tests/scripts/widen.txt", "w", config=widened), shell=True, check=True)
+        git(self.lane, "fetch", "-q", "origin")
+        git(self.lane, "reset", "-q", "--hard", "origin/master")
+        note_text = (
+            '---\n'
+            'type: "Change"\n'
+            'kind: "user-rule"\n'
+            'evidence: ["user rule"]\n'
+            '---\n\n'
+            '## Result\n'
+            'Pending rule-meter runs.\n'
+        )
+        write(self.lane, "claude/.claude/skills/x/SKILL.md", "# Skill\nbody\n")
+        write(self.lane, NOTE_PATH, note_text)
+        git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
+        git(self.lane, "commit", "-qm", "lane skill pending meter")
+        self.credit_lane()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assertIn("merge_gate: check paths: pass", finished.stdout)
+        self.assert_failed_check(finished, "rule-meter")
+        self.assertIn("a rule edit needs meter evidence", finished.stdout)
+
     def test_rule_prose_fails_rule_meter_and_paths(self):
         self.lane_change("claude/.claude/skills/x/SKILL.md", "# Skill\nbody\n")
         self.credit_lane()
@@ -599,6 +677,9 @@ class MergeGateTest(unittest.TestCase):
         finished = self.run_gate(gate=self.lane / GATE_RELATIVE)
         self.assert_nothing_landed(finished, 1, before)
         self.assertIn("linked worktree", finished.stdout)
+        rerun = next(line for line in finished.stdout.splitlines() if "merge_gate: rerun: " in line)
+        self.assertIn(str((self.main / GATE_RELATIVE).resolve()), rerun)
+        self.assertNotIn(str((self.lane / GATE_RELATIVE).resolve()), rerun)
 
     def test_an_unreviewed_commit_on_the_lane_upstream_is_pulled_and_fails_verify_branch(self):
         self.ready_lane()
@@ -814,6 +895,11 @@ class TrustChainTest(unittest.TestCase):
         missing = [name for name in outside if name not in merge_gate_paths.EXCLUDED_FILES]
         self.assertEqual(missing, [], "a file the gate runs or imports is not in merge_gate_paths.EXCLUDED_FILES")
         self.assertIn(GATE_RELATIVE, outside)
+
+    def test_every_trusted_script_including_lib_is_excluded(self):
+        scripts_trusted = [name for name in self.trusted_files() if name.startswith(SCRIPTS_RELATIVE)]
+        missing = [name for name in scripts_trusted if name not in merge_gate_paths.EXCLUDED_FILES]
+        self.assertEqual(missing, [], "a script the gate runs or imports is not in merge_gate_paths.EXCLUDED_FILES")
 
     def test_the_helpers_the_gate_launches_or_imports_are_trusted(self):
         trusted = self.trusted_files()

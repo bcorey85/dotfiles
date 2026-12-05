@@ -5,6 +5,7 @@ keeps a copy of the pre-commit rule-prose pattern.
 Usage: merge_gate_paths.py check [<file>]
   Checks the list file (default `<repo top of cwd>/.claude/merge-gate-paths`). Exit 0 when every entry is good; exit 1
   with one `<file>:<line>: <message>` per bad entry, or a line naming a missing file; exit 2 on bad usage."""
+import ast
 import os
 import pathlib
 import re
@@ -16,28 +17,71 @@ import path_list
 import script_utils
 
 GATE_PATHS_FILE = ".claude/merge-gate-paths"
+SCRIPTS_RELATIVE = "claude/.claude/scripts"
+SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1]
 EXCLUDED_NAMES = frozenset({"settings.json", "settings.local.json", "orchestration.md"}
                            | format_files.PROMPT_MARKDOWN_NAMES)
-EXCLUDED_FILES = frozenset({
-    "claude/.claude/scripts/tools/merge_gate.py",
-    "claude/.claude/scripts/tools/merge_gate_revert.py",
-    "claude/.claude/scripts/tools/land_lane.py",
-    "claude/.claude/scripts/lib/land_lane_calls.py",
-    "claude/.claude/scripts/lib/merge_gate_paths.py",
-    "claude/.claude/scripts/lib/merge_gate_state.py",
-    "claude/.claude/scripts/lib/path_list.py",
-    "claude/.claude/scripts/lib/github_run.py",
-    "claude/.claude/scripts/tools/suite_receipt.py",
+IMPORT_WALK_ROOTS = (
+    f"{SCRIPTS_RELATIVE}/tools/merge_gate.py",
+    f"{SCRIPTS_RELATIVE}/tools/merge_gate_revert.py",
+    f"{SCRIPTS_RELATIVE}/tools/land_lane.py",
+    f"{SCRIPTS_RELATIVE}/lib/land_lane_calls.py",
+)
+STATIC_EXCLUDED_FILES = frozenset({
     "tests/run.sh",
     GATE_PATHS_FILE,
-    "claude/.claude/scripts/bash-safety-gate.sh",
-    "claude/.claude/scripts/write-edit-safety-gate.sh",
-    "claude/.claude/scripts/gates/git_discipline_gate.py",
-    "claude/.claude/scripts/tools/hook-python",
-    "claude/.claude/scripts/tools/rule-anchors.sh",
-    "claude/.claude/scripts/tools/repo-name",
-    "claude/.claude/scripts/review/verify_common.py",
+    f"{SCRIPTS_RELATIVE}/bash-safety-gate.sh",
+    f"{SCRIPTS_RELATIVE}/write-edit-safety-gate.sh",
+    f"{SCRIPTS_RELATIVE}/gates/git_discipline_gate.py",
+    f"{SCRIPTS_RELATIVE}/tools/hook-python",
+    f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh",
+    f"{SCRIPTS_RELATIVE}/tools/repo-name",
 })
+
+
+def _script_module_map(scripts_dir):
+    """Map bare Python module stems under `scripts_dir` to their repo-relative paths."""
+    mapping = {}
+    for file_path in sorted(scripts_dir.rglob("*.py")):
+        relative = f"{SCRIPTS_RELATIVE}/{file_path.relative_to(scripts_dir).as_posix()}"
+        mapping.setdefault(file_path.stem, []).append(relative)
+    return mapping
+
+
+def _imported_module_names(source_path):
+    """Top-level module names imported by `source_path`."""
+    tree = ast.parse(source_path.read_text(), filename=str(source_path))
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module.split(".")[0])
+    return names
+
+
+def imported_script_files(roots, scripts_dir=SCRIPTS_DIR):
+    """All repo-relative script files reachable from `roots` through local Python imports under `scripts_dir`."""
+    prefix = f"{SCRIPTS_RELATIVE}/"
+    module_map = _script_module_map(scripts_dir)
+    visited = set()
+    pending = list(roots)
+    while pending:
+        relative = pending.pop()
+        if relative in visited:
+            continue
+        visited.add(relative)
+        if not relative.startswith(prefix):
+            continue
+        source_path = scripts_dir / relative[len(prefix):]
+        for module_name in _imported_module_names(source_path):
+            for target in module_map.get(module_name, ()):
+                if target not in visited:
+                    pending.append(target)
+    return frozenset(visited)
+
+
+EXCLUDED_FILES = STATIC_EXCLUDED_FILES | imported_script_files(IMPORT_WALK_ROOTS)
 RULE_PROSE_PATTERN = r"^claude/\.claude/(agents|skills|rules)/|^claude/\.claude/[^/]+\.md$"
 REASON_FILE = "excluded file"
 REASON_SCRIPTS_MD = "scripts CLAUDE.md edit beyond owner lines"

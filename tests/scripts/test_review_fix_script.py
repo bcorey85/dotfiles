@@ -1228,6 +1228,30 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("Ruled by the session, not the user at", plan_file.read_text())
         self.assertIn("The ruling: my own call", plan_file.read_text())
 
+    def test_decide_by_session_names_the_ruling_session_not_another_live_session(self):
+        self.packet(PLAN_IMPACT)
+        plan_file = self.session_plan_file()
+        config_dir = self.temp_root / "claude-config"
+        sessions = config_dir / "sessions"
+        sessions.mkdir(parents=True)
+        (sessions / f"{os.getpid()}.json").write_text(json.dumps({
+            "pid": os.getpid(), "sessionId": SESSION, "name": "lane-fix-foo",
+        }))
+        (sessions / "999999.json").write_text(json.dumps({
+            "pid": os.getpid(), "sessionId": OTHER_SESSION, "name": "agent-evals-orch",
+        }))
+
+        code, output = self.run_script(
+            ["decide", "adopt", "--by", "session", "--ruling", "lane pick", "--plan", str(plan_file)],
+            CLAUDE_CONFIG_DIR=str(config_dir),
+        )
+
+        self.assertEqual(code, 0, output)
+        plan_text = plan_file.read_text()
+        self.assertIn("Ruled by session lane-fix-foo (the session, not the user) at", plan_text)
+        self.assertNotIn("agent-evals-orch", plan_text)
+        self.assertNotIn("orchestrating session", plan_text)
+
     def test_decide_by_user_signs_with_the_git_user_name(self):
         self.packet(PLAN_IMPACT)
         plan_file = self.temp_root / "plan.md"

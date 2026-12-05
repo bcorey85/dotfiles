@@ -13,5 +13,8 @@
     "session_delete": "none",
     "messages_next": "<leader>j",
     "messages_previous": "<leader>k"
-  }
+  },
+  "plugin": [
+    "file:///home/brandon/.config/opencode/plugins/orca-opencode-status-tui/tui.js"
+  ]
 }

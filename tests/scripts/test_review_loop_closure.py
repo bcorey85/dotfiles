@@ -203,6 +203,67 @@ class ClosureCheckRetryTest(unittest.TestCase):
 
         self.assertEqual([role for role, _ in calls], ["class-closure"])
 
+    def test_non_behavior_fixes_skip_the_closure_session_while_behavior_fixes_run_it(self):
+        calls = []
+
+        def fake_claude_call(role, prompt, repo, out, **options):
+            calls.append((role, prompt))
+            return JSON_REPLY
+
+        non_behavior_cases = [
+            ["a.py:10 [docs] docstring names the old parameter"],
+            ["a.py:12 a docstring nit and a list separator"],
+            ["a.py:20 [smell] missing blank line between steps"],
+            ["a.py:30 [other] line length exceeds limit"],
+            ["tests/test_app.py:15 [smell] duplicate setup in test"],
+        ]
+        for fixed in non_behavior_cases:
+            with self.subTest(fixed=fixed):
+                result = review_loop_closure.closure_check(
+                    pathlib.Path("/repo"), pathlib.Path("/out"), fixed, fake_claude_call
+                )
+                self.assertEqual([], result["open"])
+                self.assertEqual([], calls)
+
+        behavior_result = review_loop_closure.closure_check(
+            pathlib.Path("/repo"),
+            pathlib.Path("/out"),
+            ["a.py:40 [bug] wrong comment-stripping guard drops valid lines"],
+            fake_claude_call,
+        )
+        self.assertEqual(1, len(calls))
+        self.assertEqual(["a.py:3 - defect - fix"], behavior_result["open"])
+
+    def test_test_gap_finding_stays_open_without_a_test_file_in_the_fix_diff_and_closes_with_one(self):
+        calls = []
+
+        def fake_claude_call(role, prompt, repo, out, **options):
+            calls.append((role, prompt))
+            return JSON_REPLY
+
+        finding = "app.py:12 [test-gap] missing test for empty input"
+        self.addCleanup(review_loop_closure.FIX_DIFF_STATS.clear)
+
+        review_loop_closure.FIX_DIFF_STATS[:] = [
+            {"path": "docs/notes.md", "added": 3, "removed": 0, "diff_file": "/out/fix-diffs/1.diff"}
+        ]
+        docs_only = review_loop_closure.closure_check(
+            pathlib.Path("/repo"), pathlib.Path("/out"), [finding], fake_claude_call
+        )
+        self.assertEqual(1, len(docs_only["open"]))
+        self.assertIn(finding, docs_only["open"][0])
+        self.assertIn("no test file", docs_only["open"][0])
+        self.assertEqual([], calls)
+
+        review_loop_closure.FIX_DIFF_STATS[:] = [
+            {"path": "tests/test_app.py", "added": 8, "removed": 0, "diff_file": "/out/fix-diffs/1.diff"}
+        ]
+        with_test = review_loop_closure.closure_check(
+            pathlib.Path("/repo"), pathlib.Path("/out"), [finding], fake_claude_call
+        )
+        self.assertEqual([], with_test["open"])
+        self.assertEqual([], calls)
+
 
 class ReceiptTest(unittest.TestCase):
     RULED_CLAUSE = "; skipped, ruled out of scope by the user: n.py:1 - defect"

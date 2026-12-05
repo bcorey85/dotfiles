@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-947 fix notes
+948 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -251,6 +251,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/resume-review-gate | 1 | 0 |
 | script/review | 1 | 0 |
 | script/review-fix-names | 1 | 0 |
+| script/review-loop-closure | 1 | 1 |
 | script/review-loop-docs-kind | 1 | 0 |
 | script/review-loop-fix-induced | 1 | 0 |
 | script/review-loop-held | 1 | 0 |

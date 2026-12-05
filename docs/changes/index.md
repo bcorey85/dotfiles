@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1431 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1432 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-04, [verify-prep lists input sizes, scopes clean base merges, and narrows incremental regrades](notes/2026-12-04-verify-prep-lists-input-sizes-scopes-clean-base.md).
 

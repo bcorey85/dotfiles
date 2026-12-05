@@ -194,11 +194,10 @@ def deny_reason(command):
         if reason:
             return reason
 
-    first_timeout, _ = strip_timeout(parsed[0])
-    call_bounded = first_timeout is not None and first_timeout <= MAX_TOTAL_WAIT
     for words in parsed:
-        _, wrapped = strip_timeout(words)
-        if is_follow(wrapped) and not call_bounded:
+        timeout_seconds, wrapped = strip_timeout(words)
+        step_bounded = timeout_seconds is not None and timeout_seconds <= MAX_TOTAL_WAIT
+        if is_follow(wrapped) and not step_bounded:
             return FOLLOW_REASON
 
     in_loop = set()

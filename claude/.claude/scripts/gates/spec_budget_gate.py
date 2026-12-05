@@ -99,8 +99,8 @@ def phase_paths(base):
     if os.path.islink(top) or not os.path.isdir(top):
         return []
     found = []
-    for directory, directories, names in os.walk(top):
-        for name in directories + names:
+    for directory, _directories, names in os.walk(top):
+        for name in names:
             if name.endswith(".md"):
                 found.append(os.path.join(directory, name))
     return found
@@ -134,26 +134,24 @@ def check(raw):
     def prospective(path):
         return new_words if path == file_path else words_in_file(path)
 
-    guarded = "\n".join(eng_spec_files(base))
+    guarded = list(eng_spec_files(base))
     for name in AGENT_FILES:
         extra = base + "/agents/" + name
         if os.path.exists(extra):
-            guarded += "\n" + extra
+            guarded.append(extra)
     for name in SHARED_FILES:
         extra = base + SHARED_PREFIX + name
         if os.path.exists(extra):
-            guarded += "\n" + extra
-    # Unquoted `cat $GUARDED`: paths split on whitespace, files are concatenated before counting.
-    total = word_count("".join(read_text(path) for path in guarded.split() if os.path.isfile(path)))
+            guarded.append(extra)
+    total = word_count("".join(read_text(path) for path in guarded if os.path.isfile(path)))
     new_total = total - old_words + new_words
 
-    spine = prospective(base + "/skills/eng-spec/SKILL.md")
-    phases = "\n".join(phase_paths(base))
-    if "/skills/eng-spec/phases/" in file_path and file_path.endswith(".md"):
-        phases += "\n" + file_path
-    max_phase = 0
-    for phase in phases.split():
-        max_phase = max(max_phase, prospective(phase))
+    spine_path = base + "/skills/eng-spec/SKILL.md"
+    spine = prospective(spine_path)
+    phases = list(phase_paths(base))
+    if "/skills/eng-spec/phases/" in file_path and file_path.endswith(".md") and file_path not in phases:
+        phases.append(file_path)
+    max_phase = max((prospective(phase) for phase in phases), default=0)
     resident = spine + max_phase
 
     if resident > RESIDENT_CEILING and new_words > old_words:

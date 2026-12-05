@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1439 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1440 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [code_review_start: identify own live loop with unserved requests and accept --ruled-out](notes/2026-12-04-code-review-start-identify-own-live-loop-with.md).
+Latest change: 2026-12-05, [Fix safety bypasses in rg_path_gate, wait_loop_gate, spec_budget_gate, format_changed, and stage.mjs](notes/2026-12-05-fix-safety-bypasses-in-rg-path-gate-wait-loop-gate.md).
 
 ## Top gains
 

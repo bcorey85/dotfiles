@@ -122,7 +122,7 @@ const MANIFEST_RE = /(^|\/)(package\.json|Cargo\.toml|pyproject\.toml|Gemfile)$/
 
 // A barrel line that needs no human read: re-export, blank, or comment.
 const REEXPORT_LINE_RE =
-  /^\s*(export\s+(type\s+)?(\*|\{[^}]*\})\s*(from\s+['"][^'"]+['"])?\s*;?|import\s+.*;?|\/\/.*|\/\*.*|\*.*|)\s*$/;
+  /^\s*(export\s+(type\s+)?(\*|\{[^}]*\})\s*(from\s+['"][^'"]+['"])?\s*;?|import\s+[^;]+;?|\/\/.*|\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/|\/\*[^*]*(?:\*(?!\/)[^*]*)*|\*(?!\/)[^*]*(?:\*(?!\/)[^*]*)*(?:\*\/)?|\*\/|)\s*$/;
 
 // Tripwires on ADDED lines, any file type but prose: a markdown or text line that names
 // a suppression or a bypass flag suppresses nothing.
@@ -240,13 +240,15 @@ const manifestChanged = [...changed.keys()].some((p) => MANIFEST_RE.test(p));
 function diffLines(path, meta) {
   if (meta.untracked) {
     try {
-      const body = readFileSync(join(root, path), "utf8");
+      const rawBuf = readFileSync(join(root, path));
+      if (rawBuf.includes(0)) return { added: [], removed: [], binary: true };
+      const body = rawBuf.toString("utf8");
       return { added: body.split("\n"), removed: [], raw: body, firstLine: 1 };
     } catch {
       return { added: [], removed: [], binary: true };
     }
   }
-  const out = git(["diff", diffBase, "--", path], { cwd: root });
+  const out = git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", diffBase, "--", path], { cwd: root });
   if (/^Binary files /m.test(out)) return { added: [], removed: [], binary: true, raw: out };
   const added = [], removed = [];
   // New-file line number of the first changed line, for the hunk-notes queue.

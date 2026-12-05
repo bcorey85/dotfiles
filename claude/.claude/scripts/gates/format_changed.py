@@ -149,7 +149,7 @@ def main():
         with open(snapshot, encoding="utf-8", errors="surrogateescape") as handle:
             snapshot_lines = handle.read().split("\n")
     except OSError:
-        snapshot_lines = []
+        return 0
     if snapshot_lines and snapshot_lines[-1] == "":
         snapshot_lines.pop()
 

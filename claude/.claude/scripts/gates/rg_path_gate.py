@@ -84,7 +84,6 @@ SED_READING_FLAGS = {
     "-n",
     "--quiet",
     "--silent",
-    "-e",
     "-E",
     "--regexp-extended",
     "-z",

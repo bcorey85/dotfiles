@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-958 fix notes
+959 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -108,7 +108,9 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 1 |
 | script/hunk-review-pane | 3 | 0 |
+| script/land-lane | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
+| script/merge-gate | 3 | 3 |
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
 | script/review-scope | 3 | 0 |
@@ -139,13 +141,11 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/hillclimb-waste | 2 | 2 |
 | script/hook-python | 2 | 0 |
 | script/human-turn-lookup | 2 | 1 |
-| script/land-lane | 2 | 1 |
 | script/ledger-deferred | 2 | 0 |
 | script/log-escape-check | 2 | 0 |
 | script/log-review-check | 2 | 0 |
 | script/mcp-ledger | 2 | 0 |
 | script/memory-sample | 2 | 0 |
-| script/merge-gate | 2 | 2 |
 | script/mutation-lock | 2 | 0 |
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |

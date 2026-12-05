@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1412 changes
+1414 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -25,6 +25,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Hillclimb list prints projected readers, pages and tokens before readers start](notes/2026-12-04-hillclimb-list-prints-projected-readers-pages-and.md) [script/hillclimb-reads, skill/hillclimb] hillclimb_reads.py list prints projected readers, pages, Sonnet tokens and main turns before any reader starts, using the per-page rate measured from run 11da15ff8f47.
 * [Hillclimb records a sighting on each open match that clears the bar](notes/2026-12-04-hillclimb-records-a-sighting-on-each-open-match.md) [skill/hillclimb, script/build-queue] Hillclimb runs build_queue.py sighting on open matches that clear the bar and lists them under Raised, adding each new sighting's measured cost into queue order.
 * [Hillclimb report names every skipped work defect and the three costliest skipped waste moments](notes/2026-12-04-hillclimb-report-names-every-skipped-work-defect.md) [skill/hillclimb] Under Skipped after the counts, hillclimb lists each skipped defect in the work and the three costliest skipped waste moments with their price lines while keeping the rest as counts.
 * [Hillclimb queue items carry measured session waste and build_queue orders open work by it](notes/2026-12-04-hillclimb-queue-items-carry-measured-session-waste.md) [skill/hillclimb, script/build-queue] Hillclimb passes --session-cost and --session-count on build_queue.py new, and build_queue.py orders items of the same hotfix state by summed measured cost largest first.
@@ -52,6 +53,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md) [script/review-loop-script] A reviewer report whose every line states no findings is read as an empty disposition and starts no Sonnet disposition session; any other content beside the statement still starts it.
 * [rg path gate rewrites a chain whose last rg step has no path](notes/2026-12-04-rg-path-gate-rewrites-a-chain-whose-last-rg-step.md) [script/rg-path-gate] A chain of plain read-only steps whose last step is a no-path rg now runs with the dot path on that step alone, instead of costing the agent a denied call and a re-send.
 * [verify-log review credits the tree when it refuses an already-counted review](notes/2026-12-04-verify-log-review-credits-the-tree-when-it-refuses.md) [script/verify-log] After a clean merge of a moved master, verify-log review still refuses with exit 2 but now records push credit for the current HEAD, so the push gate no longer denies the push.
+* [Skip unread-step stderr warnings for commands a caller does not act on](notes/2026-12-04-skip-unread-step-stderr-warnings-for-commands-a.md) [script/shell-steps] shell_steps.placed_commands warns on stderr only when an unreadable step names a command the caller checks.
 * [Hillclimb on a live session passes a cutoff so the run can finish](notes/2026-12-04-hillclimb-on-a-live-session-passes-a-cutoff-so-the.md) [skill/hillclimb] A hillclimb run on a session that is still open passes --until at its first list step and names the cutoff time in the report's first lines, so the run reads only rows up to that time and can finish.
 * [moment_price prices exact rows or call ids, marks whole-window prices, and reports run cost](notes/2026-12-04-moment-price-prices-exact-rows-or-call-ids-marks.md) [script/moment-price, skill/hillclimb] Live-session pricing accepts exact transcript rows or call ids so unrelated calls in the same window add nothing, window-only prices label themselves (whole window), and run-cost prints the run's own reader and main-session tokens.
 * [Hillclimb reader groups keep one transcript together and warn when mid-transcript](notes/2026-12-04-hillclimb-reader-groups-keep-one-transcript.md) [skill/hillclimb, script/hillclimb-reads] A transcript that fits one group is never split, longer transcripts split at turn boundaries, and a mid-transcript group prints a header naming the earlier pages it does not hold.

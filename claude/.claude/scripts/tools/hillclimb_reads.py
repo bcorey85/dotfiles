@@ -53,6 +53,12 @@ SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]+")
 SCRIPT = page_print.SCRIPT
 DONE = 0
 STOPPED = 1
+# Measured per-page Sonnet reader tokens from run 11da15ff8f47 (993 pages, 146 readers:
+# 11,115,168 fresh / 87,281,686 cache read / 580,252 output = 98,977,106 total).
+READER_FRESH_PER_PAGE = 11_194
+READER_CACHE_READ_PER_PAGE = 87_897
+READER_OUTPUT_PER_PAGE = 584
+MAIN_TURNS_PER_READER = 2
 
 
 class StopError(Exception):
@@ -234,6 +240,19 @@ def count_lines(run, summaries):
     return lines
 
 
+def projected_cost_line(groups):
+    """Projected readers, pages and tokens for `list`, from the per-page rates of run 11da15ff8f47."""
+    readers = len(groups)
+    pages = sum(last - first + 1 for ranges in groups.values() for _item, first, last in ranges)
+    fresh = pages * READER_FRESH_PER_PAGE
+    cache_read = pages * READER_CACHE_READ_PER_PAGE
+    output = pages * READER_OUTPUT_PER_PAGE
+    total = fresh + cache_read + output
+    main_turns = readers * MAIN_TURNS_PER_READER
+    return (f"projected cost: {readers} readers, {pages} pages, ~{total:,} Sonnet tokens "
+            f"({fresh:,} fresh / {cache_read:,} cache read / {output:,} output), ~{main_turns} main turns")
+
+
 def list_text(run, summaries, notes):
     """The lines `list` prints. `notes` are not saved: they hold what was read from transcripts."""
     lines = [f"run {run['run_id']}"]
@@ -243,6 +262,7 @@ def list_text(run, summaries, notes):
     total_left_out = collections.defaultdict(lambda: [0, 0])
     transcripts = run_rendering.counted_transcripts(run, summaries)
     lines.append(f"transcripts: {len(transcripts)}")
+    lines.append(projected_cost_line(run["groups"]))
     for number, entry in enumerate(run["items"], 1):
         summary = summaries.get(entry["item"])
         if summary is None or summary.page_chars:

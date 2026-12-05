@@ -116,12 +116,13 @@ def rm_target_paths(command, directory):
     """The set of real paths that the plain `rm` steps of the command delete, following `cd` between the steps and
     ending a `cd` inside `( ... )` where the group closes (a `$( ... )` inside a step is no group). A `docker exec`
     call runs in a container, so it is not read. This check fails open: a step the shell reader cannot parse is
-    reported on stderr and skipped, and a `cd` in it leaves the later deletes unplaced until the enclosing group
-    closes."""
+    skipped (and reported on stderr when it names `rm`), and a `cd` in it leaves the later deletes unplaced until the
+    enclosing group closes."""
     code = shell_statements.shell_code(command)
     paths = set()
-    placed_calls = shell_steps.placed_commands(code, os.path.abspath(directory), peel_containers=False,
-                                               skip_unread=True)
+    placed_calls = shell_steps.placed_commands(
+        code, os.path.abspath(directory), peel_containers=False, skip_unread=True, warn_commands=(RM_COMMAND,)
+    )
     for placed in placed_calls:
         if not shell_command_words.word_names_command(placed.words[0], RM_COMMAND):
             continue

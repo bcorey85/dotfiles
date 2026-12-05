@@ -1,6 +1,7 @@
 ---
 name: triage
-description: Quick sizing pass on one incoming issue — pull the ticket (or take pasted info), bound the surface against the real repo, give an LoE bucket, and route it to /eng-spec, /code, or /debug. Use for "triage this", "how big is this", "does this need a spec", "size this ticket", "/triage". Read-only; produces no plan and no code.
+description: Read-only sizing pass on one incoming issue — pull the ticket, bound the surface, give an LoE bucket, and route to /eng-spec, /code, or /debug.
+disable-model-invocation: true
 allowed-tools:
   [
     Bash,

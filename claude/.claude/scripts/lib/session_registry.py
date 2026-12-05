@@ -92,6 +92,18 @@ def row_for_session_id(session_id):
     return None
 
 
+def process_start_epoch(session_id):
+    """When the live process of `session_id` started, in epoch seconds (the row's `startedAt` is in milliseconds).
+    None when no live row holds the id or `startedAt` is not a number (a bool is not one)."""
+    row = row_for_session_id(session_id)
+    if row is None:
+        return None
+    started_at = row.get("startedAt")
+    if isinstance(started_at, bool) or not isinstance(started_at, (int, float)):
+        return None
+    return started_at / 1000
+
+
 class SessionLookupError(Exception):
     """A session name or id that does not name exactly one live session, or a live session that cannot own a lane.
     The message says why; the refusals of `live_row` and of a session with no name list the live names."""

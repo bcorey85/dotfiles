@@ -41,7 +41,7 @@ def read_message():
     whether a coder ran after the loop's last reviewer). A saved hand-back is one run per stored row (agent id and
     time), so two dispatches that return the same text are two runs. A packet on stdin has no row: its text hash is
     the run id."""
-    stdin_text = "" if sys.stdin.isatty() else sys.stdin.read()
+    stdin_text = script_utils.piped_stdin_text()
     if stdin_text.strip():
         return stdin_text, "stdin:" + hashlib.sha1(stdin_text.encode("utf-8")).hexdigest(), 0, False
     session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")

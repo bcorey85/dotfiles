@@ -1,6 +1,7 @@
 ---
 name: debug
-description: Find the root cause of a bug, test failure, crash or unexpected behavior whose cause is not yet known, then hand the repair to /fix. Use for "why is this failing", "root cause". A known cause goes straight to /fix.
+description: Find the root cause of a bug, test failure, crash, or unexpected behavior whose cause is not yet known, then hand the repair to /fix.
+disable-model-invocation: true
 ---
 
 # Debug — root cause before fix

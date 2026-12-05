@@ -47,6 +47,7 @@ REVIEWERS = re.compile(r"^([a-z]+-)*reviewer(-deep)?$")
 # A markdown file's opening `---` frontmatter block, and one `- name` line of a block list in it.
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
 FRONTMATTER_LIST_ITEM = re.compile(r"^\s+-\s+(.+?)\s*$")
+SKILL_BASE_MARKER = "Base directory for this skill:"
 # The line that starts the stamp the coder gate appends to a hand-back message. Everything after it is the gate's text.
 HAND_BACK_GATE_MARKER = "\n\nHAND-BACK GATE:"
 TIMEOUT_EXIT_CODE = 124
@@ -172,6 +173,11 @@ def json_type_name(value):
     return next(name for kind, name in JSON_TYPE_NAMES if isinstance(value, kind))
 
 
+def canonical_json(value):
+    """The JSON text of a value with sorted keys, no spaces and no ASCII escapes, so equal values give equal text."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
 def is_int(value):
     """Whether a decoded JSON value is an integer; a boolean is not."""
     return isinstance(value, int) and not isinstance(value, bool)
@@ -269,6 +275,24 @@ def text_similarity(first, second):
 
     For two token lists or other sequences, use `sequence_similarity` (bounded edit distance, n-gram overlap)."""
     return difflib.SequenceMatcher(None, first, second, autojunk=False).ratio()
+
+
+def piped_stdin_text():
+    """The text on stdin; empty when stdin is a terminal or closed."""
+    stream = sys.stdin
+    if stream is None or stream.isatty():
+        return ""
+    return stream.read()
+
+
+def split_new(entries, known):
+    """(entries equal to no known entry and no earlier entry of `entries`, how many entries were left out)."""
+    new_entries = []
+    for entry in entries:
+        if entry in known or entry in new_entries:
+            continue
+        new_entries.append(entry)
+    return new_entries, len(entries) - len(new_entries)
 
 
 def rounded_percent(part, total):
@@ -1033,6 +1057,16 @@ def one_line(text, limit=200):
     return re.sub(r"\s+", " ", str(text)).strip()[:limit]
 
 
+CAP_MARK = "..."
+
+
+def capped_text(text, cap):
+    """The text, or its first `cap` characters followed by CAP_MARK when it is longer."""
+    if len(text) <= cap:
+        return text
+    return text[:cap] + CAP_MARK
+
+
 def first_lines_holding(text, needles):
     """`{needle: first 1-based line of text that holds it}`; a needle the text does not hold is left out."""
     first_lines = {}
@@ -1478,7 +1512,7 @@ def preloaded_skills_prompt(agent, claude_home=None):
             raise FileNotFoundError(f"{agent_file} preloads skill {name!r}, but {skill_file} does not exist")
         skill_text = skill_file.read_text()
         skill_body = FRONTMATTER.sub("", skill_text, count=1).strip()
-        skill_texts.append(f"Base directory for this skill: {skill_dir}\n\n{skill_body}")
+        skill_texts.append(f"{SKILL_BASE_MARKER} {skill_dir}\n\n{skill_body}")
     return "\n\n".join(skill_texts)
 
 
@@ -1855,7 +1889,7 @@ def read_jsonl(path):
     if not path.exists():
         return []
     object_rows = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in path.read_text(encoding="utf-8", errors="replace").split("\n"):
         try:
             row = json.loads(line)
         except ValueError:

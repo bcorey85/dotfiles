@@ -13,6 +13,9 @@ made. It deletes the --fix, --also-fix and --handoff files that sit in the code-
 the review-stop.md of the starting directory's run folder to review-stop.prev.md, so the fork's Write of this run's
 stop makes a new file.
 
+--run-notes <file> copies the caller's run notes to <loop dir>/run-notes.txt, names the copy in the prompt header
+and in the relaunch flags; a missing, unreadable or blank file stops the launch before any earlier loop is stopped.
+
 With no --base, --file, --fix, --also-fix or findings and a clean work tree, it reviews the commits since the newest
 reviewed base the shared record holds that is a strict ancestor of HEAD (lib/reviewed_tree.py
 `newest_reviewable_base`: the HEAD when a converged review recorded it, so that review's own committed changes are
@@ -70,14 +73,19 @@ from review_loop_prompt_file import (
     REVIEWER_MODEL_KEY,
     REVIEWERS_MAIN,
     RULED_OUT_FILES_KEY,
+    RUN_NOTES_KEY,
     SESSION_RULED_HEADER_KEY,
     SKIP_GATES_KEY,
     SKIPPABLE_GATES,
     USER_RULED_AT_KEY,
     USER_RULED_HEADER_KEY,
     YES,
+    PromptFileError,
+    copy_run_notes,
     loop_script_command,
+    read_run_notes_file,
     render_prompt,
+    script_run_dir,
     write_findings,
     write_script_prompt,
 )
@@ -145,6 +153,10 @@ def launch_parser():
                         help=f"turn a gate off (repeatable; one of {', '.join(SKIPPABLE_GATES)}): the loop runs no "
                              "full check and the packet reads it as skipped by the caller, unless a "
                              "--ci-gate is given, which wins")
+    parser.add_argument("--run-notes", default="", metavar="FILE",
+                        help="the caller's run notes, a text file: every reviewer and fix coder prompt of the run "
+                             "holds its text, and the launch lines printed from this run's launch record carry "
+                             "the flag")
     models = parser.add_mutually_exclusive_group()
     models.add_argument("--fast", action="store_true", help=f"run the reviewers and the fix coder on {FAST_MODEL}")
     models.add_argument("--deep", action="store_true", help="run the reviewers on their agents' own model")
@@ -358,7 +370,8 @@ def check_files_exist(repo, paths, base):
         raise LaunchError(f"--file names no file in {repo}: {', '.join(missing)}")
 
 
-def header_pairs(options, base, paths, findings_file, ruled_out=(), adopted=None, given_base=None, plan="", repo=""):
+def header_pairs(options, base, paths, findings_file, ruled_out=(), adopted=None, given_base=None, plan="", repo="",
+                 run_notes_copy=None):
     # A launch with no --fix still runs fix-first when adopted rulings come back as findings (`findings_file` is set).
     mode = "fix-first" if options.fix or findings_file else "review-first"
     pairs = [("mode", mode), ("caller", options.skill), ("lane", options.lane)]
@@ -395,6 +408,8 @@ def header_pairs(options, base, paths, findings_file, ruled_out=(), adopted=None
     if options.skip_gates:
         skip_gates = LIST_SEPARATOR.join(dict.fromkeys(options.skip_gates))
         pairs.append((SKIP_GATES_KEY, skip_gates))
+    if run_notes_copy:
+        pairs.append((RUN_NOTES_KEY, str(run_notes_copy)))
     if options.iter:
         pairs.append((ITER_KEY, str(options.iter)))
     if options.fix_rounds:
@@ -443,10 +458,11 @@ def packet_args(options, launch_file):
     return [*args, "--lane", options.lane, "--launch", str(launch_file)]
 
 
-def relaunch_args(options, repo, paths, handoff_file, ruled_out=(), plan=""):
+def relaunch_args(options, repo, paths, handoff_file, ruled_out=(), plan="", run_notes_copy=None):
     """The flags a later fix run of this review carries: the same repo, range, plan, files, ruled-out files,
-    reviewer model, CI gate, lane, handoff and test commands. `--fix`, `--also-fix`, `--iter`, `--fix-rounds`,
-    `--post-cap-passes`, `--user-ruled`, `--session-ruled` and `--detach` are the caller's to add."""
+    reviewer model, CI gate, skipped gates, run notes, lane, handoff and test commands. `--fix`, `--also-fix`,
+    `--iter`, `--fix-rounds`, `--post-cap-passes`, `--user-ruled`, `--session-ruled` and `--detach` are the
+    caller's to add."""
     args = ["--repo", str(repo)]
     if options.base:
         args += ["--base", options.base]
@@ -466,6 +482,8 @@ def relaunch_args(options, repo, paths, handoff_file, ruled_out=(), plan=""):
         args += ["--skip-gate", gate]
     for test_command in options.tests:
         args += ["--test", test_command]
+    if run_notes_copy:
+        args += ["--run-notes", str(run_notes_copy)]
     return [*args, "--lane", options.lane, "--handoff", str(handoff_file)]
 
 
@@ -493,6 +511,12 @@ def relaunch_repo(args):
     """The repo the relaunch flags name after `--repo`, or None when they carry no `--repo` or it has no value."""
     _rest, repo = script_utils.pop_option(args, "--repo")
     return repo or None
+
+
+def relaunch_run_notes(args):
+    """The run notes file the relaunch flags name after `--run-notes`, or None when absent or valueless."""
+    _rest, run_notes = script_utils.pop_option(args, "--run-notes")
+    return run_notes or None
 
 
 def relaunch_args_with_handoff(args, handoff_file):
@@ -760,22 +784,30 @@ def command_launch(argv, loop_script):
                           "fresh `/review base=<ref>`: a `/review resume` launches nothing when no run is pending.")
 
     state_dir = script_utils.git_path(repo, STATE_NAME)
+    if options.run_notes:
+        try:
+            read_run_notes_file(options.run_notes)
+        except PromptFileError as error:
+            raise LaunchError(f"--run-notes {error}") from error
     stop_earlier_loops(state_dir, repo, options.skill)
     agent_id = f"{AGENT_PREFIX}{script_utils.sortable_unique_id()}"
-    loop_dir = pathlib.Path(state_dir) / reviewer_dispatch.LOOP_FOLDER / agent_id
+    loop_dir = script_run_dir(state_dir, agent_id)
     loop_dir.mkdir(parents=True, exist_ok=True)
     findings_file = loop_dir / FINDINGS_JSON if findings else None
     if findings_file:
         write_findings(findings_file, findings)
     given_base = base_resolution.given_if_moved() if base_resolution else None
-    pairs = header_pairs(options, base, paths, findings_file, ruled_out, found.adopted, given_base, plan, repo)
+    run_notes_copy = copy_run_notes(options.run_notes, loop_dir) if options.run_notes else None
+    pairs = header_pairs(options, base, paths, findings_file, ruled_out, found.adopted, given_base, plan, repo,
+                         run_notes_copy)
     prompt = render_prompt(pairs, handoff)
     prompt_file, log_path = write_script_prompt(state_dir, agent_id, prompt)
     handoff_file = loop_dir / HANDOFF_NAME
     script_utils.write_text_atomically(handoff_file, handoff)
     launch_file = loop_dir / reviewer_dispatch.LAUNCH_FILE
     launch_record = {reviewer_dispatch.PACKET_ARGS_KEY: packet_args(options, launch_file),
-                     RELAUNCH_KEY: relaunch_args(options, repo, paths, handoff_file, ruled_out, plan),
+                     RELAUNCH_KEY: relaunch_args(options, repo, paths, handoff_file, ruled_out, plan,
+                                                 run_notes_copy),
                      USER_RULED_RECORD_KEY: user_ruled,
                      reviewer_dispatch.LAUNCH_BRANCH_KEY: script_utils.current_branch(repo),
                      reviewer_dispatch.LAUNCH_TIME_KEY: time.time(),

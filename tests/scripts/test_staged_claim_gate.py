@@ -46,12 +46,16 @@ class GateRepoCase(unittest.TestCase):
             (repo / file_name).write_text("y\n")
         return repo
 
-    def run_gate(self, message, cwd=None, event="Stop", stop_hook_active=False, transcript_path=None, home=None):
+    def run_gate_process(self, message, cwd=None, event="Stop", stop_hook_active=False, transcript_path=None,
+                         home=None):
         payload = {"hook_event_name": event, "cwd": str(cwd or self.repo), "last_assistant_message": message,
                    "stop_hook_active": stop_hook_active, "transcript_path": str(transcript_path or "")}
         environment = dict(os.environ, HOME=str(home)) if home else None
-        finished = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(payload), capture_output=True,
-                                  text=True, cwd=str(self.tmp), env=environment)
+        return subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(payload), capture_output=True,
+                              text=True, cwd=str(self.tmp), env=environment)
+
+    def run_gate(self, message, **options):
+        finished = self.run_gate_process(message, **options)
         self.assertEqual((finished.returncode, finished.stderr), (0, ""))
         return finished.stdout
 
@@ -269,7 +273,11 @@ class StagedClaimGateTest(GateRepoCase):
         self.assert_blocked("The files are staged.", transcript_path=transcript)
 
     def test_a_missing_transcript_file_still_blocks_an_empty_index_claim(self):
-        self.assert_blocked("The files are staged.", transcript_path=self.tmp / "missing.jsonl")
+        finished = self.run_gate_process("The files are staged.", transcript_path=self.tmp / "missing.jsonl")
+        self.assertEqual(finished.returncode, 0)
+        self.assertEqual(json.loads(finished.stdout)["decision"], "block")
+        self.assertEqual(len(finished.stderr.splitlines()), 1)
+        self.assertIn("overload_retry", finished.stderr)
 
     def test_messages_without_a_staged_claim_pass(self):
         for message in ("Nothing is staged yet.", "The files are not staged.", "Stage a.txt when you are ready.",

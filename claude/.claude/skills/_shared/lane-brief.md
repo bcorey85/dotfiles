@@ -12,7 +12,7 @@ A lane is a session started in its own worktree from a brief. `<orchestrator>` i
 
 ## Run every phase through
 
-- Run every phase of the plan: `/eng-spec`, then `/code`, then `/verify-branch`. Never code directly.
+- Run every phase of the plan: `/eng-spec`, then `/code`, then `/close-branch`. Never code directly.
 - Commit each phase on your branch when it passes, and go on to the next phase. A phase end is not a stop: never wait
   for a go-ahead to commit or start the next phase.
 - Stop only for a decision the plan cannot settle, a hook that denies a step, or a failure after three attempts.

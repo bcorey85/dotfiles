@@ -27,8 +27,8 @@ still judges.
   review_fix.py launch [--repo <abs path>] [--fix <findings file> [--no-review] [--also-fix <findings file>]
                        [--user-ruled <N>]... [--session-ruled <N>]...] [--base <ref>] [--plan <path>] [--file <path>]...
                        [--ruled-out <path>]... [--handoff <file>] [--test <cmd>]... [--ci-gate <run>] [--fast|--deep]
-                       [--skip-gate <gate>]... [--iter N] [--fix-rounds N] [--post-cap-passes <kinds>] [--lane <lane>]
-                       [--detach]
+                       [--skip-gate <gate>]... [--run-notes <file>] [--iter N] [--fix-rounds N]
+                       [--post-cap-passes <kinds>] [--lane <lane>] [--detach]
                                          start the scripted review loop as a detached process (review_launch.py; `launch
                                          --help` lists the flags). It returns when the loop asks for reviewers
                                          (`ACTION: dispatch-reviewer`, see reviewer_dispatch.py) or when the loop
@@ -52,8 +52,8 @@ still judges.
                                          (they write no findings), and on a retry after the launch line printed
                                          (it prints the stored launch line again). A retry with outcomes that
                                          differ from the ones already logged is refused (exit 2); --correct
-                                         changes an answer while the printed fix run of the current packet has not
-                                         launched and every ask of the first asks-done has logged.
+                                         changes an answer of the current packet once every ask of the first
+                                         asks-done has logged and until its fix run launches (printed or not).
                                          `ACTION: launch-fix-run` when the run has no
                                          launch flags on record: the findings file is written and the line is
                                          `review_fix.py launch --fix <file> [--user-ruled <N>]... --iter <n>
@@ -68,12 +68,12 @@ still judges.
                                          change is conditional ("if not confirmed, revert X") is refused with
                                          exit 2 and nothing logged:
                                          answer it with '{modified}:<the change to make, with no condition>'.
-                                         --correct <outcome>... re-answers the asks while the printed fix run has
-                                         not launched: it logs a row for each changed ask (an unchanged ask keeps
+                                         --correct <outcome>... re-answers the asks until the packet's fix run
+                                         has launched: it logs a row for each changed ask (an unchanged ask keeps
                                          its earlier decider), rewrites the findings file
-                                         and prints the launch line again (`ACTION: done` when no ask is left to
-                                         apply). It refuses after the launch, while the first asks-done still has
-                                         unlogged asks, and for a packet other than the current one.
+                                         and prints the launch line (`ACTION: done` when no ask is left to
+                                         apply). It refuses after the launch, at stage plan-impact or redispatch,
+                                         while the first asks-done has unlogged asks, and for another packet.
                                          --by is required: user when the user gave the answer, session when the
                                          session ruled on the asks itself. A call without it exits 2 and logs nothing.
                                          A user ruling given to another live session: add to --by user
@@ -169,13 +169,11 @@ from review_fix_state import (
     CLAUDE_DIR,
     DEFER_LINE,
     DEFER_LINE_PREFIX,
-    PENDING_LAUNCH_KEY,
     PLAN_IMPACT_FILED_AT_KEY,
     REVIEW_FIX_COMMAND,
-    SAME_RUN_STATE_KEYS,
     UsageError,
+    add_carried_keys,
     argument_parser,
-    has_unanswered_asks,
     load_fix_state,
     missing_fix_state_error,
     print_action,
@@ -468,8 +466,6 @@ def post_aikido_replies(packet, targets, state, pr_number=None):
 
 def new_state(options, packet, packet_id):
     previous = read_state() or {}
-    same_run = previous.get("packet_id") == packet_id
-    waiting_packets = [] if same_run else carried_waiting_packets(previous)
     fixed_paths = handback.fixed_paths(packet)
     identity = {"skill": options.skill, "scope": options.scope, "lane": options.lane, "iter": packet["iter"],
                 "review_round": packet["review_round"], "spec_iter": packet["spec_iter"],
@@ -481,29 +477,8 @@ def new_state(options, packet, packet_id):
     state["packet_id"] = packet_id
     if options.relaunch_args:
         state["relaunch_args"] = options.relaunch_args
-    if same_run:
-        for key in SAME_RUN_STATE_KEYS:
-            if key in previous:
-                state[key] = previous[key]
-    if waiting_packets:
-        state["waiting_packets"] = waiting_packets
-    # A pending launch outlives a repeat of its own packet, and the packet that printed it while that packet waits:
-    # only the launch clears it. A packet of another review run starts clean, or the stale flag would block that
-    # run's stop write.
-    pending_line = previous.get(PENDING_LAUNCH_KEY)
-    printed_by_waiting = any(waiting.get("asks_launch_line") == pending_line for waiting in waiting_packets)
-    if pending_line and (same_run or printed_by_waiting):
-        state[PENDING_LAUNCH_KEY] = pending_line
+    add_carried_keys(state, previous, packet_id)
     return state
-
-
-def carried_waiting_packets(previous):
-    """The packets still waiting for their asks to be answered when a different packet replaces `previous`: the ones
-    `previous` already kept, then `previous` itself when it holds unanswered asks. Oldest first, one flat list."""
-    carried = list(previous.get("waiting_packets") or [])
-    if has_unanswered_asks(previous):
-        carried.append({key: value for key, value in previous.items() if key != "waiting_packets"})
-    return carried
 
 
 def print_logged(notes):
@@ -574,7 +549,10 @@ def scoped_rerun_lines(packet, state):
 
     touched_text = dict.fromkeys(fix_files, "touched by the capped run's fixes")
     file_flags = " ".join(f"--file {shlex.quote(path)}" for path in changed)
-    lines = [f"Launch line: {REVIEW_FIX_COMMAND} launch --repo {shlex.quote(str(repo))} --iter 0 {file_flags} --detach",
+    run_notes = review_launch.relaunch_run_notes(relaunch_args)
+    notes_flag = f" --run-notes {shlex.quote(run_notes)}" if run_notes else ""
+    lines = [f"Launch line: {REVIEW_FIX_COMMAND} launch --repo {shlex.quote(str(repo))} --iter 0 {file_flags}"
+             f"{notes_flag} --detach",
              "Handoff lines (write exactly these):", "handoff:", "  files:",
              *handoff_files.file_entry_lines(changed, touched_text, "changed in the working tree against HEAD")]
     lines += ["  tests-run: none", f"  flagged: the open class - {one_line('; '.join(packet['open_classes']))}",

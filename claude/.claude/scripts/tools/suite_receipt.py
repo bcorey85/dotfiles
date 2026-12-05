@@ -4,7 +4,7 @@
        suite_receipt.py dirty <repo> <branch>
        suite_receipt.py --help
 
-The receipt of each `tests/run.sh` run, so a merge check can skip a suite rerun on a tree that already ran green.
+The receipt of each unsplit `tests/run.sh` run, so a merge check can skip a rerun on a tree that already ran green.
 
 `tree` prints the git tree hash of the work tree that holds <repo> as it stands: tracked files with their edits and
 untracked files that are not ignored. It never touches the repo's own index.

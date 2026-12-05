@@ -50,6 +50,36 @@ def parse_object(line):
     return record if isinstance(record, dict) else None
 
 
+class TranscriptReadError(ValueError):
+    """A transcript file that cannot be read or has a bad line; the message names the file and line."""
+
+
+def strict_rows(file):
+    """The (line number, row) pairs of one transcript. Rows split on "\\n" only: a row can hold U+2028. A last line
+    with no newline that does not parse is a torn write and is left out; any other bad line raises
+    TranscriptReadError."""
+    try:
+        data = file.read_bytes()
+    except OSError as error:
+        raise TranscriptReadError(f"{file}: cannot read ({error})") from None
+    lines = data.split(b"\n")
+    rows = []
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            if number == len(lines):
+                continue
+            raise TranscriptReadError(
+                f"{file}:{number}: not JSON ({error}); expected one JSON object per line") from None
+        if not isinstance(row, dict):
+            raise TranscriptReadError(f"{file}:{number}: expected one JSON object per line")
+        rows.append((number, row))
+    return rows
+
+
 def records_backward(mapped, needle, start=0, also=b""):
     """A FoundRecord for each line at or after offset `start` that holds `needle` and `also`, last line first and
     once per line. A line that is not a JSON object is skipped; `also` is tested before the parse."""

@@ -442,3 +442,7 @@ function theme-mode() {
 # no-agent-summary: stop Claude Code's agent_summary side-query (gist flamerix-ai/c3905705)
 [[ -f $HOME/.local/share/no-agent-summary.js ]] &&
   export BUN_OPTIONS="${BUN_OPTIONS:+$BUN_OPTIONS }--preload=$HOME/.local/share/no-agent-summary.js"
+
+
+# Added by Antigravity CLI installer
+export PATH="/home/brandon/.local/bin:$PATH"

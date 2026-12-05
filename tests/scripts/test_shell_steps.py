@@ -50,6 +50,14 @@ class PlacedCommandsTest(unittest.TestCase):
             self.assertEqual(placed("(cd x; echo 1 > y); ls", skip_unread=True), [(["ls"], "/start")])
             self.assertEqual(placed("(echo 1 > y; cd x); ls", skip_unread=True), [(["ls"], "/start")])
 
+    def test_on_unread_gets_the_bad_step_and_nothing_goes_to_stderr(self):
+        handed = []
+        with unittest.mock.patch("sys.stderr") as stderr:
+            found = placed("echo 1 > x; ls", skip_unread=True, on_unread=handed.append)
+        self.assertEqual(found, [(["ls"], "/start")])
+        self.assertEqual(handed, ["echo 1 > x"])
+        stderr.write.assert_not_called()
+
     def test_cd_as_a_path_part_is_no_move(self):
         with unittest.mock.patch("sys.stderr"):
             self.assertEqual(placed("echo 1 > ./cd/y; ls", skip_unread=True), [(["ls"], "/start")])

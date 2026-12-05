@@ -119,7 +119,7 @@ class GuidanceRulesTest(unittest.TestCase):
 
     def test_a_main_push_line_waits_for_the_branch_s_verify_branch_and_non_negotiables_results(self):
         text = guidance_text("orchestration.md")
-        self.assertIn("only after the branch reports `/verify-branch` done and, where the repo's CLAUDE.md names a "
+        self.assertIn("only after the branch reports `/close-branch` done and, where the repo's CLAUDE.md names a "
                       "non-negotiables check, that check passed", text)
         self.assertIn("A green gate or CI run alone never produces that line.", text)
 
@@ -249,13 +249,11 @@ class GuidanceRulesTest(unittest.TestCase):
         self.assertIn("fix", fork_skills)
 
     def test_branch_end_skills_run_adr_after_the_pr_and_end_with_status_on_the_plan_folder(self):
-        for skill in ("verify-branch", "close-branch"):
-            text = guidance_text(f"skills/{skill}/SKILL.md")
-            with self.subTest(skill=skill):
-                self.assertIn("adr_flow.py status <plan folder>", text)
-                self.assertIn("Once the PR exists" if skill == "close-branch" else "once the PR exists", text)
-                self.assertNotIn("After the PR exists, `/adr`", text)
-        self.assertIn("## Step 7: ADR after the PR", guidance_text("skills/close-branch/SKILL.md"))
+        text = guidance_text("skills/close-branch/SKILL.md")
+        self.assertIn("adr_flow.py status <plan folder>", text)
+        self.assertIn("Once the PR exists", text)
+        self.assertNotIn("After the PR exists, `/adr`", text)
+        self.assertIn("## Step 7: ADR after the PR", text)
 
     def test_fix_with_no_findings_no_handoff_and_no_resume_stops_at_once_and_starts_no_loop(self):
         text = guidance_text("skills/fix/SKILL.md")

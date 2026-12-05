@@ -402,6 +402,7 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         """The settings the prompt header gives; build_loop overwrites them."""
         self.later_phase_files = set()  # the plan's later-phase files, which no coder pass may edit
         self.guidance = ""
+        self.run_notes = ""
         self.test_strategy = ""  # the plan's test strategy section, which only the test reviewer gets
         self.change = None  # ChangeUnderReview: the lines the change adds, which the fix passes must not remove
         self.reviewers = REVIEWERS_HEADLESS  # who runs the reviewers: REVIEWERS_HEADLESS or REVIEWERS_MAIN
@@ -457,7 +458,8 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         nearest = nearest_functions_text(self.repo, self.review_base, owned) if first_smell else ""
         prompt = reviewer_prompt(self.repo, agent, owned, self.prior_issues, self.round_two_fix_diff_path,
                                  tuple(ask.text for ask in self.asks), self.brief, self.test_strategy,
-                                 tuple(self.no_code_rulings), self.ruled_out, nearest, self.review_base)
+                                 tuple(self.no_code_rulings), self.ruled_out, nearest, self.review_base,
+                                 self.run_notes)
         lens = getattr(owned, "lens", "")
         if lens:
             prompt += "\n" + lens
@@ -678,7 +680,7 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         return coder_prompt(self.repo, issue_texts, [nit.text for nit in nits], files_in_scope,
                             self.out / "coder-briefs" / call_name, self.gate_env, self.later_phase_files,
                             self.guidance, self.coder_held_files(), no_code_numbers(findings), named, self.ruled_out,
-                            adopted_numbers(findings, self.adopted))
+                            adopted_numbers(findings, self.adopted), self.run_notes)
 
     def fix_round(self, round_fix, round_nits):
         """The coder pass on the round's merged fixes, and the plan for the next round. Returns False when the loop

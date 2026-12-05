@@ -93,8 +93,6 @@ master. All artifacts persist in `docs/plans/<slug>/`.
 
 GO-LEAN skips phases 4 and 5. Research always runs before design.
 
-Commit the plan directory here if you want it on the branch before code starts.
-
 ### 3. `/clear`, then `/code docs/plans/<slug>/spec.md` — one phase at a time
 
 Each phase runs this sequence:

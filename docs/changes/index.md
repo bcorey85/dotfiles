@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1369 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1407 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-11-30, [Two or more questions to the user are marked, numbered and split](notes/2026-11-30-two-or-more-questions-to-the-user-are-marked.md).
+Latest change: 2026-12-04, [Hillclimb records a sighting on each open match that clears the bar](notes/2026-12-04-hillclimb-records-a-sighting-on-each-open-match.md).
 
 ## Top gains
 

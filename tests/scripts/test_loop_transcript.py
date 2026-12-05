@@ -183,5 +183,19 @@ class WrittenPathsTest(unittest.TestCase):
         self.assertEqual(succeeded, {"/r/done.py", "/r/cut_off.py"})
 
 
+class BackgroundForkIdTest(unittest.TestCase):
+    def test_background_fork_id_reads_only_a_background_forked_result(self):
+        real = {"status": "forked", "background": True, "agentId": "a1"}
+        cases = (("the real dict", real, "a1"),
+                 ("foreground", {**real, "background": False}, None),
+                 ("other status", {**real, "status": "done"}, None),
+                 ("no agentId", {"status": "forked", "background": True}, None),
+                 ("a string", "forked", None),
+                 ("None", None, None))
+        for label, result, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(loop_transcript.background_fork_id(result), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

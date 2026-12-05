@@ -5,7 +5,7 @@
 # docs/eng-specs/ is the pre-rename root; both are searched so repos that have
 # not migrated keep resolving. Drop the legacy root once none remain.
 #
-# A repo with no docs/plans keeps its plan folders in the git-dir root,
+# A repo with no docs/plans that also does not ignore docs/plans/<slug> keeps its plan folders in the git-dir root,
 # <git dir>/claude-plans/, where <git dir> is `git rev-parse --path-format=absolute --git-dir`
 # of the current folder (a linked worktree has its own). The root survives a reboot and adds
 # no file to the tracked tree. Lookups print docs/plans paths relative and git-dir paths absolute;
@@ -20,7 +20,8 @@
 #   (empty)   infer ticket from the current branch name (TICKET-NUM-prefix)
 #   --home    <slug> is non-empty, not '.' or '..', no '/'.
 #             Prints, ABSOLUTE, where a new plan folder for <slug> goes: <top>/docs/plans/<slug>
-#             when the repo top level has a docs/plans directory, else <git dir>/claude-plans/<slug>.
+#             when the repo top level has a docs/plans directory, or git ignores docs/plans/<slug>,
+#             else <git dir>/claude-plans/<slug>.
 #             Outside a git repo: $PWD/docs/plans/<slug> when ./docs/plans exists, else exit 2
 #
 # exit 0: exactly one task DIRECTORY match, printed on stdout. The plan inside
@@ -63,6 +64,10 @@ if [ "${1:-}" = "--home" ]; then
   esac
   top=$(git rev-parse --show-toplevel 2>/dev/null || true)
   if [ -n "$top" ] && [ -d "$top/$specs" ]; then
+    printf '%s\n' "$top/$specs/$slug"
+    exit 0
+  fi
+  if [ -n "$top" ] && git -C "$top" check-ignore -q "$specs/$slug/"; then
     printf '%s\n' "$top/$specs/$slug"
     exit 0
   fi

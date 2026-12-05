@@ -45,6 +45,7 @@ TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
 import git_raw_diff
 import land_lane
+import land_queue_close
 import merge_gate_paths
 import merge_gate_state
 import script_utils
@@ -441,12 +442,14 @@ def print_stop(stop, lane, main, args):
     return EXIT_USER if stop.to_user else EXIT_FAILED
 
 
-def finish_landing(landed, main, args):
-    """Print the summary of a pushed pass, record the gate merge, and pull the main checkout; the exit code."""
+def finish_landing(landed, lane, main, args):
+    """Print the summary of a pushed pass, record the gate merge, pull the main checkout, and close landed queue
+    items; the exit code."""
     merge_gate_state.record_merge(landed.commit, args.base)
     short = landed.commit[:7]
     say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
     if land_lane.pull_main(str(main)) == 0:
+        land_queue_close.close_landed_queue_items(lane, landed.base_sha, landed.commit, args.base, prefix=PREFIX)
         return EXIT_LANDED
     quoted_command = shlex.join(["git", "-C", str(main), "pull", "--rebase=merges", "--autostash"])
     say(f"{args.base} pushed {short}; main checkout pull failed: {quoted_command}")
@@ -484,7 +487,7 @@ def land_with_checks(lane, args):
         return EXIT_LANDED
     except land_lane.LandError as stop:
         return print_stop(stop, lane, main, args)
-    return finish_landing(landed, main, args)
+    return finish_landing(landed, lane, main, args)
 
 
 def main(argv):

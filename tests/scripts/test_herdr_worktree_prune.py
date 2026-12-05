@@ -282,10 +282,14 @@ class Lab:
             raise AssertionError(f"lanes {args} failed: {done.stderr}")
         return done
 
-    def open_lane(self, name, tree, base_commit=None):
-        base_arguments = ["--base-commit", base_commit] if base_commit else []
+    def open_lane(self, name, tree, base_commit=None, base_branch=None, branch=None):
+        extra = []
+        if base_commit:
+            extra += ["--base-commit", base_commit]
+        if base_branch:
+            extra += ["--base-branch", base_branch]
         self.lanes("add", "--name", name, "--worktree", str(tree), "--main-checkout", str(self.main),
-                   "--branch", f"feature/{name}", *base_arguments)
+                   "--branch", branch or f"feature/{name}", *extra)
 
     def prune(self, *args, cwd=None, env=None):
         return subprocess.run([str(HERDR_WORKTREE_PRUNE), *args], cwd=str(cwd or self.main), env=env or self.env,
@@ -463,7 +467,7 @@ class CheckedOutBranchMergeTest(PruneTestCase):
 
         self.assertFalse(merged.exists(), applied.stdout + applied.stderr)
         self.assertTrue(unmerged.exists())
-        self.assertIn("1 commits not on origin/main nor on feature/lane-a; a squash", line_of(applied, unmerged))
+        self.assertIn("1 commits not on origin/main; a squash", line_of(applied, unmerged))
 
     def test_a_tip_ahead_of_its_upstream_and_held_only_by_the_checked_out_branch_names_that_branch(self):
         self.lab.git(self.lab.main, "checkout", "-q", "-b", "bench-base")
@@ -555,7 +559,7 @@ class CheckedOutBranchMergeTest(PruneTestCase):
         applied = self.lab.prune("--apply")
 
         self.assert_kept_and_untouched(unmerged, "feature/lane-b", applied, "commits not on origin/main")
-        self.assertIn("2 commits not on origin/main nor on feature/lane-a; a squash", line_of(applied, unmerged))
+        self.assertIn("3 commits not on origin/main; a squash", line_of(applied, unmerged))
 
     def test_branch_mode_does_not_delete_a_branch_merged_only_into_the_checked_out_branch(self):
         self.lab.git(self.lab.main, "checkout", "-q", "-b", "bench-base")
@@ -582,32 +586,55 @@ class LinkedIntegrationMergeTest(PruneTestCase):
     def test_a_worktree_merged_into_a_linked_worktree_branch_is_removed_with_its_branch(self):
         integration = self.integration_lab()
         lane = self.lab.lane("lane-a")
+        self.lab.open_lane("lane-a", lane, base_branch="integration")
         self.merge_into_integration(integration, "feature/lane-a")
 
-        unpushed = json.loads(self.lab.prune("--check", str(lane)).stdout)
+        unpushed = json.loads(self.lab.prune("--check", str(lane), "--lane", "lane-a").stdout)
         self.lab.git(integration, "push", "-q", "origin", "integration")
-        checked = json.loads(self.lab.prune("--check", str(lane)).stdout)
-        listed = self.lab.prune()
-        applied = self.lab.prune("--apply")
+        checked = json.loads(self.lab.prune("--check", str(lane), "--lane", "lane-a").stdout)
+        removed = self.lab.prune("--remove", str(lane), "--lane", "lane-a")
 
         self.assertEqual((unpushed["verdict"], unpushed["code"]), ("keep", "not pushed"))
         self.assertEqual(checked["verdict"], "remove", checked)
-        self.assertTrue(line_of(listed, lane).startswith("remove"), listed.stdout)
-        self.assertFalse(lane.exists(), applied.stdout + applied.stderr)
+        self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
+        self.assertFalse(lane.exists(), removed.stdout + removed.stderr)
         self.assertNotIn("feature/lane-a", self.lab.branches())
         self.assertTrue(integration.exists())
+
+    def test_plain_child_of_linked_integration_keeps_it_while_recorded_lane_credits_it(self):
+        integration = self.integration_lab()
+        self.lab.commit(integration, "integration.txt")
+        child = self.lab.lane("plain-child", commits=0)
+        self.lab.git(child, "reset", "-q", "--hard", "integration")
+        self.lab.commit(child, "child.txt")
+
+        lane = self.lab.lane("lane-on-i", commits=0)
+        self.lab.git(lane, "reset", "-q", "--hard", "integration")
+        self.lab.commit(lane, "lane.txt")
+        self.lab.open_lane("lane-on-i", lane, base_branch="integration")
+        self.merge_into_integration(integration, "feature/lane-on-i")
+        self.lab.git(integration, "push", "-q", "origin", "integration")
+
+        applied = self.lab.prune("--apply")
+        checked_lane = json.loads(self.lab.prune("--check", str(lane), "--lane", "lane-on-i").stdout)
+        removed_lane = self.lab.prune("--remove", str(lane), "--lane", "lane-on-i")
+
+        self.assert_kept_and_untouched(integration, "integration", applied, "commits not on origin/main")
+        self.assertEqual(checked_lane["verdict"], "remove", checked_lane)
+        self.assertEqual(removed_lane.returncode, 0, removed_lane.stdout + removed_lane.stderr)
+        self.assertFalse(lane.exists())
+        self.assertNotIn("feature/lane-on-i", self.lab.branches())
 
     def test_a_fresh_lane_cut_from_the_linked_worktree_branch_is_kept(self):
         integration = self.integration_lab()
         self.lab.commit(integration, "integration.txt")
         fresh = self.lab.lane("lane-fresh", commits=0)
         self.lab.git(fresh, "reset", "-q", "--hard", "integration")
+        self.lab.open_lane("lane-fresh", fresh, base_branch="integration")
 
         applied = self.lab.prune("--apply")
 
-        self.assert_kept_and_untouched(fresh, "feature/lane-fresh", applied, "0 commits not on origin/main")
-        self.assertNotIn("nor on feature/lane-fresh", line_of(applied, fresh))
-        self.assertIn("nor on integration", line_of(applied, fresh))
+        self.assert_kept_and_untouched(fresh, "feature/lane-fresh", applied, "lane lane-fresh is open")
 
     def test_the_branch_delete_after_a_removal_counts_a_linked_worktree_branch(self):
         integration = self.integration_lab()
@@ -688,8 +715,20 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         integration = self.integration_lab()
         lane = self.lab.lane("lane-a")
         self.merge_into_integration(integration, "feature/lane-a")
+        self.lab.git(integration, "push", "-q", "origin", "integration")
         counter = self.root / "lanes-calls"
         stub = self.root / "stub-fails-late.py"
+        lane_entry = {
+            "name": "lane-a",
+            "worktree": str(lane),
+            "main_checkout": str(self.lab.main),
+            "branch": "feature/lane-a",
+            "brief": "brief",
+            "session_id": "",
+            "reports_to": "",
+            "started_at": "2026-12-04T00:00:00-06:00",
+            "base_branch": "integration",
+        }
         stub.write_text(
             "import json, pathlib, sys\n"
             f"counter = pathlib.Path({str(counter)!r})\n"
@@ -697,19 +736,17 @@ class LinkedIntegrationMergeTest(PruneTestCase):
             "counter.write_text(str(calls + 1))\n"
             "if calls >= 2:\n"
             "    sys.exit(1)\n"
-            "print(json.dumps({'lanes': []}))\n")
+            f"print(json.dumps({{'lanes': [{lane_entry!r}]}}))\n")
         self.lab.env["HERDR_LANES_CLI"] = str(stub)
 
-        applied = self.lab.prune("--apply")
+        removed = self.lab.prune("--remove", str(lane), "--lane", "lane-a")
 
-        self.assertFalse(lane.exists(), applied.stdout + applied.stderr)
+        self.assertFalse(lane.exists(), removed.stdout + removed.stderr)
         self.assertIn("feature/lane-a", self.lab.branches())
-        self.assertIn("The worktree is gone", applied.stdout)
+        self.assertIn("branch feature/lane-a kept (not merged)", removed.stdout)
 
     def test_apply_removes_a_merged_tree_without_force(self):
-        integration = self.integration_lab()
-        lane = self.lab.lane("lane-a")
-        self.merge_into_integration(integration, "feature/lane-a")
+        lane = self.lab.merged_lane("lane-a")
         self.add_plan_file(lane, "lane-a")
         git_log = self.root / "git-calls.log"
         write_stub(self.lab.bin_dir / "git", STUB_GIT_LOGGING_CALLS)
@@ -738,9 +775,7 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         self.assertTrue(plan_file.exists())
 
     def test_a_refused_worktree_remove_names_the_plan_files_already_deleted(self):
-        integration = self.integration_lab()
-        lane = self.lab.lane("lane-a")
-        self.merge_into_integration(integration, "feature/lane-a")
+        lane = self.lab.merged_lane("lane-a")
         plan_file = self.add_plan_file(lane, "lane-a")
         write_stub(self.lab.bin_dir / "git", STUB_GIT_FAILING_ONE_REMOVAL)
         self.lab.env.update({"FAIL_PATH": str(lane), "REAL_GIT": REAL_GIT})
@@ -755,12 +790,9 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         self.assertFalse(plan_file.exists())
 
     def test_untracked_plan_files_of_a_merged_branch_are_deleted_and_the_tree_removed(self):
-        integration = self.integration_lab()
-        lane = self.lab.lane("lane-a")
-        self.merge_into_integration(integration, "feature/lane-a")
+        lane = self.lab.merged_lane("lane-a")
         plan_file = self.add_plan_file(lane, "lane-a")
         nested_file = self.add_plan_file(lane, "lane-a", "sub/notes.md")
-        self.lab.git(integration, "push", "-q", "origin", "integration")
 
         checked = json.loads(self.lab.prune("--check", str(lane)).stdout)
         self.assertTrue(plan_file.exists())
@@ -774,9 +806,7 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         self.assertNotIn("feature/lane-a", self.lab.branches())
 
     def test_a_nested_repo_under_the_plan_folder_keeps_the_tree_and_its_plan_files(self):
-        integration = self.integration_lab()
-        lane = self.lab.lane("lane-a")
-        self.merge_into_integration(integration, "feature/lane-a")
+        lane = self.lab.merged_lane("lane-a")
         plan_file = self.add_plan_file(lane, "lane-a")
         nested = lane / "docs" / "plans" / "lane-a" / "sub"
         nested.mkdir()
@@ -792,9 +822,7 @@ class LinkedIntegrationMergeTest(PruneTestCase):
 
     @unittest.skipIf(os.geteuid() == 0, "root ignores directory permissions")
     def test_a_plan_file_that_cannot_be_deleted_fails_the_tree_and_keeps_it_and_its_branch(self):
-        integration = self.integration_lab()
-        lane = self.lab.lane("lane-a")
-        self.merge_into_integration(integration, "feature/lane-a")
+        lane = self.lab.merged_lane("lane-a")
         plan_file = self.add_plan_file(lane, "lane-a")
         plan_file.parent.chmod(0o555)
         self.addCleanup(plan_file.parent.chmod, 0o755)
@@ -826,9 +854,8 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         self.assert_kept_and_untouched(lane, "feature/lane-a", applied, "commits not on origin/main")
 
     def test_a_slashed_branch_names_the_plan_folder_by_its_last_segment_only(self):
-        integration = self.integration_lab()
         lane = self.lab.lane("lane-a", branch="fix/deep/lane-a")
-        self.merge_into_integration(integration, "fix/deep/lane-a")
+        self.lab.merge("fix/deep/lane-a")
         self.add_plan_file(lane, "lane-a")
 
         applied = self.lab.prune("--apply")
@@ -836,9 +863,7 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         self.assertFalse(lane.exists(), applied.stdout + applied.stderr)
 
     def test_another_untracked_file_keeps_a_merged_tree_and_its_plan_files(self):
-        integration = self.integration_lab()
-        lane = self.lab.lane("lane-a")
-        self.merge_into_integration(integration, "feature/lane-a")
+        lane = self.lab.merged_lane("lane-a")
         plan_file = self.add_plan_file(lane, "lane-a")
         self.add_plan_file(lane, "other-lane")
 
@@ -848,13 +873,10 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         self.assertTrue(plan_file.exists())
 
     def test_a_modified_or_staged_file_keeps_a_merged_tree_with_plan_files(self):
-        integration = self.integration_lab()
-        lane = self.lab.lane("lane-a")
-        self.merge_into_integration(integration, "feature/lane-a")
+        lane = self.lab.merged_lane("lane-a")
         plan_file = self.add_plan_file(lane, "lane-a")
         (lane / "lane-a-0.txt").write_text("changed\n")
-        staged = self.lab.lane("lane-b")
-        self.merge_into_integration(integration, "feature/lane-b")
+        staged = self.lab.merged_lane("lane-b")
         self.add_plan_file(staged, "lane-b")
         (staged / "new.txt").write_text("new\n")
         self.lab.git(staged, "add", "new.txt")
@@ -955,6 +977,20 @@ class KeptTreeTest(PruneTestCase):
         plain = self.lab.git(self.lab.main, "worktree", "remove", str(tree), check=False)
         self.assertNotEqual(plain.returncode, 0, "plain git worktree remove accepted a tree with a submodule")
         self.assertTrue(tree.exists())
+
+    def test_empty_gitlinks_without_modules_dir_are_removed(self):
+        sub_tip = self.lab.root_commit()
+        self.lab.git(self.lab.main, "update-index", "--add", "--cacheinfo", f"160000,{sub_tip},runs/empty-tree")
+        self.lab.git(self.lab.main, "commit", "-q", "-m", "track empty gitlink")
+        self.lab.git(self.lab.main, "push", "-q", "origin", "main")
+        tree = self.lab.merged_lane("lane-a")
+
+        checked = json.loads(self.lab.prune("--check", str(tree)).stdout)
+        applied = self.lab.prune("--apply")
+
+        self.assertEqual(checked["verdict"], "remove", checked)
+        self.assertFalse(tree.exists(), applied.stdout + applied.stderr)
+        self.assertNotIn("feature/lane-a", self.lab.branches())
 
     def test_an_untracked_nested_repo_keeps_the_tree(self):
         tree = self.lab.merged_lane("lane-a")

@@ -19,7 +19,7 @@ import script_utils
 
 LOCK_TIMEOUT_SECONDS = 10
 FIELDS = ("name", "worktree", "main_checkout", "branch", "brief", "session_id", "reports_to", "started_at")
-OPTIONAL_FIELDS = ("base_commit", "orchestrator")
+OPTIONAL_FIELDS = ("base_commit", "base_branch", "orchestrator")
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 STARTED_AT_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$")
 COMMIT_ID_PATTERN = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
@@ -113,6 +113,7 @@ FIELD_RULES = {
     "reports_to": (_is_text, "a string, empty when no session started the lane"),
     "started_at": (_is_iso_with_offset, "an ISO-8601 time with offset, to the second"),
     "base_commit": (_is_commit_id, "a full lowercase hex commit id (40 or 64 digits)"),
+    "base_branch": (_is_non_empty_text, "a non-empty string"),
     "orchestrator": (_is_non_empty_text, "a session id, a non-empty string"),
 }
 
@@ -268,10 +269,11 @@ def _existing_entry(name):
     return lane
 
 
-def add_entry(name, worktree, main_checkout, branch, brief, reports_to, base_commit=None, orchestrator=None):
+def add_entry(name, worktree, main_checkout, branch, brief, reports_to, base_commit=None, orchestrator=None,
+              base_branch=None):
     """Write a new entry with an empty session id and return it. `base_commit`, the commit the branch started from,
-    and `orchestrator`, the session id of the owning session, are stored only when given. Raises LaneExistsError when
-    an entry of that name
+    `base_branch`, the branch it started from, and `orchestrator`, the session id of the owning session, are stored
+    only when given. Raises LaneExistsError when an entry of that name
     has a worktree folder that exists; an entry whose folder is gone is replaced."""
     lane = {
         "name": name,
@@ -285,6 +287,8 @@ def add_entry(name, worktree, main_checkout, branch, brief, reports_to, base_com
     }
     if base_commit is not None:
         lane["base_commit"] = base_commit
+    if base_branch is not None:
+        lane["base_branch"] = base_branch
     if orchestrator is not None:
         lane["orchestrator"] = orchestrator
     with _locked():

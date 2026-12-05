@@ -41,6 +41,7 @@ def build_parser():
     add.add_argument("--branch", required=True)
     add.add_argument("--reports-to", default="")
     add.add_argument("--base-commit", default=None, help="the commit the lane branch starts from")
+    add.add_argument("--base-branch", default=None, help="the branch the lane starts from")
     add.add_argument("--orchestrator", default=None, help="the session id of the session that owns the lane")
 
     set_orchestrator = verbs.add_parser("set-orchestrator", help="record a live session as the lane's owner")
@@ -81,7 +82,7 @@ def run_add(args):
     brief = read_brief_from_stdin()
     try:
         lane = lane_entries.add_entry(args.name, args.worktree, args.main_checkout, args.branch, brief,
-                                      args.reports_to, args.base_commit, args.orchestrator)
+                                      args.reports_to, args.base_commit, args.orchestrator, args.base_branch)
     except lane_entries.LaneExistsError as error:
         print(f"lanes: {error}", file=sys.stderr)
         return 1

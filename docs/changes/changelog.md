@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1430 changes
+1431 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -56,6 +56,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [herdr-worktree-prune credits linked branches only for recorded lane base and allows empty gitlinks](notes/2026-12-04-herdr-worktree-prune-credits-linked-branches-only.md) [script/herdr-worktree-prune] Record base_branch in lane entries so prune credits a linked branch only when it is the judged lane's base, and allow removing clean worktrees whose 160000 gitlinks are all empty folders with no modules dir.
 * [Review loop skips lens split on tiny or docs-only diffs and scopes UI lenses to UI files](notes/2026-12-04-review-loop-skips-lens-split-on-tiny-or-docs-only.md) [script/review-loop-plan] Skip the two-reviewer lens split on tiny or docs-only diffs, and send backend lenses instead of UI/CSS lenses when no UI file is in the diff.
 * [code_wait returns under subagent Bash timeouts and as soon as the loop packet is ready](notes/2026-12-04-code-wait-returns-under-subagent-bash-timeouts-and.md) [script/code-wait] Cap code_wait.WAIT_SECONDS at 90 s so subagent Bash calls with 110-115 s timeouts return in the foreground, and return from follow_run as soon as final_output() is ready instead of waiting for process exit.
 * [Review loop skips closure on nit/test-only fixes and keeps test-gap open without a test file](notes/2026-12-04-review-loop-skips-closure-on-nit-test-only-fixes.md) [script/review-loop-closure] Skip the Sonnet class-closure session when every fixed finding is a comment, docstring, formatting, or test-only fix, and keep test-gap findings open when the fix diff touches no test file.

@@ -362,6 +362,22 @@ class RefactorFlowTest(unittest.TestCase):
         row_kinds = sorted(row["kind"] for row in self.finding_rows())
         self.assertEqual(row_kinds, ["finding", "run"])
 
+    def test_log_template_does_not_write_an_escape_row_by_default(self):
+        flow = load_script_module()
+        help_done = self.flow("log", "--help")
+        self.assertEqual(help_done.returncode, 0, help_done.stderr)
+        after_start = help_done.stdout.split(flow.refactor_log_input.TEMPLATE_START + "\n", 1)[1]
+        template_text = after_start.split("\n" + flow.refactor_log_input.TEMPLATE_END, 1)[0]
+        template = json.loads(template_text)
+        template["findings"][0]["disposition"] = "accept"
+        template["findings"][0]["actioned"] = "none"
+        self.pushed_feature_branch({"src/orders.py": "x = 1\n"})
+
+        done = self.log("branch", template)
+
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.escape_rows(), [])
+
     def test_the_log_grammar_lives_in_refactor_log_input(self):
         flow = load_script_module()
         self.assertIs(flow.RefactorFlowError, flow.refactor_log_input.RefactorFlowError)

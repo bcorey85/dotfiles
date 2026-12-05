@@ -26,12 +26,20 @@ import numstat
 import plan_format
 import script_utils
 import verify_common as vc
+import verify_scope
 
 USAGE = __doc__.splitlines()[0]
 REVIEW_PROMPT = ("Branch-wide peer review, report only: review the whole branch diff against its base branch (git diff "
                  "{base}...HEAD), backend and frontend together. This is the only review of cross-phase interactions. "
                  "Label each finding blocker/ask/fix/nit, with file:line, a concrete failure scenario and a proposed "
                  "change; each blocker states its firing precondition and reproduction. Do not edit files.")
+SCOPED_MERGE_REVIEW_PROMPT = (
+    "Scoped merge peer review, report only: HEAD ({head}) is a clean merge of {base_ref} onto the reviewed commit "
+    "{prev_head}. Review ONLY (1) files both sides changed (`git diff {prev_head}..HEAD -- <files>`) and (2) this "
+    "branch's callers of code the merge changed (`git diff {prev_base}..{merge_parent}`). Do not re-review unchanged "
+    "branch code. Label each finding blocker/ask/fix/nit, with file:line, a concrete failure scenario and a proposed "
+    "change; each blocker states its firing precondition and reproduction. Do not edit files."
+)
 VERIFIER_RUN_RULES = (
     "Run each Automated Verification command the plan lists, as written. Beyond those, run only the file of a "
     "covering test that the plan's commands do not run. Run no other test and no suite sweep of your own.",
@@ -282,6 +290,7 @@ def print_plan(context):
     lines.append(f"base: {context['baseRef']} (merge-base {context['mergeBase'][:10]})")
     gate_env_text = plan_format.gate_env_text(context["gateEnv"])
     gate_env_lines = ["  " + line for line in gate_env_text.splitlines()]
+    size_lines = ["  " + line for line in verify_scope.input_size_lines(context["inputSizes"], context["mergeBase"])]
     diff = context["diff"]
     lines.append(
         f"diff: {diff['files']} files, +{diff['insertions']} -{diff['deletions']} (diff_loc={diff['diffLoc']}); "
@@ -299,11 +308,26 @@ def print_plan(context):
 
     step = 1
     if not context["review"]["ran"]:
+        merge_scope = context.get("cleanMergeReview")
         lines.append(f"STEP {step}: branch-wide code review has NOT run on this tree "
                      f"({context['review']['reason']}).")
         lines.append("  Dispatch Agent subagent_type=code-reviewer (omit model) with this prompt:")
         lines.append("  ---")
-        lines.append("  " + REVIEW_PROMPT.format(base=context["mergeBase"]))
+        if merge_scope:
+            lines.append("  " + SCOPED_MERGE_REVIEW_PROMPT.format(
+                head=context["head"][:10], base_ref=context["baseRef"],
+                prev_head=merge_scope["prevHead"][:10], prev_base=merge_scope["prevBase"][:10],
+                merge_parent=merge_scope["mergeParent"][:10],
+            ))
+            both_text = ", ".join(merge_scope["bothSides"]) if merge_scope["bothSides"] else "none"
+            merge_text = ", ".join(merge_scope["mergeFiles"]) if merge_scope["mergeFiles"] else "none"
+            branch_text = ", ".join(merge_scope["branchFiles"]) if merge_scope["branchFiles"] else "none"
+            lines.append(f"  Files changed on both sides: {both_text}")
+            lines.append(f"  Files changed by the merge: {merge_text}")
+            lines.append(f"  Branch files to check for callers of merged changes: {branch_text}")
+        else:
+            lines.append("  " + REVIEW_PROMPT.format(base=context["mergeBase"]))
+        lines += size_lines
         lines += gate_env_lines
         if diff["uncommitted"]:
             lines.append(f"  {diff['uncommitted']} uncommitted file(s) are outside `base...HEAD`: also read `git diff` "
@@ -363,8 +387,20 @@ def print_plan(context):
         records = vc.review_records_read(context["review"])
         lines.append(f"  review state: not read from the ledger ({context['review']['reason']}); {records} "
                      "stood in. Name this skipped input in your report.")
+    lines += size_lines
     lines += gate_env_lines
-    lines += [f"  {ticket_line}" for ticket_line in criteria["ticketLines"]]
+    inc = context.get("incrementalVerify")
+    if inc:
+        sha = inc["verifiedHead"][:10]
+        changed_text = ", ".join(inc["changedFiles"])
+        lines.append(f"  incremental regrade: only files touched since {sha} ({changed_text}) changed.")
+        lines.append("  regrade ONLY these criteria, plus the plan's Automated Verification commands:")
+        lines += [f"  {ticket_line}" for ticket_line in inc["affectedLines"]]
+        lines.append(f"  carried over from {sha} (keep these verdicts in the final table without regrading):")
+        for row in inc["carriedOver"]:
+            lines.append(f"  - {row['item']} ({row['verdict']}, {row['file']}:{row['line']}, graded on {sha})")
+    else:
+        lines += [f"  {ticket_line}" for ticket_line in criteria["ticketLines"]]
     criteria_owner = criteria["criteriaOwner"]
     lines.append(f"  criteria owner: {criteria_owner['owner']} — {criteria_owner['rule']}")
     lines.append("  run rules:")
@@ -424,16 +460,30 @@ def main(argv):
     plan_rel = script_utils.repo_relative(top, plan_file) or str(plan_file)
     env_assignments = gate_env.repo_gate_env(top, script_utils.repo_relative(top, plan_path) if plan_path else None)
     head = vc.script_utils.git_output(top, "rev-parse", "HEAD")
+    input_sizes = verify_scope.measure_inputs(top, merge_base, ticket_path, plan_path, criteria_path,
+                                              mode in FOLDER_MODES)
+    clean_merge_review = (None if review["ran"]
+                          else verify_scope.clean_base_merge_scope(top, head, base_ref, diff, earlier_context))
+    plan_file_paths = [entry["path"] for entry in input_sizes["files"]]
+    incremental_verify = verify_scope.incremental_verifier_scope(top, head, diff, criteria, earlier_context,
+                                                                 plan_file_paths)
     context = {"repo": repo, "top": str(top), "head": head, "branch": branch, "note": note,
                "ticket": str(ticket_path) if ticket_path else None,
                "plan": str(plan_path) if plan_path else None, "planRel": plan_rel, "criteriaPath": criteria_path,
                "gateEnv": env_assignments,
                "baseRef": base_ref, "mergeBase": merge_base, "diff": diff, "criteria": criteria,
+               "inputSizes": input_sizes, "cleanMergeReview": clean_merge_review,
+               "incrementalVerify": incremental_verify,
                "excludeRel": exclude_rel, "notesEntries": notes_entries, "fingerprint": fingerprint, "review": review,
                "fullCheck": vc.full_check_state(top),
                "verifierOutputDir": str(fresh_verifier_output_dir(top)),
-               vc.REVIEW_LOGGED_TREE: review_logged_tree, vc.REVIEW_ASKS: earlier_context.get(vc.REVIEW_ASKS),
+               vc.REVIEW_LOGGED_TREE: review_logged_tree,
+               vc.REVIEW_LOGGED_HEAD: earlier_context.get(vc.REVIEW_LOGGED_HEAD),
+               vc.REVIEW_LOGGED_BASE: earlier_context.get(vc.REVIEW_LOGGED_BASE),
+               vc.REVIEW_ASKS: earlier_context.get(vc.REVIEW_ASKS),
                vc.REVIEW_ASKS_RULED_TREE: earlier_context.get(vc.REVIEW_ASKS_RULED_TREE),
+               vc.VERIFIED_HEAD: earlier_context.get(vc.VERIFIED_HEAD),
+               vc.VERIFIED_ROWS: earlier_context.get(vc.VERIFIED_ROWS),
                "logged": False, "escapes": earlier_escapes}
     vc.save_context(state_path, context)
     print(print_plan(context))

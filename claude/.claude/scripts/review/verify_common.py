@@ -23,7 +23,12 @@ REVIEW_GATE = "code-reviewer"
 REVIEW_ASKS_RULED_TREE = "reviewAsksRuledTree"
 # The saved-context keys verify-log writes for the tree a branch review logged and for the asks it left open.
 REVIEW_LOGGED_TREE = "reviewLoggedTree"
+REVIEW_LOGGED_HEAD = "reviewLoggedHead"
+REVIEW_LOGGED_BASE = "reviewLoggedBase"
 REVIEW_ASKS = "reviewAsks"
+# The saved-context keys verify-log writes for the last logged plan-verifier run (used for incremental regrade).
+VERIFIED_HEAD = "verifiedHead"
+VERIFIED_ROWS = "verifiedRows"
 # review_ran's reason when the ledger lists branch reviews on other trees only; review_state reads it to tell that
 # case from "no branch review logged".
 TREE_DIFFERS_REASON = "the tree differs from the one reviewed"

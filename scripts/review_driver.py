@@ -22,6 +22,11 @@ HARNESS_BIN = {
     "agy": "agy",
 }
 
+HARNESS_PROTECTED_FILES = {
+    "claude": ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "settings.json"),
+    "agy": ("AGENTS.md", "GEMINI.md"),
+}
+
 
 def run_core(*args):
     proc = subprocess.run([sys.executable, CORE, *args], capture_output=True, text=True)
@@ -126,6 +131,9 @@ def run_loop(
             start_args += ["--check", check_cmd]
         if notes:
             start_args += ["--notes", notes]
+        protected = HARNESS_PROTECTED_FILES.get(harness, ())
+        if protected:
+            start_args += ["--protected-files", *protected]
         _, step = run_core(*start_args)
     action = step["next"]
     opts = {"model": model, "effort": effort, "skip_permissions": skip_permissions}

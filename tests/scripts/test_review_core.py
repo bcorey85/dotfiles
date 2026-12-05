@@ -157,11 +157,11 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         with open(untracked, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "keep me\n")
 
-    def test_sensitive_file_fix_downgraded_to_ask(self):
+    def test_protected_file_passed_by_shell_downgrades_fix_to_ask(self):
         root, repo = self.make_repo(extra_files={"CLAUDE.md": "# rules\n"})
         write_text(os.path.join(repo, "CLAUDE.md"), "# rules\nline 2\n")
         state = os.path.join(root, "state.json")
-        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--protected-files", "CLAUDE.md")
         fpath = os.path.join(root, "f.json")
         write_findings(fpath, [{"file": "CLAUDE.md", "line": 2, "severity": "fix", "title": "Tweak", "detail": "edit"}])
         rc, rec, _ = run_core("record", "--state", state, "--in", fpath)

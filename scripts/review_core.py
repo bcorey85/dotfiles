@@ -3,7 +3,7 @@
 
 Zero LLM calls, zero Claude Code or agy dependencies. Both harnesses call this plain CLI:
 
-  start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT]
+  start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
   record  --state FILE --in FINDINGS_JSON
   rule    --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT]
   verify  --state FILE
@@ -24,7 +24,6 @@ DEFAULT_MAX_ROUNDS = 2
 MAX_SNAPSHOT_BYTES = 256 * 1024
 VALID_SEVERITIES = ("fix", "ask", "advisory")
 VALID_DECISIONS = ("accept", "reject")
-SENSITIVE_BASENAMES = frozenset(("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "settings.json"))
 
 FINDINGS_SCHEMA = {
     "type": "object",
@@ -140,8 +139,11 @@ def finding_id(item):
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
 
 
-def is_sensitive_file(rel_path):
-    return os.path.basename(rel_path) in SENSITIVE_BASENAMES
+def is_protected_file(rel_path, protected_files):
+    if not protected_files:
+        return False
+    base = os.path.basename(rel_path)
+    return rel_path in protected_files or base in protected_files
 
 
 def load_state(state_path):
@@ -203,6 +205,7 @@ def cmd_start(args):
         "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
         "check_cmd": args.check,
         "notes": args.notes,
+        "protected_files": sorted(set(args.protected_files or ())),
         "max_rounds": args.max_rounds,
         "round": 1,
         "phase": "review" if summary["files"] else "done",
@@ -247,12 +250,12 @@ def validate_finding_payload(payload):
     return [validate_one_finding(idx, raw) for idx, raw in enumerate(payload["findings"])]
 
 
-def resolve_finding_status(item, ruling):
+def resolve_finding_status(item, ruling, protected_files):
     if ruling == "reject":
         return "rejected"
     if ruling == "accept":
         return "fix"
-    if item["severity"] == "fix" and is_sensitive_file(item["file"]):
+    if item["severity"] == "fix" and is_protected_file(item["file"], protected_files):
         return "ask"
     return item["severity"]
 
@@ -273,7 +276,7 @@ def cmd_record(args):
         fid = finding_id(item)
         if fid in existing_ids:
             continue
-        status = resolve_finding_status(item, state["rulings"].get(fid))
+        status = resolve_finding_status(item, state["rulings"].get(fid), state.get("protected_files", ()))
         entry = {"id": fid, "round": state["round"], "status": status, **item}
         if state["round"] > 1 and item["file"] in last_fix_files:
             entry["fix_induced"] = True
@@ -442,6 +445,12 @@ def main(argv=None):
     p_start.add_argument("--state", required=True)
     p_start.add_argument("--check", default=None, help="optional repo test/lint check command")
     p_start.add_argument("--notes", default=None, help="optional caller run notes passed to reviewers and fixers")
+    p_start.add_argument(
+        "--protected-files",
+        nargs="*",
+        default=(),
+        help="harness-supplied basenames or paths whose fix findings downgrade to ask",
+    )
     p_start.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS)
     p_start.set_defaults(func=cmd_start)
 

@@ -397,6 +397,11 @@ def run_process(command, cwd, stdin=None, timeout=None, env=None, on_start=None)
     return ProcessResult(process.returncode, stdout, stderr)
 
 
+def run_git(cwd, *args, timeout=None, check=False):
+    """Run `git <args>` in `cwd`, capturing text stdout and stderr."""
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, check=check)
+
+
 def git_output(cwd, *args, timeout=None):
     """Standard output of `git <args>` run in cwd, without its trailing newlines, or None when git fails, is missing or
     takes longer than `timeout` seconds. A warning on stderr never becomes part of the answer. Paths come back as

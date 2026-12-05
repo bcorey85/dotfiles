@@ -19,7 +19,6 @@ with no output. CLAUDE_SKIP_HOOKS turns the hook off.
 import json
 import os
 import pathlib
-import subprocess
 import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
@@ -53,9 +52,8 @@ def is_trigger(command):
     return False
 
 
-def run_git(cwd, *args):
-    # Returns (exit code, stdout); stderr is dropped.
-    finished = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS)
+def _git_status_out(cwd, *args):
+    finished = script_utils.run_git(cwd, *args, timeout=GIT_TIMEOUT_SECONDS)
     return finished.returncode, finished.stdout
 
 
@@ -143,13 +141,13 @@ def is_dirty(row):
 def base_commit(cwd, row):
     head = row.get("head")
     if not is_dirty(row) and isinstance(head, str) and head:
-        code, _ = run_git(cwd, "cat-file", "-e", head + "^{commit}")
+        code, _ = _git_status_out(cwd, "cat-file", "-e", head + "^{commit}")
         if code == 0:
             return head
     date = row.get("date")
     if not isinstance(date, str) or not date:
         return None
-    code, out = run_git(cwd, "rev-list", "--reverse", "--since=" + date, "HEAD", "--", row["file"])
+    code, out = _git_status_out(cwd, "rev-list", "--reverse", "--since=" + date, "HEAD", "--", row["file"])
     landed = out.split()
     if code != 0 or not landed:
         return None
@@ -160,18 +158,18 @@ def code_unchanged(cwd, row):
     base = base_commit(cwd, row)
     if base is None:
         return False
-    code, tip = run_git(cwd, "rev-parse", "HEAD")
+    code, tip = _git_status_out(cwd, "rev-parse", "HEAD")
     if code == 0 and tip.strip() == base:
         # git log -L refuses an empty range, and nothing came after the base
         return True
     line = row["line"]
     span = f"{base}..HEAD"
     window_range = f"{max(1, line - WINDOW)},{line + WINDOW}:{row['file']}"
-    code, out = run_git(cwd, "log", "--format=%H", "-L", window_range, span)
+    code, out = _git_status_out(cwd, "log", "--format=%H", "-L", window_range, span)
     if code != 0:
         # git refuses a range past the end of the file; retry the one line before giving up
         line_range = f"{line},{line}:{row['file']}"
-        code, out = run_git(cwd, "log", "--format=%H", "-L", line_range, span)
+        code, out = _git_status_out(cwd, "log", "--format=%H", "-L", line_range, span)
         if code != 0:
             return False
     return not out.strip()

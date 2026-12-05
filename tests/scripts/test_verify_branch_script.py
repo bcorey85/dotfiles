@@ -2303,6 +2303,82 @@ class ClosePassRowWithoutPlanTest(ClosePassRowHelpers, VerifyBranchBase):
         self.assert_logged_like_a_neutral_row(CLOSE_PASS_DONE_ROW)
 
 
+class VerifyPrepScopeTest(VerifyBranchBase):
+    def test_prompts_list_plan_and_diff_sizes_with_slice_guidance(self):
+        self.task_dir()
+        done = self.prep()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.count("  sizes:"), 2)
+        self.assertEqual(done.stdout.count("over 30 KB in slices"), 2)
+
+    def test_clean_base_merge_scopes_review_prompt_and_extra_commit_reverts_to_full(self):
+        self.task_dir()
+        self.write("src/shared.py", "line1 = 1\nline2 = 2\nline3 = 3\nline4 = 4\nline5 = 5\n")
+        self.commit_all("seed shared")
+        self.git("checkout", "-q", "master")
+        self.write("src/shared.py", "line1 = 1\nline2 = 2\nline3 = 3\nline4 = 4\nline5 = 5\n")
+        self.commit_all("seed shared on master")
+        self.git("checkout", "-q", "LED-9-thing")
+        self.git("merge", "-q", "--no-edit", "master")
+        self.write("src/shared.py", "line1 = 1\nline2 = 2\nline3 = 3\nline4 = 4\nline5 = 50\n")
+        self.commit_all("branch edits bottom")
+        self.assertEqual(self.prep().returncode, 0)
+        self.assertEqual(self.log_review().returncode, 0)
+
+        self.git("checkout", "-q", "master")
+        self.write("src/shared.py", "line1 = 10\nline2 = 2\nline3 = 3\nline4 = 4\nline5 = 5\n")
+        self.write("src/base_only.py", "x = 1\n")
+        self.commit_all("master edits top and adds base_only")
+        self.git("checkout", "-q", "LED-9-thing")
+        self.git("merge", "-q", "--no-edit", "master")
+
+        scoped = self.prep()
+        self.assertEqual(scoped.returncode, 0, scoped.stderr)
+        self.assertIn("Scoped post-merge peer review", scoped.stdout)
+        self.assertIn("src/shared.py", scoped.stdout)
+        self.assertIn("src/base_only.py", scoped.stdout)
+
+        self.write("src/a.py", "print(99)\n")
+        self.commit_all("extra branch commit")
+        full = self.prep()
+        self.assertEqual(full.returncode, 0, full.stderr)
+        self.assertIn("Branch-wide peer review, report only:", full.stdout)
+
+    def test_incremental_verify_narrows_to_criteria_whose_cited_files_changed(self):
+        self.task_dir()
+        self.write("src/b.py", "b = 1\n")
+        self.commit_all("add b")
+        self.assertEqual(self.prep().returncode, 0)
+        self.assertEqual(self.log_review().returncode, 0)
+        self.assertEqual(self.prep().returncode, 0)
+        first_head = self.git("rev-parse", "HEAD").strip()
+        rows = [
+            {"item": "AC1: item 1", "verdict": "done", "file": "src/a.py", "line": 1, "evidence": "src/a.py:1"},
+            {"item": "AC2: item 2", "verdict": "done", "file": "src/b.py", "line": 1, "evidence": "src/b.py:1"},
+            {"item": "AC3: item 3", "verdict": "done", "file": "src/b.py", "line": 1, "evidence": "src/b.py:1"},
+            {"item": "Ticket #1: First thing works", "verdict": "done", "file": "src/a.py", "line": 1,
+             "evidence": "checked in src/a.py"},
+            {"item": "Ticket #2: Second thing", "verdict": "done", "file": "src/b.py", "line": 1,
+             "evidence": "checked in src/b.py"},
+            {"item": "Ticket #3: Third thing", "verdict": "done", "file": "src/b.py", "line": 1,
+             "evidence": "checked in src/b.py"},
+        ]
+        logged = self.log("--rows", "-", stdin=json.dumps(rows))
+        self.assertEqual(logged.returncode, 0, logged.stderr)
+
+        self.write("src/a.py", "print(42)\n")
+        self.commit_all("edit only a")
+        narrowed = self.prep()
+        self.assertEqual(narrowed.returncode, 0, narrowed.stderr)
+        self.assertIn("incremental verify:", narrowed.stdout)
+        self.assertIn(f"carry-over (already done at {first_head[:10]}", narrowed.stdout)
+        before_carry, after_carry = narrowed.stdout.split("carry-over (already done at", 1)
+        self.assertIn("Ticket #1: First thing works", before_carry)
+        self.assertNotIn("Ticket #2: Second thing", before_carry)
+        self.assertIn("Ticket #2: Second thing", after_carry)
+        self.assertIn("Ticket #3: Third thing", after_carry)
+
+
 @unittest.skipUnless(toolkit_paths.REAL_PLANS_ENABLED, toolkit_paths.REAL_PLANS_SKIP_REASON)
 class RealPlansTest(unittest.TestCase):
     """Every real task dir under ~/dev/*/docs/{plans,eng-specs}/: the criteria parse, and no id is silently dropped."""

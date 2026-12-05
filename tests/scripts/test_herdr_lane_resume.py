@@ -950,6 +950,10 @@ class EntrylessCloseTest(RealRepoCase):
         plan_folder = self.worktree / "docs" / "plans" / "fork"
         plan_folder.mkdir(parents=True)
         (plan_folder / "00-ticket.md").write_text("ticket\n")
+        base_commit = self.git(self.main_checkout, "rev-parse", "master").stdout.strip()
+        self.lanes("add", "--name", NAME, "--worktree", str(self.worktree),
+                   "--main-checkout", str(self.main_checkout), "--branch", "fork",
+                   "--base-commit", base_commit, "--base-branch", "integration", stdin=BRIEF)
         self.workspace_on(self.worktree)
 
         result = self.run_script("--close", NAME)

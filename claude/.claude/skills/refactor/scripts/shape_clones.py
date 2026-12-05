@@ -17,9 +17,11 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_lines
 import script_utils
 import sequence_similarity
+import shape_rust_sql
 import source_paths
 import tree_sitter_xml
 
@@ -259,15 +261,40 @@ def read_python_files(root_dir, paths):
     return shapes, [f"{len(skipped)} Python file(s) not read (unreadable or not valid Python), first: {skipped[0]}"]
 
 
+def read_text_shapes(root_dir, paths, extractor, language_label):
+    """(shapes, notes) for text files read with `extractor(path, text, FunctionShape)`."""
+    shapes = []
+    skipped = []
+    for path in paths:
+        try:
+            source_text = (Path(root_dir) / path).read_bytes().decode("utf-8", errors="replace")
+            shapes.extend(extractor(path, source_text, FunctionShape))
+        except OSError:
+            skipped.append(path)
+    if not skipped:
+        return shapes, []
+    return shapes, [f"{len(skipped)} {language_label} file(s) not read (unreadable), first: {skipped[0]}"]
+
+
 def read_functions(root_dir):
-    """FunctionsRead for every Python and TypeScript file git lists in the repo at root_dir; None when git cannot
-    list the files."""
+    """FunctionsRead for every Python, TypeScript, Rust and SQL file git lists in the repo at root_dir; None when git
+    cannot list the files."""
     paths = script_utils.repo_file_paths(root_dir)
     if paths is None:
         return None
     # A tracked file deleted in the work tree is still listed; tree-sitter stops on a missing path.
     paths = [path for path in paths if (Path(root_dir) / path).is_file()]
     shapes, notes = read_python_files(root_dir, [path for path in paths if path.endswith(".py")])
+    rust_shapes, rust_notes = read_text_shapes(
+        root_dir, [path for path in paths if path.endswith(".rs")], shape_rust_sql.rust_functions, "Rust",
+    )
+    shapes.extend(rust_shapes)
+    notes.extend(rust_notes)
+    sql_shapes, sql_notes = read_text_shapes(
+        root_dir, [path for path in paths if path.endswith(".sql")], shape_rust_sql.sql_ctes, "SQL",
+    )
+    shapes.extend(sql_shapes)
+    notes.extend(sql_notes)
     for suffix, grammar, language in TYPESCRIPT_GRAMMARS:
         suffix_paths = [path for path in paths if path.endswith(suffix) and not path.endswith(".d.ts")]
         if not suffix_paths:

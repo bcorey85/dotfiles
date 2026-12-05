@@ -23,6 +23,39 @@ MAX_IMPORTED_FILES = 15
 SCRIPT_IMPORT = re.compile(r"""(?:from|import)\s*\(?\s*['"]([^'"]+)['"]""")
 PYTHON_IMPORT = re.compile(r"^from\s+(\.+)([\w.]*)\s+import", re.MULTILINE)
 TEST_HELPER_DIRECTORY = re.compile(r"test|fixture|factor", re.IGNORECASE)
+CLAUDE_PLANS_DIR = "claude-plans"
+
+
+def repo_root_for_plan(plan):
+    """The work-tree root for `plan`, whether `plan` sits inside the work tree or under `<git dir>/claude-plans/` of
+    a plain repo or a linked worktree. None when no git work tree owns it."""
+    top = script_utils.repo_root(plan.parent)
+    if top is not None:
+        return top.resolve()
+    for ancestor in plan.parents:
+        if ancestor.name != CLAUDE_PLANS_DIR:
+            continue
+        git_dir = ancestor.parent
+        gitdir_file = git_dir / "gitdir"
+        if gitdir_file.is_file():
+            linked_git_file = pathlib.Path(gitdir_file.read_text().strip())
+            if not linked_git_file.is_absolute():
+                linked_git_file = (git_dir / linked_git_file).resolve()
+            worktree_top = script_utils.repo_root(linked_git_file.parent)
+            if worktree_top is not None:
+                return worktree_top.resolve()
+        if git_dir.name == ".git":
+            plain_top = script_utils.repo_root(git_dir.parent)
+            if plain_top is not None:
+                return plain_top.resolve()
+    return None
+
+
+def display_path(file_path, repo_root):
+    """`file_path` relative to `repo_root` when inside it, else the absolute path."""
+    if file_path.is_relative_to(repo_root):
+        return file_path.relative_to(repo_root)
+    return file_path
 
 
 def phase_bounds(plan_lines, phase_number):
@@ -186,10 +219,9 @@ if script_utils.help_requested(sys.argv[1:]):
 
 plan = pathlib.Path(sys.argv[1]).resolve()
 phase_argument = sys.argv[2]
-repository_root_text = script_utils.git_output(plan.parent, "rev-parse", "--show-toplevel")
-if repository_root_text is None:
+repository_root = repo_root_for_plan(plan)
+if repository_root is None:
     sys.exit(f"coder-packet: {plan} is not inside a git repository")
-repository_root = pathlib.Path(repository_root_text)
 plan_file_lines = plan.read_text().splitlines()
 
 plan_headings, phase_start, phase_end, first_phase_line = phase_bounds(plan_file_lines, phase_argument)
@@ -222,7 +254,7 @@ for helper_directory in test_helper_directories:
         ):
             imported.append(helper_file)
 
-plan_path = plan.relative_to(repository_root)
+plan_path = display_path(plan, repository_root)
 plan_ranges = [f"- {plan_path} lines {phase_start + 1}-{phase_end} (Phase {phase_argument})"]
 plan_ranges += [
     f"- {plan_path} lines {start}-{end} ({title}, cited by the phase)" for title, start, end in cited_shared_sections
@@ -237,7 +269,7 @@ if testing_range is not None:
     plan_ranges.append(f"- {plan_path} lines {testing_start + 1}-{testing_end} (Testing Strategy)")
 criteria = plan.parent / plan_format.CRITERIA_FILE_NAME
 if criteria.is_file():
-    plan_ranges.append(f"- {criteria.relative_to(repository_root)} (the requirements list)")
+    plan_ranges.append(f"- {display_path(criteria, repository_root)} (the requirements list)")
 
 gate_path = coder_gate.gate_path(repository_root)
 if gate_path is None:

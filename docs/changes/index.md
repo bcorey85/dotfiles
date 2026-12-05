@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1443 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1446 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-05, [land_lane: refuse tracked docs/plans and reset refused master merge](notes/2026-12-05-land-lane-refuse-tracked-docs-plans-and-reset.md).
+Latest change: 2026-12-05, [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md).
 
 ## Top gains
 

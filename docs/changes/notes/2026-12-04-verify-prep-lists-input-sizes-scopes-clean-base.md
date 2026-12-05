@@ -23,7 +23,7 @@ Added `claude/.claude/scripts/review/verify_scope.py` and wired it into `verify-
 
 ## Evidence
 
-`tests/scripts/test_verify_prep_scope.py` (3/3 pass) and existing verify suite (`test_verify_branch_script.py`, `test_verify_common_review_ran.py`, `test_verify_prep_queue_ticket.py`, `test_verify_prep_shared_rules.py`: 250/250 pass); `tests/lint.sh` passes on all changed files.
+`tests/scripts/test_verify_prep_scope.py` (3/3 pass, isolated `HOME`) and existing verify suite (`test_verify_branch_script.py`, `test_verify_common_review_ran.py`, `test_verify_prep_queue_ticket.py`, `test_verify_prep_shared_rules.py`: 250/250 pass); `tests/lint.sh` and C901 complexity checks pass on all changed files.
 
 ## Result
 

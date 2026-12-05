@@ -41,6 +41,8 @@ class VerifyPrepScopeTests(unittest.TestCase):
         self.repo = self.root / "repo"
         self.repo.mkdir()
         self.state_dir = self.root / "state"
+        self.home = self.root / "home"
+        self.home.mkdir()
         self.stub_logger = self.root / "stub-logger.sh"
         self.stub_logger.write_text(STUB_LOGGER)
         self.stub_logger.chmod(0o755)
@@ -48,6 +50,7 @@ class VerifyPrepScopeTests(unittest.TestCase):
         self.env = {
             **os.environ,
             **GIT_ENV,
+            "HOME": str(self.home),
             "VERIFY_STATE_DIR": str(self.state_dir),
             "LOG_REVIEW_FINDING_SCRIPT": str(self.stub_logger),
             "LOG_ESCAPE_SCRIPT": str(self.stub_logger),

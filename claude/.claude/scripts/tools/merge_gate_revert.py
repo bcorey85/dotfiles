@@ -25,7 +25,7 @@ EXIT_USAGE = 2
 SUBCOMMANDS = ("revert", "pause", "resume", "status", "rate")
 
 
-def say(text):
+def report(text):
     for line in text.splitlines():
         print(f"{PREFIX}{line}")
 
@@ -40,7 +40,7 @@ def revert_last_merge(main_path, remote, base):
     """Revert the newest unreverted gate merge on <base>, push it, record the revert, and pause the gate."""
     target_row = merge_gate_state.newest_unreverted_merge()
     if target_row is None:
-        say("no unreverted merge-gate commit found in history; nothing reverted")
+        report("no unreverted merge-gate commit found in history; nothing reverted")
         return EXIT_FAILED
     target_commit = target_row["commit"]
     main = str(pathlib.Path(main_path).expanduser().resolve())
@@ -67,18 +67,18 @@ def revert_last_merge(main_path, remote, base):
         revert_sha = land_lane.land_git_text(main, "rev-parse", "HEAD")
         land_lane.land_git(main, "push", remote, f"HEAD:{base}")
     except land_lane.LandError as error:
-        say(str(error))
+        report(str(error))
         return EXIT_FAILED
     merge_gate_state.record_revert(target_commit, revert_sha)
     pause_path = merge_gate_state.pause_gate(f"reverted {target_commit[:7]} via {revert_sha[:7]}")
-    say(f"reverted {target_commit[:7]} with {revert_sha[:7]} and pushed to {remote}/{base}")
-    say(f"paused merge_gate: {pause_path} (run `merge_gate_revert.py resume` or remove the file to resume)")
+    report(f"reverted {target_commit[:7]} with {revert_sha[:7]} and pushed to {remote}/{base}")
+    report(f"paused merge_gate: {pause_path} (run `merge_gate_revert.py resume` or remove the file to resume)")
     return EXIT_OK
 
 
 def cmd_pause(reason):
     pause_path = merge_gate_state.pause_gate(reason)
-    say(f"paused merge_gate: {pause_path} ({reason})")
+    report(f"paused merge_gate: {pause_path} ({reason})")
     return EXIT_OK
 
 
@@ -86,9 +86,9 @@ def cmd_resume():
     pause_path = merge_gate_state.pause_file_path()
     was_paused = merge_gate_state.resume_gate()
     if was_paused:
-        say(f"resumed merge_gate (removed {pause_path})")
+        report(f"resumed merge_gate (removed {pause_path})")
     else:
-        say(f"merge_gate is already active ({pause_path} not present)")
+        report(f"merge_gate is already active ({pause_path} not present)")
     return EXIT_OK
 
 
@@ -96,13 +96,13 @@ def cmd_status():
     pause_path = merge_gate_state.pause_file_path()
     reason = merge_gate_state.pause_reason()
     if reason is not None:
-        say(f"state: PAUSED ({reason})")
-        say(f"pause file: {pause_path}")
+        report(f"state: PAUSED ({reason})")
+        report(f"pause file: {pause_path}")
     else:
-        say("state: ACTIVE")
-        say(f"pause file: {pause_path} (absent)")
+        report("state: ACTIVE")
+        report(f"pause file: {pause_path} (absent)")
     reading = merge_gate_state.revert_rate()
-    say(merge_gate_state.format_rate_line(reading))
+    report(merge_gate_state.format_rate_line(reading))
     return EXIT_OK
 
 
@@ -136,7 +136,7 @@ def cmd_rate(auto_pause, as_json):
     return EXIT_OK
 
 
-def parse_args(argv):
+def read_revert_arguments(argv):
     normalized = list(argv)
     if not normalized or normalized[0].startswith("-"):
         normalized = ["revert", *normalized]
@@ -166,7 +166,7 @@ def main(argv):
         print(__doc__)
         return EXIT_OK
     try:
-        args = parse_args(argv)
+        args = read_revert_arguments(argv)
     except SystemExit:
         print(__doc__, file=sys.stderr)
         return EXIT_USAGE

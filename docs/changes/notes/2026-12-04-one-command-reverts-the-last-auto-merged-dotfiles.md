@@ -32,7 +32,7 @@ Judgment: auto-merged dotfiles changes reach every session immediately; one-comm
 - `tests/scripts/test_merge_gate_revert.py`: 4 tests pass (revert of last merge + pause, refusal while paused naming pause file, resume lifting pause, self-pause at 20% 30-day revert rate).
 - `tests/scripts/test_merge_gate_paths.py`: 29 tests pass.
 - `tests/scripts/test_merge_gate.py`: 54 tests pass.
-- `bash tests/lint.sh` passes on all changed Python files.
+- `bash tests/lint.sh` and `python3 tests/duplicate_code.py` pass on all changed Python files.
 
 ## Watch
 

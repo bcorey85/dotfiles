@@ -135,6 +135,7 @@ import review_scope_names
 import review_user_ruled
 import script_utils
 import uncommitted_hunks
+from aikido_targets import AikidoSpecError, parse_aikido
 from ask_outcome_words import RELAY_USAGE
 from capped_review import CAP_REACHED
 from handback import FIX_REMOVED_CHANGE, PLAN_IMPACT_STATUS, PacketError, item_text
@@ -188,7 +189,6 @@ from review_loop_post_cap import cap_summary_line
 from saved_handback import NoHandbackError, dispatched_repo, read_message
 from script_utils import one_line, run_command, split_location
 
-SOURCES = ["conversation", "cc", "handoff"]
 NOTHING_OUTSTANDING = "No issues found that warrant auto-fix. Ready for `/commit`."
 LOGGED_HEADING = "LOGGED / POSTED (mention failures, never block on them):"
 FINISHED_STAGES = ("done", "redispatch")
@@ -214,12 +214,11 @@ def parse_escape(spec):
     return fields
 
 
-def parse_aikido(spec):
-    target, separator, comment_id = spec.rpartition("=")
-    path, line = split_location(target)
-    if not separator or not path or not line or not comment_id.strip().isdigit():
-        raise UsageError(f"--aikido {spec!r} is not <path>:<line>=<numeric comment id>")
-    return {"path": path, "line": line, "comment_id": comment_id.strip()}
+def aikido_targets_of(specs):
+    try:
+        return [parse_aikido(spec) for spec in specs]
+    except AikidoSpecError as error:
+        raise UsageError(str(error)) from error
 
 
 def packet_arguments(argv):
@@ -228,7 +227,7 @@ def packet_arguments(argv):
     parser.add_argument("--scope", default=review_scope_names.SCOPE_STANDALONE,
                         choices=[review_scope_names.SCOPE_BRANCH_EXIT, review_scope_names.SCOPE_STANDALONE])
     parser.add_argument("--lane")
-    parser.add_argument("--source", default="handoff", choices=SOURCES)
+    parser.add_argument("--source", default=review_launch.HANDOFF_SOURCE, choices=review_launch.FIX_SOURCES)
     parser.add_argument("--escape", action="append", default=[])
     parser.add_argument("--aikido", action="append", default=[])
     parser.add_argument("--pr")
@@ -250,7 +249,7 @@ def packet_arguments(argv):
         raise UsageError(f"--pr {options.pr!r} is not a PR number")
     options.lane = options.lane or ("code" if options.skill == "fix" else "none")
     options.escapes = [parse_escape(spec) for spec in options.escape]
-    options.aikido_targets = [parse_aikido(spec) for spec in options.aikido]
+    options.aikido_targets = aikido_targets_of(options.aikido)
     if options.skill == "review" and (options.escapes or options.aikido_targets or options.pr):
         raise UsageError("--escape, --aikido and --pr belong to /fix only")
     return options
@@ -370,7 +369,7 @@ def log_escapes(state, escapes, lane):
     """Escape rows from the saved packet state. A file that was logged already is skipped."""
     if not escapes:
         return []
-    if state.get("source") != "conversation":
+    if state.get("source") != review_launch.CONVERSATION_SOURCE:
         return [f"escape rows skipped: findings came from {state.get('source')}, not the conversation."]
     if state.get("status") not in handback.CLEAN_STATUSES:
         return [f"escape rows skipped: the packet status was {state.get('status')}, so no fix was applied."]
@@ -692,7 +691,7 @@ def model_duties(packet, options):
         duties.append("present each ask and judge the user's answer")
     if options.skill == "fix":
         duties.append("recommend /eng-spec if a finding needs architectural rethinking")
-        if options.source == "conversation" and not options.escapes:
+        if options.source == review_launch.CONVERSATION_SOURCE and not options.escapes:
             duties.append("if a fixed finding was a defect in code /review already passed, run "
                           "`review_fix.py escape --escape ...` (class, severity, gate_missed, guard)")
     if packet["handback_edits"]:

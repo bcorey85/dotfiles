@@ -69,17 +69,6 @@ def new_segment():
     return Segment(None, [], [], [])
 
 
-def string_content(record):
-    """The message content of a record when it is one string, else an empty string."""
-    message = record.get("message")
-    if not isinstance(message, dict):
-        return ""
-    content = message.get("content")
-    if not isinstance(content, str):
-        return ""
-    return content
-
-
 def is_stop_target(target, assigned):
     """Whether a write target names the stop file: its basename is the stop file, or it is one variable (`$f`,
     `${f}`) that the command assigned a value with that basename."""
@@ -163,7 +152,7 @@ def read_fork_review(transcript_path):
             if record is None:
                 continue
             seen_first_record = True
-            if not SKILL_BASE.match(string_content(record)):
+            if not SKILL_BASE.match(script_utils.string_content(record)):
                 return ForkReview(False, segments)
     return ForkReview(seen_first_record, segments)
 

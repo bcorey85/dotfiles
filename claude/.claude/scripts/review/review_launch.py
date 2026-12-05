@@ -101,6 +101,11 @@ RELAUNCH_KEY = "relaunch_args"
 # In the launch record of a fix run: the list of texts of the findings the user accepted; no key means none. A value
 # that is not a list of strings stops the read (read_user_ruled).
 USER_RULED_RECORD_KEY = "user_ruled"
+CONVERSATION_SOURCE = "conversation"
+HANDOFF_SOURCE = "handoff"
+FIX_SOURCES = (CONVERSATION_SOURCE, "cc", HANDOFF_SOURCE)
+# Flags of `review_fix.py packet` that only a /fix run takes; each takes one value.
+FIX_ONLY_FLAGS = ("--source", "--aikido", "--pr")
 FINDING_START = "- "
 FINDINGS_FORM = "expected `- <finding>` at column 0, an indented continuation line, or a blank line"
 

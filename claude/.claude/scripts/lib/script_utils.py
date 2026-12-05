@@ -1521,6 +1521,17 @@ def normalize_path(text):
     return cleaned.strip("`'\"")
 
 
+def string_content(record):
+    """The message content of a record when it is one string, else an empty string."""
+    message = record.get("message")
+    if not isinstance(message, dict):
+        return ""
+    content = message.get("content")
+    if not isinstance(content, str):
+        return ""
+    return content
+
+
 def split_location(text):
     """(path, line) of the first path in a free-text location such as `a.ts:12-20, b.ts:3`; line is 0 when none."""
     cleaned = str(text).strip().strip("`'\"").strip()

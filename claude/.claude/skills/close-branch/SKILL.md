@@ -12,10 +12,10 @@ One pass over the finished branch: every reviewer reads the same tree at once, o
 
 When the task dir has a `00-ticket.md`, first refetch the ticket per `~/.claude/skills/_shared/jira-ticket.md` and rewrite that file's `## Comments` section from it.
 
-Run these from the repo root, in one response:
+Run these from the repo root, in one response (pass the ticket, dir, plan or spec from `## Arguments` below to `verify-prep`, or omit it when empty):
 
 ```bash
-~/.claude/scripts/review/verify-prep $ARGUMENTS
+~/.claude/scripts/review/verify-prep [<ticket, dir, plan or spec>]
 python3 ~/.claude/skills/refactor/scripts/refactor_flow.py branch-prep
 ```
 

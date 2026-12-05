@@ -28,12 +28,10 @@ LOG_TEMPLATE = {
             "file": "src/orders.py",
             "line": 3,
             "desc": "the same parse in two handlers",
-            "severity": "medium",
-            "escape": True,
-            "miss_reason": "overlooked",
+            "escape": False,
         }
     ],
-    "guards": {"duplication": "convention"},
+    "guards": {},
     "handoff": {
         "files": [{"path": "src/orders.py", "change": "one parse helper for both handlers"}],
         "tests_run": "pytest tests/test_orders.py -> exit 0",

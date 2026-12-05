@@ -700,14 +700,14 @@ CLOSING_TITLE_END = r"\b(?!\s*\w)"
 CLOSING_PHASES = [
     (re.compile(r"^Refactor pass" + CLOSING_TITLE_END, re.I), "/refactor +deep"),
     (re.compile(r"^Test audit" + CLOSING_TITLE_END, re.I), "/test-audit"),
-    (re.compile(r"^Verify pass" + CLOSING_TITLE_END, re.I), "/verify-branch"),
+    (re.compile(r"^Verify pass" + CLOSING_TITLE_END, re.I), "/close-branch"),
     (re.compile(r"^Recap" + CLOSING_TITLE_END, re.I), CLOSE_PASS_SKILL),
     (re.compile(r"^Close pass" + CLOSING_TITLE_END, re.I), CLOSE_PASS_SKILL),
 ]
 
 
 def closing_skill(title):
-    """The skill a closing phase's title names (`Verify pass` names /verify-branch), or None for any other title."""
+    """The skill a closing phase's title names (`Verify pass` names /close-branch), or None for any other title."""
     return next((skill for pattern, skill in CLOSING_PHASES if pattern.search(title)), None)
 
 

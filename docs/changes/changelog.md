@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1443 changes
+1445 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Add TS/JS dead-export and single-caller forwarding wrapper check to review loop and refactor branch-prep](notes/2026-12-04-add-ts-js-dead-export-and-single-caller-forwarding.md) [script/single-caller-census, script/review-loop-prompts, script/refactor-flow] Add lib/ts_dead_weight.py to flag TS/JS dead exports with no non-test importer and newly added single-caller forwarding wrappers, wired into smell-reviewer prompts and refactor_flow.py branch-prep.
 * [Auto-close open agent-evals queue items when a dotfiles lane lands](notes/2026-12-04-auto-close-open-agent-evals-queue-items-when-a.md) [script/merge-gate, script/land-lane] land_lane.py and merge_gate.py close open agent-evals queue items named by the landed lane's change notes or ticket.
 * [Shape clones covers Rust functions and SQL CTEs](notes/2026-12-04-shape-clones-covers-rust-functions-and-sql-ctes.md) [skill/refactor] shape_clones now extracts normalized Rust fn bodies and SQL WITH CTE blocks alongside Python and TypeScript.
 * [Add git_preflight.py and auto-merge docs/rule-anchors.md](notes/2026-12-04-add-git-preflight-py-and-auto-merge-docs-rule.md) [rule/claude-md] Add read-only git_preflight.py to verify patches, pre-commit hooks, remote conflicts, and trunk branch before user-facing git commands, and register docs/rule-anchors.md for the built-page merge driver.
@@ -60,6 +61,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Refactor log template defaults escape to false and refuses no-change escapes](notes/2026-12-05-refactor-log-template-defaults-escape-to-false-and.md) [skill/refactor, script/refactor-log-input] Default LOG_TEMPLATE in refactor_log_input.py to escape: false (with empty guards) and refuse escape: true when actioned is neither fixed nor ask, so accepted no-change nits never log as review escapes.
 * [land_lane: refuse tracked docs/plans and reset refused master merge](notes/2026-12-05-land-lane-refuse-tracked-docs-plans-and-reset.md) [script/land-lane, script/merge-gate] land_lane.py refuses branches tracking docs/plans files and resets a newly created master merge commit when a pre-push check refuses.
 * [code_review_start: identify own live loop with unserved requests and accept --ruled-out](notes/2026-12-04-code-review-start-identify-own-live-loop-with.md) [script/code-review-start, skill/code] code_review_start.py identifies a live loop belonging to the same lane and phase with any unserved reviewer requests, and accepts repeatable --ruled-out paths.
 * [comment-bloat-gate checks extensionless shebang scripts](notes/2026-12-04-comment-bloat-gate-checks-extensionless-shebang.md) [script/comment-bloat-gate] comment_bloat_gate.py reads the first line of extensionless files via lib/shebang.py and checks sh, bash, zsh, and python scripts with the matching comment leader.

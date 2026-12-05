@@ -2059,6 +2059,22 @@ class ReviewLogTest(VerifyBranchBase):
             self.commit_all("unreviewed edit")
             self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_CHANGED)
 
+    def test_the_push_gate_credits_the_head_after_a_clean_merge_of_a_moved_master_though_the_log_is_refused(self):
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            self.assertEqual(self.log_review().returncode, 0)
+            self.git("checkout", "-q", "master")
+            self.write("other.txt", "moved base\n")
+            self.commit_all("master moves")
+            self.git("checkout", "-q", "LED-9-thing")
+            self.git("merge", "-q", "--no-edit", "master")
+            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_CHANGED)
+            self.assertEqual(self.prep().returncode, 0)
+
+            refused = self.log_review()
+
+            self.assertEqual(refused.returncode, 2, refused.stderr)
+            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_REVIEWED)
+
 
 CLOSE_PASS_SPEC = """# Plan
 

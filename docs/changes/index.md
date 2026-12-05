@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1407 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1412 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Hillclimb list prints projected readers, pages and tokens before readers start](notes/2026-12-04-hillclimb-list-prints-projected-readers-pages-and.md).
+Latest change: 2026-12-04, [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md).
 
 ## Top gains
 

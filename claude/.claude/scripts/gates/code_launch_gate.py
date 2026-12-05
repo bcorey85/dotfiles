@@ -16,7 +16,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import script_utils
 from code_fork_runs import code_forks, fork_is_running, is_code_skill, plan_path
-from session_registry import process_start_epoch
+from session_registry import checkout_holder_refusal, process_start_epoch
 
 DENY_TEXT = ("code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with "
              "SendMessage to that agent id; do not launch a second run. To replace it, SendMessage it `stop` and "
@@ -50,7 +50,13 @@ def second_launch_reason(event):
     tool_input = event.get("tool_input") or {}
     if not is_code_skill(tool_input.get("skill")):
         return None
-    plan = plan_path(tool_input.get("args"), event.get("cwd"))
+    cwd = event.get("cwd")
+    repo = script_utils.repo_root(cwd) if cwd else None
+    if repo is not None:
+        holder_reason = checkout_holder_refusal(repo, event.get("session_id"), "code_launch_gate")
+        if holder_reason:
+            return holder_reason
+    plan = plan_path(tool_input.get("args"), cwd)
     if plan is None:
         return None
     ids = running_forks(event, plan)

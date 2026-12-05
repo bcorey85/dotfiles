@@ -122,21 +122,6 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), git(self.repo, "rev-parse", "HEAD"))
         self.assertEqual(self.recorded_dirty(), ["theirs.py"])
 
-    def test_a_holder_first_dirty_at_a_later_phase_start_is_held_and_the_phases_own_file_is_not(self):
-        self.phase_start()
-        (self.repo / "mine.py").write_text("# the first phase's file\n")
-        (self.repo / "theirs.py").write_text("# an edit another session made during phase one\n")
-        (self.repo / ".git/code-phase/handoff.txt").write_text(self.handoff.read_text())
-
-        done = self.phase_start()
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.recorded_dirty(), ["theirs.py"])
-        (self.repo / "shared.py").write_text("# the second phase's coder\n")
-        self.register_live_session("other-session", self.repo)
-        review = self.review_prompt(done.stdout.strip())
-        header = review.stdout.partition("\n\n")[0]
-        self.assertIn("held files: theirs.py", header.splitlines())
 
     def test_a_new_run_whose_report_to_session_is_not_live_stops_and_lists_the_live_names(self):
         self.write_lane("ghost-orchestrator")
@@ -288,24 +273,7 @@ class PhaseStartTest(unittest.TestCase):
         projects.mkdir(parents=True, exist_ok=True)
         (projects / f"{session_id}.jsonl").write_text(transcript)
 
-    def test_a_live_other_session_in_the_repo_that_wrote_no_dirty_file_is_no_holder(self):
-        (self.repo / "theirs.py").write_text("# someone's edit\n")
-        self.register_live_session("other-session", self.repo, wrote=())
 
-        done = self.phase_start()
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIsNone(self.start_json()["holder"])
-
-    def test_two_live_sessions_that_both_wrote_a_dirty_file_name_no_holder(self):
-        (self.repo / "theirs.py").write_text("# someone's edit\n")
-        self.register_live_session("other-session", self.repo)
-        self.register_live_session("third-session", self.repo, name="lane-c")
-
-        done = self.phase_start()
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIsNone(self.start_json()["holder"])
 
     def test_the_record_names_head_and_every_dirty_file_and_the_sha_is_printed(self):
         (self.repo / "theirs.py").write_text("# another session's edit\n")
@@ -320,85 +288,13 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(record["head"], head)
         self.assertEqual(sorted(record["dirty"]), ["new.txt", "theirs.py"])
 
-    def test_a_file_dirty_at_the_phase_start_with_the_same_bytes_is_held_out_of_the_review(self):
-        (self.repo / "theirs.py").write_text("# another session's edit\n")
-        (self.repo / "shared.py").write_text("# another session's edit\n")
-        base = self.phase_start().stdout.strip()
-        (self.repo / "mine.py").write_text("# the phase's coder\n")
-        (self.repo / "shared.py").write_text("# the phase's coder edited it too\n")
-        self.register_live_session("other-session", self.repo)
-
-        done = self.review_prompt(base)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        header, _, handoff = done.stdout.partition("\n\n")
-        self.assertIn("held files: theirs.py", header.splitlines())
-        holders = held_by_rows(header.splitlines())
-        self.assertEqual(holders, [{"path": "theirs.py", "session": "lane-b",
-                                    "claim": f"dirty at the run start, unchanged now; session in {self.repo}"}])
-        self.assertIn("- path: mine.py", handoff)
-        self.assertIn("- path: shared.py", handoff)
-        self.assertNotIn("theirs.py", handoff)
 
     def unregister_live_session(self, session_id):
         (self.config_dir / "sessions" / f"{session_id}.json").unlink()
 
-    def test_with_a_recorded_holder_a_file_edited_after_the_start_stays_held_and_is_named_as_a_tool_fault(self):
-        (self.repo / "theirs.py").write_text("# another session's edit\n")
-        (self.repo / "shared.py").write_text("# another session's edit\n")
-        self.register_live_session("other-session", self.repo)
-        base = self.phase_start().stdout.strip()
-        (self.repo / "shared.py").write_text("# edited during the phase\n")
-        self.unregister_live_session("other-session")
 
-        done = self.review_prompt(base)
 
-        self.assertEqual(done.returncode, 0, done.stderr)
-        header = done.stdout.partition("\n\n")[0].splitlines()
-        self.assertIn("held files: shared.py, theirs.py", header)
-        holders = held_by_rows(header)
-        claims = {row["path"]: row["claim"] for row in holders}
-        self.assertEqual(claims["shared.py"], f"dirty at the run start, changed since; session in {self.repo}")
-        self.assertEqual(claims["theirs.py"], f"dirty at the run start, unchanged now; session in {self.repo}")
-        self.assertIn("tool fault: held files changed since the run start (by the coder or by the session that holds "
-                      "them); review left them out, so check them: shared.py", header)
 
-    def test_a_fresh_start_records_the_live_other_session_as_holder_with_the_runs_session_and_time(self):
-        (self.repo / "theirs.py").write_text("# another session's edit\n")
-        self.register_live_session("other-session", self.repo)
-
-        done = self.phase_start()
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        record = self.start_json()
-        self.assertEqual(record["holder"], {"session": "lane-b", "cwd": str(self.repo)})
-        self.assertEqual(record["sessions"], ["test-session"])
-        self.assertIsInstance(record["started_at"], float)
-
-    def test_a_second_start_from_another_session_keeps_the_record_and_adds_its_session_id(self):
-        self.register_live_session("other-session", self.repo)
-        self.phase_start()
-        first = self.start_json()
-        self.unregister_live_session("other-session")
-        self.register_live_session("later-session", self.repo, name="lane-c")
-
-        done = self.phase_start_with(session_id="second-session")
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        second = self.start_json()
-        for key in ("head", "dirty", "started_at", "holder"):
-            self.assertEqual(second[key], first[key], key)
-        self.assertEqual(second["sessions"], ["test-session", "second-session"])
-
-    def test_a_kept_record_with_no_holder_gets_the_session_live_at_the_next_start(self):
-        (self.repo / "theirs.py").write_text("# another session's edit\n")
-        self.phase_start()
-        self.assertIsNone(self.start_json()["holder"])
-        self.register_live_session("other-session", self.repo)
-
-        self.phase_start_with(session_id="second-session")
-
-        self.assertEqual(self.start_json()["holder"], {"session": "lane-b", "cwd": str(self.repo)})
 
     def write_own_coder_transcript(self, session_id, written):
         """A subagent transcript of `session_id` with an Edit, after the HEAD commit, on each repo file in `written`."""
@@ -407,143 +303,17 @@ class PhaseStartTest(unittest.TestCase):
         subagents.mkdir(parents=True, exist_ok=True)
         (subagents / "agent-coder.jsonl").write_text(transcript)
 
-    def test_a_kept_record_holder_ignores_the_own_sessions_files_and_finds_the_other_writer(self):
-        (self.repo / "earlier.py").write_text("# the first phase\n")
-        (self.repo / "theirs.py").write_text("# another session's edit\n")
-        self.phase_start()
-        self.register_live_session("second-session", self.repo, name="lane-c", wrote=())
-        self.write_own_coder_transcript("second-session", ["earlier.py"])
-        self.register_live_session("other-session", self.repo, wrote=("theirs.py",))
-        self.register_live_session("third-session", self.repo, name="lane-d", wrote=("earlier.py",))
 
-        self.phase_start_with(session_id="second-session")
 
-        self.assertEqual(self.start_json()["holder"], {"session": "lane-b", "cwd": str(self.repo)})
 
-    def test_a_fresh_start_names_no_holder_when_the_own_session_also_wrote_the_dirty_file(self):
-        (self.repo / "theirs.py").write_text("# an edit both sessions made\n")
-        self.register_live_session("other-session", self.repo, wrote=("theirs.py",))
-        self.register_live_session("test-session", self.repo, name="lane-own", wrote=())
-        self.write_own_coder_transcript("test-session", ["theirs.py"])
 
-        done = self.phase_start()
 
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIsNone(self.start_json()["holder"])
 
-    def test_a_kept_record_holder_ignores_a_dirty_file_whose_bytes_changed_since_the_record(self):
-        (self.repo / "theirs.py").write_text("# another session's edit\n")
-        self.phase_start()
-        (self.repo / "theirs.py").write_text("# rewritten after the record\n")
-        self.register_live_session("other-session", self.repo, wrote=("theirs.py",))
 
-        self.phase_start_with(session_id="second-session")
 
-        self.assertIsNone(self.start_json()["holder"])
 
-    def test_a_kept_record_holder_covers_a_file_first_dirty_at_the_second_start(self):
-        (self.repo / "earlier.py").write_text("# the first phase\n")
-        self.phase_start()
-        self.assertIsNone(self.start_json()["holder"])
-        (self.repo / "later.py").write_text("# another session's edit, first seen now\n")
-        self.register_live_session("other-session", self.repo, wrote=("later.py",))
 
-        self.phase_start_with(session_id="second-session")
 
-        record = self.start_json()
-        self.assertIn("later.py", record["dirty"])
-        self.assertEqual(record["holder"], {"session": "lane-b", "cwd": str(self.repo)})
-
-    def test_resume_looks_for_a_holder_over_the_holdable_files(self):
-        self.phase_start()
-        (self.repo / "later.py").write_text("# another session's edit, first seen at the resume\n")
-        self.register_live_session("other-session", self.repo, wrote=("later.py",))
-
-        done = self.phase_start_with("--resume", session_id="resumed-session")
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.start_json()["holder"], {"session": "lane-b", "cwd": str(self.repo)})
-
-    def test_resume_finds_a_write_made_before_a_commit_that_moved_head_past_the_recorded_head(self):
-        self.phase_start()
-        (self.repo / "later.py").write_text("# another session's edit\n")
-        self.register_live_session("other-session", self.repo, wrote=("later.py",), timestamp="2028-01-01T00:00:00Z")
-        later_commit = {**os.environ, "GIT_COMMITTER_DATE": "2030-01-01T00:00:00Z"}
-        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
-                        "--allow-empty", "-m", "moved head"], check=True, env=later_commit)
-
-        done = self.phase_start_with("--resume", session_id="resumed-session")
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.start_json()["holder"], {"session": "lane-b", "cwd": str(self.repo)})
-
-    def test_resume_adds_its_session_id_to_the_kept_record(self):
-        self.phase_start()
-
-        done = self.phase_start_with("--resume", session_id="resumed-session")
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.start_json()["sessions"], ["test-session", "resumed-session"])
-
-    def test_resume_after_a_commit_folds_in_a_file_dirtied_since_the_record_like_a_same_head_start(self):
-        self.phase_start()
-        git(self.repo, "commit", "-q", "--allow-empty", "-m", "the phase, committed by the user")
-        (self.repo / "dirtied_since.py").write_text("# another session's edit\n")
-
-        done = self.phase_start_with("--resume")
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("dirtied_since.py", self.start_json()["dirty"])
-
-    def test_an_unset_session_id_records_no_holder_and_no_session_and_says_so(self):
-        self.register_live_session("other-session", self.repo)
-        environment = {key: value for key, value in ENV.items() if key != "CLAUDE_CODE_SESSION_ID"}
-        environment.update(HOME=str(self.home), CLAUDE_CONFIG_DIR=str(self.config_dir))
-
-        done = subprocess.run([sys.executable, str(PHASE_START)], cwd=self.repo, capture_output=True, text=True,
-                              check=False, env=environment)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("phase_start: CLAUDE_CODE_SESSION_ID is not set, so no holder or session is recorded",
-                      done.stderr.splitlines())
-        record = self.start_json()
-        self.assertIsNone(record["holder"])
-        self.assertEqual(record["sessions"], [])
-
-    def test_a_record_written_before_holder_sessions_and_started_at_reads_with_defaults(self):
-        self.phase_start()
-        (self.repo / ".git/code-phase/start.json").write_text(json.dumps({"head": "abc", "dirty": {}}))
-
-        record = self.load_phase_start_module().read_start_record(self.repo)
-
-        self.assertEqual(record, {"head": "abc", "dirty": {}, "holder": None, "sessions": [], "started_at": None,
-                                  "own": []})
-
-    def test_a_record_with_a_key_of_the_wrong_type_raises_naming_the_expected_shape(self):
-        self.phase_start()
-        record_file = self.repo / ".git/code-phase/start.json"
-        record_file.write_text(json.dumps({"head": "abc", "dirty": {}, "sessions": "x"}))
-        module = self.load_phase_start_module()
-
-        with self.assertRaises(module.StartRecordError) as raised:
-            module.read_start_record(self.repo)
-
-        self.assertIn(str(record_file), str(raised.exception))
-        self.assertIn('"sessions": [<session id>]', str(raised.exception))
-
-    def test_a_holder_or_started_at_of_the_wrong_type_raises_naming_the_file(self):
-        self.phase_start()
-        record_file = self.repo / ".git/code-phase/start.json"
-        module = self.load_phase_start_module()
-        cases = {"holder": {"holder": "x"}, "started_at": {"started_at": "now"}}
-        for key, bad_field in cases.items():
-            with self.subTest(key=key):
-                record_file.write_text(json.dumps({"head": "abc", "dirty": {}, **bad_field}))
-
-                with self.assertRaises(module.StartRecordError) as raised:
-                    module.read_start_record(self.repo)
-
-                self.assertIn(str(record_file), str(raised.exception))
 
     def test_the_last_phases_review_scope_is_moved_aside(self):
         self.phase_start()
@@ -556,44 +326,8 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual((self.repo / ".git/code-phase/review-scope.prev.json").read_text(),
                          '{"held_changed": ["old.py"]}')
 
-    def test_a_recorded_dirty_file_deleted_after_the_start_is_held_as_changed(self):
-        (self.repo / "theirs.py").write_text("# another session's edit\n")
-        self.register_live_session("other-session", self.repo)
-        base = self.phase_start().stdout.strip()
-        (self.repo / "theirs.py").unlink()
 
-        done = self.review_prompt(base)
 
-        self.assertEqual(done.returncode, 0, done.stderr)
-        header = done.stdout.partition("\n\n")[0].splitlines()
-        holders = held_by_rows(header)
-        self.assertEqual(holders[0]["claim"], f"dirty at the run start, changed since; session in {self.repo}")
-        self.assertTrue(any(line.startswith("tool fault: ") and "theirs.py" in line for line in header))
-
-    def test_a_file_recorded_as_deleted_and_still_gone_is_held_as_unchanged(self):
-        (self.repo / "theirs.py").unlink()
-        self.register_live_session("other-session", self.repo)
-        base = self.phase_start().stdout.strip()
-
-        done = self.review_prompt(base)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        header = done.stdout.partition("\n\n")[0].splitlines()
-        holders = held_by_rows(header)
-        self.assertEqual(holders[0]["claim"], f"dirty at the run start, unchanged now; session in {self.repo}")
-        self.assertFalse(any(line.startswith("tool fault: ") for line in header))
-
-    def test_a_dirty_file_with_no_other_live_session_in_the_repo_is_the_runs_own_and_is_reviewed(self):
-        (self.repo / "theirs.py").write_text("# an edit nobody else holds\n")
-        base = self.phase_start().stdout.strip()
-        self.register_live_session("test-session", self.repo)
-        self.register_live_session("elsewhere-session", self.repo.parent)
-
-        done = self.review_prompt(base)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotIn("held files:", done.stdout)
-        self.assertNotIn("held-by:", done.stdout)
 
     def test_resume_records_the_head_and_tree_and_a_plain_start_removes_the_record(self):
         self.phase_start()
@@ -939,14 +673,26 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), git(self.repo, "rev-parse", "HEAD"))
         self.assertIn("not an ancestor of HEAD", done.stderr)
 
-    def test_no_record_holds_no_file_and_says_so(self):
-        (self.repo / "theirs.py").write_text("# another session's edit\n")
+    def test_refuses_when_another_live_session_holds_the_checkout_and_allows_a_linked_worktree(self):
+        sessions = self.home / ".claude" / "sessions"
+        sessions.mkdir(parents=True, exist_ok=True)
+        holder_pid = os.getpid()
+        (sessions / f"{holder_pid}.json").write_text(json.dumps(
+            {"pid": holder_pid, "sessionId": "holder-session", "name": "holder-alpha", "cwd": str(self.repo)}
+        ))
+        env = {**ENV, "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.home / ".claude"),
+               "CLAUDE_CODE_SESSION_ID": "second-session"}
 
-        done = self.review_prompt("HEAD")
+        refused = subprocess.run([sys.executable, str(PHASE_START), "--new-run"], cwd=self.repo,
+                                 capture_output=True, text=True, env=env)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("holder-alpha", refused.stderr)
 
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotIn("held files:", done.stdout)
-        self.assertIn("no phase start record", done.stderr)
+        worktree = self.repo.parent / "linked-wt"
+        git(self.repo, "worktree", "add", "-q", "-b", "lane-branch", str(worktree))
+        allowed = subprocess.run([sys.executable, str(PHASE_START), "--new-run"], cwd=worktree,
+                                 capture_output=True, text=True, env=env)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
 
 if __name__ == "__main__":

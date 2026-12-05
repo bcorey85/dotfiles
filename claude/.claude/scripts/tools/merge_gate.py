@@ -4,11 +4,12 @@
 Lands a lane branch on <remote>/<base> with no user step when every check passes. The main checkout is the top of the
 repo that holds this script. Steps, in order:
   1. The script's repo must not be a linked worktree, and no file the gate runs (this file, every module it imports
-     from the scripts folder, pull_keep_index.py and the modules it imports, repo-name, rule-anchors.sh,
+     from the scripts folder, repo-name, rule-anchors.sh,
      .githooks/change-file-check) may be untracked at HEAD or have local changes in the main checkout; else the run
      stops.
   2. The lane must be inside a git work tree other than the main checkout, and clean.
-  3. `pull_keep_index.py <lane>` runs, so commits pushed to the lane's upstream are read by the checks below.
+  3. `git pull --rebase=merges --autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read by the
+     checks below.
   4. The saved /verify-branch credit of the lane is read once, before any merge.
   5. land_lane's steps run (see land_lane.py), with these checks between the merge and the test result, on every pass
      (the path list and the diff are read again after a rejected push). When <remote>/<base> already holds the lane
@@ -23,13 +24,13 @@ repo that holds this script. Steps, in order:
        rule-anchors   `rule-anchors.sh check` passes in the lane
      When any check fails the test result is not asked for and nothing is pushed to <base>.
   6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit.
-  7. `pull_keep_index.py <main>` runs after the push.
+  7. `git pull --rebase=merges --autostash` runs on `<main>` after the push.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
 (`paths` or `excluded` failed: the output names the land_lane.py line; or the GitHub run cannot be started: the
 output has its own `user:` line, which says to start the run by hand on the lane branch), 4 pushed
 but the pull of the main checkout failed (never rerun: the push is done). Every stop except 0, 2 and 4 ends with
 `rerun: <command>`. Every line the gate itself prints starts with `merge_gate: `; land_lane's preflight names, a local
-suite's log tail and pull_keep_index.py's output are passed through."""
+suite's log tail and the pull's output are passed through."""
 import argparse
 import os
 import pathlib
@@ -42,7 +43,6 @@ sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"),
 import git_raw_diff
 import land_lane
 import merge_gate_paths
-import pull_keep_index
 import script_utils
 import verify_common
 
@@ -257,8 +257,6 @@ def trusted_files(main):
         module_path = pathlib.Path(module_file).resolve()
         if scripts in module_path.parents:
             found.add(module_path)
-    pull_keep_index_path = pathlib.Path(pull_keep_index.__file__).resolve()
-    found.add(pull_keep_index_path)
     found.add(scripts / "tools" / "repo-name")
     found.add(main_top / RULE_ANCHORS_RELATIVE)
     found.add(main_top / CHANGE_FILE_CHECK)
@@ -363,7 +361,7 @@ def finish_landing(landed, main, args):
     say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
     if land_lane.pull_main(str(main)) == 0:
         return EXIT_LANDED
-    quoted_command = shlex.join(["python3", str(land_lane.PULL_SCRIPT), str(main)])
+    quoted_command = shlex.join(["git", "-C", str(main), "pull", "--rebase=merges", "--autostash"])
     say(f"{args.base} pushed {short}; main checkout pull failed: {quoted_command}")
     return EXIT_PULL_FAILED
 

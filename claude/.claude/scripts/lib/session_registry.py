@@ -207,3 +207,17 @@ def live_owner_label(session_id):
     if row_for_session_id(session_id) is not None:
         return session_id
     return None
+
+
+def checkout_holder_refusal(repo, own_session_id, caller):
+    """The refusal text when another live session holds `repo` (its cwd is `repo` or inside it), naming each holder;
+    None when no other live session holds `repo` or `own_session_id` is empty. Linked worktrees are their own checkouts
+    with their own `repo` path, so a session in another worktree never matches."""
+    if not own_session_id:
+        return None
+    others = other_live_sessions_in(repo, own_session_id)
+    if not others:
+        return None
+    holders = ", ".join(dict.fromkeys(holder_label(row) for row in others))
+    return (f"{caller}: checkout {repo} is already held by live session {holders}. "
+            "One live session per checkout: start work in a separate worktree, or close the other session first.")

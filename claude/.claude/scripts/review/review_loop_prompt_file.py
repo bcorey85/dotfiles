@@ -56,10 +56,7 @@ GIVEN_BASE_KEY = "given-base"
 PLAN_KEY = "plan"
 REPO_KEY = "repo"
 FILES_KEY = "files"
-HELD_FILES_KEY = "held files"
 RULED_OUT_FILES_KEY = "ruled-out files"
-HELD_BY_KEY = "held-by"
-HOLDER_FIELDS = ("path", "session", "claim")
 ADOPTED_HEADER_KEY = "adopted"
 ADOPTED_FIELDS = ("number", *AdoptedRuling._fields)
 FINDINGS_KEY = "findings"
@@ -83,11 +80,6 @@ YES = "yes"
 
 class PromptFileError(ValueError):
     """A prompt file, or a file its header names, that does not hold the expected form."""
-
-
-def holder_row(path, session, claim):
-    """One holder row of the held-by line, with the fields `header_held_by` expects."""
-    return dict(zip(HOLDER_FIELDS, (path, session, claim), strict=True))
 
 
 def render_prompt(header, handoff):
@@ -158,20 +150,6 @@ def header_json_rows(header, key, expected):
     if not isinstance(rows, list):
         raise PromptFileError(f"the prompt file's {key} line holds {value!r}; {expected}")
     return rows
-
-
-def header_held_by(header):
-    """The holder rows of the held-by line as {path: {"path", "session", "claim"}}, {} when the header has none. A
-    value that is not a JSON list of objects with those three non-empty string fields stops the run."""
-    expected = 'expected a JSON list of {"path": ..., "session": ..., "claim": ...} objects'
-    rows = header_json_rows(header, HELD_BY_KEY, expected)
-    holders = {}
-    for row in rows:
-        if not isinstance(row, dict) or not all(
-                isinstance(row.get(field), str) and row[field].strip() for field in HOLDER_FIELDS):
-            raise PromptFileError(f"the prompt file's {HELD_BY_KEY} line holds the row {row!r}; {expected}")
-        holders[row["path"]] = {field: row[field] for field in HOLDER_FIELDS}
-    return holders
 
 
 def header_adopted(header, findings):

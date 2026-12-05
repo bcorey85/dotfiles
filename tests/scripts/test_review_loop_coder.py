@@ -15,7 +15,6 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 import finding_record
-import fix_coder_written
 import review_loop_calls
 import review_loop_closure
 import review_loop_coder
@@ -82,13 +81,12 @@ class UntrackedDeletionTest(unittest.TestCase):
         return mock.patch.multiple(review_loop_calls.script_utils, run_process=run_process,
                                    preloaded_skills_prompt=lambda _agent: "")
 
-    def call(self, role, action, finding_texts=(), held=frozenset()):
+    def call(self, role, action, finding_texts=()):
         """Runs coder_call with a stand-in model process that runs `action(repo)`, and a pass guard that read
         `finding_texts`; the diff under review lists no file."""
         with self.fake_model(action):
-            guard = review_loop_ruled_out.begin_pass(self.repo, self.out, role, set(), [], list(finding_texts),
-                                                     held)
-            return review_loop_coder.coder_call(role, "prompt", self.repo, self.out, set(held), guard,
+            guard = review_loop_ruled_out.begin_pass(self.repo, self.out, role, set(), [], list(finding_texts))
+            return review_loop_coder.coder_call(role, "prompt", self.repo, self.out, guard,
                                                 self.no_op_scope_guard(role))
 
     def coder_model_sent(self, **coder_kwargs):
@@ -96,7 +94,7 @@ class UntrackedDeletionTest(unittest.TestCase):
         guard = review_loop_ruled_out.begin_pass(self.repo, self.out, "coder1", set(), [], [])
         reply = review_loop_calls.CallReply("done", "")
         with mock.patch.object(review_loop_coder, "claude_call_reply", return_value=reply) as fake_call:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, guard,
                                          self.no_op_scope_guard(), **coder_kwargs)
         return fake_call.call_args.kwargs["model"]
 
@@ -149,7 +147,7 @@ class UntrackedDeletionTest(unittest.TestCase):
         with mock.patch.object(review_loop_coder, "claude_call_reply",
                                side_effect=RuntimeError("a git read failed")), \
                 self.assertRaises(RuntimeError) as raised:
-            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), guard,
+            review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, guard,
                                          self.no_op_scope_guard())
 
         self.assertNotIsInstance(raised.exception, review_loop_coder.CoderCallError)
@@ -166,23 +164,7 @@ class UntrackedDeletionTest(unittest.TestCase):
         self.assertEqual(review_loop_untracked.UNTRACKED_FAULTS, [])
         self.assertNotIn("dup.py", review_loop_untracked.LOOP_WRITTEN)
 
-    def test_a_held_untracked_file_a_finding_names_for_deletion_is_put_back_and_noted(self):
-        (self.repo / "theirs.py").write_text("theirs\n")
 
-        self.call("coder1", lambda repo: (repo / "theirs.py").unlink(),
-                  ["`app.py:1` delete theirs.py"], held={"theirs.py"})
-
-        self.assertEqual((self.repo / "theirs.py").read_text(), "theirs\n")
-        self.assertIn("theirs.py", review_loop_untracked.UNTRACKED_FAULTS[0])
-
-    def test_a_held_file_the_fix_coder_record_names_is_put_back_and_noted(self):
-        (self.repo / "theirs.py").write_text("theirs\n")
-        fix_coder_written.add_paths(self.repo, {"theirs.py"})
-
-        self.call("coder1", lambda repo: (repo / "theirs.py").unlink(), [], held={"theirs.py"})
-
-        self.assertEqual((self.repo / "theirs.py").read_text(), "theirs\n")
-        self.assertIn("theirs.py", review_loop_untracked.UNTRACKED_FAULTS[0])
 
     def test_an_untracked_file_a_finding_names_for_deletion_stays_deleted_when_the_diff_lists_no_such_file(self):
         (self.repo / "stray.py").write_text("stray\n")
@@ -203,19 +185,7 @@ class UntrackedDeletionTest(unittest.TestCase):
         self.assertEqual((self.repo / "mine.py").read_text(), "mine\n")
         self.assertIn("mine.py", review_loop_untracked.UNTRACKED_FAULTS[0])
 
-    def test_a_file_the_fix_coder_record_names_stays_deleted_after_the_loop_state_is_lost(self):
-        (self.repo / "fix_made.py").write_text("x\n")
-        fix_coder_written.add_paths(self.repo, {"fix_made.py"})
 
-        self.call("coder2", lambda repo: (repo / "fix_made.py").unlink())
-
-        self.assertFalse((self.repo / "fix_made.py").exists())
-        self.assertEqual(review_loop_untracked.UNTRACKED_FAULTS, [])
-
-    def test_a_file_the_fix_coder_wrote_is_recorded_for_the_next_code_review_start(self):
-        self.call("coder1", lambda repo: (repo / "fix_made.py").write_text("x\n"))
-
-        self.assertEqual(fix_coder_written.recorded(self.repo), {"fix_made.py"})
 
     def test_a_file_a_failed_call_made_stays_deleted_with_no_fault_note(self):
         def write_then_die(repo):
@@ -285,7 +255,7 @@ class UntrackedDeletionTest(unittest.TestCase):
                                  preloaded_skills_prompt=lambda _agent: ""):
             guard = review_loop_ruled_out.begin_pass(self.repo, self.out, "coder1", set(), [], [])
             with self.assertRaisesRegex(review_loop_coder.CoderCallError, "usage limit reached"):
-                review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, set(), guard,
+                review_loop_coder.coder_call("coder1", "prompt", self.repo, self.out, guard,
                                              self.no_op_scope_guard())
 
     def test_a_call_that_is_interrupted_after_deleting_a_file_still_restores_it(self):
@@ -807,18 +777,6 @@ class DeadCoderRecordTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(self.stored_packet()[1]["status"], "critical-blocker")
         self.assertFalse(self.record_file().exists())
 
-    def test_a_coder_that_dies_again_keeps_the_saved_findings_on_a_held_file_in_the_record(self):
-        held_finding = "`notes.py:1` the keys are out of order"
-        self.save_record(self.FINDING, held_finding)
-        (self.repo / "notes.py").write_text("value = 1  # another session's edit\n")
-
-        completed = self.run_script({
-            "coder": [{"result": "You've hit your limit", "edits": {"app.py": loop_tests.APP_FIXED}, "exit": 1}],
-        }, header_extra=loop_tests.SCOPED_WITH_NOTES_HELD)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        record = json.loads(self.record_file().read_text())
-        self.assertEqual(sorted(record["findings"]), sorted([self.FINDING, held_finding]))
 
     def test_a_record_written_on_another_branch_stops_the_launch_and_names_both_branches(self):
         self.die_mid_edit()
@@ -905,40 +863,7 @@ class DeadCoderRecordTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
         self.assertIn("the limit is wrong", coder_prompts[0])
         self.assertFalse(self.record_file().exists())
 
-    def test_a_dying_coder_whose_sent_finding_is_reverted_keeps_the_held_saved_finding_with_no_note(self):
-        reverted_finding = "`CLAUDE.md:1` the rule is wrong"
-        held_finding = "`notes.py:1` the keys are out of order"
-        self.save_record(held_finding)
-        (self.repo / "notes.py").write_text("value = 1  # another session's edit\n")
-        header = self.findings_header(reverted_finding) + loop_tests.SCOPED_WITH_NOTES_HELD
 
-        completed = self.run_script({
-            "coder": [{"result": "You've hit your limit", "edits": {"CLAUDE.md": "# Rules\n"}, "exit": 1}],
-        }, header_extra=header)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        record = json.loads(self.record_file().read_text())
-        self.assertEqual(record["findings"], [held_finding])
-        self.assertNotIn("unverified", " ".join(self.stored_packet()[1]["blockers"]))
-
-    def test_a_relaunch_sends_the_findings_off_held_files_and_keeps_the_held_ones_in_the_record(self):
-        held_finding = "`notes.py:1` the keys are out of order"
-        self.save_record(self.FINDING, held_finding)
-        (self.repo / "notes.py").write_text("value = 1  # another session's edit\n")
-
-        completed = self.run_script({
-            "coder": [{"result": "Fixed 1.", "edits": {"app.py": loop_tests.APP_FIXED}}],
-            "code-reviewer": [{"result": loop_tests.CLEAN_REVIEW}],
-            "closure": [{"result": loop_tests.CLOSED}],
-        }, header_extra=loop_tests.SCOPED_WITH_NOTES_HELD)
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        coder_prompts = [call["prompt"] for call in self.fake_calls() if call["key"] == "coder"]
-        self.assertEqual(len(coder_prompts), 1)
-        self.assertIn("the limit is wrong", coder_prompts[0])
-        self.assertNotIn("the keys are out of order", coder_prompts[0])
-        record = json.loads(self.record_file().read_text())
-        self.assertEqual(record["findings"], [held_finding])
 
     def test_a_coder_that_dies_again_keeps_the_record_and_the_stop_note_names_the_findings(self):
         self.die_mid_edit()
@@ -954,42 +879,26 @@ class DeadCoderRecordTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
         self.assertIn(self.FINDING, self.stored_packet()[1]["blockers"][0])
 
     def test_a_finding_pass_that_dies_after_a_settle_replaces_the_record_with_its_own_findings(self):
-        held_finding = "`notes.py:1` the keys are out of order"
         new_finding = "`app.py:4` the fourth limit is wrong"
         second_edit = loop_tests.APP_FIXED.replace("limit = 4", "limit = 40")
         new_review = loop_tests.FIX_REVIEW.replace("`app.py:2` the limit is wrong for `limit`", new_finding)
-        self.save_record(self.FINDING, held_finding)
-        (self.repo / "notes.py").write_text("value = 1  # another session's edit\n")
+        self.save_record(self.FINDING)
 
         completed = self.run_script({
             "coder": [{"result": "Fixed 1.", "edits": {"app.py": loop_tests.APP_FIXED}},
                       {"result": "You've hit your limit", "edits": {"app.py": second_edit}, "exit": 1}],
             "code-reviewer": [{"result": new_review}],
             "closure": [{"result": loop_tests.CLOSED}],
-        }, header_extra=loop_tests.SCOPED_WITH_NOTES_HELD)
+        })
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         record = json.loads(self.record_file().read_text())
-        self.assertEqual(sorted(record["findings"]), sorted([new_finding, held_finding]))
+        self.assertEqual(record["findings"], [new_finding])
         self.assertIn("+limit = 40", record["diff"])
         self.assertNotIn("the limit is wrong for `limit`", " ".join(record["findings"]))
         blocker = self.stored_packet()[1]["blockers"][0]
         self.assertIn(new_finding, blocker)
         self.assertIn("unverified", blocker)
-
-    def test_a_relaunch_where_no_coder_pass_runs_keeps_the_record(self):
-        self.save_record("`notes.py:1` the keys are out of order", diff="+value = 1\n")
-        saved = json.loads(self.record_file().read_text())
-        (self.repo / "notes.py").write_text("value = 1  # another session's edit\n")
-
-        completed = self.run_script({}, header_extra=loop_tests.SCOPED_WITH_NOTES_HELD + "no-review: yes\n")
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
-        # No finding is left to send, so the held finding stays and the diff is dropped (see the partial-fix docs).
-        kept = json.loads(self.record_file().read_text())
-        self.assertEqual(kept["findings"], saved["findings"])
-        self.assertEqual(kept["diff"], "")
 
     def test_a_damaged_record_stops_the_launch_naming_the_file_and_the_expected_form(self):
         self.record_file().parent.mkdir(parents=True, exist_ok=True)

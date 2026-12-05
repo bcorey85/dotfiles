@@ -6,7 +6,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
 import diff_ranges
-from review_loop_held import names_held_file
+from script_utils import path_has_tail
 
 FIRST_TAGGED_ITER = 2
 
@@ -38,6 +38,6 @@ def ranges_of_path(fix_ranges, path):
         return fix_ranges[path]
     ranges = []
     for diff_path, path_ranges in fix_ranges.items():
-        if names_held_file(path, diff_path):
+        if path_has_tail(diff_path, path):
             ranges += path_ranges
     return ranges

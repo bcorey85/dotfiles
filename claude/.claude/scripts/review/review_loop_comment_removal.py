@@ -15,8 +15,8 @@ import script_utils
 import source_text
 from finding_record import parse_finding
 from review_loop_findings import ask_quoted_text
-from review_loop_held import held_path_in_repo
 from review_loop_put_back import put_back_lines
+from script_utils import path_in_repo
 
 COMMENT_ASK_NOTE = ("[comment] a fix pass removed this code comment (the lines quoted after) and no finding names it; "
                     "the loop put it back")
@@ -49,7 +49,7 @@ def named_locations(findings, repo):
     locations = set()
     for finding in findings:
         for part in finding.each_part:
-            locations.add((held_path_in_repo(part.path, repo), part.line))
+            locations.add((path_in_repo(part.path, repo), part.line))
     return locations
 
 
@@ -94,7 +94,7 @@ def quoted_by_finding(path, text, quotes):
 
 def finding_quotes(findings, repo):
     """The (repo-relative path, whitespace-normalized text) pairs of the findings, each part of a merged one."""
-    return [(held_path_in_repo(part.path, repo), script_utils.one_line(part.text, None))
+    return [(path_in_repo(part.path, repo), script_utils.one_line(part.text, None))
             for finding in findings for part in finding.each_part]
 
 
@@ -163,7 +163,7 @@ class CommentRemovalRuns:
         """After a coder pass: puts back the sign-off lines (see `undo_signoff_pass`), the comment lines the pass
         removed and the criterion-quoted text it removed (see `undo_ac_quote_pass`), from the PassSnapshots `snapshots`.
         Returns the ProtectedPutBack of each file."""
-        held = self.coder_held_files()
+        held = set()
         put_back = self.undo_signoff_pass(snapshots.signoffs, findings, held)
         put_back += self.undo_comment_pass(snapshots.comments, findings, held)
         return put_back + self.undo_ac_quote_pass(snapshots.ac_quotes, findings, held)

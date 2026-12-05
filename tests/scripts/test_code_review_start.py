@@ -570,108 +570,15 @@ class CodeReviewStartTest(unittest.TestCase):
             held = code_review_start.held_scope(self.repo, "abc", "docs/plans/p/spec.md", phase)
             return held.dirty
 
-    def test_a_dirty_file_is_held_only_when_another_live_session_works_in_the_repo(self):
-        live_row = {"sessionId": "s2", "name": "lane-b", "cwd": str(self.repo / "sub")}
 
-        held = self.held_rows(["theirs.py"], live_row)
-        not_held = self.held_rows(["theirs.py"], None)
 
-        claim = f"dirty at the run start, unchanged now; session in {self.repo / 'sub'}"
-        self.assertEqual(held, [{"path": "theirs.py", "session": "lane-b", "claim": claim}])
-        self.assertEqual(not_held, [])
 
-    def test_a_file_the_review_loops_fix_coder_wrote_is_never_held(self):
-        import fix_coder_written
-        live_row = {"sessionId": "s2", "name": "lane-b", "cwd": str(self.repo)}
-        fix_coder_written.add_paths(self.repo, {"fix_made.py"})
 
-        held = self.held_rows(["fix_made.py", "theirs.py"], live_row)
 
-        self.assertEqual([row["path"] for row in held], ["theirs.py"])
 
-    def test_a_holder_with_no_name_is_recorded_by_its_session_id(self):
-        held = self.held_rows(["theirs.py"], {"sessionId": "s2", "cwd": str(self.repo)})
 
-        self.assertEqual(held[0]["session"], "s2")
 
-    def test_a_file_an_earlier_phase_of_the_plan_names_is_never_held(self):
-        live_row = {"sessionId": "s2", "name": "lane-b", "cwd": str(self.repo)}
 
-        held = self.held_rows(["src/one.py", "theirs.py"], live_row, phase="2")
-
-        self.assertEqual([row["path"] for row in held], ["theirs.py"])
-
-    def test_a_file_a_numbered_step_of_an_earlier_phase_names_is_never_held(self):
-        step_plan = PLAN.replace("#### 1. One\n**File**: `src/one.py`", "1. Edit `src/one.py` to add the check.")
-        (self.repo / "docs/plans/p/spec.md").write_text(step_plan)
-        live_row = {"sessionId": "s2", "name": "lane-b", "cwd": str(self.repo)}
-
-        held = self.held_rows(["src/one.py", "theirs.py"], live_row, phase="2")
-
-        self.assertEqual([row["path"] for row in held], ["theirs.py"])
-
-    def test_a_solo_run_with_a_session_id_and_no_holder_notes_that_no_file_is_held(self):
-        code_review_start = self.load_module()
-        record = self.dirty_record(["theirs.py"])
-        notes = []
-        dirty_writers = code_review_start.phase_start.dirty_writers
-        with mock.patch.object(code_review_start, "checked_start_record", return_value=record), \
-                mock.patch.object(dirty_writers, "holder_with_paths", return_value=None), \
-                mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "test-session"}), \
-                contextlib.redirect_stderr(io.StringIO()) as stderr:
-            held = code_review_start.held_scope(self.repo, "abc", "docs/plans/p/spec.md", "2", notes)
-
-        self.assertEqual(held, code_review_start.NO_HELD_FILES)
-        self.assertEqual(len(notes), 1)
-        self.assertIn("no single other live session is proven to have written a start-dirty file whose bytes are "
-                      "unchanged and that the run does not own (none, several, or a transcript was not read), so no "
-                      "file is held", notes[0])
-        self.assertIn(notes[0], stderr.getvalue())
-
-    def test_the_run_session_id_is_passed_so_it_is_never_its_own_holder(self):
-        code_review_start = self.load_module()
-        record = self.dirty_record(["theirs.py"])
-        with mock.patch.object(code_review_start, "checked_start_record", return_value=record), \
-                mock.patch.object(code_review_start.phase_start.dirty_writers, "holder_with_paths",
-                                  return_value=None) as holder_with_paths, \
-                mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "test-session"}):
-            code_review_start.held_scope(self.repo, "abc", "docs/plans/p/spec.md", "2")
-
-        holder_with_paths.assert_called_once_with(self.repo, ["theirs.py"], "test-session", record["head"])
-
-    def test_held_scope_leaves_the_earlier_phase_files_out_of_the_writer_check(self):
-        code_review_start = self.load_module()
-        record = self.dirty_record(["theirs.py", "earlier.py"])
-        named_files = code_review_start.PlanFiles(["earlier.py"], [])
-        with mock.patch.object(code_review_start, "checked_start_record", return_value=record), \
-                mock.patch.object(code_review_start.phase_start.dirty_writers, "holder_with_paths",
-                                  return_value=None) as holder_with_paths, \
-                mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "test-session"}), \
-                contextlib.redirect_stderr(io.StringIO()):
-            code_review_start.held_scope(self.repo, "abc", named_files=named_files)
-
-        holder_with_paths.assert_called_once_with(self.repo, ["theirs.py"], "test-session", record["head"])
-
-    def test_a_recorded_holder_is_used_without_looking_for_a_writer(self):
-        code_review_start = self.load_module()
-        recorded = {"session": "lane-b", "cwd": str(self.repo)}
-        record = self.dirty_record(["theirs.py"], holder=recorded)
-        with mock.patch.object(code_review_start.phase_start.dirty_writers, "holder_with_paths") as holder_with_paths:
-            holder = code_review_start.review_holder(self.repo, record, "test-session", [])
-
-        self.assertEqual(holder, recorded)
-        holder_with_paths.assert_not_called()
-
-    def test_files_the_run_wrote_or_changed_are_not_offered_to_the_writer_check(self):
-        code_review_start = self.load_module()
-        (self.repo / "changed.py").write_text("new bytes\n")
-        record = {**self.dirty_record(["theirs.py", "earlier.py"]),
-                  "dirty": {"theirs.py": None, "earlier.py": None, "changed.py": None}}
-        with mock.patch.object(code_review_start.phase_start.dirty_writers, "holder_with_paths",
-                               return_value=None) as holder_with_paths:
-            code_review_start.review_holder(self.repo, record, "test-session", ["earlier.py"])
-
-        holder_with_paths.assert_called_once_with(self.repo, ["theirs.py"], "test-session", record["head"])
 
     def other_session_setup(self, code_review_start, other_written, dirty_files):
         """Commits a base, makes `dirty_files` dirty and records them, lets the session "other-session" write
@@ -700,42 +607,8 @@ class CodeReviewStartTest(unittest.TestCase):
         record = {"head": head, "dirty": dirty, "holder": None, "sessions": [], "started_at": None}
         return config, record
 
-    def test_another_session_is_the_holder_when_only_the_own_coder_wrote_a_phase_file(self):
-        code_review_start = self.load_module()
-        config, record = self.other_session_setup(code_review_start, ["theirs.py", "phase.py"],
-                                                  ["theirs.py", "phase.py"])
 
-        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(config)}):
-            holder = code_review_start.review_holder(self.repo, record, "test-session", [])
 
-        self.assertEqual(holder, {"session": "lane-b", "cwd": str(self.repo), "paths": ["theirs.py"]})
-
-    def test_a_live_holder_holds_only_the_files_it_wrote(self):
-        code_review_start = self.load_module()
-        config, record = self.other_session_setup(code_review_start, ["theirs.py"], ["theirs.py", "untouched.py"])
-
-        with mock.patch.object(code_review_start, "checked_start_record", return_value=record), \
-                mock.patch.object(code_review_start, "foreign_untracked", return_value=[]), \
-                mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(config),
-                                             "CLAUDE_CODE_SESSION_ID": "test-session"}), \
-                contextlib.redirect_stderr(io.StringIO()):
-            held = code_review_start.held_scope(self.repo, "abc", "docs/plans/p/spec.md", "2")
-
-        self.assertEqual([row["path"] for row in held.dirty], ["theirs.py"])
-
-    def test_an_unset_session_id_holds_nothing_and_does_not_exit(self):
-        code_review_start = self.load_module()
-        environment = {key: value for key, value in os.environ.items() if key != "CLAUDE_CODE_SESSION_ID"}
-        record = self.dirty_record(["theirs.py"])
-        with mock.patch.object(code_review_start, "checked_start_record", return_value=record), \
-                mock.patch.object(code_review_start.phase_start.dirty_writers, "holder_with_paths",
-                                  side_effect=writer_of({"sessionId": "s2", "name": "c", "cwd": str(self.repo)})), \
-                mock.patch.dict(os.environ, environment, clear=True), \
-                contextlib.redirect_stderr(io.StringIO()) as note:
-            held = code_review_start.held_scope(self.repo, "abc", "docs/plans/p/spec.md", "2")
-
-        self.assertEqual(held, code_review_start.NO_HELD_FILES)
-        self.assertIn("CLAUDE_CODE_SESSION_ID", note.getvalue())
 
     def test_a_dry_run_with_no_session_id_prints_the_prompt(self):
         (self.repo / "src").mkdir()
@@ -765,17 +638,6 @@ class CodeReviewStartTest(unittest.TestCase):
             code_review_start.main(argv)
         return output.getvalue(), errors.getvalue()
 
-    def test_a_dry_run_with_no_session_id_says_in_its_output_that_no_file_is_held(self):
-        self.commit_empty()
-        code_review_start = self.load_module()
-        environment = {key: value for key, value in os.environ.items() if key != "CLAUDE_CODE_SESSION_ID"}
-
-        dirty_record = self.dirty_record(["theirs.py"])
-        with mock.patch.object(code_review_start, "checked_start_record", return_value=dirty_record):
-            printed, _errors = self.run_main(code_review_start, ["--dry-run"], environment)
-
-        self.assertIn("CLAUDE_CODE_SESSION_ID is not set", printed)
-        self.assertIn("lane: lane-a", printed)
 
     def test_a_detached_run_hands_its_review_scope_to_the_child_which_does_not_compute_it_again(self):
         self.commit_empty()
@@ -936,21 +798,7 @@ class CodeReviewStartTest(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("CLAUDE_CODE_SESSION_ID", done.stderr)
 
-    def test_a_holder_with_no_name_and_no_session_id_is_recorded_by_its_pid(self):
-        held = self.held_rows(["theirs.py"], {"pid": 4242, "cwd": str(self.repo)})
 
-        self.assertEqual(held[0]["session"], "pid 4242")
-
-    def test_the_prompt_carries_a_held_by_line_with_the_holder_rows(self):
-        code_review_start = self.load_module()
-        claim = f"dirty at the run start, unchanged now; session in {self.repo}"
-        holders = [{"path": "theirs.py", "session": "lane-b", "claim": claim}]
-
-        prompt = code_review_start.review_prompt(self.repo, "lane-a", "docs/plans/p/spec.md", "1", "Done.", (), holders)
-
-        header = prompt.partition("\n\n")[0].splitlines()
-        self.assertIn("held files: theirs.py", header)
-        self.assertIn(f"held-by: {json.dumps(holders)}", header)
 
     def test_too_few_arguments_print_the_usage(self):
         done = subprocess.run([sys.executable, str(REVIEW_START), "lane-a"], cwd=self.repo, capture_output=True,
@@ -984,30 +832,6 @@ class CodeReviewStartTest(unittest.TestCase):
 
         self.assertIn(code_review_start.code_wait.HELD_CHANGED_FIELD, code_review_start.ReviewScope._fields)
 
-    def test_a_detached_prompt_file_carries_the_tool_fault_and_the_targeted_held_files(self):
-        self.commit_empty()
-        code_review_start = self.load_module()
-        scope_file = self.repo / "scope.json"
-        scope = code_review_start.ReviewScope([], "Done.", [], None, (), ["shared.py"], ["mine.py"])
-        scope_file.write_text(json.dumps(scope._asdict()))
-        prompts = []
-        real_write_script_prompt = code_review_start.write_script_prompt
-
-        def write_script_prompt(state_dir, agent_id, prompt):
-            prompts.append(prompt)
-            return real_write_script_prompt(state_dir, agent_id, prompt)
-
-        with mock.patch.object(code_review_start, "subprocess") as fake_subprocess, \
-                mock.patch.object(code_review_start, "handback_hook"), \
-                mock.patch.object(code_review_start, "write_script_prompt", write_script_prompt):
-            fake_subprocess.run.return_value = mock.Mock(returncode=0)
-            self.run_main(code_review_start, ["--scope-file", str(scope_file)],
-                          {**os.environ, "CLAUDE_CODE_SESSION_ID": "test-session"})
-
-        self.assertEqual(len(prompts), 1)
-        self.assertIn("tool fault: held files changed since the run start (by the coder or by the session that holds "
-                      "them); review left them out, so check them: shared.py", prompts[0])
-        self.assertIn("held files this phase names: mine.py", prompts[0])
 
     def write_start_record(self, holder=True, **fields):
         self.commit_empty()
@@ -1061,218 +885,25 @@ class CodeReviewStartTest(unittest.TestCase):
     def untracked_held_paths(self, scope, module):
         return [row["path"] for row in scope.holders if row["claim"].startswith(module.UNTRACKED_UNATTRIBUTED)]
 
-    def test_an_untracked_file_no_recorded_coder_wrote_is_held_and_named(self):
-        self.write_start_record()
-        (self.repo / "other.py").write_text("x\n")
 
-        scope, module = self.scope_of()
 
-        self.assertIn("other.py", self.held_paths(scope))
-        claim =f"untracked, written by no recorded coder of this run; session in {self.repo}"
-        self.assertIn({"path": "other.py", "session": "lane-b", "claim": claim}, scope.holders)
-        self.assertIn("other.py", self.untracked_held_paths(scope, module))
-        self.assertTrue(any("no recorded coder of this run wrote" in note and "other.py" in note
-                            for note in scope.notes))
 
-    def test_with_no_recorded_holder_a_session_live_at_review_holds_an_untracked_file(self):
-        self.write_start_record(holder=False)
-        (self.repo / "other.py").write_text("x\n")
-        live_row = {"sessionId": "s2", "name": "lane-c", "cwd": str(self.repo)}
 
-        scope, _module = self.scope_of(live_row=live_row)
 
-        self.assertIn({"path": "other.py", "session": "lane-c", "claim": f"untracked, written by no recorded coder of "
-                       f"this run; session in {self.repo}"}, scope.holders)
 
-    def test_a_record_with_no_session_notes_that_no_coder_write_can_be_attributed(self):
-        self.write_start_record(sessions=[])
-        (self.repo / "other.py").write_text("x\n")
 
-        scope, _module = self.scope_of()
 
-        self.assertIn("other.py", self.held_paths(scope))
-        self.assertTrue(any("records no session" in note and "CLAUDE_CODE_SESSION_ID was unset at phase start" in note
-                            for note in scope.notes))
 
-    def test_an_untracked_file_an_earlier_phase_names_is_reviewed_and_the_plan_folder_is_never_held(self):
-        self.write_start_record()
-        (self.repo / "src").mkdir()
-        (self.repo / "src/one.py").write_text("x\n")
-        (self.repo / "docs/plans/p/notes.md").write_text("x\n")
 
-        scope, _module = self.scope_of()
 
-        self.assertNotIn("src/one.py", self.held_paths(scope))
-        self.assertNotIn("docs/plans/p/notes.md", self.held_paths(scope))
 
-    def test_a_git_failure_listing_untracked_files_stops_the_run(self):
-        self.write_start_record()
-        code_review_start = self.load_module()
-        environment = {"CLAUDE_CODE_SESSION_ID": "test-session", "CLAUDE_CONFIG_DIR": str(self.config_dir())}
 
-        with mock.patch.dict(os.environ, environment), \
-                mock.patch.object(code_review_start.script_utils, "untracked_paths", return_value=None), \
-                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stopped:
-            code_review_start.review_scope(self.repo, "HEAD", "  files: []\n", "docs/plans/p/spec.md", "2")
 
-        self.assertIn("git could not list the untracked files", str(stopped.exception))
 
-    def test_the_plan_files_of_a_phase_are_read_once_per_scope_build(self):
-        self.write_start_record()
-        code_review_start = self.load_module()
-        environment = {"CLAUDE_CODE_SESSION_ID": "test-session", "CLAUDE_CONFIG_DIR": str(self.config_dir())}
 
-        with mock.patch.dict(os.environ, environment), \
-                mock.patch.object(code_review_start.expected_red, "plan_phase_paths",
-                                  return_value=code_review_start.expected_red.PhasePaths([], [])) as parsed, \
-                contextlib.redirect_stderr(io.StringIO()):
-            code_review_start.review_scope(self.repo, "HEAD", "  files: []\n", "docs/plans/p/spec.md", "2")
 
-        parsed.assert_called_once()
 
-    def test_an_untracked_file_the_phase_plan_names_is_reviewed_and_an_unplanned_one_stays_held(self):
-        plan_text = PLAN.replace("**File**: `src/two.py`", "**File**: `src/two.py`\n**File**: `new_module.py`")
-        self.write_start_record()
-        (self.repo / "new_module.py").write_text("the phase's new file\n")
-        (self.repo / "made_by_bash.py").write_text("x\n")
 
-        scope, module = self.scope_of(plan_text=plan_text)
-
-        self.assertNotIn("new_module.py", self.held_paths(scope))
-        self.assertIn("made_by_bash.py", self.untracked_held_paths(scope, module))
-
-    def test_a_recorded_holder_holds_untracked_files_though_the_session_id_is_unset_at_review(self):
-        self.write_start_record()
-        (self.repo / "other.py").write_text("x\n")
-
-        scope, _module = self.scope_of(session_id="")
-
-        self.assertIn({"path": "other.py", "session": "lane-b", "claim": f"untracked, written by no recorded coder of "
-                       f"this run; session in {self.repo}"}, scope.holders)
-
-    def test_with_no_recorded_holder_and_no_session_id_at_review_nothing_is_held(self):
-        self.write_start_record(holder=False)
-        (self.repo / "other.py").write_text("x\n")
-
-        scope, _module = self.scope_of(session_id="", live_row={"sessionId": "s2", "name": "c", "cwd": str(self.repo)})
-
-        self.assertEqual(scope.holders, [])
-
-    def test_a_whole_untracked_folder_is_held_file_by_file(self):
-        self.write_start_record()
-        (self.repo / "newdir").mkdir()
-        (self.repo / "newdir/a.py").write_text("x\n")
-        (self.repo / "newdir/b.py").write_text("x\n")
-
-        scope, module = self.scope_of()
-
-        self.assertEqual([path for path in self.untracked_held_paths(scope, module) if path.startswith("newdir")],
-                         ["newdir/a.py", "newdir/b.py"])
-
-    def test_a_held_file_a_coder_of_the_run_rewrote_is_released_and_reviewed(self):
-        self.write_start_record(dirty={"shared.py": None})
-        (self.repo / "shared.py").write_text("x\n")
-        self.coder_transcript("test-session", "shared.py")
-
-        scope, module = self.scope_of()
-
-        self.assertNotIn("shared.py", self.held_paths(scope))
-        self.assertEqual(list(scope.held_changed), [])
-        self.assertEqual(list(scope.held_released), ["shared.py"])
-        self.assertIn("code_review_start: " + module.code_wait.held_released_text(["shared.py"]), scope.notes)
-        self.assertFalse(any(note.startswith("Tool fault") for note in scope.notes))
-
-    def test_a_held_file_only_another_writer_changed_stays_held_as_a_fault(self):
-        self.write_start_record(dirty={"shared.py": None})
-        (self.repo / "shared.py").write_text("x\n")
-        self.coder_transcript("test-session", "other.py")
-
-        scope, module = self.scope_of()
-
-        self.assertIn("shared.py", self.held_paths(scope))
-        self.assertEqual(list(scope.held_changed), ["shared.py"])
-        self.assertEqual(list(scope.held_released), [])
-        self.assertIn("Tool fault: " + module.code_wait.held_fault_text(["shared.py"]), scope.notes)
-
-    def test_an_untracked_file_a_coder_of_the_recorded_session_wrote_is_reviewed(self):
-        self.write_start_record()
-        (self.repo / "mine.py").write_text("x\n")
-        self.coder_transcript("test-session", "mine.py")
-
-        scope, _module = self.scope_of()
-
-        self.assertNotIn("mine.py", self.held_paths(scope))
-
-    def test_an_untracked_file_a_coder_of_a_second_recorded_session_wrote_is_reviewed(self):
-        self.write_start_record(sessions=["test-session", "resumed-session"])
-        (self.repo / "mine.py").write_text("x\n")
-        self.coder_transcript("resumed-session", "mine.py")
-
-        scope, _module = self.scope_of()
-
-        self.assertNotIn("mine.py", self.held_paths(scope))
-
-    def test_with_no_holder_and_no_live_session_an_untracked_file_is_reviewed(self):
-        self.write_start_record(holder=False)
-        (self.repo / "other.py").write_text("x\n")
-
-        scope, _module = self.scope_of()
-
-        self.assertEqual(scope.holders, [])
-
-    def test_an_untracked_file_in_the_start_record_is_in_one_holder_row_only(self):
-        (self.repo / "other.py").write_text("x\n")
-        self.write_start_record(dirty={"other.py": None})
-
-        scope, module = self.scope_of()
-
-        self.assertEqual(self.held_paths(scope).count("other.py"), 1)
-        self.assertNotIn("other.py", self.untracked_held_paths(scope, module))
-
-    def test_a_file_a_reviewer_transcript_wrote_is_held_because_the_agent_is_no_coder(self):
-        self.write_start_record()
-        (self.repo / "mine.py").write_text("x\n")
-        self.coder_transcript("test-session", "mine.py", agent_type="code-reviewer")
-
-        scope, _module = self.scope_of()
-
-        self.assertIn("mine.py", self.held_paths(scope))
-
-    def test_a_recorded_session_with_no_subagents_folder_holds_the_file_and_the_note_says_so(self):
-        self.write_start_record()
-        (self.repo / "mine.py").write_text("x\n")
-
-        scope, _module = self.scope_of()
-
-        self.assertIn("mine.py", self.held_paths(scope))
-        self.assertTrue(any("no coder transcripts found for session test-session" in note for note in scope.notes))
-
-    def test_a_coder_transcript_older_than_the_run_start_does_not_attribute_the_file(self):
-        transcript = self.coder_transcript("test-session", "mine.py", age_seconds=1000)
-        self.write_start_record(started_at=transcript.stat().st_mtime + 500)
-        (self.repo / "mine.py").write_text("x\n")
-
-        scope, _module = self.scope_of()
-
-        self.assertIn("mine.py", self.held_paths(scope))
-
-    def test_a_held_file_the_phase_names_stays_held_and_is_named_and_left_out_of_the_handoff_files(self):
-        plan_text = PLAN.replace("**File**: `src/two.py`", "**File**: `src/two.py`\n**File**: `theirs.py`")
-        (self.repo / "theirs.py").write_text("their edit\n")
-        self.write_start_record(dirty={"theirs.py": "stale-hash"})
-        handoff = "  files:\n    - path: theirs.py\n      why: the phase change\n"
-
-        scope, code_review_start = self.scope_of(plan_text=plan_text, handoff=handoff)
-        prompt = code_review_start.review_prompt(self.repo, "lane-a", "docs/plans/p/spec.md", "2", scope.handoff,
-                                                 scope.phase_changed, scope.holders, scope.review_base, "",
-                                                 scope.held_changed, scope.held_targeted)
-
-        header = prompt.partition("\n\n")[0].splitlines()
-        held_line = next(line for line in header if line.startswith("held files: "))
-        self.assertIn("theirs.py", held_line.removeprefix("held files: ").split(", "))
-        self.assertIn("held files this phase names: theirs.py", header)
-        self.assertTrue(any("this phase's plan names held files" in note for note in scope.notes))
-        self.assertNotIn("path: theirs.py", scope.handoff)
 
 
 if __name__ == "__main__":

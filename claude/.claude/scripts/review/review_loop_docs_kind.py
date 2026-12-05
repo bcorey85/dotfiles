@@ -11,7 +11,7 @@ import change_added_ranges
 import diff_ranges
 import script_utils
 from handback import DOCS_CLASS
-from review_loop_held import held_path_in_repo
+from script_utils import path_in_repo
 
 STALE = "stale"
 NEW = "new"
@@ -33,7 +33,7 @@ def docs_kind(repo, added, finding):
     if not finding.path or finding.line <= 0:
         return ""
     # A reviewer may cite the file by absolute path; the diff names it from the repo root.
-    cited_path = held_path_in_repo(finding.path, repo)
+    cited_path = path_in_repo(finding.path, repo)
     if pathlib.PurePath(cited_path).is_absolute():
         return ""
     cited_file = pathlib.Path(repo) / cited_path

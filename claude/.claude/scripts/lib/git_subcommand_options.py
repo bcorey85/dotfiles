@@ -1,7 +1,7 @@
 """Option facts for git subcommands: false config values, the protected branch names,
 how `checkout`, `switch` and `restore` options take their values, and `--pathspec-from-file` (shared by
 checkout, restore and commit), and the `refspecs_without_tag_pairs` push helper. The git discipline gate (which
-imports the refspec helper), git_destructive_calls.py and commit_pathspec.py import them from here. git's own
+imports the refspec helper) and git_destructive_calls.py import them from here. git's own
 options before the subcommand live in shell_command.git_options."""
 from shell_command import flags_before_value, is_long_prefix, is_short_cluster
 

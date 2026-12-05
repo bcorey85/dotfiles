@@ -123,7 +123,7 @@ class RulingCheck:
         named = [path for path in listing
                  if script_utils.texts_name_repo_file(issue_texts, path, self.repo, self.ruling_files_before)]
         backup_dir = self.out / CHECK_FOLDER / call_name / BACKUP_FOLDER
-        backup = file_backup.save_files(self.repo, {*paths, *named} - self.coder_held_files(), backup_dir)
+        backup = file_backup.save_files(self.repo, {*paths, *named}, backup_dir)
         try:
             # An absent path can still be a tracked entry whose file is deleted in the work tree.
             self.ruling_index_entries = script_utils.index_entries(

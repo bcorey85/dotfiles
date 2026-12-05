@@ -363,7 +363,7 @@ class MergeGateTest(unittest.TestCase):
         finished = self.run_gate()
         self.assertEqual(finished.returncode, 4, finished.stdout + finished.stderr)
         pushed = self.origin_master()
-        self.assertIn(f"master pushed {pushed[:7]}; main checkout pull failed: python3 ", finished.stdout)
+        self.assertIn(f"master pushed {pushed[:7]}; main checkout pull failed: git -C ", finished.stdout)
         self.assertNotIn("rerun:", finished.stdout)
         self.assertEqual(pushed, git(self.lane, "rev-parse", "HEAD"))
 
@@ -817,8 +817,7 @@ class TrustChainTest(unittest.TestCase):
 
     def test_the_helpers_the_gate_launches_or_imports_are_trusted(self):
         trusted = self.trusted_files()
-        expected = [f"{SCRIPTS_RELATIVE}/tools/repo-name", f"{SCRIPTS_RELATIVE}/tools/pull_keep_index.py",
-                    f"{SCRIPTS_RELATIVE}/lib/dirty_writers.py", f"{SCRIPTS_RELATIVE}/lib/session_registry.py",
+        expected = [f"{SCRIPTS_RELATIVE}/tools/repo-name",
                     f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh", ".githooks/change-file-check"]
         for name in expected:
             self.assertIn(name, trusted)

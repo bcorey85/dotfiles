@@ -2235,17 +2235,6 @@ class AdoptedRulingRoundTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(packet["adopted_unapplied"], [ADOPTED_RULING.text])
 
-    def test_the_packet_lists_the_adopted_ruling_the_loop_withheld_on_a_held_file(self):
-        holder = {"path": "app.py", "session": "lane-b", "claim": "dirty at the run start, unchanged now"}
-        header = f"files: other.py\nheld-by: {json.dumps([holder])}\n"
-
-        packet = self.run_adopted({"result": "Fixed 1."}, extra_header=header)
-
-        self.assertEqual(packet["status"], "critical-blocker")
-        self.assertIn(review_loop_ruled.HELD_WHY, packet["blockers"][0])
-        self.assertEqual(packet["adopted_unapplied"], [ADOPTED_RULING.text])
-        self.assertEqual(self.fake_calls(), [])
-
     def test_a_coder_that_skips_the_adopted_finding_ends_the_round_with_a_blocker_and_no_reviewer(self):
         packet = self.run_adopted({"result": "SKIPPED 1: needs a sign-off.", "edits": {"app.py": APP_FIXED}})
 

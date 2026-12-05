@@ -6,7 +6,6 @@ import re
 import typing
 
 import file_backup
-import review_loop_held
 import review_loop_untracked
 import script_utils
 import worktree_snapshot
@@ -44,7 +43,7 @@ def skip_ruled_out(items, ruled_out, skipped_fp, repo):
     reason RULED_OUT_REASON, however many callers or rounds meet it."""
     kept, ruled, recorded = [], [], 0
     for item in items:
-        if review_loop_held.held_path_of(item, ruled_out, set(), repo) is None:
+        if script_utils.matching_repo_path(item.path, ruled_out, repo) is None:
             kept.append(item)
             continue
         ruled.append(item)
@@ -134,7 +133,7 @@ def begin_pass(repo, out, role, ruled_out, diff_files, finding_texts, held=()):
     deletions = [path for path in candidates if path not in barred and names_deletion(finding_texts, path, root)]
     # The untracked-file guard around the model call puts back and notes an untracked file it covers; this guard
     # backs up only the rest, so one deletion makes one note.
-    covered = review_loop_untracked.guarded_untracked(root, untracked_files, held, deletions)
+    covered = review_loop_untracked.guarded_untracked(untracked_files, deletions)
     kept_paths = [path for path in diff_files
                   if path not in ruled_out and path not in deletions and path not in covered]
     backup = file_backup.save_files(root, kept_paths, pass_dir / "diff")

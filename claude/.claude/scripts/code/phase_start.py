@@ -4,27 +4,17 @@ or the kept record's head under --resume).
 
     python3 ~/.claude/scripts/code/phase_start.py [--new-run | --resume]
 
-Run from the repo root before the phase's coder dispatch. Writes <git dir>/code-phase/start.json, once per call:
-{"head": <sha>, "dirty": {<path>: <sha-256 of its bytes, or null when gone>}, "holder": {"session", "cwd"} | null,
-"sessions": [<session id>, ...], "started_at": <epoch seconds> | null, "own": [<path>]}. `dirty` lists every file
-dirty or untracked now; `holder` is the one live session other than the run's whose transcripts show a write to a
-dirty file after the HEAD commit (after the recorded head, for a kept record), leaving out paths the run's own
-session wrote (none when no single writer is proven; a kept record looks only over holdable files, those whose
-bytes are unchanged and not in `own`);
-`sessions` are the run's session ids (a kept record adds the current session id); `own` lists the files earlier
-phases of the run named in their hand-offs. code_review_start.py reads it: with a holder recorded, every file dirty
-here is held for the whole phase, and one whose bytes changed is named as a tool fault; with no holder, only the
-same-bytes files that the one proven writer wrote are held: exactly one other live session is shown by its
-transcripts to have written a start-dirty file whose bytes are unchanged and that the run does not own
-(lib/dirty_writers.py).
+Run from the repo root before the phase's coder dispatch. Refuses when another live session holds the checkout
+(session_registry.checkout_holder_refusal; linked worktrees are their own checkouts). Writes
+<git dir>/code-phase/start.json, once per call:
+{"head": <sha>, "dirty": {<path>: <sha-256 of its bytes, or null when gone>}}. `dirty` lists every file dirty or
+untracked at the run start.
 The record is of the run's start, not of each phase: `--new-run` replaces it. Without the flag an existing record
-whose head is the current HEAD is kept, so the files an earlier phase of the run left dirty stay the run's own; a file
-dirty now that the record lacks, and that no earlier phase's hand-off names, is added to it (another session's edit
-first seen at a later phase start). A missing record, or one for another HEAD, is replaced either way. Prints the
-HEAD sha, except under --resume (below).
+whose head is the current HEAD is kept, so the files an earlier phase of the run left dirty stay the run's own. A
+missing record, or one for another HEAD, is replaced either way. Prints the HEAD sha, except under --resume (below).
 `--resume` is for a run that went on after a stop, where the user may have committed the phase since: when the
-kept record's head is an ancestor of HEAD, the record is kept, with the same additions as a same-HEAD start (later
-dirty files, handed-off files as own), and its head is printed as the phase base. When a commit since that head ticked
+kept record's head is an ancestor of HEAD, the record is kept and its head is printed as the phase base. When a
+commit since that head ticked
 a phase in the `## Phase Status` of a `.md` file (done at HEAD, not done at the kept head), the phase was finished: a
 stderr line names the file and the phase number, a new record is written at HEAD, and HEAD is printed. Only the
 branch's own commits count (lib/merge_free_base.py leaves out what a merge brought in; on a notes page on which a
@@ -53,16 +43,12 @@ import os
 import pathlib
 import re
 import sys
-import time
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("lib", "code")]
 
 import code_stop_record
 import code_wait
-import dirty_writers
-import fix_coder_written
-import handoff_files
 import lane_entries
 import merge_free_base
 import plan_format
@@ -81,34 +67,11 @@ class StartRecordError(ValueError):
     """A start record that is missing a field or names another phase base."""
 
 
-RECORD_SHAPE = ('{"head": <sha>, "dirty": {<path>: <hash>}, "holder": {"session": <text>, "cwd": <text>} | null, '
-                '"sessions": [<session id>], "started_at": <epoch seconds> | null, "own": [<path>]}')
+RECORD_SHAPE = '{"head": <sha>, "dirty": {<path>: <hash>}}'
 
 
-def current_holder(repo, own_session_id, dirty, commit="HEAD"):
-    """{"session", "cwd"} of the one live session other than `own_session_id` that wrote one of the `dirty` paths of the
-    repo after the commit `commit` (HEAD for a new run, the recorded head for a kept record;
-    lib/dirty_writers.py), not counting a path that the own session wrote; None when none is proven, the run's own
-    session id is unknown or a transcript could not be read.
-    Fails open: an unproven holder is no holder."""
-    found = current_holder_with_paths(repo, own_session_id, dirty, commit)
-    if found is None:
-        return None
-    return {"session": found["session"], "cwd": found["cwd"]}
-
-
-def current_holder_with_paths(repo, own_session_id, dirty, commit="HEAD"):
-    """`current_holder`'s {"session", "cwd"} plus "paths": the dirty paths that session wrote after `commit`. None
-    when no holder is proven. The start record stores `current_holder`, never this."""
-    found = dirty_writers.holder_with_paths(repo, dirty, own_session_id, commit)
-    if found is None:
-        return None
-    return {"session": session_registry.holder_label(found.row), "cwd": found.row["cwd"], "paths": found.paths}
-
-
-def start_record(repo, own_session_id=""):
-    """The start record of the repo now: head, dirty, holder (None; main looks it up for a new run), sessions and
-    started_at."""
+def start_record(repo):
+    """The start record of the repo now: head and dirty."""
     head = script_utils.head_commit(repo)
     if head is None:
         raise StartRecordError(f"{repo} has no HEAD commit, so the phase has no base")
@@ -116,37 +79,19 @@ def start_record(repo, own_session_id=""):
     root = pathlib.Path(repo)
     codes = worktree_snapshot.status_codes(root)
     dirty = {path: worktree_snapshot.file_hash(root, path) for path in sorted(codes)}
-    return {"head": head, "dirty": dirty, "holder": None,
-            "sessions": [own_session_id] if own_session_id else [], "started_at": time.time(), "own": []}
+    return {"head": head, "dirty": dirty}
 
 
 def checked_record(record):
-    """The six keys of a parsed record, with the defaults of a record written before holder, sessions, started_at and
-    own existed. A key of the wrong type raises TypeError."""
-    holder = record.get("holder")
-    sessions = record.get("sessions", [])
-    started_at = record.get("started_at")
-    own = record.get("own", [])
-    holder_ok = holder is None or (isinstance(holder, dict) and isinstance(holder.get("session"), str)
-                                   and isinstance(holder.get("cwd"), str))
-    started_ok = started_at is None or (isinstance(started_at, (int, float)) and not isinstance(started_at, bool))
+    """The head and dirty keys of a parsed record. A key of the wrong type raises TypeError."""
     if not isinstance(record["dirty"], dict):
         raise TypeError("dirty is not an object")
-    if not holder_ok:
-        raise TypeError("holder is neither null nor an object with text session and cwd")
-    if not (isinstance(sessions, list) and all(isinstance(entry, str) for entry in sessions)):
-        raise TypeError("sessions is not a list of session ids")
-    if not started_ok:
-        raise TypeError("started_at is neither null nor a number")
-    if not (isinstance(own, list) and all(isinstance(entry, str) for entry in own)):
-        raise TypeError("own is not a list of paths")
-    return {"head": record["head"], "dirty": record["dirty"], "holder": holder, "sessions": sessions,
-            "started_at": started_at, "own": own}
+    return {"head": record["head"], "dirty": record["dirty"]}
 
 
 def read_start_record(repo):
-    """The start record on disk with its six keys; None when there is no file. A record that does not parse, or holds
-    a key of the wrong type, raises StartRecordError."""
+    """The start record on disk; None when there is no file. A record that does not parse, or holds a key of the wrong
+    type, raises StartRecordError."""
     record_file = code_wait.phase_dir(repo) / START_FILE
     if not record_file.is_file():
         return None
@@ -184,24 +129,6 @@ def changed_dirty_files(repo, record):
     unless it was recorded as gone."""
     root = pathlib.Path(repo)
     return sorted(path for path, saved in record["dirty"].items() if worktree_snapshot.file_hash(root, path) != saved)
-
-
-def handed_off_paths(run_folder):
-    """The files the phase that just ended named in its hand-off; [] with no hand-off."""
-    handoff_file = run_folder / code_wait.HANDOFF_FILE
-    if not handoff_file.is_file():
-        return []
-
-    return handoff_files.handoff_entry_paths(handoff_file.read_text())
-
-
-def with_later_dirty_files(kept, record, handed_off):
-    """The kept record plus the files dirty now that it lacks and no phase so far handed off, and the handed-off files
-    as the run's own. Every other key of the kept record (head, holder, sessions, started_at) is unchanged."""
-    own = sorted({*kept["own"], *handed_off})
-    new_dirty = {path: saved for path, saved in record["dirty"].items()
-                 if path not in kept["dirty"] and path not in own}
-    return {**kept, "dirty": {**kept["dirty"], **new_dirty}, "own": own}
 
 
 def done_phase_numbers(repo, commit, markdown_path):
@@ -306,27 +233,6 @@ def other_run_refusal(run_folder):
             f"{recorded['runFolder']}. Resume that run from its repo: {resume_line}")
 
 
-def holdable_dirty_files(repo, record, own_files):
-    """The sorted start-dirty paths of `record` that the no-holder fallback can hold: not in `own_files`, and with
-    bytes unchanged since the record."""
-    candidates = script_utils.without_paths(sorted(record["dirty"]), own_files)
-    return script_utils.without_paths(candidates, changed_dirty_files(repo, record))
-
-
-def kept_record(repo, kept, own_session_id):
-    """`kept` (the record with the later dirty files already added) with this call's additions: this session's id when
-    missing, and the holder seen now when the record has none. The holder is looked for over
-    `holdable_dirty_files(repo, kept, kept["own"])`. head, dirty and started_at stay as recorded."""
-    sessions = list(kept["sessions"])
-    if own_session_id and own_session_id not in sessions:
-        sessions.append(own_session_id)
-    holder = kept["holder"]
-    if not holder:
-        holdable = holdable_dirty_files(repo, kept, kept["own"])
-        holder = current_holder(repo, own_session_id, holdable, kept["head"])
-    return {**kept, "holder": holder, "sessions": sessions}
-
-
 def write_record(repo, record):
     folder = code_wait.phase_dir(repo)
     folder.mkdir(exist_ok=True)
@@ -394,6 +300,11 @@ def main():
     if repo is None:
         sys.exit(f"phase_start: {pathlib.Path.cwd()} is not inside a git work tree")
 
+    own_session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    holder_refusal = session_registry.checkout_holder_refusal(repo, own_session_id, CALLER)
+    if holder_refusal is not None:
+        sys.exit(holder_refusal)
+
     if "--new-run" in sys.argv[1:]:
         refusal = report_to_refusal(repo)
         if refusal is not None:
@@ -404,7 +315,6 @@ def main():
         refusal = other_run_refusal(run_folder)
         if refusal is not None:
             sys.exit(refusal)
-    handed_off = handed_off_paths(run_folder)
     script_utils.move_aside(run_folder, stop_file_names.STOP_FILE, stop_file_names.PREVIOUS_STOP_FILE, CALLER)
     script_utils.move_aside(run_folder, code_wait.HANDOFF_FILE, code_wait.PREVIOUS_HANDOFF_FILE, CALLER)
     script_utils.move_aside(run_folder, stop_file_names.LOOP_DIR_FILE, stop_file_names.PREVIOUS_LOOP_DIR_FILE, CALLER)
@@ -415,11 +325,8 @@ def main():
     if "--resume" not in sys.argv[1:]:
         resume_review_gate.clear_resume(run_folder)
 
-    own_session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    if not own_session_id:
-        print("phase_start: CLAUDE_CODE_SESSION_ID is not set, so no holder or session is recorded", file=sys.stderr)
     try:
-        record = start_record(repo, own_session_id)
+        record = start_record(repo)
     except StartRecordError as error:
         sys.exit(f"phase_start: {error}")
 
@@ -431,21 +338,13 @@ def main():
     if "--resume" in sys.argv[1:]:
         base = resume_base(repo, kept)
         if base is not None:
-            merged = with_later_dirty_files(kept, record, handed_off)
-            write_record(repo, kept_record(repo, merged, own_session_id))
             record_resume_or_exit(run_folder, repo)
             print(base)
             return 0
     same_run = "--new-run" not in sys.argv[1:] and kept is not None and kept["head"] == record["head"]
     if same_run:
-        merged = with_later_dirty_files(kept, record, handed_off)
-        record = kept_record(repo, merged, own_session_id)
-        if record == kept:
-            print(record["head"])
-            return 0
-    else:
-        fix_coder_written.clear(repo)
-        record["holder"] = current_holder(repo, own_session_id, sorted(record["dirty"]))
+        print(kept["head"])
+        return 0
 
     write_record(repo, record)
     if "--resume" in sys.argv[1:]:

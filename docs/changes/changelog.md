@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1414 changes
+1415 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -25,6 +25,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [One session per checkout ends shared-clone scripts and push lines use autostash](notes/2026-12-04-one-session-per-checkout-ends-shared-clone-scripts.md) [script/pull-keep-index, script/git-discipline-gate, script/session-registry, script/dirty-writers, script/shared-clones, script/phase-start, script/review-loop-held, script/code-review-start, script/fix-coder-written, script/suite-receipt, rule/global-claude-md] Refuses a second live session starting work in an occupied checkout, deletes the shared-clone and pull_keep_index machinery, and switches push lines to git pull --rebase=merges --autostash && git push -u origin HEAD.
 * [Hillclimb list prints projected readers, pages and tokens before readers start](notes/2026-12-04-hillclimb-list-prints-projected-readers-pages-and.md) [script/hillclimb-reads, skill/hillclimb] hillclimb_reads.py list prints projected readers, pages, Sonnet tokens and main turns before any reader starts, using the per-page rate measured from run 11da15ff8f47.
 * [Hillclimb records a sighting on each open match that clears the bar](notes/2026-12-04-hillclimb-records-a-sighting-on-each-open-match.md) [skill/hillclimb, script/build-queue] Hillclimb runs build_queue.py sighting on open matches that clear the bar and lists them under Raised, adding each new sighting's measured cost into queue order.
 * [Hillclimb report names every skipped work defect and the three costliest skipped waste moments](notes/2026-12-04-hillclimb-report-names-every-skipped-work-defect.md) [skill/hillclimb] Under Skipped after the counts, hillclimb lists each skipped defect in the work and the three costliest skipped waste moments with their price lines while keeping the rest as counts.

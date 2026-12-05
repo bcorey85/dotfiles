@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1446 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1449 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-05, [Refactor log template defaults escape to false and refuses no-change escapes](notes/2026-12-05-refactor-log-template-defaults-escape-to-false-and.md).
+Latest change: 2026-12-05, [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md).
 
 ## Top gains
 

@@ -10,6 +10,7 @@ read through plan_format; this module reads and checks the personal file and mer
 import json
 import os
 import pathlib
+import shutil
 
 import plan_format
 import script_utils
@@ -17,6 +18,7 @@ import script_utils
 PERSONAL_GATE_ENV_FILE = pathlib.Path("~/.claude/gate-env.json")
 PERSONAL_GATE_ENV_VAR = "CLAUDE_GATE_ENV_FILE"
 PYTHON_VERSION_FILE = ".python-version"
+NODE_MANIFEST_NAMES = ("pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json")
 
 
 def main_checkout_pin(repo):
@@ -41,18 +43,63 @@ def own_pin_exists(repo):
     return script_utils.nearest_file_upward(start, PYTHON_VERSION_FILE, top) is not None
 
 
-def check_env(repo, env=None):
-    """The full environment the coder gate, full_check.py, criteria_dry_run.py and gate_commands.project_python_runner
-    run a check command of `repo` in: `env` (default `os.environ`) as a new dict. The repo's Python pin is the
-    nearest `.python-version` from `repo` up to the top of its work tree, else the main checkout's. When only the
-    main checkout pins a version, PYENV_VERSION is that file's first non-empty line, unless `env` already sets
-    PYENV_VERSION, which wins as in pyenv's own order. With a pin, `$PYENV_ROOT/shims` (default `~/.pyenv/shims`)
-    goes first on PATH when it is a folder. With no pin the env is unchanged."""
-    environment = dict(os.environ if env is None else env)
+def has_node_manifest(repo):
+    """Whether `repo` (walking up to its work-tree top, or in an immediate subfolder such as `frontend/`) holds a
+    package.json, pnpm-lock.yaml or pnpm-workspace.yaml."""
+    start = pathlib.Path(repo).resolve()
+    top = (script_utils.repo_root(repo) or start).resolve()
+    for name in NODE_MANIFEST_NAMES:
+        if script_utils.nearest_file_upward(start, name, top) is not None:
+            return True
+    if not start.is_dir():
+        return False
+    for child in start.iterdir():
+        if not child.is_dir() or child.name.startswith(".") or child.name == "node_modules":
+            continue
+        if any((child / name).is_file() for name in NODE_MANIFEST_NAMES):
+            return True
+    return False
+
+
+def _nvm_pnpm_dirs(home):
+    versions_dir = home / ".nvm" / "versions" / "node"
+    if not versions_dir.is_dir():
+        return []
+    return [entry / "bin" for entry in sorted(versions_dir.iterdir(), reverse=True) if entry.is_dir()]
+
+
+def pnpm_bin_dir(repo, environment):
+    """The first standard directory holding an executable `pnpm`, or None when none exists."""
+    home_value = environment.get("HOME")
+    home = pathlib.Path(home_value) if home_value else pathlib.Path.home()
+    candidates = []
+    pnpm_home = environment.get("PNPM_HOME")
+    if pnpm_home:
+        candidates.append(pathlib.Path(pnpm_home))
+    candidates += [
+        home / ".local" / "share" / "pnpm",
+        home / "Library" / "pnpm",
+        home / ".volta" / "bin",
+        home / ".local" / "share" / "mise" / "shims",
+        home / ".asdf" / "shims",
+        home / ".fnm" / "aliases" / "default" / "bin",
+        *_nvm_pnpm_dirs(home),
+        pathlib.Path("/opt/homebrew/bin"),
+        pathlib.Path("/usr/local/bin"),
+        pathlib.Path(repo).resolve() / "node_modules" / ".bin",
+    ]
+    for directory in candidates:
+        binary = directory / "pnpm"
+        if binary.is_file() and os.access(binary, os.X_OK):
+            return directory
+    return None
+
+
+def _apply_pyenv_env(repo, environment):
     if not own_pin_exists(repo):
         pin_file = main_checkout_pin(repo)
         if pin_file is None:
-            return environment
+            return
 
         version = script_utils.first_nonempty_line(pin_file)
         if version:
@@ -63,6 +110,31 @@ def check_env(repo, env=None):
     shims = pyenv_root / "shims"
     if shims.is_dir():
         environment["PATH"] = os.pathsep.join([str(shims), environment.get("PATH", "")])
+
+
+def _apply_pnpm_path(repo, environment):
+    if not has_node_manifest(repo):
+        return
+    current_path = environment.get("PATH", "")
+    if shutil.which("pnpm", path=current_path):
+        return
+    found = pnpm_bin_dir(repo, environment)
+    if found is None:
+        return
+    environment["PATH"] = os.pathsep.join([current_path, str(found)]) if current_path else str(found)
+
+
+def check_env(repo, env=None):
+    """The full environment the coder gate, full_check.py, criteria_dry_run.py and gate_commands.project_python_runner
+    run a check command of `repo` in: `env` (default `os.environ`) as a new dict. The repo's Python pin is the
+    nearest `.python-version` from `repo` up to the top of its work tree, else the main checkout's. When only the
+    main checkout pins a version, PYENV_VERSION is that file's first non-empty line, unless `env` already sets
+    PYENV_VERSION, which wins as in pyenv's own order. With a pin, `$PYENV_ROOT/shims` (default `~/.pyenv/shims`)
+    goes first on PATH when it is a folder. For a JS/TS repo whose PATH lacks `pnpm`, appends the first standard
+    directory holding an executable `pnpm`. With neither, the env is unchanged."""
+    environment = dict(os.environ if env is None else env)
+    _apply_pyenv_env(repo, environment)
+    _apply_pnpm_path(repo, environment)
     return environment
 
 

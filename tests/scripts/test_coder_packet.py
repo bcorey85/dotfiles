@@ -232,6 +232,47 @@ class CoderPacketTest(unittest.TestCase):
         self.assertIn("is not inside a git repository", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_a_plan_under_git_dir_claude_plans_works_in_a_plain_repo_and_a_linked_worktree(self):
+        plain_plan_dir = self.repo / ".git" / "claude-plans" / "feat"
+        plain_plan_dir.mkdir(parents=True)
+        plain_plan = plain_plan_dir / "plan.md"
+        plain_plan.write_text(PLAN_WITH_A_DOTTED_PHASE_FIRST)
+        (plain_plan_dir / "acceptance-criteria.md").write_text("- [ ] AC1\n")
+
+        plain_result = subprocess.run([sys.executable, str(PACKET), str(plain_plan), WHOLE_ID],
+                                      cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, plain_result.returncode, plain_result.stderr)
+        self.assertIn(f"Packet for Phase {WHOLE_ID}. Paths are relative to {self.repo.resolve()}.", plain_result.stdout)
+        self.assertIn(".git/claude-plans/feat/plan.md lines 12-14 (Phase 6)", plain_result.stdout)
+        self.assertIn(".git/claude-plans/feat/acceptance-criteria.md (the requirements list)", plain_result.stdout)
+
+        (self.repo / "README.md").write_text("hi\n")
+        git_env = dict(self.env, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        subprocess.run(["git", "add", "README.md"], cwd=self.repo, env=git_env, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=self.repo, env=git_env, check=True,
+                       capture_output=True)
+        wt_parent = tempfile.TemporaryDirectory()
+        self.addCleanup(wt_parent.cleanup)
+        wt_dir = pathlib.Path(wt_parent.name) / "linked"
+        subprocess.run(["git", "worktree", "add", "-q", "-b", "wt-branch", str(wt_dir)],
+                       cwd=self.repo, env=git_env, check=True, capture_output=True)
+        wt_git_dir = pathlib.Path(subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-dir"],
+            cwd=wt_dir, env=git_env, check=True, capture_output=True, text=True).stdout.strip())
+        wt_plan_dir = wt_git_dir / "claude-plans" / "wt-feat"
+        wt_plan_dir.mkdir(parents=True)
+        wt_plan = wt_plan_dir / "plan.md"
+        wt_plan.write_text(PLAN_WITH_A_DOTTED_PHASE_FIRST)
+        (wt_plan_dir / "acceptance-criteria.md").write_text("- [ ] AC1\n")
+
+        wt_result = subprocess.run([sys.executable, str(PACKET), str(wt_plan), WHOLE_ID],
+                                   cwd=wt_dir, env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, wt_result.returncode, wt_result.stderr)
+        self.assertIn(f"Packet for Phase {WHOLE_ID}. Paths are relative to {wt_dir.resolve()}.", wt_result.stdout)
+        self.assertIn(f"{wt_plan.resolve()} lines 12-14 (Phase 6)", wt_result.stdout)
+        self.assertIn(f"{(wt_plan_dir / 'acceptance-criteria.md').resolve()} (the requirements list)", wt_result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

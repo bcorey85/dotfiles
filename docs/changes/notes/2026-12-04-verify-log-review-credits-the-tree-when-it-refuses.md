@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-`review/verify-log` `log_review` refused a second review for a tree a branch-review row already covers and returned before crediting anything. After a clean merge of a moved master, HEAD is a new tree the earlier credit does not cover, so the push gate denied the push. The refusal path now calls the shared `credit_reviewed_tree` helper (also used after a successful log), which records push credit for the current HEAD. It still logs no rows and exits 2, and its message says the push check now credits the tree.
+`review/verify-log` `log_review` refused a second review for a tree a branch-review row already covers and returned before crediting anything. After a clean merge of a moved master, HEAD is a new tree the earlier credit does not cover, so the push gate denied the push. The refusal path now calls the shared `credit_reviewed_tree` helper (also used after a successful log), which records push credit for the current tree, the one a branch review covers. It still logs no rows and exits 2, and its message says the push check now credits the tree.
 
 ## Evidence
 

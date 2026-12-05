@@ -33,8 +33,8 @@ check allows its push) and one finding row per reviewer finding. --rows is a JSO
 {"desc","file","line","actioned", optional "class","disposition"}; `actioned` is required and must be `fixed` or
 `skipped_fp`, except that an `ask` finding the user must rule on may stay `ask`. --findings, when given, must equal
 its length.
-A second review for a tree a branch-review row already covers exits 2; a tree that only an earlier-tree row plus a
-converged /review cover logs its rows.
+A second review for a tree a branch-review row already covers logs nothing, credits that tree for the push check and
+exits 2; a tree that only an earlier-tree row plus a converged /review cover logs its rows.
 
 Every value the loggers own (class, disposition, actioned, result, guard) is checked by the loggers themselves:
 before the first write each row goes through its logger once with `--check` as the first argument, and a refusal
@@ -242,6 +242,15 @@ def require_current_review(context, top):
         print(f"verify-log: review check read from {records}: {review['reason']}", file=sys.stderr)
 
 
+def credit_reviewed_tree(top):
+    """Credit the current tree, which a branch review covers, so the push check needs no new review."""
+    credited = reviewed_tree.record_reviewed(REVIEW_SESSION, top)
+    if not credited:
+        print("verify-log: the reviewed tree could not be fingerprinted, so the push check will ask for /review",
+              file=sys.stderr)
+    return credited
+
+
 def log_review(args, context, top):
     options, _ = parse_options(args, ("--result", "--rows", "--findings"))
     result = options.get("--result")
@@ -260,8 +269,11 @@ def log_review(args, context, top):
     review = vc.review_state(context["repo"], context["branch"], fingerprint, context.get(vc.REVIEW_LOGGED_TREE), top)
     logged_on_this_tree = review["ran"] and not review.get("coveredByCommitReview")
     if logged_on_this_tree:
+        credited = credit_reviewed_tree(top)
+        push_note = " The push check now credits this tree, so a push needs no new review." if credited else ""
         raise vc.VerifyError(f"a branch review already counts for this tree ({review['reason']}): nothing to "
-                             "log. Rerun verify-prep. Change the tree (a fix) before logging another review.")
+                             f"log.{push_note} Rerun verify-prep. Change the tree (a fix) before logging another "
+                             "review.")
 
     logger = vc.script_path("LOG_REVIEW_FINDING_SCRIPT", "skills/review/log-review-finding")
     prefix = finding_prefix(context, vc.REVIEW_GATE)
@@ -277,10 +289,7 @@ def log_review(args, context, top):
     check_all(writes, top)
     write_all(writes, top)
 
-    # The fixes of this review are committed by now: credit the tree they leave, so the push check needs no new review.
-    if not reviewed_tree.record_reviewed(REVIEW_SESSION, top):
-        print("verify-log: the reviewed tree could not be fingerprinted, so the push check will ask for /review",
-              file=sys.stderr)
+    credit_reviewed_tree(top)
 
     context[vc.REVIEW_LOGGED_TREE] = fingerprint
     open_asks = [log_text(finding["desc"], None) for finding in findings if finding["actioned"] == ASK]

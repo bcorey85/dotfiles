@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1407 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1412 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Skip unread-step stderr warnings for commands a caller does not act on](notes/2026-12-04-skip-unread-step-stderr-warnings-for-commands-a.md).
+Latest change: 2026-12-04, [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md).
 
 ## Top gains
 

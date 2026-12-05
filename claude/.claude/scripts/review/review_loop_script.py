@@ -119,6 +119,7 @@ from review_loop_findings import (
     parse_review,
     pointer_ask_split,
     reply_with_one_retry,
+    report_says_no_findings,
     ruled_plan_split,
 )
 from review_loop_fix_induced import fix_induced_tag, previous_fix_ranges
@@ -171,10 +172,19 @@ def disposition_call(text, repo, out):
         "(the reviewer's own section decides; do not re-label). Reply with one JSON object only: "
         '{"fix": [..], "ask": [..], "nit": [..]}.\n\n' + text
     )
-    parsed = reply_with_one_retry(claude_call, "disposition", prompt, repo, out, ("fix", "ask", "nit"),
-                                  '{"fix": [..], "ask": [..], "nit": [..]}', model="sonnet")
-    return finding_records({"fix": parsed.get("fix", []), "ask": parsed.get("ask", []), "nit": parsed.get("nit", []),
-                            "assessment": ""})
+    parsed = reply_with_one_retry(
+        claude_call,
+        "disposition",
+        prompt,
+        repo,
+        out,
+        ("fix", "ask", "nit"),
+        '{"fix": [..], "ask": [..], "nit": [..]}',
+        model="sonnet",
+    )
+    return finding_records(
+        {"fix": parsed.get("fix", []), "ask": parsed.get("ask", []), "nit": parsed.get("nit", []), "assessment": ""}
+    )
 
 
 class CoderFailedError(RuntimeError):
@@ -193,8 +203,10 @@ def own_guard_test(signoffs):
     """The `has_own_guard(path)` function for a coder pass whose sign-off snapshot is `signoffs`: another guard of the
     loop rules on a path the snapshot holds (its sign-off lines are put back line by line) and on an approval-only
     file (reverted and reported). Any other file, a decision log with no sign-off line included, has no guard."""
+
     def has_own_guard(path):
         return path in signoffs.texts or bool(approval_only_paths([path]))
+
     return has_own_guard
 
 
@@ -228,6 +240,7 @@ def fixes_of_round(round_fix):
 
 # ---------- telemetry ----------
 
+
 def log_call(repo, command):
     """(exit code, output) of a skill logger; a logger that cannot run is (1, "")."""
     try:
@@ -249,7 +262,7 @@ def stable_finding_id(session, lane, scope_fields, gate, spot):
     file and the finding's title plus a `#n` ordinal among same-title findings in that file; the line is left out, so a
     finding whose line moved keeps its id."""
     key = "\0".join([session, lane, *scope_fields, gate, spot])
-    return hashlib.sha256(key.encode()).hexdigest()[:loop_transcript.FINDING_ID_HEX_LEN]
+    return hashlib.sha256(key.encode()).hexdigest()[: loop_transcript.FINDING_ID_HEX_LEN]
 
 
 class TelemetryRun(typing.NamedTuple):
@@ -268,11 +281,25 @@ class TelemetryRun(typing.NamedTuple):
 def log_metrics_row(repo, run):
     """Writes the metrics row of the run."""
     tallies = run.tallies
-    log_call(repo, [str(SKILLS / "log-review-metrics"), f"lane={run.lane}", f"iter={run.iter_count}",
-                    f"fix={tallies['fix']}", f"ask={tallies['ask']}", f"nit={tallies['nit']}",
-                    f"blocker={tallies['blocker']}", f"fixed={tallies['fixed']}",
-                    f"skipped_fp={tallies['skipped_fp']}", "test_intent_ran=0", "culled=0", "comment_noise=0",
-                    f"smells={tallies['smells']}", f"result={tallies['result']}"])
+    log_call(
+        repo,
+        [
+            str(SKILLS / "log-review-metrics"),
+            f"lane={run.lane}",
+            f"iter={run.iter_count}",
+            f"fix={tallies['fix']}",
+            f"ask={tallies['ask']}",
+            f"nit={tallies['nit']}",
+            f"blocker={tallies['blocker']}",
+            f"fixed={tallies['fixed']}",
+            f"skipped_fp={tallies['skipped_fp']}",
+            "test_intent_ran=0",
+            "culled=0",
+            "comment_noise=0",
+            f"smells={tallies['smells']}",
+            f"result={tallies['result']}",
+        ],
+    )
 
 
 def finding_log_command(run, row, finding, fix_ranges):
@@ -280,10 +307,19 @@ def finding_log_command(run, row, finding, fix_ranges):
     path, line = finding["finding"].path, finding["finding"].line
     location = [f"file={path}", f"line={line}"] if path else [f"file={UNLOCATED}"]
     finding_id = stable_finding_id(run.session, run.lane, run.scope_fields, row["gate"], finding["spot"])
-    command = [str(SKILLS / "log-review-finding"), "kind=finding", f"finding_id={finding_id}", f"lane={run.lane}",
-               *run.scope_fields, f"iter={row['iter']}", f"gate={row['gate']}",
-               f"disposition={finding['disposition']}", f"class={finding['finding'].finding_class}", *location,
-               f"actioned={finding['actioned']}"]
+    command = [
+        str(SKILLS / "log-review-finding"),
+        "kind=finding",
+        f"finding_id={finding_id}",
+        f"lane={run.lane}",
+        *run.scope_fields,
+        f"iter={row['iter']}",
+        f"gate={row['gate']}",
+        f"disposition={finding['disposition']}",
+        f"class={finding['finding'].finding_class}",
+        *location,
+        f"actioned={finding['actioned']}",
+    ]
     if finding["disposition"] == "fix":
         command.append(f"source={finding['source']}")
     fix_induced = fix_induced_tag(finding.get("fix_induced", ""), row["iter"], path, line, fix_ranges)
@@ -301,8 +337,7 @@ def log_finding(repo, run, row, finding, fix_ranges):
     printed_ids = loop_transcript.PRINTED_FINDING_ID.findall(output)
     if finding["disposition"] != "ask" or code != 0 or not printed_ids:
         return None
-    return {"file": finding["finding"].path or UNLOCATED, "line": finding["finding"].line,
-            "finding_id": printed_ids[0]}
+    return {"file": finding["finding"].path or UNLOCATED, "line": finding["finding"].line, "finding_id": printed_ids[0]}
 
 
 def write_telemetry(repo, run):
@@ -314,9 +349,21 @@ def write_telemetry(repo, run):
     logger = str(SKILLS / "log-review-finding")
     ask_ids, ask_rows = {}, []
     for row in run.run_rows:
-        log_call(repo, [logger, "kind=run", f"lane={run.lane}", *run.scope_fields, f"iter={row['iter']}",
-                        f"gate={row['gate']}", f"n_findings={len(row['findings'])}", f"diff_loc={row['loc']}",
-                        f"result={row['result']}", f"source={row['source']}"])
+        log_call(
+            repo,
+            [
+                logger,
+                "kind=run",
+                f"lane={run.lane}",
+                *run.scope_fields,
+                f"iter={row['iter']}",
+                f"gate={row['gate']}",
+                f"n_findings={len(row['findings'])}",
+                f"diff_loc={row['loc']}",
+                f"result={row['result']}",
+                f"source={row['source']}",
+            ],
+        )
         fix_ranges = previous_fix_ranges(run.out, row["iter"]) if run.out and row["iter"] > 1 else {}
         row_ask_ids, row_ask_rows = log_row_findings(repo, run, row, fix_ranges)
         for ask, finding_id in row_ask_ids.items():
@@ -338,9 +385,26 @@ def log_row_findings(repo, run, row, fix_ranges):
 
 # ---------- the loop ----------
 
-class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, AcQuoteRuns, PassChecks, RuledFindings,
-              FinalRead, PostCapPasses, RulingCheck, ReviewIntake, PartialFixRuns, RoundAudit, RoundSettle, StrayFiles,
-              OutsideWrites, full_check_gate.FullCheckSteps):
+
+class LoopRun(
+    ScopedTestRuns,
+    NamedTestRuns,
+    SignoffRuns,
+    CommentRemovalRuns,
+    AcQuoteRuns,
+    PassChecks,
+    RuledFindings,
+    FinalRead,
+    PostCapPasses,
+    RulingCheck,
+    ReviewIntake,
+    PartialFixRuns,
+    RoundAudit,
+    RoundSettle,
+    StrayFiles,
+    OutsideWrites,
+    full_check_gate.FullCheckSteps,
+):
     """The state one review loop builds up round by round. `progress` holds what a crash still reports: iter, fixed
     and files_touched, updated in place as the loop goes."""
 
@@ -370,8 +434,16 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         self.resolved_texts = []
         self.ask_gates, self.ask_rounds = {}, {}
         self.init_ruled_state()
-        self.tallies = {"fix": 0, "ask": 0, "nit": 0, "blocker": 0, "fixed": 0, "skipped_fp": 0, "smells": 0,
-                        "result": "PASS"}
+        self.tallies = {
+            "fix": 0,
+            "ask": 0,
+            "nit": 0,
+            "blocker": 0,
+            "fixed": 0,
+            "skipped_fp": 0,
+            "smells": 0,
+            "result": "PASS",
+        }
         self.prior_issues = []
         self.status = "converged"
         self.closure = ClosureState()
@@ -438,8 +510,9 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         is already formatted and a formatter run after the loop leaves the reviewed tree as it was. The changed files
         count as touched."""
         paths = self.reviewed_and_touched_files()
-        changed = format_files.run_formatters(self.repo, paths, include_python=True, configured_only=True,
-                                              check_command=check_command or "")
+        changed = format_files.run_formatters(
+            self.repo, paths, include_python=True, configured_only=True, check_command=check_command or ""
+        )
         self.files_touched.update(changed)
 
     def next_round(self):
@@ -456,23 +529,40 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         # Only the first review reads the whole diff; the shape pass runs for that one smell-reviewer dispatch.
         first_smell = agent == "smell-reviewer" and not self.round_two_fix_diff_path
         nearest = nearest_functions_text(self.repo, self.review_base, owned) if first_smell else ""
-        prompt = reviewer_prompt(self.repo, agent, owned, self.prior_issues, self.round_two_fix_diff_path,
-                                 tuple(ask.text for ask in self.asks), self.brief, self.test_strategy,
-                                 tuple(self.no_code_rulings), self.ruled_out, nearest, self.review_base,
-                                 self.run_notes)
+        prompt = reviewer_prompt(
+            self.repo,
+            agent,
+            owned,
+            self.prior_issues,
+            self.round_two_fix_diff_path,
+            tuple(ask.text for ask in self.asks),
+            self.brief,
+            self.test_strategy,
+            tuple(self.no_code_rulings),
+            self.ruled_out,
+            nearest,
+            self.review_base,
+            self.run_notes,
+        )
         lens = getattr(owned, "lens", "")
         if lens:
             prompt += "\n" + lens
         return ReviewRequest(f"review{self.iter_count}-{agent}", agent, prompt)
 
     def read_review(self, text):
-        return parse_review(text) or disposition_call(text, self.repo, self.out)
+        parsed = parse_review(text)
+        if parsed is not None:
+            return parsed
+        if report_says_no_findings(text):
+            return finding_records({"fix": [], "ask": [], "nit": [], "assessment": ""})
+        return disposition_call(text, self.repo, self.out)
 
     def review_one(self, request):
         """One reviewer's review. The caller holds the untracked-file guard for the whole concurrent batch."""
         role, agent, prompt = request
-        text = claude_call(role, prompt, self.repo, self.out, agent=agent, model=self.reviewer_model or None,
-                           guarded=False)
+        text = claude_call(
+            role, prompt, self.repo, self.out, agent=agent, model=self.reviewer_model or None, guarded=False
+        )
         return self.read_review(text)
 
     def reviews_from_main(self):
@@ -480,8 +570,9 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         requests = [self.review_request(dispatch) for dispatch in self.dispatches]
         guard = review_loop_untracked.begin(self.repo, self.out)
         try:
-            replies = reviewer_dispatch.request_round(self.out, self.iter_count, requests, CALL_TIMEOUT_SECONDS,
-                                                      model=self.reviewer_model)
+            replies = reviewer_dispatch.request_round(
+                self.out, self.iter_count, requests, CALL_TIMEOUT_SECONDS, model=self.reviewer_model
+            )
         finally:
             removal = guard.restore()
             review_loop_untracked.note_removal(f"review{self.iter_count}-main", removal)
@@ -527,7 +618,8 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         split = review_loop_ruled_out.skip_ruled_out(items, self.ruled_out, self.skipped_fp, self.repo)
         self.given_skipped += split.recorded
         kept, held_items = review_loop_held.skip_held_items(
-            split.kept, self.held_files, self.owned_files(), self.held_unfixed, self.repo, self.held_holders)
+            split.kept, self.held_files, self.owned_files(), self.held_unfixed, self.repo, self.held_holders
+        )
         signoff = []
         if check_signoffs:
             kept, signoff = self.split_signoff_items(kept)
@@ -536,8 +628,9 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
     def without_held_findings(self, review):
         """The review without its fixes, asks and nits on held or ruled-out files: fixes and asks with a holder go to
         held_unfixed, those on a ruled-out file to skipped_fp, nits to nits."""
-        kept_nits, held_nits = review_loop_held.split_held_findings(review["nit"], self.held_files | self.ruled_out,
-                                                                          self.owned_files(), self.repo)
+        kept_nits, held_nits = review_loop_held.split_held_findings(
+            review["nit"], self.held_files | self.ruled_out, self.owned_files(), self.repo
+        )
         new_nits = [nit for nit in held_nits if nit not in self.nits]
         self.nits += new_nits
         self.tallies["nit"] += len(new_nits)
@@ -607,8 +700,9 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         that the pass's gate does not show the fix needs, and OutsideWriteError when the pass's transcript shows a write
         outside the reviewed repo (the file is left as written). A pass that stops on a stray file or an outside write
         adds its changed files to files_touched before it raises; on return the caller adds them."""
-        finding_paths = [review_loop_held.held_path_in_repo(finding.path, self.repo) for finding in findings
-                         if finding.path]
+        finding_paths = [
+            review_loop_held.held_path_in_repo(finding.path, self.repo) for finding in findings if finding.path
+        ]
         diff_files = self.review_scope()
         files_in_scope = list(dict.fromkeys([*diff_files, *finding_paths]))
         issue_texts = [self.issue_text(finding) for finding in findings]
@@ -619,15 +713,16 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         signoffs = snapshot_signoffs(self.repo, files_in_scope)
         quotes = self.ac_quote_snapshot(files_in_scope)
         try:
-            scope_guard = review_loop_scope_guard.guard_pass(self.repo, self.out, call_name, allowed,
-                                                             own_guard_test(signoffs), issue_texts,
-                                                             self.stray_gate_passes)
+            scope_guard = review_loop_scope_guard.guard_pass(
+                self.repo, self.out, call_name, allowed, own_guard_test(signoffs), issue_texts, self.stray_gate_passes
+            )
         except script_utils.GitCallError as error:
             # The pass has not started, so no file changed: keep the findings open and stop with a blocker.
             self.keep_open(findings)
             raise CoderFailedError(coder_failure_blocker(call_name, error, scope_guard_failed=True)) from error
-        guard = review_loop_ruled_out.begin_pass(self.repo, self.out, call_name, self.ruled_out,
-                                                 diff_files, issue_texts, self.coder_held_files())
+        guard = review_loop_ruled_out.begin_pass(
+            self.repo, self.out, call_name, self.ruled_out, diff_files, issue_texts, self.coder_held_files()
+        )
         try:
             self.snapshot_approval_blobs()
         except plan_format.PlanFormatError:
@@ -645,8 +740,16 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
             self.put_back_findings = []
         try:
             try:
-                result = coder_call(call_name, prompt, self.repo, self.out, self.coder_held_files(), guard,
-                                     model=self.coder_model, scope_guard=scope_guard)
+                result = coder_call(
+                    call_name,
+                    prompt,
+                    self.repo,
+                    self.out,
+                    self.coder_held_files(),
+                    guard,
+                    model=self.coder_model,
+                    scope_guard=scope_guard,
+                )
             except CoderCallError as error:
                 blocker = self.failed_pass_blocker(call_name, error, snapshots, findings, nits)
                 raise CoderFailedError(blocker) from error
@@ -677,10 +780,22 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
 
     def coder_brief(self, call_name, findings, nits, files_in_scope, issue_texts, named):
         """The coder's prompt for one pass, written under the pass's brief folder."""
-        return coder_prompt(self.repo, issue_texts, [nit.text for nit in nits], files_in_scope,
-                            self.out / "coder-briefs" / call_name, self.gate_env, self.later_phase_files,
-                            self.guidance, self.coder_held_files(), no_code_numbers(findings), named, self.ruled_out,
-                            adopted_numbers(findings, self.adopted), self.run_notes)
+        return coder_prompt(
+            self.repo,
+            issue_texts,
+            [nit.text for nit in nits],
+            files_in_scope,
+            self.out / "coder-briefs" / call_name,
+            self.gate_env,
+            self.later_phase_files,
+            self.guidance,
+            self.coder_held_files(),
+            no_code_numbers(findings),
+            named,
+            self.ruled_out,
+            adopted_numbers(findings, self.adopted),
+            self.run_notes,
+        )
 
     def fix_round(self, round_fix, round_nits):
         """The coder pass on the round's merged fixes, and the plan for the next round. Returns False when the loop
@@ -694,8 +809,7 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         changed = result.changed
         # An unsent fix stays unmarked until the missed-fix pass below has run on it.
         sent_fixes = self.sent_round_fixes()
-        skipped_findings, applied, self.prior_issues = self.settle_round_repair(round_findings, result,
-                                                                                only=sent_fixes)
+        skipped_findings, applied, self.prior_issues = self.settle_round_repair(round_findings, result, only=sent_fixes)
         missed = self.send_missed_fixes()
         self.prior_issues += missed.prior_entries
         changed = list(dict.fromkeys([*changed, *missed.changed]))
@@ -710,8 +824,11 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         if self.iter_count < ROUND_BUDGET:
             self.plan_second_round(round_fix, self.last_fix, skipped_findings, lint_repairs)
         # A toolkit .md file is code, so only a docs-class fix that changes only .md files skips the re-review.
-        docs_only = (bool(applied) and all(item.finding_class == handback.DOCS_CLASS for item in applied)
-                     and all(path.endswith(".md") for path in changed))
+        docs_only = (
+            bool(applied)
+            and all(item.finding_class == handback.DOCS_CLASS for item in applied)
+            and all(path.endswith(".md") for path in changed)
+        )
         return not docs_only
 
     def plan_second_round(self, round_fix, result, skipped_findings, lint_repairs=()):
@@ -758,19 +875,22 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
         adopted_applied = frozenset(already_applied_lines).intersection(adopted_numbers(findings, self.adopted))
         ordinary = {number: line for number, line in already_applied_lines.items() if number not in adopted_applied}
         skips = {**ordinary, **skips}
-        unapplied, unapplied_numbers, skips = self.settle_adopted_after_pass(findings, skips, changed,
-                                                                             adopted_applied)
-        skipped = [{"item": findings[number - 1], "reason": line, "given": True}
-                   for number, line in sorted(skips.items())]
+        unapplied, unapplied_numbers, skips = self.settle_adopted_after_pass(findings, skips, changed, adopted_applied)
+        skipped = [
+            {"item": findings[number - 1], "reason": line, "given": True} for number, line in sorted(skips.items())
+        ]
         skipped = [entry for entry in skipped if entry["item"] not in reverted_findings]
-        kept = self.not_put_back(item for number, item in enumerate(findings, 1)
-                                 if number not in skips and number not in unapplied_numbers
-                                 and item not in reverted_findings)
+        kept = self.not_put_back(
+            item
+            for number, item in enumerate(findings, 1)
+            if number not in skips and number not in unapplied_numbers and item not in reverted_findings
+        )
         if not changed:
             # An adopted finding the coder reported as already in the tree is applied, not a no-change skip.
             already_items = [findings[number - 1] for number in adopted_applied]
-            skipped += [{"item": item, "reason": NO_CHANGE_REASON, "given": True} for item in kept
-                        if item not in already_items]
+            skipped += [
+                {"item": item, "reason": NO_CHANGE_REASON, "given": True} for item in kept if item not in already_items
+            ]
             kept = [item for item in kept if item in already_items]
         self.skipped_fp += skipped
         self.given_skipped += len(skipped)
@@ -835,8 +955,9 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
             self.closure.receipt = receipt
         else:
             self.closure.open_classes = [item.text for item in open_findings if item not in reverted_findings]
-            self.closure.receipt = receipt_still_open(self.closure.open_classes, held_texts, ruled_texts,
-                                                      reverted_texts)
+            self.closure.receipt = receipt_still_open(
+                self.closure.open_classes, held_texts, ruled_texts, reverted_texts
+            )
 
         self.post_cap_round(CLASS_CLOSURE)
         self.recheck_full_check(check_command, "full check failing after the class repair")
@@ -868,8 +989,9 @@ class LoopRun(ScopedTestRuns, NamedTestRuns, SignoffRuns, CommentRemovalRuns, Ac
             return False
 
         log_path = self.out / STALE_PROSE_LOG
-        result, hit_outputs, script_failures = coder_gate.run_hit_check(self.repo, prose_commands, self.gate_env,
-                                                                        log_path)
+        result, hit_outputs, script_failures = coder_gate.run_hit_check(
+            self.repo, prose_commands, self.gate_env, log_path
+        )
         if script_failures:
             self.stop("critical-blocker", ["stale-prose check failing:\n" + "\n\n".join(script_failures)])
             return False

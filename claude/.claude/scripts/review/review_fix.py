@@ -171,6 +171,7 @@ from review_fix_state import (
     DEFER_LINE_PREFIX,
     PLAN_IMPACT_FILED_AT_KEY,
     REVIEW_FIX_COMMAND,
+    StateRefusalError,
     UsageError,
     add_carried_keys,
     argument_parser,
@@ -975,6 +976,9 @@ def main():
     except PacketError as error:
         stop_for_parse_failure(error, error.raw)
         mark_parse_failed()
+        return 2
+    except StateRefusalError as error:
+        print_action("stop-usage", f"review_fix.py {command}: {error}")
         return 2
     except UsageError as error:
         print_action("stop-usage", f"review_fix.py {command}: {error}", "Fix the call and run it again.")

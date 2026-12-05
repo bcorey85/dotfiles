@@ -1,10 +1,9 @@
 """review_fix_asks.py: `review_fix.py asks-done`. It logs one outcome row per ask, once; `--correct` logs one more row
-for each corrected ask until a fix run of the packet launches. When the user accepted or modified an ask, it
-writes those asks to a findings file and prints the fix run that applies them: the first run's launch flags plus
-`--fix`, `--iter`, `--fix-rounds`, `--post-cap-passes` and `--detach`, so the loop's fix coder makes the change, a
-review round covers it, and the converged hand-back earns review credit."""
+for each corrected ask (review_fix_correct.py). When the user accepted or modified an ask, it writes those asks to a
+findings file and prints the fix run that applies them (review_fix_run.py): the first run's launch flags plus `--fix`,
+`--iter`, `--fix-rounds`, `--post-cap-passes` and `--detach`, so the loop's fix coder makes the change, a review round
+covers it, and the converged hand-back earns review credit."""
 import os
-import shlex
 import sys
 from typing import NamedTuple
 
@@ -12,14 +11,11 @@ import approval_restore
 import handback_store
 import plan_format
 import review_asks
-import review_launch
 import ruling_relay
 import script_utils
 from approval_asks_store import (
     ApprovalAsksFileError,
-    check_approval_paths_readable,
     forget_ruled_approval_paths,
-    is_approval_ask,
     read_held_changes,
     user_only_changes,
     write_held_changes,
@@ -36,95 +32,70 @@ from held_asks import (
     repeats_all_held_call,
     split_held,
 )
-from human_turn_lookup import HumanTurnRefusedError
-from review_asks import (
-    ACCEPT_MEANS,
-    ACCEPTED,
-    APPLIED,
-    APPLIED_MEANS,
-    ASK_OUTCOMES,
-    HELD_MEANS,
-    MODIFIED,
-    REJECT_MEANS,
-    REJECTED,
-    SESSION_CALL_OUTCOMES,
-    rejected_ask_text,
-)
-from review_fix_deciders import ask_deciders, set_ask_decider, uniform_deciders
+from review_asks import ACCEPTED, APPLIED, MODIFIED, REJECTED  # noqa: F401
+from review_fix_correct import command_correct_asks, correct_blocker
+from review_fix_deciders import ask_deciders, uniform_deciders
 from review_fix_findings_file import (
     accepted_finding_texts,
     ask_finding_lines,
     ask_finding_text,
     finding_ask_indexes,
     findings_file_holds,
-    held_run_in_file,
     holds_accepted_asks,
-    holds_stored_answers,
-    move_other_findings_aside,
+    packets_finding_lines,
     stored_finding_lines,
-    write_findings_file,
 )
-from review_fix_names import RUN_FOLDER_FINDINGS_NAME
+from review_fix_run import (
+    LAUNCH_COMMAND,  # noqa: F401
+    NO_LAUNCH_RECORD_ACTION,  # noqa: F401
+    OTHER_FINDINGS_TEXT,  # noqa: F401
+    PRINTED_RUN_LINE,
+    REPLACED_RUN_LINE,
+    STALE_RUN_FOLDER_FINDINGS_REMOVED,  # noqa: F401
+    active_held_packet,
+    answer_of,
+    answered_held_packet,
+    is_accepted_plan_impact,
+    keep_answered_held_packet,
+    missing_packet_repo_reason,  # noqa: F401
+    outcome_failure_line,
+    packet_repo,  # noqa: F401
+    pair_packets,
+    print_fix_run,
+    read_outcomes,
+    record_last_ruled,
+    refuse_damaged_approval_paths,
+    refuse_pending_run_conflict,
+    refuse_session_on_user_only,
+    relaunch_line,  # noqa: F401
+    remove_stale_findings_lines,
+    repo_for_outcomes,
+    required_packet_repo,
+    ruled_numbers,  # noqa: F401
+    run_was_replaced,
+    verified_fix_relay,
+    write_unprinted_fix_run,
+)
 from review_fix_state import (
     ADD_DEVIATIONS_LINE,
-    ASK_FINDINGS_NAME,
+    ASK_FINDINGS_NAME,  # noqa: F401
     ASK_LOGGER,
     ASKS_DECIDED_BY_KEY,
-    FINDINGS_PACKET_KEY,
     PENDING_LAUNCH_KEY,
-    REVIEW_FIX_COMMAND,
     UsageError,
     current_packet_ruled_last,
     has_unanswered_asks,
     load_fix_state,
     print_action,
     record_packet_asks_logged,
-    review_fix_dir,
     save_fix_state,
 )
 from review_loop_findings import criteria_covered, plan_item_criteria_ids
-from saved_handback import dispatched_repo, session_repo
-from script_utils import one_line, split_location
+from script_utils import one_line
 
 NEW_FINDING_ID = "new-finding-id"
 CORRECT_FLAG = "--correct"
-LAUNCH_COMMAND = f"{REVIEW_FIX_COMMAND} launch"
-NO_LAUNCH_RECORD_ACTION = "launch-fix-run"
-STALE_RUN_FOLDER_FINDINGS_REMOVED = (
-    f"An older {RUN_FOLDER_FINDINGS_NAME} in the run folder was removed; write a new one only if findings were "
-    "deferred to this run.")
-REPLACED_RUN_LINE = ("This packet's fix run already launched, or a later ruling replaced its findings file. Make by "
-                     "hand each accepted change that no run applied.")
-OTHER_FINDINGS_TEXT = ("the findings file no longer holds this packet's asks: a later ruling replaced it. Do not run "
-                       "this packet's fix run. Make by hand each accepted change that no run applied.")
-PRINTED_RUN_LINE = "An earlier asks-done call prepared this fix run; run it now unless it already ran."
-
-
-def read_outcomes(argv, asks, allow_held=False):
-    """(the outcome word of each ask, the note after `:` of each, "" when none). A modified ask needs its note: the
-    note is the ruler's change. `allow_held` lets the first asks-done call give `held`; every other caller refuses it
-    as an unknown word."""
-    allowed = SESSION_CALL_OUTCOMES if allow_held else ASK_OUTCOMES
-    try:
-        return review_asks.parse_outcome_words(argv, len(asks), allowed, (MODIFIED,))
-    except review_asks.OutcomeError as error:
-        if error.problem == review_asks.WRONG_COUNT:
-            raise UsageError(f"{len(asks)} ask(s) waiting but {len(argv)} outcome(s) given") from error
-        if error.problem == review_asks.UNKNOWN_OUTCOME:
-            held_text = f"; {HELD}: {HELD_MEANS}" if allow_held else ""
-            raise UsageError(
-                f"outcome {error.word!r} is not one of {'|'.join(allowed)}. {ACCEPTED}: {ACCEPT_MEANS}; "
-                f"{REJECTED}: {REJECT_MEANS} (the outcome for a 'leave it' or 'accept the gap' "
-                f"option); {APPLIED}: {APPLIED_MEANS}; "
-                f"{MODIFIED}:<change>: make that change instead{held_text}") from error
-        raise UsageError(f"outcome {error.number} is modified with no note; "
-                         f"write '{MODIFIED}:<the change>' quoted as one shell word") from error
-
-
-def outcome_failure_line(item, outcome_row):
-    """The failure line of an ask outcome row that did not log."""
-    path, line = split_location(item.get("file_line") or "-")
-    return f"{path}:{line}: {one_line(outcome_row.output, 160)}"
+NO_ASKS_WAITING_TEXT = "no asks are waiting. `asks-done` follows a packet that carried ask[] entries."
 
 
 class LoggedOutcomes(NamedTuple):
@@ -230,20 +201,6 @@ def asks_done_options(argv):
     return AsksDoneOptions(outcome_words, decided_by, packet_id, correct, relay)
 
 
-def verified_fix_relay(options, asks):
-    """The RelayedRuling of the call's relay options, or None when the call has none. Refuses the call (nothing is
-    logged) when the relaying session holds no real user turn typed after the user-only asks of `asks` were
-    filed. A user-only ask with no filed time is refused;
-    `read_state` stamps one saved before filed times existed."""
-    if options.relay is None:
-        return None
-    try:
-        filed_at = ruling_relay.latest_filed_at(asks)
-        return ruling_relay.verify_relay(options.relay, filed_at)
-    except HumanTurnRefusedError as error:
-        raise UsageError(f"{ruling_relay.relay_refusal_line(error)}. Nothing was logged.") from error
-
-
 def record_unrecorded_relay(target, relayed, repo, new_indexes):
     """Stores the relayed ruling for the user-only asks of the packet `target` that this call logged (`new_indexes`)
     and that no earlier call recorded: an ask an earlier call logged with no relay is never credited to a later
@@ -280,11 +237,6 @@ def findings_covered_by_impact(state, impact_text):
     return covered
 
 
-def is_accepted_plan_impact(item, outcome):
-    """Whether `item` is a plan-impact ask whose outcome is not a rejection."""
-    return outcome != REJECTED and is_plan_impact_ask(item)
-
-
 def accepted_ask_deviation_lines(asks, outcomes, notes, decided_by):
     """The `## Plan Deviations` entry lines for each accepted or modified plan-impact ask: the ask's proposed change
     is the disagreement; a modified ask's note is the ruling."""
@@ -301,49 +253,6 @@ def accepted_ask_deviation_lines(asks, outcomes, notes, decided_by):
     return lines
 
 
-def packet_repo(relaunch_args):
-    """The repo the review packet answers: the `--repo` its launch record (`relaunch_args`) carries, else the
-    session's repo, as the top level of its work tree. Rows written under it are the ones that repo's loop reads."""
-    launch_repo = review_launch.relaunch_repo(relaunch_args)
-    if launch_repo is not None:
-        return handback_store.ruled_rows_repo(launch_repo)
-    return handback_store.ruled_rows_repo(session_repo())
-
-
-def required_packet_repo(relaunch_args):
-    """`packet_repo`, or a stop when it names no git work tree: a row written under no repo is one no later run
-    reads."""
-    repo = packet_repo(relaunch_args)
-    if repo is not None:
-        return repo
-    raise UsageError(missing_packet_repo_reason(relaunch_args))
-
-
-def missing_packet_repo_reason(relaunch_args):
-    """The cause and recovery when `packet_repo` is None: the launch `--repo` is gone, the session's dispatched repo
-    is gone, or there is neither and the current directory is not in a git work tree."""
-    removed_text = "is no longer a git work tree (for example a removed worktree). Recreate the worktree at that " \
-                   "path, or rerun the review from a live repo."
-    launch_repo = review_launch.relaunch_repo(relaunch_args)
-    if launch_repo is not None:
-        return f"the launch record's --repo {launch_repo} {removed_text}"
-    dispatched = dispatched_repo()
-    if dispatched is not None:
-        return f"the session's last dispatched repo {dispatched} {removed_text}"
-    return ("the session has no dispatched repo and the current directory is not in a git work tree. "
-            "Run it from inside the reviewed repo.")
-
-
-def repo_for_outcomes(relaunch_args, asks, outcomes):
-    """`required_packet_repo` when an outcome writes under the repo (a rejection, an accepted plan-impact ask, or a
-    ruling on an approval ask, which leaves the saved approval paths), else None: an answer that writes nothing
-    there needs no repo."""
-    for item, outcome in zip(asks, outcomes, strict=True):
-        if outcome == REJECTED or is_accepted_plan_impact(item, outcome) or is_approval_ask(item):
-            return required_packet_repo(relaunch_args)
-    return None
-
-
 def record_accepted_plan_impacts(asks, outcomes, repo):
     """Records each accepted or modified plan-impact ask in the hand-back store as a ruled impact, so a later fix run
     of this repo leaves a finding on it out. The recorded text joins the question, which opens with the plan-impact
@@ -357,27 +266,6 @@ def record_accepted_plan_impacts(asks, outcomes, repo):
         change = one_line(item["change"], None)
         handback_store.record_ruled_impact(session_id, f"{question} — change: {change}", repo,
                                            finding_text=ask_finding_text(item))
-
-
-def refuse_damaged_approval_paths(repo, asks):
-    """Stops with nothing written when a ruled approval ask needs the saved approval paths and the file is
-    damaged: a rerun would log every outcome row again."""
-    try:
-        check_approval_paths_readable(repo, asks)
-    except ApprovalAsksFileError as error:
-        raise UsageError(f"{error}. Nothing was logged.") from error
-
-
-def record_corrected_rejection(item, old_outcome, new_outcome, repo):
-    """Keeps the rejected-ask rows in step with a corrected answer: a new rejection is recorded, and a rejection the
-    correction undoes is withdrawn. A corrected approval ask leaves the saved approval paths, whatever the new
-    outcome."""
-    session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    forget_ruled_approval_paths(repo, [item])
-    if new_outcome == REJECTED:
-        review_asks.record_rejection(session_id, item, repo)
-    elif old_outcome == REJECTED:
-        handback_store.record_rejection_withdrawn(session_id, rejected_ask_text(item), repo)
 
 
 def record_ruled_asks_once(target, asks, outcomes, repo):
@@ -412,85 +300,6 @@ def summary_line(target, asks, ask_counts, decided_by, failures, held=False, ret
     return summary
 
 
-def print_fix_run(target, findings_file, summary_lines):
-    """Prints the fix run that applies the accepted asks in findings_file. A run that left no launch record prints
-    the stored line from `no_record_launch_line`: `--iter`, the cap flags (`--fix-rounds`, `--post-cap-passes`), the
-    dispatched `--repo` and `--detach` only."""
-    if not target.get("relaunch_args"):
-        return print_action(
-            NO_LAUNCH_RECORD_ACTION, *summary_lines,
-            f"The accepted asks are in {findings_file}, but `review_fix.py launch` did not start this run, so no "
-            "launch flags are on record. Run this launch line now: its fix coder applies them.",
-            target["asks_launch_line"])
-
-    return print_action(
-        "redispatch", *summary_lines,
-        f"The accepted asks are in {findings_file}. Run this launch line now: its fix coder applies them and a "
-        "review round covers the fix. If findings were deferred to this run, write them to "
-        f"<run folder>/{RUN_FOLDER_FINDINGS_NAME} and add `--also-fix <that file>` to the line.",
-        target["asks_launch_line"])
-
-
-def ruled_numbers(state, ruler):
-    """The 1-based positions, in the findings file, of the findings whose ask `ruler` ruled on."""
-    deciders = ask_deciders(state)
-    outcomes = approval_restore.finding_outcomes(state)
-    indexes = finding_ask_indexes(state["asks"], outcomes)
-    return [number for number, index in enumerate(indexes, 1) if deciders[index] == ruler]
-
-
-def fix_lead_args(findings_file, user_numbers, session_numbers):
-    """The leading launch flags of a fix run for findings_file. Each finding the user ruled on adds `--user-ruled N`,
-    so the fix coder's skip of it comes back as an ask. Each finding a session ruled on adds `--session-ruled N`:
-    the coder's re-ask of it is a skip, never an ask."""
-    lead_args = ["--fix", str(findings_file)]
-    for number in user_numbers:
-        lead_args += ["--user-ruled", str(number)]
-    for number in session_numbers:
-        lead_args += ["--session-ruled", str(number)]
-    return lead_args
-
-
-def fix_launch_line(target, findings_file, user_numbers, session_numbers):
-    """The launch line of the fix run that applies the asks in findings_file."""
-    return relaunch_line(target, fix_lead_args(findings_file, user_numbers, session_numbers))
-
-
-def relaunch_line(target, lead_args, handoff_file=None):
-    """The launch line of a later run of the review in target: lead_args, `--iter`, the packet's `--fix-rounds` and
-    `--post-cap-passes` (`review_launch.cap_count_args`), the first run's relaunch flags (with `--handoff` pointed
-    at handoff_file when given) and `--detach`. The later run holds every dirty file not listed, and the first
-    run's own edits are dirty, so the files it touched join the scoped files."""
-    touched_paths = target.get("files_touched") or []
-    relaunch_args = review_launch.relaunch_args_with_files(target["relaunch_args"], touched_paths)
-    if handoff_file is not None:
-        relaunch_args = review_launch.relaunch_args_with_handoff(relaunch_args, handoff_file)
-    cap_args = review_launch.cap_count_args(target)
-    launch_args = [*lead_args, "--iter", str(target["iter"]), *cap_args, *relaunch_args, "--detach"]
-    return f"{LAUNCH_COMMAND} {shlex.join(launch_args)}"
-
-
-def fix_run_launch_line(target, findings_file):
-    """The launch line of the fix run for findings_file: the stored launch flags, or the bare line when the run left
-    no launch record."""
-    user_numbers = ruled_numbers(target, plan_format.USER_RULING)
-    session_numbers = ruled_numbers(target, plan_format.SESSION_RULING)
-    if target.get("relaunch_args"):
-        return fix_launch_line(target, findings_file, user_numbers, session_numbers)
-    return no_record_launch_line(target, findings_file, user_numbers, session_numbers)
-
-
-def no_record_launch_line(target, findings_file, user_numbers, session_numbers):
-    """The launch line of a fix run with no launch record: `--iter`, the packet's `--fix-rounds` and
-    `--post-cap-passes` (`review_launch.cap_count_args`), the session's repo (`session_repo`) as `--repo` and
-    `--detach` only."""
-    repo = required_packet_repo([])
-    lead_args = fix_lead_args(findings_file, user_numbers, session_numbers)
-    cap_args = review_launch.cap_count_args(target)
-    launch_args = [*lead_args, "--iter", str(target["iter"]), *cap_args, "--repo", str(repo), "--detach"]
-    return f"{LAUNCH_COMMAND} {shlex.join(launch_args)}"
-
-
 def unprinted_deviation_lines(target, asks, outcomes, notes, decided_by):
     """Returns the plan-deviation lines once per packet: a retry after a logging failure gets none."""
     if target.get("asks_deviations_printed"):
@@ -501,49 +310,12 @@ def unprinted_deviation_lines(target, asks, outcomes, notes, decided_by):
     return deviation_lines
 
 
-def write_unprinted_fix_run(state, target, finding_lines):
-    """Writes the findings file for a fix run not yet printed and returns its path, else None. The write comes
-    before the latch: a failed write leaves the state unlatched, so a retry prints the run. The launch line also
-    goes to the top of state as pending, until the launch of that run clears it."""
-    if not finding_lines or target.get("asks_redispatched"):
-        return None
-    findings_file = store_pending_fix_run(state, target, finding_lines)
-    target["asks_redispatched"] = True
-    return findings_file
-
-
-def store_pending_fix_run(state, packet, finding_lines):
-    """Writes the findings file, records `packet` as its owner, and stores the fix run's launch line on the packet and
-    at the top of state as pending. Returns the findings file."""
-    findings_file = write_findings_file(finding_lines)
-    state[FINDINGS_PACKET_KEY] = packet["packet_id"]
-    launch_line = fix_run_launch_line(packet, findings_file)
-    packet["asks_launch_line"] = launch_line
-    state[PENDING_LAUNCH_KEY] = launch_line
-    return findings_file
-
-
-def remove_stale_findings_lines(target):
-    """Removes the fix-findings.md an earlier run left in the target's run folder, so the launch cannot read it. The
-    summary line that says so, or no line when none was there."""
-    run_repo = packet_repo(target.get("relaunch_args") or [])
-    if run_repo is None or not review_launch.remove_stale_run_folder_findings(run_repo):
-        return []
-    return [STALE_RUN_FOLDER_FINDINGS_REMOVED]
-
-
-def print_done_again(state, all_held_call, launch_line, retryable):
+def print_done_again(state, all_held_call, launch_line, retryable, target_packet=None):
     """A repeat asks-done of a finished call: every ask logged, or none when the call held every ask
     (`all_held_call`). For a call that logged outcomes, its `launch_line` is printed again: the first call may
     have been cut off before its launch line was run. A call that held every ask has no fix run and prints
     none. The held line is printed again too, as it gives the held packet's id and the user's call; it names a
-    retry only when the repeated call is `retryable`, the current packet's own. For a `retryable` call, when
-    another packet was ruled last, the launch line is withheld if this run is no longer pending, or if the
-    findings file no longer holds this packet's asks and the last ruling printed a run. Any other `retryable`
-    call whose findings file does not hold this packet's asks is refused. A `retryable` call whose launch line was
-    dropped (a later ruling replaced its findings file) prints the replaced-run line while its accepted asks are
-    in no findings file. For any other call the launch line is withheld when the findings file holds the kept
-    held packet's asks."""
+    retry only when the repeated call is `retryable`, the current packet's own."""
     done_line = "The ask outcomes were already logged."
     if all_held_call:
         done_line = "The call held every ask; nothing was ruled."
@@ -555,230 +327,28 @@ def print_done_again(state, all_held_call, launch_line, retryable):
                                         parent_has_plain_asks=has_logged_outcomes)
     if retryable and not all_held_call and not launch_line and holds_accepted_asks(state):
         return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
-    if all_held_call or not launch_line:
+    if all_held_call:
         return print_action("done", done_line, "Run nothing more.", *held_lines)
-    if run_was_replaced(state, held_packet, launch_line, retryable):
+    if not launch_line:
+        pending_line = state.get(PENDING_LAUNCH_KEY)
+        active_held = active_held_packet(state)
+        if pending_line and active_held is not None and active_held.get("asks_launch_line") == pending_line:
+            return print_action("done", done_line, PRINTED_RUN_LINE, pending_line, *held_lines)
+        return print_action("done", done_line, "Run nothing more.", *held_lines)
+    if run_was_replaced(state, held_packet, launch_line, retryable, target_packet=target_packet):
         return print_action("done", done_line, REPLACED_RUN_LINE, *held_lines)
     return print_action("done", done_line, PRINTED_RUN_LINE, launch_line, *held_lines)
 
 
-def run_was_replaced(state, held_packet, launch_line, retryable):
-    """Whether a later ruling replaced the findings file, so the run `launch_line` names must not print again. A
-    `retryable` call whose findings file no longer holds this packet's asks is refused unless another packet was
-    ruled last and the run is gone or a later run printed. Any other call asks whether the findings file holds the
-    kept held packet's asks."""
-    if not retryable:
-        return held_run_in_file(held_packet)
-    ruled_since = not current_packet_ruled_last(state)
-    replaced = not findings_file_holds(stored_finding_lines(state))
-    not_pending = launch_line != state.get(PENDING_LAUNCH_KEY)
-    later_run_printed = replaced and bool(state.get("last_asks_launch_line"))
-    if ruled_since and (not_pending or later_run_printed):
-        return True
-    if replaced:
-        raise UsageError("asks-done is a retry, and " + OTHER_FINDINGS_TEXT)
-    return False
-
-
 def mark_packet_answered(state, target):
-    """Records that every ask of target was logged: the state is done, or target leaves the waiting packets."""
+    """Records that every ask of target was logged: the state is done, or target leaves the waiting packets (the
+    current packet's own held packet stays as its answered held packet)."""
     if target is state:
         state["stage"] = "done"
     else:
         state["waiting_packets"] = [kept for kept in state["waiting_packets"] if kept is not target]
+        keep_answered_held_packet(state, target)
     record_last_ruled(state, target)
-
-
-def record_last_ruled(state, packet):
-    """Records in state that packet was the last one ruled: its id, launch line, outcomes and notes."""
-    state["last_asks_packet_id"] = packet["packet_id"]
-    state["last_asks_launch_line"] = packet.get("asks_launch_line")
-    state["last_ask_outcomes"] = packet.get("ask_outcomes")
-    state["last_ask_notes"] = packet.get("ask_notes")
-
-
-def answer_of(outcome, note):
-    """What an ask's answer is: the outcome word, plus the ruler's change for a modified one. The note after accepted
-    or rejected is not stored."""
-    return (outcome, note if outcome == MODIFIED else "")
-
-
-def corrected_ask_indexes(state, asks, outcomes, notes):
-    """The indexes of the asks whose answer differs from the one logged. Refuses when no earlier answers are on
-    record, when a changed ask is a plan
-    impact (--correct does not change those), and when no ask is left to correct."""
-    logged_outcomes = state.get("ask_outcomes")
-    logged_notes = state.get("ask_notes")
-    if logged_outcomes is None or logged_notes is None:
-        raise UsageError("--correct found no logged answers in the saved state, so it cannot tell which ask changed.")
-
-    indexes = []
-    for index, item in enumerate(asks):
-        logged = answer_of(logged_outcomes[index], logged_notes[index])
-        # An ask repeated unchanged keeps its earlier decider.
-        if logged == answer_of(outcomes[index], notes[index]):
-            continue
-        if is_plan_impact_ask(item):
-            raise UsageError(f"ask {index + 1} is a plan-impact ask: --correct does not change plan-impact asks. "
-                             "Put the ruling into the plan's `## Plan Deviations` by hand.")
-        indexes.append(index)
-    if not indexes:
-        raise UsageError("every outcome given matches the one already logged: nothing to correct.")
-    return indexes
-
-
-def log_corrected_outcomes(state, indexes, outcomes, notes, decided_by, relayed=None):
-    """Logs a new outcome row for each corrected ask, under the finding_id the ask was first logged with. A row
-    that logged joins the stored answers and is saved, so a retry logs only the rows that failed. The relayed ruling
-    (when given) is stored for the user-only asks that logged, even when another row failed, because a retry no
-    longer lists them. A failed row stops the correction after the findings file and the pending launch are rebuilt
-    from the stored answers, so the printed run never applies an ask whose logged answer is rejected."""
-    failures = []
-    logged_asks = []
-    corrected_asks = [state["asks"][index] for index in indexes]
-    touches_rejection = any(REJECTED in (state["ask_outcomes"][index], outcomes[index]) for index in indexes)
-    needs_repo = touches_rejection or any(is_approval_ask(item) for item in corrected_asks)
-    kept_outcomes = approval_restore.outcomes_without_restored(
-        outcomes, approval_restore.saved_restored_indexes(state))
-    leaves_fix_run = bool(finding_ask_indexes(state["asks"], kept_outcomes))
-    needs_launch_repo = leaves_fix_run and not state.get("relaunch_args")
-    repo = required_packet_repo(state.get("relaunch_args") or []) if needs_repo or needs_launch_repo else None
-    refuse_damaged_approval_paths(repo, corrected_asks)
-    approval_restore.refuse_corrections_of_state(state, indexes, outcomes)
-    for index in indexes:
-        item = state["asks"][index]
-        outcome_row = review_asks.log_ask_outcome(ASK_LOGGER, state, item, outcomes[index], decided_by)
-        if outcome_row.code != 0:
-            failures.append(outcome_failure_line(item, outcome_row))
-            continue
-        item["finding_id"] = outcome_row.finding_id
-        record_corrected_rejection(item, state["ask_outcomes"][index], outcomes[index], repo)
-        state["ask_outcomes"][index] = outcomes[index]
-        state["ask_notes"][index] = notes[index]
-        set_ask_decider(state, index, decided_by)
-        logged_asks.append(item)
-    if relayed is not None:
-        session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-        ruling_relay.record_relay(session_id, repo, relayed, logged_asks)
-    if not failures:
-        return
-    moved_lines = move_other_findings_aside(state)
-    sync_pending_fix_run(state)
-    save_fix_state(state)
-    raise UsageError("a corrected outcome row did not log. Rows that did log stay logged and are not logged again; "
-                     "run the same call again to retry the rest:\n"
-                     + "\n".join(["- " + failure for failure in failures] + moved_lines))
-
-
-def sync_pending_fix_run(state):
-    """Rebuilds the findings file and the pending launch from the stored answers and deciders, or drops both when no
-    ask is left to apply. Does not save. Returns the findings file, or None when it was dropped."""
-    finding_lines = stored_finding_lines(state)
-    if not finding_lines:
-        review_fix_dir().joinpath(ASK_FINDINGS_NAME).unlink(missing_ok=True)
-        state.pop(PENDING_LAUNCH_KEY, None)
-        state.pop("asks_launch_line", None)
-        record_last_ruled(state, state)
-        return None
-
-    findings_file = store_pending_fix_run(state, state, finding_lines)
-    record_last_ruled(state, state)
-    return findings_file
-
-
-def correct_blocker(state):
-    """The reason --correct cannot change the logged answers of this state, or None when it can: a fix run printed
-    and not launched, or none printed and answers logged that put no ask in a findings file (each is rejected,
-    applied, a restored approval or a plan impact), and the stage is done. It also names the refusal while this
-    packet's own run is pending and the findings file holds another packet's asks."""
-    pending_line = state.get(PENDING_LAUNCH_KEY)
-    launch_line = state.get("asks_launch_line")
-    if pending_line and pending_line != launch_line:
-        return ("the pending fix run is not the current packet's, so --correct can change no answers while it is "
-                f"pending: {pending_line}")
-    if not pending_line and launch_line:
-        return REPLACED_RUN_LINE
-    if not pending_line and not state.get("ask_outcomes"):
-        return "no answers are logged for this packet, so there is nothing to change."
-    if not pending_line and holds_accepted_asks(state):
-        return REPLACED_RUN_LINE
-    if state.get("stage") in ("redispatch", "plan-impact"):
-        return (f"the packet is at stage {state['stage']}, so --correct cannot change its answers.")
-    if state.get("stage") != "done":
-        return ("the first asks-done still has unlogged asks. Finish it with the same plain asks-done call, "
-                "then run --correct.")
-    findings_file = review_fix_dir() / ASK_FINDINGS_NAME
-    ruled_last = current_packet_ruled_last(state)
-    other_asks_in_file = (findings_file.exists() and holds_stored_answers(state)
-                          and not findings_file_holds(stored_finding_lines(state)))
-    # A kept packet with a launch line is a ruling that logged only partly: the last finished ruling can still be
-    # this packet's while that packet's run replaced the file.
-    partly_logged = any(kept.get("asks_launch_line") for kept in state.get("waiting_packets") or [])
-    if pending_line and (partly_logged or not ruled_last) and other_asks_in_file:
-        return ("the findings file belongs to another packet, whose accepted asks --correct would overwrite or "
-                "delete. Make the changed answer by hand.")
-    return None
-
-
-def refuse_unless_correctable(state, packet_id):
-    """Refuses --correct after the fix run launched or a later ruling replaced it, with a pending run of another
-    packet, with no logged answers, at stage plan-impact or redispatch, while the first asks-done has unlogged asks,
-    while this packet's own run is pending and the findings file holds another packet's asks (with none pending that
-    file is moved aside), or for another packet."""
-    blocker = correct_blocker(state)
-    if blocker:
-        raise UsageError(blocker)
-    if packet_id is not None and packet_id != state["packet_id"]:
-        raise UsageError(f"--correct only re-answers the current packet: --packet named {packet_id!r}, the current "
-                         f"packet is {state['packet_id']!r}.")
-
-
-def refuse_session_on_user_only(asks, decided_by, user_command, outcomes, holdable=False):
-    """Refuses (nothing is logged) a `--by session` answer to an ask marked `user_only`. `user_command` is the
-    call the refusal tells the session to use for the user's ruling; `outcomes` (one per ask) decides which asks
-    `review_asks.session_may_rule` lets pass; `holdable` makes it name `held` too."""
-    refusal = review_asks.user_only_refusal(asks, decided_by, user_command, outcomes, holdable)
-    if refusal:
-        raise UsageError(refusal)
-
-
-def command_correct_asks(options):
-    """`asks-done --correct <outcome>...`: re-answers the asks of a packet whose fix run has not launched, one that
-    printed or none. Each new row is logged under the ask's earlier finding_id and supersedes the old row, the
-    findings file is rewritten from the corrected answers, and the launch line is printed (the first one when none
-    printed), or the pending flag is cleared when no ask is left to apply."""
-    state = load_fix_state()
-    refuse_unless_correctable(state, options.packet_id)
-    first_print = not state.get("asks_redispatched")
-    deciders = ask_deciders(state)  # a bad saved ruler stops the run before any row is logged
-
-    asks = state["asks"]
-    outcomes, notes = read_outcomes(options.outcome_words, asks)
-    review_asks.refuse_conditional_changes(asks, outcomes, "asks-done --correct ...")
-    review_asks.refuse_unlocated_changes(asks, outcomes, notes, "asks-done --correct ...")
-    indexes = corrected_ask_indexes(state, asks, outcomes, notes)
-    # Blank the uncorrected asks, keeping their places, so the refusal names only corrected user_only asks by
-    # their listing numbers.
-    corrected_asks = [item if index in indexes else {} for index, item in enumerate(asks)]
-    user_command = f"asks-done --correct --by {plan_format.USER_RULING} ..."
-    # A user's ruling is never replaced by a session: a None outcome keeps that ask refused.
-    session_outcomes = [None if decider == plan_format.USER_RULING else outcome
-                        for decider, outcome in zip(deciders, outcomes, strict=True)]
-    refuse_session_on_user_only(corrected_asks, options.decided_by, user_command, session_outcomes)
-    relayed = verified_fix_relay(options, corrected_asks)
-    log_corrected_outcomes(state, indexes, outcomes, notes, options.decided_by, relayed)
-
-    summary_lines = [f"Corrected {len(indexes)} ask outcome row(s).", *move_other_findings_aside(state)]
-    findings_file = sync_pending_fix_run(state)
-    if findings_file and first_print:
-        summary_lines += remove_stale_findings_lines(state)
-    if findings_file:
-        state["asks_redispatched"] = True
-    save_fix_state(state)
-    if not findings_file:
-        return print_action("done", *summary_lines, "No ask is left with a change to make, so no fix run is "
-                            "pending. Run nothing more.")
-    return print_fix_run(state, findings_file, summary_lines)
 
 
 class HeldChanges(NamedTuple):
@@ -797,9 +367,6 @@ class Answers(NamedTuple):
     decided_by: str
     held_packet: dict | None
     held_changes: HeldChanges | None
-
-
-NO_ASKS_WAITING_TEXT = "no asks are waiting. `asks-done` follows a packet that carried ask[] entries."
 
 
 def held_approval_changes(target, held_asks):
@@ -876,19 +443,30 @@ def repeat_done_asks(state, options):
     if state.get("stage") != "done" or state.get("last_ask_outcomes") is None:
         raise UsageError(NO_ASKS_WAITING_TEXT)
     names_current = options.packet_id == state["packet_id"]
+    answered_held = answered_held_packet(state)
+    names_held = answered_held is not None and options.packet_id == answered_held["packet_id"]
     if names_current:
+        target_packet = state
         last_outcomes = state.get("ask_outcomes", [])
         last_notes = state.get("ask_notes", [])
         launch_line = state.get("asks_launch_line")
+    elif names_held:
+        target_packet = answered_held
+        last_outcomes = answered_held.get("ask_outcomes", [])
+        last_notes = answered_held.get("ask_notes", [])
+        launch_line = answered_held.get("asks_launch_line")
     else:
+        held_ruled_last = (answered_held is not None
+                           and state.get("last_asks_packet_id") == answered_held["packet_id"])
+        target_packet = answered_held if held_ruled_last else (state if current_packet_ruled_last(state) else None)
         last_outcomes = state["last_ask_outcomes"]
         last_notes = state["last_ask_notes"]
         launch_line = state.get("last_asks_launch_line")
-    retryable = names_current or current_packet_ruled_last(state)
+    retryable = names_current or (not names_held and current_packet_ruled_last(state))
     no_words_repeat = not options.outcome_words and (names_current or last_outcomes == [])
     repeats_held = no_words_repeat or repeats_all_held_call(state, options)
     if repeats_held and held_every_ask(state):
-        return print_done_again(state, True, launch_line, retryable)
+        return print_done_again(state, True, launch_line, retryable, target_packet=target_packet)
     if not last_outcomes:
         held_packet = kept_held_packet(state)
         if held_packet is None:
@@ -902,19 +480,21 @@ def repeat_done_asks(state, options):
                          f"not {len(options.outcome_words)}.")
     outcomes, notes = read_outcomes(options.outcome_words, last_outcomes)
     logged = {"ask_outcomes": last_outcomes, "ask_notes": last_notes}
-    correctable = (correct_blocker(state) is None and launch_line == state.get(PENDING_LAUNCH_KEY) and retryable)
+    correctable = correct_blocker(state) is None and retryable
     refuse_changed_retry(state, logged, outcomes, notes, correctable)
-    return print_done_again(state, False, launch_line, retryable)
+    return print_done_again(state, False, launch_line, retryable, target_packet=target_packet)
 
 
 def is_retry_of_done_packet(state, waiting, options):
-    """Whether an asks-done call retries the finished current packet's call: the call names that packet, or names
-    none while only its kept held packet waits. Only a session call holds asks, so only a session call that names
-    no packet retries a hold; a user call then rules the held packet."""
+    """Whether an asks-done call retries the finished current packet's call: the call names that packet (or its
+    already-answered held packet), or names none while only its kept held packet waits. Only a session call holds
+    asks, so only a session call that names no packet retries a hold; a user call then rules the held packet."""
     if state.get("stage") != "done":
         return False
     if options.packet_id is not None:
-        return options.packet_id == state.get("packet_id")
+        answered_held = answered_held_packet(state)
+        return (options.packet_id == state.get("packet_id")
+                or (answered_held is not None and options.packet_id == answered_held["packet_id"]))
     if options.decided_by != plan_format.SESSION_RULING:
         return False
     held_id = held_packet_id(state.get("packet_id", ""))
@@ -936,14 +516,20 @@ def command_asks_done(argv):
     relayed = verified_fix_relay(options, asks)
     repo = repo_for_outcomes(target.get("relaunch_args") or [], asks, outcomes)
     refuse_damaged_approval_paths(repo, asks)
+    restorable = [index for index, _, _ in approval_restore.restorable_paths(repo, asks, outcomes)] if repo else []
+    planned_outcomes = approval_restore.outcomes_without_restored(outcomes, restorable)
+    refuse_pending_run_conflict(state, target, bool(finding_ask_indexes(asks, planned_outcomes)))
     finding_outcomes = approval_restore.restore_for_asks_done(target, repo, outcomes)
     deciders = uniform_deciders(asks, decided_by)
     finding_lines = ask_finding_lines(asks, finding_outcomes, notes, deciders)
     target.setdefault(ASKS_DECIDED_BY_KEY, deciders)
-    findings_file = write_unprinted_fix_run(state, target, finding_lines)
+    run_packets = pair_packets(state, target)
+    first_print = not any(packet.get("asks_redispatched") for packet in run_packets)
+    findings_file = write_unprinted_fix_run(state, target, finding_lines, run_packets)
 
+    expected_lines = packets_finding_lines(run_packets) if len(run_packets) > 1 else stored_finding_lines(target)
     run_replaced = (not findings_file and bool(target.get("asks_launch_line"))
-                    and not findings_file_holds(stored_finding_lines(target)))
+                    and not findings_file_holds(expected_lines))
 
     logged_now = log_fix_ask_outcomes(target, asks, outcomes, decided_by)
     ask_counts, failures = logged_now.ask_counts, logged_now.failures
@@ -959,10 +545,10 @@ def command_asks_done(argv):
         record_accepted_plan_impacts(asks, outcomes, repo)
         summary_lines += [ADD_DEVIATIONS_LINE, *deviation_lines]
 
-    if findings_file:
+    if findings_file and first_print:
         # Only the first print removes a fix-findings.md an earlier run left, so the launch cannot read it; a later
-        # --correct print must keep the one the session wrote for this run. It runs before the save that latches
-        # the print, so a crash between the two lets the retry remove it.
+        # print of the run (a --correct, or the held packet's ruling) must keep the one the session wrote for it. It
+        # runs before the save that latches the print, so a crash between the two lets the retry remove it.
         summary_lines += remove_stale_findings_lines(target)
 
     if not failures:

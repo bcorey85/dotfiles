@@ -6,9 +6,10 @@ import approval_restore
 import plan_format
 import script_utils
 from handback import is_plan_impact_ask
+from held_asks import held_packet_id
 from review_asks import APPLIED, MODIFIED, REJECTED, USER_RULED_KEY
 from review_fix_deciders import ask_deciders
-from review_fix_state import ASK_FINDINGS_NAME, FINDINGS_PACKET_KEY, review_fix_dir
+from review_fix_state import ASK_FINDINGS_NAME, FINDINGS_PACKET_KEY, LAUNCHED_INDEXES_KEY, review_fix_dir
 from ruled_change_text import SESSION_CLAUSE, UNNAMED_CLAUSE, USER_CLAUSE, changed_text
 from script_utils import one_line
 
@@ -89,7 +90,8 @@ def move_other_findings_aside(state):
     loses no ask. The line that names the new path and the packet, or no line when nothing moved."""
     findings_file = review_fix_dir() / ASK_FINDINGS_NAME
     file_packet_id = state.get(FINDINGS_PACKET_KEY)
-    if not findings_file.exists() or file_packet_id == state["packet_id"]:
+    pair_ids = {state["packet_id"], held_packet_id(state["packet_id"])}
+    if not findings_file.exists() or file_packet_id in pair_ids:
         return []
     moved_name = f"{findings_file.stem}-{uuid.uuid4().hex}{findings_file.suffix}"
     moved_file = findings_file.with_name(moved_name)
@@ -105,6 +107,39 @@ def findings_file_holds(finding_lines):
     if not findings_file.exists():
         return False
     return findings_file.read_text() == findings_file_text(finding_lines)
+
+
+def packet_finding_indexes(packet):
+    """The indexes of the asks of `packet` that go to the findings file, from its stored answers."""
+    return finding_ask_indexes(packet["asks"], approval_restore.finding_outcomes(packet))
+
+
+def unlaunched_finding_indexes(packet):
+    """The indexes of the asks of `packet` whose current answer has a change to make and has not launched."""
+    launched = set(packet.get(LAUNCHED_INDEXES_KEY) or [])
+    return [index for index in packet_finding_indexes(packet) if index not in launched]
+
+
+def packet_unlaunched_finding_lines(packet):
+    """The findings-file lines of the unlaunched accepted/modified asks of `packet`, from its stored answers."""
+    indexes = unlaunched_finding_indexes(packet)
+    if not indexes:
+        return []
+    asks = packet["asks"]
+    notes = packet["ask_notes"]
+    deciders = ask_deciders(packet)
+    outcomes = approval_restore.finding_outcomes(packet)
+    return ["- " + ask_finding_text(asks[index], notes[index] if outcomes[index] == MODIFIED else None,
+                                    deciders[index])
+            for index in indexes]
+
+
+def packets_finding_lines(packets):
+    """The unlaunched findings-file lines of `packets`, one after the other, from their stored answers."""
+    lines = []
+    for packet in packets:
+        lines += packet_unlaunched_finding_lines(packet)
+    return lines
 
 
 def stored_finding_lines(state):

@@ -30,6 +30,8 @@ import review_fix
 import review_fix_asks
 import review_fix_names
 import review_fix_plan_impacts
+import review_fix_run
+import review_fix_state
 import review_loop_main
 import review_loop_prompt_file
 import review_loop_ruled
@@ -1888,6 +1890,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual([row["finding_id"] for row in self.ledger_writes()], ["a1b2c3d4e5f60031"])
         self.assertEqual(self.stored_state()["waiting_packets"], [])
+        review_fix_state.clear_asks_launch_pending(self.findings_file())
 
         code, output = self.run_script(["asks-done", "--by", "user", "--packet", second_id, "accepted", "rejected"])
         self.assertEqual(code, 0, output)
@@ -4056,6 +4059,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "--packet", current_id, "accepted"], HOME=home)
         self.assertEqual(code, 0, output)
         current_launch_lines = [line for line in output.splitlines() if line.startswith(LAUNCH_COMMAND)]
+        review_fix_state.clear_asks_launch_pending(self.findings_file())
         code, output = self.run_script(["asks-done", "--by", "user", "--packet", older_id, "accepted", "rejected"],
                                           HOME=home)
         self.assertEqual(code, 0, output)
@@ -4335,18 +4339,26 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertNotIn("asks_launch_line", state)
         self.assertIsNone(state["last_asks_launch_line"])
 
-    def test_correct_after_the_fix_run_launched_refuses_and_logs_nothing(self):
+    def test_correct_after_the_fix_run_launched_prints_a_further_run_for_the_changed_answer(self):
         home = str(self.temp_root / "home")
         launch_args = self.printed_launch_args(home)
         code, output = self.run_script(launch_args, HOME=home, REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
         self.assertEqual(code, 0, output)
         rows_before = len(self.ledger_writes())
 
-        code, output = self.run_script(["asks-done", "--by", "user", "--correct", "rejected", "rejected"], HOME=home)
+        code, output = self.run_script(
+            ["asks-done", "--by", "user", "--correct", "accepted", "modified:use composite index"], HOME=home)
 
-        self.assertEqual(code, 2, output)
-        self.assertIn("already launched", output)
-        self.assertEqual(len(self.ledger_writes()), rows_before)
+        self.assertEqual(code, 0, output)
+        self.assertIn("ACTION: redispatch", output)
+        findings_text = self.findings_file().read_text()
+        self.assertNotIn("src/retry.ts:10", findings_text)
+        self.assertIn("src/db.ts:5", findings_text)
+        self.assertIn("use composite index", findings_text)
+        new_rows = self.ledger_writes()[rows_before:]
+        self.assertEqual([(row["finding_id"], row["ask_outcome"]) for row in new_rows],
+                         [("a1b2c3d4e5f60002", "modified")])
+        self.assertEqual(self.stored_state()["asks_launch_pending"], output.splitlines()[-1])
 
     def test_correct_refuses_an_accepted_answer_on_a_conditional_change(self):
         self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[ask_entry("first", "one.ts:1", finding_id="a1b2c3d4e5f60051",
@@ -4526,7 +4538,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual([row["ask_outcome"] for row in self.ledger_writes()[calls_before + 1:]], ["modified"])
 
-    def test_correct_after_a_partial_failure_and_the_launch_refuses_as_already_launched(self):
+    def test_correct_after_a_partial_failure_and_the_launch_logs_the_remaining_row_into_a_further_run(self):
         home = str(self.temp_root / "home")
         self.printed_fix_run_of_two_accepted_asks(home)
         fail_call = fake_ledger.write_call_count(self.ledger_env) + 2
@@ -4540,9 +4552,11 @@ class ReviewFixScriptTest(unittest.TestCase):
 
         code, output = self.run_script(["asks-done", "--by", "user", "--correct", "rejected", "modified:x"], HOME=home)
 
-        self.assertEqual(code, 2, output)
-        self.assertIn("already launched", output)
-        self.assertEqual(len(self.ledger_writes()), rows_before)
+        self.assertEqual(code, 0, output)
+        self.assertIn("ACTION: redispatch", output)
+        self.assertEqual([row["ask_outcome"] for row in self.ledger_writes()[rows_before:]], ["modified"])
+        self.assertIn("src/db.ts:5", self.findings_file().read_text())
+        self.assertNotIn("src/retry.ts:10", self.findings_file().read_text())
 
     def test_correct_that_leaves_no_ask_after_a_partial_failure_can_be_retried(self):
         home = str(self.temp_root / "home")
@@ -4613,7 +4627,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertNotIn("first call", output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
 
-    def test_a_changed_retry_with_no_pending_launch_refuses_without_naming_correct(self):
+    def test_a_changed_retry_after_the_launch_refuses_and_names_correct(self):
         home = str(self.temp_root / "home")
         launch_args = self.printed_launch_args(home)
         code, output = self.run_script(launch_args, HOME=home, REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
@@ -4623,8 +4637,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         code, output = self.run_script(["asks-done", "--by", "user", "rejected", "rejected"], HOME=home)
 
         self.assertEqual(code, 2, output)
-        self.assertIn("already launched", output)
-        self.assertNotIn("use --correct", output)
+        self.assertIn("use --correct", output)
         self.assertEqual(len(self.ledger_writes()), rows_before)
 
     CAPPED_WITH_TWO_ASKS = packet_text(
@@ -5129,8 +5142,8 @@ class MissingPacketRepoStopTest(unittest.TestCase):
     def test_a_removed_dispatched_repo_names_the_path_and_not_the_missing_dispatch(self):
         gone_repo = str(self.not_a_repo / "removed-dispatch")
 
-        with unittest.mock.patch.object(review_fix_asks, "session_repo", return_value=gone_repo), \
-                unittest.mock.patch.object(review_fix_asks, "dispatched_repo", return_value=gone_repo):
+        with unittest.mock.patch.object(review_fix_run, "session_repo", return_value=gone_repo), \
+                unittest.mock.patch.object(review_fix_run, "dispatched_repo", return_value=gone_repo):
             message = self.stop_message([])
 
         self.assertIn(f"the session's last dispatched repo {gone_repo} is no longer a git work tree", message)
@@ -5138,8 +5151,8 @@ class MissingPacketRepoStopTest(unittest.TestCase):
         self.assertNotIn("no dispatched repo", message)
 
     def test_no_launch_repo_and_no_git_cwd_says_to_run_from_inside_the_reviewed_repo(self):
-        with unittest.mock.patch.object(review_fix_asks, "session_repo", return_value=None), \
-                unittest.mock.patch.object(review_fix_asks, "dispatched_repo", return_value=None):
+        with unittest.mock.patch.object(review_fix_run, "session_repo", return_value=None), \
+                unittest.mock.patch.object(review_fix_run, "dispatched_repo", return_value=None):
             message = self.stop_message([])
 
         self.assertIn("the session has no dispatched repo and the current directory is not in a git work tree",

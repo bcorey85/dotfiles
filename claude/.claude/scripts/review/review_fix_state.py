@@ -10,10 +10,14 @@ import handback_store
 import script_utils
 from ask_outcome_words import USER_ONLY_KEY
 from review_fix_names import (
+    ANSWERED_HELD_KEY,
     ASK_FINDINGS_NAME,
     ASKS_DECIDED_BY_KEY,
+    ASKS_LAUNCHED_KEY,
     FILED_AT_KEY,
     FINDINGS_PACKET_KEY,
+    LAUNCHED_INDEXES_KEY,
+    PENDING_INDEXES_KEY,
     PENDING_LAUNCH_KEY,
     PLAN_IMPACT_FILED_AT_KEY,
     RESTORED_INDEXES_KEY,
@@ -50,6 +54,10 @@ SAME_RUN_STATE_KEYS = (
     "asks_redispatched",
     "asks_launch_line",
     ASKS_DECIDED_BY_KEY,
+    ANSWERED_HELD_KEY,
+    ASKS_LAUNCHED_KEY,
+    PENDING_INDEXES_KEY,
+    LAUNCHED_INDEXES_KEY,
     "ask_outcomes",
     "ask_notes",
     RESTORED_INDEXES_KEY,
@@ -72,6 +80,11 @@ SAME_RUN_STATE_KEYS = (
 
 
 class UsageError(Exception):
+    pass
+
+
+class StateRefusalError(UsageError):
+    """A refusal whose own message names the recovery step, so review_fix.py does not append 'Fix the call'."""
     pass
 
 
@@ -110,7 +123,18 @@ def clear_asks_launch_pending(findings_file):
         return
     if PENDING_LAUNCH_KEY not in state:
         return
-    del state[PENDING_LAUNCH_KEY]
+    pending_line = state.pop(PENDING_LAUNCH_KEY)
+    packets = [state, *(state.get("waiting_packets") or [])]
+    answered_held = state.get(ANSWERED_HELD_KEY)
+    if answered_held is not None:
+        packets.append(answered_held)
+    for packet in packets:
+        if packet.get("asks_launch_line") != pending_line:
+            continue
+        packet[ASKS_LAUNCHED_KEY] = True
+        launched = set(packet.get(LAUNCHED_INDEXES_KEY) or [])
+        launched.update(packet.pop(PENDING_INDEXES_KEY, None) or [])
+        packet[LAUNCHED_INDEXES_KEY] = sorted(launched)
     save_fix_state(state, state_file)
 
 

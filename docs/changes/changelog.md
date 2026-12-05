@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1428 changes
+1429 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -56,6 +56,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Review loop skips lens split on tiny or docs-only diffs and scopes UI lenses to UI files](notes/2026-12-04-review-loop-skips-lens-split-on-tiny-or-docs-only.md) [script/review-loop-plan] Skip the two-reviewer lens split on tiny or docs-only diffs, and send backend lenses instead of UI/CSS lenses when no UI file is in the diff.
 * [Review loop skips closure on nit/test-only fixes and keeps test-gap open without a test file](notes/2026-12-04-review-loop-skips-closure-on-nit-test-only-fixes.md) [script/review-loop-closure] Skip the Sonnet class-closure session when every fixed finding is a comment, docstring, formatting, or test-only fix, and keep test-gap findings open when the fix diff touches no test file.
 * [Review-fix asks-done protects pending runs, shares parent-held runs, and allows post-launch corrections](notes/2026-12-04-review-fix-asks-done-protects-pending-runs-shares.md) [script/review-fix] Split review_fix_asks.py by concern; refuse unrelated accepted rulings while a fix run is pending; share one unlaunched fix run across a packet and its held packet in both answer orders; allow post-launch --correct to print a further fix run for changed answers.
 * [Fix verify-prep help, GitHub full-check, receipt payload, and fast ledger fallback](notes/2026-12-04-fix-verify-prep-help-github-full-check-receipt.md) [script/verify-prep, script/verify-log, agent/plan-verifier] verify-prep answers --help, passes local full-check receipts and GitHub Actions runs to plan-verifier, and read_ledger stops immediately on missing cache_meta.

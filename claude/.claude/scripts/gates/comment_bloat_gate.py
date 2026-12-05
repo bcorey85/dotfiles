@@ -27,6 +27,7 @@ from typing import NamedTuple
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
 import hook_input
 import script_utils
+import shebang
 import shell_statements
 import source_paths
 import source_text
@@ -68,6 +69,8 @@ EVAL_DOMAIN_MARKERS = [re.compile(pattern, re.I) for pattern in (
 )]
 AGENT_EVALS_CHECKOUT = re.compile(r"(^|/)agent-evals(-[^/]+)?/")
 SHELL_FILE = re.compile(r"\.(sh|bash|zsh)$")
+SHELL_INTERPRETERS = {"sh", "bash", "zsh"}
+PYTHON_INTERPRETER = re.compile(r"^python[0-9.]*$")
 CASE_SENSITIVE_MARKERS = [re.compile(pattern) for pattern in (
     r"\(D[0-9]+[):]",
     r"\bD[0-9]+:",
@@ -626,6 +629,21 @@ def nudge_inside_repo(file_path, text):
     return 0
 
 
+def language_path_of(file_path):
+    """The path whose suffix names the file's language: the path itself when it has a code suffix, else the path plus
+    `.sh` or `.py` read from the file's first line (a shell or python shebang), else None."""
+    if CODE_FILE.search(file_path):
+        return file_path
+    with open(file_path, errors="replace") as script_file:
+        first_line = script_file.readline()
+    interpreter = shebang.shebang_interpreter(first_line)
+    if interpreter in SHELL_INTERPRETERS:
+        return file_path + ".sh"
+    if interpreter and PYTHON_INTERPRETER.match(interpreter):
+        return file_path + ".py"
+    return None
+
+
 def check(raw):
     payload = json.loads(raw)
     tool_input = payload.get("tool_input") if isinstance(payload, dict) else None
@@ -637,7 +655,8 @@ def check(raw):
     file_path = first_present(tool_input, "file_path")
     if not file_path or not os.path.isfile(file_path):
         return 0
-    if not CODE_FILE.search(file_path):
+    language_path = language_path_of(file_path)
+    if language_path is None:
         return 0
     surface = surface_of(file_path)
     if "/.claude/" in "/" + surface:
@@ -653,9 +672,9 @@ def check(raw):
     name = os.path.basename(file_path)
 
     added_lines = set(new_lines)
-    data_only = file_path.endswith(".json")
+    data_only = language_path.endswith(".json")
     leaks = [f'  {number}:{line}  <- marker "{marker}"\n'
-             for number, line, marker in marker_rows(file_lines, data_only, file_path)
+             for number, line, marker in marker_rows(file_lines, data_only, language_path)
              if line in added_lines]
     if leaks:
         return block_inside_repo(
@@ -667,7 +686,7 @@ def check(raw):
     edited_numbers = None
     if "old_string" in tool_input:
         edited_numbers = source_text.line_numbers_of_text(file_text, new_text)
-    comment_lines = comment_lines_of(file_path, file_lines)
+    comment_lines = comment_lines_of(language_path, file_lines)
     if not touches_comment_line(tool_input, file_lines, comment_lines, added_lines, edited_numbers):
         return 0
 
@@ -682,7 +701,7 @@ def check(raw):
         return 0
     added_stripped = stripped_added(added_lines, old_lines)
     counting = counting_texts(file_lines, added_stripped, committed)
-    unkept = unkept_comment_lines(file_path, file_lines, comment_lines, added_stripped, edited_numbers, counting)
+    unkept = unkept_comment_lines(language_path, file_lines, comment_lines, added_stripped, edited_numbers, counting)
     if unkept.at_cap and not unkept.blocked:
         at_cap_listing = "".join(f"  {number}: {text}\n" for number, text in unkept.at_cap)
         return nudge_inside_repo(

@@ -10,13 +10,13 @@ repo that holds this script. Steps, in order:
   2. The lane must be inside a git work tree other than the main checkout, and clean.
   3. `git pull --rebase=merges --autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read by the
      checks below.
-  4. The saved /verify-branch credit of the lane is read once, before any merge.
+  4. The saved /close-branch credit of the lane is read once, before any merge.
   5. land_lane's steps run (see land_lane.py), with these checks between the merge and the test result, on every pass
      (the path list and the diff are read again after a rejected push). When <remote>/<base> already holds the lane
      HEAD, nothing is landed. Every check runs and prints, unless a git or tool call cannot run, which stops the run:
        paths          every changed path is in `.claude/merge-gate-paths` as committed at <remote>/<base>
        excluded       no changed path is an excluded file or name (merge_gate_paths.py)
-       verify-branch  a /verify-branch review is logged for this tree with no open ask, measured from a commit
+       verify-branch  a /close-branch review is logged for this tree with no open ask, measured from a commit
                       <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
@@ -45,6 +45,7 @@ TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
 import git_raw_diff
 import land_lane
+import land_queue_close
 import merge_gate_paths
 import merge_gate_state
 import script_utils
@@ -70,8 +71,8 @@ OUTPUT_TAIL_LINES = 20
 CHANGE_FILE_CHECK = ".githooks/change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
-RUN_VERIFY_BRANCH = "run /verify-branch"
-NO_CREDIT_DETAIL = f"no /verify-branch review is logged for this tree with no open ask; {RUN_VERIFY_BRANCH}"
+RUN_CLOSE_BRANCH = "run /close-branch"
+NO_CREDIT_DETAIL = f"no /close-branch review is logged for this tree with no open ask; {RUN_CLOSE_BRANCH}"
 RULE_METER_DETAIL = "a rule edit needs meter evidence in its change note's Result section (on/off counts)"
 CHANGE_NOTE_PATTERN = re.compile(r"^docs/changes/notes/20[^/]*\.md$")
 RATIO_PATTERN = re.compile(r"\b(\d+)\s*(?:of|/)\s*(\d+)\b", re.IGNORECASE)
@@ -168,10 +169,10 @@ def check_verify_branch(credit, credited_head, lane, base_ref, head):
     if not credit.covers:
         return CheckResult(VERIFY_BRANCH, [credit.problem or NO_CREDIT_DETAIL])
     if not credit.merge_base:
-        return CheckResult(VERIFY_BRANCH, ["the saved review names no base it was measured from; " + RUN_VERIFY_BRANCH])
+        return CheckResult(VERIFY_BRANCH, ["the saved review names no base it was measured from; " + RUN_CLOSE_BRANCH])
     if not script_utils.is_ancestor(lane, credit.merge_base, base_ref):
         return CheckResult(VERIFY_BRANCH, [f"the review was measured from {credit.merge_base}, which {base_ref} "
-                                           f"does not contain; {RUN_VERIFY_BRANCH}"])
+                                           f"does not contain; {RUN_CLOSE_BRANCH}"])
     if commits_after_credit(lane, base_ref, credited_head, head):
         return CheckResult(VERIFY_BRANCH, [NO_CREDIT_DETAIL])
     return CheckResult(VERIFY_BRANCH, [])
@@ -441,12 +442,14 @@ def print_stop(stop, lane, main, args):
     return EXIT_USER if stop.to_user else EXIT_FAILED
 
 
-def finish_landing(landed, main, args):
-    """Print the summary of a pushed pass, record the gate merge, and pull the main checkout; the exit code."""
+def finish_landing(landed, lane, main, args):
+    """Print the summary of a pushed pass, record the gate merge, pull the main checkout, and close landed queue
+    items; the exit code."""
     merge_gate_state.record_merge(landed.commit, args.base)
     short = landed.commit[:7]
     say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
     if land_lane.pull_main(str(main)) == 0:
+        land_queue_close.close_landed_queue_items(lane, landed.base_sha, landed.commit, args.base, prefix=PREFIX)
         return EXIT_LANDED
     quoted_command = shlex.join(["git", "-C", str(main), "pull", "--rebase=merges", "--autostash"])
     say(f"{args.base} pushed {short}; main checkout pull failed: {quoted_command}")
@@ -484,7 +487,7 @@ def land_with_checks(lane, args):
         return EXIT_LANDED
     except land_lane.LandError as stop:
         return print_stop(stop, lane, main, args)
-    return finish_landing(landed, main, args)
+    return finish_landing(landed, lane, main, args)
 
 
 def main(argv):

@@ -79,6 +79,22 @@ SECOND_STEP = re.compile(r"\band\s+(?!" + _OBJECT_WORD + r"\b)(?!" + REPORT_STEP
 # A word or mark that joins a second clause. A negated announcement passes only when none follows it.
 CLAUSE_JOIN = re.compile(r"\b(?:and|but|then|or|so|while|before|instead)\b|[,;:\N{EM DASH}\N{EN DASH}]|--",
                          re.IGNORECASE)
+# Interpretation phrasing (`I'm reading 'can' as 'can't'`, `I am reading that as a no`): not a step claim.
+READING_ANNOUNCEMENT = re.compile(r"\A(?:I(?:'|\N{RIGHT SINGLE QUOTATION MARK})m|I\s+am)\s+(?:now\s+)?reading\Z",
+                                  re.IGNORECASE)
+READING_AS_OBJECT = re.compile(r"\A\s+\S(?:(?![,;:]).)*?\bas\b", re.IGNORECASE)
+# Present-progressive status verbs that describe a background task already launched in this turn.
+BACKGROUND_TASK_PROGRESS = re.compile(
+    r"\A(?:I(?:'|\N{RIGHT SINGLE QUOTATION MARK})m|I\s+am)\s+(?:now\s+)?(?:building|testing)\Z", re.IGNORECASE)
+# A closing paragraph that asks the user for a go-ahead on a proposed plan.
+GO_AHEAD_ASK = re.compile(
+    r"\b(?:say|reply|give|confirm|waiting\s+(?:on|for)\s+your|let\s+me\s+know\s+if\s+you)\b[^.!?\n]*"
+    r"\b(?:go(?:-?ahead)?|yes|approv(?:e|al)|proceed)\b"
+    r"|\b(?:go(?:-?ahead)?|approv(?:e|al)|proceed)\b[^.!?\n]*\?"
+    r"|\b(?:want\s+me\s+to|shall\s+I|should\s+I|ok(?:ay)?\s+to|ready\s+(?:for\s+me\s+)?to)\b[^.!?\n]*"
+    r"\b(?:go(?:-?ahead)?|proceed|start)\b[^.!?\n]*\?",
+    re.IGNORECASE)
+PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 CONDITION = re.compile(r"\b(?:if|once|when|after|until|unless|as\s+soon\s+as)\b", re.IGNORECASE)
 OTHER_ACTOR = re.compile(r"\b(?:you|your|yours)\b", re.IGNORECASE)
 WORK_RUNS = re.compile(r"\b(?:running|background|waiting|wait\s+(?:for|on)|in\s+progress|notif\w*|queued|"
@@ -164,12 +180,48 @@ def gated(sentence):
     return any(gate.search(sentence) for gate in gates)
 
 
+def is_interpretation_reading(sentence):
+    """Whether every announcement in a sentence is `I'm/I am reading <X> as <Y>` and no progress form is present."""
+    if PROGRESS_ANNOUNCEMENT.search(sentence):
+        return False
+    announcements = list(FIRST_PERSON_ANNOUNCEMENT.finditer(sentence))
+    if not announcements:
+        return False
+    for announcement in announcements:
+        if not READING_ANNOUNCEMENT.match(announcement.group(0)):
+            return False
+        if not READING_AS_OBJECT.match(sentence[announcement.end():]):
+            return False
+    return True
+
+
+def waits_for_go_ahead(message):
+    """Whether the message's last non-empty paragraph asks the user for a go-ahead before acting."""
+    stripped = message.strip()
+    if not stripped:
+        return False
+    paragraphs = [paragraph.strip() for paragraph in PARAGRAPH_BREAK.split(stripped) if paragraph.strip()]
+    if not paragraphs:
+        return False
+    return bool(GO_AHEAD_ASK.search(paragraphs[-1]))
+
+
+def allowed_with_background(sentence):
+    """Whether a sentence's announcement passes when the current turn launched background work."""
+    announcement = FIRST_PERSON_ANNOUNCEMENT.search(sentence)
+    if not announcement:
+        return True
+    return announces_report(sentence, announcement) or bool(BACKGROUND_TASK_PROGRESS.match(announcement.group(0)))
+
+
 def announced_step(message, transcript_path=None):
     """The first sentence of a final message that announces a step that neither `gated` nor `negated` passes and
     that is not chained to a gated sentence, or None. A Then or Next sentence passes after a gated one. A
-    progress-only sentence, or a first-person one whose announced action is a report word (`announces_report`),
-    passes when the current turn of the transcript launched background work."""
+    progress-only sentence, a background-task progress verb, or a first-person one whose announced action is a report
+    word (`announces_report`), passes when the current turn of the transcript launched background work."""
     unquoted_message = without_quoted_spans(ANNOUNCEMENT, without_draft_blocks(message))
+    if waits_for_go_ahead(unquoted_message):
+        return None
     background_launched = None
     previous_gated = False
     for sentence in SENTENCE_END.split(unquoted_message):
@@ -179,17 +231,14 @@ def announced_step(message, transcript_path=None):
             continue
         sentence_gated = gated(sentence)
         previous_gated = sentence_gated
-        if not ANNOUNCEMENT.search(sentence):
+        if not ANNOUNCEMENT.search(sentence) or sentence.rstrip().endswith("?"):
             continue
-        if sentence.rstrip().endswith("?"):
-            continue
-        if sentence_gated or negated(sentence):
+        if sentence_gated or negated(sentence) or is_interpretation_reading(sentence):
             continue
         request = REQUEST_THEN_STEP.search(sentence)
         if request and not FIRST_PERSON.search(sentence[:request.start()]):
             continue
-        announcement = FIRST_PERSON_ANNOUNCEMENT.search(sentence)
-        if announcement and not announces_report(sentence, announcement):
+        if not allowed_with_background(sentence):
             return sentence.strip()
         if background_launched is None:
             background_launched = user_prompts.turn_launched_background(transcript_path)

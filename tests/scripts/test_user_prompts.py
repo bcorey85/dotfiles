@@ -98,6 +98,30 @@ class TurnLaunchedBackgroundTest(unittest.TestCase):
         self.assertFalse(user_prompts.turn_launched_background(self.tmp / "missing.jsonl"))
         self.assertFalse(user_prompts.turn_launched_background(""))
 
+    def test_a_forked_skill_or_auto_backgrounded_bash_result_counts_for_the_current_turn(self):
+        skill_call = {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "tu-skill-1", "name": "Skill", "input": {"skill": "code"}}]}}
+        skill_result = {
+            "type": "user",
+            "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "tu-skill-1", "content": ""}]},
+            "toolUseResult": {"status": "forked", "background": True, "agentId": "agent-123"},
+        }
+        transcript = self.write_transcript(user_record("go"), skill_call, skill_result)
+        self.assertTrue(user_prompts.turn_launched_background(transcript))
+
+        later = self.write_transcript(user_record("go"), skill_call, skill_result, user_record("next"))
+        self.assertFalse(user_prompts.turn_launched_background(later))
+
+        bash_result = {
+            "type": "user",
+            "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "tu-bash-1", "content": ""}]},
+            "toolUseResult": {"backgroundTaskId": "bg-1"},
+        }
+        auto_bg = self.write_transcript(user_record("go"), launch_record("Bash", command="make build"), bash_result)
+        self.assertTrue(user_prompts.turn_launched_background(auto_bg))
+
 
 if __name__ == "__main__":
     unittest.main()

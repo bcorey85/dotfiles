@@ -796,6 +796,16 @@ class PermissionQuestionTest(GateRepoCase):
         reason = self.assert_sent_back("The files are staged. Want me to fix the report too?")
         self.assertIn("git diff --cached --name-only", reason)
 
+    def test_a_question_naming_a_repo_rule_that_reserves_the_decision_passes(self):
+        for message in (
+            "CLAUDE.md requires user approval before adding a domain term to docs/glossary.md. Want me to add it?",
+            "The repo rule reserves glossary term changes for your sign-off. Should I update the glossary?",
+            "AGENTS.md says only the user can rule on removing existing tests. Shall I delete those two tests?",
+        ):
+            with self.subTest(message=message):
+                self.assert_passes(message)
+        self.assert_sent_back("I read CLAUDE.md. Tests fail. Want me to rerun the tests?")
+
 
 class StopBlockOutputTest(GateRepoCase):
     """The Stop hook's block output carries the blocked reply in systemMessage for a main-session turn."""

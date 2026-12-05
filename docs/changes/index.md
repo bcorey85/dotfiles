@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1419 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1420 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Skip shared prompt groups in hillclimb_reads check and scrub large base64 payloads](notes/2026-12-04-skip-shared-prompt-groups-in-hillclimb-reads-check.md).
+Latest change: 2026-12-04, [Register toolkit skills and support Antigravity CLI transcripts in hillclimb](notes/2026-12-04-register-toolkit-skills-and-support-antigravity.md).
 
 ## Top gains
 

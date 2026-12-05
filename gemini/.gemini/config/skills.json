@@ -2,7 +2,7 @@
   "entries": [
     {
       "path": "~/.claude/skills",
-      "exclude": [".trash", "_shared", "synced"]
+      "exclude": ["^\\.trash$", "^_shared$", "^synced$"]
     }
   ]
 }

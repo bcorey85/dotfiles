@@ -281,6 +281,7 @@ alias hw='hunk-review-pane'
 alias cc="claude"
 alias ccskip="CLAUDE_SKIP_HOOKS=1 claude"
 alias oc="opencode"
+alias aa="agy"
 
 # hunk persists view toggles back into its own config, so the flags below are
 # forced per run. Review subcommands only — other subcommands reject them.

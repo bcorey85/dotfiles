@@ -807,6 +807,50 @@ class CodeReviewStartTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("code_review_start.py <lane> <plan> <phase> <handoff file>", done.stderr)
 
+    def test_ruled_out_flag_writes_header_and_excludes_path_from_handoff_files(self):
+        self.commit_empty()
+        base = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], capture_output=True, text=True,
+                              check=True).stdout.strip()
+        (self.repo / "kept.py").write_text("x = 1\n")
+        (self.repo / "ruled.py").write_text("y = 2\n")
+        (self.repo / "handoff.txt").write_text("handoff:\n  files:\n    - path: kept.py\n")
+
+        done = subprocess.run([sys.executable, str(REVIEW_START), "lane-a", "docs/plans/p/spec.md", "1",
+                               "handoff.txt", "--base", base, "--ruled-out", "ruled.py", "--dry-run"],
+                              cwd=self.repo, capture_output=True, text=True, check=False)
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("ruled-out files: ruled.py", done.stdout)
+        self.assertIn("- path: kept.py", done.stdout)
+        self.assertNotIn("- path: ruled.py", done.stdout)
+
+    def test_detach_refusal_names_own_live_loop_and_unserved_reviewer_request(self):
+        phase_dir = self.repo / ".git" / "code-phase"
+        phase_dir.mkdir(exist_ok=True)
+        loop_folder = self.repo / ".git" / "code-step" / "loop-script-live"
+        requests_dir = loop_folder / "reviewer-requests"
+        requests_dir.mkdir(parents=True)
+        report_file = requests_dir / "r3-code-reviewer.md"
+        (requests_dir / "round-3.json").write_text(json.dumps({
+            "round": 3,
+            "requests": [{"role": "code-reviewer", "agent": "code-reviewer",
+                          "prompt_file": str(requests_dir / "p.md"),
+                          "report_file": str(report_file)}],
+        }))
+        (phase_dir / "pid").write_text(str(os.getpid()))
+        (phase_dir / "loop-dir").write_text(f"{loop_folder}\n")
+        (phase_dir / "run.json").write_text(json.dumps({"lane": "lane-a", "phase": "1",
+                                                        "loop_dir": str(loop_folder)}))
+
+        done = subprocess.run([sys.executable, str(REVIEW_START), "lane-a", "docs/plans/p/spec.md", "1",
+                               "handoff.txt", "--base", BASE, "--detach"],
+                              cwd=self.repo, capture_output=True, text=True, check=False)
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("own review loop", done.stderr)
+        self.assertIn("lane-a", done.stderr)
+        self.assertIn("round 3 code-reviewer", done.stderr)
+
     def test_detach_names_the_wait_command_and_leaves_a_pid_for_it(self):
         code_review_start = self.load_module()
         output = io.StringIO()

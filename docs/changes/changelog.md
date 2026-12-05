@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1436 changes
+1439 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Auto-close open agent-evals queue items when a dotfiles lane lands](notes/2026-12-04-auto-close-open-agent-evals-queue-items-when-a.md) [script/merge-gate, script/land-lane] land_lane.py and merge_gate.py close open agent-evals queue items named by the landed lane's change notes or ticket.
 * [Shape clones covers Rust functions and SQL CTEs](notes/2026-12-04-shape-clones-covers-rust-functions-and-sql-ctes.md) [skill/refactor] shape_clones now extracts normalized Rust fn bodies and SQL WITH CTE blocks alongside Python and TypeScript.
 * [Add git_preflight.py and auto-merge docs/rule-anchors.md](notes/2026-12-04-add-git-preflight-py-and-auto-merge-docs-rule.md) [rule/claude-md] Add read-only git_preflight.py to verify patches, pre-commit hooks, remote conflicts, and trunk branch before user-facing git commands, and register docs/rule-anchors.md for the built-page merge driver.
 * [Register toolkit skills and support Antigravity CLI transcripts in hillclimb](notes/2026-12-04-register-toolkit-skills-and-support-antigravity.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste] Stow ~/.gemini/config/skills.json for agy skill discovery, add agy conversation and subagent transcript support to hillclimb scripts, and update hillclimb skill prose for agy.
@@ -57,6 +58,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [code_review_start: identify own live loop with unserved requests and accept --ruled-out](notes/2026-12-04-code-review-start-identify-own-live-loop-with.md) [script/code-review-start, skill/code] code_review_start.py identifies a live loop belonging to the same lane and phase with any unserved reviewer requests, and accepts repeatable --ruled-out paths.
+* [comment-bloat-gate checks extensionless shebang scripts](notes/2026-12-04-comment-bloat-gate-checks-extensionless-shebang.md) [script/comment-bloat-gate] comment_bloat_gate.py reads the first line of extensionless files via lib/shebang.py and checks sh, bash, zsh, and python scripts with the matching comment leader.
 * [Clear master CI blockers: deduplicate run_git and shape_rust_sql helpers, update herdr lane close test](notes/2026-12-04-clear-master-ci-blockers-deduplicate-run-git-and.md) [script/deferred-push-check, script/git-preflight, skill/refactor, script/herdr-worktree-prune] Deduplicate run_git into script_utils, deduplicate shape_rust_sql tokenizer helpers, and update test_herdr_lane_resume for base_branch credit.
 * [verify-prep adds file/diff size slice guidance, scopes clean base-merge reviews, and narrows incremental verify](notes/2026-12-04-verify-prep-adds-file-diff-size-slice-guidance.md) [script/verify-prep] List plan/ticket/criteria and diff sizes with 30 KB slice-reading guidance in verify-prep prompts, scope branch-wide review after a clean merge of the base, and narrow repeat plan-verifier runs to criteria whose cited files changed.
 * [Skip existing dated records in stale_prose and bound disposition timeout with stderr progress](notes/2026-12-04-skip-existing-dated-records-in-stale-prose-and.md) [script/stale-prose, script/review-loop-script] Skip existing dated prose records (YYYY-MM-DD-*) in stale_prose.py so renames do not rewrite past notes, and bound review-loop disposition calls to 120 s with flushed stderr step progress.

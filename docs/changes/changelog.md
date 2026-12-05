@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1439 changes
+1440 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -58,6 +58,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [land_lane: refuse tracked docs/plans and reset refused master merge](notes/2026-12-05-land-lane-refuse-tracked-docs-plans-and-reset.md) [script/land-lane, script/merge-gate] land_lane.py refuses branches tracking docs/plans files and resets a newly created master merge commit when a pre-push check refuses.
 * [code_review_start: identify own live loop with unserved requests and accept --ruled-out](notes/2026-12-04-code-review-start-identify-own-live-loop-with.md) [script/code-review-start, skill/code] code_review_start.py identifies a live loop belonging to the same lane and phase with any unserved reviewer requests, and accepts repeatable --ruled-out paths.
 * [comment-bloat-gate checks extensionless shebang scripts](notes/2026-12-04-comment-bloat-gate-checks-extensionless-shebang.md) [script/comment-bloat-gate] comment_bloat_gate.py reads the first line of extensionless files via lib/shebang.py and checks sh, bash, zsh, and python scripts with the matching comment leader.
 * [Clear master CI blockers: deduplicate run_git and shape_rust_sql helpers, update herdr lane close test](notes/2026-12-04-clear-master-ci-blockers-deduplicate-run-git-and.md) [script/deferred-push-check, script/git-preflight, skill/refactor, script/herdr-worktree-prune] Deduplicate run_git into script_utils, deduplicate shape_rust_sql tokenizer helpers, and update test_herdr_lane_resume for base_branch credit.

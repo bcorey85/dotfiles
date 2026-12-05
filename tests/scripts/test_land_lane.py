@@ -717,6 +717,17 @@ class HookAndSourceTest(LandLaneFixture):
         self.assertEqual(self.gh.calls(), [])
         self.assertEqual(self.origin_master(), before)
 
+    def test_branch_tracking_docs_plans_stops_before_push_with_rm_cached_command(self):
+        (self.lane / "docs/plans/old").mkdir(parents=True, exist_ok=True)
+        self.lane_commit("docs/plans/old/plan.md", "# old plan\n")
+        before = self.origin_master()
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("docs/plans", finished.stdout)
+        self.assertIn("rm -r --cached docs/plans", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+        self.assertEqual(self.origin_master(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

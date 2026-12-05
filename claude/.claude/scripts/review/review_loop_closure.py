@@ -7,11 +7,26 @@ import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
+import finding_record
+import handback
 import script_utils
+import source_paths
 from reply_json import list_after_last_key
 from review_loop_findings import reply_with_one_retry
 
 NO_CLOSURE = "n/a - fixed[] empty"
+NO_CLASS_TO_CLOSE = "none - every fixed finding is a comment, docstring, formatting, or test-only change"
+TEST_GAP_CLASS = "test-gap"
+TEST_GAP_UNCLOSED_REASON = "test-gap finding marked fixed with no test file in the fix diff"
+BEHAVIOR_CLASSES = frozenset({
+    "bug", "correctness", "security", "perf", handback.PLAN_DRIFT_CLASS, TEST_GAP_CLASS, "weak-assertion",
+})
+NON_BEHAVIOR_NIT = re.compile(
+    r"\b(?:docstring|docstrings|comment|comments|blank[- ]line|blank[- ]lines|"
+    r"line[- ]length|line[- ]too[- ]long|whitespace|trailing[- ]space|"
+    r"list[- ]separator|separator|formatting|nit)\b",
+    re.I,
+)
 
 
 @dataclasses.dataclass
@@ -114,13 +129,51 @@ def receipt_still_open(open_texts, held_texts, ruled_texts, reverted_texts=()):
             + held_clause(held_texts, ruled_texts) + reverted_clause(reverted_texts))
 
 
+def is_test_gap(finding):
+    """Whether any part of a parsed finding is tagged test-gap."""
+    return any(part.finding_class == TEST_GAP_CLASS for part in finding.each_part)
+
+
+def is_non_behavior_part(part, diff_has_test_file):
+    """Whether one finding part has no behavior-code class to close: docs, a test-only path, a test-gap satisfied by
+    a test file in the fix diff, or a comment/docstring/formatting nit not tagged as a behavior defect."""
+    if part.finding_class == handback.DOCS_CLASS:
+        return True
+    if part.path and source_paths.is_test_path(part.path):
+        return True
+    if part.finding_class == TEST_GAP_CLASS and diff_has_test_file:
+        return True
+    return part.finding_class not in BEHAVIOR_CLASSES and bool(NON_BEHAVIOR_NIT.search(part.text))
+
+
+def is_non_behavior_finding(finding, diff_has_test_file):
+    """Whether every part of a parsed finding is non-behavior."""
+    return all(is_non_behavior_part(part, diff_has_test_file) for part in finding.each_part)
+
+
 def closure_check(repo, out, fixed, claude_call):
     """The closure call's receipt, open findings and the members it left alone. `claude_call` is the loop's model
     step."""
     if not fixed:
         return {"receipt": NO_CLOSURE, "open": [], "left_alone": []}
+    diff_has_test_file = any(source_paths.is_test_path(stat["path"]) for stat in FIX_DIFF_STATS)
+    parsed_fixed = [finding_record.parse_finding(text) for text in fixed]
+    unclosed = [
+        f"{finding.text} - {TEST_GAP_UNCLOSED_REASON}"
+        for finding in parsed_fixed
+        if is_test_gap(finding) and not diff_has_test_file
+    ]
+    needs_closure = [
+        finding.text
+        for finding in parsed_fixed
+        if not (is_test_gap(finding) and not diff_has_test_file)
+        and not is_non_behavior_finding(finding, diff_has_test_file)
+    ]
+    if not needs_closure:
+        receipt = TEST_GAP_UNCLOSED_REASON if unclosed else NO_CLASS_TO_CLOSE
+        return {"receipt": receipt, "open": unclosed, "left_alone": []}
     prompt = (
-        f"Repo root: {repo}\n\n{CLOSURE_RULES}\n\nfixed[]:\n" + "\n".join(f"- {item}" for item in fixed)
+        f"Repo root: {repo}\n\n{CLOSURE_RULES}\n\nfixed[]:\n" + "\n".join(f"- {item}" for item in needs_closure)
         + f"\n\nWhat the coder changed, one diff file per path under {out / 'fix-diffs'} (path, lines added and "
         "removed, diff file). Read only the diff files for paths a fixed[] finding names; never read a path marked "
         "regenerated.\n" + "\n".join(diff_stat_lines(FIX_DIFF_STATS))
@@ -133,7 +186,7 @@ def closure_check(repo, out, fixed, claude_call):
     parsed = reply_with_one_retry(claude_call, "class-closure", prompt, repo, out, ("open",),
                                   '{"receipt": .., "open": [..], "left_alone": [..]}', recover=closure_from_open_list,
                                   problem=repaired_closure_problem, model="sonnet", tools="Read,Grep")
-    return {"receipt": str(parsed.get("receipt", "")), "open": parsed["open"],
+    return {"receipt": str(parsed.get("receipt", "")), "open": unclosed + parsed["open"],
             "left_alone": parsed.get("left_alone", [])}
 
 

@@ -3,10 +3,12 @@ import functools
 import json
 import os
 import pathlib
+import shutil
 import sys
 import typing
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import ci_run
 import full_check_receipt
 import plan_format
 import reviewed_tree
@@ -233,13 +235,54 @@ def review_state(repo, branch, fingerprint, logged_tree, top):
     return {"read": True, "ran": ran, "reason": reason}
 
 
+def _github_full_check_state(top):
+    """GitHub Actions full-check state for `top` when `gh` reports a run on HEAD or on a commit that differs from the
+    current work tree only in notes paths; None when `gh` is absent, fails, or reports no matching run."""
+    if shutil.which("gh") is None:
+        return None
+    branch = script_utils.current_branch(top)
+    if not branch:
+        return None
+    runs, why = ci_run.read_gh_json(
+        top,
+        ["run", "list", "--branch", branch, "--limit", "5", "--json", "databaseId,status,conclusion,headSha,name"],
+        ci_run.GH_TIMEOUT_SECONDS,
+    )
+    if why or not isinstance(runs, list):
+        return None
+    for run_row in runs:
+        if not isinstance(run_row, dict):
+            continue
+        run_sha = run_row.get("headSha")
+        run_id = run_row.get("databaseId")
+        if not isinstance(run_sha, str) or not run_sha or run_id is None:
+            continue
+        tree = full_check_receipt.notes_free_tree(top, run_sha)
+        if tree != reviewed_tree.NO_CHANGE_FINGERPRINT:
+            continue
+        run_id_str = str(run_id)
+        status = str(run_row.get("status") or "")
+        conclusion = str(run_row.get("conclusion") or "")
+        if status == "completed" and conclusion == "success":
+            return {"valid": True, "passed": True, "source": "github", "runId": run_id_str,
+                    "status": status, "conclusion": conclusion,
+                    "reason": f"GitHub run {run_id_str} passed on {run_sha[:10]}"}
+        state_label = conclusion or status or "unknown"
+        return {"valid": False, "passed": False, "source": "github", "runId": run_id_str,
+                "status": status, "conclusion": conclusion,
+                "reason": f"GitHub run {run_id_str} is {state_label} on {run_sha[:10]}"}
+    return None
+
+
 def full_check_state(top):
-    """{"valid", "reason"} for the context's `fullCheck`: valid is True when a full-check receipt (written only by
-    review/full_check.py) covers the work tree at `top` as it stands, and reason names its result; else reason says
-    why none does."""
+    """{"valid", "reason", ...} for the context's `fullCheck`: valid is True when a local full-check receipt
+    (written only by review/full_check.py) or a passing GitHub Actions run covers the work tree at `top`."""
     problem, finished = full_check_receipt.latest_receipt(top)
     if problem is None:
         return {"valid": True, "reason": f"latest full check: {finished['result']}"}
+    github = _github_full_check_state(top)
+    if github is not None:
+        return github
     return {"valid": False, "reason": problem}
 
 

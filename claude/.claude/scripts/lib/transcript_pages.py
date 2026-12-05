@@ -13,6 +13,7 @@ import hashlib
 import json
 import re
 
+import agy_transcripts
 import api_error_stop
 import script_utils
 import steering_files
@@ -432,10 +433,10 @@ class _Renderer:
         self.row_starts.append((self.length, number))
         if record is not None and not record.get("isMeta"):
             row_kind = record.get("type")
-            if row_kind == "user" and _has_human_text(record):
+            if (row_kind == "user" and _has_human_text(record)) or row_kind == "USER_INPUT":
                 self.human_turn_offsets.append(self.length)
                 self.turn_offsets.append(self.length)
-            elif row_kind == "assistant":
+            elif row_kind in ("assistant", "PLANNER_RESPONSE"):
                 self.turn_offsets.append(self.length)
         self._rendered_row(number, line, record, time_text, unfinished)
 
@@ -477,6 +478,8 @@ class _Renderer:
     def _body(self, kind, line, record):
         if kind in script_utils.CONVERSATION_RECORD_TYPES:
             self._conversation(record)
+        elif agy_transcripts.is_agy_record(record):
+            self._agy_row(kind, record)
         elif kind == "attachment":
             self._attachment(record)
         elif kind in TEXT_FIELD_KINDS:
@@ -485,6 +488,49 @@ class _Renderer:
             self._printed_strings(kind, line, record, TRANSPORT_STRING_MIN)
         else:
             self._emit_block("json", _json(record))
+
+    def _agy_row(self, kind, record):
+        usage_fields = {k: record[k] for k in ("input_tokens", "cache_read_tokens", "output_tokens") if k in record}
+        if usage_fields:
+            usage_size = utf8_size(_json(usage_fields))
+            self._count_left_out("usage", usage_size)
+        if kind == "PLANNER_RESPONSE":
+            self._agy_planner(record)
+        elif kind == "GENERIC":
+            self._agy_generic(record)
+        else:
+            content = record.get("content")
+            if isinstance(content, str) and content:
+                self._emit_block("text", content)
+            elif content is not None:
+                self._emit_block("json", _json(content))
+
+    def _agy_planner(self, record):
+        thinking = record.get("thinking")
+        if isinstance(thinking, str) and thinking:
+            self._emit("[thinking]\n")
+            self._emit_block("thinking", thinking)
+        content = record.get("content")
+        if isinstance(content, str) and content:
+            self._emit_block("text", content)
+        for tool_call in record.get("tool_calls") or []:
+            if not isinstance(tool_call, dict):
+                self._emit_block("json", _json(tool_call))
+                continue
+            name = tool_call.get("name", "")
+            args = agy_transcripts.decode_tool_args(tool_call.get("args"))
+            self._tool_use({"name": name, "input": args})
+
+    def _agy_generic(self, record):
+        error = record.get("error")
+        self._emit("[tool_result is_error]\n" if error else "[tool_result]\n")
+        content = record.get("content")
+        if isinstance(content, str) and content:
+            self._emit_block("tool_result", content)
+        elif content is not None:
+            self._emit_block("tool_result", _json(content))
+        if error:
+            self._emit_block("tool_result", error if isinstance(error, str) else _json(error))
 
     def _printed_strings(self, kind, line, record, minimum):
         """Print each string of the row that is at least `minimum` characters and, for a transport row, equals no
@@ -755,7 +801,7 @@ def _usable_timestamp(record):
     time of the row before it."""
     if api_error_stop.record_epoch(record) is None:
         return None
-    return record["timestamp"]
+    return agy_transcripts.record_timestamp(record)
 
 
 class RowClock:

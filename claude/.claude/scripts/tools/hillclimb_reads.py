@@ -29,6 +29,7 @@ import sys
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import agy_transcripts
 import bash_call
 import iso_time
 import lane_sessions
@@ -85,9 +86,18 @@ def parse_bound(text, flag):
 
 
 def item_id_of(transcript_file):
-    """The item id of a transcript: `transcript:` and its path below the projects folder. The prefix keeps an id from
-    starting with `-`, so a command line reads it as a positional word."""
-    relative = pathlib.Path(transcript_file).relative_to(session_registry.projects_dir()).as_posix()
+    """The item id of a transcript: `transcript:` and its path below the projects or agy brain folder. The prefix keeps
+    an id from starting with `-`, so a command line reads it as a positional word."""
+    path = pathlib.Path(transcript_file)
+    projects = session_registry.projects_dir()
+    if path.is_relative_to(projects):
+        relative = path.relative_to(projects).as_posix()
+        return f"{run_rendering.TRANSCRIPT}:{relative}"
+    brain = agy_transcripts.brain_dir()
+    if path.is_relative_to(brain):
+        relative = path.relative_to(brain).as_posix()
+        return f"{run_rendering.TRANSCRIPT}:agy/{relative}"
+    relative = path.relative_to(projects).as_posix()
     return f"{run_rendering.TRANSCRIPT}:{relative}"
 
 
@@ -304,8 +314,11 @@ def new_run(args):
     """(run dict, notes) of a `list` with no `--run`."""
     scope = start_scope(args.sessions)
     for session_id in scope["explicit"] or [scope["current"]]:
-        if not session_registry.session_transcripts(session_id):
-            raise StopError(f"session {session_id} has no transcript under {session_registry.projects_dir()}")
+        has_claude = bool(session_registry.session_transcripts(session_id))
+        has_agy = agy_transcripts.transcript_path(session_id) is not None
+        if not has_claude and not has_agy:
+            raise StopError(f"session {session_id} has no transcript under {session_registry.projects_dir()} "
+                            f"or {agy_transcripts.brain_dir()}")
     since_epoch = parse_bound(args.since, "--since") if args.since is not None else None
     until_epoch = parse_bound(args.until, "--until") if args.until is not None else None
     window_end = until_epoch if until_epoch is not None else datetime.datetime.now(datetime.timezone.utc).timestamp()

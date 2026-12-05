@@ -79,9 +79,7 @@ Plus **one orthogonal flag**, valid only on `fix`:
 plan or the ticket, say so in the finding text; the loop escalates that separately. `ask`
 is for questions about the code.
 
-**Make the routing mechanical.** Whenever the finding's substance is that the code
-and a plan, ADR, or acceptance criterion disagree, decide which document is wrong and
-write one of two things — never a bare question:
+**Make the routing mechanical.** Whenever the finding's substance is that the code and a plan, ADR, or acceptance criterion disagree on a **contract, public/cross-phase signature, persisted schema/format, invariant, or acceptance criterion**, decide which document is wrong and write one of two things — never a bare question (ignore non-contract internal details such as private helper types, local variable/test names, or stale line numbers in plan prose):
 
 - The **code** is wrong → disposition `fix`, and name the plan clause it must match.
   There is a decidable correction, so this is not an `ask`.

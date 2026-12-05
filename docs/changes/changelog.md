@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1421 changes
+1426 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Register toolkit skills and support Antigravity CLI transcripts in hillclimb](notes/2026-12-04-register-toolkit-skills-and-support-antigravity.md) [skill/hillclimb, script/hillclimb-reads, script/hillclimb-waste] Stow ~/.gemini/config/skills.json for agy skill discovery, add agy conversation and subagent transcript support to hillclimb scripts, and update hillclimb skill prose for agy.
 * [One command reverts the last auto-merged dotfiles change and pauses the merge gate](notes/2026-12-04-one-command-reverts-the-last-auto-merged-dotfiles.md) [script/merge-gate, script/merge-gate-revert] merge_gate_revert.py reverts the newest gate merge on master and pauses merge_gate.py; merge_gate.py records merges, refuses while paused, and self-pauses when the 30-day revert rate reaches 20%.
 * [hillclimb_session_waste totals recurring per-source toolkit context cost across sessions](notes/2026-12-04-hillclimb-session-waste-totals-recurring-per.md) [skill/hillclimb] A new tool totals startup files, hook text, skill and agent loads, repeated identical tool calls, and refused calls across recent sessions on this machine, fresh tokens apart from cache reads.
 * [Hillclimb hotfix Phase 3: steering files and their answers](notes/2026-11-30-hillclimb-hotfix-phase-3-steering-files-and-their.md) [script/hillclimb-reads, skill/hillclimb, shared/script-utils] Hillclimb check lists the steering files a run loaded and the steering verb holds an answer for each long one.
@@ -26,6 +27,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Concentration gate flags growing god files and Rust test-binary fan-out](notes/2026-12-04-concentration-gate-flags-growing-god-files-and.md) [script/concentration] Concentration gate flags growing god files, shared test-helper sinks, and standalone Rust integration binaries importing mod common.
+* [Block prose-pinning, self-mocking, private-helper and wording-pinned tests](notes/2026-12-04-block-prose-pinning-self-mocking-private-helper.md) [skill/coder-core, agent/test-intent-reviewer] Align coder-core and test-intent-reviewer with the test_quality lint gate so markdown prose-pinning, self-mocking, private-helper calls, and verbatim wording tests are banned at write time and culled in review.
 * [Harden merge-gate excluded imports, fix rerun path, and widen paths with rule-meter check](notes/2026-12-04-harden-merge-gate-excluded-imports-fix-rerun-path.md) [script/merge-gate, script/git-discipline-gate] Walk transitive Python imports into merge_gate_paths.EXCLUDED_FILES, point linked-worktree rerun lines at the main checkout's gate, widen .claude/merge-gate-paths to skills, agents, rules, and docs/rule-anchors.md, and verify rule-meter counts in change notes.
 * [One session per checkout ends shared-clone scripts and push lines use autostash](notes/2026-12-04-one-session-per-checkout-ends-shared-clone-scripts.md) [script/pull-keep-index, script/git-discipline-gate, script/session-registry, script/dirty-writers, script/shared-clones, script/phase-start, script/review-loop-held, script/code-review-start, script/fix-coder-written, script/suite-receipt, rule/global-claude-md] Refuses a second live session starting work in an occupied checkout, deletes the shared-clone and pull_keep_index machinery, and switches push lines to git pull --rebase=merges --autostash && git push -u origin HEAD.
 * [Hillclimb list prints projected readers, pages and tokens before readers start](notes/2026-12-04-hillclimb-list-prints-projected-readers-pages-and.md) [script/hillclimb-reads, skill/hillclimb] hillclimb_reads.py list prints projected readers, pages, Sonnet tokens and main turns before any reader starts, using the per-page rate measured from run 11da15ff8f47.
@@ -52,6 +55,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Review loop skips closure on nit/test-only fixes and keeps test-gap open without a test file](notes/2026-12-04-review-loop-skips-closure-on-nit-test-only-fixes.md) [script/review-loop-closure] Skip the Sonnet class-closure session when every fixed finding is a comment, docstring, formatting, or test-only fix, and keep test-gap findings open when the fix diff touches no test file.
+* [Fix verify-prep help, GitHub full-check, receipt payload, and fast ledger fallback](notes/2026-12-04-fix-verify-prep-help-github-full-check-receipt.md) [script/verify-prep, script/verify-log, agent/plan-verifier] verify-prep answers --help, passes local full-check receipts and GitHub Actions runs to plan-verifier, and read_ledger stops immediately on missing cache_meta.
 * [Fix four git_discipline_gate push-review and refspec-expansion bugs](notes/2026-12-04-fix-four-git-discipline-gate-push-review-and.md) [script/git-discipline-gate] git_discipline_gate blocks expanding push refspecs in main checkouts, refuses push chained after merge/rebase/cherry-pick/pull, judges commit&&push on the working tree, and credits standalone review fix commits.
 * [Skip shared prompt groups in hillclimb_reads check and scrub large base64 payloads](notes/2026-12-04-skip-shared-prompt-groups-in-hillclimb-reads-check.md) [script/hillclimb-reads] hillclimb_reads check skips shared prompt-block groups and transcript_pages replaces large base64 payloads with a short quotable placeholder.
 * [Fix five staged_claim_gate false positives and background launch blind spots](notes/2026-12-04-fix-five-staged-claim-gate-false-positives-and.md) [script/staged-claim-gate] staged_claim_gate recognizes forked Skill and background Bash launches, interpretation phrasing, go-ahead plans, and repo-rule-reserved asks.

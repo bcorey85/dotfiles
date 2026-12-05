@@ -361,6 +361,16 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         row_kinds = sorted(row["kind"] for row in self.finding_rows())
         self.assertEqual(row_kinds, ["finding", "run"])
+        self.assertEqual(self.escape_rows(), [])
+
+    def test_log_refuses_escape_true_when_finding_has_no_change(self):
+        self.pushed_feature_branch({"a.py": "x = 1\n"})
+        finding = self.finding(disposition="nit", actioned="skipped_fp", severity="low", escape=True)
+        done = self.log("branch", {"finder": "smell-reviewer", "lane": "code", "findings": [finding],
+                                   "guards": {"duplication": "convention"}})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("actioned=fixed or ask", done.stderr)
+        self.assertEqual(self.escape_rows(), [])
 
     def test_the_log_grammar_lives_in_refactor_log_input(self):
         flow = load_script_module()

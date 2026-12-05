@@ -28,12 +28,10 @@ LOG_TEMPLATE = {
             "file": "src/orders.py",
             "line": 3,
             "desc": "the same parse in two handlers",
-            "severity": "medium",
-            "escape": True,
-            "miss_reason": "overlooked",
+            "escape": False,
         }
     ],
-    "guards": {"duplication": "convention"},
+    "guards": {},
     "handoff": {
         "files": [{"path": "src/orders.py", "change": "one parse helper for both handlers"}],
         "tests_run": "pytest tests/test_orders.py -> exit 0",
@@ -142,6 +140,9 @@ def validate_escape_finding(finding, where, mode):
         raise RefactorFlowError(f"{where}: escape rows are not logged in {mode} mode")
     if mode == "simplify" and finding["class"] != "complexity":
         raise RefactorFlowError(f"{where}: simplify escape rows must be class=complexity")
+    if finding["actioned"] not in ("fixed", "ask"):
+        raise RefactorFlowError(f"{where}: an escape finding must be actioned=fixed or ask (got "
+                                f"{finding['actioned']!r}); a finding with no change is not an escape")
     require_text(finding, "severity", where)
     # The writer's --check owns the label list; a model writes this input, so `unknown` is refused here.
     miss_reason = finding.get("miss_reason")

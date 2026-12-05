@@ -223,7 +223,7 @@ class HerdrPhaseChangeTest(unittest.TestCase):
             ("resume verb", ("/code resume",), "/code resume"),
             ("task text", ("/code fix the flag",), "/code fix the flag"),
             ("other phase", ("/eng-spec docs/tickets/x.md",), "/eng-spec docs/tickets/x.md"),
-            ("verify", ("/verify-branch",), "/verify-branch"),
+            ("close branch", ("/close-branch",), "/close-branch"),
         )
         for name, args, sent in cases:
             with self.subTest(case=name):

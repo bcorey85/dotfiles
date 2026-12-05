@@ -370,6 +370,7 @@ class LaneRead:
     worktrees: list[tuple[str, str]] | None
     problem: str = ""
     base_commits: dict[str, str] = dataclasses.field(default_factory=dict)  # lane name -> base_commit, when recorded
+    base_branches: dict[str, str] = dataclasses.field(default_factory=dict)  # lane name -> base_branch, when recorded
 
 
 def read_lanes():
@@ -378,7 +379,8 @@ def read_lanes():
         entries = lane_list.read_lane_entries(HERDR_TIMEOUT_SECONDS)
         worktrees = [(entry["name"], entry["worktree"]) for entry in entries]
         base_commits = {entry["name"]: entry["base_commit"] for entry in entries if "base_commit" in entry}
-        return LaneRead(worktrees, base_commits=base_commits)
+        base_branches = {entry["name"]: entry["base_branch"] for entry in entries if "base_branch" in entry}
+        return LaneRead(worktrees, base_commits=base_commits, base_branches=base_branches)
     except lane_list.LaneListError as error:
         return LaneRead(None, str(error))
     except (KeyError, TypeError) as error:
@@ -484,17 +486,38 @@ def open_lane_of(tree, lanes, closing_lane=None):
     return None
 
 
-def credited_worktrees(worktrees, lanes):
-    """The linked worktrees whose branch may give merge credit: none when the lane list was not read, else those
-    that are not inside an open lane's worktree. `worktrees[0]` is the main checkout, already a target."""
+def lane_name_of(tree, lanes, closing_lane=None):
+    """The lane name whose recorded worktree is exactly `tree`, preferring `closing_lane`; None when none matches."""
     if lanes.worktrees is None:
+        return None
+    tree_real = real(tree.path)
+    matched = None
+    for name, worktree in lanes.worktrees:
+        if real(worktree) != tree_real:
+            continue
+        if name == closing_lane:
+            return name
+        if matched is None:
+            matched = name
+    return matched
+
+
+def credited_worktrees(worktrees, lanes, lane_name=None):
+    """The linked worktrees whose branch may give merge credit to `lane_name`: none when the lane list was not read
+    or `lane_name` has no recorded `base_branch`, else the non-open-lane linked worktree checked out on that
+    `base_branch`. `worktrees[0]` is the main checkout, already a target."""
+    if lanes.worktrees is None or not lane_name:
         return []
-    return [tree for tree in worktrees[1:] if open_lane_of(tree, lanes) is None]
+    base_branch = lanes.base_branches.get(lane_name)
+    if not base_branch:
+        return []
+    return [tree for tree in worktrees[1:] if tree.branch == base_branch and open_lane_of(tree, lanes) is None]
 
 
 def merge_verdict_of(repo, world, tree):
     """(the credited linked worktrees, the verdict of whether the tree's tip is merged into a target)."""
-    linked = credited_worktrees(world.worktrees, world.lanes)
+    lane_name = lane_name_of(tree, world.lanes, getattr(world, "closing_lane", None))
+    linked = credited_worktrees(world.worktrees, world.lanes, lane_name)
     return linked, merged_into(repo, tree.head, linked, tree.branch)
 
 
@@ -567,6 +590,37 @@ def check_plan_files(repo, world, tree):
     return Keep(DIRTY, f"uncommitted changes: {len(held)} plan files stay: {shown}{more}")
 
 
+def gitlink_paths(tree_path):
+    """(relative paths of 160000 index entries, error string or None)."""
+    staged = git(tree_path, "ls-files", "-s", "-z")
+    if staged.returncode != 0:
+        return [], f"git ls-files failed: {staged.stderr.strip()}"
+    links = [entry.partition("\t")[2] for entry in staged.stdout.split("\0") if entry.startswith(SUBMODULE_MODE + " ")]
+    return links, None
+
+
+def tree_has_modules_dir(tree_path):
+    """(True when the worktree's git dir holds a modules directory, error string or None)."""
+    git_dir = git(tree_path, "rev-parse", "--git-dir")
+    if git_dir.returncode != 0:
+        return True, f"git rev-parse --git-dir failed: {git_dir.stderr.strip()}"
+    raw_dir = git_dir.stdout.strip()
+    resolved = pathlib.Path(raw_dir) if os.path.isabs(raw_dir) else pathlib.Path(tree_path) / raw_dir
+    return (resolved / "modules").exists(), None
+
+
+def is_empty_gitlink(tree_path, rel_path, has_modules_dir):
+    """True when `rel_path` is an unpopulated gitlink with no modules directory in the worktree git dir."""
+    if has_modules_dir:
+        return False
+    full = pathlib.Path(tree_path) / rel_path
+    if not full.exists():
+        return True
+    if not full.is_dir():
+        return False
+    return not any(full.iterdir())
+
+
 def check_tree_state(repo, world, tree):
     """Dirty, plan files, submodule and ignored nested repo, from one git status and two ls-files."""
     status = git(tree.path, "status", "--porcelain=v1", "-z", "--untracked-files=all",
@@ -580,12 +634,16 @@ def check_tree_state(repo, world, tree):
     plan_keep = check_plan_files(repo, world, tree)
     if plan_keep is not None:
         return plan_keep
-    staged = git(tree.path, "ls-files", "-s", "-z")
-    if staged.returncode != 0:
-        return Keep(CANNOT_CHECK, f"git ls-files failed: {staged.stderr.strip()}")
-    for entry in staged.stdout.split("\0"):
-        if entry.startswith(SUBMODULE_MODE + " "):
-            return Keep(SUBMODULE, f"holds a submodule: {entry.partition(chr(9))[2]}")
+    links, link_error = gitlink_paths(tree.path)
+    if link_error is not None:
+        return Keep(CANNOT_CHECK, link_error)
+    if links:
+        has_modules, mod_error = tree_has_modules_dir(tree.path)
+        if mod_error is not None:
+            return Keep(CANNOT_CHECK, mod_error)
+        for rel_path in links:
+            if not is_empty_gitlink(tree.path, rel_path, has_modules):
+                return Keep(SUBMODULE, f"holds a submodule: {rel_path}")
     for entry in entries:
         nested = find_nested_repo(tree.path, entry[3:])
         if nested is not None:
@@ -809,7 +867,11 @@ def remove_one(repo, tree, tally, state):
         state.say(f"failed  {show(current.path)}: plan files stay: {plan_files.failure}")
         tally.failed += 1
         return
-    removal = git(repo.main_path, "worktree", "remove", current.path)
+    links, _ = gitlink_paths(current.path)
+    remove_args = ("worktree", "remove", "--force", "--force", current.path) if links else (
+        "worktree", "remove", current.path
+    )
+    removal = git(repo.main_path, *remove_args)
     if removal.returncode != 0:
         refused = f"failed  {show(current.path)}: git worktree remove refused"
         if plan_files.deleted:
@@ -830,7 +892,7 @@ def delete_branch_after_removal(repo, tree, tally, state):
     """Delete the removed tree's branch. With `state.branch_warns_only` (a close) a branch that stays is a stderr
     warning and an unmerged one is said to be kept; otherwise it counts as failed."""
     try:
-        linked = credited_worktrees(list_worktrees(repo.main_path), read_lanes())
+        linked = credited_worktrees(list_worktrees(repo.main_path), read_lanes(), state.closing_lane)
     except PruneError as error:
         branch_stays(tree, f"{error}", tally, state)
         return

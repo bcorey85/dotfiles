@@ -26,8 +26,6 @@ PROMPT_READING_TESTS = (
     "test_code_skill_text.py",
     "test_docs_kind.py",
     "test_fork_write_scope.py",
-    "test_guidance_rules.py",
-    "test_hillclimb_skill_text.py",
     "test_lane_brief.py",
     "test_log_escape.py",
     "test_log_review_finding.py",

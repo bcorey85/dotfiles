@@ -396,10 +396,6 @@
           },
           {
             "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/spec_budget_gate.py"
-          },
-          {
-            "type": "command",
             "command": "~/.claude/scripts/telemetry/ledger-hook test-edit"
           }
         ]

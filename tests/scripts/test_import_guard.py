@@ -1,4 +1,5 @@
 """A fail-closed gate whose import crashes exits 2 and names itself, instead of exiting 1 and letting the call run."""
+
 import json
 import os
 import pathlib
@@ -16,8 +17,12 @@ GATES = {"quality-check-cap": "gates/quality_check_cap.py", "git-discipline-gate
 PLANTED_MODULE = "lib/shell_command.py"
 PAYLOAD = {"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "Bash", "tool_input": {"command": "ls"}}
 # fork_write_scope imports lib/hook_input.py, not shell_command.py, so it is tested through it.
-CODE_FORK_PAYLOAD = {**PAYLOAD, "tool_name": "Write", "agent_type": "code-fork",
-                     "tool_input": {"file_path": "/tmp/outside.txt"}}
+CODE_FORK_PAYLOAD = {
+    **PAYLOAD,
+    "tool_name": "Write",
+    "agent_type": "code-fork",
+    "tool_input": {"file_path": "/tmp/outside.txt"},
+}
 FORK_WRITE_SCOPE = ("gates/fork_write_scope.py", CODE_FORK_PAYLOAD)
 
 
@@ -32,8 +37,14 @@ class ImportGuardTest(unittest.TestCase):
 
     def run_gate(self, relative, payload=PAYLOAD, arguments=()):
         env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "TMPDIR": str(self.tmp)}
-        return subprocess.run([sys.executable, str(self.scripts / relative), *arguments], input=json.dumps(payload),
-                              capture_output=True, text=True, env=env, cwd=str(self.tmp))
+        return subprocess.run(
+            [sys.executable, str(self.scripts / relative), *arguments],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=str(self.tmp),
+        )
 
     def test_a_syntax_error_in_a_lib_module_blocks_each_gate_and_names_it(self):
         original = (self.scripts / PLANTED_MODULE).read_text()
@@ -71,9 +82,14 @@ class ImportGuardTest(unittest.TestCase):
         self.assertIn("SubagentHandback", crashed.stderr)
 
     def test_a_runtime_crash_in_the_coder_gate_hook_blocks_and_names_the_gate(self):
-        crashed = subprocess.run([sys.executable, str(self.scripts / "code/coder_gate.py"), "hook"], input="not json",
-                                 capture_output=True, text=True, env={"PATH": os.environ["PATH"],
-                                                                      "HOME": str(self.home)}, cwd=str(self.tmp))
+        crashed = subprocess.run(
+            [sys.executable, str(self.scripts / "code/coder_gate.py"), "hook"],
+            input="not json",
+            capture_output=True,
+            text=True,
+            env={"PATH": os.environ["PATH"], "HOME": str(self.home)},
+            cwd=str(self.tmp),
+        )
 
         self.assertEqual(crashed.returncode, 2, crashed.stderr)
         self.assertIn("[coder-gate] crashed while judging the call", crashed.stderr)
@@ -122,18 +138,12 @@ class ImportGuardTest(unittest.TestCase):
                 self.assertIn("[fork-write-scope] crashed before it could read the call", crashed.stderr)
                 self.assertIn("every Write call is blocked", crashed.stderr)
 
-    def test_a_crash_in_hook_input_leaves_spec_budget_gate_open(self):
-        # A size budget is not a safety gate: it fails open so Edit stays a route to repair the broken module.
-        (self.scripts / "lib/hook_input.py").write_text('x = "unterminated\n')
-
-        crashed = self.run_gate("gates/spec_budget_gate.py")
-
-        self.assertNotEqual(crashed.returncode, 2, crashed.stderr)
-
     def test_a_system_exit_after_the_guard_keeps_its_own_code(self):
         script = self.tmp / "exits.py"
-        script.write_text(f"import sys\nsys.path.insert(0, {str(self.scripts / 'lib')!r})\n"
-                          "import import_guard\nimport_guard.guard('probe')\nsys.exit(3)\n")
+        script.write_text(
+            f"import sys\nsys.path.insert(0, {str(self.scripts / 'lib')!r})\n"
+            "import import_guard\nimport_guard.guard('probe')\nsys.exit(3)\n"
+        )
         finished = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
         self.assertEqual((finished.returncode, finished.stderr), (3, ""))
 
@@ -143,9 +153,11 @@ class ImportGuardTest(unittest.TestCase):
             with self.subTest(gate=name):
                 gate_path = self.scripts / relative
                 script = self.tmp / "imports_gate.py"
-                script.write_text(f"import sys\nhook = sys.excepthook\n"
-                                  f"sys.path.insert(0, {str(gate_path.parent)!r})\n"
-                                  f"import {gate_path.stem}\nsys.exit(0 if sys.excepthook is hook else 7)\n")
+                script.write_text(
+                    f"import sys\nhook = sys.excepthook\n"
+                    f"sys.path.insert(0, {str(gate_path.parent)!r})\n"
+                    f"import {gate_path.stem}\nsys.exit(0 if sys.excepthook is hook else 7)\n"
+                )
                 finished = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
                 self.assertEqual((finished.returncode, finished.stderr), (0, ""))
 

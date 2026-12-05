@@ -13,8 +13,7 @@
  *   PostToolUse(Write|Edit) gates/quality_check_cap.py      (marks an edit that landed; also ast_edit)
  *
  * Deliberately skipped: agent-model-guard.sh (would deny every omp dispatch —
- * it resolves ~/.claude/agents); spec-budget-gate / log-* / notify /
- * formatters (not security).
+ * it resolves ~/.claude/agents); log-* / notify / formatters (not security).
  *
  * Output conventions handled:
  *   CB hooks  — stdout JSON line {"hookSpecificOutput":{"permissionDecision":"deny"|"ask",...}}, exit 0

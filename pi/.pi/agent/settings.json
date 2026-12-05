@@ -53,10 +53,6 @@
           {
             "type": "command",
             "command": "~/.claude/scripts/write-edit-safety-gate.sh"
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/spec_budget_gate.py"
           }
         ]
       }

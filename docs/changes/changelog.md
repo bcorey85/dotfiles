@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1411 changes
+1412 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -41,6 +41,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Deleting the spec-budget gate, silent at work, drops its word ceilings](notes/2026-12-04-deleting-the-spec-budget-gate-silent-at-work-drops.md) [script/spec-budget-gate] The spec-budget gate (hard word ceilings on the eng-spec planning tree) fired 97,023 times at work since 2026-08-31 and spoke twice; deleting it removes a PreToolUse hook from every Write/Edit call and the ceilings with it.
 * [Delete verify-branch and consolidate branch closing into close-branch](notes/2026-12-04-delete-verify-branch-and-consolidate-branch.md) [skill/verify-branch, skill/close-branch, rule/orchestration, shared/lane-brief, agent/plan-verifier] Deletes the duplicate verify-branch skill and folds its referenced exit-code, logging, and Jira-refetch blocks into close-branch so every branch exit runs one canonical skill.
 * [Second cull-all run removes 86 review loop tests](notes/2026-11-30-second-cull-all-run-removes-86-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 514 to 428 tests after the second cull-all run, on the user's yes to a shown list.
 * [First cull-all run removes 65 review loop tests](notes/2026-11-30-first-cull-all-run-removes-65-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 579 to 514 tests after the first cull-all run, on the user's yes to a shown list.

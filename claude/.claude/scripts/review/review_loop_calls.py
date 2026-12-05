@@ -143,15 +143,19 @@ def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=Non
     replied = isinstance(payload, dict)
     text = (payload.get("result") or "") if replied else ""
     tokens = token_total(payload)
+    usage = payload.get("usage") if replied else None
+    usage_by_class = {field: usage.get(field) or 0 for field in TOKEN_FIELDS} if isinstance(usage, dict) else {}
+    timed_out = return_code is None
 
     record = {"n": sequence, "role": role, "agent": agent, "model": model, "session": session, "wall": wall,
-              "rc": return_code, "tokens": tokens}
+              "rc": return_code, "timed_out": timed_out, "tokens": tokens, "usage": usage_by_class}
     record_call(out, sequence, record)
 
     reported_error = replied and bool(payload.get("is_error"))
     if return_code != 0 or not replied or reported_error:
         said = f" saying \"{script_utils.one_line(text)}\"" if text.strip() else ""
+        how = f"timed out after {CALL_TIMEOUT_SECONDS} s" if timed_out else f"exit {return_code}"
         # A reply with is_error set can come with exit 0, so the exit code alone does not say why the call failed.
-        raise ModelCallError(f"the {role} call failed (exit {return_code}, reply flagged as error: {reported_error})"
+        raise ModelCallError(f"the {role} call failed ({how}, reply flagged as error: {reported_error})"
                            f"{said}; reply {raw}, stderr {errors}", session)
     return CallReply(text, session)

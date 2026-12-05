@@ -3,6 +3,8 @@
 
 A command that is one step of one simple command is allowed with the path `.` appended (updatedInput) when the `.`
 becomes rg's path, the command has no output redirection, its first word is exactly `rg`, and nothing in it expands.
+A chain of plain, redirect-free steps whose last step is the hanging `rg` is allowed the same way, when every other
+step is one of the read-only words below, so the dot lands on the rg step alone.
 Any other hanging command is denied, with the command to run instead when that command would not hang: an allow
 must never cover a step the permission flow has not seen.
 
@@ -12,6 +14,7 @@ timeout. A step that is fed by a pipe (`cmd | rg foo`) or by a `<` redirection r
 cannot trust exits 0 with no output, and a crash in the check exits 0 after a report on
 stderr; a broken import exits 1, which also lets the call run.
 """
+
 import json
 import os
 import shlex
@@ -33,20 +36,67 @@ from shell_statements import shell_code
 # rg options that take a value; `--opt=value` is one word and needs no entry.
 VALUE_SHORT_OPTIONS = set("efEmjgdtTABCMr")
 VALUE_LONG_OPTIONS = {
-    "--regexp", "--file", "--encoding", "--max-count", "--threads", "--glob", "--max-depth", "--type", "--type-not",
-    "--after-context", "--before-context", "--context", "--max-columns", "--replace", "--pre", "--pre-glob",
-    "--dfa-size-limit", "--engine", "--regex-size-limit", "--iglob", "--ignore-file", "--max-filesize",
-    "--type-add", "--type-clear", "--color", "--colors", "--context-separator", "--field-context-separator",
-    "--field-match-separator", "--hostname-bin", "--hyperlink-format", "--path-separator", "--sort", "--sortr",
+    "--regexp",
+    "--file",
+    "--encoding",
+    "--max-count",
+    "--threads",
+    "--glob",
+    "--max-depth",
+    "--type",
+    "--type-not",
+    "--after-context",
+    "--before-context",
+    "--context",
+    "--max-columns",
+    "--replace",
+    "--pre",
+    "--pre-glob",
+    "--dfa-size-limit",
+    "--engine",
+    "--regex-size-limit",
+    "--iglob",
+    "--ignore-file",
+    "--max-filesize",
+    "--type-add",
+    "--type-clear",
+    "--color",
+    "--colors",
+    "--context-separator",
+    "--field-context-separator",
+    "--field-match-separator",
+    "--hostname-bin",
+    "--hyperlink-format",
+    "--path-separator",
+    "--sort",
+    "--sortr",
     "--generate",
 }
 PATTERN_SHORT_OPTIONS = set("ef")
 PATTERN_LONG_OPTIONS = {"--regexp", "--file"}
 # Options after which rg searches no input at all, or the working directory.
 NO_SEARCH_OPTIONS = {"--files", "--type-list", "--help", "-h", "--version", "-V", "--generate", "--pcre2-version"}
+# The words whose plain, expansion-free, redirect-free form the read-only permission rules cover: a sibling step of a
+# chain the gate rewrites may be one of these only. A `sed` sibling may carry no flag outside its reading flags, so an
+# in-place edit is never covered by the allow.
+READ_ONLY_SIBLINGS = {"cat", "grep", "head", "ls", "rg", "sed", "tail", "wc"}
+SED_READING_FLAGS = {
+    "-n",
+    "--quiet",
+    "--silent",
+    "-e",
+    "-E",
+    "--regexp-extended",
+    "-z",
+    "--null-data",
+    "-s",
+    "--separate",
+}
 
-REASON_NO_FIX = ("`rg` with no path searches stdin, and the Bash tool's stdin never closes, so it hangs until the "
-                 "timeout. Pass the path.")
+REASON_NO_FIX = (
+    "`rg` with no path searches stdin, and the Bash tool's stdin never closes, so it hangs until the "
+    "timeout. Pass the path."
+)
 REASON = REASON_NO_FIX + " Run this instead: {fixed}"
 
 
@@ -134,26 +184,87 @@ def is_one_simple_step(command):
     return not writes_output
 
 
+def plain_step_words(step_text, report_unreadable=False):
+    """The raw words of one step, or None when the step is not one simple command of plain words: it does not parse
+    as one, a quoted part is glued to more text, or a word expands, substitutes or names a home path."""
+    try:
+        raw_commands = parse_raw_simple_commands(step_text)
+        parsed_commands = parse_simple_commands(step_text)
+    except ValueError as error:
+        if report_unreadable:
+            sys.stderr.write(f"rg_path_gate: raw words of {step_text!r} unreadable ({error}); call not rewritten\n")
+        return None
+    if len(raw_commands) != 1 or len(parsed_commands) != 1:
+        return None
+    # A word that glues a quoted part to more text is cut differently by the raw parser; join the parts back.
+    raw_words = joined_raw_words(raw_commands[0], parsed_commands[0][0], step_text)
+    if raw_words is None:
+        return None
+    if any(has_substitution_or_tilde(word) for word in raw_words):
+        return None
+    if any(unquoted_expanding_word(word) for word in raw_words):
+        return None
+    return raw_words
+
+
 def is_plain_rg_call(command):
     """True when the command's first word is exactly `rg` and nothing in it expands or substitutes (no `$` or backtick
     outside single quotes that a backslash does not escape, no `~` word, glob, brace list or `=command` word), so the
     call is the one a `Bash(rg *)` permission rule covers. False when the raw words cannot be read or paired with the
     parsed words: the call is then denied, never allowed unchecked."""
-    try:
-        raw_commands = parse_raw_simple_commands(command)
-        parsed_commands = parse_simple_commands(command)
-    except ValueError as error:
-        sys.stderr.write(f"rg_path_gate: raw words of {command!r} unreadable ({error}); call not rewritten\n")
+    raw_words = plain_step_words(command, report_unreadable=True)
+    return raw_words is not None and raw_words[0] == "rg"
+
+
+def read_only_sibling(raw_words):
+    """True when a chain step's plain words are a call the read-only permission rules cover: one of the read-only
+    words, with `sed` carrying reading flags only."""
+    if not raw_words or raw_words[0] not in READ_ONLY_SIBLINGS:
         return False
-    if len(raw_commands) != 1 or len(parsed_commands) != 1:
-        return False
-    # A word that glues a quoted part to more text is cut differently by the raw parser; join the parts back.
-    raw_words = joined_raw_words(raw_commands[0], parsed_commands[0][0], command)
-    if raw_words is None or raw_words[0] != "rg":
-        return False
-    if any(has_substitution_or_tilde(word) for word in raw_words):
-        return False
-    return not any(unquoted_expanding_word(word) for word in raw_words)
+    if raw_words[0] == "sed":
+        return not any(
+            word != "--" and word.startswith("-") and word not in SED_READING_FLAGS for word in raw_words[1:]
+        )
+    return True
+
+
+def chain_rewrite(command):
+    """The command with the dot path appended to its last step alone, when every step of the chain is one plain,
+    redirect-free call, the operators are only `;` or `&&`, the last step a plain `rg` with no path and the rest
+    read-only. None when the chain does not qualify, so the call is denied."""
+    joined = shell_code(command)
+    if joined.strip() != command.strip():
+        return None
+    steps = split_command_steps(joined.strip())
+    if len(steps) < 2:
+        return None
+    last_operator, last_text = steps[-1]
+    if last_operator not in (";", "&&") or not last_text.strip():
+        return None
+    for index, (operator, step_text) in enumerate(steps):
+        if operator not in ("", ";", "&&"):
+            return None
+        try:
+            simple_commands = parse_simple_commands(step_text)
+        except ValueError:
+            return None
+        if len(simple_commands) != 1:
+            return None
+        _words, redirections = simple_commands[0]
+        if any("<" in redirect_operator or ">" in redirect_operator for redirect_operator, _target in redirections):
+            return None
+        raw_words = plain_step_words(step_text)
+        if raw_words is None:
+            return None
+        if index == len(steps) - 1:
+            if raw_words[0] != "rg" or not rg_without_path(_words):
+                return None
+        elif not read_only_sibling(raw_words):
+            return None
+    updated = command.rstrip() + " ."
+    if hanging_rg(updated) is not None:
+        return None
+    return updated
 
 
 def decision(tool_input, command, words):
@@ -162,10 +273,16 @@ def decision(tool_input, command, words):
     updated = command.rstrip() + " ."
     # The appended path must make rg's path; a dangling option would take it as its value.
     appended_fixes = is_one_simple_step(command) and hanging_rg(updated) is None
-    if appended_fixes and is_plain_rg_call(command.strip()):
-        return {"hookSpecificOutput": {
-            "hookEventName": "PreToolUse", "permissionDecision": "allow",
-            "updatedInput": {**tool_input, "command": updated}}}
+    chained = None if appended_fixes else chain_rewrite(command)
+    if (appended_fixes and is_plain_rg_call(command.strip())) or chained is not None:
+        allow_command = updated if appended_fixes else chained
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow",
+                "updatedInput": {**tool_input, "command": allow_command},
+            }
+        }
     # One step: the raw text keeps its quoting and expansions. Re-quoting the parsed words would change the meaning
     # (`"$X"` would turn into the literal `'$X'`). A raw text that the appended path does not fix (`(rg foo)`) is
     # re-joined from the parsed words.
@@ -173,9 +290,13 @@ def decision(tool_input, command, words):
     if appended_fixes:
         fixed = updated
     reason = REASON_NO_FIX if hanging_rg(fixed) is not None else REASON.format(fixed=fixed)
-    return {"hookSpecificOutput": {
-        "hookEventName": "PreToolUse", "permissionDecision": "deny",
-        "permissionDecisionReason": gate_refusal.refusal_reason(reason)}}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": gate_refusal.refusal_reason(reason),
+        }
+    }
 
 
 def main():

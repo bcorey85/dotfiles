@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1416 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1417 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [One command reverts the last auto-merged dotfiles change and pauses the merge gate](notes/2026-12-04-one-command-reverts-the-last-auto-merged-dotfiles.md).
+Latest change: 2026-12-04, [Skip shared prompt groups in hillclimb_reads check and scrub large base64 payloads](notes/2026-12-04-skip-shared-prompt-groups-in-hillclimb-reads-check.md).
 
 ## Top gains
 

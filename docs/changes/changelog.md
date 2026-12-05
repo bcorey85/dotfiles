@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1416 changes
+1417 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -50,6 +50,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Skip shared prompt groups in hillclimb_reads check and scrub large base64 payloads](notes/2026-12-04-skip-shared-prompt-groups-in-hillclimb-reads-check.md) [script/hillclimb-reads] hillclimb_reads check skips shared prompt-block groups and transcript_pages replaces large base64 payloads with a short quotable placeholder.
 * [full_check reports not run when a single-part Quality check misses the diff](notes/2026-12-04-full-check-reports-not-run-when-a-single-part.md) [script/full-check, script/check-parts] full_check returns not run with a note naming the untouched changed part instead of running and reporting passed when a resolved Quality check command stays inside one subfolder and the diff touches only another.
 * [piped_stdin_text returns empty when an open stdin pipe has no data](notes/2026-12-04-piped-stdin-text-returns-empty-when-an-open-stdin.md) [script/review-fix, script/script-utils] script_utils.piped_stdin_text checks readability with select before reading stdin so review_fix.py packet returns immediately when stdin is an open, empty pipe or socket.
 * [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md) [script/review-loop-script] A reviewer report whose every line states no findings is read as an empty disposition and starts no Sonnet disposition session; any other content beside the statement still starts it.

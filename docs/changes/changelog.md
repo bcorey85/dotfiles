@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1423 changes
+1424 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -27,6 +27,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Block prose-pinning, self-mocking, private-helper and wording-pinned tests](notes/2026-12-04-block-prose-pinning-self-mocking-private-helper.md) [skill/coder-core, agent/test-intent-reviewer] Align coder-core and test-intent-reviewer with the test_quality lint gate so markdown prose-pinning, self-mocking, private-helper calls, and verbatim wording tests are banned at write time and culled in review.
 * [Harden merge-gate excluded imports, fix rerun path, and widen paths with rule-meter check](notes/2026-12-04-harden-merge-gate-excluded-imports-fix-rerun-path.md) [script/merge-gate, script/git-discipline-gate] Walk transitive Python imports into merge_gate_paths.EXCLUDED_FILES, point linked-worktree rerun lines at the main checkout's gate, widen .claude/merge-gate-paths to skills, agents, rules, and docs/rule-anchors.md, and verify rule-meter counts in change notes.
 * [One session per checkout ends shared-clone scripts and push lines use autostash](notes/2026-12-04-one-session-per-checkout-ends-shared-clone-scripts.md) [script/pull-keep-index, script/git-discipline-gate, script/session-registry, script/dirty-writers, script/shared-clones, script/phase-start, script/review-loop-held, script/code-review-start, script/fix-coder-written, script/suite-receipt, rule/global-claude-md] Refuses a second live session starting work in an occupied checkout, deletes the shared-clone and pull_keep_index machinery, and switches push lines to git pull --rebase=merges --autostash && git push -u origin HEAD.
 * [Hillclimb list prints projected readers, pages and tokens before readers start](notes/2026-12-04-hillclimb-list-prints-projected-readers-pages-and.md) [script/hillclimb-reads, skill/hillclimb] hillclimb_reads.py list prints projected readers, pages, Sonnet tokens and main turns before any reader starts, using the per-page rate measured from run 11da15ff8f47.

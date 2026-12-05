@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1423 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1424 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Register toolkit skills and support Antigravity CLI transcripts in hillclimb](notes/2026-12-04-register-toolkit-skills-and-support-antigravity.md).
+Latest change: 2026-12-04, [Block prose-pinning, self-mocking, private-helper and wording-pinned tests](notes/2026-12-04-block-prose-pinning-self-mocking-private-helper.md).
 
 ## Top gains
 

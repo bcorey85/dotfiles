@@ -49,6 +49,10 @@ IDS_KIND = "ids"
 NON_TEXT_KIND = "non-text fields"
 DIGEST_PATH = re.compile(r"(?:hash|digest)(?:\[\d+\])*$", re.IGNORECASE)
 HEX_STRING = re.compile(r"[0-9a-fA-F]{32,}")
+BASE64_MIN_CHARS = 512
+BASE64_MIN_DISTINCT = 16
+DATA_URI_BASE64 = re.compile(r"data:([A-Za-z0-9.+/-]+);base64,([A-Za-z0-9+/_-]{512,}={0,2})")
+BASE64_BLOB = re.compile(r"(?<![A-Za-z0-9+/=_-])([A-Za-z0-9+/]{512,}={0,2})(?![A-Za-z0-9+/=_-])")
 CHUNK_JOIN_CHARS = 200000
 CHUNK_SEPARATOR = "\x00"
 ID_KEY = re.compile(r"id|uuid|signature|.*_id|.*_uuid|.*(Id|ID|Uuid|UUID)")
@@ -133,6 +137,35 @@ def check_quote(body, quote):
 def _base64_note(media_type, data):
     """How unprinted base64 data is described: its media type and decoded size."""
     return f"{media_type or 'unknown media type'}, {len(data) * 3 // 4} bytes, not printed"
+
+
+def _looks_like_base64_blob(payload):
+    """Whether a long contiguous base64-alphabet string has the character mix of binary base64 rather than filler."""
+    if len(set(payload)) < BASE64_MIN_DISTINCT:
+        return False
+    has_upper = any("A" <= ch <= "Z" for ch in payload)
+    has_lower = any("a" <= ch <= "z" for ch in payload)
+    has_digit = any("0" <= ch <= "9" for ch in payload)
+    return has_upper and has_lower and has_digit
+
+
+def _replace_data_uri(match):
+    return f"[{_base64_note('base64 ' + match.group(1), match.group(2))}]"
+
+
+def _replace_base64_blob(match):
+    payload = match.group(1)
+    if not _looks_like_base64_blob(payload):
+        return payload
+    return f"[{_base64_note('base64 payload', payload)}]"
+
+
+def scrub_base64_text(text):
+    """Replace large base64 data URIs and bare base64 binary payloads in text with a short quotable placeholder."""
+    if len(text) < BASE64_MIN_CHARS:
+        return text
+    text = DATA_URI_BASE64.sub(_replace_data_uri, text)
+    return BASE64_BLOB.sub(_replace_base64_blob, text)
 
 
 def _scrub_images(value, inside_image=False):
@@ -673,7 +706,7 @@ class _Renderer:
 
     def _emit_block(self, kind, text, undecodable=False):
         """Print `text` and a newline, or a pointer when a block of REPEAT_MIN_CHARS or more printed before."""
-        text = escape_text(text, undecodable)
+        text = scrub_base64_text(escape_text(text, undecodable))
         if len(text) < REPEAT_MIN_CHARS:
             self._remember(text)
             self._emit(text + "\n")

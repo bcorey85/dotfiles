@@ -293,17 +293,23 @@ class SingleCallerCensusTest(unittest.TestCase):
         self.assertEqual(found, [("unread-field", "Row.unused_field")])
 
     def test_calls_in_a_decorator_and_a_default_belong_to_the_enclosing_scope(self):
-        source = (
-            "def outer():\n    @deco(1)\n    def inner(a=helper(2)):\n        pass\n\n\n"
-            "@top(3)\ndef later():\n    pass\n"
+        base_source = (
+            "def old_deco(x):\n    return lambda fn: fn\n\n\n"
+            "def old_helper(x):\n    return x\n\n\n"
+            "def old_top(x):\n    return lambda fn: fn\n\n\n"
+            "def outer(items):\n    @old_deco(items)\n    def inner(a=old_helper(items)):\n        return a\n"
+            "    return inner\n\n\n"
+            "@old_top(1)\ndef later(items):\n    return items\n"
         )
-        index = single_caller_census._Collector("m.py", single_caller_census.Index())
-        index.visit(single_caller_census.ast.parse(source))
-        callers = {name: [reference.caller for reference in references]
-                   for name, references in index.index.references.items()}
-        self.assertEqual([caller.name for caller in callers["deco"]], ["outer"])
-        self.assertEqual([caller.name for caller in callers["helper"]], ["outer"])
-        self.assertEqual(callers["top"], [None])
+        work_source = (
+            base_source.replace("    return inner\n", "    new_helper(items)\n    return inner\n")
+            .replace("    return items\n", "    return new_helper(items)\n")
+            + "\n\ndef new_helper(x):\n    return x\n"
+        )
+        base = make_repo(self.directory.name, base_source, work_source)
+        result = single_caller_census.census(self.directory.name, base)
+        superseded = {entry.name for entry in result.entries if entry.kind == single_caller_census.SUPERSEDED_HELPER}
+        self.assertEqual(superseded, {"old_deco", "old_helper"})
 
     def test_a_helper_and_its_replacement_added_in_one_commit_are_not_superseded(self):
         directory = self.directory.name

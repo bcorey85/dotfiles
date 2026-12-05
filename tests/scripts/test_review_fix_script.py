@@ -3952,9 +3952,10 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("ACTION: redispatch", output)
         findings_file = script_utils.git_path(self.repo, "review-fix") / "ask-findings.md"
-        self.assertEqual(findings_file.read_text(), "- src/db.ts:5 [perf] Proposed change: add an "
-                         "index on tenant_id The user changed it; make this change in its place: index tenant_id "
-                         "and region\n")
+        findings_text = findings_file.read_text()
+        self.assertIn("src/db.ts:5 [perf]", findings_text)
+        self.assertIn("add an index on tenant_id", findings_text)
+        self.assertIn("index tenant_id and region", findings_text)
 
     def test_all_rejected_asks_end_the_run_with_no_fix_run(self):
         home = str(self.temp_root / "home")

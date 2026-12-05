@@ -109,6 +109,7 @@ import notes_only_push
 import reviewed_tree
 import script_utils
 import shell_command
+import shell_quoting
 import shell_statements
 import suites_on_github
 import user_prompts
@@ -544,9 +545,10 @@ def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
         check_destructive(call)
         check_branch(call)
 
+    check_push_expansion(command, calls)
     check_land_lane(payload, command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
-    check_push_reviewed(command, judged_pushes, payload_cwd, suites_source)
+    check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_source)
     push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
@@ -698,13 +700,48 @@ def push_sends_checked_out_branch(call, folder):
     return False
 
 
-def check_push_reviewed(command, judged_pushes, payload_cwd, suites_source=suites_on_github.DEFAULT_SOURCE):
+REF_MOVING_COMMANDS = ("merge", "rebase", "cherry-pick", "pull")
+
+
+def earlier_ref_mover_in_repo(call, calls, folder):
+    """The subcommand of an earlier ref-moving git call (`merge`, `rebase`, `cherry-pick`, `pull`, else `commit`)
+    before `call` in the same command and `folder`, or None."""
+    target_real = os.path.realpath(folder)
+    saw_commit = False
+    for earlier in calls:
+        if earlier is call:
+            break
+        earlier_folder = repo_folder_of_call(earlier, earlier.directory)
+        if os.path.realpath(earlier_folder) != target_real:
+            continue
+        if earlier.subcommand in REF_MOVING_COMMANDS:
+            return earlier.subcommand
+        if earlier.subcommand == "commit":
+            saw_commit = True
+    return "commit" if saw_commit else None
+
+
+def check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_source=suites_on_github.DEFAULT_SOURCE):
     """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
     A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
     is judged at the hook's cwd, with no call. With the suites-on-GitHub setting on, so does a lane's plain push of its
-    own branch (lane_push.py)."""
+    own branch (lane_push.py). A push chained after `merge`/`rebase`/`cherry-pick`/`pull` in a reviewed repo is refused
+    so the push runs as its own command; a push chained after `commit` is judged on the working tree it will commit."""
     for directory, call in judged_pushes:
         state = reviewed_tree.push_review_state(directory)
+        if state == reviewed_tree.PUSH_NO_RECORD:
+            continue
+        if call is not None:
+            folder = repo_folder_of_call(call, directory)
+            mover = earlier_ref_mover_in_repo(call, calls, folder)
+            if mover in REF_MOVING_COMMANDS and state == reviewed_tree.PUSH_REVIEWED:
+                raise DenyError(f"[git-discipline-gate] git push chained after git {mover} in the same command is "
+                                f"blocked: the gate reads HEAD before {mover} runs, so it cannot verify the updated "
+                                f"tree. Run `git push` as its own command after git {mover} finishes.")
+            if mover == "commit":
+                if reviewed_tree.work_tree_reviewed(folder):
+                    continue
+                raise DenyError(push_denial(directory, call))
         if state != reviewed_tree.PUSH_CHANGED:
             continue
         if call is not None and push_is_notes_only(command, call, payload_cwd):
@@ -763,6 +800,43 @@ def check_push_asks(command, calls, judged_pushes, payload_cwd):
             continue
         raise DenyError(standing.denial)
     return notes
+
+
+def _word_has_shell_expansion(raw_word):
+    """True when `raw_word` holds a `$` or backtick outside single quotes and not backslash-escaped."""
+    literal = shell_quoting.literal_positions(raw_word)
+    return any(char in "$`" and index not in literal for index, char in enumerate(raw_word))
+
+
+def _raw_push_has_expanding_refspec(command):
+    """True when any `git push` step in `command` has a raw refspec word holding an unquoted shell expansion."""
+    code = shell_statements.shell_code(command)
+    for _operator, step in shell_command.split_command_steps(code):
+        raw_words = shell_command.raw_words_without_redirections(step)
+        if not raw_words:
+            continue
+        words = shell_command.command_after_wrappers(raw_words)
+        if not words or not shell_command.is_git_word(words[0]):
+            continue
+        _options, index = shell_command.git_options(words)
+        if index >= len(words) or words[index] != "push":
+            continue
+        push_words = without_flag_values(words[index + 1:], value_flags=git_destructive_calls.PUSH_VALUE_OPTIONS)
+        positionals = [word for word in push_words if not word.startswith("-")]
+        if any(_word_has_shell_expansion(word) for word in positionals[1:]):
+            return True
+    return False
+
+
+def check_push_expansion(command, calls):
+    """Rule 7 extension: deny a `git push` whose refspec holds an unresolvable shell expansion (`$VAR`, `$(...)`,
+    backticks) in a main checkout, where it could target main or master unseen."""
+    main_pushes = [call for call in calls if call.subcommand == "push" and not is_linked_worktree(call)]
+    if not main_pushes or not _raw_push_has_expanding_refspec(command):
+        return
+    raise DenyError("[git-discipline-gate] a push whose refspec holds a shell expansion ($VAR, $(...) or backticks) "
+                    "is blocked in a main checkout: the gate cannot verify it does not target main or master. Spell "
+                    "out the branch name literally, or ask the user to run it themselves.")
 
 
 def check_destructive(call):

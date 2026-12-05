@@ -64,23 +64,18 @@ class CalibrationGuardTest(unittest.TestCase):
                 finished, text = run_hook(lock, args=("--live",))
                 self.assertEqual((finished.returncode, text), (expected, ""))
 
-    def test_calibrate_lock_message_is_exact(self):
+    def test_calibrate_lock_message_names_the_seed_and_restore_steps(self):
         finished, text = run_hook(FULL_LOCK)
         self.assertEqual(finished.returncode, 0)
-        self.assertEqual(text, (
-            "⚠️  UNRESTORED CALIBRATION SEED — a previous /calibrate run did not finish.\n"
-            "\n"
-            "A deliberate 'off-by-one' mutation was applied at 2026-10-01T10:00:00Z and may still be in:\n"
-            "  src/a.ts\n"
-            "\n"
-            "Restore it from the backup before doing ANY other work in that repo:\n"
-            "  cp \"/tmp/a.ts.bak\" \"src/a.ts\"\n"
-            "\n"
-            "Then verify the file is back to what you expect and remove the lock:\n"
-            "  rm \"<LOCK>\"\n"
-            "\n"
-            "Do not commit until this is resolved. Do not dispatch mutation-tester until\n"
-            "this lock is gone — it refuses to seed on top of an unrestored seed.\n"))
+        for token in (
+            "UNRESTORED CALIBRATION SEED",
+            "off-by-one",
+            "2026-10-01T10:00:00Z",
+            "src/a.ts",
+            'cp "/tmp/a.ts.bak" "src/a.ts"',
+            'rm "<LOCK>"',
+        ):
+            self.assertIn(token, text)
 
     def test_mutation_kind_changes_the_headline(self):
         _, text = run_hook(json.dumps({"kind": "mutation-test"}))

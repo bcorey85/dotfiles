@@ -2526,5 +2526,66 @@ class CoderDiscardTest(GateCaseBase):
             self.assertEqual(git_discipline_gate.edited_files(self.repo, ["."]), ["a", "z"])
 
 
+class PushChainedAndExpansionTest(GateCaseBase):
+    def setUp(self):
+        super().setUp()
+        self.reviewed_tree = load_reviewed_tree()
+        patched = unittest.mock.patch.dict(os.environ, {"HOME": str(self.tmp)})
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.repo = self.tmp / "repo"
+        subprocess.run(["git", "init", "-q", "-b", "feature", str(self.repo)], check=True)
+        write_and_commit(self.repo, "app.py", "v = 1\n", "base")
+
+    def test_expanding_refspec_is_denied_in_main_checkout(self):
+        for command in (
+            "git push origin $(echo master)",
+            "git push origin $BRANCH",
+            'git push origin "$BRANCH"',
+            "git push origin HEAD:$TARGET",
+        ):
+            with self.subTest(command=command):
+                self.assert_denied(command, "[git-discipline-gate] a push whose refspec holds a shell expansion",
+                                   cwd=self.repo)
+        self.assert_allowed("git push origin feature", cwd=self.repo)
+
+    def test_chained_commit_and_push_judges_working_tree(self):
+        (self.repo / "app.py").write_text("v = 2\n")
+        self.assertTrue(self.reviewed_tree.record_reviewed("rev-1", self.repo))
+        self.assert_allowed("git commit -m fix -- app.py && git push origin HEAD", cwd=self.repo)
+        (self.repo / "app.py").write_text("v = 3\n")
+        self.assert_denied("git commit -m fix -- app.py && git push origin HEAD",
+                           "[git-discipline-gate] code changed since the last review", cwd=self.repo)
+
+    def test_chained_ref_mover_before_push_is_refused_in_reviewed_repo(self):
+        (self.repo / "app.py").write_text("v = 2\n")
+        self.assertTrue(self.reviewed_tree.record_reviewed("rev-1", self.repo))
+        git(self.repo, "commit", "-qm", "reviewed", "--", "app.py")
+        self.assert_allowed("echo ok && git push origin HEAD", cwd=self.repo)
+        for command in (
+            "git merge origin/main && git push origin HEAD",
+            "git rebase origin/main && git push origin HEAD",
+            "git cherry-pick HEAD && git push origin HEAD",
+            "git pull && git push origin HEAD",
+        ):
+            with self.subTest(command=command):
+                self.assert_denied(command, "[git-discipline-gate] git push chained after git ", cwd=self.repo)
+
+    def test_standalone_review_fix_commit_in_shared_record_passes_push(self):
+        self.assertTrue(self.reviewed_tree.record_reviewed("earlier", self.repo))
+        (self.repo / "app.py").write_text("v = 2\n")
+        found = self.reviewed_tree.reviewed_fingerprint(self.repo)
+        self.assertIsNotNone(found)
+        top, tree_hash = found
+        shared = self.reviewed_tree.read_shared_reviewed()
+        shared[top] = [*shared.get(top, []), tree_hash]
+        self.reviewed_tree.shared_reviewed_file().write_text(json.dumps(shared) + "\n")
+        git(self.repo, "commit", "-qm", "review fix", "--", "app.py")
+        self.assert_allowed("git push origin HEAD", cwd=self.repo)
+        write_and_commit(self.repo, "app.py", "v = 3\n", "unreviewed")
+        self.assert_denied("git push origin HEAD", "[git-discipline-gate] code changed since the last review",
+                           cwd=self.repo)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,7 @@
 """The ask-findings file names who changed a modified ask: the user for `asks-done --by user`, the session for
 `--by session`, and no one when the state does not say."""
+import contextlib
+import io
 import json
 import os
 import pathlib
@@ -1922,13 +1924,13 @@ class StaleQuoteAskTest(unittest.TestCase):
         question = 'Should the line "the old wording" stay?'
         asks = [ask_entry("quote", "notes.md:1", finding_id="a1b2c3d4e5f60071", question=question, change="keep")]
         packet = {"ask": asks}
+        stderr = io.StringIO()
 
         with unittest.mock.patch.object(review_fix, "packet_repo", return_value=None), \
-                unittest.mock.patch.object(review_fix.review_asks, "supply_finding_ask_ids"), \
-                unittest.mock.patch.object(review_fix.review_asks, "stale_quote_lines") as stale_lines:
+                contextlib.redirect_stderr(stderr):
             review_fix.fill_packet_ask_ids(packet, {})
 
-        stale_lines.assert_not_called()
+        self.assertEqual(stderr.getvalue(), "")
 
     def test_an_ask_quoting_text_still_in_its_file_is_not_reported(self):
         code, output = self.packet_asking_about("the current  wording")

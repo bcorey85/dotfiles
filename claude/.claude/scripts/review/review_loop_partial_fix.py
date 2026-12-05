@@ -195,7 +195,7 @@ class PartialFixRuns:
 
     def settle_saved_after_pass(self, call_name):
         """After the coder pass `call_name` ran: settles the saved record when the pass took its findings."""
-        settled = settle_if_finding_pass(call_name, self.saved_record_texts, self.held_unfixed)
+        settled = settle_if_finding_pass(call_name, self.saved_record_texts, ())
         if settled is None:
             return
         self.pending_record = settled
@@ -207,7 +207,7 @@ class PartialFixRuns:
         the end of the run. Sets the pending record only; the run writes once at its end."""
         if not self.saved_record_texts:
             return
-        held_texts = held_saved_texts(self.saved_record_texts, self.held_unfixed)
+        held_texts = held_saved_texts(self.saved_record_texts, ())
         self.pending_record = PendingRecord(held_texts, {})
         self.saved_record_texts = held_texts
 
@@ -229,7 +229,7 @@ class PartialFixRuns:
         if outside_blocker:
             blocker += " " + outside_blocker
         dead = dead_pass_record(self.repo, call_name, findings, reverted_findings, self.saved_record_texts,
-                                self.held_unfixed, kept_error)
+                                (), kept_error)
         if dead.pending is not None:
             self.pending_record = dead.pending
         return blocker + dead.note

@@ -67,7 +67,7 @@ class AcQuoteRuns:
             return EMPTY_AC_QUOTES
         if not quotes:
             return EMPTY_AC_QUOTES
-        held = self.coder_held_files()
+        held = set()
         paths = [path for path in plan_format.outside_plan_folder(files_in_scope, self.plan) if path not in held]
         texts, spans = {}, {}
         for path in paths:

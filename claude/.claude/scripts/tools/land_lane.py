@@ -22,10 +22,10 @@ Steps, in order:
      else the run stops, since the test result is not for what would be pushed.
   6. `git push <remote> <commit after the merge>:<base>`. A push rejected because <base> moved goes back to step 0;
      three attempts at most.
-  7. `pull_keep_index.py <main>` runs and its exit code is the exit code of this run.
+  7. `git -C <main> pull --rebase=merges --autostash` runs and its exit code is the exit code of this run.
 Every stop in steps 0 to 6 prints the state, then `rerun: <command>` on its own line. A failure in step 7 prints
-none: pull_keep_index.py prints its own recovery.
-Exit 0 prints one summary line, then the output of pull_keep_index.py. Bad arguments print this text to stderr and
+none.
+Exit 0 prints one summary line, then the output of the pull. Bad arguments print this text to stderr and
 exit 2."""
 import argparse
 import os
@@ -50,7 +50,6 @@ DEFAULT_MAIN = "~/dotfiles"
 DEFAULT_BASE = "master"
 DEFAULT_REMOTE = "origin"
 LOG_TAIL_LINES = 20
-PULL_SCRIPT = TOOLS_DIR / "pull_keep_index.py"
 # Words git prints when a push is refused because the remote branch moved.
 REJECTED_WORDS = ("non-fast-forward", "fetch first", "[rejected]")
 GITHUB_RUN = "github-run"
@@ -105,16 +104,27 @@ def dirty_files(repo):
     return codes
 
 
+def dirty_merge_paths(repo, revision):
+    """The paths in `repo` that merging `revision` would touch and that hold local changes."""
+    dirty = script_utils.diff_paths(repo, "HEAD")
+    if dirty is None:
+        raise GitStepError(f"git diff HEAD failed in {repo}")
+    touched = script_utils.diff_paths(repo, f"HEAD...{revision}")
+    if touched is None:
+        raise GitStepError(f"git diff HEAD...{revision} failed in {repo}")
+    untracked = script_utils.untracked_paths(repo)
+    if untracked is None:
+        raise GitStepError(f"git ls-files --others failed in {repo}")
+    return sorted((dirty | set(untracked)) & touched)
+
+
 def preflight(main, *incoming):
     """Stop when <main> holds local changes to a file the pull into <main> brings in. A revision of `incoming` (the
     lane HEAD, <remote>/<base>) is read against <main>'s own HEAD, so commits <main> has not pulled count too; a
     rename's old name counts as well as its new one."""
     overlapping = set()
     for revision in incoming:
-        try:
-            overlapping.update(suite_receipt.dirty_merge_paths(main, revision))
-        except suite_receipt.ReceiptError as error:
-            raise GitStepError(str(error)) from error
+        overlapping.update(dirty_merge_paths(main, revision))
     if not overlapping:
         return
     print("\n".join(f"  {name}" for name in sorted(overlapping)))
@@ -288,14 +298,22 @@ def land(lane, main, remote, base, check_pass=None):
 
 
 def pull_checkout(checkout):
-    """Run pull_keep_index.py on a checkout; its exit code."""
+    """Run `git pull --rebase=merges --autostash` on a checkout when it tracks an upstream; its exit code."""
     sys.stdout.flush()
-    pulled = subprocess.run([sys.executable, str(PULL_SCRIPT), checkout], check=False)
+    has_upstream = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+        capture_output=True, text=True, check=False,
+    )
+    if has_upstream.returncode != 0:
+        return 0
+    pulled = subprocess.run(
+        ["git", "-C", str(checkout), "pull", "--rebase=merges", "--autostash"], check=False
+    )
     return pulled.returncode
 
 
 def pull_main(main_checkout):
-    """Step 7: run pull_keep_index.py on <main>; its exit code."""
+    """Step 7: run `git pull --rebase=merges --autostash` on <main>; its exit code."""
     return pull_checkout(main_checkout)
 
 

@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-938 fix notes
+954 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -15,29 +15,29 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
 | script/review-loop-script | 84 | 2 |
-| script/review-fix | 81 | 1 |
+| script/review-fix | 83 | 3 |
 | script/handback | 61 | 1 |
 | script/review-commit-gate | 46 | 0 |
-| script/full-check | 38 | 2 |
+| script/full-check | 39 | 3 |
 | script/review-loop-gate | 35 | 0 |
+| script/script-utils | 35 | 2 |
 | script/coder-gate | 34 | 1 |
 | script/plan-format | 34 | 3 |
 | script/review-loop | 34 | 0 |
-| script/script-utils | 34 | 1 |
-| script/git-discipline-gate | 30 | 7 |
+| script/git-discipline-gate | 32 | 9 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 2 |
 | script/shell-write-gate | 24 | 0 |
-| script/staged-claim-gate | 23 | 2 |
+| script/staged-claim-gate | 24 | 3 |
 | agent/review-loop | 21 | 1 |
+| script/verify-prep | 21 | 2 |
 | skill/code | 21 | 0 |
-| script/verify-prep | 20 | 1 |
 | script/shell-command | 19 | 0 |
 | script/code-review-start | 18 | 1 |
+| script/verify-log | 18 | 4 |
 | skill/review | 18 | 0 |
+| script/code-wait | 17 | 1 |
 | script/review-launch | 17 | 0 |
-| script/verify-log | 17 | 3 |
-| script/code-wait | 16 | 0 |
 | script/inline-interpreter-hint | 16 | 2 |
 | script/criteria-dry-run | 15 | 0 |
 | script/herdr-worktree | 14 | 3 |
@@ -60,6 +60,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
 | script/herdr-phase-change | 7 | 0 |
+| script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
 | script/rg-path-gate | 7 | 2 |
@@ -84,7 +85,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/format-changed | 5 | 0 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
-| script/hillclimb-reads | 5 | 5 |
 | script/hook-input | 5 | 1 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
@@ -103,11 +103,13 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/announced-step | 3 | 0 |
 | script/calibration-guard | 3 | 0 |
 | script/code | 3 | 0 |
+| script/concentration | 3 | 1 |
 | script/criteria-verdict | 3 | 0 |
 | script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 1 |
 | script/hunk-review-pane | 3 | 0 |
 | script/log-spec-run | 3 | 0 |
+| script/merge-gate | 3 | 3 |
 | script/resolve-task-dir | 3 | 2 |
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
@@ -115,6 +117,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/settings-hook | 3 | 2 |
 | script/shell-command-words | 3 | 0 |
 | script/shell-quoting | 3 | 0 |
+| script/shell-steps | 3 | 1 |
 | script/suite-receipt | 3 | 1 |
 | script/tests-run | 3 | 1 |
 | script/transcript-pages | 3 | 3 |
@@ -129,7 +132,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/calibration-lock | 2 | 0 |
 | script/coder-packet | 2 | 0 |
 | script/commit-gate-dirty | 2 | 0 |
-| script/concentration | 2 | 0 |
 | script/diff-ranges | 2 | 0 |
 | script/directory-emptying-deletes | 2 | 0 |
 | script/emit-orchestration | 2 | 0 |
@@ -153,7 +155,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/rule-anchors | 2 | 0 |
 | script/ruled-change-text | 2 | 0 |
 | script/session-registry | 2 | 0 |
-| script/shell-steps | 2 | 0 |
 | script/signoff-lines | 2 | 0 |
 | script/source-text | 2 | 0 |
 | script/sweep-scratchpads | 2 | 0 |
@@ -172,6 +173,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | agent/test-reviewer | 1 | 0 |
 | method/rg-hidden-sweep | 1 | 0 |
 | method/test-suite | 1 | 0 |
+| rule/claude-md | 1 | 1 |
 | rule/frontend-style | 1 | 0 |
 | rule/toolkit-script-rules | 1 | 0 |
 | script/accepted-failures | 1 | 0 |
@@ -186,6 +188,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/block-credential-read | 1 | 0 |
 | script/branch-ci | 1 | 1 |
 | script/capped-review | 1 | 0 |
+| script/check-parts | 1 | 1 |
 | script/ci-run | 1 | 1 |
 | script/clone-pairs | 1 | 0 |
 | script/close-pass-boxes | 1 | 1 |
@@ -222,7 +225,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/log-agent-usage | 1 | 0 |
 | script/log-skill-use | 1 | 0 |
 | script/merge-built-page | 1 | 0 |
-| script/merge-gate | 1 | 1 |
+| script/merge-gate-revert | 1 | 1 |
 | script/merge-in-progress | 1 | 0 |
 | script/merged-ranges | 1 | 1 |
 | script/nvim-jump | 1 | 0 |
@@ -249,10 +252,12 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/resume-review-gate | 1 | 0 |
 | script/review | 1 | 0 |
 | script/review-fix-names | 1 | 0 |
+| script/review-loop-closure | 1 | 1 |
 | script/review-loop-docs-kind | 1 | 0 |
 | script/review-loop-fix-induced | 1 | 0 |
 | script/review-loop-held | 1 | 0 |
 | script/review-loop-partial-fix | 1 | 0 |
+| script/review-loop-plan | 1 | 1 |
 | script/review-loop-prompts | 1 | 0 |
 | script/review-loop-ruled-out | 1 | 0 |
 | script/review-loop-signoffs | 1 | 0 |

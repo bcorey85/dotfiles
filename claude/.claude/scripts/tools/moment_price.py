@@ -29,6 +29,7 @@ import sys
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import agy_transcripts
 import code_context
 import iso_time
 import read_run_store
@@ -261,11 +262,12 @@ def transcript_files(session):
 
 
 def row_seconds(row, where):
-    """The `timestamp` of a transcript row as epoch seconds; stops when it is missing or not ISO."""
+    """The `timestamp` or `created_at` of a transcript row as epoch seconds; stops when missing or not ISO."""
+    stamp = agy_transcripts.record_timestamp(row)
     try:
-        return transcript_time.epoch_of_timestamp(row.get("timestamp"))
+        return transcript_time.epoch_of_timestamp(stamp)
     except (ValueError, AttributeError):
-        raise StopError(f"{where}: bad timestamp {row.get('timestamp')!r}; expected an ISO timestamp") from None
+        raise StopError(f"{where}: bad timestamp {stamp!r}; expected an ISO timestamp") from None
 
 
 def whole_counts(entry, where):
@@ -324,6 +326,32 @@ def _record_tool_links(kind, row, number, message_id, tool_owner, call_rows, cal
                 call_rows[owner].add(number)
 
 
+def _agy_assistant_call(row, seconds, number):
+    """(message id, Call) of an agy PLANNER_RESPONSE row, or None when it carries no token counts."""
+    input_tokens = row.get("input_tokens")
+    cache_read = row.get("cache_read_tokens")
+    output_tokens = row.get("output_tokens")
+    if not any(isinstance(val, int) and not isinstance(val, bool) for val in (input_tokens, cache_read, output_tokens)):
+        return None
+    model = row.get("model") if isinstance(row.get("model"), str) and row.get("model") else "agy"
+    fresh = input_tokens if isinstance(input_tokens, int) and not isinstance(input_tokens, bool) else 0
+    cached = cache_read if isinstance(cache_read, int) and not isinstance(cache_read, bool) else 0
+    output = output_tokens if isinstance(output_tokens, int) and not isinstance(output_tokens, bool) else 0
+    step = row.get("step_index", number)
+    return f"agy-step-{step}", Call(0, seconds, model, fresh, cached, output, True)
+
+
+def _record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows):
+    """Store one parsed assistant call into the per-message maps and return its message_id."""
+    message_id, call = made
+    start = seconds if previous_seconds is None else min(previous_seconds, seconds)
+    starts.setdefault(message_id, start)
+    calls[message_id] = call
+    call_file.setdefault(message_id, file)
+    call_rows[message_id].add(number)
+    return message_id
+
+
 def read_transcripts(files):
     """The LiveRow list of the calls in the transcript files, each message id once with the tokens of its last row,
     and the seconds of every compaction. A call starts at the latest time of any earlier user or assistant row of its
@@ -337,6 +365,7 @@ def read_transcripts(files):
     for file in files:
         previous_seconds = None
         tool_owner = {}
+        last_agy_message_id = None
         try:
             file_rows = transcript_lines.strict_rows(file)
         except transcript_lines.TranscriptReadError as error:
@@ -346,18 +375,30 @@ def read_transcripts(files):
             kind = row.get("type")
             if kind == "system" and row.get("subtype") == reader_compaction.COMPACT_BOUNDARY:
                 compactions.append(row_seconds(row, where))
+            if kind == "CHECKPOINT":
+                compactions.append(row_seconds(row, where))
+                last_agy_message_id = None
+                continue
+            if kind in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC"):
+                seconds = row_seconds(row, where)
+                if kind == "PLANNER_RESPONSE":
+                    made = _agy_assistant_call(row, seconds, number)
+                    if made is not None:
+                        last_agy_message_id = _record_call(
+                            made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows)
+                elif kind == "GENERIC" and last_agy_message_id is not None:
+                    call_rows[last_agy_message_id].add(number)
+                else:
+                    last_agy_message_id = None
+                previous_seconds = seconds if previous_seconds is None else max(previous_seconds, seconds)
+                continue
             if kind not in script_utils.CONVERSATION_RECORD_TYPES:
                 continue
             seconds = row_seconds(row, where)
             made = assistant_call(row, seconds, where) if kind == "assistant" else None
-            message_id = None
-            if made is not None:
-                message_id, call = made
-                start = seconds if previous_seconds is None else min(previous_seconds, seconds)
-                starts.setdefault(message_id, start)
-                calls[message_id] = call
-                call_file.setdefault(message_id, file)
-                call_rows[message_id].add(number)
+            message_id = (_record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file,
+                                       call_rows)
+                          if made is not None else None)
             _record_tool_links(kind, row, number, message_id, tool_owner, call_rows, call_tools)
             previous_seconds = seconds if previous_seconds is None else max(previous_seconds, seconds)
     rows = []

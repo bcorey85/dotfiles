@@ -21,13 +21,15 @@ _spec.loader.exec_module(merge_gate_paths)
 
 NULL_SHA = "0" * 40
 PLANNED_EXCLUDED_FILES = (
-    "claude/.claude/scripts/tools/merge_gate.py", "claude/.claude/scripts/tools/land_lane.py",
+    "claude/.claude/scripts/tools/merge_gate.py", "claude/.claude/scripts/tools/merge_gate_revert.py",
+    "claude/.claude/scripts/tools/land_lane.py",
     "claude/.claude/scripts/lib/land_lane_calls.py", "claude/.claude/scripts/lib/merge_gate_paths.py",
+    "claude/.claude/scripts/lib/merge_gate_state.py",
     "claude/.claude/scripts/lib/path_list.py", "claude/.claude/scripts/lib/github_run.py",
     "claude/.claude/scripts/tools/suite_receipt.py", "tests/run.sh", ".claude/merge-gate-paths",
     "claude/.claude/scripts/bash-safety-gate.sh", "claude/.claude/scripts/write-edit-safety-gate.sh",
     "claude/.claude/scripts/gates/git_discipline_gate.py", "claude/.claude/scripts/tools/hook-python",
-    "claude/.claude/scripts/tools/pull_keep_index.py", "claude/.claude/scripts/tools/rule-anchors.sh",
+    "claude/.claude/scripts/tools/rule-anchors.sh",
     "claude/.claude/scripts/tools/repo-name", "claude/.claude/scripts/review/verify_common.py")
 SCRIPTS_MD_BEFORE = "# T\n\n## Owners\n\n- Fact one: `lib/a.py`\n"
 
@@ -146,7 +148,41 @@ class ExcludedEntriesTests(unittest.TestCase):
         return merge_gate_paths.excluded_entries(entries, blobs_from(texts or {}))
 
     def test_the_excluded_files_are_the_planned_set(self):
-        self.assertEqual(set(merge_gate_paths.EXCLUDED_FILES), set(PLANNED_EXCLUDED_FILES))
+        expected = merge_gate_paths.STATIC_EXCLUDED_FILES | merge_gate_paths.imported_script_files(
+            merge_gate_paths.IMPORT_WALK_ROOTS
+        )
+        self.assertEqual(set(merge_gate_paths.EXCLUDED_FILES), expected)
+        self.assertTrue(set(PLANNED_EXCLUDED_FILES).issubset(merge_gate_paths.EXCLUDED_FILES))
+        for transitive in (
+            "claude/.claude/scripts/lib/launched_command.py",
+            "claude/.claude/scripts/lib/shell_command.py",
+            "claude/.claude/scripts/lib/shell_command_words.py",
+            "claude/.claude/scripts/lib/shell_statements.py",
+            "claude/.claude/scripts/lib/memory_cap_scope.py",
+            "claude/.claude/scripts/lib/git_raw_diff.py",
+            "claude/.claude/scripts/lib/script_utils.py",
+        ):
+            self.assertIn(transitive, merge_gate_paths.EXCLUDED_FILES)
+
+    def test_import_walk_follows_new_transitive_imports(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            scripts_dir = pathlib.Path(scratch)
+            (scripts_dir / "tools").mkdir()
+            (scripts_dir / "lib").mkdir()
+            (scripts_dir / "tools" / "root_gate.py").write_text("import mid_mod\n")
+            (scripts_dir / "lib" / "mid_mod.py").write_text("from leaf_mod import helper\n")
+            (scripts_dir / "lib" / "leaf_mod.py").write_text("helper = 1\n")
+            walked = merge_gate_paths.imported_script_files(
+                ("claude/.claude/scripts/tools/root_gate.py",), scripts_dir=scripts_dir
+            )
+            self.assertEqual(
+                walked,
+                {
+                    "claude/.claude/scripts/tools/root_gate.py",
+                    "claude/.claude/scripts/lib/mid_mod.py",
+                    "claude/.claude/scripts/lib/leaf_mod.py",
+                },
+            )
 
     def test_every_excluded_file_is_excluded(self):
         for path in sorted(PLANNED_EXCLUDED_FILES):
@@ -237,7 +273,19 @@ class CommittedConfigTests(unittest.TestCase):
     def test_the_committed_path_list_holds_the_planned_entries(self):
         text = (toolkit_paths.REPO_ROOT / merge_gate_paths.GATE_PATHS_FILE).read_text()
         entries = [entry for _, entry in path_list.list_entries(text)]
-        self.assertEqual(entries, ["claude/.claude/scripts/", "tests/scripts/", "docs/changes/"])
+        self.assertEqual(
+            entries,
+            [
+                "claude/.claude/scripts/",
+                "claude/.claude/skills/",
+                "claude/.claude/agents/",
+                "claude/.claude/rules/",
+                "tests/scripts/",
+                "docs/changes/",
+                "docs/rule-anchors.md",
+                "scripts/.local/bin/",
+            ],
+        )
 
 
 class PathListTests(unittest.TestCase):

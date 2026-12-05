@@ -618,11 +618,14 @@ class CheckOutputTest(unittest.TestCase):
 
     def test_a_coloured_no_tests_ran_line_fails_a_django_run_that_exited_zero(self):
         coder_gate = load_coder_gate()
-        output = "\x1b[1mNO TESTS RAN\x1b[0m"
+        command = "printf '\\033[1mNO TESTS RAN\\033[0m\\n'; : manage.py test app"
 
-        failure = coder_gate._failure_of("python manage.py test app", 0, output, check_output.PASSED)
+        with tempfile.TemporaryDirectory() as tmp:
+            run = coder_gate.run_commands({"repoRoot": tmp, "commands": [command]})
 
-        self.assertEqual(coder_gate.GateFailure("python manage.py test app", "exit 0", output), failure)
+        self.assertEqual(len(run.failures), 1)
+        self.assertEqual(run.failures[0].outcome, "exit 0")
+        self.assertIn("NO TESTS RAN", run.failures[0].output)
 
     def test_a_coloured_log_compares_equal_to_the_plain_log(self):
         coloured = ["\x1b[31mFAIL: test_x\x1b[0m", "\x1b[2mAssertionError: boom\x1b[0m"]

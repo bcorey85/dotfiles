@@ -4,11 +4,12 @@
 Lands a lane branch on <remote>/<base> with no user step when every check passes. The main checkout is the top of the
 repo that holds this script. Steps, in order:
   1. The script's repo must not be a linked worktree, and no file the gate runs (this file, every module it imports
-     from the scripts folder, pull_keep_index.py and the modules it imports, repo-name, rule-anchors.sh,
+     from the scripts folder, repo-name, rule-anchors.sh,
      .githooks/change-file-check) may be untracked at HEAD or have local changes in the main checkout; else the run
      stops.
   2. The lane must be inside a git work tree other than the main checkout, and clean.
-  3. `pull_keep_index.py <lane>` runs, so commits pushed to the lane's upstream are read by the checks below.
+  3. `git pull --rebase=merges --autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read by the
+     checks below.
   4. The saved /close-branch credit of the lane is read once, before any merge.
   5. land_lane's steps run (see land_lane.py), with these checks between the merge and the test result, on every pass
      (the path list and the diff are read again after a rejected push). When <remote>/<base> already holds the lane
@@ -19,20 +20,23 @@ repo that holds this script. Steps, in order:
                       <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
-       rule-meter     the diff holds no rule-prose file
+       rule-meter     any rule-prose diff carries rule-meter on/off counts in its change note's Result (or is a
+                      kind: fix wiring edit)
        rule-anchors   `rule-anchors.sh check` passes in the lane
      When any check fails the test result is not asked for and nothing is pushed to <base>.
   6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit.
-  7. `pull_keep_index.py <main>` runs after the push.
+  7. `git pull --rebase=merges --autostash` runs on `<main>` after the push.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
 (`paths` or `excluded` failed: the output names the land_lane.py line; or the GitHub run cannot be started: the
 output has its own `user:` line, which says to start the run by hand on the lane branch), 4 pushed
 but the pull of the main checkout failed (never rerun: the push is done). Every stop except 0, 2 and 4 ends with
 `rerun: <command>`. Every line the gate itself prints starts with `merge_gate: `; land_lane's preflight names, a local
-suite's log tail and pull_keep_index.py's output are passed through."""
+suite's log tail and the pull's output are passed through."""
 import argparse
+import json
 import os
 import pathlib
+import re
 import shlex
 import sys
 from typing import NamedTuple
@@ -42,7 +46,7 @@ sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"),
 import git_raw_diff
 import land_lane
 import merge_gate_paths
-import pull_keep_index
+import merge_gate_state
 import script_utils
 import verify_common
 
@@ -68,7 +72,14 @@ SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
 RUN_CLOSE_BRANCH = "run /close-branch"
 NO_CREDIT_DETAIL = f"no /close-branch review is logged for this tree with no open ask; {RUN_CLOSE_BRANCH}"
-RULE_METER_DETAIL = "a rule edit needs meter evidence the gate does not read yet"
+RULE_METER_DETAIL = "a rule edit needs meter evidence in its change note's Result section (on/off counts)"
+CHANGE_NOTE_PATTERN = re.compile(r"^docs/changes/notes/20[^/]*\.md$")
+RATIO_PATTERN = re.compile(r"\b(\d+)\s*(?:of|/)\s*(\d+)\b", re.IGNORECASE)
+VERDICT_PATTERN = re.compile(r"\b(COMPLIED|VIOLATED)\b")
+ARM_ON_PATTERN = re.compile(r"\b(on|with the rule|new text|rule[- ]on)\b", re.IGNORECASE)
+ARM_OFF_PATTERN = re.compile(r"\b(off|without(?: it| the rule)?|master'?s|rule[- ]off)\b", re.IGNORECASE)
+METER_WORD_PATTERN = re.compile(r"\brule[- ]meter\b", re.IGNORECASE)
+RESULT_SECTION_PATTERN = re.compile(r"^## Result\s*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 
 
 class NothingToLandError(Exception):
@@ -189,10 +200,69 @@ def check_kind_fields(lane):
     return CheckResult(KIND_FIELDS, tail or [f"build_changes.py exited {finished.returncode}"])
 
 
-def check_rule_meter(paths):
+def parse_change_note(text):
+    """Return `(frontmatter_dict, result_section_text)` from a change note."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}, ""
+    meta = {}
+    body_start = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            body_start = index + 1
+            break
+        if ":" not in lines[index]:
+            continue
+        key, raw_value = lines[index].split(":", 1)
+        try:
+            meta[key.strip()] = json.loads(raw_value.strip())
+        except ValueError:
+            continue
+    if body_start is None:
+        return {}, ""
+    body = "\n".join(lines[body_start:])
+    match = RESULT_SECTION_PATTERN.search(body)
+    return meta, (match.group(1).strip() if match else "")
+
+
+def note_has_rule_meter_evidence(text):
+    """True when a change note is a non-rule `fix` wiring edit or carries valid rule-meter counts in Result."""
+    meta, result = parse_change_note(text)
+    if meta.get("kind") == "fix":
+        return True
+    if not result:
+        return False
+    ratios = [
+        (int(num), int(den))
+        for num, den in RATIO_PATTERN.findall(result)
+        if int(den) >= 1 and int(num) <= int(den)
+    ]
+    verdicts = VERDICT_PATTERN.findall(result)
+    if len(ratios) < 2 and len(verdicts) < 2:
+        return False
+    evidence = meta.get("evidence") or []
+    evidence_names_meter = any(isinstance(item, str) and METER_WORD_PATTERN.search(item) for item in evidence)
+    names_both_arms = bool(ARM_ON_PATTERN.search(result) and ARM_OFF_PATTERN.search(result))
+    return evidence_names_meter or names_both_arms
+
+
+def changed_note_entries(entries):
+    """Raw diff entries that add or modify a change note under docs/changes/notes/20*.md."""
+    return [
+        entry for entry in entries
+        if entry.status in ("A", "M") and any(CHANGE_NOTE_PATTERN.match(path) for path in entry.paths)
+    ]
+
+
+def check_rule_meter(lane, entries, paths):
     prose = merge_gate_paths.rule_prose_paths(paths)
     if not prose:
         return CheckResult(RULE_METER, [])
+    note_entries = changed_note_entries(entries)
+    for entry in note_entries:
+        text = land_lane.land_git(lane, "cat-file", "blob", entry.new_sha).stdout
+        if note_has_rule_meter_evidence(text):
+            return CheckResult(RULE_METER, [])
     return CheckResult(RULE_METER, [*prose, RULE_METER_DETAIL])
 
 
@@ -222,7 +292,7 @@ def static_checks(credit, credited_head, main):
             check_verify_branch(credit, credited_head, lane, base_ref, vouched.head),
             check_change_file(lane, main, base_ref, vouched.head),
             check_kind_fields(lane),
-            check_rule_meter(paths),
+            check_rule_meter(lane, entries, paths),
             check_rule_anchors(lane, main),
         ]
         for result in results:
@@ -257,8 +327,6 @@ def trusted_files(main):
         module_path = pathlib.Path(module_file).resolve()
         if scripts in module_path.parents:
             found.add(module_path)
-    pull_keep_index_path = pathlib.Path(pull_keep_index.__file__).resolve()
-    found.add(pull_keep_index_path)
     found.add(scripts / "tools" / "repo-name")
     found.add(main_top / RULE_ANCHORS_RELATIVE)
     found.add(main_top / CHANGE_FILE_CHECK)
@@ -326,9 +394,25 @@ def refused_dispatch_line(lane):
             "the lane branch, then rerun")
 
 
+def main_gate_path():
+    """The gate script path in the main checkout, even when invoked from a linked worktree's copy."""
+    script = pathlib.Path(__file__).resolve()
+    top = script_utils.repo_root(TOOLS_DIR)
+    if top is None:
+        return str(script)
+    checkout = script_utils.main_checkout_dir(top)
+    if checkout is None:
+        return str(script)
+    try:
+        relative = script.relative_to(top.resolve())
+    except ValueError:
+        return str(script)
+    return str(checkout.folder.resolve() / relative)
+
+
 def rerun_line(lane, args):
     """The line that reruns the gate on the lane, the way this run was asked to."""
-    script_path = str(pathlib.Path(__file__).resolve())
+    script_path = main_gate_path()
     command = shlex.join(["python3", script_path, lane, "--base", args.base, "--remote", args.remote])
     return f"rerun: {command}"
 
@@ -358,20 +442,35 @@ def print_stop(stop, lane, main, args):
 
 
 def finish_landing(landed, main, args):
-    """Print the summary of a pushed pass and pull the main checkout; the exit code."""
+    """Print the summary of a pushed pass, record the gate merge, and pull the main checkout; the exit code."""
+    merge_gate_state.record_merge(landed.commit, args.base)
     short = landed.commit[:7]
     say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
     if land_lane.pull_main(str(main)) == 0:
         return EXIT_LANDED
-    quoted_command = shlex.join(["python3", str(land_lane.PULL_SCRIPT), str(main)])
+    quoted_command = shlex.join(["git", "-C", str(main), "pull", "--rebase=merges", "--autostash"])
     say(f"{args.base} pushed {short}; main checkout pull failed: {quoted_command}")
     return EXIT_PULL_FAILED
+
+
+def stop_if_paused():
+    """Raise LandError when the pause file exists or the 30-day revert rate triggers a self-pause."""
+    pause_path = merge_gate_state.pause_file_path()
+    reason = merge_gate_state.pause_reason()
+    if reason is None:
+        _reading, reason = merge_gate_state.check_and_self_pause()
+    if reason is None:
+        return
+    raise land_lane.LandError(
+        f"merge gate is paused ({reason}); pause file: {pause_path} "
+        "(run `merge_gate_revert.py resume` or remove the file to resume)")
 
 
 def land_with_checks(lane, args):
     """Steps 1 to 6, the push and the pull of the main checkout; the exit code."""
     main = None
     try:
+        stop_if_paused()
         main = trusted_main()
         lane = lane_top_outside_main(lane, main)
         land_lane.stop_on_dirty_lane(lane)

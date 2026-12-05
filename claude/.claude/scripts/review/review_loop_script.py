@@ -80,7 +80,6 @@ import full_check_gate
 import handback
 import loop_transcript
 import plan_format
-import review_loop_held
 import review_loop_outside_writes
 import review_loop_ruled_out
 import review_loop_scope_guard
@@ -484,10 +483,7 @@ class LoopRun(
         self.given_base = ""  # the --base as given when the review base replaced it; "" when it did not
         self.only_files = []  # the files the caller scoped the review to; [] is every changed file
         self.gate_commands = []  # the caller's scoped test commands, which name the tests no fix pass may remove
-        # files held from this run, which no reviewer reads; coder_held_files are the ones no coder pass may edit
-        self.held_files = set()
         self.pending_record = None  # the partial-fix record to save when the run ends; None leaves it as it is
-        self.held_holders, self.held_unfixed = {}, []  # {path: holder row}; findings on a file a named session holds
         self.ruled_out = set()  # files the user ruled out of scope: never reviewed, never sent to a coder
         # the user named tests: every scoped run reports runner counts and stops on an unrun command, a command
         # error or a setup fault, and a converged run with no untested fix runs them too
@@ -498,12 +494,7 @@ class LoopRun(
         # The plan's folder holds the plan documents, not the change. A file the caller named stays in scope.
         if not self.only_files:
             files = plan_format.outside_plan_folder(files, self.plan)
-        return script_utils.without_paths(files, self.held_files | self.ruled_out)
-
-    def coder_held_files(self):
-        """The held files a holder row proves. A held file with no holder row may go to the coder, so the coder's
-        prompt and snapshots leave it out."""
-        return {path for path in self.held_files if path in self.held_holders}
+        return script_utils.without_paths(files, self.ruled_out)
 
     def format_reviewed_files(self, check_command):
         """Run the formatters the repo configures on the reviewed and touched files, so the tree the hand-back records
@@ -595,13 +586,6 @@ class LoopRun(
             removal = guard.restore()
             review_loop_untracked.note_removal(f"review{self.iter_count}-reviewers({roles})", removal)
 
-    def owned_files(self):
-        """The files the run owns, for telling a held file's tail from an owned file's tail. It needs no git call,
-        and it is empty when no file is held."""
-        if not self.held_files:
-            return set()
-        return set(self.only_files) | self.files_touched
-
     def keep_open(self, findings):
         """Adds each of `findings` to open_fixes that it does not already hold: a finding is open once."""
         self.open_fixes += [finding for finding in findings if finding not in self.open_fixes]
@@ -611,27 +595,27 @@ class LoopRun(
         self.open_fixes = [item for item in self.open_fixes if not matches_any_finding(item, findings)]
 
     def sendable(self, items, check_signoffs=True):
-        """A Sendable (kept, held, ruled, signoff). A held one with a holder row goes to held_unfixed with the holder
-        as its reason: no coder gets it. One on a ruled-out file goes to skipped_fp with that reason. With
+        """A Sendable (kept, held, ruled, signoff). One on a ruled-out file goes to skipped_fp with that reason. With
         `check_signoffs`, one that hits a recorded ruling goes to the asks, or to the hand-back edits when it was
         user- or session-ruled, except a session-ruled one on a user's sign-off line, which stays an ask."""
         split = review_loop_ruled_out.skip_ruled_out(items, self.ruled_out, self.skipped_fp, self.repo)
         self.given_skipped += split.recorded
-        kept, held_items = review_loop_held.skip_held_items(
-            split.kept, self.held_files, self.owned_files(), self.held_unfixed, self.repo, self.held_holders
-        )
+        kept = split.kept
         signoff = []
         if check_signoffs:
             kept, signoff = self.split_signoff_items(kept)
-        return Sendable(kept, held_items, split.ruled, signoff)
+        return Sendable(kept, [], split.ruled, signoff)
 
     def without_held_findings(self, review):
-        """The review without its fixes, asks and nits on held or ruled-out files: fixes and asks with a holder go to
-        held_unfixed, those on a ruled-out file to skipped_fp, nits to nits."""
-        kept_nits, held_nits = review_loop_held.split_held_findings(
-            review["nit"], self.held_files | self.ruled_out, self.owned_files(), self.repo
-        )
-        new_nits = [nit for nit in held_nits if nit not in self.nits]
+        """The review without its fixes, asks and nits on ruled-out files: fixes and asks go to skipped_fp, nits to
+        nits."""
+        kept_nits, ruled_nits = [], []
+        for nit in review["nit"]:
+            if script_utils.matching_repo_path(nit.path, self.ruled_out, self.repo) is None:
+                kept_nits.append(nit)
+            else:
+                ruled_nits.append(nit)
+        new_nits = [nit for nit in ruled_nits if nit not in self.nits]
         self.nits += new_nits
         self.tallies["nit"] += len(new_nits)
         kept_fixes = self.sendable(review["fix"]).kept
@@ -701,7 +685,7 @@ class LoopRun(
         outside the reviewed repo (the file is left as written). A pass that stops on a stray file or an outside write
         adds its changed files to files_touched before it raises; on return the caller adds them."""
         finding_paths = [
-            review_loop_held.held_path_in_repo(finding.path, self.repo) for finding in findings if finding.path
+            script_utils.path_in_repo(finding.path, self.repo) for finding in findings if finding.path
         ]
         diff_files = self.review_scope()
         files_in_scope = list(dict.fromkeys([*diff_files, *finding_paths]))
@@ -721,7 +705,7 @@ class LoopRun(
             self.keep_open(findings)
             raise CoderFailedError(coder_failure_blocker(call_name, error, scope_guard_failed=True)) from error
         guard = review_loop_ruled_out.begin_pass(
-            self.repo, self.out, call_name, self.ruled_out, diff_files, issue_texts, self.coder_held_files()
+            self.repo, self.out, call_name, self.ruled_out, diff_files, issue_texts, ()
         )
         try:
             self.snapshot_approval_blobs()
@@ -745,7 +729,6 @@ class LoopRun(
                     prompt,
                     self.repo,
                     self.out,
-                    self.coder_held_files(),
                     guard,
                     model=self.coder_model,
                     scope_guard=scope_guard,
@@ -776,7 +759,7 @@ class LoopRun(
         rules. A ruled-out file is put back, a held file a holder row proves is left and noted; one with no holder row
         is the coder's to change. A later-phase edit stops the loop. A file the sign-off snapshot holds is guarded
         only on its sign-off lines; its other lines stay as the pass left them."""
-        return {*files_in_scope, *self.files_touched, *self.held_files, *self.ruled_out, *self.later_phase_files}
+        return {*files_in_scope, *self.files_touched, *self.ruled_out, *self.later_phase_files}
 
     def coder_brief(self, call_name, findings, nits, files_in_scope, issue_texts, named):
         """The coder's prompt for one pass, written under the pass's brief folder."""
@@ -789,7 +772,7 @@ class LoopRun(
             self.gate_env,
             self.later_phase_files,
             self.guidance,
-            self.coder_held_files(),
+            (),
             no_code_numbers(findings),
             named,
             self.ruled_out,
@@ -1025,7 +1008,7 @@ class LoopRun(
             "post_cap_passes": list(self.post_cap_passes),
             "fixed": self.fixed,
             "skipped_fp": self.skipped_fp,
-            "held_unfixed": self.held_unfixed,
+            "held_unfixed": [],
             "blockers": self.remaining if self.status in handback.BLOCKER_STATUSES else [],
             "plan_impacts": self.plan_impacts,
             "no_code_ruling_broken": self.no_code_broken,

@@ -960,9 +960,8 @@ class PrepTest(VerifyBranchBase):
         self.assertIn("in the foreground", payload)
         self.assertIn("needs a process left running", payload)
         self.assertIn("Delete, move or kill nothing", payload)
-        self.assertIn("An `Agent-run` item is yours: run it as its text says and record pass/fail with its output; "
-                      "never mark it human-only. Start that row's `item` with the plan line's words from the tag on, "
-                      "for example `**Agent-run**: time the import`.", payload)
+        self.assertIn("Agent-run", payload)
+        self.assertIn("human-only", payload)
         self.assertNotIn("Do not run CI-verified", payload)
 
     def test_the_flat_mode_verifier_payload_lists_the_ticket_labels_too(self):

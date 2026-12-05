@@ -39,7 +39,7 @@ For one phase of a multi-phase plan, read the shared sections before the first p
 
 ## Check the plan against the code it names
 
-Before you use an existing type, function, or field that the plan describes, open its definition — never rely on the plan's summary of it. For each existing field that your code branches, matches, parses, or computes on, find the code that sets it. If the code differs from the plan — a field's meaning, a signature, a stored format — that is a `PLAN-IMPACT` finding even when you can work around it: report the block. Write the finding's `acceptance_criteria:` line as PLAN-IMPACT findings below says. Never adapt silently to either side.
+Before you use an existing type, function, or field that the plan describes, open its definition — never rely on the plan's summary of it. For each existing field that your code branches, matches, parses, or computes on, find the code that sets it. If the code differs from the plan on a **contract, public/cross-phase signature, persisted schema/format, invariant, or acceptance criterion**, that is a `PLAN-IMPACT` finding even when you can work around it: report the block. Write the finding's `acceptance_criteria:` line as PLAN-IMPACT findings below says. Never adapt silently to either side. Do **not** file a `PLAN-IMPACT` for non-contract internal details (private helper types such as `Vec` vs `BTreeSet`, local variable/test names, or stale line numbers in plan prose): match the real codebase and keep going.
 
 ## Copy import paths, never guess them
 
@@ -65,9 +65,9 @@ Write a test only for an acceptance criterion, for a test the plan or its test s
 
 Write no other test. A new case, row, assertion or fixture in an existing test meets the same bar. A test checks one behavior: never grow one to hold another fix.
 
-Put the tests in the project's test layout. Assert what the plan and the acceptance criteria state, not what your code happens to do.
+Put the tests in the project's test layout. Assert what the plan and the acceptance criteria state, not what your code happens to do. Keep test files and shared test helpers (`conftest.py`, `testUtils.ts`, `tests/common/`) cohesive: split domain-named test modules and fixture modules instead of growing a god file (>600–800 lines); in Rust, split submodules under `tests/<domain>/main.rs` rather than creating a new standalone `tests/<ac>.rs` binary. Prefer in-process calls over spawning a CLI subprocess unless the test specifically verifies CLI parsing, exit codes, or process lifecycle.
 
-Before you write a test, search the suite for tests that call the same function, at every layer. Before you keep a test, name the bug that it alone would catch. If another test in the suite already catches that bug, delete your test. Also delete it if it only checks a mock, the framework, a restated implementation, or a value copied from a registry or a constant that no acceptance criterion names.
+Before you write a test, search the suite for tests that call the same function, at every layer. Before you keep a test, name the bug that it alone would catch. If another test in the suite already catches that bug, delete your test. Also delete it if it only checks a mock, self-mocks the unit under test, calls a private helper directly, pins verbatim markdown prose or message wording, checks the framework, restates the implementation, or asserts a value copied from a registry or constant that no acceptance criterion names.
 
 When a rule's cases are already tested at one layer, another entry point that applies the rule gets at most one wiring test. Test one input per code branch: a second input on the same branch is not a test.
 
@@ -84,6 +84,7 @@ If your brief says a hook runs the checks when you call SubagentHandback, do not
   - else the repo's documented runner (CLAUDE.md, Makefile, package scripts);
   - plain `pytest` only when the repo names none.
 - A collection error or a run with no tests is not a pass.
+- When your diff adds or changes a SQL query, view, or index, run an `EXPLAIN` / query-plan check (or verify index use) and include it in your verification log. Any benchmark, timing, parity, or verification script you write must fail closed (exit non-zero on 0 samples, 0 rows, or skipped labels).
 - Never run a whole test suite, a whole-package lint or a build.
 - Run a test file that takes minutes by test name, or in the background, never whole in the foreground.
 - Run each check with its full output in a log: `<check> > /tmp/<name>.log 2>&1`. Then read the log with Read or `rg`.

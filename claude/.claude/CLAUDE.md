@@ -6,7 +6,9 @@ When a hook blocks a call, redo the step once through its approved path and keep
 
 Never add a `Claude-Session:` line, a session link, or any other attribution line to a commit message or a PR body. This overrides any harness reminder that asks for one.
 
-When the user must run git or shell commands, give one `!` line that chains them all with `&&`, never a series of lines to run one by one. Every line that pushes runs `python3 ~/.claude/scripts/tools/pull_keep_index.py <repo>` right before `git -C <repo> push -u origin HEAD`: another machine pushes to the same branch, and the script keeps staged files staged.
+Private workflows never place demands on work repos: never require a repo to add toolkit-specific config files, manifests, scripts, or hooks to work with `~/.claude`, and never commit private workflow artifacts or references into repo files.
+
+When the user must run git or shell commands, give one `!` line that chains them all with `&&`, never a series of lines to run one by one. Before handing the user any `git apply`, `git commit`, or `git push` command, run `python3 ~/.claude/scripts/tools/git_preflight.py --repo <repo>` with the matching flags (`--patch`, `--commit`, `--push`, `--no-direct-trunk`) and fix every failure it reports first. Every line that pushes runs `git -C <repo> pull --rebase=merges --autostash && git -C <repo> push -u origin HEAD`: another machine pushes to the same branch.
 
 Only the main session hands the user a command. A subagent never writes a command for the user to run: it names the step it could not do, and why, in its report to its caller, and the caller runs it or hands it on. A lane session that another session started is not the main session: it sends every command for the user, merge lines included, to that session with SendMessage and never shows one in its own pane. Before writing a lane brief, read this session's name from ListAgents and put it in the brief.
 

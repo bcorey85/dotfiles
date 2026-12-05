@@ -29,6 +29,7 @@ import sys
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import agy_transcripts
 import bash_call
 import iso_time
 import lane_sessions
@@ -53,6 +54,12 @@ SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]+")
 SCRIPT = page_print.SCRIPT
 DONE = 0
 STOPPED = 1
+# Measured per-page Sonnet reader tokens from run 11da15ff8f47 (993 pages, 146 readers:
+# 11,115,168 fresh / 87,281,686 cache read / 580,252 output = 98,977,106 total).
+READER_FRESH_PER_PAGE = 11_194
+READER_CACHE_READ_PER_PAGE = 87_897
+READER_OUTPUT_PER_PAGE = 584
+MAIN_TURNS_PER_READER = 2
 
 
 class StopError(Exception):
@@ -79,9 +86,18 @@ def parse_bound(text, flag):
 
 
 def item_id_of(transcript_file):
-    """The item id of a transcript: `transcript:` and its path below the projects folder. The prefix keeps an id from
-    starting with `-`, so a command line reads it as a positional word."""
-    relative = pathlib.Path(transcript_file).relative_to(session_registry.projects_dir()).as_posix()
+    """The item id of a transcript: `transcript:` and its path below the projects or agy brain folder. The prefix keeps
+    an id from starting with `-`, so a command line reads it as a positional word."""
+    path = pathlib.Path(transcript_file)
+    projects = session_registry.projects_dir()
+    if path.is_relative_to(projects):
+        relative = path.relative_to(projects).as_posix()
+        return f"{run_rendering.TRANSCRIPT}:{relative}"
+    brain = agy_transcripts.brain_dir()
+    if path.is_relative_to(brain):
+        relative = path.relative_to(brain).as_posix()
+        return f"{run_rendering.TRANSCRIPT}:agy/{relative}"
+    relative = path.relative_to(projects).as_posix()
     return f"{run_rendering.TRANSCRIPT}:{relative}"
 
 
@@ -234,6 +250,19 @@ def count_lines(run, summaries):
     return lines
 
 
+def projected_cost_line(groups):
+    """Projected readers, pages and tokens for `list`, from the per-page rates of run 11da15ff8f47."""
+    readers = len(groups)
+    pages = sum(last - first + 1 for ranges in groups.values() for _item, first, last in ranges)
+    fresh = pages * READER_FRESH_PER_PAGE
+    cache_read = pages * READER_CACHE_READ_PER_PAGE
+    output = pages * READER_OUTPUT_PER_PAGE
+    total = fresh + cache_read + output
+    main_turns = readers * MAIN_TURNS_PER_READER
+    return (f"projected cost: {readers} readers, {pages} pages, ~{total:,} Sonnet tokens "
+            f"({fresh:,} fresh / {cache_read:,} cache read / {output:,} output), ~{main_turns} main turns")
+
+
 def list_text(run, summaries, notes):
     """The lines `list` prints. `notes` are not saved: they hold what was read from transcripts."""
     lines = [f"run {run['run_id']}"]
@@ -243,6 +272,7 @@ def list_text(run, summaries, notes):
     total_left_out = collections.defaultdict(lambda: [0, 0])
     transcripts = run_rendering.counted_transcripts(run, summaries)
     lines.append(f"transcripts: {len(transcripts)}")
+    lines.append(projected_cost_line(run["groups"]))
     for number, entry in enumerate(run["items"], 1):
         summary = summaries.get(entry["item"])
         if summary is None or summary.page_chars:
@@ -284,8 +314,11 @@ def new_run(args):
     """(run dict, notes) of a `list` with no `--run`."""
     scope = start_scope(args.sessions)
     for session_id in scope["explicit"] or [scope["current"]]:
-        if not session_registry.session_transcripts(session_id):
-            raise StopError(f"session {session_id} has no transcript under {session_registry.projects_dir()}")
+        has_claude = bool(session_registry.session_transcripts(session_id))
+        has_agy = agy_transcripts.transcript_path(session_id) is not None
+        if not has_claude and not has_agy:
+            raise StopError(f"session {session_id} has no transcript under {session_registry.projects_dir()} "
+                            f"or {agy_transcripts.brain_dir()}")
     since_epoch = parse_bound(args.since, "--since") if args.since is not None else None
     until_epoch = parse_bound(args.until, "--until") if args.until is not None else None
     window_end = until_epoch if until_epoch is not None else datetime.datetime.now(datetime.timezone.utc).timestamp()
@@ -772,8 +805,20 @@ class ItemJudgment(NamedTuple):
     not_looked_up: int
 
 
+def is_shared_group(run, group):
+    """Whether `group` holds only shared prompt-block items, which `check` does not require a reader to open."""
+    ranges = run["groups"].get(group)
+    if not ranges:
+        return False
+    prefix = f"{transcript_pages.SHARED_ITEM_PREFIX}:"
+    return all(item.startswith(prefix) for item, _first, _last in ranges)
+
+
 def judge_rendered_item(run, entry, rendering, covered, rows, verdicts, not_held):
-    """The ItemJudgment of one item's rendering (None: the item is gone)."""
+    """The ItemJudgment of one item's rendering (None: the item is gone). Shared prompt-block items are boilerplate
+    and need no reader."""
+    if entry["kind"] == run_rendering.SHARED:
+        return ItemJudgment([], 0, 0, 0)
     if rendering is None:
         line = f"{run_rendering.entry_label(entry)} ({entry['agent_type']}): gone from the disk since it was listed"
         return ItemJudgment([line], 0, 0, 0)
@@ -807,9 +852,10 @@ def assemble_tally(run, known, judgments):
 
 
 def missing_moment_lists(run, moment_rows):
-    """The problem line of each group of the run that has no done row."""
+    """The problem line of each non-shared group of the run that has no done row."""
     done = reader_moments.done_groups(moment_rows)
-    return [f"group {group}: no moments list is saved" for group in run["groups"] if group not in done]
+    return [f"group {group}: no moments list is saved" for group in run["groups"]
+            if not is_shared_group(run, group) and group not in done]
 
 
 def check_text(run, tally, transcripts, notes, moment_lines):
@@ -859,7 +905,8 @@ def cmd_check(args):
     moment_rows = reader_moments.load_moments(args.run)
     tally.problems.extend(missing_moment_lists(run, moment_rows))
     listed = run_rendering.counted_transcripts(run, summaries)
-    counts_line = reader_moments.counts_text(args.run, run["groups"], moment_rows)
+    reader_groups = {group: ranges for group, ranges in run["groups"].items() if not is_shared_group(run, group)}
+    counts_line = reader_moments.counts_text(args.run, reader_groups, moment_rows)
     kinds_line = reader_moments.kinds_text(moment_rows)
     moment_lines = [counts_line, kinds_line]
     if not tally.problems:

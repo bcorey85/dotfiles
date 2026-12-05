@@ -62,9 +62,10 @@ from harness_limits import BACKGROUND_AFTER_SECONDS
 from review_fix_state import defer_instruction
 from review_loop_post_cap import cap_summary_line
 
-# Stay under harness_limits.BACKGROUND_AFTER_SECONDS: past it the harness moves the call to the background,
-# where the fork cannot read its result.
-WAIT_SECONDS = BACKGROUND_AFTER_SECONDS - 30
+# Stay under both the harness's BACKGROUND_AFTER_SECONDS (180 s) and a subagent's Bash tool timeout
+# (120 s default; forks commonly pass 110-115 s) so the wait returns in the foreground instead of being
+# moved to the background.
+WAIT_SECONDS = min(BACKGROUND_AFTER_SECONDS - 30, 90)
 POLL_SECONDS = 5
 # How long a finished agent's empty report is re-read before it counts as no report.
 SETTLE_SECONDS = 3
@@ -420,7 +421,8 @@ def phase_review_output(repo):
     review_output = phase_dir(repo) / REVIEW_OUTPUT
     if not review_output.exists():
         return ""
-    return review_output.read_text()
+    text = review_output.read_text()
+    return text if text.strip() else ""
 
 
 def phase_review(repo):
@@ -741,7 +743,7 @@ def follow_run(repo, run, words, launched_folder):
 
     def next_step():
         empty.extend(write_finished_reports(run, pairs))
-        return bool(empty) or bool(unanswered_requests(run, pairs)) or not run.running()
+        return bool(empty) or bool(unanswered_requests(run, pairs)) or not run.running() or bool(run.final_output())
 
     if not script_utils.wait_for(next_step, WAIT_SECONDS, POLL_SECONDS):
         print(STILL_WORKING)
@@ -752,7 +754,7 @@ def follow_run(repo, run, words, launched_folder):
                          f"`{run.command}` with the new agentId in place of the old one."]))
         return 1
 
-    if not run.running():
+    if not run.running() or run.final_output():
         code = print_ended_loop_and_held(repo, run, launched_folder)
         if code != 0 or launched_folder is not None:
             return code

@@ -248,19 +248,17 @@ class AcQuoteSnapshotTest(unittest.TestCase):
         self.assertEqual(snapshot.texts, {"app.py": "limit = 3\n"})
         self.assertEqual(snapshot.spans, {"app.py": {"limit = 3": ["AC1"]}})
 
-    def test_a_file_in_the_plan_folder_and_a_held_file_are_left_out(self):
+    def test_a_file_in_the_plan_folder_is_left_out(self):
         plan = "docs/plans/limits/plan.md"
         plan_folder = self.repo / "docs" / "plans" / "limits"
         plan_folder.mkdir(parents=True)
         (plan_folder / "plan.md").write_text("# Plan\n\n## Phase 1: Limits\n\nSet the limit.\n")
         (plan_folder / "acceptance-criteria.md").write_text('- **AC1** — the limit stays "limit = 3" in app.py\n')
         (plan_folder / "notes.md").write_text("limit = 3\n")
-        for name in ("app.py", "held.py"):
-            (self.repo / name).write_text("limit = 3\n")
+        (self.repo / "app.py").write_text("limit = 3\n")
         run = SnapshotRun(self.repo, plan)
-        run.held = {"held.py"}
 
-        snapshot = run.ac_quote_snapshot(["app.py", "held.py", "docs/plans/limits/notes.md"])
+        snapshot = run.ac_quote_snapshot(["app.py", "docs/plans/limits/notes.md"])
 
         self.assertEqual(list(snapshot.texts), ["app.py"])
 

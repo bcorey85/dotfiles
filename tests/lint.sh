@@ -59,6 +59,26 @@ runStep() {
     esac
 }
 
+# runTestQuality <args>...: runs tests/test_quality.py when present and records failures like runStep.
+runTestQuality() {
+    if [ ! -f "$repoRoot/tests/test_quality.py" ]; then
+        return 0
+    fi
+    local stepExit=0
+    python3 "$repoRoot/tests/test_quality.py" "$@" | tee "$stepLog" || stepExit="${PIPESTATUS[0]}"
+    if [ "$stepExit" -eq 0 ]; then
+        return 0
+    fi
+    lintStatus=1
+    local errorCount
+    errorCount="$(sed -n 's/^Found \([0-9][0-9]*\) errors\{0,1\}\..*/\1/p' "$stepLog" | tail -n 1)"
+    case "$errorCount" in
+        "") failedSteps+=("test quality (failed, no error count)") ;;
+        1) failedSteps+=("test quality (1 error)") ;;
+        *) failedSteps+=("test quality ($errorCount errors)") ;;
+    esac
+}
+
 # The C901 sites as a concise list, without ruff's "Found N errors" line, which reads like a failure.
 reportComplexity() {
     local reportLines
@@ -93,9 +113,14 @@ finish() {
 }
 
 if [ "$#" -eq 0 ]; then
-    runStep "ruff rules" claude/.claude/scripts claude/.claude/skills scripts/.local/lib tests/scripts tests/duplicate_code.py
+    ruffTargets=(claude/.claude/scripts claude/.claude/skills scripts/.local/lib tests/scripts tests/duplicate_code.py)
+    if [ -f "$repoRoot/tests/test_quality.py" ]; then
+        ruffTargets+=(tests/test_quality.py)
+    fi
+    runStep "ruff rules" "${ruffTargets[@]}"
     reportComplexity
     runStep "complexity gate" --select C901 "${gatedFiles[@]}"
+    runTestQuality
     finish
 fi
 
@@ -129,4 +154,5 @@ runStep "ruff rules" "${givenFiles[@]}"
 if [ "${#givenGatedFiles[@]}" -gt 0 ]; then
     runStep "complexity gate" --select C901 "${givenGatedFiles[@]}"
 fi
+runTestQuality "${givenFiles[@]}"
 finish

@@ -16,16 +16,22 @@ part, docs first; otherwise with `No part over 40%.` Lines added to a file that 
 oversized.
 """
 import pathlib
+import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
-from numstat import added_lines_by_group
+from numstat import added_lines_by_group, changed_lines_by_path
 from script_utils import git_output, rounded_percent
 from source_paths import is_counted_source, is_doc_path, is_test_path, is_uncounted_path
 
 MODULE_TRIGGER_LINES = 100
 BRANCH_TRIGGER_LINES = 300
 SPLIT_SHARE_LIMIT = 40
+GODFILE_LINE_LIMIT = 800
+TEST_HELPER_SINK_LIMIT = 500
+TEST_HELPER_SINK_BASENAMES = frozenset({"conftest.py", "testutils.ts", "testutils.tsx", "test_utils.py",
+                                        "test_helpers.py"})
+RUST_MOD_COMMON = re.compile(r"\bmod\s+common\s*;")
 SPLIT_PARTS = ("docs", "tests", "code")
 OVERSIZED_PARTS = ("docs", "tests")
 USAGE = "usage: concentration.py <base-sha>"
@@ -60,8 +66,68 @@ def concentration_gate(repo_dir, base):
         trigger = "concentrated"
     elif branch >= BRANCH_TRIGGER_LINES:
         trigger = "distributed"
-    return {"module": module, "largest": largest, "branch": branch, "trigger": trigger,
-            "split": split_counts(numstat_text), "new_split": split_counts(new_files_numstat)}
+    new_paths = set(changed_lines_by_path(new_files_numstat))
+    return {
+        "module": module,
+        "largest": largest,
+        "branch": branch,
+        "trigger": trigger,
+        "split": split_counts(numstat_text),
+        "new_split": split_counts(new_files_numstat),
+        "godfiles": godfile_warnings(repo_dir, numstat_text, new_paths),
+        "test_fanout": rust_test_fanout_warnings(repo_dir, new_paths),
+    }
+
+
+def is_test_helper_sink(path):
+    pure = pathlib.PurePosixPath(path)
+    if pure.name.lower() in TEST_HELPER_SINK_BASENAMES:
+        return True
+    return path == "tests/common/mod.rs"
+
+
+def committed_file_text(repo_dir, path):
+    return git_output(repo_dir, "show", f"HEAD:{path}")
+
+
+def godfile_warnings(repo_dir, numstat_text, new_paths):
+    warnings = []
+    for path, (added, deleted) in sorted(changed_lines_by_path(numstat_text).items()):
+        net_growth = added - deleted
+        if path in new_paths or net_growth <= 0:
+            continue
+        if is_uncounted_path(path) or is_doc_path(path):
+            continue
+
+        text = committed_file_text(repo_dir, path)
+        if text is None:
+            continue
+        line_count = len(text.splitlines())
+        limit = TEST_HELPER_SINK_LIMIT if is_test_helper_sink(path) else GODFILE_LINE_LIMIT
+        if line_count > limit:
+            warnings.append(
+                f"GODFILE: {path} ({line_count} lines, +{net_growth}, limit {limit}): "
+                "split a domain-named sibling module instead of appending."
+            )
+    return warnings
+
+
+def rust_test_fanout_warnings(repo_dir, new_paths):
+    if not (repo_dir / "Cargo.toml").is_file():
+        return []
+
+    warnings = []
+    for path in sorted(new_paths):
+        parts = pathlib.PurePosixPath(path).parts
+        if len(parts) != 2 or parts[0] != "tests" or not path.endswith(".rs"):
+            continue
+        text = committed_file_text(repo_dir, path)
+        if text is not None and RUST_MOD_COMMON.search(text):
+            warnings.append(
+                f"TEST-FANOUT: {path} adds a standalone Rust integration binary importing mod common; "
+                "add a submodule under an existing tests/<domain>/main.rs instead."
+            )
+    return warnings
 
 
 def split_counts(numstat_text):
@@ -120,6 +186,8 @@ def main(argv):
 
     print(gate_line(gate))
     print(split_line(gate["split"], gate["new_split"]))
+    for warning in gate["godfiles"] + gate["test_fanout"]:
+        print(warning)
 
 
 if __name__ == "__main__":

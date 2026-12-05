@@ -1320,6 +1320,59 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("mid-transcript group: starts at page ", second.stdout)
         self.assertIn("earlier pages 1-", second.stdout)
 
+    def test_check_passes_without_opening_shared_group(self):
+        run, saved, _sessions = self.shared_run()
+        self.assertIn("shared1", saved["groups"])
+        for group, ranges in saved["groups"].items():
+            if group.startswith("shared"):
+                continue
+            pages = sum(last - first + 1 for _item, first, last in ranges)
+            shown = self.run_script("next", run, group)
+            for _page in range(pages):
+                body_lines = [line for line in shown.stdout.splitlines() if not line.startswith("===")]
+                shown = self.run_script("next", run, group, "--quote", body_lines[-1][-40:])
+                self.assertEqual(shown.returncode, 0, shown.stderr)
+            self.save_done(run, group)
+        checked = self.run_script("check", run)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+
+    def test_next_prints_group_done_only_after_last_page_and_check_flags_unprinted(self):
+        rows = [user_row(f"page-marker-{index}-" + ("y" * 100 + "\n") * 230, stamp=stamp_at(index))
+                for index in range(1, 5)]
+        run, listed = self.start(rows)
+        total = self.page_total(listed)
+        self.assertGreaterEqual(total, 4)
+        shown = self.run_script("next", run, "t1")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        for _page_number in range(1, total):
+            self.assertNotIn("was read", shown.stdout)
+            self.assertNotIn("is done", shown.stdout)
+            checked = self.run_script("check", run)
+            self.assertEqual(checked.returncode, 1)
+            self.assertIn("not printed", checked.stdout)
+            body_lines = [line for line in shown.stdout.splitlines() if line and not line.startswith("===")]
+            shown = self.run_script("next", run, "t1", "--quote", body_lines[-1][-40:])
+            self.assertEqual(shown.returncode, 0, shown.stderr)
+        final_lines = [line for line in shown.stdout.splitlines() if line and not line.startswith("===")]
+        done = self.run_script("next", run, "t1", "--quote", final_lines[-1][-40:])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("every page of group t1 was read", done.stdout)
+
+    def test_base64_blob_row_renders_as_quotable_placeholder(self):
+        import base64
+
+        payload = base64.b64encode(bytes(range(256)) * 20).decode("ascii")
+        rows = [user_row("render screenshot"), result_row(payload, stamp_at(1))]
+        run, _listed = self.start(rows)
+        shown = self.run_script("next", run, "t1")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertNotIn(payload[:100], shown.stdout)
+        placeholder = re.search(r"\[base64 payload, \d+ bytes, not printed\]", shown.stdout)
+        self.assertIsNotNone(placeholder, shown.stdout)
+        quoted = self.run_script("next", run, "t1", "--quote", placeholder.group(0))
+        self.assertEqual(quoted.returncode, 0, quoted.stderr)
+        self.assertIn("every page of group t1 was read", quoted.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

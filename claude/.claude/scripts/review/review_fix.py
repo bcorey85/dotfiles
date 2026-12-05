@@ -53,7 +53,7 @@ still judges.
                                          (it prints the stored launch line again). A retry with outcomes that
                                          differ from the ones already logged is refused (exit 2); --correct
                                          changes an answer of the current packet once every ask of the first
-                                         asks-done has logged and until its fix run launches (printed or not).
+                                         asks-done has logged, before or after its fix run launches.
                                          `ACTION: launch-fix-run` when the run has no
                                          launch flags on record: the findings file is written and the line is
                                          `review_fix.py launch --fix <file> [--user-ruled <N>]... --iter <n>
@@ -68,12 +68,14 @@ still judges.
                                          change is conditional ("if not confirmed, revert X") is refused with
                                          exit 2 and nothing logged:
                                          answer it with '{modified}:<the change to make, with no condition>'.
-                                         --correct <outcome>... re-answers the asks until the packet's fix run
-                                         has launched: it logs a row for each changed ask (an unchanged ask keeps
-                                         its earlier decider), rewrites the findings file
-                                         and prints the launch line (`ACTION: done` when no ask is left to
-                                         apply). It refuses after the launch, at stage plan-impact or redispatch,
-                                         while the first asks-done has unlogged asks, and for another packet.
+                                         --correct <outcome>... re-answers the asks of the current packet
+                                         before or after its fix run launches: it logs a row for each changed
+                                         ask (an unchanged ask keeps its earlier decider), rewrites the findings
+                                         file from unlaunched answers, and prints the launch line (`ACTION:
+                                         done` when no unlaunched ask is left to apply). It refuses while
+                                         another unrelated packet's fix run is pending, at stage plan-impact or
+                                         redispatch, while the first asks-done has unlogged asks, and for
+                                         another packet.
                                          --by is required: user when the user gave the answer, session when the
                                          session ruled on the asks itself. A call without it exits 2 and logs nothing.
                                          A user ruling given to another live session: add to --by user
@@ -171,6 +173,7 @@ from review_fix_state import (
     DEFER_LINE_PREFIX,
     PLAN_IMPACT_FILED_AT_KEY,
     REVIEW_FIX_COMMAND,
+    StateRefusalError,
     UsageError,
     add_carried_keys,
     argument_parser,
@@ -975,6 +978,9 @@ def main():
     except PacketError as error:
         stop_for_parse_failure(error, error.raw)
         mark_parse_failed()
+        return 2
+    except StateRefusalError as error:
+        print_action("stop-usage", f"review_fix.py {command}: {error}")
         return 2
     except UsageError as error:
         print_action("stop-usage", f"review_fix.py {command}: {error}", "Fix the call and run it again.")

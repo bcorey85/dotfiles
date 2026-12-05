@@ -277,6 +277,39 @@ class AnnouncedStepTest(unittest.TestCase):
     def test_subagent_stop_passes(self):
         self.assert_passes("Next I'll look at the reviewer nits.", event="SubagentStop")
 
+    def test_forked_skill_launch_passes_report_promise_and_blocks_without_launch(self):
+        records = [
+            {"type": "user", "message": {"role": "user", "content": "run /code"}},
+            {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "tu-skill-1", "name": "Skill", "input": {"skill": "code"}}]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "tu-skill-1", "content": "forked"}]},
+             "toolUseResult": {"status": "forked", "background": True, "agentId": "fork-1"}},
+        ]
+        transcript = self.tmp / "forked_skill.jsonl"
+        transcript.write_text("".join(json.dumps(entry) + "\n" for entry in records))
+        message = "I'll report the results once the run hands back."
+        self.assert_passes(message, transcript_path=transcript)
+        self.assert_passes("I'll report the results.", transcript_path=transcript)
+        self.assert_blocks("I'll report the results.", transcript_path=self.write_turn(launches=False))
+
+    def test_background_bash_build_passes_and_blocks_without_launch(self):
+        self.assert_passes("I'm building the app.", transcript_path=self.write_turn())
+        self.assert_blocks("I'm building the app.", transcript_path=self.write_turn(launches=False))
+
+    def test_interpretation_reading_as_passes_while_reading_a_file_or_later_step_blocks(self):
+        self.assert_passes("I'm reading 'can' as 'can't'.")
+        self.assert_passes("I am reading that as a no.")
+        self.assert_blocks("I'm reading the log file.")
+        self.assert_blocks("I'm reading 'can' as 'can't', and I'll fix the parser.")
+
+    def test_proposed_plan_asking_for_go_ahead_passes_and_without_ask_blocks(self):
+        plan = "1. I'll add the parser.\n2. I'll wire the hook.\n3. I'll run the tests.\n\nSay go and I'll start."
+        self.assert_passes(plan)
+        self.assert_passes("1. I'll add the parser.\n2. I'll wire the hook.\n\nReply yes to proceed.")
+        self.assert_passes("1. I'll add the parser.\n2. I'll wire the hook.\n\nApprove this plan?")
+        self.assert_blocks("1. I'll add the parser.\n2. I'll wire the hook.\n3. I'll run the tests.")
+
 
 if __name__ == "__main__":
     unittest.main()

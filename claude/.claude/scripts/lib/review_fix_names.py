@@ -32,6 +32,15 @@ FINDINGS_PACKET_KEY = "ask_findings_packet_id"
 # Who ruled on each ask, a list with one entry per ask: set by the first asks-done of the packet, then reset to the
 # decider of each ask a later `asks-done --correct` re-answers, so a session correction drops that ask's `--user-ruled`.
 ASKS_DECIDED_BY_KEY = "asks_decided_by"
+# The packet that held the current packet's user-only asks, once answered: it leaves waiting_packets and stays here
+# so both packets of the pair share one unlaunched fix run in either answer order.
+ANSWERED_HELD_KEY = "answered_held_packet"
+# True on a packet once a fix run carrying its asks has launched.
+ASKS_LAUNCHED_KEY = "asks_launched"
+# Ask indexes of a packet currently written into the pending findings file, moved into ASKS_LAUNCHED_INDEXES on launch.
+PENDING_INDEXES_KEY = "asks_pending_indexes"
+# Ask indexes of a packet whose current answer already launched in a fix run.
+LAUNCHED_INDEXES_KEY = "asks_launched_indexes"
 # The indexes of the approval asks asks-done put back to their pre-pass text: they hold nothing for the coder, and a
 # retry of the call keeps them.
 RESTORED_INDEXES_KEY = "restored_approval_indexes"

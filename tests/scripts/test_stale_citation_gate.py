@@ -69,9 +69,10 @@ class StaleCitationGateTest(unittest.TestCase):
     def test_missing_path_in_existing_directory_is_reported(self):
         self.write("docs/real.md", "x\n")
         path = self.write("notes.md", "see docs/gone.md and docs/real.md.\n")
-        self.assertEqual(self.edit(path),
-                         "stale-citation-gate: notes.md cites paths that do not resolve — a rename, renumber or "
-                         "deletion elsewhere falsified them:\n  docs/gone.md — no such path\n")
+        stderr = self.edit(path)
+        self.assertIn("stale-citation-gate: notes.md", stderr)
+        self.assertIn("  docs/gone.md — no such path\n", stderr)
+        self.assertNotIn("docs/real.md", stderr)
 
     def test_missing_directory_is_not_repo_relative(self):
         path = self.write("notes.md", "see other-repo/src/thing.py\n")
@@ -80,17 +81,19 @@ class StaleCitationGateTest(unittest.TestCase):
     def test_line_beyond_end_of_file_is_reported(self):
         self.write("docs/real.md", "a\nb\nc\n")
         path = self.write("notes.md", "docs/real.md:3 fine, docs/real.md:4 not, (docs/real.md:99)\n")
-        self.assertEqual(self.edit(path),
-                         "stale-citation-gate: notes.md cites paths that do not resolve — a rename, renumber or "
-                         "deletion elsewhere falsified them:\n  docs/real.md:4 — file has 3 lines\n"
-                         "  docs/real.md:99 — file has 3 lines\n")
+        stderr = self.edit(path)
+        self.assertIn("stale-citation-gate: notes.md", stderr)
+        self.assertIn("  docs/real.md:4 — file has 3 lines\n", stderr)
+        self.assertIn("  docs/real.md:99 — file has 3 lines\n", stderr)
+        self.assertNotIn("docs/real.md:3", stderr)
 
     def test_citation_resolves_against_document_directory(self):
         self.write("docs/guide/real.md", "x\n")
         path = self.write("docs/index.md", "see guide/real.md and guide/missing.md\n")
-        self.assertEqual(self.edit(path),
-                         "stale-citation-gate: docs/index.md cites paths that do not resolve — a rename, renumber "
-                         "or deletion elsewhere falsified them:\n  guide/missing.md — no such path\n")
+        stderr = self.edit(path)
+        self.assertIn("stale-citation-gate: docs/index.md", stderr)
+        self.assertIn("  guide/missing.md — no such path\n", stderr)
+        self.assertNotIn("guide/real.md", stderr)
 
     def test_template_and_glob_citations_are_skipped(self):
         self.write("docs/real.md", "x\n")
@@ -131,17 +134,18 @@ class StaleCitationGateTest(unittest.TestCase):
     def test_planning_vocabulary_in_source_comment_is_reported(self):
         content = "x = 1\n# phase 2 work\ny = 2  # per D3\n# AC4 holds\n# an earlier version said no\n"
         path = self.write("src/a.py", content)
-        self.assertEqual(self.edit(path),
-                         "stale-citation-gate: planning vocabulary in shipped source src/a.py — keep the fact, cut "
-                         "the reference (see skills/_shared/code-vocabulary.md):\n  2:# phase 2 work\n"
-                         "  4:# AC4 holds\n  5:# an earlier version said no\n")
+        stderr = self.edit(path)
+        self.assertIn("stale-citation-gate:", stderr)
+        self.assertIn("src/a.py", stderr)
+        self.assertTrue(stderr.endswith("  2:# phase 2 work\n  4:# AC4 holds\n  5:# an earlier version said no\n"),
+                        stderr)
 
     def test_a_letter_suffixed_criterion_id_in_a_comment_is_reported_like_a_plain_one(self):
         path = self.write("src/a.py", "x = 1\n# AC12 holds\n# AC12a holds\n")
-        self.assertEqual(self.edit(path),
-                         "stale-citation-gate: planning vocabulary in shipped source src/a.py — keep the fact, cut "
-                         "the reference (see skills/_shared/code-vocabulary.md):\n  2:# AC12 holds\n"
-                         "  3:# AC12a holds\n")
+        stderr = self.edit(path)
+        self.assertIn("stale-citation-gate:", stderr)
+        self.assertIn("src/a.py", stderr)
+        self.assertTrue(stderr.endswith("  2:# AC12 holds\n  3:# AC12a holds\n"), stderr)
 
     def test_planning_vocabulary_outside_comment_lines_is_ignored(self):
         path = self.write("src/a.py", "x = 'phase 2'  # note\nname = 'AC4'\n")

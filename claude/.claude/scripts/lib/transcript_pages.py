@@ -13,6 +13,7 @@ import hashlib
 import json
 import re
 
+import agy_transcripts
 import api_error_stop
 import script_utils
 import steering_files
@@ -49,6 +50,10 @@ IDS_KIND = "ids"
 NON_TEXT_KIND = "non-text fields"
 DIGEST_PATH = re.compile(r"(?:hash|digest)(?:\[\d+\])*$", re.IGNORECASE)
 HEX_STRING = re.compile(r"[0-9a-fA-F]{32,}")
+BASE64_MIN_CHARS = 512
+BASE64_MIN_DISTINCT = 16
+DATA_URI_BASE64 = re.compile(r"data:([A-Za-z0-9.+/-]+);base64,([A-Za-z0-9+/_-]{512,}={0,2})")
+BASE64_BLOB = re.compile(r"(?<![A-Za-z0-9+/=_-])([A-Za-z0-9+/]{512,}={0,2})(?![A-Za-z0-9+/=_-])")
 CHUNK_JOIN_CHARS = 200000
 CHUNK_SEPARATOR = "\x00"
 ID_KEY = re.compile(r"id|uuid|signature|.*_id|.*_uuid|.*(Id|ID|Uuid|UUID)")
@@ -133,6 +138,35 @@ def check_quote(body, quote):
 def _base64_note(media_type, data):
     """How unprinted base64 data is described: its media type and decoded size."""
     return f"{media_type or 'unknown media type'}, {len(data) * 3 // 4} bytes, not printed"
+
+
+def _looks_like_base64_blob(payload):
+    """Whether a long contiguous base64-alphabet string has the character mix of binary base64 rather than filler."""
+    if len(set(payload)) < BASE64_MIN_DISTINCT:
+        return False
+    has_upper = any("A" <= ch <= "Z" for ch in payload)
+    has_lower = any("a" <= ch <= "z" for ch in payload)
+    has_digit = any("0" <= ch <= "9" for ch in payload)
+    return has_upper and has_lower and has_digit
+
+
+def _replace_data_uri(match):
+    return f"[{_base64_note('base64 ' + match.group(1), match.group(2))}]"
+
+
+def _replace_base64_blob(match):
+    payload = match.group(1)
+    if not _looks_like_base64_blob(payload):
+        return payload
+    return f"[{_base64_note('base64 payload', payload)}]"
+
+
+def scrub_base64_text(text):
+    """Replace large base64 data URIs and bare base64 binary payloads in text with a short quotable placeholder."""
+    if len(text) < BASE64_MIN_CHARS:
+        return text
+    text = DATA_URI_BASE64.sub(_replace_data_uri, text)
+    return BASE64_BLOB.sub(_replace_base64_blob, text)
 
 
 def _scrub_images(value, inside_image=False):
@@ -399,10 +433,10 @@ class _Renderer:
         self.row_starts.append((self.length, number))
         if record is not None and not record.get("isMeta"):
             row_kind = record.get("type")
-            if row_kind == "user" and _has_human_text(record):
+            if (row_kind == "user" and _has_human_text(record)) or row_kind == "USER_INPUT":
                 self.human_turn_offsets.append(self.length)
                 self.turn_offsets.append(self.length)
-            elif row_kind == "assistant":
+            elif row_kind in ("assistant", "PLANNER_RESPONSE"):
                 self.turn_offsets.append(self.length)
         self._rendered_row(number, line, record, time_text, unfinished)
 
@@ -444,6 +478,8 @@ class _Renderer:
     def _body(self, kind, line, record):
         if kind in script_utils.CONVERSATION_RECORD_TYPES:
             self._conversation(record)
+        elif agy_transcripts.is_agy_record(record):
+            self._agy_row(kind, record)
         elif kind == "attachment":
             self._attachment(record)
         elif kind in TEXT_FIELD_KINDS:
@@ -452,6 +488,49 @@ class _Renderer:
             self._printed_strings(kind, line, record, TRANSPORT_STRING_MIN)
         else:
             self._emit_block("json", _json(record))
+
+    def _agy_row(self, kind, record):
+        usage_fields = {k: record[k] for k in ("input_tokens", "cache_read_tokens", "output_tokens") if k in record}
+        if usage_fields:
+            usage_size = utf8_size(_json(usage_fields))
+            self._count_left_out("usage", usage_size)
+        if kind == "PLANNER_RESPONSE":
+            self._agy_planner(record)
+        elif kind == "GENERIC":
+            self._agy_generic(record)
+        else:
+            content = record.get("content")
+            if isinstance(content, str) and content:
+                self._emit_block("text", content)
+            elif content is not None:
+                self._emit_block("json", _json(content))
+
+    def _agy_planner(self, record):
+        thinking = record.get("thinking")
+        if isinstance(thinking, str) and thinking:
+            self._emit("[thinking]\n")
+            self._emit_block("thinking", thinking)
+        content = record.get("content")
+        if isinstance(content, str) and content:
+            self._emit_block("text", content)
+        for tool_call in record.get("tool_calls") or []:
+            if not isinstance(tool_call, dict):
+                self._emit_block("json", _json(tool_call))
+                continue
+            name = tool_call.get("name", "")
+            args = agy_transcripts.decode_tool_args(tool_call.get("args"))
+            self._tool_use({"name": name, "input": args})
+
+    def _agy_generic(self, record):
+        error = record.get("error")
+        self._emit("[tool_result is_error]\n" if error else "[tool_result]\n")
+        content = record.get("content")
+        if isinstance(content, str) and content:
+            self._emit_block("tool_result", content)
+        elif content is not None:
+            self._emit_block("tool_result", _json(content))
+        if error:
+            self._emit_block("tool_result", error if isinstance(error, str) else _json(error))
 
     def _printed_strings(self, kind, line, record, minimum):
         """Print each string of the row that is at least `minimum` characters and, for a transport row, equals no
@@ -673,7 +752,7 @@ class _Renderer:
 
     def _emit_block(self, kind, text, undecodable=False):
         """Print `text` and a newline, or a pointer when a block of REPEAT_MIN_CHARS or more printed before."""
-        text = escape_text(text, undecodable)
+        text = scrub_base64_text(escape_text(text, undecodable))
         if len(text) < REPEAT_MIN_CHARS:
             self._remember(text)
             self._emit(text + "\n")
@@ -722,7 +801,7 @@ def _usable_timestamp(record):
     time of the row before it."""
     if api_error_stop.record_epoch(record) is None:
         return None
-    return record["timestamp"]
+    return agy_transcripts.record_timestamp(record)
 
 
 class RowClock:

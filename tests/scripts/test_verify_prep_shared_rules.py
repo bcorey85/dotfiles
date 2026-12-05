@@ -1,18 +1,26 @@
 """One criteria grammar for plan_check and verify-prep, and the review-neutral folder of the tree fingerprint."""
+import json
+import os
 import pathlib
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import unittest.mock
 
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
+import full_check_receipt
 import plan_format
+import script_utils
 import verify_common
 
 PLAN_CHECK = toolkit_paths.CODE_DIR / "plan_check.py"
+VERIFY_PREP = toolkit_paths.REVIEW_DIR / "verify-prep"
 SPEC = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n## Phase 1: First\n\nx\n\n"
         "## Acceptance Criteria\n\nSee the criteria file.\n")
 NUMBERED = "1. **AC1** — the first thing.\n2. **AC2** — the second thing.\n"
@@ -112,6 +120,114 @@ class ReviewNeutralFolderTest(unittest.TestCase):
         (self.repo / "docs" / "other" / "guide.md").write_text("two\n")
 
         self.assertNotEqual(self.fingerprint(), before)
+
+
+class VerifyPrepFullCheckAndHelpTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = pathlib.Path(folder.name)
+        self.repo = self.tmp / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        (self.repo / "app.py").write_text("x = 1\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "base")
+        git(self.repo, "checkout", "-q", "-b", "feature")
+        (self.repo / "app.py").write_text("x = 2\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "change")
+        self.ticket = self.tmp / "00-ticket.md"
+        self.ticket.write_text("# Ticket\n\n## Acceptance Criteria\n\n- Works\n")
+        self.state_dir = self.tmp / "state"
+        self.bin_dir = self.tmp / "bin"
+        self.bin_dir.mkdir()
+
+    def write_stub(self, name, body):
+        script = self.bin_dir / name
+        script.write_text("#!/bin/sh\n" + body)
+        script.chmod(script.stat().st_mode | stat.S_IEXEC)
+        return script
+
+    def run_prep(self, *args, with_bin=False):
+        env = {**os.environ, "VERIFY_STATE_DIR": str(self.state_dir)}
+        if with_bin:
+            env["PATH"] = f"{self.bin_dir}:{os.environ.get('PATH', '')}"
+        else:
+            env["PATH"] = str(self.bin_dir)
+            for tool in ("git", "bash", "sh"):
+                resolved = subprocess.run(["which", tool], capture_output=True, text=True, check=True).stdout.strip()
+                target = self.bin_dir / tool
+                if not target.exists():
+                    target.symlink_to(resolved)
+        return subprocess.run(
+            [sys.executable, str(VERIFY_PREP), *args],
+            cwd=self.repo, capture_output=True, text=True, env=env,
+        )
+
+    def test_verify_prep_help_prints_usage_and_exits_zero(self):
+        done = self.run_prep("--help", with_bin=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("verify-prep", done.stdout)
+
+    def test_read_ledger_stops_immediately_on_no_cache_meta(self):
+        self.write_stub("ledger", 'echo "open_ready: the cache file has no cache_meta" >&2\nexit 75\n')
+        env_patch = unittest.mock.patch.dict(os.environ, {"PATH": str(self.bin_dir)})
+        started = time.monotonic()
+        with env_patch, self.assertRaises(script_utils.LedgerBusyError) as raised:
+            script_utils.read_ledger(["yield", "--review-trees"], wait_seconds=90)
+        elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 2.0)
+        self.assertIn("0 s of pauses", str(raised.exception))
+
+    def test_verify_prep_payload_uses_passed_local_receipt(self):
+        before = self.run_prep("--base", "main", "--ticket-file", str(self.ticket))
+        self.assertEqual(before.returncode, 0, before.stderr)
+        self.assertIn("FULL CHECK: no valid receipt", before.stdout)
+        self.assertNotIn("  full check:", before.stdout)
+
+        run_id = full_check_receipt.write_started_row(self.repo, "pytest", "pytest", source="repo")
+        tree = full_check_receipt.current_tree(self.repo)
+        full_check_receipt.write_finished_row(self.repo, run_id, "passed", 0, False, False, True, tree, "")
+        after = self.run_prep("--base", "main", "--ticket-file", str(self.ticket))
+        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertIn("FULL CHECK: valid for this tree", after.stdout)
+        self.assertIn("  full check: passed receipt valid for this tree", after.stdout)
+        self.assertIn("take this receipt as the result of any listed check that is the repo's full suite", after.stdout)
+
+    def test_verify_prep_uses_stubbed_gh_run_for_full_check(self):
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True,
+                              check=True).stdout.strip()
+        passed_runs = [{"databaseId": 987654, "status": "completed", "conclusion": "success",
+                        "headSha": head, "name": "script-tests"}]
+        self.write_stub("gh", f"printf '%s\\n' '{json.dumps(passed_runs)}'\n")
+        passed = self.run_prep("--base", "main", "--ticket-file", str(self.ticket), with_bin=True)
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertIn("FULL CHECK: valid for this tree (GitHub run 987654 passed", passed.stdout)
+        self.assertIn("  full check: GitHub run 987654 passed for this tree", passed.stdout)
+
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs" / "note.md").write_text("note\n")
+        git(self.repo, "add", "docs/note.md")
+        git(self.repo, "commit", "-q", "-m", "notes only")
+        notes_only = self.run_prep("--base", "main", "--ticket-file", str(self.ticket), with_bin=True)
+        self.assertEqual(notes_only.returncode, 0, notes_only.stderr)
+        self.assertIn("FULL CHECK: valid for this tree (GitHub run 987654 passed", notes_only.stdout)
+
+        running_runs = [{"databaseId": 111222, "status": "in_progress", "conclusion": "",
+                         "headSha": head, "name": "script-tests"}]
+        self.write_stub("gh", f"printf '%s\\n' '{json.dumps(running_runs)}'\n")
+        running = self.run_prep("--base", "main", "--ticket-file", str(self.ticket), with_bin=True)
+        self.assertEqual(running.returncode, 0, running.stderr)
+        self.assertIn("FULL CHECK: GitHub run 111222 not passed", running.stdout)
+        self.assertIn("  full check: GitHub run 111222 is in_progress; the suite criterion is not done.",
+                      running.stdout)
+
+        self.write_stub("gh", "printf '[]\\n'\n")
+        empty = self.run_prep("--base", "main", "--ticket-file", str(self.ticket), with_bin=True)
+        self.assertEqual(empty.returncode, 0, empty.stderr)
+        self.assertIn("FULL CHECK: no valid receipt", empty.stdout)
+        self.assertNotIn("  full check:", empty.stdout)
 
 
 if __name__ == "__main__":

@@ -313,8 +313,8 @@ def main(argv=None):
         exit_code = 1
 
     status = handback.load(message)["status"]
-    (out / "packet.txt").write_text(message + "\n")
     write_handback_rows(args, message, status, outcome["ask_rows"], outcome["unreviewed_fix"])
+    script_utils.write_text_atomically(out / "packet.txt", message + "\n")
     write_usage_row(repo, started, CALLS)
     print(message)
     return exit_code

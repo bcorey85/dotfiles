@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import re
+import select
 import shlex
 import shutil
 import signal
@@ -277,10 +278,23 @@ def text_similarity(first, second):
     return difflib.SequenceMatcher(None, first, second, autojunk=False).ratio()
 
 
+STDIN_READY_TIMEOUT_SECONDS = 0.1
+
+
 def piped_stdin_text():
-    """The text on stdin; empty when stdin is a terminal or closed."""
+    """The text on stdin; empty when stdin is a terminal, closed, or an open pipe/socket with no data ready."""
     stream = sys.stdin
     if stream is None or stream.isatty():
+        return ""
+    try:
+        descriptor = stream.fileno()
+    except (AttributeError, OSError, ValueError):
+        return stream.read()
+    try:
+        ready, _, _ = select.select([descriptor], [], [], STDIN_READY_TIMEOUT_SECONDS)
+    except (OSError, ValueError):
+        return stream.read()
+    if not ready:
         return ""
     return stream.read()
 

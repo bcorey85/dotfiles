@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1411 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1412 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [A no-findings report reaches an empty disposition with no session](notes/2026-12-04-a-no-findings-report-reaches-an-empty-disposition.md).
+Latest change: 2026-12-04, [piped_stdin_text returns empty when an open stdin pipe has no data](notes/2026-12-04-piped-stdin-text-returns-empty-when-an-open-stdin.md).
 
 ## Top gains
 

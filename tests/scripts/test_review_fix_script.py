@@ -2390,6 +2390,26 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("ACTION: render-and-finish", output)
 
+    def test_open_empty_stdin_pipe_returns_within_five_seconds_and_reads_saved_handback(self):
+        self.seed()
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        self.addCleanup(os.close, write_fd)
+        done = subprocess.run(
+            ["python3", "-I", str(SCRIPT), "packet", "--skill", "review"],
+            cwd=self.repo,
+            stdin=read_fd,
+            text=True,
+            capture_output=True,
+            env=self.environment(),
+            timeout=5,
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("ACTION: render-and-finish", done.stdout)
+        piped_code, piped_output = self.packet(BLOCKER)
+        self.assertEqual(piped_code, 0, piped_output)
+        self.assertIn("auth bypass needs a design decision", piped_output)
+
     def test_a_clean_hand_back_flagged_as_unreviewed_stops_with_a_re_dispatch_instruction(self):
         self.unreviewed_loop("a1")
         code, output = self.packet("")

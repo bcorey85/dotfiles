@@ -54,6 +54,8 @@ def record_epoch(record):
     """The record's timestamp in epoch seconds, or None when it has none or it does not parse."""
     stamp = record.get("timestamp")
     if not isinstance(stamp, str):
+        stamp = record.get("created_at")
+    if not isinstance(stamp, str):
         return None
     try:
         return transcript_time.epoch_of_timestamp(stamp)

@@ -517,7 +517,7 @@ class MergeGateTest(unittest.TestCase):
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
         self.assert_failed_check(finished, "verify-branch")
-        self.assertIn("run /verify-branch", finished.stdout)
+        self.assertIn("run /close-branch", finished.stdout)
         self.credit_lane(asks=["an open ask"])
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
@@ -695,7 +695,7 @@ class MergeGateTest(unittest.TestCase):
         self.assert_nothing_landed(finished, 1, before)
         self.assertTrue((self.lane / "tests/scripts/unreviewed.txt").exists())
         self.assert_failed_check(finished, "verify-branch")
-        self.assertIn("run /verify-branch", finished.stdout)
+        self.assertIn("run /close-branch", finished.stdout)
 
     def test_a_merge_commit_left_on_the_lane_fails_verify_branch(self):
         self.ready_lane()
@@ -706,7 +706,7 @@ class MergeGateTest(unittest.TestCase):
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
         self.assert_failed_check(finished, "verify-branch")
-        self.assertIn("run /verify-branch", finished.stdout)
+        self.assertIn("run /close-branch", finished.stdout)
 
     def test_a_review_measured_from_an_unreviewed_base_fails_verify_branch_and_lands_nothing(self):
         self.lane_change("tests/scripts/unreviewed.txt", "unreviewed\n")

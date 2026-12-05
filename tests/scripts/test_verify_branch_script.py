@@ -2233,7 +2233,7 @@ class ClosePassRowTest(ClosePassRowHelpers, VerifyBranchBase):
         self.assertIn("Inside /close-branch Step 5, leave the row out", stderr)
         self.assertEqual(1, stderr.count("leave the row out"))
         self.assertNotIn("leave the row out", stderr.split("Anywhere else")[1])
-        self.assertIn("Anywhere else (/verify-branch included), finish the pass and tick the boxes, or send the row "
+        self.assertIn("Anywhere else, finish the pass and tick the boxes, or send the row "
                       "as `partial`", stderr)
 
     def test_ticked_boxes_and_only_exempt_open_boxes_log_done_as_before(self):

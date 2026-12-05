@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1435 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1436 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Clear master CI blockers: deduplicate run_git and shape_rust_sql helpers, update herdr lane close test](notes/2026-12-04-clear-master-ci-blockers-deduplicate-run-git-and.md).
+Latest change: 2026-12-04, [Replace stale /verify-branch instructions with /close-branch](notes/2026-12-04-replace-stale-verify-branch-instructions-with.md).
 
 ## Top gains
 

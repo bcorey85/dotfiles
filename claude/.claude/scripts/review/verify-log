@@ -292,6 +292,7 @@ def log_review(args, context, top):
     credit_reviewed_tree(top)
 
     context[vc.REVIEW_LOGGED_TREE] = fingerprint
+    context["reviewLoggedHead"] = context["head"]
     open_asks = [log_text(finding["desc"], None) for finding in findings if finding["actioned"] == ASK]
     context[vc.REVIEW_ASKS] = open_asks
     context.pop(vc.REVIEW_ASKS_RULED_TREE, None)
@@ -499,6 +500,13 @@ def log_rows(args, context, top):
     def record(write):
         if write.get("marksLogged"):
             context["logged"] = True
+            context["lastVerify"] = {
+                "head": context["head"],
+                "rows": [
+                    {"item": row["item"], "verdict": row["verdict"], "evidence": row.get("evidence", "")}
+                    for row in rows
+                ],
+            }
         if write.get("escapeKey"):
             context["escapes"].append(write["escapeKey"])
         vc.save_context(state_path, context)

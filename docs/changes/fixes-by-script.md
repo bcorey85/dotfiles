@@ -7,14 +7,14 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-955 fix notes
+958 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
-| script/review-loop-script | 84 | 2 |
+| script/review-loop-script | 85 | 3 |
 | script/review-fix | 83 | 3 |
 | script/handback | 61 | 1 |
 | script/review-commit-gate | 46 | 0 |
@@ -29,8 +29,8 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/pull-keep-index | 24 | 2 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 3 |
+| script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
-| script/verify-prep | 21 | 2 |
 | skill/code | 21 | 0 |
 | script/shell-command | 19 | 0 |
 | script/code-review-start | 18 | 1 |
@@ -48,11 +48,11 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/lane-status | 11 | 2 |
 | script/log-escape | 11 | 0 |
 | script/comment-bloat-gate | 10 | 0 |
+| script/herdr-worktree-prune | 10 | 5 |
 | script/memory-cap-scope | 10 | 2 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 1 |
 | script/herdr-lane-resume | 9 | 3 |
-| script/herdr-worktree-prune | 9 | 4 |
 | script/phase-asks | 9 | 0 |
 | script/phase-start | 9 | 1 |
 | script/check-scope | 8 | 0 |
@@ -68,6 +68,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | skill/refactor | 7 | 0 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 1 |
+| script/deferred-push-check | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
 | script/herdr-worktree-watch | 6 | 1 |
@@ -80,7 +81,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/shell-statements | 6 | 0 |
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |
-| script/deferred-push-check | 5 | 0 |
 | script/fork-children | 5 | 0 |
 | script/format-changed | 5 | 0 |
 | script/format-files | 5 | 0 |
@@ -157,6 +157,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/session-registry | 2 | 0 |
 | script/signoff-lines | 2 | 0 |
 | script/source-text | 2 | 0 |
+| script/stale-prose | 2 | 1 |
 | script/sweep-scratchpads | 2 | 0 |
 | script/unread-overwrite | 2 | 1 |
 | script/user-prompts | 2 | 0 |
@@ -211,6 +212,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/fork-review | 1 | 0 |
 | script/full-check-receipt | 1 | 0 |
 | script/gate-replay | 1 | 0 |
+| script/git-preflight | 1 | 1 |
 | script/git-push-main-check | 1 | 0 |
 | script/git-raw-diff | 1 | 0 |
 | script/herdr-lane-sweep | 1 | 1 |
@@ -270,7 +272,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |
 | script/spec-budget-gate | 1 | 0 |
-| script/stale-prose | 1 | 0 |
 | script/standing-rulings | 1 | 0 |
 | script/statusline-command | 1 | 1 |
 | script/stored-result | 1 | 1 |

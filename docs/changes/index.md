@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1425 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1426 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-04, [Review loop skips closure on nit/test-only fixes and keeps test-gap open without a test file](notes/2026-12-04-review-loop-skips-closure-on-nit-test-only-fixes.md).
 

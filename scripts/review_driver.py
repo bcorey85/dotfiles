@@ -16,6 +16,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
+DEFAULT_AGENTS_DIR = os.path.expanduser("~/.claude/agents")
 
 HARNESS_BIN = {
     "claude": "claude",
@@ -68,21 +69,66 @@ def invoke_harness(harness, repo, prompt, schema_json=None, model=None, effort=N
     return raw
 
 
-def review_prompt(role, files, base_commit, notes=None):
+def strip_frontmatter(text):
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return text
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            return "\n".join(lines[idx + 1 :]).lstrip("\n")
+    return text
+
+
+def strip_output_format(text):
+    kept = []
+    skipping = False
+    in_fence = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            if not skipping:
+                kept.append(line)
+            continue
+        if not in_fence and line.startswith("## "):
+            heading = line[3:].strip().lower()
+            skipping = heading.startswith(("output format", "report format", "hand-back", "handoff"))
+        if not skipping:
+            kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def load_role_instructions(agents_dir, role):
+    if not agents_dir:
+        return ""
+    path = os.path.join(agents_dir, f"{role}.md")
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8") as handle:
+        raw = handle.read()
+    return strip_output_format(strip_frontmatter(raw))
+
+
+def review_prompt(role, files, base_commit, notes=None, agents_dir=None):
     file_list = ", ".join(files)
     note_line = f"\nCaller notes: {notes}\n" if notes else ""
+    instructions = load_role_instructions(agents_dir, role)
+    prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {role}. "
     return (
-        f"You are {role}. Inspect git diff {base_commit} and read any untracked new files in: {file_list}.{note_line}"
-        "Return ONLY real defects grounded in the diff or new files as JSON matching the schema. "
-        "Use severity 'fix' for concrete bugs, 'ask' for ambiguous requirements, 'advisory' for minor nits. "
+        f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}.{note_line}"
+        "\nReturn ONLY JSON matching the enforced schema (ignore any prose report format). "
+        "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
+        "or multiple corrections are defensible, 'advisory' for minor nits. "
         "Return an empty findings list if there are no issues."
     )
 
 
-def fix_prompt(fixes, notes=None):
+def fix_prompt(fixes, notes=None, agents_dir=None):
     bullets = "\n".join(f"- [{f['id']}] {f['file']}:{f['line']} {f['title']}: {f['detail']}" for f in fixes)
     note_line = f"\nCaller notes: {notes}\n" if notes else ""
-    return f"Fix these verified review findings with minimal, clean edits:{note_line}\n{bullets}\n"
+    instructions = load_role_instructions(agents_dir, "coder")
+    prefix = f"{instructions}\n\n---\n\n" if instructions else ""
+    return f"{prefix}Fix these verified review findings with minimal, clean edits:{note_line}\n{bullets}\n"
 
 
 def model_for_role(role, opts):
@@ -98,7 +144,13 @@ def model_for_role(role, opts):
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
     combined = []
     for role in action["reviewers"]:
-        prompt = review_prompt(role, action["files"], action["base_commit"], notes=action.get("notes"))
+        prompt = review_prompt(
+            role,
+            action["files"],
+            action["base_commit"],
+            notes=action.get("notes"),
+            agents_dir=opts.get("agents_dir"),
+        )
         reply = invoke_harness(
             harness,
             repo,
@@ -130,6 +182,7 @@ def run_loop(
     review_model=None,
     fix_model=None,
     effort=None,
+    agents_dir=DEFAULT_AGENTS_DIR,
     skip_permissions=False,
     resume=False,
 ):
@@ -161,6 +214,7 @@ def run_loop(
         "review_model": review_model,
         "fix_model": fix_model,
         "effort": effort,
+        "agents_dir": agents_dir,
         "skip_permissions": skip_permissions,
     }
     coder_opts = {"model": model_for_role("coder", opts), "effort": effort, "skip_permissions": skip_permissions}
@@ -176,7 +230,8 @@ def run_loop(
             elif kind == "ask":
                 return action
             elif kind == "fix":
-                invoke_harness(harness, repo, fix_prompt(action["fixes"], notes=action.get("notes")), **coder_opts)
+                prompt = fix_prompt(action["fixes"], notes=action.get("notes"), agents_dir=agents_dir)
+                invoke_harness(harness, repo, prompt, **coder_opts)
                 _, ver = run_core("verify", "--state", state_path)
                 action = ver["next"]
             elif kind == "fix_checks":
@@ -203,6 +258,11 @@ def main(argv=None):
     parser.add_argument("--review-model", default=None, help="override model for reviewer roles")
     parser.add_argument("--fix-model", default=None, help="override model for coder fix passes")
     parser.add_argument("--effort", default=None)
+    parser.add_argument(
+        "--agents-dir",
+        default=DEFAULT_AGENTS_DIR,
+        help="directory of <role>.md prompt files (frontmatter and Output Format stripped)",
+    )
     parser.add_argument("--skip-permissions", action="store_true")
     parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
     args = parser.parse_args(argv)
@@ -218,6 +278,7 @@ def main(argv=None):
         review_model=args.review_model,
         fix_model=args.fix_model,
         effort=args.effort,
+        agents_dir=args.agents_dir,
         skip_permissions=args.skip_permissions,
         resume=args.resume,
     )

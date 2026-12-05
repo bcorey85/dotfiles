@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1443 changes
+1444 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Add TS/JS dead-export and single-caller forwarding wrapper check to review loop and refactor branch-prep](notes/2026-12-04-add-ts-js-dead-export-and-single-caller-forwarding.md) [script/single-caller-census, script/review-loop-prompts, script/refactor-flow] Add lib/ts_dead_weight.py to flag TS/JS dead exports with no non-test importer and newly added single-caller forwarding wrappers, wired into smell-reviewer prompts and refactor_flow.py branch-prep.
 * [Auto-close open agent-evals queue items when a dotfiles lane lands](notes/2026-12-04-auto-close-open-agent-evals-queue-items-when-a.md) [script/merge-gate, script/land-lane] land_lane.py and merge_gate.py close open agent-evals queue items named by the landed lane's change notes or ticket.
 * [Shape clones covers Rust functions and SQL CTEs](notes/2026-12-04-shape-clones-covers-rust-functions-and-sql-ctes.md) [skill/refactor] shape_clones now extracts normalized Rust fn bodies and SQL WITH CTE blocks alongside Python and TypeScript.
 * [Add git_preflight.py and auto-merge docs/rule-anchors.md](notes/2026-12-04-add-git-preflight-py-and-auto-merge-docs-rule.md) [rule/claude-md] Add read-only git_preflight.py to verify patches, pre-commit hooks, remote conflicts, and trunk branch before user-facing git commands, and register docs/rule-anchors.md for the built-page merge driver.

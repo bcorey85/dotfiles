@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1417 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1418 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Fix five staged_claim_gate false positives and background launch blind spots](notes/2026-12-04-fix-five-staged-claim-gate-false-positives-and.md).
+Latest change: 2026-12-04, [Harden merge-gate excluded imports, fix rerun path, and widen paths with rule-meter check](notes/2026-12-04-harden-merge-gate-excluded-imports-fix-rerun-path.md).
 
 ## Top gains
 

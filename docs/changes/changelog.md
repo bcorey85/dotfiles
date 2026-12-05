@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1417 changes
+1418 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -26,6 +26,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Harden merge-gate excluded imports, fix rerun path, and widen paths with rule-meter check](notes/2026-12-04-harden-merge-gate-excluded-imports-fix-rerun-path.md) [script/merge-gate, script/git-discipline-gate] Walk transitive Python imports into merge_gate_paths.EXCLUDED_FILES, point linked-worktree rerun lines at the main checkout's gate, widen .claude/merge-gate-paths to skills, agents, rules, and docs/rule-anchors.md, and verify rule-meter counts in change notes.
 * [Hillclimb list prints projected readers, pages and tokens before readers start](notes/2026-12-04-hillclimb-list-prints-projected-readers-pages-and.md) [script/hillclimb-reads, skill/hillclimb] hillclimb_reads.py list prints projected readers, pages, Sonnet tokens and main turns before any reader starts, using the per-page rate measured from run 11da15ff8f47.
 * [Hillclimb records a sighting on each open match that clears the bar](notes/2026-12-04-hillclimb-records-a-sighting-on-each-open-match.md) [skill/hillclimb, script/build-queue] Hillclimb runs build_queue.py sighting on open matches that clear the bar and lists them under Raised, adding each new sighting's measured cost into queue order.
 * [Hillclimb report names every skipped work defect and the three costliest skipped waste moments](notes/2026-12-04-hillclimb-report-names-every-skipped-work-defect.md) [skill/hillclimb] Under Skipped after the counts, hillclimb lists each skipped defect in the work and the three costliest skipped waste moments with their price lines while keeping the rest as counts.

@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-948 fix notes
+950 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -103,6 +103,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/announced-step | 3 | 0 |
 | script/calibration-guard | 3 | 0 |
 | script/code | 3 | 0 |
+| script/concentration | 3 | 1 |
 | script/criteria-verdict | 3 | 0 |
 | script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 1 |
@@ -129,7 +130,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/calibration-lock | 2 | 0 |
 | script/coder-packet | 2 | 0 |
 | script/commit-gate-dirty | 2 | 0 |
-| script/concentration | 2 | 0 |
 | script/diff-ranges | 2 | 0 |
 | script/directory-emptying-deletes | 2 | 0 |
 | script/emit-orchestration | 2 | 0 |
@@ -251,6 +251,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/resume-review-gate | 1 | 0 |
 | script/review | 1 | 0 |
 | script/review-fix-names | 1 | 0 |
+| script/review-loop-closure | 1 | 1 |
 | script/review-loop-docs-kind | 1 | 0 |
 | script/review-loop-fix-induced | 1 | 0 |
 | script/review-loop-held | 1 | 0 |

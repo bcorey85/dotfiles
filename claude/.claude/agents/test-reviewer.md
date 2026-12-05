@@ -49,7 +49,7 @@ Leave out every other gap. A missing case, row, assertion or fixture in an exist
 
 **Step 3c: Fixtures.** Open the fixture of every test that asserts an order. When its rows already sit in the expected order, the test passes on code that sorts nothing: report it as a `fix` and name the row to move. Write no bullet for a fixture that can fail its test.
 
-**Step 4: Test hygiene.** Isolation violations, setup that obscures intent, duplicated logic that wants a fixture or parameterization, names that do not state scenario and outcome.
+**Step 4: Test hygiene.** Isolation violations, setup that obscures intent, duplicated logic that wants a fixture or parameterization, names that do not state scenario and outcome. Flag as `fix` (not `nit`) when added tests: (a) spawn a CLI subprocess inside an assertion loop or for pure domain/query logic that can run in-process, (b) append to an already-large shared test-helper sink (`conftest.py`, `testUtils.ts`, `tests/common/mod.rs` >500 lines) instead of a domain fixture module, or (c) in a Rust repo, add a new standalone `tests/<single_ac>.rs` binary instead of a submodule under an existing `tests/<domain>/main.rs`.
 
 **Step 5: Cull check — branch scope ONLY.** For every test the branch **added**, apply the first paragraph under `## Step 4 — Cull check (added tests only)` in `~/.claude/agents/test-intent-reviewer.md`. Pre-existing and modified tests are out of bounds. Genuinely-new-but-weak = weak-assertion finding (tighten), not cull.
 

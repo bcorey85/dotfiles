@@ -35,7 +35,7 @@ python3 ~/.claude/scripts/code/concentration.py <base>
 python3 ~/.claude/scripts/review/full_check.py "$(git rev-parse --show-toplevel)" --log <scratchpad>/close-full-check.log --base <base>
 ```
 
-`concentration.py` counts commits only, so commit the last feature phase first. Keep both concentration counts and the `Diff split:` line for the recap; no module is simplified here. Each `OVERSIZED:` part is a finding for Step 3. When the full check prints `not run (no check found`, run once instead the one command that runs every lint, type check and test, as the repo's README or Makefile names it (such as `make check`), output to the same log. A failing check is a finding for Step 3, with its failing lines. Step 4 reruns whichever check ran here.
+`concentration.py` counts commits only, so commit the last feature phase first. Keep both concentration counts and the `Diff split:` line for the recap; when `concentration.py` prints `TRIGGERED`, list it under Open items in the recap rather than silently discarding it. Each `OVERSIZED:`, `GODFILE:`, and `TEST-FANOUT:` line is a finding for Step 3. Also run two quick branch hygiene checks on `<base>...HEAD`: (a) grep branch-touched doc files for stale merge-blocking placeholders (`pending.*(gate|phase|run)|TBD|TODO|FIXME`), and (b) list any newly added ticket-named one-off scripts under `scripts/` or `bin/` (`*<ticket-id>*`); each hit becomes a Step 3 finding (resolve/delete the placeholder, or generalize/delete the ephemeral script). When the full check prints `not run (no check found`, run once instead the one command that runs every lint, type check and test, as the repo's README or Makefile names it (such as `make check`), output to the same log. A failing check is a finding for Step 3, with its failing lines. Step 4 reruns whichever check ran here.
 
 ## Step 2: four reviewers in parallel
 
@@ -56,11 +56,12 @@ Merge the four reports and your own findings into one list, deduplicated by file
 - every test-intent cull and WEAK finding. A `REQUIRES-MUTATION` cull is not acted on: list it under open items in the recap, marked `not run`;
 - every criterion the plan-verifier marked partial, missing, or MISSING, and every failed automated check, each as "write or fix the covering test" or "build the missing behavior";
 - every failing full-check line from Step 1.
-- each `OVERSIZED:` part from Step 1, as "check each new <part> file against a plan step, criterion or finding, and cut the rest", with the plan and criteria paths.
+- each `OVERSIZED:` part from Step 1, as "check each new <part> file against a plan step, criterion or finding, and cut the rest", with the plan and criteria paths;
+- each `GODFILE:`, `TEST-FANOUT:`, stale doc placeholder, and ephemeral ticket-script hit from Step 1.
 
 An `ask` takes its proposed change, unless that change cuts or changes a ticket AC: that ask goes to the user, not to the coder, logged with disposition `ask` and actioned `ask`.
 
-Before the dispatch, run `python3 ~/.claude/skills/close-branch/scripts/fix_diff.py mark` to record the reviewed tree. The index stays as the user left it. Then dispatch `coder` ONCE with the whole list. The coder runs the tests for the files it changed. With an empty list, skip to Step 5.
+Before the dispatch, run `python3 ~/.claude/skills/close-branch/scripts/fix_diff.py mark` to record the reviewed tree. The index stays as the user left it. When the merged list has **12 or fewer items** (and spans ≤8 files), dispatch `coder` ONCE with the whole list. When it exceeds **12 items** or spans **>8 files**, split Step 3 into two sequential `coder` dispatches so bug fixes and refactors do not tangle: Pass 3a for correctness, missing ACs, failing checks, and stale doc placeholders (`code-reviewer` + `plan-verifier` + `full_check`), then Pass 3b for structure, smells, test culls, `OVERSIZED`, `GODFILE`, `TEST-FANOUT`, and ephemeral scripts (`smell-reviewer` + `test-intent-reviewer`). Each coder runs the tests for the files it changed. With an empty list, skip to Step 5.
 
 ## Step 4: the fix-diff gate
 

@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-952 fix notes
+953 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -257,6 +257,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/review-loop-fix-induced | 1 | 0 |
 | script/review-loop-held | 1 | 0 |
 | script/review-loop-partial-fix | 1 | 0 |
+| script/review-loop-plan | 1 | 1 |
 | script/review-loop-prompts | 1 | 0 |
 | script/review-loop-ruled-out | 1 | 0 |
 | script/review-loop-signoffs | 1 | 0 |

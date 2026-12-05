@@ -1896,7 +1896,7 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         scratch.write_text("select 1;\n")
         completed = self.run_script(
             {
-                "code-reviewer": [{"result": FIX_REVIEW}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
                 "smell-reviewer": [{"result": CLEAN_REVIEW}],
                 "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(scratch)]}],
                 "closure": [{"result": CLOSED}],
@@ -2068,7 +2068,7 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         (self.repo / "tests" / "test_app.py").write_text(added)
         completed = self.run_script(
             {
-                "code-reviewer": [{"result": FIX_REVIEW}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
+                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}],
                 "coder": [{"result": "Fixed 1.", "edits": {"tests/test_app.py": ""}}],
                 "closure": [{"result": CLOSED}],
             }
@@ -3993,7 +3993,34 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual([agent for agent, _ in dispatches], ["code-reviewer", "code-reviewer"])
         self.assertEqual([sorted(owned) for _, owned in dispatches], [["a.py", "b.py"], ["a.py", "b.py"]])
-        self.assertEqual([owned.lens for _, owned in dispatches], [review_loop_plan.LENS_A, review_loop_plan.LENS_B])
+        self.assertEqual(
+            [owned.lens for _, owned in dispatches],
+            [review_loop_plan.BACKEND_LENS_A, review_loop_plan.BACKEND_LENS_B],
+        )
+
+    def test_first_round_plan_skips_lens_split_for_tiny_or_docs_diffs_and_scopes_ui_lenses_to_ui_files(self):
+        module = self.load_script_module()
+
+        tiny = module.first_round_plan({"a.py": [2, "M"], "b.py": [1, "M"]})
+        self.assertEqual([agent for agent, _ in tiny], ["code-reviewer"])
+        self.assertEqual(getattr(tiny[0][1], "lens", ""), "")
+
+        docs_only = module.first_round_plan({"docs/a.md": [50, "M"], "skills/code/SKILL.md": [30, "M"]})
+        self.assertEqual([agent for agent, _ in docs_only], ["code-reviewer"])
+        self.assertEqual(getattr(docs_only[0][1], "lens", ""), "")
+
+        ui_diff = module.first_round_plan({"src/App.tsx": [6, "M"], "src/Button.tsx": [6, "M"]})
+        self.assertEqual([agent for agent, _ in ui_diff], ["code-reviewer", "code-reviewer"])
+        self.assertEqual(
+            [owned.lens for _, owned in ui_diff],
+            [review_loop_plan.LENS_A, review_loop_plan.LENS_B],
+        )
+
+        backend_diff = module.first_round_plan({"api/a.py": [6, "M"], "api/b.py": [6, "M"]})
+        self.assertEqual([agent for agent, _ in backend_diff], ["code-reviewer", "code-reviewer"])
+        for _agent, owned in backend_diff:
+            self.assertNotIn("UI", owned.lens)
+            self.assertNotIn("CSS", owned.lens)
 
     def test_a_one_file_change_sends_one_code_reviewer_with_no_lens(self):
         module = self.load_script_module()
@@ -4455,7 +4482,7 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(packet["files_touched"], ["app.py"])
 
     def test_structure_pass_skip_drops_the_first_round_smell_reviewer(self):
-        scenario = {"code-reviewer": [{"result": CLEAN_REVIEW}] * 2, "smell-reviewer": [{"result": CLEAN_REVIEW}]}
+        scenario = {"code-reviewer": [{"result": CLEAN_REVIEW}], "smell-reviewer": [{"result": CLEAN_REVIEW}]}
         (self.repo / "fresh.py").write_text("created = True\n")
 
         self.run_script(scenario, header_extra="structure-pass: skip\n")
@@ -4465,8 +4492,8 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.run_script(scenario)
         full_keys = sorted(call["key"] for call in self.fake_calls())
 
-        self.assertEqual(skipped_keys, ["code-reviewer", "code-reviewer"])
-        self.assertEqual(full_keys, ["code-reviewer", "code-reviewer", "smell-reviewer"])
+        self.assertEqual(skipped_keys, ["code-reviewer"])
+        self.assertEqual(full_keys, ["code-reviewer", "smell-reviewer"])
 
     def test_real_handoff_is_the_only_handoff_in_each_reviewer_prompt(self):
         self.run_script(
@@ -5727,14 +5754,14 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         completed = self.run_script(
             {
-                "code-reviewer": [{"result": fix_in_test}] * 2 + [{"result": CLEAN_REVIEW}] * 2,
+                "code-reviewer": [{"result": fix_in_test}, {"result": CLEAN_REVIEW}],
                 "coder": [{"result": "Fixed 1.", "edits": {"tests/test_app.py": "assert 2 == 2\n"}}],
                 "closure": [{"result": CLOSED}],
             }
         )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(self.call_keys().count("code-reviewer"), 4)
+        self.assertEqual(self.call_keys().count("code-reviewer"), 2)
 
     def test_a_correctness_fix_to_a_markdown_file_gets_a_second_review(self):
         completed = self.run_script(

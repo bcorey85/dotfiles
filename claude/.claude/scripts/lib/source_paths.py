@@ -11,6 +11,8 @@ LOCKFILE_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lo
 SCRIPT_SUFFIXES = (".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs")
 INDEX_NAMES = {"index.js", "index.jsx", "index.ts", "index.tsx", "index.mjs", "index.cjs", "__init__.py"}
 STYLE_SUFFIXES = (".css", ".scss", ".sass", ".less", ".styl", ".pcss")
+UI_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".html", ".htm", *STYLE_SUFFIXES)
+UI_FOLDERS = frozenset({"frontend", "web", "client", "ui", "components", "pages", "views"})
 SHARED_SUFFIXES = (".html", ".json")
 PACKAGE_SUFFIXES = (*SCRIPT_SUFFIXES, ".cjs", ".cts", *SHARED_SUFFIXES)
 PYTHON_CONFIG_NAMES = {"pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini", "Pipfile"}
@@ -24,6 +26,15 @@ def is_index_file(path):
 def is_style_file(path):
     """Whether the file is a stylesheet, by suffix and ignoring case."""
     return path.lower().endswith(STYLE_SUFFIXES)
+
+
+def is_ui_path(path):
+    """Whether a path is a UI/frontend file: markup/component/stylesheet suffix, or a script under a UI folder."""
+    lowered = path.lower()
+    if lowered.endswith(UI_SUFFIXES):
+        return True
+    parts = lowered.split("/")[:-1]
+    return lowered.endswith(SCRIPT_SUFFIXES) and any(part in UI_FOLDERS for part in parts)
 
 
 def is_package_path(path):

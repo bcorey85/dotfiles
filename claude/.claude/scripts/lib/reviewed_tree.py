@@ -336,10 +336,51 @@ def newest_reviewable_base(repo_dir):
     return None
 
 
+def _head_commit_in_shared_record(top, notes_entries):
+    """Whether HEAD is a single-parent commit whose own diff against its parent is non-empty and in the shared
+    reviewed record (e.g. a standalone review's fix commit)."""
+    parents = script_utils.commit_parents(top, "HEAD", timeout=GIT_TIMEOUT_SECONDS)
+    if parents is None or len(parents) != 1:
+        return False
+    try:
+        commit_hash = tree_fingerprint(top, base=parents[0], timeout=GIT_TIMEOUT_SECONDS, notes_entries=notes_entries,
+                                       target="HEAD")
+    except TreeFingerprintError:
+        return False
+    return commit_hash != NO_CHANGE_FINGERPRINT and shared_record_holds(str(top), commit_hash)
+
+
+def work_tree_reviewed(repo_dir):
+    """Whether repo_dir's current working tree (notes paths left out) matches a recorded converged review: either in
+    the shared reviewed record (non-empty) or matching a recorded base entry in shared_bases."""
+    found = reviewed_fingerprint(repo_dir)
+    if found is None:
+        return False
+    top, tree_hash = found
+    if tree_hash != NO_CHANGE_FINGERPRINT and shared_record_holds(top, tree_hash):
+        return True
+    entries = shared_base_entries(top)
+    if not entries:
+        return False
+    notes_entries = notes_paths.reported_notes_list(top, "reviewed-tree", timeout=GIT_TIMEOUT_SECONDS)
+    for entry in reversed(entries):
+        base = entry.get("base")
+        if not isinstance(base, str):
+            continue
+        try:
+            current_hash = tree_fingerprint(top, base=base, timeout=GIT_TIMEOUT_SECONDS, notes_entries=notes_entries)
+        except TreeFingerprintError:
+            continue
+        if current_hash == entry.get("tree"):
+            return True
+    return False
+
+
 def push_review_state(repo_dir):
     """Whether the HEAD commit of the repo that holds repo_dir is a tree a converged review covered, notes paths left
     out: PUSH_NO_RECORD when no review recorded a base for the repo (or repo_dir is in no work tree), PUSH_REVIEWED
-    when HEAD's tree, fingerprinted against a recorded base, equals the tree recorded with it, else PUSH_CHANGED.
+    when HEAD's tree, fingerprinted against a recorded base, equals the tree recorded with it (or when HEAD is a
+    non-merge commit whose own diff is in the shared reviewed record), else PUSH_CHANGED.
     Uncommitted files are not read: a push sends commits only."""
     top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
     if top is None:
@@ -361,6 +402,8 @@ def push_review_state(repo_dir):
             continue
         if head_hash == entry.get("tree"):
             return PUSH_REVIEWED
+    if _head_commit_in_shared_record(top, notes_entries):
+        return PUSH_REVIEWED
     return PUSH_CHANGED
 
 

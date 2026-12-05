@@ -42,7 +42,6 @@ import review_loop_closure
 import review_loop_coder
 import review_loop_comment_removal
 import review_loop_findings
-import review_loop_held
 import review_loop_outside_writes
 import review_loop_packet
 import review_loop_pass_names
@@ -166,7 +165,6 @@ NOTES_REFLOWED = 'value = {\n    "a": 1,\n    "b": 2,\n}\n'
 CLEAN_REVIEW = "## Fix\nNone\n\n## Ask\nNone\n\n## Nit\nNone\n\nOverall Assessment: PASS\n"
 NOTES_HOLDER = {"path": "notes.py", "session": "lane-b", "claim": "dirty at the run start, unchanged now"}
 SCRATCH_HOLDER = {"path": "held_scratch.txt", "session": "lane-b", "claim": "dirty at the run start, unchanged now"}
-HELD_FILE_REASON = review_loop_held.held_reason(NOTES_HOLDER)
 SCOPED_WITH_NOTES_HELD = "files: app.py\n" + f"held-by: {json.dumps([NOTES_HOLDER])}\n"
 FIX_REVIEW = (
     "## Fix\n- `app.py:2` the limit is wrong for `limit`\n\n## Ask\nNone\n\n## Nit\nNone\n\n"
@@ -196,34 +194,6 @@ def git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
 
 
-class SkipHeldItemsTest(unittest.TestCase):
-    def test_a_held_item_is_recorded_once_however_many_times_it_is_met(self):
-        held_item = finding_record.parse_finding("`notes.py:1` the keys are out of order")
-        real_item = finding_record.parse_finding("`app.py:2` the limit is wrong for `limit`")
-        held_unfixed = []
-        holders = {"notes.py": NOTES_HOLDER}
-
-        repo = pathlib.Path("/work/repo")
-        first_kept, first_held = review_loop_held.skip_held_items(
-            [held_item, real_item], {"notes.py"}, {"app.py"}, held_unfixed, repo, holders
-        )
-        second_kept, second_held = review_loop_held.skip_held_items(
-            [held_item], {"notes.py"}, {"app.py"}, held_unfixed, repo, holders
-        )
-
-        self.assertEqual((first_kept, first_held), ([real_item], [held_item]))
-        self.assertEqual((second_kept, second_held), ([], [held_item]))
-        self.assertEqual(held_unfixed, [{"item": held_item, "reason": HELD_FILE_REASON}])
-
-    def test_a_finding_on_a_held_file_with_no_holder_row_stays_with_the_items_the_coder_gets(self):
-        held_item = finding_record.parse_finding("`notes.py:1` the keys are out of order")
-        held_unfixed = []
-
-        kept, held_items = review_loop_held.skip_held_items(
-            [held_item], {"notes.py"}, set(), held_unfixed, pathlib.Path("/work/repo"), {}
-        )
-
-        self.assertEqual((kept, held_items, held_unfixed), ([held_item], [], []))
 
 
 class PriorIssueEntriesTest(unittest.TestCase):
@@ -239,98 +209,10 @@ class PriorIssueEntriesTest(unittest.TestCase):
         self.assertNotIn("reason", entries[1])
 
 
-class SplitHeldFindingsTest(unittest.TestCase):
-    def test_a_finding_matches_a_held_file_only_by_the_file_itself_or_a_tail_of_it(self):
-        repo = pathlib.Path("/work/repo")
-        cases = [
-            ("sub/notes.py", False, "a longer relative path is another file than the held root file"),
-            ("notes.py", True, "the exact path"),
-            ("/work/repo/notes.py", True, "an absolute path under the repo"),
-            ("/work/repo/sub/notes.py", False, "an absolute path to a nested file of the same name"),
-        ]
-        for path, is_held, message in cases:
-            with self.subTest(message):
-                item = finding_record.parse_finding(f"`{path}:1` the keys are out of order")
-                kept, held_items = review_loop_held.split_held_findings([item], {"notes.py"}, set(), repo)
-                self.assertEqual((kept, held_items), ([], [item]) if is_held else ([item], []))
-
-    def test_a_tail_only_path_is_held_only_when_it_names_one_held_file_and_no_owned_file(self):
-        repo = pathlib.Path("/work/repo")
-        cases = [
-            ("notes.py", {"a/notes.py"}, set(), True, "one held file, no owned file"),
-            ("notes.py", {"a/notes.py"}, {"b/notes.py"}, False, "an owned file has the same tail"),
-            ("notes.py", {"a/notes.py", "c/notes.py"}, set(), False, "two held files have the same tail"),
-        ]
-        for path, held, owned, is_held, message in cases:
-            with self.subTest(message):
-                item = finding_record.parse_finding(f"`{path}:1` the keys are out of order")
-                kept, held_items = review_loop_held.split_held_findings([item], held, owned, repo)
-                self.assertEqual((kept, held_items), ([], [item]) if is_held else ([item], []))
-
-    def test_an_exact_path_to_an_owned_root_file_is_kept_beside_a_held_nested_file_of_the_same_name(self):
-        with tempfile.TemporaryDirectory() as directory:
-            (pathlib.Path(directory) / "notes.py").write_text("a = 1\n")
-            item = finding_record.parse_finding("`notes.py:1` the keys are out of order")
-
-            kept, held_items = review_loop_held.split_held_findings([item], {"sub/notes.py"}, {"notes.py"}, directory)
-
-            self.assertEqual((kept, held_items), ([item], []))
 
 
-class ImplicitHoldersTest(unittest.TestCase):
-    OTHER: typing.ClassVar[dict] = {"pid": 77, "sessionId": "other-id", "name": "lane-b", "cwd": "/repo"}
-
-    def holders(self, live_row, only_files=("app.py",), known=None, written=("theirs.py",)):
-        found = None
-        if live_row is not None:
-            found = review_loop_held.dirty_writers.HolderPaths(live_row, list(written))
-        with mock.patch.object(review_loop_held.dirty_writers, "holder_with_paths", return_value=found) as lookup:
-            result = review_loop_held.implicit_holders(
-                "/repo", {"theirs.py", "named.py"}, known or {"named.py": {}}, list(only_files), "own-id"
-            )
-        return result, lookup
-
-    def test_a_dirty_file_outside_the_file_scope_is_held_by_the_live_other_session(self):
-        result, lookup = self.holders(self.OTHER)
-
-        lookup.assert_called_once_with("/repo", ["theirs.py"], "own-id")
-        self.assertEqual(
-            result,
-            {"theirs.py": review_loop_held.holder_row("theirs.py", "lane-b", "dirty, outside the run's --file scope")},
-        )
-
-    def test_only_the_files_the_proven_writer_wrote_are_held(self):
-        with mock.patch.object(
-            review_loop_held.dirty_writers,
-            "holder_with_paths",
-            return_value=review_loop_held.dirty_writers.HolderPaths(self.OTHER, ["a.py"]),
-        ):
-            result = review_loop_held.implicit_holders("/repo", {"a.py", "b.py"}, {}, ["app.py"], "own-id")
-
-        self.assertEqual(list(result), ["a.py"])
-
-    def test_with_no_proven_writer_nothing_is_held(self):
-        result, _lookup = self.holders(None)
-
-        self.assertEqual(result, {})
 
 
-class HeldDigestsTest(unittest.TestCase):
-    def test_a_held_file_deleted_during_the_call_is_named_and_an_unchanged_one_is_not(self):
-        self.addCleanup(review_loop_held.HELD_FAULTS.clear)
-        with tempfile.TemporaryDirectory() as directory:
-            root = pathlib.Path(directory)
-            (root / "gone.py").write_text("a = 1\n")
-            (root / "same.py").write_text("b = 2\n")
-            before = review_loop_held.digests(root, {"gone.py", "same.py"})
-            (root / "gone.py").unlink()
-            review_loop_held.HELD_FAULTS.clear()
-
-            review_loop_held.note_changed("coder1", root, before)
-
-            self.assertEqual(len(review_loop_held.HELD_FAULTS), 1)
-            self.assertIn("gone.py", review_loop_held.HELD_FAULTS[0])
-            self.assertNotIn("same.py", review_loop_held.HELD_FAULTS[0])
 
 
 class RulingCheckHost(review_loop_ruling_check.RulingCheck):
@@ -961,11 +843,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("drop the prefix strip", json.dumps(packet["findings_remaining"]), "the finding stays open")
         self.assertFalse((self.repo / "new_helper.py").exists(), "a file the pass created is deleted")
         self.assertEqual((self.repo / "app.py").read_text(), APP_AFTER_EDIT)
-        self.assertEqual(
-            (self.repo / "notes.py").read_text(),
-            NOTES_REFLOWED,
-            "a held file with a holder row is not in the backup, so the put-back leaves it",
-        )
         self.assertNotIn("code-reviewer", [call["key"] for call in self.fake_calls()])
         self.assertEqual(list(self.scratch.rglob("ruling-check/*/files")), [], "the backup is discarded")
 
@@ -1043,30 +920,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual((self.repo / "helper.py").read_text(), helper_before)
 
-    def test_a_held_file_with_no_holder_row_that_no_finding_names_is_put_back_byte_for_byte(self):
-        self.commit_files({"held_extra.py": "held = 1\n"})
-        held_before = "held = 5\n"
-        (self.repo / "held_extra.py").write_text(held_before)
-        against = json.dumps(
-            {
-                "verdicts": [
-                    {
-                        "ruling": "app.py:2 drop the prefix strip",
-                        "verdict": "against",
-                        "file": "app.py",
-                        "kept": "the prefix strip",
-                    }
-                ]
-            }
-        )
-        # A run scoped to app.py holds the dirty held_extra.py; with no other live session it has no holder row.
-        completed = self.ruled_run(
-            [against], header_extra="files: app.py\n", edits={"app.py": APP_FIXED, "held_extra.py": "held = 2\n"}
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual((self.repo / "held_extra.py").read_bytes(), held_before.encode())
-        self.assertEqual((self.repo / "app.py").read_text(), APP_AFTER_EDIT)
 
     def assert_claude_md_finding_in_ask_after_ruling_check(self, replies):
         """A ruled run whose coder edits CLAUDE.md and app.py, the judge answering `replies`."""
@@ -1254,17 +1107,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(host.kept_open, ["on-app"])
         self.assertEqual(host.open_fixes, [], "a reverted finding kept open by an earlier round is dropped")
 
-    def test_a_held_file_a_finding_text_names_is_left_out_of_the_ruling_backup(self):
-        (self.repo / "notes.py").write_text("n = 1\n")
-        host = self.ruled_host()
-        host.held = frozenset({"notes.py"})
-        listing = ["app.py", "notes.py"]
-
-        with mock.patch.object(review_loop_ruling_check.script_utils, "repo_file_paths", return_value=listing):
-            backup = host.begin_ruling_check("fix-1", ["app.py"], ["finding"], ["app.py:3 same as notes.py"])
-
-        self.assertNotIn("notes.py", backup.saved)
-        self.assertIn("app.py", backup.saved)
 
     def test_a_finding_naming_a_file_by_a_trailing_part_gets_that_file_backed_up(self):
         (self.repo / "lib").mkdir()
@@ -1700,196 +1542,13 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(len(reviews), 1)
         self.assertIn("owned files:\n    - notes.py\nYour scope", reviews[0]["prompt"])
 
-    def test_a_files_line_holds_every_other_dirty_file_from_the_fix_coder(self):
-        """notes.py holds another session's uncommitted edit; the reviewer flags it and the coder edits each file
-        its issues name."""
-        theirs = "value = {'a': 1, 'b': 3}  # another session's edit\n"
-        (self.repo / "notes.py").write_text(theirs)
-        review = FIX_REVIEW.replace("## Ask", "- `notes.py:1` the keys are out of order\n\n## Ask", 1)
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
-                "coder": [
-                    {"result": "Fixed 1.", "edits_when_named": {"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED}}
-                ],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
 
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual((self.repo / "notes.py").read_bytes(), theirs.encode())
-        self.assertEqual((self.repo / "app.py").read_text(), APP_FIXED)
-        reviews = [call for call in self.fake_calls() if call["key"] == "code-reviewer"]
-        self.assertTrue(reviews)
-        for review_call in reviews:
-            self.assertNotIn("notes.py", review_call["prompt"])
-        coder = next(call for call in self.fake_calls() if call["key"] == "coder")
-        self.assertIn(
-            "Never edit these files: another session holds uncommitted edits in them. When an issue needs "
-            "one of them, skip it and say so: notes.py",
-            coder["prompt"],
-        )
-        self.assertNotIn("notes.py", coder["prompt"].partition("Files in scope: ")[2].splitlines()[0])
-        _row, packet = self.stored_packet()
-        self.assertEqual((packet["status"], packet["files_touched"]), ("converged", ["app.py"]))
-        self.assertEqual([entry["file_line"] for entry in packet["held_unfixed"]], ["notes.py:1"])
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
-        self.assertEqual(packet["skipped_fp"], [])
-        self.assertEqual(packet["tool_fault"], "")
 
-    def test_a_held_files_line_with_no_files_line_keeps_that_file_out_of_the_review_and_the_fix(self):
-        """A /code phase passes no files line: it names the files dirty before the phase as held."""
-        theirs = "value = {'a': 1, 'b': 3}  # another session's edit\n"
-        (self.repo / "notes.py").write_text(theirs)
-        review = FIX_REVIEW.replace("## Ask", "- `notes.py:1` the keys are out of order\n\n## Ask", 1)
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
-                "coder": [
-                    {"result": "Fixed 1.", "edits_when_named": {"app.py": APP_FIXED, "notes.py": NOTES_REFLOWED}}
-                ],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra="held files: notes.py\n",
-        )
 
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual((self.repo / "notes.py").read_bytes(), theirs.encode())
-        self.assertEqual((self.repo / "app.py").read_text(), APP_FIXED)
-        reviews = [call for call in self.fake_calls() if call["key"] == "code-reviewer"]
-        self.assertTrue(reviews)
-        for review_call in reviews:
-            self.assertNotIn("notes.py", review_call["prompt"])
-        _row, packet = self.stored_packet()
-        self.assertEqual((packet["status"], packet["files_touched"]), ("converged", ["app.py"]))
-        self.assertEqual([entry["file_line"] for entry in packet["held_unfixed"]], ["notes.py:1"])
-        self.assertEqual(
-            [entry["reason"] for entry in packet["held_unfixed"]], ["held by the caller: named held by the caller"]
-        )
-        self.assertEqual(packet["skipped_fp"], [])
 
-    def test_a_held_file_that_changes_during_the_coder_call_is_left_and_named_in_the_hand_back(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        later = "value = {'a': 1, 'b': 4}  # the other session's edit made during the coder call\n"
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "outside_edits": {"notes.py": later}}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
 
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual((self.repo / "notes.py").read_text(), later)
-        _row, packet = self.stored_packet()
-        self.assertEqual((packet["status"], packet["files_touched"]), ("converged", ["app.py"]))
-        self.assertIn("the loop left them as they are, so check them: notes.py", packet["tool_fault"])
-        rendered = handback.render(packet, "review")
-        self.assertIn("Tool fault: held files changed while coder1 ran", rendered)
-        self.assertIn("notes.py", rendered)
 
-    def test_a_held_file_that_changes_during_a_failed_coder_call_is_left_and_named_in_the_hand_back(self):
-        theirs = "value = {'a': 1, 'b': 3}  # another session's edit\n"
-        (self.repo / "notes.py").write_text(theirs)
-        later = "value = {'a': 1, 'b': 4}  # the other session's edit made during the coder call\n"
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}],
-                "coder": [{"result": "boom", "exit": 1, "outside_edits": {"notes.py": later}}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
 
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual((self.repo / "notes.py").read_text(), later)
-        _row, packet = self.stored_packet()
-        self.assertIn("boom", packet["blockers"][0])
-        self.assertEqual(len(packet["findings_remaining"]), 1)
-        self.assertIn("held files changed while coder1 ran", packet["tool_fault"])
-        self.assertIn("notes.py", packet["tool_fault"])
-
-    def test_a_finding_on_a_held_file_never_reaches_the_fix_coder(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_review = "## Fix\n- `notes.py:1` the keys are out of order\n\n## Ask\nNone\n\n## Nit\nNone\n"
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": held_review}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
-        _row, packet = self.stored_packet()
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
-        self.assertEqual(packet["skipped_fp"], [])
-
-    def test_a_finding_on_a_file_with_no_named_holder_is_sent_to_the_coder_not_held_unfixed(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # edited, no session proven\n")
-        review = "## Fix\n- `notes.py:1` the keys are out of order\n\n## Ask\nNone\n\n## Nit\nNone\n"
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
-                "coder": [{"result": "Fixed 1.", "edits": {"notes.py": "value = {'a': 1, 'b': 2}\n"}}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra="files: app.py\n",
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        coders = [call for call in self.fake_calls() if call["key"] == "coder"]
-        self.assertEqual(len(coders), 1)
-        self.assertIn("the keys are out of order", coders[0]["prompt"])
-        self.assertNotIn(review_loop_prompts.HELD_FILES_RULE, coders[0]["prompt"])
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["held_unfixed"], [])
-        self.assertEqual(packet["skipped_fp"], [])
-        self.assertEqual(len(packet["fixed"]), 1)
-
-    def test_a_plan_routed_design_decision_on_a_held_file_never_reaches_the_fix_coder(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_design = (
-            "## Fix\n- `notes.py:1` [design-decision] plan-impact: the owner moves to a new table\n\n"
-            "## Ask\nNone\n\n## Nit\nNone\n"
-        )
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": held_design}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
-        _row, packet = self.stored_packet()
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
-        self.assertEqual(packet["skipped_fp"], [])
-
-    def test_a_plan_ask_on_a_held_file_never_reaches_the_fix_coder(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_ask = (
-            "## Fix\nNone\n\n## Ask\n- `notes.py:1` [plan-drift] "
-            f"{PLAN_CHANGE_STATUS}: the owner moves to a new table; acceptance_criteria: none\n\n"
-            "## Nit\nNone\n"
-        )
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": held_ask}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
-        _row, packet = self.stored_packet()
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
-        self.assertEqual(packet["skipped_fp"], [])
-        self.assertEqual(packet["plan_impacts"], [])
 
     def test_a_tail_path_that_an_owned_file_and_a_held_file_share_reaches_the_coder(self):
         (self.repo / "pkg/deep").mkdir(parents=True)
@@ -1944,68 +1603,8 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         _row, packet = self.stored_packet()
         self.assertEqual(packet["skipped_fp"], [])
 
-    def test_a_design_ask_on_a_held_file_is_skipped_and_never_reaches_the_packet_asks(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_ask = (
-            "## Fix\nNone\n\n## Ask\n- `notes.py:1` [design] should the keys be sorted? "
-            "Proposed change: sort them\n\n## Nit\nNone\n"
-        )
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": held_ask}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
 
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["ask"], [])
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
-        self.assertEqual(packet["skipped_fp"], [])
 
-    def test_a_given_finding_on_a_held_file_is_skipped_and_no_coder_runs(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": CLEAN_REVIEW}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD + self.findings_header("notes.py:1 the keys are out of order"),
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder"], [])
-        _row, packet = self.stored_packet()
-        self.assertEqual([entry["reason"] for entry in packet["held_unfixed"]], [HELD_FILE_REASON])
-        self.assertEqual(packet["skipped_fp"], [])
-
-    def test_a_class_member_open_in_a_held_file_is_only_skipped_and_no_class_coder_runs(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        open_member = "`notes.py:1` the same limit is wrong here too"
-        closure = json.dumps({"receipt": "one member still open", "open": [open_member]})
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-                "closure": [{"result": closure}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual([call for call in self.fake_calls() if call["key"] == "coder-class"], [])
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["open_classes"], [])
-        self.assertEqual(
-            [(entry["file_line"], entry["reason"]) for entry in packet["held_unfixed"]],
-            [("notes.py:1", HELD_FILE_REASON)],
-        )
-        self.assertEqual(packet["skipped_fp"], [])
-        self.assertIn("held by another session", packet["class_closure"])
-        self.assertIn("notes.py:1", packet["class_closure"])
-        self.assertNotIn("one member still open", packet["class_closure"])
 
     def assert_packet_carries_the_member_left_alone(self, closure, class_coder, branch_text=None):
         left_alone = "`log.py:2` prints the limit, not a bound"
@@ -2049,54 +1648,7 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("The class-closure receipt is missing", rendered)
         self.assertIn("`log.py:2` prints the limit", rendered)
 
-    def test_a_held_class_member_beside_a_sendable_one_is_named_apart_from_the_fixed_one(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_member = "`notes.py:1` the same limit is wrong here too"
-        sent_member = "`app.py:4` the same limit is wrong here too"
-        closure = json.dumps({"receipt": "two members still open", "open": [held_member, sent_member]})
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-                "coder": [
-                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                    {"result": "Closed the class.", "edits": {"app.py": APP_AFTER_EDIT}},
-                ],
-                "closure": [{"result": closure}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
 
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        fixed_part, _sep, held_part = packet["class_closure"].partition("; skipped, held by another session: ")
-        self.assertIn("the class repair fixed these class members", fixed_part)
-        self.assertNotIn("every", packet["class_closure"])
-        self.assertIn(sent_member, fixed_part)
-        self.assertNotIn(held_member, fixed_part)
-        self.assertIn(held_member, held_part)
-
-    def test_a_class_repair_that_changes_nothing_keeps_the_sendable_member_open_and_names_the_held_one(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_member = "`notes.py:1` the same limit is wrong here too"
-        sent_member = "`app.py:4` the same limit is wrong here too"
-        closure = json.dumps({"receipt": "two members still open", "open": [held_member, sent_member]})
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}, {"result": "Nothing to change."}],
-                "closure": [{"result": closure}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["open_classes"], [sent_member])
-        _open_part, _sep, held_part = packet["class_closure"].partition("; skipped, held by another session: ")
-        self.assertIn(held_member, held_part)
-        self.assertTrue(
-            packet["class_closure"].startswith("class members still open, the class repair changed nothing")
-        )
 
     def test_a_class_member_whose_repair_was_a_reverted_claude_md_edit_is_a_user_only_ask_never_open(self):
         member = "`CLAUDE.md:1` the same limit is wrong here too"
@@ -2234,27 +1786,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
                 skipped_items = [entry["item"] for entry in loop.skipped_fp]
                 self.assertEqual(skipped_items, [on_app] if expected_fp else [], f"{label}: skipped_fp")
 
-    def test_a_nit_on_a_held_file_never_reaches_the_fix_coder(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        nit_review = FIX_REVIEW.replace("## Nit\nNone", "## Nit\n- `notes.py:1` rename the value")
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": nit_review}, {"result": CLEAN_REVIEW}],
-                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        coder_calls = [call for call in self.fake_calls() if call["key"] == "coder"]
-        self.assertEqual(len(coder_calls), 1)
-        self.assertNotIn("notes.py", coder_calls[0]["prompt"].partition("Files in scope: ")[2].splitlines()[0])
-        self.assertNotIn("rename the value", coder_calls[0]["prompt"])
-        _row, packet = self.stored_packet()
-        self.assertEqual(packet["skipped_fp"], [])
-        self.assertEqual([entry["file_line"] for entry in packet["nit"]], ["notes.py:1"])
-
     def test_an_iter_line_counts_the_rounds_an_earlier_run_used(self):
         completed = self.run_script(
             {"code-reviewer": [{"result": CLEAN_REVIEW}], "closure": [{"result": CLOSED}]}, header_extra="iter: 1\n"
@@ -2379,41 +1910,7 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("scratch.txt", packet["tool_fault"])
         self.assertIn("restored", packet["tool_fault"])
 
-    def test_a_held_untracked_file_the_coder_deletes_is_put_back_too(self):
-        held_file = self.repo / "held_scratch.txt"
-        held_file.write_text("select 1;\n")
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(held_file)]}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra="files: app.py\n" + f"held-by: {json.dumps([NOTES_HOLDER, SCRATCH_HOLDER])}\n",
-        )
 
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(held_file.read_text(), "select 1;\n")
-        _row, packet = self.stored_packet()
-        self.assertIn("held_scratch.txt", packet["tool_fault"])
-        self.assertIn("restored", packet["tool_fault"])
-
-    def test_a_held_untracked_file_with_no_holder_row_the_coder_deletes_is_put_back(self):
-        held_file = self.repo / "held_scratch.txt"
-        held_file.write_text("select 1;\n")
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}, {"result": CLEAN_REVIEW}, {"result": CLEAN_REVIEW}],
-                "coder": [{"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}, "deletes": [str(held_file)]}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(held_file.read_text(), "select 1;\n")
-        _row, packet = self.stored_packet()
-        self.assertIn("held_scratch.txt", packet["tool_fault"])
-        self.assertIn("restored", packet["tool_fault"])
 
     def test_a_fix_that_moves_the_added_lines_into_a_new_file_converges(self):
         added = self.start_with_a_twelve_line_change()
@@ -3203,21 +2700,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn(finding, loop.open_fixes)
         begin_pass.assert_not_called()
 
-    def test_the_pass_guard_reads_only_the_held_files_a_holder_row_proves(self):
-        loop = self.built_loop_for_gate_command("echo ran", False)
-        ruled_out_module = sys.modules["review_loop_ruled_out"]
-        loop.held_files = {"proven.py", "unproven.py"}
-        loop.held_holders = {"proven.py": {"session": "lane-b"}}
-        finding = mock.MagicMock(path="", text="`app.py:2` the limit is wrong")
-
-        with (
-            mock.patch.object(ruled_out_module, "begin_pass", side_effect=RuntimeError("stop here")) as begin_pass,
-            mock.patch.object(loop, "issue_text", return_value="issue"),
-            self.assertRaises(RuntimeError),
-        ):
-            loop.repair("coder1", [finding])
-
-        self.assertEqual(begin_pass.call_args.args[-1], {"proven.py"})
 
     def test_an_undo_failure_after_a_finished_coder_call_is_a_blocker_saying_the_pass_finished(self):
         loop = self.built_loop_for_gate_command("echo ran", False)
@@ -3261,33 +2743,6 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertIn("pkg/app.py", str(allowed))
         self.assertNotIn(str(loop.repo), str(allowed))
 
-    def test_the_fix_coder_prompt_stays_small_with_a_huge_finding_set_and_held_file_list(self):
-        many_findings = "".join(
-            f"- `app.py:2` [bug] finding {index} " + "the value is wrong " * 100 + "\n" for index in range(200)
-        )
-        review = f"## Fix\n{many_findings}\n## Ask\nNone\n\n## Nit\nNone\n"
-        held_names = [f"evalset/blind/cache/intent/{index:040x}.json" for index in range(7000)]
-        held_names.reverse()
-
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": review}, {"result": CLEAN_REVIEW}],
-                "coder": [{"result": "Fixed."}],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=f"held files: {', '.join(held_names)}\n",
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        prompt = next(call["prompt"] for call in self.fake_calls() if call["key"] == "coder")
-        self.assertLess(len(prompt), 20000)
-        self.assertIn("evalset/blind/cache/intent/ (7000 files)", prompt)
-        brief_dir = next((self.state_dir / "loop-script" / AGENT_ID / "coder-briefs").iterdir())
-        self.assertEqual((brief_dir / "held-files.txt").read_text().split(), sorted(held_names))
-        issues_text = (brief_dir / "issues.txt").read_text()
-        self.assertEqual(issues_text.count("the value is wrong"), 200 * 100)
-        self.assertIn(str(brief_dir / "issues.txt"), prompt)
-        self.assertIn("Issues 51 to 200 are only in", prompt)
 
     def test_the_coder_prompt_files_every_long_list_and_cuts_the_small_items(self):
         loop_script = self.load_script_module()
@@ -6193,46 +5648,7 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertTrue(row["unreviewed_fix"])
         self.assertIn("no reviewer read the coder-class pass", packet["scoped_tests"])
 
-    def test_a_final_read_finding_on_a_held_file_is_dropped_and_the_last_fix_counts_as_read(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        held_review = FIX_REVIEW.replace("app.py:2", "notes.py:1")
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}, {"result": held_review}],
-                "coder": [
-                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                    {"result": "Fixed 2.", "edits": {"app.py": APP_AFTER_EDIT}},
-                ],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
 
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        row, packet = self.stored_packet()
-        self.assertEqual(packet["status"], "converged")
-        self.assertEqual(packet["findings_remaining"], [])
-        self.assertEqual(self.call_keys().count("code-reviewer"), 3)
-        self.assertFalse(row["unreviewed_fix"])
-
-    def test_a_last_fix_that_touches_only_a_held_file_gets_no_final_read(self):
-        (self.repo / "notes.py").write_text("value = {'a': 1, 'b': 3}  # another session's edit\n")
-        completed = self.run_script(
-            {
-                "code-reviewer": [{"result": FIX_REVIEW}, {"result": FIX_REVIEW}],
-                "coder": [
-                    {"result": "Fixed 1.", "edits": {"app.py": APP_FIXED}},
-                    {"result": "Fixed 2.", "edits": {"notes.py": "value = {'a': 1}\n"}},
-                ],
-                "closure": [{"result": CLOSED}],
-            },
-            header_extra=SCOPED_WITH_NOTES_HELD,
-        )
-
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        row, _packet = self.stored_packet()
-        self.assertEqual(self.call_keys().count("code-reviewer"), 2)
-        self.assertTrue(row["unreviewed_fix"])
 
     def test_a_final_read_ask_reaches_the_packet_and_its_run_row_is_filed(self):
         late_ask = (

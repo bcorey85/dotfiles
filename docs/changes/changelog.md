@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1420 changes
+1422 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -27,6 +27,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Changed
 
 * [Harden merge-gate excluded imports, fix rerun path, and widen paths with rule-meter check](notes/2026-12-04-harden-merge-gate-excluded-imports-fix-rerun-path.md) [script/merge-gate, script/git-discipline-gate] Walk transitive Python imports into merge_gate_paths.EXCLUDED_FILES, point linked-worktree rerun lines at the main checkout's gate, widen .claude/merge-gate-paths to skills, agents, rules, and docs/rule-anchors.md, and verify rule-meter counts in change notes.
+* [One session per checkout ends shared-clone scripts and push lines use autostash](notes/2026-12-04-one-session-per-checkout-ends-shared-clone-scripts.md) [script/pull-keep-index, script/git-discipline-gate, script/session-registry, script/dirty-writers, script/shared-clones, script/phase-start, script/review-loop-held, script/code-review-start, script/fix-coder-written, script/suite-receipt, rule/global-claude-md] Refuses a second live session starting work in an occupied checkout, deletes the shared-clone and pull_keep_index machinery, and switches push lines to git pull --rebase=merges --autostash && git push -u origin HEAD.
 * [Hillclimb list prints projected readers, pages and tokens before readers start](notes/2026-12-04-hillclimb-list-prints-projected-readers-pages-and.md) [script/hillclimb-reads, skill/hillclimb] hillclimb_reads.py list prints projected readers, pages, Sonnet tokens and main turns before any reader starts, using the per-page rate measured from run 11da15ff8f47.
 * [Hillclimb records a sighting on each open match that clears the bar](notes/2026-12-04-hillclimb-records-a-sighting-on-each-open-match.md) [skill/hillclimb, script/build-queue] Hillclimb runs build_queue.py sighting on open matches that clear the bar and lists them under Raised, adding each new sighting's measured cost into queue order.
 * [Hillclimb report names every skipped work defect and the three costliest skipped waste moments](notes/2026-12-04-hillclimb-report-names-every-skipped-work-defect.md) [skill/hillclimb] Under Skipped after the counts, hillclimb lists each skipped defect in the work and the three costliest skipped waste moments with their price lines while keeping the rest as counts.
@@ -52,6 +53,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Fixed
 
 * [Fix verify-prep help, GitHub full-check, receipt payload, and fast ledger fallback](notes/2026-12-04-fix-verify-prep-help-github-full-check-receipt.md) [script/verify-prep, script/verify-log, agent/plan-verifier] verify-prep answers --help, passes local full-check receipts and GitHub Actions runs to plan-verifier, and read_ledger stops immediately on missing cache_meta.
+* [Fix four git_discipline_gate push-review and refspec-expansion bugs](notes/2026-12-04-fix-four-git-discipline-gate-push-review-and.md) [script/git-discipline-gate] git_discipline_gate blocks expanding push refspecs in main checkouts, refuses push chained after merge/rebase/cherry-pick/pull, judges commit&&push on the working tree, and credits standalone review fix commits.
 * [Skip shared prompt groups in hillclimb_reads check and scrub large base64 payloads](notes/2026-12-04-skip-shared-prompt-groups-in-hillclimb-reads-check.md) [script/hillclimb-reads] hillclimb_reads check skips shared prompt-block groups and transcript_pages replaces large base64 payloads with a short quotable placeholder.
 * [Fix five staged_claim_gate false positives and background launch blind spots](notes/2026-12-04-fix-five-staged-claim-gate-false-positives-and.md) [script/staged-claim-gate] staged_claim_gate recognizes forked Skill and background Bash launches, interpretation phrasing, go-ahead plans, and repo-rule-reserved asks.
 * [full_check reports not run when a single-part Quality check misses the diff](notes/2026-12-04-full-check-reports-not-run-when-a-single-part.md) [script/full-check, script/check-parts] full_check returns not run with a note naming the untouched changed part instead of running and reporting passed when a resolved Quality check command stays inside one subfolder and the diff touches only another.

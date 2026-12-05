@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1420 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1422 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-04, [Fix verify-prep help, GitHub full-check, receipt payload, and fast ledger fallback](notes/2026-12-04-fix-verify-prep-help-github-full-check-receipt.md).
 

@@ -6,7 +6,6 @@ import pathlib
 import typing
 
 import review_loop_criteria_quotes
-import review_loop_held
 import review_loop_outside_writes
 import review_loop_ruled_out
 import review_loop_ruling_check
@@ -25,7 +24,7 @@ def coder_fault_notes():
     a coder changed, ruled-out files put back, out-of-scope files put back, a failed put-back step, out-of-scope
     files the loop could not copy, ruling checks that could not judge a pass, a criteria file that turned the
     AC-quote guard off, and writes outside the reviewed repo or a transcript that could not be read for them."""
-    return [*review_loop_untracked.UNTRACKED_FAULTS, *review_loop_held.HELD_FAULTS,
+    return [*review_loop_untracked.UNTRACKED_FAULTS,
             *review_loop_ruled_out.RULED_OUT_FAULTS, *review_loop_scope_guard.SCOPE_FAULTS,
             *review_loop_ruling_check.RULING_CHECK_FAULTS, *review_loop_criteria_quotes.AC_QUOTE_FAULTS,
             *review_loop_outside_writes.OUTSIDE_WRITE_FAULTS]
@@ -116,23 +115,21 @@ def failed_call_error(error, changed, diffs=None, died=True):
     return CoderCallError(message, changed, str(error), diffs, died)
 
 
-def coder_call(role, prompt, repo, out, held, pass_guard, scope_guard, model=""):
+def coder_call(role, prompt, repo, out, pass_guard, scope_guard, model=""):
     """The fix coder. Returns a CoderResult (report, diffs, changed): the diffs of what it changed feed the round-two
     brief, and one diff file per changed path under `out` (listed in the global FIX_DIFF_STATS) feeds the
-    class-closure check; changed lists the paths whose text differs. A held file that changed during the call is
-    left as it is and noted, and never counts as changed. `pass_guard` (a review_loop_ruled_out.PassGuard) undoes
-    the pass's edits to ruled-out files and its unnamed deletions before the tree is read again, and `scope_guard`
-    (a review_loop_scope_guard.ScopeGuard) puts back the files outside the pass's scope. A commit the coder
-    made during the call is kept; its changes count against the commit HEAD named before the call. A failed call
+    class-closure check; changed lists the paths whose text differs. `pass_guard` (a review_loop_ruled_out.PassGuard)
+    undoes the pass's edits to ruled-out files and its unnamed deletions before the tree is read again, and
+    `scope_guard` (a review_loop_scope_guard.ScopeGuard) puts back the files outside the pass's scope. A commit the
+    coder made during the call is kept; its changes count against the commit HEAD named before the call. A failed call
     raises CoderCallError naming the files it changed before it died, and so does a call whose guards could not undo
     the pass. `model` is the model the coder runs on; "" leaves the agent's own."""
     head_before = script_utils.head_commit(repo)
-    before = script_utils.without_paths(file_texts(repo), held)
-    untracked = review_loop_untracked.unheld_untracked(repo, held)
-    held_before = review_loop_held.digests(repo, held)
+    before = file_texts(repo)
+    untracked = review_loop_untracked.untracked_set(repo)
     try:
         reply = claude_call_reply(role, prompt, repo, out, agent="coder", model=model or None,
-                                  deletable=pass_guard.deletions, held=held)
+                                  deletable=pass_guard.deletions)
         # Recorded before the empty-report check, so every outcome of a finished call reads its transcript.
         review_loop_outside_writes.record_pass_writes(role, repo, out, reply.session)
         report = reply.text
@@ -144,15 +141,14 @@ def coder_call(role, prompt, repo, out, held, pass_guard, scope_guard, model="")
         if not isinstance(error, NoFinalReportError):
             review_loop_outside_writes.record_pass_writes(role, repo, out, error.session)
         # A failed pass raises CoderFailedError, which never reads a stray-file verdict, so the guard only puts back.
-        undo_failure, after = settle_call(role, repo, held, pass_guard, scope_guard, untracked, held_before,
-                                          head_before, judge=False)
+        undo_failure, after = settle_call(repo, pass_guard, scope_guard, untracked, head_before, judge=False)
         changed = changed_paths(before, after)
         diffs = pass_diffs(repo, changed, before, after, head_before)
         if undo_failure is not None:
             raise failed_call_error(f"{error}; undoing the pass failed: {undo_failure}", changed, diffs) from error
         raise failed_call_error(error, changed, diffs) from error
 
-    undo_failure, after = settle_call(role, repo, held, pass_guard, scope_guard, untracked, held_before, head_before)
+    undo_failure, after = settle_call(repo, pass_guard, scope_guard, untracked, head_before)
     changed = changed_paths(before, after)
     if undo_failure is not None:
         diffs = pass_diffs(repo, changed, before, after, head_before)
@@ -166,13 +162,13 @@ def pass_diffs(repo, changed, before, after, head_before):
     return {path: "\n".join(path_diff(repo, path, before, after, head_before)) for path in changed}
 
 
-def settle_call(role, repo, held, pass_guard, scope_guard, untracked, held_before, head_before, judge=True):
+def settle_call(repo, pass_guard, scope_guard, untracked, head_before, judge=True):
     """After a coder call: undoes the pass with the two guards, records the files the loop wrote, and reads the tree.
-    Returns (undo failure or None, the tree texts after the call). `held_before` and `head_before` are the held
-    digests and the head commit taken before the call. `judge` false only puts files back, with no gate run."""
+    Returns (undo failure or None, the tree texts after the call). `head_before` is the head commit taken before the
+    call. `judge` false only puts files back, with no gate run."""
     undo_failure = failed_undo(pass_guard, scope_guard, judge)
-    review_loop_untracked.record_loop_written(repo, held, untracked)
-    after = after_call(role, repo, held, held_before, head_before)
+    review_loop_untracked.record_loop_written(repo, untracked)
+    after = file_texts(repo, head_before)
     return undo_failure, after
 
 
@@ -204,14 +200,6 @@ def undo_scope_after_failure(pass_error, scope_guard):
         scope_guard.undo(judge=False)
     except UNDO_ERRORS as scope_error:
         raise GuardUndoError(f"{pass_error}; {scope_error}") from scope_error
-
-
-def after_call(role, repo, held, held_before, head_before):
-    """Notes the held files that changed, and returns the snapshot of the tree without the held files, against the
-    commit HEAD named before the call."""
-    review_loop_held.note_changed(role, repo, held_before)
-    texts = file_texts(repo, head_before)
-    return script_utils.without_paths(texts, held)
 
 
 def diff_old_label(path):

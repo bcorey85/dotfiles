@@ -29,7 +29,7 @@ PLANNED_EXCLUDED_FILES = (
     "claude/.claude/scripts/tools/suite_receipt.py", "tests/run.sh", ".claude/merge-gate-paths",
     "claude/.claude/scripts/bash-safety-gate.sh", "claude/.claude/scripts/write-edit-safety-gate.sh",
     "claude/.claude/scripts/gates/git_discipline_gate.py", "claude/.claude/scripts/tools/hook-python",
-    "claude/.claude/scripts/tools/pull_keep_index.py", "claude/.claude/scripts/tools/rule-anchors.sh",
+    "claude/.claude/scripts/tools/rule-anchors.sh",
     "claude/.claude/scripts/tools/repo-name", "claude/.claude/scripts/review/verify_common.py")
 SCRIPTS_MD_BEFORE = "# T\n\n## Owners\n\n- Fact one: `lib/a.py`\n"
 

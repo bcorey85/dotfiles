@@ -12,10 +12,10 @@ import protected_lines
 import review_loop_coder
 import signoff_lines
 from finding_record import parse_finding
-from review_loop_held import held_path_in_repo
 from review_loop_prompts import session_ruled_issue, user_ruled_issue
 from review_loop_put_back import put_back_lines
 from review_loop_ruled import CODER_GATE
+from script_utils import path_in_repo
 
 SIGNOFF_ASK_NOTE = "[sign-off] a recorded ruling that no coder edits; the caller routes it"
 HANDBACK_EDIT_NOTE = "[sign-off] a ruled change to a recorded ruling that no coder edits; the caller applies it"
@@ -57,7 +57,7 @@ def signoff_entry_line(repo, path, line):
 
 def finding_hits_signoff(repo, finding):
     """True when the finding is on a sign-off line of a decision log, or its text objects to a recorded ruling."""
-    path = held_path_in_repo(finding.path, repo)
+    path = path_in_repo(finding.path, repo)
     if not path or not is_decision_log(path):
         return False
     text = hook_input.read_file_text(pathlib.Path(repo) / path, errors="replace")
@@ -75,7 +75,7 @@ def signoff_ask(repo, finding, session_ruled=False):
 
     `session_ruled` adds why a session's ruling did not settle it.
     """
-    path = held_path_in_repo(finding.path, repo)
+    path = path_in_repo(finding.path, repo)
     label = signoff_entry_line(repo, path, finding.line)
     note = f"{SIGNOFF_ASK_NOTE}. {SESSION_ON_USER_LINE_NOTE}." if session_ruled else f"{SIGNOFF_ASK_NOTE}."
     return parse_finding(f"{label} {note} Reviewer's objection: {finding.text}")
@@ -84,7 +84,7 @@ def signoff_ask(repo, finding, session_ruled=False):
 def finding_on_user_signoff(repo, finding):
     """True when the finding's sign-off line records a ruling by the user, which no session ruling stands in for. It
     fails closed: an unreadable file reads as a user's line, so the finding stays an ask."""
-    path = held_path_in_repo(finding.path, repo)
+    path = path_in_repo(finding.path, repo)
     text = hook_input.read_file_text(pathlib.Path(repo) / path, errors="replace")
     if text is None:
         return True
@@ -95,7 +95,7 @@ def handback_edit(repo, finding, ruled_text):
     """The edit handed to the caller for a ruled finding on a sign-off line: the file, the line and the ruled text,
     marked with who ruled and when. The loop never edits the line, so the caller applies the ruled change and records
     the ruler."""
-    path = held_path_in_repo(finding.path, repo)
+    path = path_in_repo(finding.path, repo)
     label = signoff_entry_line(repo, path, finding.line)
     return f"{label} {HANDBACK_EDIT_NOTE}. Ruled finding: {ruled_text}"
 
@@ -112,7 +112,7 @@ def snapshot_signoffs(repo, extra_paths):
     root = pathlib.Path(repo)
     paths = {path.relative_to(root).as_posix() for path in root.glob(f"{plan_format.PLANS_DIR}**/*.md")}
     for extra_path in extra_paths:
-        repo_path = held_path_in_repo(extra_path, repo)
+        repo_path = path_in_repo(extra_path, repo)
         if is_decision_log(repo_path):
             paths.add(repo_path)
     texts, lines = {}, {}
@@ -136,7 +136,7 @@ def lost_lines(before_entries, after_text, path=""):
 
 def objection_text(findings, path, repo):
     """The texts of the pass's findings that name `path`, joined; a note when none does."""
-    named = [finding.text for finding in findings if held_path_in_repo(finding.path, repo) == path]
+    named = [finding.text for finding in findings if path_in_repo(finding.path, repo) == path]
     return " | ".join(named) if named else "no finding of the pass named this file"
 
 
@@ -194,7 +194,7 @@ class SignoffRuns:
         """True when the put-back undid the fix of `finding`: its file went back to its text before the pass, or the
         line it cites is a sign-off, comment or criterion-quoted line that went back. A file can have several entries
         (one per kind of put-back); any one of them undoes the fix."""
-        path = held_path_in_repo(finding.path, self.repo)
+        path = path_in_repo(finding.path, self.repo)
         return any(entry.unchanged or finding.line in entry.lost_numbers for entry in put_back if entry.path == path)
 
     def not_put_back(self, items):

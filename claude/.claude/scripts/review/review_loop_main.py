@@ -15,7 +15,6 @@ import full_check_gate
 import handback
 import handback_store
 import plan_format
-import review_loop_held
 import review_loop_partial_fix
 import review_loop_script
 import review_scope_names
@@ -34,7 +33,6 @@ from review_loop_prompt_file import (
     CODER_MODEL_KEY,
     FILES_KEY,
     GIVEN_BASE_KEY,
-    HELD_FILES_KEY,
     NO_REVIEW_KEY,
     PLAN_KEY,
     REVIEWER_MODEL_KEY,
@@ -47,7 +45,6 @@ from review_loop_prompt_file import (
     YES,
     header_adopted,
     header_fix_rounds,
-    header_held_by,
     header_iter,
     header_list,
     header_post_cap_passes,
@@ -167,12 +164,7 @@ def build_loop(request):
     loop.review_base = header.get(BASE_KEY, "")
     loop.given_base = header.get(GIVEN_BASE_KEY, "")
     loop.only_files = header_list(header, FILES_KEY)
-    caller_held = header_list(header, HELD_FILES_KEY)
-    loop.held_files = review_loop_held.run_held_files(repo, caller_held, loop.only_files)
     loop.ruled_out = set(header_list(header, RULED_OUT_FILES_KEY))
-    loop.held_holders = review_loop_held.caller_holders(caller_held, header_held_by(header))
-    loop.held_holders.update(review_loop_held.implicit_holders(
-        repo, loop.held_files, loop.held_holders, loop.only_files, request.session))
     loop.iter_count = min(header_iter(header), ROUND_BUDGET - 1)
     request.progress["iter"] = loop.iter_count
     loop.fix_rounds = min(header_fix_rounds(header), ROUND_BUDGET)
@@ -207,6 +199,9 @@ def save_pending_record(repo, pending, in_flight):
 def run_loop(request):
     """Walks the graph. Returns the outcome mapping. `request.progress` holds what a crash still reports: iter, fixed
     and files_touched, updated in place as the loop goes. `request.reviewers` says who runs the reviewers."""
+    holder_refusal = session_registry.checkout_holder_refusal(request.repo, request.session, "review-loop-script")
+    if holder_refusal is not None:
+        raise RuntimeError(holder_refusal)
     header = request.header
     structure_pass_skipped = header.get("structure-pass") == "skip"
     run_scope = telemetry_scope_fields(header, header.get("caller", "code"))

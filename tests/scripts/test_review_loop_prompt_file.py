@@ -118,32 +118,6 @@ class CoderModelHeaderTest(unittest.TestCase):
         self.assertEqual(header[review_loop_prompt_file.CODER_MODEL_KEY], "haiku")
 
 
-class HeaderHeldByTest(unittest.TestCase):
-    ROW: ClassVar[dict] = {"path": "a.py", "session": "lane-b", "claim": "dirty at the run start"}
-
-    def test_a_header_with_no_held_by_line_has_no_holders(self):
-        self.assertEqual(review_loop_prompt_file.header_held_by({"lane": "code"}), {})
-
-    def test_the_rows_are_read_by_path(self):
-        header = {"held-by": json.dumps([self.ROW])}
-        self.assertEqual(review_loop_prompt_file.header_held_by(header), {"a.py": self.ROW})
-
-    def test_a_value_that_is_not_the_expected_json_stops_the_run(self):
-        bad_values = ["not json", '{"path": "a.py"}', json.dumps([{"path": "a.py", "session": "s"}]),
-                      json.dumps([{**self.ROW, "claim": " "}]), json.dumps(["a.py"])]
-        for value in bad_values:
-            with self.subTest(value), self.assertRaises(review_loop_prompt_file.PromptFileError):
-                review_loop_prompt_file.header_held_by({"held-by": value})
-
-    def test_the_line_survives_the_header_read_with_its_colons(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        prompt_file = pathlib.Path(directory.name) / "prompt.txt"
-        prompt_file.write_text(f"lane: code\nheld-by: {json.dumps([self.ROW])}\n\nhandoff\n")
-        header, _handoff = review_loop_prompt_file.read_prompt(prompt_file)
-        self.assertEqual(review_loop_prompt_file.header_held_by(header), {"a.py": self.ROW})
-
-
 class HeaderAdoptedTest(unittest.TestCase):
     ROW: ClassVar[dict] = {"number": 1, "text": "impact", "finding_text": None, "owner": "the user",
                            "ruled_at": "2026-11-19 10:00"}

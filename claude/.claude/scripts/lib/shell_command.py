@@ -843,3 +843,8 @@ __all__ = [
     "with_bang_clobber_as_pipe",
     "without_redirection_words",
 ]
+
+import facade_module
+import shell_options
+
+facade_module.install_facade(globals(), (shell_options,))

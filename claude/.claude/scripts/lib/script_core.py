@@ -1,9 +1,5 @@
 """Core git, process, and path helpers for lib/script_utils.py."""
 
-"""script_utils.py: helpers for toolkit scripts that read plain text, lines, paths and files and need no module rule.
-
-Installed as ~/.claude/scripts/lib/script_utils.py. Scripts under ~/.claude/scripts/ import it from there by adding
-that directory to sys.path."""
 import argparse
 import difflib
 import json

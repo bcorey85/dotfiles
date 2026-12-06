@@ -834,6 +834,12 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     return 0
 
 
+
+import facade_module
+import full_check_base
+
+facade_module.install_facade(globals(), (full_check_base,))
+
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
 

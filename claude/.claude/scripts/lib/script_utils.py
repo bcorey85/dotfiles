@@ -941,3 +941,9 @@ __all__ = [
     "write_text_atomically",
     "xdg_state_home",
 ]
+
+import facade_module
+import script_core
+import script_state_io
+
+facade_module.install_facade(globals(), (script_core, script_state_io))

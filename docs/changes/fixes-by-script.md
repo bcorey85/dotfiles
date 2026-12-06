@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-993 fix notes
+995 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -88,20 +88,20 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
+| script/land-lane | 5 | 3 |
 | script/moment-price | 5 | 3 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
 | skill/hillclimb | 5 | 5 |
 | (no component) | 4 | 0 |
+| agent/goal-blind-researcher | 4 | 1 |
 | script/bash-safety-gate | 4 | 0 |
 | script/gate-commands | 4 | 0 |
-| script/land-lane | 4 | 2 |
 | script/lanes | 4 | 0 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
-| agent/goal-blind-researcher | 3 | 0 |
 | rule/global-claude-md | 3 | 1 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |

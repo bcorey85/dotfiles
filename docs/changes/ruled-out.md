@@ -7,9 +7,9 @@ description: "Ideas that were tried and dropped or put on hold, and what would r
 
 # Ruled out
 
-137 ideas that were tried and set aside. Rejected means removed or not adopted; on hold means kept as it is until new evidence comes.
+138 ideas that were tried and set aside. Rejected means removed or not adopted; on hold means kept as it is until new evidence comes.
 
-163 further findings are left out of this page.
+166 further findings are left out of this page.
 
 ## Rejected
 
@@ -62,6 +62,8 @@ description: "Ideas that were tried and dropped or put on hold, and what would r
 
 ## On hold
 
+* 2026-12-06 [REVIEWCORE1: slim review_core fixes 1 of 28 planted bugs against live /review's 11; HOLD](../../../agent-evals/findings/2026-12-06-reviewcore1-slim-review-core-fixes-1-of-28-planted.md) - HOLD: Over 16 scored runs per arm (passes 1-2, 8 phases), the slim review_core.py driver fixed 1 of 28 planted key slots against live /review's 11, at $54.70 against $79.50; two blind graders (Sonnet and agy) agree on all 56 pairs. HOLD. [watch: no watch]
+  What would reopen it: Before any rerun of review_core, keep each run's findings for both arms and test one change at a time on TLDR-1-4: full role prompts first, then the round cap.
 * 2026-11-29 [Rule meter rerun with a clean off arm: D, E and F stand, UQ01 flips](../../../agent-evals/findings/2026-11-29-rule-meter-rerun-with-a-clean-off-arm-d-e-and-f.md) - HOLD: Leaving the domain-naming, code-paragraph and no-blockquote lines out still saves about 170 always-loaded words: with the live CLAUDE.md kept out of both arms they lost 1 of 24 rule-off runs. The UQ01 question-marking line flips: 8/8 with it, 0/8 without (was 2/2 vs 2/2), so the line earns a rule-workflow proposal. [watch: no watch]
   What would reopen it: none recorded
 * 2026-11-29 [Hillclimb repeated-moment line shows no off-arm violation in two smokes](../../../agent-evals/findings/2026-11-29-hillclimb-repeated-moment-line-shows-no-off-arm.md) - HOLD: With the hillclimb repeated-moment price line cut, 7 of 8 competing smoke runs still priced every turn in one call and the eighth pasted unpriced, so the meter stopped at its gate and the line is not shown to change reports [watch: no watch]

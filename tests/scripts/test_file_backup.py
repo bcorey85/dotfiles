@@ -1,4 +1,5 @@
 """Checks for file_backup.py, which copies files to disk before a step and puts back the ones that vanished."""
+import os
 import pathlib
 import sys
 import tempfile
@@ -113,6 +114,38 @@ class FileBackupTest(unittest.TestCase):
         file_backup.discard(backup)
 
         self.assertFalse(self.backup_dir.exists())
+
+    def test_symlinks_including_dangling_and_target_overwrite_are_handled_without_following(self):
+        outside = self.root.parent / "outside.txt"
+        outside.write_text("do not touch")
+        (self.root / "regular.txt").write_text("original")
+        (self.root / "dangling").symlink_to("nowhere")
+        (self.root / "link").symlink_to(outside)
+
+        backup = self.save(["regular.txt", "dangling", "link", "created_dangling"])
+        self.assertEqual(backup.absent, ["created_dangling"])
+
+        # Replace regular.txt with a symlink pointing outside, delete dangling, retarget link, and create a dangling
+        # link.
+        (self.root / "regular.txt").unlink()
+        (self.root / "regular.txt").symlink_to(outside)
+        (self.root / "dangling").unlink()
+        (self.root / "link").unlink()
+        (self.root / "link").symlink_to("other")
+        (self.root / "created_dangling").symlink_to("gone")
+
+        put_back, left = file_backup.put_back_all(backup)
+
+        self.assertEqual(left, [])
+        self.assertEqual(put_back, ["created_dangling", "dangling", "link", "regular.txt"])
+        self.assertEqual(outside.read_text(), "do not touch")
+        self.assertFalse((self.root / "regular.txt").is_symlink())
+        self.assertEqual((self.root / "regular.txt").read_text(), "original")
+        self.assertTrue((self.root / "dangling").is_symlink())
+        self.assertEqual(os.readlink(self.root / "dangling"), "nowhere")
+        self.assertTrue((self.root / "link").is_symlink())
+        self.assertEqual(os.readlink(self.root / "link"), str(outside))
+        self.assertFalse((self.root / "created_dangling").is_symlink())
 
 
 if __name__ == "__main__":

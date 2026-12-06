@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1455 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1456 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-06, [Forward pre-commit ruff args, clarify test-cap deny text, and drop moment_price ledger fallback](notes/2026-12-06-forward-pre-commit-ruff-args-clarify-test-cap-deny.md).
 

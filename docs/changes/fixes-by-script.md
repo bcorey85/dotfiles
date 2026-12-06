@@ -7,24 +7,24 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-983 fix notes
+985 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
-| script/review-loop-script | 85 | 2 |
+| script/review-loop-script | 86 | 3 |
 | script/review-fix | 84 | 3 |
 | script/handback | 61 | 0 |
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
 | script/script-utils | 38 | 5 |
+| script/review-loop | 36 | 2 |
+| script/git-discipline-gate | 35 | 5 |
 | script/plan-format | 35 | 2 |
-| script/review-loop | 35 | 1 |
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 0 |
-| script/git-discipline-gate | 34 | 4 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 0 |
 | script/shell-write-gate | 24 | 0 |
@@ -48,20 +48,20 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/comment-bloat-gate | 11 | 1 |
 | script/lane-status | 11 | 0 |
 | script/log-escape | 11 | 0 |
+| script/memory-cap-scope | 11 | 1 |
 | script/herdr-worktree-prune | 10 | 3 |
-| script/memory-cap-scope | 10 | 0 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 0 |
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
 | script/phase-start | 9 | 1 |
 | script/rg-path-gate | 9 | 3 |
+| script/wait-loop-gate | 9 | 2 |
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
-| script/wait-loop-gate | 8 | 1 |
 | skill/refactor | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |

@@ -653,13 +653,23 @@ class DestructiveGitCallsTest(GateCaseBase):
     def test_each_destructive_call_passes_in_a_linked_worktree_in_every_spelling(self):
         git_dir = subprocess.run(["git", "-C", str(self.linked), "rev-parse", "--absolute-git-dir"], check=True,
                                  capture_output=True, text=True).stdout.strip()
-        for call in DESTRUCTIVE_COMMANDS:
+        for call, rule in DESTRUCTIVE_COMMANDS.items():
             spellings = [(command, cwd) for label, command, cwd in self.spellings(call, self.linked)
                          if label != "--git-dir"]
             spellings.append((f"git --git-dir={git_dir} {call}", self.linked))
             for command, cwd in spellings:
                 with self.subTest(command=command):
-                    self.assert_allowed(command, cwd=cwd)
+                    if rule == "--no-verify":
+                        reason = self.reason_of(self.run_command(command, cwd=cwd))
+                        self.assertTrue(reason.startswith(f"{DESTRUCTIVE_DENIED}--no-verify is blocked"), reason)
+                    else:
+                        self.assert_allowed(command, cwd=cwd)
+
+    def test_chained_sed_n_after_commit_passes_while_commit_n_is_denied(self):
+        for cwd in (self.main, self.linked):
+            self.assert_allowed('git commit -qam "msg" && echo hi | sed -n 1p', cwd=cwd)
+            self.assert_denied('git commit -n -m "msg"', DESTRUCTIVE_DENIED + "--no-verify", cwd=cwd)
+            self.assert_denied('git commit -nm "msg"', DESTRUCTIVE_DENIED + "--no-verify", cwd=cwd)
 
     def test_harmless_calls_pass_in_a_main_checkout_in_every_spelling(self):
         for call in HARMLESS_COMMANDS:

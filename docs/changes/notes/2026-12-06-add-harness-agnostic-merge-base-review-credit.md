@@ -20,7 +20,9 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 - Added `claude/.claude/scripts/lib/review_credit.py` (`record_credit`, `check_credit`, `code_fingerprint`, and CLI `record`/`check`): computes a SHA-256 fingerprint of code paths against `merge-base(base_ref, HEAD)` via `reviewed_tree.tree_fingerprint`, excluding `.claude/notes-paths`, `docs/**/*.md`, and `docs/changes/`.
 - Wired `lib/reviewed_tree.py` (`record_reviewed` and `push_review_state`) to also write and consult `review_credit`, so clean merges of the base branch keep review credit while edited merges or new code commits void it.
-- Registered `lib/review_credit.py` in `claude/.claude/scripts/CLAUDE.md` and `tests/scripts/toolkit_paths.py`.
+- Added `claude/.claude/scripts/tools/push_branch.py` (harness-agnostic pull + preflight + notes-only/suites-on-GitHub/`review_credit` + `push_asks` + push CLI) and updated `skills/_shared/lane-brief.md` (`## Final report`) to call it (#46).
+- Updated `gates/git_discipline_gate.py` (`check_destructive`) to deny `--no-verify` / `commit -n` / `core.hooksPath` in linked worktrees as well as main checkouts (#41).
+- Registered `lib/review_credit.py` and `tools/push_branch.py` in `claude/.claude/scripts/CLAUDE.md` and added `review_credit.py` to `tests/scripts/toolkit_paths.py`.
 
 ## Evidence
 

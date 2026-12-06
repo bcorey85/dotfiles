@@ -59,6 +59,6 @@ When the lane edits files under `claude/.claude/` in dotfiles:
 ## Final report
 
 At branch end, once the suite and lint pass, commit and push your branch:
-`git -C <worktree> pull --rebase=merges --autostash && git -C <worktree> push -u origin HEAD`.
+`python3 ~/.claude/scripts/tools/push_branch.py <worktree>`.
 Then send `<orchestrator>` one message: the branch, the head hash, the suite count and failures, the items closed,
 the items dropped with a reason each, and every ask still open.

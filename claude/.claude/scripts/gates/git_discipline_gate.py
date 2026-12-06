@@ -845,11 +845,15 @@ def check_push_expansion(command, calls):
 
 
 def check_destructive(call):
-    """Rule 7: deny a forced push, a push that names main or master, `reset --hard`, `clean -f`, a discard of the whole
-    work tree and `--no-verify` in a main checkout. A linked worktree is a lane's own tree, so it passes. A repo the
-    gate cannot find reads as a main checkout."""
+    """Rule 7: deny a forced push, a push that names main or master, `reset --hard`, `clean -f`, and a discard of the
+    whole work tree in a main checkout, and deny `--no-verify` / `commit -n` / `core.hooksPath` everywhere (main
+    checkouts and linked worktrees). A repo the gate cannot find reads as a main checkout."""
     reason = destructive_reason(call)
-    if reason is None or is_linked_worktree(call):
+    if reason is None:
+        return
+    skips_hooks_everywhere = reason == git_destructive_calls.NO_VERIFY_REASON
+    linked = is_linked_worktree(call)
+    if linked and not skips_hooks_everywhere:
         return
     notes = []
     config_note = config_trigger_note(call, reason)
@@ -858,7 +862,8 @@ def check_destructive(call):
     if not call.placed:
         notes.append("this call runs in a repo the gate cannot place, so it reads as a main checkout")
     detail = f" ({'; '.join(notes)})" if notes else ""
-    raise DenyError(f"[git-discipline-gate] {reason} is blocked in a main checkout{detail}: it destroys work or skips "
+    scope = "in a linked worktree" if linked else "in a main checkout"
+    raise DenyError(f"[git-discipline-gate] {reason} is blocked {scope}{detail}: it destroys work or skips "
                     "a check that other sessions rely on. Ask the user to run it themselves.")
 
 

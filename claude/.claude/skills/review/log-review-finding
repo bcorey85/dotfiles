@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # log-review-finding — per-finding and per-run telemetry for every review gate.
 #
-# The `review_metrics` ledger type records one aggregate row per /review run: disposition
+# The `review_metrics` ledger type records one aggregate row per /code or /fix review-loop run: disposition
 # counts, no per-finding detail. That answers "how loud was this run" and
 # nothing else. Two questions it cannot answer:
 #

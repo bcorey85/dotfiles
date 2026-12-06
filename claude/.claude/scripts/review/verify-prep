@@ -298,16 +298,17 @@ def _review_step_lines(context, step, size_lines, gate_env_lines, untracked):
     lines += [
         "  ---",
         "  Read the diff yourself for anything the reviewer missed and add it as a finding.",
-        "  Dispatch Agent subagent_type=coder ONCE with every finding, nits included, each with its "
-        "file, line and proposed change. An `ask` takes its proposed change, unless that change cuts "
-        "or changes a ticket AC: that ask goes to the user and is logged with disposition `ask` and "
-        "actioned `ask`. A correct finding the coder could not fix goes to the user the same way. "
-        "The coder runs the tests for the files it changed.",
-        "  With no finding, skip the coder. Log the review after the fixes.",
+        "  Dispatch Agent subagent_type=coder ONCE with blocking findings only (items that lose work, "
+        "write a wrong record, crash, ship unseen, block normal flow, or regress), each with its "
+        "file, line and proposed change. Defer cleanups, smells, nits, stale comments, and out-of-bar "
+        "test requests to one follow-up item. An `ask` that cuts or changes a ticket AC goes to the "
+        "user and is logged with disposition `ask` and actioned `ask`. A blocking finding the coder "
+        "could not fix goes to the user the same way. The coder runs the tests for the files it changed.",
+        "  With no blocking finding, skip the coder. Log the review after the fixes.",
         "  Write the findings to a JSON list ([] when none) of",
         '  {"desc","file","line","actioned", optional "class","disposition"} and run. `actioned` is required: '
-        "fixed or skipped_fp (ask only for an ask the user must rule on; "
-        "an open ask also needs disposition ask); nothing is deferred.",
+        "fixed, skipped_fp, or deferred (non-blocking only; ask only for an ask the user must rule on, "
+        "with disposition ask).",
         "  verify-log review --result <PASS|PASS WITH WARNINGS|NEEDS CHANGES> --rows <file|->",
         "  Then rerun verify-prep (it must report the review as ran) before STEP 2.",
     ]

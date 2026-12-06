@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1477 changes, 25 with a measured gain, 288 behavior changes that no intake metric reads.
+1507 changes, 25 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Global CLAUDE.md queues bugs through gh_queue.py](notes/2026-12-06-global-claude-md-queues-bugs-through-gh-queue-py.md).
+Latest change: 2026-12-06, [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md).
 
 ## Top gains
 

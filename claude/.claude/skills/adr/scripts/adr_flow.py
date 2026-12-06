@@ -842,24 +842,32 @@ def path_was_committed(root, pathspecs):
 
 
 def status_for_unresolved_argument(root, argument, branch):
-    """Read `done` only for a committed ticket key's plan folder, or a committed plan folder path that is gone, and
-    then only when the committed tree has dropped the folder and holds its ADR.
+    """Read `done` only for a committed ticket key's plan folder, a committed plan folder path that is gone, or a
+    git-ignored plan folder whose ADR is already committed, and then only when the committed tree has dropped the
+    folder and holds its ADR.
 
     Anything else is a wrong argument.
     """
     branch_name = branch.removeprefix("feature/")
+    plans_ignored = script_utils.is_git_ignored(root / "docs/plans/probe")
     key = argument_key(argument)
     if key:
         key_pathspecs = [f"docs/plans/{key}", f"docs/plans/{key}-*"]
-        if path_was_committed(root, key_pathspecs):
+        if path_was_committed(root, key_pathspecs) or (
+            plans_ignored and adr_in_tree(root, committed_ref(root, branch), key, "", branch)
+        ):
             return print_finished_state(root, branch, key, "")
         print(f"adr: cannot tell: {argument} names no task dir and none was ever committed")
         return 1
     names_existing_path = os.path.exists(argument) or os.path.exists(root / argument)
     names_gone_plan_folder = not names_existing_path and task_dir_problem(root, root / argument) is None
-    if names_gone_plan_folder and path_was_committed(root, [str(root / argument)]):
+    if names_gone_plan_folder:
         task_name = Path(argument).name
-        return print_finished_state(root, branch, ticket_key_for("", task_name, branch_name), task_name)
+        task_key = ticket_key_for("", task_name, branch_name)
+        if path_was_committed(root, [str(root / argument)]) or (
+            plans_ignored and adr_in_tree(root, committed_ref(root, branch), task_key, task_name, branch)
+        ):
+            return print_finished_state(root, branch, task_key, task_name)
     print(f"adr: cannot tell: {argument} names no task dir under docs/plans")
     return 1
 

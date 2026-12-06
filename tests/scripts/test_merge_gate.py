@@ -118,6 +118,7 @@ class MergeGateTest(unittest.TestCase):
         self.gh.set_state(list=[listing(run_entry(1, GREEN))])
         environment = {**GIT_ENV, **self.gh.environment(), "CLAUDE_CONFIG_DIR": str(config_dir),
                        "CLAUDE_CODE_SESSION_ID": "self-id", "VERIFY_STATE_DIR": str(self.tmp / "verify"),
+                       "REVIEW_GATE_DIR": str(self.tmp / "review-gate"),
                        "AGENT_EVALS_DIR": str(self.agent_evals), "SUITE_MARKER": str(self.marker),
                        "MERGE_GATE_RUN_TIMEOUT": "0"}
         patcher = unittest.mock.patch.dict(os.environ, environment)
@@ -166,6 +167,7 @@ class MergeGateTest(unittest.TestCase):
     def reset_lane(self):
         git(self.lane, "reset", "-q", "--hard", "origin/master")
         shutil.rmtree(self.tmp / "verify", ignore_errors=True)
+        shutil.rmtree(self.tmp / "review-gate", ignore_errors=True)
 
     def mover(self, name, text, config=None):
         """A shell command that pushes one commit to origin master from a fresh clone."""
@@ -519,6 +521,56 @@ class MergeGateTest(unittest.TestCase):
         self.assert_failed_check(finished, "verify-branch")
         self.assertIn("run /close-branch", finished.stdout)
         self.credit_lane(asks=["an open ask"])
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "verify-branch")
+
+    def test_standalone_branch_review_lands_without_close_branch_and_survives_doc_commits(self):
+        widened = CONFIG_TEXT + "docs/rule-anchors.md\n"
+        subprocess.run(self.mover("tests/scripts/widen.txt", "w", config=widened), shell=True, check=True)
+        git(self.lane, "fetch", "-q", "origin")
+        git(self.lane, "reset", "-q", "--hard", "origin/master")
+        self.lane_change("tests/scripts/new.txt", "new\n", change_file=False)
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+        recorded = subprocess.run(
+            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "reviewed_tree.py"),
+             "record-branch", str(self.lane), "--base", "origin/master"],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
+        write(self.lane, NOTE_PATH, "A change note.\n")
+        write(self.lane, "docs/changes/index.md", "# Index\n")
+        anchors = (self.lane / "docs/rule-anchors.md").read_text()
+        write(self.lane, "docs/rule-anchors.md", anchors + "\n")
+        git(self.lane, "add", NOTE_PATH, "docs/changes/index.md", "docs/rule-anchors.md")
+        git(self.lane, "commit", "-qm", "post-review change note and anchors")
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn("merge_gate: check verify-branch: pass", finished.stdout)
+        self.assertEqual(self.origin_master(), self.lane_head())
+
+    def test_standalone_branch_review_fails_after_code_commit_or_unreviewed_base(self):
+        self.lane_change("tests/scripts/first.txt", "1\n")
+        self.lane_change("tests/scripts/second.txt", "2\n", change_file=False)
+        recorded = subprocess.run(
+            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "reviewed_tree.py"),
+             "record-branch", str(self.lane), "--base", "HEAD~1"],
+            capture_output=True, text=True, env=os.environ.copy(),
+        )
+        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "verify-branch")
+        self.assertIn("was measured from", finished.stdout)
+
+        recorded = subprocess.run(
+            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "reviewed_tree.py"),
+             "record-branch", str(self.lane), "--base", "origin/master"],
+            capture_output=True, text=True, env=os.environ.copy(),
+        )
+        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
+        self.lane_change("tests/scripts/unreviewed.txt", "3\n", change_file=False)
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
         self.assert_failed_check(finished, "verify-branch")

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1470 changes
+1472 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,7 +31,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Decouple merge_gate verify-branch from Claude-only close-branch receipts](notes/2026-12-06-decouple-merge-gate-verify-branch-from-claude-only.md) [script/merge-gate, script/reviewed-tree] Accept harness-agnostic branch-review credit from lib/reviewed_tree.py in merge_gate.py check_verify_branch, preserving credit across post-review doc, change-note, and rule-anchors commits.
 * [Run hillclimb skill in a forked context](notes/2026-12-06-run-hillclimb-skill-in-a-forked-context.md) [skill/hillclimb] Run hillclimb in a forked context so session-read and pricing calls stay out of the main session context.
+* [Load toolkit-script-rules on trigger instead of @-including in every session](notes/2026-12-06-load-toolkit-script-rules-on-trigger-instead-of.md) [rule/global-claude-md] Replace the @docs/toolkit-script-rules.md include in root CLAUDE.md with a trigger pointer so non-script sessions stop re-sending ~6.1K tokens on every model call.
 * [One architect agent designs any stack, replacing backend and frontend pair](notes/2026-12-06-one-architect-agent-designs-any-stack-replacing.md) [agent/architect, agent/backend-architect, agent/frontend-architect, skill/architect-core, skill/eng-spec] Merge backend-architect and frontend-architect into a single architect agent holding both plan templates and update eng-spec phases 3, 4, and 6 and architect-core.
 * [Split ledger_cli and finding_paths out of script_utils and drop dead git helpers](notes/2026-12-06-split-ledger-cli-and-finding-paths-out-of-script.md) [script/script-utils] Extract lib/ledger_cli.py and lib/finding_paths.py out of lib/script_utils.py (-227 LOC from script_utils), remove two dead git helpers, and update all 19 callers.
 * [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) [skill/coder-core] Tighten coder-core/SKILL.md from 1,847 to 1,298 words (-29.7%) while preserving all five shipped rule_meter lines verbatim and tightening MAX_CODER_CORE_WORDS to 1,310.

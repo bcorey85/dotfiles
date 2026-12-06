@@ -14,7 +14,9 @@ asked: "2026-12-06: update the global toolkit bug rule to use gh_queue.py new at
 
 ## Change
 
-Updated `claude/.claude/CLAUDE.md` § Bugs and Inefficiencies You Notice to point from `build_queue.py new` to `gh_queue.py new` (and `gh_queue.py log` on the work machine, which uses a work `gh` account).
+Updated `claude/.claude/CLAUDE.md`:
+- § Bugs and Inefficiencies You Notice: point from `build_queue.py new` to `gh_queue.py new` (and `gh_queue.py log` on the work machine, which uses a work `gh` account).
+- § Safety Rails: never hand the user a copy-paste `!` command for `land_lane.py`, `dotfiles` merges, or worktree cleanup; ask for a plain "yes" when `merge_gate.py` refuses, then run `land_lane.py` yourself.
 
 ## Evidence
 

@@ -2,13 +2,14 @@
 # Launch a coding layout for a project in a herdr workspace (a tuios session
 # under tuios).
 #
-# Usage: herdr-dev [--headless] [--resume] [directory] [workspace_id] [claude_session] [start_prompt]
-#   --headless      tab 1 holds the claude pane alone: no hunk pane and no
+# Usage: herdr-dev [--headless] [--resume] [--harness claude|agy] [directory] [workspace_id] [session] [start_prompt]
+#   --headless      tab 1 holds the agent pane alone: no hunk pane and no
 #                   console tab. Lanes (herdr-worktree with a brief,
 #                   herdr-lane-resume) open this way.
-#   --resume        with claude_session, the claude pane resumes that session
+#   --resume        with session, the agent pane resumes that session
 #                   itself (no --fork-session), under the worktree's name
 #                   (herdr-lane-resume).
+#   --harness       agent CLI to launch: claude (default, or HERDR_HARNESS) or agy.
 #   directory       defaults to cwd; all panes open there.
 #   workspace_id    defaults to the workspace of the current pane (requires
 #                   running inside herdr or tuios). herdr-project-open passes it
@@ -59,14 +60,25 @@ export PATH="$HOME/.local/bin:$PATH"
 
 resume=""
 headless=""
+harness="${HERDR_HARNESS:-claude}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --resume) resume=1 ;;
         --headless) headless=1 ;;
+        --harness)
+            [ $# -ge 2 ] || { echo "herdr-dev: --harness needs claude or agy" >&2; exit 1; }
+            harness="$2"
+            shift
+            ;;
         *) break ;;
     esac
     shift
 done
+
+case "$harness" in
+    claude|agy) ;;
+    *) echo "herdr-dev: unknown harness: $harness (expected claude or agy)" >&2; exit 1 ;;
+esac
 
 dir="${1:-.}"
 dir="$(cd "$dir" && pwd)" || { echo "herdr-dev: no such directory: ${1:-.}" >&2; exit 1; }
@@ -134,26 +146,38 @@ agent=$(herdr-api pane list --workspace "$ws" \
     | jq -r --arg t "$code_tab" '[.result.panes[] | select(.tab_id == $t) | .pane_id] | first // empty')
 
 herdr-api tab rename "$code_tab" code >/dev/null
-herdr-api pane rename "$agent" claude >/dev/null
-claude_cmd="claude"
-# The claude pane's session takes the worktree's name, so peers can tell it
-# from the session it was forked from (fork mode) or from its sibling lanes.
-session_name=$(printf '%q' "$(basename "$dir")")
-if [ -n "$claude_session" ]; then
-    fork_flag=" --fork-session"
-    if [ -n "$resume" ]; then
-        fork_flag=""
+herdr-api pane rename "$agent" "$harness" >/dev/null
+if [ "$harness" = "agy" ]; then
+    claude_cmd="agy"
+    if [ -n "$claude_session" ]; then
+        claude_cmd="$claude_cmd --resume $claude_session"
     fi
-    claude_cmd="$lane_claude --resume $claude_session$fork_flag --name $session_name"
-elif [ -n "$start_prompt" ]; then
-    claude_cmd="$lane_claude --name $session_name"
-fi
-if [ -n "$start_prompt" ]; then
-    # The pane shell would expand quotes, $ and backticks typed into it, so
-    # the text travels in a file; the text is never re-parsed.
-    prompt_file=$(mktemp)
-    printf '%s' "$start_prompt" >"$prompt_file"
-    claude_cmd="$claude_cmd -- \"\$(cat '$prompt_file')\" && rm -f '$prompt_file'"
+    if [ -n "$start_prompt" ]; then
+        prompt_file=$(mktemp)
+        printf '%s' "$start_prompt" >"$prompt_file"
+        claude_cmd="$claude_cmd --prompt-interactive \"\$(cat '$prompt_file')\" && rm -f '$prompt_file'"
+    fi
+else
+    claude_cmd="claude"
+    # The claude pane's session takes the worktree's name, so peers can tell it
+    # from the session it was forked from (fork mode) or from its sibling lanes.
+    session_name=$(printf '%q' "$(basename "$dir")")
+    if [ -n "$claude_session" ]; then
+        fork_flag=" --fork-session"
+        if [ -n "$resume" ]; then
+            fork_flag=""
+        fi
+        claude_cmd="$lane_claude --resume $claude_session$fork_flag --name $session_name"
+    elif [ -n "$start_prompt" ]; then
+        claude_cmd="$lane_claude --name $session_name"
+    fi
+    if [ -n "$start_prompt" ]; then
+        # The pane shell would expand quotes, $ and backticks typed into it, so
+        # the text travels in a file; the text is never re-parsed.
+        prompt_file=$(mktemp)
+        printf '%s' "$start_prompt" >"$prompt_file"
+        claude_cmd="$claude_cmd -- \"\$(cat '$prompt_file')\" && rm -f '$prompt_file'"
+    fi
 fi
 start_in_fresh_pane "$agent" "$claude_cmd"
 

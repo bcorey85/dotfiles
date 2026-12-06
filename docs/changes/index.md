@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1475 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1477 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Retire agent-ledger readers warnings and audit queries](notes/2026-12-06-retire-agent-ledger-readers-warnings-and-audit.md).
+Latest change: 2026-12-06, [Global CLAUDE.md queues bugs through gh_queue.py](notes/2026-12-06-global-claude-md-queues-bugs-through-gh-queue-py.md).
 
 ## Top gains
 

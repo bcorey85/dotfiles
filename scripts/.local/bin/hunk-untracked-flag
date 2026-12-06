@@ -8,7 +8,8 @@
 set -u
 
 untracked_limit=200
-untracked_count=$(git ls-files --others --exclude-standard 2>/dev/null | head -n $((untracked_limit + 1)) | wc -l)
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+untracked_count=$(git -C "$repo_root" ls-files --others --exclude-standard 2>/dev/null | head -n $((untracked_limit + 1)) | wc -l)
 if [ "$untracked_count" -gt "$untracked_limit" ]; then
     echo --exclude-untracked
 fi

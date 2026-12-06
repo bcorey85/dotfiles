@@ -17,10 +17,15 @@ set -u
 # shellcheck source-path=SCRIPTDIR/../lib source=handoff-command.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/handoff-command.bash"
 
-handoff="${TMPDIR:-/tmp}/hunk-review-handoff.$$"
+runtime_dir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+mkdir -p "$runtime_dir"
+handoff="$(mktemp "$runtime_dir/hunk-review-handoff.XXXXXX")"
 export HUNK_REVIEW_HANDOFF="$handoff"
-rm -f "$handoff"
-trap 'rm -f "$handoff"' EXIT
+cleanup() { rm -f "$handoff"; }
+trap cleanup EXIT
+trap 'cleanup; trap - EXIT HUP; kill -HUP $$' HUP
+trap 'cleanup; trap - EXIT INT; kill -INT $$' INT
+trap 'cleanup; trap - EXIT TERM; kill -TERM $$' TERM
 
 # Past the untracked-file limit, leave them out; lazygit (C) still lists them.
 untracked_flag=()

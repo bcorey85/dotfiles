@@ -21,6 +21,7 @@ import review_loop_scope_guard
 import review_loop_scoped_tests
 import review_loop_script
 import review_loop_stray_files
+import script_core
 import script_utils
 import suites_on_github
 import suites_setting_file
@@ -76,6 +77,26 @@ class ScopeGuardTest(unittest.TestCase):
         status = subprocess.run(["git", "status", "--short", "--", *MOVED_PATHS], cwd=self.repo,
                                 capture_output=True, text=True, check=True)
         return status.stdout
+
+    def test_a_paired_test_file_for_a_module_named_by_a_finding_stays(self):
+        (self.repo / "lib").mkdir()
+        (self.repo / "tests").mkdir()
+        (self.repo / "lib/helper.py").write_text("h = 1\n")
+        (self.repo / "tests/test_helper.py").write_text("t = 1\n")
+        (self.repo / "tests/test_other.py").write_text("o = 1\n")
+        git(self.repo, "add", "lib/helper.py", "tests/test_helper.py", "tests/test_other.py")
+        git(self.repo, "commit", "-qm", "add helper and tests")
+        guard = self.guard(finding_texts=("Move the helper into `lib/helper.py`.",))
+        (self.repo / "lib/helper.py").write_text("h = 2\n")
+        (self.repo / "tests/test_helper.py").write_text("t = 2\n")
+        (self.repo / "tests/test_other.py").write_text("o = 2\n")
+
+        guard.undo()
+
+        self.assertEqual(self.text("lib/helper.py"), "h = 2\n")
+        self.assertEqual(self.text("tests/test_helper.py"), "t = 2\n")
+        self.assertEqual(self.text("tests/test_other.py"), "o = 1\n")
+        self.assertEqual(guard.put_back_paths, {"tests/test_other.py"})
 
     def test_a_clean_file_outside_the_scope_is_put_back_and_named(self):
         guard = self.guard()
@@ -621,7 +642,7 @@ class ScopeGuardTest(unittest.TestCase):
                 return None
             return real_git_output(repo, *args, **kwargs)
 
-        with mock.patch.object(script_utils, "git_output", side_effect=listing_fails), self.assertRaises(RuntimeError):
+        with mock.patch.object(script_core, "git_output", side_effect=listing_fails), self.assertRaises(RuntimeError):
             self.guard()
 
         self.assertFalse([args for args in calls if "rm" in args])
@@ -664,7 +685,7 @@ class ScopeGuardTest(unittest.TestCase):
             self.guard()
 
     def test_a_failed_head_lookup_in_a_repo_with_a_commit_raises(self):
-        with mock.patch.object(script_utils, "head_commit", return_value=None), self.assertRaises(RuntimeError):
+        with mock.patch.object(script_core, "head_commit", return_value=None), self.assertRaises(RuntimeError):
             self.guard()
 
     def test_a_failed_index_listing_at_undo_raises_and_restores_no_index_entry(self):
@@ -678,8 +699,8 @@ class ScopeGuardTest(unittest.TestCase):
                 return None
             return real_git_output(repo, *args, **kwargs)
 
-        with mock.patch.object(script_utils, "git_output", side_effect=listing_fails), \
-                mock.patch.object(script_utils, "restore_index_entry") as restore, \
+        with mock.patch.object(script_core, "git_output", side_effect=listing_fails), \
+                mock.patch.object(script_core, "restore_index_entry") as restore, \
                 self.assertRaises(RuntimeError):
             guard.undo()
 

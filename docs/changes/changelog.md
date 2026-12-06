@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1458 changes
+1460 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -59,6 +59,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Removed
 
 * [Remove redundant unread_overwrite check from fork_write_scope](notes/2026-12-06-remove-redundant-unread-overwrite-check-from-fork.md) [script/fork-write-scope] Delete lib/unread_overwrite.py (269 LOC) and its call in fork_write_scope.py; Claude Code's built-in Write guard already blocks unread and modified-since-read overwrites.
+* [Delete facade_module.py and patch script_core directly in tests](notes/2026-12-06-delete-facade-module-py-and-patch-script-core.md) [script/script-utils] Delete lib/facade_module.py runtime module-subclassing glue and update tests to patch script_core directly.
 * [Remove claudemd_linecount PostToolUse hook and record 2026-12-06 docs-kind rulings](notes/2026-12-06-remove-claudemd-linecount-posttooluse-hook-and.md) [script/claudemd-linecount] Remove the claudemd_linecount.py PostToolUse Write|Edit hook after the work hook census showed 93,565 fires, 34 spoke, and only 2 of 29 warnings followed by an edit to the same file.
 * [Delete verify-branch and consolidate branch closing into close-branch](notes/2026-12-04-delete-verify-branch-and-consolidate-branch.md) [skill/verify-branch, skill/close-branch, rule/orchestration, shared/lane-brief, agent/plan-verifier] Deletes the duplicate verify-branch skill and folds its referenced exit-code, logging, and Jira-refetch blocks into close-branch so every branch exit runs one canonical skill.
 * [Second cull-all run removes 86 review loop tests](notes/2026-11-30-second-cull-all-run-removes-86-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 514 to 428 tests after the second cull-all run, on the user's yes to a shown list.
@@ -67,6 +68,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Keep whole scripts CLAUDE.md under standing ruling and allow paired test files in scope guard](notes/2026-12-06-keep-whole-scripts-claude-md-under-standing-ruling.md) [script/review-loop-ruled, shared/review-loop] Keep any edit to scripts/CLAUDE.md under the orchestrating session's standing ruling, and let a fix pass edit a test file paired with a source module named by a finding.
 * [bash_call keys on enclosing shell pid instead of session leader](notes/2026-12-06-bash-call-keys-on-enclosing-shell-pid-instead-of.md) [skill/hillclimb] bash_call.current_call uses the enclosing shell pid (or own pid) instead of os.getsid(0) so parallel subagents and sequential Bash calls no longer collide on CallAlreadyPrintedError.
 * [rg_path_gate rewrites chains and pipelines without allow](notes/2026-12-06-rg-path-gate-rewrites-chains-and-pipelines-without.md) [script/rg-path-gate] rg_path_gate drops permissionDecision allow and its sibling whitelist (-82 LOC) and rewrites hanging rg inside chains and pipelines via updatedInput.
 * [Forward pre-commit ruff args, clarify test-cap deny text, and drop moment_price ledger fallback](notes/2026-12-06-forward-pre-commit-ruff-args-clarify-test-cap-deny.md) [script/format-changed, script/moment-price] Forward pre-commit ruff hook args (such as --preview) in format_files, clarify scoped-test cap in memory_cap_scope background deny text, and remove the unused ledger fallback from moment_price.

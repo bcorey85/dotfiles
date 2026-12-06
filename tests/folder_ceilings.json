@@ -16,8 +16,8 @@
   },
   "review": {
     "max_files": 72,
-    "max_lines": 19736,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 19742,
+    "reason": "paired test-file scope guard check (#99011)"
   },
   "telemetry": {
     "max_files": 10,

@@ -58,6 +58,7 @@ PROMPT_READER_SIGNAL = re.compile(
 SIGNAL_BUT_NO_PROMPT_READ = {
     "test_change_size_bar.py": "names a signal module but reads no prompt",
     "test_clone_pairs.py": "runs a skill's Python script",
+    "test_goal_blind_research.py": "runs a skill's Python script",
     "test_fix_induced.py": "names a signal module but reads no prompt",
     "test_ledger_write.py": "runs a skill's script",
     "test_log_escape_check.py": "runs a review skill's script",

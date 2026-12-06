@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1476 changes
+1478 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -33,6 +33,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 * [Decouple merge_gate verify-branch from Claude-only close-branch receipts](notes/2026-12-06-decouple-merge-gate-verify-branch-from-claude-only.md) [script/merge-gate, script/reviewed-tree] Accept harness-agnostic branch-review credit from lib/reviewed_tree.py in merge_gate.py check_verify_branch, preserving credit across post-review doc, change-note, and rule-anchors commits.
 * [Run hillclimb skill in a forked context](notes/2026-12-06-run-hillclimb-skill-in-a-forked-context.md) [skill/hillclimb] Run hillclimb in a forked context so session-read and pricing calls stay out of the main session context.
+* [Replace goal-blind-researcher LLM wrapper with deterministic research script](notes/2026-12-06-replace-goal-blind-researcher-llm-wrapper-with.md) [agent/goal-blind-researcher, skill/eng-spec, agent/spec-research] Replaces agents/goal-blind-researcher.md (which busy-waited 186-261 Glob calls per dispatch, burning 68.8M cache read in wks 45-48) with a deterministic CLI script goal_blind_research.py driving spec-questions -> spec-leak-check -> spec-research.
 * [Load toolkit-script-rules on trigger instead of @-including in every session](notes/2026-12-06-load-toolkit-script-rules-on-trigger-instead-of.md) [rule/global-claude-md] Replace the @docs/toolkit-script-rules.md include in root CLAUDE.md with a trigger pointer so non-script sessions stop re-sending ~6.1K tokens on every model call.
 * [One architect agent designs any stack, replacing backend and frontend pair](notes/2026-12-06-one-architect-agent-designs-any-stack-replacing.md) [agent/architect, agent/backend-architect, agent/frontend-architect, skill/architect-core, skill/eng-spec] Merge backend-architect and frontend-architect into a single architect agent holding both plan templates and update eng-spec phases 3, 4, and 6 and architect-core.
 * [Split ledger_cli and finding_paths out of script_utils and drop dead git helpers](notes/2026-12-06-split-ledger-cli-and-finding-paths-out-of-script.md) [script/script-utils] Extract lib/ledger_cli.py and lib/finding_paths.py out of lib/script_utils.py (-227 LOC from script_utils), remove two dead git helpers, and update all 19 callers.
@@ -75,6 +76,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Serialize concurrent land_lane runs and stop CI retry storms](notes/2026-12-06-serialize-concurrent-land-lane-runs-and-stop-ci.md) [script/land-lane] Serialize concurrent land_lane.py runs on <main_git_dir>/land-lane.lock via file_lock.py and stop duplicate/superseded script-tests CI runs.
 * [Global CLAUDE.md queues bugs through gh_queue.py](notes/2026-12-06-global-claude-md-queues-bugs-through-gh-queue-py.md) [rule/global-claude-md] The bug-queue rule in the global CLAUDE.md names gh_queue.py log, not the retired build_queue.py.
 * [hillclimb reads agy transcripts and takes moments without a heredoc](notes/2026-12-06-hillclimb-reads-agy-transcripts-and-takes-moments.md) [script/hillclimb-reads, script/hillclimb-waste, skill/hillclimb] hillclimb_reads.py moments takes --json lines, and transcript waste names agy run_command calls by CommandLine.
 * [Handle git-ignored docs/plans in refactor_flow, adr_flow, and phase_start](notes/2026-12-06-handle-git-ignored-docs-plans-in-refactor-flow-adr.md) [script/refactor-flow, script/adr-flow, script/phase-start] Make refactor_flow branch-prep, adr_flow status, and phase_start --resume handle git-ignored docs/plans folders instead of assuming plans are committed in git.

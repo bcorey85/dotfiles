@@ -644,45 +644,24 @@ def language_path_of(file_path):
     return None
 
 
-def check(raw):
-    payload = json.loads(raw)
-    tool_input = payload.get("tool_input") if isinstance(payload, dict) else None
-    if not isinstance(tool_input, dict):
-        return 0
-    tool_response = payload.get("tool_response")
-    original_file = tool_response.get("originalFile") if isinstance(tool_response, dict) else None
-
-    file_path = first_present(tool_input, "file_path")
-    if not file_path or not os.path.isfile(file_path):
-        return 0
-    language_path = language_path_of(file_path)
-    if language_path is None:
-        return 0
-    surface = surface_of(file_path)
-    if "/.claude/" in "/" + surface:
-        return 0
-
-    new_text = first_present(tool_input, "content", "new_string")
-    if not new_text:
-        return 0
-
-    file_text = hook_input.read_file_text(file_path) or ""
-    file_lines = file_text.split("\n")
-    new_lines = new_text.split("\n")
-    name = os.path.basename(file_path)
-
-    added_lines = set(new_lines)
+def check_workflow_markers(file_path, language_path, file_lines, added_lines, name):
+    """Return exit code when added lines carry workflow markers, or None when clean."""
     data_only = language_path.endswith(".json")
     leaks = [f'  {number}:{line}  <- marker "{marker}"\n'
              for number, line, marker in marker_rows(file_lines, data_only, language_path)
              if line in added_lines]
-    if leaks:
-        return block_inside_repo(
-            file_path,
-            f"comment-bloat-gate: private-workflow marker in an added line ({name}). Zero "
-            "exceptions — drop the pointer (_shared/code-vocabulary.md):\n" + "".join(leaks),
-        )
+    if not leaks:
+        return None
+    return block_inside_repo(
+        file_path,
+        f"comment-bloat-gate: private-workflow marker in an added line ({name}). Zero "
+        "exceptions — drop the pointer (_shared/code-vocabulary.md):\n" + "".join(leaks),
+    )
 
+
+def check_comment_blocks(tool_input, file_path, language_path, surface, file_text, file_lines, new_text, added_lines,
+                         original_file, name):
+    """Check added comment lines against the block-size cap and return exit code 0 or 2."""
     edited_numbers = None
     if "old_string" in tool_input:
         edited_numbers = source_text.line_numbers_of_text(file_text, new_text)
@@ -721,6 +700,41 @@ def check(raw):
         "repo's architecture docs, never in code comments (comment rule: skills/coder-core/SKILL.md). Delete each "
         "one, or turn it into a name: rename the code so it needs no comment.\n" + listing,
     )
+
+
+def check(raw):
+    payload = json.loads(raw)
+    tool_input = payload.get("tool_input") if isinstance(payload, dict) else None
+    if not isinstance(tool_input, dict):
+        return 0
+    tool_response = payload.get("tool_response")
+    original_file = tool_response.get("originalFile") if isinstance(tool_response, dict) else None
+
+    file_path = first_present(tool_input, "file_path")
+    if not file_path or not os.path.isfile(file_path):
+        return 0
+    language_path = language_path_of(file_path)
+    if language_path is None:
+        return 0
+    surface = surface_of(file_path)
+    if "/.claude/" in "/" + surface:
+        return 0
+
+    new_text = first_present(tool_input, "content", "new_string")
+    if not new_text:
+        return 0
+
+    file_text = hook_input.read_file_text(file_path) or ""
+    file_lines = file_text.split("\n")
+    added_lines = set(new_text.split("\n"))
+    name = os.path.basename(file_path)
+
+    marker_result = check_workflow_markers(file_path, language_path, file_lines, added_lines, name)
+    if marker_result is not None:
+        return marker_result
+
+    return check_comment_blocks(tool_input, file_path, language_path, surface, file_text, file_lines, new_text,
+                                added_lines, original_file, name)
 
 
 def main():

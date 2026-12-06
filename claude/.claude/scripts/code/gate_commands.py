@@ -16,7 +16,7 @@ import pytest_config
 import script_utils
 from linked_installs import VENV_FOLDERS
 from plan_verification import verification_command
-from shell_command import resolved_command_words
+from shell_command import closed_segment_words, resolved_command_words
 from source_paths import SCRIPT_SUFFIXES, is_runnable_test_file
 
 # The plan argument that stands for a task with no plan file.
@@ -180,10 +180,9 @@ def listed_commands(repo_dir, phase_section):
 def listed_words(listed):
     # The words of each listed command, leaving out one the shell splitter cannot read.
     for command in listed:
-        try:
-            yield shlex.split(command)
-        except ValueError:
-            continue
+        words = closed_segment_words(command)
+        if words is not None:
+            yield words
 
 
 def chains_a_command(words):

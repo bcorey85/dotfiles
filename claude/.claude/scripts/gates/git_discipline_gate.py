@@ -216,6 +216,36 @@ def is_autostash(call):
     return any(call.config[key] not in GIT_FALSE_VALUES for key in AUTOSTASH_KEYS if key in call.config)
 
 
+def step_pair_is_plain(pull_step, push_step):
+    """True when neither step holds a command substitution, backtick, parenthesis, or code runner."""
+    if shell_statements.code_spans(pull_step) or shell_statements.code_spans(push_step):
+        return False
+    if "(" in pull_step or ")" in pull_step or "(" in push_step or ")" in push_step:
+        return False
+    # A code runner takes its directory or host from text the gate does not read.
+    return not (shell_command.names_code_runner(pull_step) or shell_command.names_code_runner(push_step))
+
+
+def is_allowed_pull_push_pair(operator, pull_step, push_step):
+    if operator != "&&" or not step_pair_is_plain(pull_step, push_step):
+        return False
+    pull_calls = git_calls(pull_step)
+    push_calls = git_calls(push_step)[:1]
+    if not (pull_calls and push_calls):
+        return False
+    pull = pull_calls[-1]
+    push = push_calls[0]
+    if pull.subcommand != "pull" or not is_autostash(pull) or "--autostash" not in pull.arguments:
+        return False
+    if push.subcommand != "push":
+        return False
+    if os.path.normpath(push.directory) != os.path.normpath(pull.directory):
+        return False
+    if dir_targets_differ(pull_step, push_step):
+        return False
+    return not any(is_autostash(call) for call in pull_calls[:-1])
+
+
 def count_pull_push_pairs(command):
     """Count the `git pull --autostash` steps that are the one allowed form: the pull is the last git call of its step,
     the next step is joined by `&&` and opens with a git push in the same directory, neither step holds a `$(...)`,
@@ -225,35 +255,10 @@ def count_pull_push_pairs(command):
     git_calls) from shifting the result."""
     normalized = shell_statements.shell_code(command)
     steps = shell_command.split_command_steps(normalized)
-    allowed = 0
-    for (_before, pull_step), (operator, push_step) in itertools.pairwise(steps):
-        if operator != "&&":
-            continue
-        if shell_statements.code_spans(pull_step) or shell_statements.code_spans(push_step):
-            continue
-        if any(char in step for step in (pull_step, push_step) for char in "()"):
-            continue
-        # A code runner takes its directory or host from text the gate does not read.
-        if shell_command.names_code_runner(pull_step) or shell_command.names_code_runner(push_step):
-            continue
-        pull_calls = git_calls(pull_step)
-        push_calls = git_calls(push_step)[:1]
-        if not (pull_calls and push_calls):
-            continue
-        pull = pull_calls[-1]
-        push = push_calls[0]
-        if pull.subcommand != "pull" or not is_autostash(pull) or "--autostash" not in pull.arguments:
-            continue
-        if push.subcommand != "push":
-            continue
-        if os.path.normpath(push.directory) != os.path.normpath(pull.directory):
-            continue
-        if dir_targets_differ(pull_step, push_step):
-            continue
-        if any(is_autostash(call) for call in pull_calls[:-1]):
-            continue
-        allowed += 1
-    return allowed
+    return sum(
+        is_allowed_pull_push_pair(operator, pull_step, push_step)
+        for (_before, pull_step), (operator, push_step) in itertools.pairwise(steps)
+    )
 
 
 def literal_dir_targets(step):
@@ -881,7 +886,8 @@ def main():
         run(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except DenyError as denied:
         hook_input.emit_decision("deny", str(denied))
-    except Exception:
+    except Exception as error:
+        print(f"[git-discipline-gate] internal error: {type(error).__name__}: {error}", file=sys.stderr)
         internal = True
     if internal:
         hook_input.emit_decision("deny", "[git-discipline-gate] internal error (exit 1) — failing closed. "

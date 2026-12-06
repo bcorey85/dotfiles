@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-975 fix notes
+976 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -110,6 +110,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-lane-continue | 3 | 0 |
 | script/herdr-wake-limited | 3 | 0 |
 | script/hunk-review-pane | 3 | 0 |
+| script/lint | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
 | script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
@@ -144,7 +145,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/hook-python | 2 | 0 |
 | script/human-turn-lookup | 2 | 0 |
 | script/ledger-deferred | 2 | 0 |
-| script/lint | 2 | 1 |
 | script/log-escape-check | 2 | 0 |
 | script/log-review-check | 2 | 0 |
 | script/mcp-ledger | 2 | 0 |
@@ -284,6 +284,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |
 | script/test-ownership-gate | 1 | 0 |
+| script/test-quality | 1 | 1 |
 | script/test-suite | 1 | 0 |
 | script/tests | 1 | 0 |
 | script/toml-file | 1 | 0 |

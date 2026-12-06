@@ -93,7 +93,7 @@ def write_round(loop_dir, round_number, requests, model=""):
             role = f"{given_role}-{copy_number}"
         taken.add(role)
         prompt_file = folder / f"{role}.prompt.md"
-        prompt_file.write_text(prompt)
+        script_utils.write_text_atomically(prompt_file, prompt)
         report_file = folder / f"{role}.report.md"
         entry = {"round": round_number, "role": role, "agent": agent, "prompt_file": str(prompt_file),
                  "report_file": str(report_file)}

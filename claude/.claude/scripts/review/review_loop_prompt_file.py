@@ -212,7 +212,7 @@ def header_run_notes(header):
 
 
 def write_findings(path, findings):
-    pathlib.Path(path).write_text(json.dumps(findings, indent=2) + "\n")
+    script_utils.write_text_atomically(path, json.dumps(findings, indent=2) + "\n")
 
 
 def read_findings(header):
@@ -306,7 +306,7 @@ def write_script_prompt(state_dir, agent_id, prompt):
     script_dir = script_run_dir(state_dir, agent_id)
     script_dir.mkdir(parents=True, exist_ok=True)
     prompt_file = script_dir / PROMPT_FILE
-    prompt_file.write_text(prompt)
+    script_utils.write_text_atomically(prompt_file, prompt)
     return prompt_file, script_dir / "script.log"
 
 

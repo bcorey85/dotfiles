@@ -687,7 +687,7 @@ class LoopRun(
         changed = [*result.changed, *(path for repair in lint_repairs for path in repair.changed)]
         fix_diff_file = self.out / f"round{self.iter_count}-fix.diff"
         fix_diff_text = "\n\n".join(diffs)
-        fix_diff_file.write_text(fix_diff_text)
+        script_utils.write_text_atomically(fix_diff_file, fix_diff_text)
         self.round_two_fix_diff_path = str(fix_diff_file)
         self.docs_added = added_ranges(fix_diff_text)
         self.dispatches = second_round_plan(round_fix, changed, skipped_findings, diffs)

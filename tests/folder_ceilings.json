@@ -1,0 +1,32 @@
+{
+  "code": {
+    "max_files": 17,
+    "max_lines": 6016,
+    "reason": "phase_start.py validates start_record before moving aside run-folder files"
+  },
+  "gates": {
+    "max_files": 21,
+    "max_lines": 5491,
+    "reason": "initial ratchet ceiling"
+  },
+  "lib": {
+    "max_files": 150,
+    "max_lines": 30056,
+    "reason": "origin/master baseline (30006) plus file_backup symlink handling, loop_transcript invalid JSONL error, and script_state_io fixes"
+  },
+  "review": {
+    "max_files": 72,
+    "max_lines": 19736,
+    "reason": "initial ratchet ceiling"
+  },
+  "telemetry": {
+    "max_files": 10,
+    "max_lines": 1105,
+    "reason": "ledger-write error handling and telemetry script integrity fixes"
+  },
+  "tools": {
+    "max_files": 31,
+    "max_lines": 7024,
+    "reason": "initial ratchet ceiling"
+  }
+}

@@ -7,7 +7,6 @@ import json
 import os
 import pathlib
 import re
-import shlex
 
 import full_check_receipt
 import script_utils
@@ -108,10 +107,7 @@ def finding_rows(command):
 def finding_call_fields(arguments):
     """The key=value fields of one log-review-finding call's argument text. A word with no `=`, such as a shell
     variable that stands for fields, is no field."""
-    try:
-        words = shlex.split(arguments)
-    except ValueError:
-        words = arguments.split()
+    words = shell_command.segment_words(arguments)
     return dict(word.split("=", 1) for word in words if "=" in word)
 
 

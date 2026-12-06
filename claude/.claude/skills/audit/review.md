@@ -2,11 +2,11 @@
 
 Analyze both sides of the flywheel:
 
-- **Catches** — what `/review` logs on every run (via `log-review-metrics`): repo, iter, disposition counts (`fix`/`ask`/`nit`/`blocker`), outcome buckets (`fixed`/`skipped_fp`), `test_intent`, `culled`, `result`. Every row also carries `comment_noise`, always 0 and not reported. Rows dated before 2026-09-01 also carry `class_closed` and `fixed_classes`; do not report either.
+- **Catches** — what the live loop (`/code`, `/fix`) logs on every run (via `log-review-metrics`): repo, iter, disposition counts (`fix`/`ask`/`nit`/`blocker`), outcome buckets (`fixed`/`skipped_fp`), `test_intent`, `culled`, `result`. `/review` runs through `review_driver` and writes no rows. Every row also carries `comment_noise`, always 0 and not reported. Rows dated before 2026-09-01 also carry `class_closed` and `fixed_classes`; do not report either.
 - **Escapes** — what got PAST the gates (`~/.claude/review-escapes.jsonl` via `~/.claude/scripts/telemetry/log-escape`, fed by `/cc`, `/refactor`, `/close-branch`, and manual `/escape`): `stage_found`, `gate_missed`, `class`, `severity`, `guard`, `miss_reason`, `file`.
 - **Scans** — what the deterministic scans found and how much was real (`~/.claude/scan-runs.jsonl` via `~/.claude/scripts/telemetry/log-scan`, fed by `/code` prohibition scans): `scan`, `stage`, `exit`, `candidates`, `confirmed`, `fixed`, `fp`.
 - **Plans** — one row per finalized (or abandoned) plan (`~/.claude/spec-runs.jsonl` via `~/.claude/scripts/telemetry/log-spec-run`, fed by `/eng-spec`): `verdict`, `phases`, `criteria`, `decisions`, `research_q`, `gaps`, `falsified`.
-- **Per-finding rows** — the same catches at finding granularity (`~/.claude/review-findings.jsonl` via `~/.claude/skills/review/log-review-finding`, fed by `/review`, `/refactor`, `/close-branch`): `kind=run` rows carry `gate`, `scope`, `diff_loc`, `n_findings` including the silent runs; `kind=finding` rows carry `gate`, `disposition` (+ optional `blocker`), `class`, `file`, `line`, `actioned`. This is the only source with a per-gate denominator and a per-finding join key.
+- **Per-finding rows** — the same catches at finding granularity (`~/.claude/review-findings.jsonl` via `~/.claude/skills/review/log-review-finding`, fed by the live loop (`/code`, `/fix`), `/refactor`, `/close-branch`; `/review` writes none): `kind=run` rows carry `gate`, `scope`, `diff_loc`, `n_findings` including the silent runs; `kind=finding` rows carry `gate`, `disposition` (+ optional `blocker`), `class`, `file`, `line`, `actioned`. This is the only source with a per-gate denominator and a per-finding join key.
 
 ## Instructions
 

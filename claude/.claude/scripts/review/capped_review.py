@@ -13,6 +13,17 @@ CAP_REACHED = "cap-reached"
 DEFERRED = "deferred"
 
 
+def passed_receipt_covers(repo):
+    """True when a valid full-check receipt whose result is `passed` covers the tree at `repo` now."""
+    import full_check
+    import full_check_receipt
+
+    if not repo:
+        return False
+    receipt = full_check_receipt.valid_receipt(repo)
+    return receipt is not None and receipt["result"] == full_check.PASSED
+
+
 def effective_status(packet, repo):
     """A `cap-reached` packet reads as `deferred` when it holds no blocker (no `blockers` entry, no blocker in
     findings_remaining), no open class and no scoped reviewer that could not run, and a passed full check covers the
@@ -21,7 +32,6 @@ def effective_status(packet, repo):
     equals the fingerprint of the work tree now. A check older than the last change, one with no fingerprint, or a
     repo that cannot be fingerprinted keeps `cap-reached`. Any other status is returned as it is."""
     import full_check
-    import full_check_receipt
 
     if packet["status"] != CAP_REACHED:
         return packet["status"]
@@ -31,8 +41,7 @@ def effective_status(packet, repo):
         return CAP_REACHED
     if not repo:
         return CAP_REACHED
-    receipt = full_check_receipt.valid_receipt(repo)
-    if receipt is not None and receipt["result"] == full_check.PASSED:
+    if passed_receipt_covers(repo):
         return DEFERRED
     if packet["full_check"] != full_check.PASSED or not packet["full_check_tree"]:
         return CAP_REACHED

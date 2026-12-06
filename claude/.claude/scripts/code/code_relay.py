@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Print the last stop of a /code, /review or /fix fork for the main session to say word for word.
+"""Print the last stop of a /code or /fix fork for the main session to say word for word.
 
     python3 ~/.claude/scripts/code/code_relay.py
 
 Run from the directory the Skill call ran in, after it returns. The fork writes every stop to a stop file in the run
-folder (code_wait.phase_dir) before it hands back: /code to stop.md, /review and /fix to review-stop.md. This prints
+folder (code_wait.phase_dir) before it hands back: /code to stop.md, /fix to review-stop.md. This prints
 the newer one between USER TEXT markers. When stop.prev.md (the stop.md that phase_start moved aside) or
 review-stop.prev.md (the review-stop.md that review_launch moved aside) is newer than both stop files, the run wrote
 no new stop: it exits 1 and writes nothing, unless that stop is a bounced stop not yet relayed (below).

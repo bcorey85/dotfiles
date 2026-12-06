@@ -142,7 +142,7 @@ def runs_script(command, script_name):
     """True when a step of the command runs the script. Text shlex cannot read is cut on its operators and split on
     blanks, so a step is still read."""
     code = shell_statements.shell_code(command)
-    return any(step_runs_script(words, script_name) for words in shell_command.step_words(code))
+    return any(step_runs_script(words, script_name) for words in shell_command.all_step_words(code))
 
 
 class GateStep(typing.NamedTuple):
@@ -155,7 +155,7 @@ def gate_steps(command):
     (plain_gate_words)."""
     plain_words = plain_gate_words(command)
     code = shell_statements.shell_code(command)
-    return [GateStep(words, words == plain_words) for words in shell_command.step_words(code)
+    return [GateStep(words, words == plain_words) for words in shell_command.all_step_words(code)
             if step_runs_script(words, GATE_SCRIPT_NAME)]
 
 

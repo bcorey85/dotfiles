@@ -298,15 +298,34 @@ def systemd_run_slice(words):
     return slice_names[-1]
 
 
+def _discover_pattern(words, discover_value_options):
+    """The file pattern given to `unittest discover` (`-p`/`--pattern` or 2nd positional), or None."""
+    after = words[words.index("discover") + 1:]
+    for idx, word in enumerate(after):
+        if word in ("-p", "--pattern") and idx + 1 < len(after):
+            return after[idx + 1]
+        if word.startswith("--pattern="):
+            return word.split("=", 1)[1]
+        if word.startswith("-p") and len(word) > 2:
+            return word[2:]
+    positionals = [w for w in shell_command.without_flag_values(after, discover_value_options) if not w.startswith("-")]
+    return positionals[1] if len(positionals) > 1 else None
+
+
 def is_full_unittest_run(words):
-    """True for `python -m unittest` with no module name, or with `discover` (whatever directory or pattern)."""
+    """True for `python -m unittest` with no module name, or `discover` without a concrete one-file pattern."""
     import check_scope  # pylint: disable=import-outside-toplevel
 
     if len(words) < 3 or words[1:3] != check_scope.UNITTEST_MODULE_WORDS:
         return False
 
     positional_words = [word for word in words[3:] if not word.startswith("-")]
-    return not positional_words or positional_words[0] == "discover"
+    if not positional_words:
+        return True
+    if positional_words[0] != "discover":
+        return False
+    pattern = _discover_pattern(words[3:], check_scope.DISCOVER_VALUE_OPTIONS)
+    return not pattern or any(ch in pattern for ch in "*?[")
 
 
 def step_is_full_suite(words):

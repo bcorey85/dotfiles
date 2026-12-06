@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1455 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1456 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Keep whole scripts CLAUDE.md under standing ruling and allow paired test files in scope guard](notes/2026-12-06-keep-whole-scripts-claude-md-under-standing-ruling.md).
+Latest change: 2026-12-06, [Gate quoted/process substitutions, one-file unittest discover, and self-matching pgrep loops](notes/2026-12-06-gate-quoted-process-substitutions-one-file.md).
 
 ## Top gains
 

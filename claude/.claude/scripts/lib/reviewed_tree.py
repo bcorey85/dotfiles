@@ -400,17 +400,6 @@ def work_tree_reviewed(repo_dir):
     return False
 
 
-def _credit_push_state(top):
-    """PUSH_REVIEWED, PUSH_CHANGED, or PUSH_NO_RECORD from harness-agnostic merge-base review_credit."""
-    import review_credit
-    status = review_credit.check_credit(top, timeout=GIT_TIMEOUT_SECONDS).status
-    if status == review_credit.CREDIT_MATCHED:
-        return PUSH_REVIEWED
-    if status == review_credit.CREDIT_CHANGED:
-        return PUSH_CHANGED
-    return PUSH_NO_RECORD
-
-
 def push_review_state(repo_dir):
     """Whether the HEAD commit of the repo that holds repo_dir is a tree a converged review covered, notes paths left
     out: PUSH_NO_RECORD when no review recorded a base for the repo (or repo_dir is in no work tree), PUSH_REVIEWED
@@ -422,7 +411,7 @@ def push_review_state(repo_dir):
         return PUSH_NO_RECORD
     entries = shared_base_entries(top)
     if not entries:
-        return _credit_push_state(top)
+        return PUSH_NO_RECORD
 
     notes_entries = notes_paths.reported_notes_list(top, "reviewed-tree", timeout=GIT_TIMEOUT_SECONDS)
     # Fails closed: a base git no longer holds, or a fingerprint that fails, matches nothing.
@@ -438,8 +427,6 @@ def push_review_state(repo_dir):
         if head_hash == entry.get("tree"):
             return PUSH_REVIEWED
     if _head_commit_in_shared_record(top, notes_entries):
-        return PUSH_REVIEWED
-    if _credit_push_state(top) == PUSH_REVIEWED:
         return PUSH_REVIEWED
     return PUSH_CHANGED
 

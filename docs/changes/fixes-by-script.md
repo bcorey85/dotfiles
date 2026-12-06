@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-994 fix notes
+995 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -193,6 +193,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/batch-reads-nudge | 1 | 0 |
 | script/block-credential-read | 1 | 0 |
 | script/branch-ci | 1 | 0 |
+| script/build-changes | 1 | 1 |
 | script/capped-review | 1 | 0 |
 | script/check-parts | 1 | 1 |
 | script/ci-run | 1 | 0 |

@@ -82,7 +82,7 @@ written brief. The lane runs the workflow loop on the toolkit (`/eng-spec`, `/co
 pushes its branch, and reports only to the orchestrator. The orchestrator rules on the lane's questions and passes on
 only the ones that are the user's.
 
-Every behavior change carries a change note (`bin/build_changes.py new`). The dotfiles pre-commit hook refuses a
+Every behavior change carries a change note (`bin/build_changes.py new "<title>" --by <actor> --body -`, which validates, writes and rebuilds in one call). The dotfiles pre-commit hook refuses a
 toolkit commit without one. An edit to an anchored prompt file also updates its row in
 [rule-anchors.md](rule-anchors.md).
 

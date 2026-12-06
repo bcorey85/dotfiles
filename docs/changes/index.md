@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1454 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1455 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [bash_call keys on enclosing shell pid instead of session leader](notes/2026-12-06-bash-call-keys-on-enclosing-shell-pid-instead-of.md).
+Latest change: 2026-12-06, [Remove redundant unread_overwrite check from fork_write_scope](notes/2026-12-06-remove-redundant-unread-overwrite-check-from-fork.md).
 
 ## Top gains
 

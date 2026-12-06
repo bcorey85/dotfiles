@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-975 fix notes
+976 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -83,6 +83,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |
 | script/fork-children | 5 | 0 |
+| script/fork-write-scope | 5 | 1 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
@@ -92,7 +93,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/test-run-output | 5 | 0 |
 | (no component) | 4 | 0 |
 | script/bash-safety-gate | 4 | 0 |
-| script/fork-write-scope | 4 | 0 |
 | script/gate-commands | 4 | 0 |
 | script/land-lane | 4 | 2 |
 | script/lanes | 4 | 0 |

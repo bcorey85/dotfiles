@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1470 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1471 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Replace goal-blind-researcher LLM wrapper with deterministic research script](notes/2026-12-06-replace-goal-blind-researcher-llm-wrapper-with.md).
+Latest change: 2026-12-06, [Run hillclimb skill in a forked context](notes/2026-12-06-run-hillclimb-skill-in-a-forked-context.md).
 
 ## Top gains
 

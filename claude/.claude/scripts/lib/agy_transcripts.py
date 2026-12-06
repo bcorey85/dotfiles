@@ -78,6 +78,21 @@ def _subagent_role(tool_call):
     return AGY_DEFAULT_AGENT_TYPE
 
 
+def _invoked_subagent_roles(record):
+    """Roles of `invoke_subagent` tool calls in a `PLANNER_RESPONSE` record, in order."""
+    return [_subagent_role(call) for call in record.get("tool_calls") or []
+            if isinstance(call, dict) and call.get("name") == "invoke_subagent"]
+
+
+def _created_subagent_id(record):
+    """The child conversationId from a `GENERIC` subagent-creation record, or None."""
+    content = record.get("content")
+    if not isinstance(content, str) or AGY_SUBAGENT_MARKER not in content:
+        return None
+    match = CONVERSATION_ID_RE.search(content)
+    return match.group(1) if match else None
+
+
 def child_conversations(transcript_file):
     """List of `(child_conversation_id, agent_type)` launched via `invoke_subagent` in `transcript_file`, in order."""
     children = []
@@ -93,17 +108,11 @@ def child_conversations(transcript_file):
             continue
         kind = record.get("type")
         if kind == "PLANNER_RESPONSE":
-            for call in record.get("tool_calls") or []:
-                if isinstance(call, dict) and call.get("name") == "invoke_subagent":
-                    pending_roles.append(_subagent_role(call))
+            pending_roles.extend(_invoked_subagent_roles(record))
         elif kind == "GENERIC":
-            content = record.get("content")
-            if not isinstance(content, str) or AGY_SUBAGENT_MARKER not in content:
+            child_id = _created_subagent_id(record)
+            if child_id is None:
                 continue
-            match = CONVERSATION_ID_RE.search(content)
-            if not match:
-                continue
-            child_id = match.group(1)
             role = pending_roles.pop(0) if pending_roles else AGY_DEFAULT_AGENT_TYPE
             if child_id not in seen:
                 seen.add(child_id)

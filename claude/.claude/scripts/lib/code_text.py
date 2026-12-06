@@ -12,26 +12,33 @@ def trim(text):
     return text.strip(SP)
 
 
+def _quote_end(code, quote_index):
+    """Index of the closing quote or newline that ends the quote opened at `quote_index`, or `len(code)` if unclosed."""
+    quote = code[quote_index]
+    index = quote_index + 1
+    while index < len(code):
+        char = code[index]
+        if char == "\\":
+            index += 2
+            continue
+        if char in (quote, "\n"):
+            return index
+        index += 1
+    return len(code)
+
+
 def top_level_positions(code, start=0):
     """(index, char) for each char of code from start that sits outside quotes at bracket depth 0, including the
     brackets that open at depth 0. Ends after the first close bracket with no open one, which it yields. A newline
     ends an unclosed quote and is yielded when it sits at depth 0."""
     depth = 0
-    quote = None
     index = start
     while index < len(code):
         char = code[index]
-        if quote:
-            if char == "\\":
-                index += 1
-            elif char == quote:
-                quote = None
-            elif char == "\n":
-                quote = None
-                if depth == 0:
-                    yield index, char
-        elif char in "'\"":
-            quote = char
+        if char in "'\"":
+            index = _quote_end(code, index)
+            if index < len(code) and code[index] == "\n" and depth == 0:
+                yield index, "\n"
         elif char in "([{":
             if depth == 0:
                 yield index, char

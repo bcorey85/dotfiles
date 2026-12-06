@@ -269,6 +269,27 @@ def split_keep_trigger(argument):
     return " ".join(remaining), len(remaining) != len(words)
 
 
+def _prep_source_lines(kind, task_path, resolve_error):
+    if kind == "task-dir":
+        url = ticket_url(task_path)
+        return [
+            f"ticket url: {url or '(none recorded; use the key as plain text)'}",
+            f"task dir: {task_path} (pass exactly this to finish --task-dir)",
+            SOURCES_HEADING,
+            *(source_line(task_path / name) for name in SOURCE_FILES),
+        ]
+    if kind == "old-style-dir":
+        return [
+            f"old-style plan dir: {task_path}",
+            NO_TASK_DIR_LINE,
+            SOURCES_HEADING,
+            *(source_line(path) for path in sorted(task_path.rglob("*")) if path.is_file()),
+        ]
+    if kind == "legacy-plan":
+        return [f"legacy flat plan: {task_path}", NO_TASK_DIR_LINE, SOURCES_HEADING, source_line(task_path)]
+    return [f"no spec ({resolve_error}): use the conversation, the branch diff and the ticket"]
+
+
 def prep(raw_argument):
     argument, keep_requested = split_keep_trigger(raw_argument)
     keep_flag = " --keep-task-dir" if keep_requested else ""
@@ -299,12 +320,8 @@ def prep(raw_argument):
         script_path = Path(__file__).resolve()
         report_lines.append("AMBIGUOUS: several matches, no target chosen. Candidates:")
         report_lines.extend(f"- {root / line}" for line in resolved_lines)
-        if keep_requested:
-            report_lines.append(f'rerun: python3 {script_path} prep "<one candidate path above> {KEEP_WORD}"')
-        else:
-            report_lines.append(f"rerun: python3 {script_path} prep <one candidate path above>")
-        report_lines.append("")
-        report_lines.append(MODEL_STEPS_AMBIGUOUS)
+        rerun_arg = f'"<one candidate path above> {KEEP_WORD}"' if keep_requested else "<one candidate path above>"
+        report_lines.extend([f"rerun: python3 {script_path} prep {rerun_arg}", "", MODEL_STEPS_AMBIGUOUS])
         print("\n".join(report_lines))
         return 0
 
@@ -320,35 +337,13 @@ def prep(raw_argument):
 
     report_lines.append(f"date: {date.today().isoformat()}")
     report_lines.append(f"PR: {detect_pr(root, branch)}")
-
-    if kind == "task-dir":
-        url = ticket_url(task_path)
-        report_lines.append(f"ticket url: {url or '(none recorded; use the key as plain text)'}")
-        report_lines.append(f"task dir: {task_path} (pass exactly this to finish --task-dir)")
-        report_lines.append(SOURCES_HEADING)
-        report_lines.extend(source_line(task_path / name) for name in SOURCE_FILES)
-    elif kind == "old-style-dir":
-        report_lines.append(f"old-style plan dir: {task_path}")
-        report_lines.append(NO_TASK_DIR_LINE)
-        report_lines.append(SOURCES_HEADING)
-        report_lines.extend(source_line(path) for path in sorted(task_path.rglob("*")) if path.is_file())
-    elif kind == "legacy-plan":
-        report_lines.append(f"legacy flat plan: {task_path}")
-        report_lines.append(NO_TASK_DIR_LINE)
-        report_lines.append(SOURCES_HEADING)
-        report_lines.append(source_line(task_path))
-    else:
-        report_lines.append(f"no spec ({resolve_error}): use the conversation, the branch diff and the ticket")
+    report_lines.extend(_prep_source_lines(kind, task_path, resolve_error))
 
     report_lines.append("\n## Template")
     template_file = Path(TEMPLATE_PATH)
-    if template_file.is_file():
-        report_lines.append(template_file.read_text().rstrip())
-    else:
-        report_lines.append(f"(template missing: {TEMPLATE_PATH})")
-
-    report_lines.append("")
-    report_lines.append(MODEL_STEPS_PREP.format(keep_flag=keep_flag))
+    report_lines.append(template_file.read_text().rstrip() if template_file.is_file()
+                        else f"(template missing: {TEMPLATE_PATH})")
+    report_lines.extend(["", MODEL_STEPS_PREP.format(keep_flag=keep_flag)])
     print("\n".join(report_lines))
     return 0
 
@@ -426,28 +421,24 @@ def header_field_value(header_lines, field):
     return None
 
 
-def check_adr(adr_path):
-    """Return (problems, notes) for one ADR file."""
-    text = Path(adr_path).read_text(errors="replace")
-    header_lines, sections, repeats, first_seen = parse_adr(text)
-    problems = []
-    notes = []
-
-    for name, first_line, repeat_line in repeats:
-        problems.append(f"{adr_path}:{repeat_line}: heading `## {name}` repeats line {first_line}")
-
+def _check_adr_sections(adr_path, sections, repeats, first_seen):
+    problems = [f"{adr_path}:{repeat_line}: heading `## {name}` repeats line {first_line}"
+                for name, first_line, repeat_line in repeats]
+    allowed = ", ".join(f"`## {allowed_name}`" for allowed_name in KNOWN_SECTIONS)
     for name in sections:
         if name not in KNOWN_SECTIONS:
-            allowed = ", ".join(f"`## {allowed_name}`" for allowed_name in KNOWN_SECTIONS)
             problems.append(
                 f"{adr_path}:{first_seen[name]}: unknown section `## {name}`; allowed sections: {allowed}; "
                 "use ### for a sub-heading"
             )
-
     for name in REQUIRED_SECTIONS:
         if name not in sections:
             problems.append(f"{adr_path}: missing section `## {name}`")
+    return problems
 
+
+def _check_adr_content(adr_path, header_lines, sections):
+    problems = []
     for field in REQUIRED_HEADER_FIELDS:
         value = header_field_value(header_lines, field)
         if value is None:
@@ -463,11 +454,19 @@ def check_adr(adr_path):
     for name in REQUIRED_SECTIONS:
         if name not in sections:
             continue
-        filled_lines = [entry for entry in sections[name] if entry[2] or not has_placeholder(entry[1])]
-        if filled_lines:
+        if any(entry[2] or not has_placeholder(entry[1]) for entry in sections[name]):
             continue
         suffix = "; ask the user, never invent" if name in ASK_USER_SECTIONS else ""
         problems.append(f"{adr_path}: `{name}` is empty or only placeholders{suffix}")
+    return problems
+
+
+def check_adr(adr_path):
+    """Return (problems, notes) for one ADR file."""
+    text = Path(adr_path).read_text(errors="replace")
+    header_lines, sections, repeats, first_seen = parse_adr(text)
+    problems = _check_adr_sections(adr_path, sections, repeats, first_seen)
+    problems.extend(_check_adr_content(adr_path, header_lines, sections))
 
     if "TL;DR" in sections:
         tldr_sentences = sentence_count(sections["TL;DR"])
@@ -479,8 +478,7 @@ def check_adr(adr_path):
             problems.append(f"{adr_path}: `{name}` has {len(sections[name])} lines, cap {cap}")
 
     total = len(text.splitlines())
-    if total > 80:
-        notes.append(f"{total} lines; target 50-80 (past that is eng-arch material)")
+    notes = [f"{total} lines; target 50-80 (past that is eng-arch material)"] if total > 80 else []
     return problems, notes
 
 
@@ -643,33 +641,34 @@ def refuse_unproven_draft(root, adr_file, task_dir, status_entries, draft_is_cur
     raise committed_draft_refusal(adr_file)
 
 
-def validate_task_dir(root, task_dir_argument):
-    """Return (the Path to delete, its git status entries), or raise Refused."""
-    plans_dir = root / "docs" / "plans"
-    if not task_dir_argument:
-        raise RefusedError("--task-dir is empty; pass the absolute task dir printed by prep, or omit the flag")
-    if not os.path.isabs(task_dir_argument):
-        raise RefusedError(f"--task-dir `{task_dir_argument}` is relative; pass the absolute task dir printed by prep")
-    given = Path(os.path.abspath(task_dir_argument))
-
+def _check_task_dir_path(root, given):
     problem = task_dir_problem(root, given)
     if problem:
         raise RefusedError(problem)
     if given.is_symlink():
         raise RefusedError(f"{given} is a symlink")
-    for parent in (root / "docs", plans_dir):
+    for parent in (root / "docs", root / "docs" / "plans"):
         if parent.is_symlink():
             raise RefusedError(f"{parent} is a symlink")
     if not given.is_dir():
         raise RefusedError(f"{given} is not a directory")
     if os.path.realpath(given) != str(given) or os.path.realpath(root) != str(root):
         raise RefusedError(f"{given} does not resolve to itself")
-
     given_root = script_utils.repo_root(given)
     if given_root != root:
         raise RefusedError(
             f"{given} belongs to the git repository at {given_root}, not {root}; git status cannot vouch for it"
         )
+
+
+def validate_task_dir(root, task_dir_argument):
+    """Return (the Path to delete, its git status entries), or raise Refused."""
+    if not task_dir_argument:
+        raise RefusedError("--task-dir is empty; pass the absolute task dir printed by prep, or omit the flag")
+    if not os.path.isabs(task_dir_argument):
+        raise RefusedError(f"--task-dir `{task_dir_argument}` is relative; pass the absolute task dir printed by prep")
+    given = Path(os.path.abspath(task_dir_argument))
+    _check_task_dir_path(root, given)
 
     relative = given.relative_to(root).as_posix()
     refuse_hidden_edits(root, relative)
@@ -698,6 +697,42 @@ def kept_task_dir(root, argument):
     return Path(os.path.abspath(argument))
 
 
+def _finish_keep_task_dir(kept, task_dir_argument, draft_inside_task_dir):
+    if draft_inside_task_dir:
+        print("FAIL the draft lives inside the task dir; move it to the prep target")
+        return 1
+    if kept is not None:
+        print(f"task dir kept: {kept}")
+    elif task_dir_argument is None:
+        print("no task dir passed")
+    elif task_dir_argument == "":
+        print("no task dir kept: --task-dir is empty")
+    else:
+        print(f"no task dir kept: {task_dir_argument} is not a task dir")
+    return 0
+
+
+def _finish_delete_task_dir(root, adr_file, adr_path, task_dir_argument, draft_is_current, kept, draft_inside_task_dir):
+    if draft_inside_task_dir:
+        print("REFUSED delete: the draft lives inside the task dir; move it to the prep target")
+        print(f"The draft passed the checks and stays at {adr_path}. Task dir kept.")
+        return 2
+    try:
+        task_dir, status_entries = validate_task_dir(root, task_dir_argument)
+        refuse_other_ticket(adr_file, task_dir)
+        refuse_unproven_draft(root, adr_file, task_dir, status_entries, draft_is_current)
+    except RefusedError as refusal:
+        outcome = "Task dir kept." if kept is not None else "Nothing was deleted."
+        print(f"REFUSED delete: {refusal}")
+        print(f"The draft passed the checks and stays at {adr_path}. {outcome}")
+        print("To finish without deleting the task dir, rerun finish with --keep-task-dir." if kept is not None
+              else "Pass the absolute task dir printed by prep, or omit --task-dir.")
+        return 2
+    shutil.rmtree(task_dir)
+    print(f"deleted task dir: {task_dir.relative_to(root)}")
+    return 0
+
+
 def finish(adr_path, task_dir_argument, draft_is_current, keep_task_dir):
     adr_file = Path(adr_path)
     if not adr_file.is_file():
@@ -721,39 +756,15 @@ def finish(adr_path, task_dir_argument, draft_is_current, keep_task_dir):
     kept = kept_task_dir(root, task_dir_argument)
     draft_inside_task_dir = kept is not None and kept in adr_file.resolve().parents
     if keep_task_dir:
-        if draft_inside_task_dir:
-            print("FAIL the draft lives inside the task dir; move it to the prep target")
-            return 1
-        if kept is not None:
-            print(f"task dir kept: {kept}")
-        elif task_dir_argument is None:
-            print("no task dir passed")
-        elif task_dir_argument == "":
-            print("no task dir kept: --task-dir is empty")
-        else:
-            print(f"no task dir kept: {task_dir_argument} is not a task dir")
+        rc = _finish_keep_task_dir(kept, task_dir_argument, draft_inside_task_dir)
     elif task_dir_argument is not None:
-        if draft_inside_task_dir:
-            print("REFUSED delete: the draft lives inside the task dir; move it to the prep target")
-            print(f"The draft passed the checks and stays at {adr_path}. Task dir kept.")
-            return 2
-        try:
-            task_dir, status_entries = validate_task_dir(root, task_dir_argument)
-            refuse_other_ticket(adr_file, task_dir)
-            refuse_unproven_draft(root, adr_file, task_dir, status_entries, draft_is_current)
-        except RefusedError as refusal:
-            outcome = "Task dir kept." if kept is not None else "Nothing was deleted."
-            print(f"REFUSED delete: {refusal}")
-            print(f"The draft passed the checks and stays at {adr_path}. {outcome}")
-            if kept is not None:
-                print("To finish without deleting the task dir, rerun finish with --keep-task-dir.")
-            else:
-                print("Pass the absolute task dir printed by prep, or omit --task-dir.")
-            return 2
-        shutil.rmtree(task_dir)
-        print(f"deleted task dir: {task_dir.relative_to(root)}")
+        rc = _finish_delete_task_dir(root, adr_file, adr_path, task_dir_argument, draft_is_current, kept,
+                                     draft_inside_task_dir)
     else:
         print("no task dir deleted (none passed)")
+        rc = 0
+    if rc != 0:
+        return rc
 
     print(f"Drafted to {adr_path}. Adjust?")
     print(MODEL_STEPS_FINISH)
@@ -853,12 +864,40 @@ def status_for_unresolved_argument(root, argument, branch):
     return 1
 
 
+def _status_for_resolved(root, argument, branch, pr, kind, resolved_lines):
+    if kind == "ambiguous":
+        print(f"adr: not finished: PR {pr} exists and several task dirs match; rerun status with one path")
+        return 1
+    if kind == "none":
+        if not argument:
+            key_slug = split_key_slug(branch.removeprefix("feature/"))
+            if key_slug:
+                return status_for_unresolved_argument(root, key_slug[0], branch)
+            print(f"adr: cannot tell: no task dir resolved for {branch}; rerun status with the task dir path")
+            return 1
+        return status_for_unresolved_argument(root, argument, branch)
+    kind, task_path, task_problem = classify_task_dir(root, kind, resolved_lines)
+    if kind != "task-dir":
+        print("adr: done")
+        return 0
+    if task_problem:
+        print(f"adr: cannot tell: not a task dir: {task_problem}")
+        return 1
+
+    # A task dir kept on purpose (finish --keep-task-dir) stays, so a committed ADR for it ends the task.
+    key = ticket_key_for(argument, task_path.name, branch.removeprefix("feature/"))
+    if adr_in_tree(root, committed_ref(root, branch), key, task_path.name, branch):
+        print("adr: done")
+        return 0
+    print(f"adr: not finished: PR {pr} exists and task dir {task_path} remains; run /adr")
+    return 1
+
+
 def status(argument):
     root = script_utils.repo_root(None)
     if root is None:
         print("adr-flow: not inside a git repository", file=sys.stderr)
         return 1
-
     branch = script_utils.current_branch(root) or ""
     if not branch:
         print("adr: cannot tell: detached HEAD; check out the PR branch")
@@ -871,70 +910,11 @@ def status(argument):
     if pr == PENDING_PR:
         print("adr: no PR yet")
         return 0
-
     kind, resolved_lines, _ = resolve_task_dir(root, argument)
-    if kind == "ambiguous":
-        print(f"adr: not finished: PR {pr} exists and several task dirs match; rerun status with one path")
-        return 1
-    if kind == "none" and not argument:
-        key_slug = split_key_slug(branch.removeprefix("feature/"))
-        if key_slug:
-            return status_for_unresolved_argument(root, key_slug[0], branch)
-        print(f"adr: cannot tell: no task dir resolved for {branch}; rerun status with the task dir path")
-        return 1
-    if kind == "none":
-        return status_for_unresolved_argument(root, argument, branch)
-    kind, task_path, task_problem = classify_task_dir(root, kind, resolved_lines)
-    if kind != "task-dir":
-        print("adr: done")
-        return 0
-    if task_problem:
-        print(f"adr: cannot tell: not a task dir: {task_problem}")
-        return 1
-
-    # A task dir kept on purpose (finish --keep-task-dir) stays, so a committed ADR for it ends the task.
-    key = ticket_key_for(argument, task_path.name, branch.removeprefix("feature/"))
-    ref = committed_ref(root, branch)
-    if adr_in_tree(root, ref, key, task_path.name, branch):
-        print("adr: done")
-        return 0
-
-    print(f"adr: not finished: PR {pr} exists and task dir {task_path} remains; run /adr")
-    return 1
+    return _status_for_resolved(root, argument, branch, pr, kind, resolved_lines)
 
 
-def main(argv):
-    if len(argv) < 2 or argv[1] not in ("prep", "status", "check", "finish"):
-        print(__doc__, file=sys.stderr)
-        return 1
-
-    verb, rest = argv[1], argv[2:]
-    if verb == "status":
-        if len(rest) > 1:
-            print("adr-flow: status takes one optional argument; quote it", file=sys.stderr)
-            return 1
-        try:
-            return status(rest[0] if rest else "")
-        except RefusedError as refusal:
-            print(f"adr-flow: {refusal}", file=sys.stderr)
-            return 1
-
-    if verb == "prep":
-        if len(rest) > 1:
-            print("adr-flow: prep takes one optional argument; quote it", file=sys.stderr)
-            return 1
-        try:
-            return prep(rest[0] if rest else "")
-        except RefusedError as refusal:
-            print(f"adr-flow: {refusal}", file=sys.stderr)
-            return 1
-
-    if verb == "check":
-        if len(rest) != 1:
-            print("usage: adr_flow.py check <adr-path>", file=sys.stderr)
-            return 1
-        return command_check(rest[0])
-
+def _run_finish_cli(rest):
     task_dir_argument = None
     if "--task-dir" in rest:
         position = rest.index("--task-dir")
@@ -954,6 +934,32 @@ def main(argv):
         )
         return 1
     return finish(rest[0], task_dir_argument, draft_is_current, keep_task_dir)
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] not in ("prep", "status", "check", "finish"):
+        print(__doc__, file=sys.stderr)
+        return 1
+
+    verb, rest = argv[1], argv[2:]
+    if verb in ("status", "prep"):
+        if len(rest) > 1:
+            print(f"adr-flow: {verb} takes one optional argument; quote it", file=sys.stderr)
+            return 1
+        handler = status if verb == "status" else prep
+        try:
+            return handler(rest[0] if rest else "")
+        except RefusedError as refusal:
+            print(f"adr-flow: {refusal}", file=sys.stderr)
+            return 1
+
+    if verb == "check":
+        if len(rest) != 1:
+            print("usage: adr_flow.py check <adr-path>", file=sys.stderr)
+            return 1
+        return command_check(rest[0])
+
+    return _run_finish_cli(rest)
 
 
 if __name__ == "__main__":

@@ -82,6 +82,68 @@ def shared_bases_file():
     return review_gate_dir() / SHARED_BASES_NAME
 
 
+def _fingerprint_pathspecs(exclude_rel, exclude_prefixes, notes_entries):
+    """Git pathspec arguments for `tree_fingerprint`, excluding `exclude_rel`, `exclude_prefixes` and notes paths."""
+    pathspecs = ["--", "."]
+    if exclude_rel:
+        pathspecs.append(f":(exclude,literal){exclude_rel}")
+    pathspecs += [f":(exclude,literal){prefix.rstrip('/')}" for prefix in exclude_prefixes]
+    if notes_entries is not None:
+        pathspecs += notes_paths.exclude_pathspecs(notes_entries)
+    return pathspecs
+
+
+def _is_excluded_path(name, exclude_rel, exclude_prefixes, notes_entries):
+    """True when raw path bytes `name` fall under `exclude_rel`, `exclude_prefixes`, or `notes_entries`."""
+    path = os.fsdecode(name)
+    if exclude_rel and script_utils.path_is_under(path, exclude_rel):
+        return True
+    if any(script_utils.path_is_under(path, prefix) for prefix in exclude_prefixes):
+        return True
+    return notes_entries is not None and notes_paths.is_notes_path(path, notes_entries)
+
+
+def _added_names_and_links(top, added, added_links, listing, is_excluded, error_type):
+    """(sorted non-excluded added/untracked names, set of symlink names). Raises on nested repos or newline names."""
+    untracked = [name for name in listing.split(b"\0") if name]
+    nested = [name for name in untracked if name.endswith(b"/") and not is_excluded(name)]
+    if nested:
+        raise error_type("an untracked nested repository cannot be fingerprinted: " + os.fsdecode(nested[0]))
+
+    # Every symlink, staged, committed or untracked, is hashed by its link text: hash-object would follow it.
+    link_names = set(added_links)
+    for name in untracked:
+        if os.path.islink(os.path.join(top, os.fsdecode(name))):
+            link_names.add(name)
+    names = sorted(name for name in {*added, *untracked} if not is_excluded(name))
+    if any(b"\n" in name for name in names):
+        raise error_type("an added file name holds a newline; rename it so the tree can be fingerprinted")
+    return names, link_names
+
+
+def _hash_added_files(git, file_names, target, blobs, error_type):
+    """{raw path bytes: object hash bytes} for each regular added/untracked file in `file_names`."""
+    if target is not None:
+        # A committed file's blob id is the hash `git hash-object` gives the same content in the working tree.
+        return {name: blobs[name].encode() for name in file_names}
+    if not file_names:
+        return {}
+    paths_input = b"\n".join(file_names) + b"\n"
+    hashed = git(["hash-object", "--stdin-paths"], stdin=paths_input)
+    file_hashes = hashed.stdout.split()
+    if len(file_hashes) != len(file_names):
+        raise error_type(f"git hash-object returned {len(file_hashes)} hashes for {len(file_names)} added files")
+    # The label stays "untracked" for staged and committed files too: stored values hold these bytes.
+    return dict(zip(file_names, file_hashes, strict=True))
+
+
+def _link_text(git, top, name, target, blobs):
+    """Raw link target bytes for an added or untracked symlink."""
+    if target is None:
+        return os.fsencode(os.readlink(os.path.join(top, os.fsdecode(name))))
+    return git(["cat-file", "blob", blobs[name]]).stdout
+
+
 def tree_fingerprint(top, base="HEAD", exclude_rel=None, error_type=TreeFingerprintError, timeout=None,
                      notes_entries=None, target=None, exclude_prefixes=()):
     """Content fingerprint of the working tree at `top` as it stands: `git diff <base>` without added files, plus the
@@ -102,14 +164,12 @@ def tree_fingerprint(top, base="HEAD", exclude_rel=None, error_type=TreeFingerpr
         return script_utils.run_or_raise(["git", *argv], error_type, cwd=top, check=True, stdin=stdin,
                                          timeout=timeout, as_bytes=True)
 
+    def is_excluded(name):
+        return _is_excluded_path(name, exclude_rel, exclude_prefixes, notes_entries)
+
     digest = hashlib.sha256()
     revisions = [base] if target is None else [base, target]
-    pathspecs = ["--", "."]
-    if exclude_rel:
-        pathspecs.append(f":(exclude,literal){exclude_rel}")
-    pathspecs += [f":(exclude,literal){prefix.rstrip('/')}" for prefix in exclude_prefixes]
-    if notes_entries is not None:
-        pathspecs += notes_paths.exclude_pathspecs(notes_entries)
+    pathspecs = _fingerprint_pathspecs(exclude_rel, exclude_prefixes, notes_entries)
     # Lowercase `a` leaves added files out of the diff: they are hashed below as whole files, so a staged new file
     # and an untracked one give the same value. --no-renames makes a staged move read as a delete plus an add.
     diff_flags = ["--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"]
@@ -121,59 +181,18 @@ def tree_fingerprint(top, base="HEAD", exclude_rel=None, error_type=TreeFingerpr
     added = [*added, *added_links]
     listing = b"" if target is not None else git(["ls-files", "--others", "--exclude-standard", "-z"]).stdout
 
-    def is_excluded(name):
-        path = os.fsdecode(name)
-        if exclude_rel and script_utils.path_is_under(path, exclude_rel):
-            return True
-        if any(script_utils.path_is_under(path, prefix) for prefix in exclude_prefixes):
-            return True
-        return notes_entries is not None and notes_paths.is_notes_path(path, notes_entries)
-
     # An added submodule is a directory, so it stays in the patch instead of being hashed as a whole file.
     kept_in_patch = sorted(name for name in in_patch if not is_excluded(name))
     if kept_in_patch:
         patch_specs = ["--", *[":(literal)" + os.fsdecode(name) for name in kept_in_patch]]
         digest.update(git(["diff", *diff_flags, "--diff-filter=A", *revisions, *patch_specs]).stdout)
 
-    untracked = [name for name in listing.split(b"\0") if name]
-    nested = [name for name in untracked if name.endswith(b"/") and not is_excluded(name)]
-    if nested:
-        raise error_type("an untracked nested repository cannot be fingerprinted: " + os.fsdecode(nested[0]))
-
-    def work_path(name):
-        rel = os.fsdecode(name)
-        return os.path.join(top, rel)
-
-    # Every symlink, staged, committed or untracked, is hashed by its link text: hash-object would follow it.
-    link_names = set(added_links)
-    for name in untracked:
-        if os.path.islink(work_path(name)):
-            link_names.add(name)
-    names = sorted(name for name in {*added, *untracked} if not is_excluded(name))
-    if any(b"\n" in name for name in names):
-        raise error_type("an added file name holds a newline; rename it so the tree can be fingerprinted")
-
-    def link_text(name):
-        if target is None:
-            return os.fsencode(os.readlink(work_path(name)))
-        return git(["cat-file", "blob", blobs[name]]).stdout
-
+    names, link_names = _added_names_and_links(top, added, added_links, listing, is_excluded, error_type)
     file_names = [name for name in names if name not in link_names]
-    file_entries = {}
-    if target is not None:
-        # A committed file's blob id is the hash `git hash-object` gives the same content in the working tree.
-        file_entries = {name: blobs[name].encode() for name in file_names}
-    elif file_names:
-        paths_input = b"\n".join(file_names) + b"\n"
-        hashed = git(["hash-object", "--stdin-paths"], stdin=paths_input)
-        file_hashes = hashed.stdout.split()
-        if len(file_hashes) != len(file_names):
-            raise error_type(f"git hash-object returned {len(file_hashes)} hashes for {len(file_names)} added files")
-        # The label stays "untracked" for staged and committed files too: stored values hold these bytes.
-        file_entries = dict(zip(file_names, file_hashes, strict=True))
+    file_entries = _hash_added_files(git, file_names, target, blobs, error_type)
     for name in names:
         if name in link_names:
-            digest.update(b"\0symlink\0" + name + b"\0" + link_text(name))
+            digest.update(b"\0symlink\0" + name + b"\0" + _link_text(git, top, name, target, blobs))
         else:
             digest.update(b"\0untracked\0" + name + b"\0" + file_entries[name])
     return "sha256:" + digest.hexdigest()

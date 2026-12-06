@@ -6,7 +6,6 @@ Markdown-like files (.md .markdown .rst .txt): every `dir/file.ext[:line]` citat
 and the document's own directory. Source files: comment lines are scanned for planning vocabulary, any line for the
 hard markers. Files outside a git work tree are skipped.
 """
-import contextlib
 import json
 import os
 import re
@@ -72,37 +71,46 @@ def newline_count(path):
         return 0
 
 
+def resolve_citation_target(candidates):
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return candidate
+    return ""
+
+
+def check_citation(cite, root, document_dir, proposes):
+    if not cite:
+        return ""
+    line = ""
+    path = cite
+    if ":" in cite:
+        path, line = cite.rsplit(":", 1)
+    if "<" in path or "*" in path or "N." in path or "{" in path:
+        return ""
+    candidates = [root + "/" + path, document_dir + "/" + path]
+    target = resolve_citation_target(candidates)
+    if not target:
+        # A path whose own directory is absent is probably not repo-relative.
+        anchored = any(os.path.isdir(os.path.dirname(candidate) or ".") for candidate in candidates)
+        if anchored and (not proposes or line):
+            return f"  {cite} — no such path\n"
+        return ""
+    if line and os.path.isfile(target):
+        count = newline_count(target)
+        if int(line) > count:
+            return f"  {cite} — file has {count} lines\n"
+    return ""
+
+
 def unresolved_citations(file_path, relative_path, root):
     document_dir = os.path.dirname(file_path) or "."
     proposes = ("/plans/" in relative_path or relative_path.endswith("/spec.md")
                 or relative_path.endswith("-plan.md") or "/PREREG" in relative_path
                 or "/plans-final/" in relative_path)
-    missing = ""
-    for cite in citations_in(read_lines(file_path)):
-        if not cite:
-            continue
-        line = ""
-        path = cite
-        if ":" in cite:
-            path, line = cite.rsplit(":", 1)
-        if "<" in path or "*" in path or "N." in path or "{" in path:
-            continue
-        candidates = [root + "/" + path, document_dir + "/" + path]
-        target = ""
-        for candidate in candidates:
-            if os.path.exists(candidate):
-                target = candidate
-                break
-        if not target:
-            # A path whose own directory is absent is probably not repo-relative.
-            anchored = any(os.path.isdir(os.path.dirname(candidate) or ".") for candidate in candidates)
-            if anchored and (not proposes or line):
-                missing += f"  {cite} — no such path\n"
-        elif line and os.path.isfile(target):
-            count = newline_count(target)
-            if int(line) > count:
-                missing += f"  {cite} — file has {count} lines\n"
-    return missing
+    return "".join(
+        check_citation(cite, root, document_dir, proposes)
+        for cite in citations_in(read_lines(file_path))
+    )
 
 
 def planning_vocabulary_hits(file_path):
@@ -160,8 +168,12 @@ def check(raw):
 
 
 def main():
-    with contextlib.suppress(Exception):
+    try:
         check(sys.stdin.buffer.read())
+    except (json.JSONDecodeError, ValueError):
+        sys.exit(0)
+    except Exception as error:
+        emit_stderr(f"stale-citation-gate: {type(error).__name__}: {error}")
     sys.exit(0)
 
 

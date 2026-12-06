@@ -261,8 +261,8 @@ def main():
             emit_capped_rewrite(payload["tool_input"])
         elif cap_available and memory_cap_scope.uncapped_test_run(command):
             hook_input.emit_decision("deny", memory_cap_scope.DENY_TEXT)
-    except Exception:
-        pass
+    except Exception as error:
+        print(f"inline-interpreter-hint: {type(error).__name__}: {error}", file=sys.stderr)
     sys.exit(0)
 
 

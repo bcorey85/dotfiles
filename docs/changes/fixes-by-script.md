@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-978 fix notes
+983 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -19,7 +19,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/handback | 61 | 0 |
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
-| script/script-utils | 37 | 4 |
+| script/script-utils | 38 | 5 |
 | script/plan-format | 35 | 2 |
 | script/review-loop | 35 | 1 |
 | script/review-loop-gate | 35 | 0 |
@@ -55,18 +55,19 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
 | script/phase-start | 9 | 1 |
+| script/rg-path-gate | 9 | 3 |
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
-| script/rg-path-gate | 8 | 2 |
 | script/wait-loop-gate | 8 | 1 |
 | skill/refactor | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
+| script/review-loop-ruled | 7 | 1 |
 | script/reviewed-tree | 7 | 1 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
@@ -79,11 +80,11 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/merge-gate | 6 | 6 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 0 |
-| script/review-loop-ruled | 6 | 0 |
 | script/shell-statements | 6 | 0 |
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |
 | script/fork-children | 5 | 0 |
+| script/fork-write-scope | 5 | 1 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
@@ -93,13 +94,13 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/test-run-output | 5 | 0 |
 | (no component) | 4 | 0 |
 | script/bash-safety-gate | 4 | 0 |
-| script/fork-write-scope | 4 | 0 |
 | script/gate-commands | 4 | 0 |
 | script/land-lane | 4 | 2 |
 | script/lanes | 4 | 0 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
+| skill/hillclimb | 4 | 4 |
 | agent/goal-blind-researcher | 3 | 0 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |
@@ -125,7 +126,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/tests-run | 3 | 1 |
 | script/transcript-pages | 3 | 3 |
 | script/worktree-snapshot | 3 | 0 |
-| skill/hillclimb | 3 | 3 |
 | skill/stage | 3 | 0 |
 | agent/code-fork | 2 | 0 |
 | agent/code-reviewer | 2 | 0 |

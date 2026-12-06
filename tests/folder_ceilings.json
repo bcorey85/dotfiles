@@ -16,8 +16,8 @@
   },
   "review": {
     "max_files": 72,
-    "max_lines": 19823,
-    "reason": "verify_common/review_fix/approval_asks integrity fixes and C901 split"
+    "max_lines": 19829,
+    "reason": "paired test-file scope guard check (#99011) + #100167 review integrity fixes and C901 split"
   },
   "telemetry": {
     "max_files": 10,

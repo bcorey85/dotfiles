@@ -957,11 +957,6 @@ def first_pass(loop, findings, no_review, structure_pass_skipped):
 # The entry (request, build, run, packet, exit code) is review_loop_main.py. It imports this module, so the script
 # imports it only when it runs.
 
-import facade_module
-import review_loop_telemetry
-
-facade_module.install_facade(globals(), (review_loop_telemetry,))
-
 if __name__ == "__main__":
     import review_loop_main
 

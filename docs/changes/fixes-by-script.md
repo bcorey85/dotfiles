@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-991 fix notes
+992 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -102,6 +102,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
 | agent/goal-blind-researcher | 3 | 0 |
+| rule/global-claude-md | 3 | 1 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |
 | script/calibration-guard | 3 | 0 |
@@ -131,7 +132,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | agent/code-fork | 2 | 0 |
 | agent/code-reviewer | 2 | 0 |
 | agent/test-intent-reviewer | 2 | 0 |
-| rule/global-claude-md | 2 | 0 |
 | script/agent-cost | 2 | 0 |
 | script/calibration-lock | 2 | 0 |
 | script/coder-packet | 2 | 0 |

@@ -1,14 +1,13 @@
 # Phase 6: Architect finalization and acceptance criteria
 
-15. **Continue each architect via `SendMessage`.** Send `03-decisions.md` **by path only** plus the instruction to produce the full plan per its Output
+15. **Continue the `architect` via `SendMessage`.** Send `03-decisions.md` **by path only** plus the instruction to produce the full plan per its Output
     Format.
 
     Attempt `SendMessage` first — never assume unreachable. Only on failure, re-dispatch fresh with brief verbatim + `02-research.md` + `03-decisions.md`.
 
-    **Fullstack ordering**: finalize `backend-architect` first — its plan must
-    define the **API contract** (endpoints, methods, request/response shapes,
-    status codes). Then finalize `frontend-architect` _with_ that contract, so it
-    designs against it, not around it.
+    **Fullstack plans**: define the **API contract** (endpoints, methods,
+    request/response shapes, status codes) in the backend sections and design
+    the frontend sections directly against it in the same plan.
 
 16. **Synthesize and save `<task dir>/spec.md`** (`<task dir>` = the task directory phase 1 step 3 opened). Read
     `~/.claude/skills/eng-spec/templates/spec-template.md` and use its format.

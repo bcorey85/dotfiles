@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1473 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1474 changes, 26 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md).
+Latest change: 2026-12-06, [Test-intent reviewer culls shared-helper tests repeated at callers](notes/2026-12-06-test-intent-reviewer-culls-shared-helper-tests.md).
 
 ## Top gains
 
@@ -19,6 +19,7 @@ Latest change: 2026-12-06, [Remove unused orient skill](notes/2026-12-06-remove-
 
 ## Total saved
 
+* tokens: 1115 median output tokens saved
 * tokens: 19.9M saved
 * cost: $53.01 saved
 * wall-clock: 1140 seconds saved
@@ -27,7 +28,7 @@ Each saving is the measured before and after of one change's finding, so a total
 
 ## Gains by metric
 
-* tokens: 4
+* tokens: 5
 * cost: 3
 * wall-clock: 1
 * quality: 16

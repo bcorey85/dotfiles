@@ -21,7 +21,7 @@ In zsh, `path` is tied to `PATH`: never name a shell variable `path`. Assigning 
 
 ## Bugs and Inefficiencies You Notice
 
-When you notice a bug or an inefficiency in the Claude Code toolkit (an agent, skill, command, hook, script or rule) or in how a session runs it, tell the user first, in that reply. Then add it to the queue: run `python3 ~/agent-evals/bin/build_queue.py new` (read its `--help` for the arguments), fill the file it prints, and run `python3 ~/agent-evals/bin/build_queue.py`. On the work machine, write only the toolkit part and what goes wrong: never work code, file paths, ticket text or tool output. If `~/agent-evals` is missing, tell the user the item was not queued.
+When you notice a bug or an inefficiency in the Claude Code toolkit (an agent, skill, command, hook, script or rule) or in how a session runs it, tell the user first, in that reply. Then add it to the queue: run `python3 ~/agent-evals/bin/gh_queue.py new` (read its `--help` for the arguments), or on the work machine (which uses a work `gh` account) run `python3 ~/agent-evals/bin/gh_queue.py log` to jot it into `queue-inbox.jsonl` for later triage. On the work machine, write only the toolkit part and what goes wrong: never work code, file paths, ticket text or tool output. If `~/agent-evals` is missing, tell the user the item was not queued.
 
 ## Ticket Acceptance Criteria
 

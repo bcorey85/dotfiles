@@ -6,7 +6,7 @@ description: "hillclimb_reads.py moments takes --json lines, and transcript wast
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-06T16:00:13-06:00"}
 seq: 11
 kind: "fix"
-components: ["script/hillclimb-reads", "script/hillclimb-waste"]
+components: ["script/hillclimb-reads", "script/hillclimb-waste", "skill/hillclimb"]
 evidence: ["session"]
 watches: []
 test: ""
@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-`hillclimb_reads.py moments` takes a repeatable `--json <line>` in place of stdin. `transcript_waste.call_target` reads `CommandLine` after `command`.
+`hillclimb_reads.py moments` takes a repeatable `--json <line>` in place of stdin, and the reader brief shows that form. `transcript_waste.call_target` reads `CommandLine` after `command`.
 
 ## Evidence
 

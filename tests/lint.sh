@@ -6,7 +6,7 @@
 #                                      except review/verify-log and review/verify-prep, which have no .py suffix
 # The whole lint is the ruff rules in ruff.toml, the repo-wide C901 complexity gate across all toolkit scripts,
 # toolkit_lint.py (owner rules, hook safety, scripts/CLAUDE.md hygiene, dead scripts, per-folder line ratchet),
-# and test_quality.py. A failing run ends with `lint failed: <step> (<count>), ...`,
+# test_quality.py, and duplicate_code.py. A failing run ends with `lint failed: <step> (<count>), ...`,
 # where <count> is `N errors`, `1 error` or `failed, no error count`.
 # Exit: 0 clean, 1 a lint failure, 2 ruff is not installed (run.sh stops the run on 2).
 set -euo pipefail
@@ -88,6 +88,7 @@ if [ "$#" -eq 0 ]; then
     runStep "complexity gate" --select C901 claude/.claude/scripts claude/.claude/skills
     runPythonLint "toolkit lint" "$repoRoot/tests/toolkit_lint.py"
     runPythonLint "test quality" "$repoRoot/tests/test_quality.py"
+    runPythonLint "duplicate code" "$repoRoot/tests/duplicate_code.py"
     finish
 fi
 

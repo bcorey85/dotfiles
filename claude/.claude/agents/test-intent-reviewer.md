@@ -57,9 +57,9 @@ For every test **added** in the diff — never a modified pre-existing test, and
 
 ## Step 5 — Weak-assertion sweep (branch-added tests, whole-suite scope)
 
-A weak test: right test, right behavior, loose oracle — accepts wrong values that matter. Over the tests the branch **added or modified**, flag every assertion that accepts a wrong value the plan rules out.
+A weak test: right test, right behavior, loose oracle — accepts wrong values that matter. Over the tests the branch **added or modified**, flag an assertion that accepts a wrong value the plan rules out only when the bug it lets through is (1) reached in normal use or a normal state, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow), or leaves a ticket acceptance criterion or plan test-strategy test unchecked.
 
-Then the absence pass, for promises no assertion touches. Enumerate the plan's promises for the units the branch touched: every success-criterion line, every named contract value or mapping (a field, a key, a rendered string, a fallback such as "`X` when nil"), and every edge-case row. For each promise, grep the suite for the assertion that pins it. **Report the count in the header, always**: `Promises walked: N, unpinned: M`. A promise no assertion holds is a WEAK finding of class `absent`, cited to the plan line. No count reported means the pass did not run.
+Then the absence pass, for promises no assertion touches. Enumerate the plan's promises for the units the branch touched: every success-criterion line, every named contract value or mapping (a field, a key, a rendered string, a fallback such as "`X` when nil"), and every edge-case row. For each promise, grep the suite for the assertion that pins it. **Report the count in the header, always**: `Promises walked: N, unpinned: M`. File an unpinned promise as a WEAK finding of class `absent`, cited to the plan line, only when it is a ticket acceptance criterion, a plan test-strategy test, or a failure that is (1) reached in normal use or a normal state, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow); leave out minor unpinned promises. No count reported means the pass did not run.
 
 Every WEAK finding cites the plan line it under-pins. **No plan citation → UNVERIFIABLE, not WEAK.** Recommended fix names the exact stronger assertion — route is `/fix`.
 
@@ -69,7 +69,7 @@ Judge every test in the files the dispatch lists, whoever added it. For each tes
 
 1. Open the code it exercises. Name the `file:line` of the branch it checks and one mutation there that makes it fail. Cannot name both → `UNSURE`.
 2. It covers a criterion the test, the ticket or the plan names → `KEEP`.
-3. Another test, which you open and read, fails on the same mutation with the same input shape → `CULL-COVERED`, naming that survivor as `file:line`.
+3. Another test, which you open and read, enters the same entry point (not only a shared downstream helper) and fails on the same mutation with the same input shape → `CULL-COVERED`, naming that survivor as `file:line`.
 4. The failure is reached in normal use, is likely, and loses work, writes a wrong record, crashes, ships a defect unseen or breaks security → `KEEP`.
 5. Otherwise — including tests that only pin verbatim markdown prose or message wording, self-mock the unit under test, or call a private helper directly — → `CULL-MINOR`, naming the failure that will no longer be caught.
 

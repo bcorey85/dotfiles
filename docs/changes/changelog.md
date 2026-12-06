@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1468 changes
+1469 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,6 +31,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Align test-intent, criteria, mutation-tester, cull-all and test-reviewer handback rules](notes/2026-12-06-align-test-intent-criteria-mutation-tester-cull.md) [agent/test-intent-reviewer, agent/mutation-tester, skill/test-audit, agent/test-reviewer, agent/spec-criteria, agent/plan-verifier, skill/coder-core, shared/plan-format] Applies the likely-and-costly test bar to test-intent-reviewer Step 5 and non-ticket criteria, adds assertion-vs-crash failure kind to mutation-tester, refuses shared-helper survivors in cull-all Step 3, and adds the SubagentHandback send step to test-reviewer.
 * [Split ledger_cli and finding_paths out of script_utils and drop dead git helpers](notes/2026-12-06-split-ledger-cli-and-finding-paths-out-of-script.md) [script/script-utils] Extract lib/ledger_cli.py and lib/finding_paths.py out of lib/script_utils.py (-227 LOC from script_utils), remove two dead git helpers, and update all 19 callers.
 * [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) [skill/coder-core] Tighten coder-core/SKILL.md from 1,847 to 1,298 words (-29.7%) while preserving all five shipped rule_meter lines verbatim and tightening MAX_CODER_CORE_WORDS to 1,310.
 * [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md) [script/lint, script/test-quality] Fix all owner-rule, hook-safety, atomic-write, 4-patch, and C901 > 10 violations and enforce them with zero allowlists plus a per-folder line ratchet and eval-provenance test.
@@ -1681,6 +1682,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ## Unmeasured behavior changes
 
+* [Align test-intent, criteria, mutation-tester, cull-all and test-reviewer handback rules](notes/2026-12-06-align-test-intent-criteria-mutation-tester-cull.md) - The test-reviewer SubagentHandback send line cannot be graded in headless rule_meter runs because SubagentHandback is only provided to subagents.
 * [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) - No intake metric reads coder-core word count directly; compliance verified via rule_meter.py regress (85/88 COMPLIED) and enforced via MAX_CODER_CORE_WORDS=1310.
 * [A lane takes the CI run on its pushed hash when the suite runs on GitHub](notes/2026-11-29-a-lane-takes-the-ci-run-on-its-pushed-hash-when.md) - No intake number reads which CI run a lane reports, since lanes run on this machine only. The cancelled-run and other-hash cases of the first bullet did not fail without it, so only the run that is still going is measured.
 * [A lane builds its own in-scope picks and asks only where a ruling is needed](notes/2026-11-29-a-lane-builds-its-own-in-scope-picks-and-asks-only.md) - Two trims that keep the line count flat, the opening paragraph and the run-every-phase bullet, sat in both arms and were not metered. No intake number reads lane asks, since lanes run on this machine only.

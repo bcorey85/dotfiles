@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1468 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1469 changes, 25 with a measured gain, 288 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Foreground full-suite hook allows runs when background tasks are disabled](notes/2026-12-06-foreground-full-suite-hook-allows-runs-when.md).
+Latest change: 2026-12-06, [Align test-intent, criteria, mutation-tester, cull-all and test-reviewer handback rules](notes/2026-12-06-align-test-intent-criteria-mutation-tester-cull.md).
 
 ## Top gains
 

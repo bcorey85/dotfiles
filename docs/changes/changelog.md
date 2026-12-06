@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1508 changes
+1509 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -17,6 +17,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 * [review_driver records review credit on a clean end](notes/2026-12-06-review-driver-records-review-credit-on-a-clean-end.md) [script/review-core] review_driver records the reviewed-tree credit the push check reads when the loop ends with no actionable findings, every ask rejected, every fix skipped or at the round cap, and a valid full-check receipt covers the final tree (a passed one at the round cap, any the hand-back gate accepts otherwise, including one the setting skipped); never with an open finding or a blocker.
 * [review_driver finds the plan as live /review does](notes/2026-12-06-review-driver-finds-the-plan-as-live-review-does.md) [script/review-core] With no --plan, the driver takes the plan the code-phase run file names, through live review_launch.launch_plan.
+* [Test-intent reviewer culls shared-helper tests repeated at callers](notes/2026-12-06-test-intent-reviewer-culls-shared-helper-tests.md) [agent/test-intent-reviewer, agent/test-reviewer] test-intent-reviewer Step 4 (and test-reviewer Step 5 via delegation) names shared-helper-at-caller as an explicit cull shape so callers get at most one wiring test. **cuts tokens by 26% (4294 → 3179)**
 * [review_core gives round-two reviewers the round-one fix diff](notes/2026-12-06-review-core-gives-round-two-reviewers-the-round.md) [script/review-core] verify writes the fix pass's diff against the reviewed tree; the round-two review action names it and the driver adds live's fix-diff line.
 * [review_core gives round-two reviewers round one's findings](notes/2026-12-06-review-core-gives-round-two-reviewers-round-one-s.md) [script/review-core] Round-two reviewers get round one's fixed and rejected findings as prior issues, rendered by live /review's review_scope_lines.
 * [review_core applies the plan's standing reword ruling to asks](notes/2026-12-06-review-core-applies-the-plan-s-standing-reword.md) [script/review-core] With a plan set, review_core records an ask that rewords an acceptance criterion as a fix when the plan's decision log holds a standing reword ruling, before any ruler sees it.

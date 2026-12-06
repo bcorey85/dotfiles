@@ -254,7 +254,8 @@ def all_toolkit_scripts(repo_root):
         if not root.is_dir():
             continue
         for p in sorted(root.rglob("*.py")):
-            if "__pycache__" in p.parts or "synced" in p.parts:
+            rel_parts = p.relative_to(root).parts
+            if "__pycache__" in rel_parts or "synced" in rel_parts or any(part.startswith(".") for part in rel_parts):
                 continue
             scripts.append(p)
     for extra in ("review/verify-log", "review/verify-prep"):

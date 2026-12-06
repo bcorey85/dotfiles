@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1451 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1452 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Add tree-sitter bash AST layer, split six over-1000-LOC scripts, and enforce size caps in lint.sh](notes/2026-12-06-add-tree-sitter-bash-ast-layer-split-six-over-1000.md).
+Latest change: 2026-12-06, [Migrate git_calls, git_commit_calls, masked_commit_pipelines, and check_scope onto bash_ast and add tree-sitter-bash to CI](notes/2026-12-06-migrate-git-calls-git-commit-calls-masked-commit.md).
 
 ## Top gains
 

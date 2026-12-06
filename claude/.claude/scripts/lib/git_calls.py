@@ -26,14 +26,10 @@ from typing import NamedTuple
 
 import bash_ast
 import shell_command
-import shell_command_words
 import shell_directory
-import shell_quoting
 import shell_statements
 import shell_steps
 
-# The text of one git call inside code the gate cannot parse: from the `git` word to a separator or a quote.
-GIT_CALL_TEXT = re.compile(r"\bgit\b[^\n;&|'\"`()]*", re.I)
 SUBSHELL_CD = re.compile(r"(?<!\$)\(.*\bcd\b", re.S)
 STACK_MOVE_WORDS = tuple(word for word in shell_directory.DIRECTORY_MOVE_WORDS if word != shell_directory.CD_WORD)
 PUSHD_OR_POPD = re.compile(r"\b(?:" + "|".join(STACK_MOVE_WORDS) + r")\b")
@@ -410,158 +406,91 @@ def command_context(code, follows_cds, context):
                             unfollowed_move=unfollowed_move, environment_sets_config=environment_sets_config)
 
 
-def runner_text_at(code, offset, quoted):
-    """True when the `git` word at `offset` is runner text that git_commit_dirs does not read: a quoted word outside
-    the arguments of a `git commit` statement, or an unquoted word that follows an argument runner."""
-    if offset in quoted:
-        return quoted_text_runs_as_code(code, offset, quoted)
-    return follows_argument_runner(code, offset)
+def _rebase_exec_texts(words):
+    """Return any `--exec` / `-x` command strings passed to `git rebase`."""
+    if not words or os.path.basename(words[0]).lower() != "git":
+        return []
+    _options, index = shell_command.git_options(words)
+    if index >= len(words) or words[index] != "rebase":
+        return []
+    texts = []
+    args = words[index + 1:]
+    idx = 0
+    while idx < len(args):
+        arg = args[idx]
+        if arg in ("--exec", "-x") and idx + 1 < len(args):
+            texts.append(args[idx + 1])
+            idx += 2
+            continue
+        if arg.startswith("--exec="):
+            texts.append(arg.split("=", 1)[1])
+        elif arg.startswith("-x") and len(arg) > 2:
+            texts.append(arg[2:])
+        idx += 1
+    return texts
 
 
-def statement_before(code, offset, quoted):
-    """The WordPair of the statement words that come before `offset`. A quoted `offset` is cut back to the quote that
-    holds it, which is closed again, so the separators inside the quote start no statement."""
-    prefix_end = offset
-    if offset in quoted:
-        while prefix_end - 1 in quoted:
-            prefix_end -= 1
-        # The opening quote sits just before the first quoted character.
-        prefix = code[:prefix_end - 1] + '""'
-    else:
-        prefix = code[:prefix_end]
-    return shell_statements.open_statement_word_pair(prefix)
+def _runner_git_calls(words, directory, context):
+    """Extract git calls hidden inside a code-runner, container, rebase --exec, or launcher command."""
+    text_context = context._replace(from_code_text=True)
+    nested = shell_command.nested_code_text(words)
+    if nested is not None:
+        return git_calls(nested, directory, text_context, quoted_only=False)
+    docker_inner = shell_command.unwrap_docker(words)
+    if docker_inner:
+        return _runner_git_calls(docker_inner, directory, text_context) or (
+            [call] if (call := git_call(docker_inner, directory, text_context, resolved_words=docker_inner)) else []
+        )
+    rebase_execs = _rebase_exec_texts(words)
+    if rebase_execs:
+        calls = []
+        for cmd_text in rebase_execs:
+            calls += git_calls(cmd_text, directory, text_context, quoted_only=False)
+        return calls
+    cmd_name = os.path.basename(words[0])
+    if not shell_command.names_code_runner(cmd_name) and not shell_command.runs_through_launcher(words):
+        return []
+    calls = []
+    for idx, word in enumerate(words[1:], start=1):
+        if shell_command.is_git_word(word):
+            call = git_call(words[idx:], directory, text_context, resolved_words=words[idx:])
+            if call:
+                calls.append(call)
+        elif "git" in word.lower():
+            calls += git_calls(word, directory, text_context, quoted_only=False)
+    return calls
 
 
-def follows_argument_runner(code, offset):
-    """True when the word before `offset` is a program that runs its arguments as a command (`eval`, `su`),
-    which git_commit_dirs does not read, so its unquoted `git` word is judged as runner text."""
-    pair = statement_before(code, offset, set())
-    previous_words = [word for word in pair.blanked if word != "--"]
-    if not previous_words:
-        return False
-    # Only the statement's own command word runs the rest as code: `echo eval git commit` is text.
-    last_index = len(previous_words) - 1
-    for runner in shell_command.ARGUMENT_RUNNER_PROGRAMS:
-        if shell_command_words.command_word_index(previous_words, runner) == last_index:
-            return True
-    return False
-
-
-def quoted_text_runs_as_code(code, offset, quoted):
-    """True when the quoted `git` word at `offset` is code a runner runs. False when it sits in the arguments of a
-    `git commit` call of its own statement: there it is message text."""
-    pair = statement_before(code, offset, quoted)
-    git_index = shell_command_words.command_word_index(pair.blanked, "git")
-    if git_index is None:
-        return True
-    return "commit" not in pair.resolved[git_index + 1:]
-
-
-def _ast_git_calls(command, directory, context):
-    """Extract git calls via `bash_ast` (tree-sitter-bash), returning (calls, has_non_shell_runner) or None."""
+def _ast_git_calls(command, directory, context, quoted_only=False):
+    """Extract git calls via `bash_ast` (tree-sitter-bash)."""
     placed = bash_ast.ast_placed_commands(command, directory)
     if placed is None:
-        return None
+        return []
     calls = []
-    cmd_names = []
     for item in placed:
         words = list(item.words)
+        raw_words = list(item.raw_words)
         if not words:
             continue
-        cmd_name = os.path.basename(words[0])
-        cmd_names.append(cmd_name)
-        if cmd_name in shell_command.SHELL_INTERPRETERS and len(words) >= 3:
-            text_context = context._replace(from_code_text=True)
-            for idx, word in enumerate(words[1:], start=1):
-                if word == "-c" and idx + 1 < len(words):
-                    calls += git_calls(words[idx + 1], item.directory, text_context, quoted_only=False)
-                    break
-        call = git_call(words, item.directory, context, resolved_words=words)
+        runner_calls = _runner_git_calls(words, item.directory, context)
+        if runner_calls:
+            calls += runner_calls
+            continue
+        if quoted_only:
+            continue
+        call = git_call(raw_words, item.directory, context, resolved_words=words)
         if call:
             calls.append(call)
-    non_shell = [name for name in cmd_names if name not in shell_command.SHELL_INTERPRETERS]
-    has_other_runner = shell_command.names_code_runner(" ".join(non_shell))
-    return calls, has_other_runner
+    return calls
 
 
 def git_calls(command, directory=".", context=NO_CONTEXT, quoted_only=False):
-    """Every GitCall the command makes in command position, those inside `$(...)` and backticks included. A call
-    runs in the directory an earlier `cd` of the command moved to, else in `directory`. In code that names a code
-    runner, each `git` word starts a call, quoted or not; with `quoted_only`, only a quoted `git` word outside the
-    arguments of a `git commit` statement (there it is message text), or an unquoted `git` word that follows an
-    argument runner (`eval`, `su`) does (the runner's own text), and the steps of the outer command start none.
-    `context` holds what the code around the command already does; the command's own text adds to it.
-
-    Three known limits, all kept on purpose. Fail-closed: a quoted `git commit` text that is no runner text, in a
-    command that names a runner, is read as a runner call whenever it is not among a `git commit` statement's
-    arguments: `git tag -m 'git commit' v1 && bash -c true` is denied.
-    Fail-open: `pushd <dir> && bash -c 'git commit'` run from a cwd that differs from `<dir>` is judged in the
-    cwd, because the directory the runner text lands in is not followed through `pushd`. Fail-open: a `(` anywhere
-    before a `cd` turns off cd following for runner text (SUBSHELL_CD), so
-    `(cd <shared> && bash -c 'git commit -m x')` from another cwd is judged in the hook cwd and allowed."""
+    """Every GitCall the command makes in command position, those inside `$(...)`, backticks, and code runners
+    included. A call runs in the directory an earlier `cd` of the command moved to, else in `directory`. With
+    `quoted_only`, only calls inside code-runner or launcher arguments are returned, not top-level git calls.
+    `context` holds what the code around the command already does; the command's own text adds to it."""
     code = shell_statements.shell_code(command)
     # A `cd` after a `(` may run in a subshell, whose directory does not carry on, so none is followed.
     follows_cds = SUBSHELL_CD.search(code) is None
     context = command_context(code, follows_cds, context)
-
-    ast_result = _ast_git_calls(command, directory, context)
-    if ast_result is not None:
-        ast_calls, has_other_runner = ast_result
-        if not has_other_runner:
-            return ast_calls
-
-    def directory_at(offset):
-        if not follows_cds:
-            return directory
-        return resolved_directory(code[:offset], directory)
-
-    if shell_command.names_code_runner(code):
-        text_context = context._replace(from_code_text=True)
-        quoted = shell_quoting.quoted_positions(code) if quoted_only else set()
-        text_matches = [found for found in GIT_CALL_TEXT.finditer(code)
-                        if not quoted_only or runner_text_at(code, found.start(), quoted)]
-        text_calls = [git_call(found.group().split(), directory_at(found.start()), text_context)
-                      for found in text_matches]
-        return [call for call in text_calls if call]
-
-    spans = shell_statements.code_spans(code)
-    outer_code = code
-    for span_start, span_end, _span in reversed(spans):
-        outer_code = outer_code[:span_start] + outer_code[span_end:]
-
-    calls = []
-    statement_directory = directory
-    for pair in shell_statements.statement_word_pairs(outer_code):
-        words = pair.blanked
-        if words[0] == "cd":
-            if follows_cds:
-                statement_directory = cd_directory(words, statement_directory)
-            continue
-        call = git_call(words, statement_directory, context, resolved_words=pair.resolved)
-        if call:
-            calls.append(call)
-
-    for span_start, _span_end, span in spans:
-        calls += git_calls(span, directory_at(span_start), context)
-    return calls
-
-
-def resolved_directory(code, directory):
-    """The directory the `cd` statements of `code` leave a command in, starting from `directory`."""
-    for words in shell_statements.statements(code):
-        if words[0] == "cd":
-            directory = cd_directory(words, directory)
-    return directory
-
-
-def cd_directory(words, directory):
-    """The directory the `cd` statement `words` moves to from `directory`: `cd -L|-P|-e|-@|-- <dir>` follows `<dir>`,
-    a bare `cd` goes home and `cd -` goes to OLDPWD, which is not known, so the call reads as unplaced."""
-    arguments = words[1:]
-    while arguments and arguments[0] in CD_OPTIONS:
-        arguments = arguments[1:]
-    if not arguments:
-        return joined_directory(directory, os.path.expanduser("~"))
-    if arguments[0] == "-":
-        return os.path.join(directory, UNREAD_DIRECTORY)
-    return joined_directory(directory, arguments[0])
+    return _ast_git_calls(command, directory, context, quoted_only=quoted_only)

@@ -57,7 +57,7 @@ CODER_GATE_LIB_MODULES = (
                           "fork_review.py", "loop_transcript.py", "transcript_time.py", "iso_time.py",
                           "stop_file_names.py", "shell_statements.py", "shell_expansion.py", "memory_cap_scope.py",
                           "message_text.py", "agent_names.py", "fork_close_pass.py", "close_pass_boxes.py",
-                          "session_registry.py", "process_group.py")
+                          "session_registry.py", "process_group.py", "bash_ast.py", "tree_sitter_xml.py")
 
 
 def first_python_that_starts(names):

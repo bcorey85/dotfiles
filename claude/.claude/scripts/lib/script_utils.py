@@ -347,6 +347,11 @@ def branch_or_placeholder(cwd):
     return current_branch(cwd) or NO_BRANCH
 
 
+def branch_merge_ref(repo, branch):
+    """The upstream ref set for the branch in git config, or None when none is set or git fails."""
+    return git_output(repo, "config", "--get", f"branch.{branch}.merge")
+
+
 def repo_name(cwd):
     """The repository name that tools/repo-name prints (a linked worktree reports its main checkout). When the script
     fails, the name of cwd, as repo-name prints outside a repo. REPO_NAME_SCRIPT names another script."""

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1473 changes
+1474 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,6 +31,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Close-branch fix pass takes blocking findings only and drops the medium/low gate rerun loop](notes/2026-12-06-close-branch-fix-pass-takes-blocking-findings-only.md) [skill/close-branch, script/verify-log, script/verify-prep] Scope /close-branch Step 3 to blocking findings only (deferring non-blocking items to one follow-up item), restrict Step 4's fix-diff gate to checking whether those fixes hold, and allow verify-log to log non-blocking findings as deferred.
 * [Decouple merge_gate verify-branch from Claude-only close-branch receipts](notes/2026-12-06-decouple-merge-gate-verify-branch-from-claude-only.md) [script/merge-gate, script/reviewed-tree] Accept harness-agnostic branch-review credit from lib/reviewed_tree.py in merge_gate.py check_verify_branch, preserving credit across post-review doc, change-note, and rule-anchors commits.
 * [Run hillclimb skill in a forked context](notes/2026-12-06-run-hillclimb-skill-in-a-forked-context.md) [skill/hillclimb] Run hillclimb in a forked context so session-read and pricing calls stay out of the main session context.
 * [Load toolkit-script-rules on trigger instead of @-including in every session](notes/2026-12-06-load-toolkit-script-rules-on-trigger-instead-of.md) [rule/global-claude-md] Replace the @docs/toolkit-script-rules.md include in root CLAUDE.md with a trigger pointer so non-script sessions stop re-sending ~6.1K tokens on every model call.
@@ -1686,6 +1687,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ## Unmeasured behavior changes
 
+* [Close-branch fix pass takes blocking findings only and drops the medium/low gate rerun loop](notes/2026-12-06-close-branch-fix-pass-takes-blocking-findings-only.md) - End-to-end multi-agent /close-branch run duration and post-land escape rate on real feature branches.
 * [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) - No intake metric reads coder-core word count directly; compliance verified via rule_meter.py regress (85/88 COMPLIED) and enforced via MAX_CODER_CORE_WORDS=1310.
 * [A lane takes the CI run on its pushed hash when the suite runs on GitHub](notes/2026-11-29-a-lane-takes-the-ci-run-on-its-pushed-hash-when.md) - No intake number reads which CI run a lane reports, since lanes run on this machine only. The cancelled-run and other-hash cases of the first bullet did not fail without it, so only the run that is still going is measured.
 * [A lane builds its own in-scope picks and asks only where a ruling is needed](notes/2026-11-29-a-lane-builds-its-own-in-scope-picks-and-asks-only.md) - Two trims that keep the line count flat, the opening paragraph and the run-every-phase bullet, sat in both arms and were not metered. No intake number reads lane asks, since lanes run on this machine only.

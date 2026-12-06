@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-988 fix notes
+989 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -92,6 +92,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
+| skill/hillclimb | 5 | 5 |
 | (no component) | 4 | 0 |
 | script/bash-safety-gate | 4 | 0 |
 | script/gate-commands | 4 | 0 |
@@ -100,7 +101,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
-| skill/hillclimb | 4 | 4 |
 | agent/goal-blind-researcher | 3 | 0 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |

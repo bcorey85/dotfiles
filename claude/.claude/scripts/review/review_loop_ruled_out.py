@@ -55,12 +55,14 @@ def skip_ruled_out(items, ruled_out, skipped_fp, repo):
 
 
 def names_deletion(finding_texts, path, root):
-    """Whether one of the finding texts asks to delete, remove, move or rename `path`: such a word, then the path as a
-    whole token, or the path followed by "is/should be/can be deleted/removed". A path under `root` counts as `path`,
-    and so does `./path`."""
+    """Whether one of the finding texts asks to delete, remove, move or rename `path`: such a word, then a path list
+    containing `path` as a whole token (`delete A and B`, `delete A, B and C`), or `path` followed by "is/should be/can
+    be deleted/removed". A path under `root` counts as `path`, and so does `./path`."""
     escaped = re.escape(path)
     token_start, token_end = script_utils.PATH_TOKEN_START, script_utils.PATH_TOKEN_END
-    as_object = rf"{DELETION_WORD}\s+(?:the\s+)?(?:file\s+)?`?{token_start}{escaped}`?{token_end}"
+    other_path = rf"`?{script_utils.PATH_TEXT}`?"
+    list_prefix = rf"(?:{other_path}\s*(?:,\s*(?:and\s+)?|\band\s+))*"
+    as_object = rf"{DELETION_WORD}\s+(?:the\s+)?(?:files?\s+)?{list_prefix}`?{token_start}{escaped}`?{token_end}"
     as_subject = rf"{token_start}{escaped}`?\s+(?:is|should\s+be|can\s+be)\s+{DELETION_WORD}"
     pattern = re.compile(f"{as_object}|{as_subject}", re.IGNORECASE)
     return any(pattern.search(text) for text in script_utils.texts_relative_to(finding_texts, root))

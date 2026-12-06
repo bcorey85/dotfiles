@@ -583,6 +583,18 @@ class ForegroundFullSuiteTest(unittest.TestCase):
                 result = run_hook_payload(hook_input(command))
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
 
+    def test_unittest_discover_one_file_pattern_passes_in_foreground_while_glob_and_bare_deny(self):
+        one_file = f'{memory_cap_scope.CAPPED_PREFIX} python3 -m unittest discover -s bin -p "test_rule_meter.py"'
+        result = run_hook_payload(hook_input(one_file))
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        for full_cmd in (
+            f'{memory_cap_scope.CAPPED_PREFIX} python3 -m unittest discover -s bin -p "test_*.py"',
+            f"{memory_cap_scope.CAPPED_PREFIX} python3 -m unittest discover -s bin",
+        ):
+            with self.subTest(command=full_cmd):
+                denied = run_hook_payload(hook_input(full_cmd))
+                self.assertEqual(json.loads(denied.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_a_subagent_foreground_full_suite_is_allowed(self):
         result = run_hook_payload(hook_input(CAPPED_SUITE, None, agent_id="coder-1"))
         self.assertEqual((result.returncode, result.stdout), (0, ""))

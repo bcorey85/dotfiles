@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1460 changes
+1462 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -68,6 +68,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Match multi-file deletion lists and skip re-judging met rulings on unrelated fix passes](notes/2026-12-06-match-multi-file-deletion-lists-and-skip-re.md) [script/review-loop, script/review-loop-script] Match all paths in multi-file deletion findings (e.g. 'delete A and B', 'delete A, B and C'), and skip re-judging already-met rulings on later passes that touch none of their files.
+* [Gate quoted/process substitutions, one-file unittest discover, and self-matching pgrep loops](notes/2026-12-06-gate-quoted-process-substitutions-one-file.md) [script/git-discipline-gate, script/memory-cap-scope, script/wait-loop-gate] Scan quoted and process substitutions in land_lane/merge_gate checks, allow one-file unittest discover patterns in foreground, and deny self-matching pgrep -f wait loops in main and subagent sessions.
 * [Keep whole scripts CLAUDE.md under standing ruling and allow paired test files in scope guard](notes/2026-12-06-keep-whole-scripts-claude-md-under-standing-ruling.md) [script/review-loop-ruled, shared/review-loop] Keep any edit to scripts/CLAUDE.md under the orchestrating session's standing ruling, and let a fix pass edit a test file paired with a source module named by a finding.
 * [bash_call keys on enclosing shell pid instead of session leader](notes/2026-12-06-bash-call-keys-on-enclosing-shell-pid-instead-of.md) [skill/hillclimb] bash_call.current_call uses the enclosing shell pid (or own pid) instead of os.getsid(0) so parallel subagents and sequential Bash calls no longer collide on CallAlreadyPrintedError.
 * [rg_path_gate rewrites chains and pipelines without allow](notes/2026-12-06-rg-path-gate-rewrites-chains-and-pipelines-without.md) [script/rg-path-gate] rg_path_gate drops permissionDecision allow and its sibling whitelist (-82 LOC) and rewrites hanging rg inside chains and pipelines via updatedInput.

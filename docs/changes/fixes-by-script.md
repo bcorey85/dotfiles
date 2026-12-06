@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-990 fix notes
+991 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -55,18 +55,19 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
 | script/phase-start | 9 | 1 |
+| script/reviewed-tree | 9 | 3 |
 | script/rg-path-gate | 9 | 3 |
 | script/wait-loop-gate | 9 | 2 |
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
-| script/reviewed-tree | 8 | 2 |
 | script/reviewer-dispatch | 8 | 0 |
 | skill/refactor | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
+| script/merge-gate | 7 | 7 |
 | script/open-child-gate | 7 | 0 |
 | script/review-loop-ruled | 7 | 1 |
 | script/adr-flow | 6 | 0 |
@@ -77,7 +78,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-worktree-watch | 6 | 0 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 0 |
-| script/merge-gate | 6 | 6 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 0 |
 | script/shell-statements | 6 | 0 |

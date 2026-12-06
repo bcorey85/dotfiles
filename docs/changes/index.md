@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1472 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1474 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Add harness-agnostic merge-base review_credit primitive (#99 Slice 1)](notes/2026-12-06-add-harness-agnostic-merge-base-review-credit.md).
+Latest change: 2026-12-06, [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md).
 
 ## Top gains
 

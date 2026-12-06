@@ -55,7 +55,7 @@ class HerdrLaneSweepTest(unittest.TestCase):
         shutil.copy(HERDR_LANE_SWEEP, self.script)
         self.script.chmod(0o755)
         copy_sourced_libs(self.root)
-        copy_script_lib_modules(self.root, "lane_list.py", "first_output_line.py", "quiet_git.py")
+        copy_script_lib_modules(self.root, "lane_list.py", "lane_core.py", "first_output_line.py", "quiet_git.py")
         write_stub(self.bin_dir / "herdr-lane-resume", CLOSE_STUB)
 
         self.events = self.root / "events"

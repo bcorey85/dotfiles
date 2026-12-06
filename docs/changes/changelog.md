@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1455 changes
+1456 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,6 +31,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) [skill/coder-core] Tighten coder-core/SKILL.md from 1,847 to 1,298 words (-29.7%) while preserving all five shipped rule_meter lines verbatim and tightening MAX_CODER_CORE_WORDS to 1,310.
 * [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md) [script/lint, script/test-quality] Fix all owner-rule, hook-safety, atomic-write, 4-patch, and C901 > 10 violations and enforce them with zero allowlists plus a per-folder line ratchet and eval-provenance test.
 * [Add tree-sitter bash AST layer, split six over-1000-LOC scripts, and enforce size caps in lint.sh](notes/2026-12-06-add-tree-sitter-bash-ast-layer-split-six-over-1000.md) [script/shell-command, script/git-discipline-gate, script/lint, script/script-utils, script/plan-format, rule/global, skill/coder-core] Add lib/bash_ast.py backed by tree-sitter CLI + bash.so to close six git-gate bypasses, split all six >1000-LOC scripts under 1000 LOC, and enforce hard <=1000 LOC and startup-context size caps in tests/lint.sh.
 * [Add plan_edit.py, relay findings counts in code_relay, and guard git index in review loop](notes/2026-12-05-add-plan-edit-py-relay-findings-counts-in-code.md) [script/plan-edit, skill/code, script/review-loop-closure] Add plan_edit.py for one-line plan edits, print applied/skipped/open counts from review.out in code_relay.py, and fail review-loop runs if the git index changed.
@@ -1668,6 +1669,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ## Unmeasured behavior changes
 
+* [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) - No intake metric reads coder-core word count directly; compliance verified via rule_meter.py regress (85/88 COMPLIED) and enforced via MAX_CODER_CORE_WORDS=1310.
 * [A lane takes the CI run on its pushed hash when the suite runs on GitHub](notes/2026-11-29-a-lane-takes-the-ci-run-on-its-pushed-hash-when.md) - No intake number reads which CI run a lane reports, since lanes run on this machine only. The cancelled-run and other-hash cases of the first bullet did not fail without it, so only the run that is still going is measured.
 * [A lane builds its own in-scope picks and asks only where a ruling is needed](notes/2026-11-29-a-lane-builds-its-own-in-scope-picks-and-asks-only.md) - Two trims that keep the line count flat, the opening paragraph and the run-every-phase bullet, sat in both arms and were not metered. No intake number reads lane asks, since lanes run on this machine only.
 * [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md) - No intake number reads how a lane writes its ticket; the meter grades the reply, 9 runs per arm.

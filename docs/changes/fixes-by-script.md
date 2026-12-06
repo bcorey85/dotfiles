@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-991 fix notes
+993 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -59,13 +59,13 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/wait-loop-gate | 9 | 2 |
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
+| script/hillclimb-reads | 8 | 8 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewed-tree | 8 | 2 |
 | script/reviewer-dispatch | 8 | 0 |
 | skill/refactor | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
-| script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
 | script/merge-gate | 7 | 7 |
 | script/open-child-gate | 7 | 0 |
@@ -102,6 +102,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
+| rule/global-claude-md | 3 | 1 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |
 | script/calibration-guard | 3 | 0 |
@@ -110,6 +111,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/criteria-verdict | 3 | 0 |
 | script/herdr-lane-continue | 3 | 0 |
 | script/herdr-wake-limited | 3 | 0 |
+| script/hillclimb-waste | 3 | 3 |
 | script/hunk-review-pane | 3 | 0 |
 | script/lint | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
@@ -130,7 +132,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | agent/code-fork | 2 | 0 |
 | agent/code-reviewer | 2 | 0 |
 | agent/test-intent-reviewer | 2 | 0 |
-| rule/global-claude-md | 2 | 0 |
 | script/agent-cost | 2 | 0 |
 | script/calibration-lock | 2 | 0 |
 | script/coder-packet | 2 | 0 |
@@ -141,7 +142,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/gate | 2 | 0 |
 | script/git-calls | 2 | 0 |
 | script/git-commit-calls | 2 | 0 |
-| script/hillclimb-waste | 2 | 2 |
 | script/hook-python | 2 | 0 |
 | script/human-turn-lookup | 2 | 0 |
 | script/ledger-deferred | 2 | 0 |

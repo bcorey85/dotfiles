@@ -11,8 +11,8 @@
   },
   "lib": {
     "max_files": 150,
-    "max_lines": 30110,
-    "reason": "origin/master baseline (30006) + #100167 integrity fixes (merge_gate_state, reviewed_tree, file_backup, loop_transcript, script_state_io)"
+    "max_lines": 30220,
+    "reason": "origin/master bash_ast migration + #100167 integrity fixes (merge_gate_state, reviewed_tree, file_backup, loop_transcript, script_state_io)"
   },
   "review": {
     "max_files": 72,

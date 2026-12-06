@@ -14,6 +14,7 @@ import re
 import shlex
 from collections import namedtuple
 
+import bash_ast
 import source_paths
 from shell_command import (
     and_steps_or_whole,
@@ -22,7 +23,6 @@ from shell_command import (
     docker_forwarded_variables,
     docker_set_variables,
     options_before_separator,
-    resolved_command_words,
     split_command_steps,
     split_simple_commands,
     step_words,
@@ -461,12 +461,32 @@ SimpleCommand = namedtuple("SimpleCommand", ["words", "written_command", "cwd", 
 MakeTargetScan = namedtuple("MakeTargetScan", ["makefile", "makefile_key", "scan", "make_call"])
 
 
+def _ast_simple_commands(command):
+    commands = bash_ast.ast_simple_commands(command)
+    if commands is not None:
+        return commands
+    return split_simple_commands(command)
+
+
+def _ast_step_words(command):
+    try:
+        commands = _ast_simple_commands(command)
+    except ValueError:
+        return step_words(command)
+    result = []
+    for words in commands:
+        peeled = command_after_wrappers(words)
+        if peeled:
+            result.append(peeled)
+    return result
+
+
 def scan_command(command, cwd, scan, depth=0, recipe=None):
     # recipe is (the make call, the target) while the command is a line of a make recipe.
     try:
-        simple_command_list = split_simple_commands(command)
+        simple_command_list = _ast_simple_commands(command)
     except ValueError:
-        # The split cannot trust some valid shell, such as $'...' quotes. Let the command through.
+        # The split cannot trust some valid shell, such as unclosed quotes. Let the command through.
         scan.note("unresolved")
         return
 
@@ -498,7 +518,7 @@ def cwd_after_command(command, cwd):
     # The directory the shell is in after the command: each bare `cd X` among its simple commands, in order, moves it.
     # The cwd unchanged when the text cannot be split.
     try:
-        simple_command_list = split_simple_commands(command)
+        simple_command_list = _ast_simple_commands(command)
     except ValueError:
         return cwd
 
@@ -650,7 +670,7 @@ def runs_whole_check(command, cwd):
 def runs_cargo_clippy(command):
     # True when a step of the command runs `cargo clippy` once its wrappers are peeled: `cd crate && cargo clippy`,
     # `nice -n 19 cargo +nightly clippy`. A quoted "cargo clippy" is one word of another command, so it is no run.
-    for words in resolved_command_words(command):
+    for words in _ast_step_words(command):
         if os.path.basename(words[0]) != "cargo":
             continue
 
@@ -666,9 +686,9 @@ def runs_tests(command):
     `test`, `nextest` or a script or target name that starts `test:` or `test-`, given to a script runner (`npm test`,
     `make test-unit`, `pnpm --filter api test`, `python manage.py test`, `cargo nextest run`). A search, a file
     check, a `cd`, a tool whose argument merely names a test folder, or a package-verb step whose `test-` word names
-    a package (`npm install test-x`) is not. False for text shlex cannot split."""
+    a package (`npm install test-x`) is not. False for text that cannot be parsed."""
     try:
-        simple_command_list = split_simple_commands(command)
+        simple_command_list = _ast_simple_commands(command)
     except ValueError:
         return False
 
@@ -681,7 +701,7 @@ NODE_SEPARATOR = "::"
 def named_test_targets(command):
     """The words of the command's test-running steps that name a test file or a `file::name` node id, in order."""
     targets = []
-    for words in step_words(command):
+    for words in _ast_step_words(command):
         if not step_runs_tests(without_assignments(words)):
             continue
         for word in words:
@@ -827,7 +847,7 @@ def prints_own_runner_summary(command):
     for any other step (a test runner or a script wrapper such as `bash tests/run.sh`) and for text shlex cannot
     split."""
     try:
-        simple_command_list = split_simple_commands(command)
+        simple_command_list = _ast_simple_commands(command)
     except ValueError:
         return True
 
@@ -864,7 +884,7 @@ def names_test_filter(command):
         return True
 
     cargo_value_flags = RUNNER_VALUE_FLAGS["cargo"] | RUNNER_SELECTOR_VALUE_FLAGS["cargo"]
-    for words in step_words(command):
+    for words in _ast_step_words(command):
         arguments = cargo_test_arguments(words)
         if arguments is None:
             continue
@@ -907,7 +927,7 @@ def is_check(command):
     # is no check, even when it names a runner.
     return any(not step_installs_or_looks_up(words)
                and (words_run_a_check(words) or step_runs_tests(words))
-               for words in step_words(command))
+               for words in _ast_step_words(command))
 
 
 def without_crate_wide_flags(flag_words):
@@ -920,7 +940,7 @@ def names_cargo_test_target(command):
     # True when a `cargo test` in the command names a test target for the repeat cap: --lib, --doc, --test, --bin,
     # --example or --bench with a name, or a test-name filter. A run of a whole workspace, of every target kind, of a
     # chosen crate (-p) or with no scope is a full suite. Words after `--` are the test binary's, not a target.
-    for words in step_words(command):
+    for words in _ast_step_words(command):
         arguments = cargo_test_arguments(words)
         if arguments is None:
             continue

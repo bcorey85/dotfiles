@@ -1,10 +1,9 @@
-"""git_commit_calls.py: whether a git call makes a commit, read from its words (git_call_commits) or its text
-(COMMITTING_CALL). The one owner of which subcommands commit and which flags stop them, and of the placement of
-each committing call in the directory it lands in (git_commit_dirs), and of whether a command is one plain git call
-(is_sole_git_command)."""
-import re
+"""git_commit_calls.py: whether a git call makes a commit, read from its words (git_call_commits). The one owner of
+which subcommands commit and which flags stop them, and of the placement of each committing call in the directory it
+lands in (git_commit_dirs), and of whether a command is one plain git call (is_sole_git_command)."""
 from typing import NamedTuple
 
+import bash_ast
 import script_utils
 import shell_statements
 from shell_command import (
@@ -15,9 +14,7 @@ from shell_command import (
     git_options,
     is_git_word,
     options_before_separator,
-    process_substitution_bounds,
     runs_through_launcher,
-    substitution_bounds,
     value_letter_ends_cluster,
     without_flag_values,
     wrapper_moves_directory,
@@ -69,66 +66,6 @@ def commit_takes_next_word(argument):
 def commit_flag_letters(option):
     """The letters of a `git commit` short cluster that are flags: those before the first value letter."""
     return flags_before_value(option, ATTACHED_VALUE_LETTERS)
-
-
-def stopping_flags(subcommand):
-    """The flags that make a call of `subcommand` commit nothing. `commit` has none: a message may hold any text."""
-    if subcommand == "commit":
-        return ()
-    return SEQUENCE_ENDING_FLAGS + NO_COMMIT_FLAGS.get(subcommand, ())
-
-
-def argument_word_pattern(subcommand):
-    """The text pattern for one argument of a call of `subcommand`, up to a quote, blank or operator: a value option
-    with the word after it (its value) counts as one argument."""
-    word = r"[^\s;&|\"']+"
-    value_options = VALUE_OPTIONS.get(subcommand, ())
-    if not value_options:
-        return word
-    value_option = "(?:" + "|".join(re.escape(option) for option in value_options) + r")(?![\w-])"
-    return "(?:" + value_option + r"[ \t]+" + word + "|(?!" + value_option + ")" + word + ")"
-
-
-def overrider_pattern(overrider):
-    """The text pattern for one overriding flag: the value of a `--name=value` flag is read in any case."""
-    name, equals, value = overrider.partition("=")
-    if not equals:
-        return re.escape(overrider)
-    return re.escape(name + equals) + "(?i:" + re.escape(value) + ")"
-
-
-def stop_flag_pattern(subcommand, flag):
-    """The text pattern, read after a committing subcommand, for one of its stopping flags. A sequence-ending flag
-    counts directly after the subcommand only. Any other flag counts anywhere among the arguments, but not as the
-    value of a value option."""
-    flag_pattern = re.escape(flag) + r"(?![\w-])"
-    if flag in SEQUENCE_ENDING_FLAGS:
-        return r"[ \t]+" + flag_pattern
-    # The last flag of a group wins (OVERRIDING_FLAGS), so a stopping flag does not stop the call when a later flag of
-    # its group undoes it.
-    overriders = OVERRIDING_FLAGS.get((subcommand, flag), ())
-    later_override = ""
-    if overriders:
-        names = "|".join(overrider_pattern(overrider) for overrider in overriders)
-        later_override = r"(?![^;&|\n\"']*[ \t](?:" + names + r")(?![\w-]))"
-    return r"(?:[ \t]+" + argument_word_pattern(subcommand) + r")*[ \t]+" + flag_pattern + later_override
-
-
-def committing_call_alternative(subcommand):
-    """The text pattern for one committing subcommand, not followed in its simple command (up to a quote) by a flag
-    of stopping_flags (stop_flag_pattern)."""
-    pattern = re.escape(subcommand) + r"\b(?!-)"
-    flags = stopping_flags(subcommand)
-    if not flags:
-        return pattern
-    stops = [stop_flag_pattern(subcommand, flag) for flag in flags]
-    return pattern + r"(?!" + "|".join(stops) + ")"
-
-
-# The subcommand words of a call that makes a commit, for the patterns that read text shlex cannot split.
-# `(?!-)` after one: `git commit-tree`, `git commit-graph` and `git merge-base` write no commit on a branch.
-COMMITTING_CALL = ("(?:" + "|".join(committing_call_alternative(name) for name in COMMITTING_SUBCOMMANDS)
-                   + r"|rebase[ \t]+--(?:continue|skip)\b(?!-))")
 
 
 def last_flag(arguments, flags):
@@ -280,9 +217,10 @@ def is_sole_git_command(command, payload_cwd):
         return False
     if only.directory is None:
         return False
-    has_substitution = bool(substitution_bounds(only.step))
-    has_process_substitution = bool(process_substitution_bounds(only.step))
-    return not has_substitution and not has_process_substitution
+    root = bash_ast.parse_bash(only.step)
+    if root is None:
+        return False
+    return not bash_ast.has_substitution(root)
 
 
 def git_commit_dirs(command, start_dir, commit_call):

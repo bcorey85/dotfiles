@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1392 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1393 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Phase 0 contracts for /fix skill hotfixes: aikido_targets owner, fix source constants, string_content move](notes/2026-12-04-phase-0-contracts-for-fix-skill-hotfixes-aikido.md).
+Latest change: 2026-12-04, [Phase 1 gate for /fix code-forks for fix-skill-hotfixes](notes/2026-12-04-phase-1-gate-for-fix-code-forks-for-fix-skill.md).
 
 ## Top gains
 

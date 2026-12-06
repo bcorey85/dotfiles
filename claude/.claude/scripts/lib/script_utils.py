@@ -1458,9 +1458,12 @@ def _block_list_items(lines):
     return names
 
 
+SKILL_BASE_HEADER = "Base directory for this skill:"
+
+
 def preloaded_skills_prompt(agent, claude_home=None):
     """The skills `agent`'s `skills:` frontmatter preloads, as the Agent tool hands them to the agent: each SKILL.md
-    body without its frontmatter, under a `Base directory for this skill:` line. `claude -p --agent` loads none of
+    body without its frontmatter, under a SKILL_BASE_HEADER line. `claude -p --agent` loads none of
     them, so a script that starts an agent that way appends this to its system prompt. Empty when the agent preloads
     nothing or has no agent file. `claude_home` defaults to the toolkit folder this file sits in. A named skill with
     no SKILL.md raises FileNotFoundError."""
@@ -1483,7 +1486,7 @@ def preloaded_skills_prompt(agent, claude_home=None):
             raise FileNotFoundError(f"{agent_file} preloads skill {name!r}, but {skill_file} does not exist")
         skill_text = skill_file.read_text()
         skill_body = FRONTMATTER.sub("", skill_text, count=1).strip()
-        skill_texts.append(f"Base directory for this skill: {skill_dir}\n\n{skill_body}")
+        skill_texts.append(f"{SKILL_BASE_HEADER} {skill_dir}\n\n{skill_body}")
     return "\n\n".join(skill_texts)
 
 
@@ -1530,6 +1533,14 @@ def string_content(record):
     if not isinstance(content, str):
         return ""
     return content
+
+
+def opens_skill_text(record, skill):
+    """Whether the record's string content opens with the base directory line of the skill named `skill`."""
+    header = re.escape(SKILL_BASE_HEADER)
+    skill_name = re.escape(skill)
+    text = string_content(record)
+    return bool(re.match(rf"{header} \S*/skills/{skill_name}\s*\n", text))
 
 
 def split_location(text):

@@ -397,7 +397,11 @@ class ForkClosePassTests(unittest.TestCase):
 
         for skill in ("review", "fix"):
             with self.subTest(f"{skill} fork"):
-                self.write_fork(first_record=ft.skill_record(skill))
+                calls = []
+                if skill == "fix":
+                    calls = [ft.bash_record(ft.LAUNCH_COMMAND, "l1"), ft.coder_record(),
+                             ft.bash_record(ft.PACKET_COMMAND, "p1")]
+                self.write_fork(*calls, first_record=ft.skill_record(skill))
                 self.assert_both_pass()
 
     def test_a_counted_box_the_shared_reader_returns_is_named_by_both_gates(self):

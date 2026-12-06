@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-926 fix notes
+927 fix notes
 
 Recent: the 7 days up to 2026-12-04, the newest note.
 
@@ -19,16 +19,16 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/handback | 61 | 1 |
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 38 | 2 |
+| script/script-utils | 36 | 3 |
+| script/coder-gate | 35 | 2 |
 | script/review-loop-gate | 35 | 0 |
-| script/script-utils | 35 | 2 |
-| script/coder-gate | 34 | 1 |
 | script/review-loop | 34 | 0 |
 | script/plan-format | 33 | 2 |
 | script/git-discipline-gate | 30 | 7 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 2 |
 | script/shell-write-gate | 24 | 0 |
-| script/staged-claim-gate | 23 | 2 |
+| script/staged-claim-gate | 24 | 3 |
 | agent/review-loop | 21 | 1 |
 | skill/code | 21 | 0 |
 | script/shell-command | 19 | 0 |
@@ -102,6 +102,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/calibration-guard | 3 | 0 |
 | script/code | 3 | 0 |
 | script/criteria-verdict | 3 | 0 |
+| script/fork-review | 3 | 2 |
 | script/herdr-lane-continue | 3 | 3 |
 | script/herdr-wake-limited | 3 | 1 |
 | script/hunk-review-pane | 3 | 0 |
@@ -128,7 +129,6 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/diff-ranges | 2 | 0 |
 | script/directory-emptying-deletes | 2 | 0 |
 | script/emit-orchestration | 2 | 0 |
-| script/fork-review | 2 | 1 |
 | script/gate | 2 | 0 |
 | script/git-calls | 2 | 0 |
 | script/git-commit-calls | 2 | 0 |
@@ -203,6 +203,7 @@ Recent: the 7 days up to 2026-12-04, the newest note.
 | script/file-lock | 1 | 0 |
 | script/finding-record | 1 | 0 |
 | script/fix-diff | 1 | 0 |
+| script/fix-fork-review | 1 | 1 |
 | script/fork-close-pass | 1 | 1 |
 | script/full-check-receipt | 1 | 0 |
 | script/gate-replay | 1 | 0 |

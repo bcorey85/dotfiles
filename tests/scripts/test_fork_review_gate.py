@@ -16,6 +16,7 @@ import fork_transcript as ft
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import fix_fork_review
 import fork_review
 
 GATE = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
@@ -262,12 +263,73 @@ class ForkReviewGateTests(unittest.TestCase):
 
         self.assert_passes(self.run_gate())
 
-    def test_review_and_fix_forks_pass(self):
-        for skill in ("review", "fix"):
-            with self.subTest(skill=skill):
-                self.write_records(ft.skill_record(skill), ft.coder_record(), ft.text_record())
+    def test_review_fork_passes(self):
+        self.write_records(ft.skill_record("review"), ft.coder_record(), ft.text_record())
 
-                self.assert_passes(self.run_gate())
+        self.assert_passes(self.run_gate())
+
+    def assert_fix_sent_back(self, done, reason):
+        self.assertEqual(0, done.returncode, done.stderr)
+        decision = json.loads(done.stdout)
+        self.assertEqual("block", decision["decision"])
+        self.assertIn(reason, decision["reason"])
+
+    def test_fix_fork_with_a_coder_and_no_launch_is_sent_back(self):
+        self.write_records(ft.skill_record("fix"), ft.coder_record(), ft.text_record())
+
+        self.assert_fix_sent_back(self.run_gate(), fix_fork_review.NO_LAUNCH_REASON)
+
+    def test_fix_fork_with_a_launch_and_no_packet_is_sent_back(self):
+        self.write_records(ft.skill_record("fix"), ft.bash_record(ft.LAUNCH_COMMAND, "l1"),
+                           ft.tool_result_record("l1"), ft.coder_record(), ft.text_record())
+
+        self.assert_fix_sent_back(self.run_gate(), fix_fork_review.NO_PACKET_REASON)
+
+    def test_fix_fork_with_launch_coder_and_packet_passes(self):
+        self.write_records(ft.skill_record("fix"), ft.bash_record(ft.LAUNCH_COMMAND, "l1"),
+                           ft.tool_result_record("l1"), ft.coder_record(), ft.bash_record(ft.PACKET_COMMAND, "p1"),
+                           ft.text_record())
+
+        self.assert_passes(self.run_gate())
+
+    def test_fix_fork_with_a_refused_launch_after_the_packet_passes(self):
+        self.write_records(ft.skill_record("fix"), ft.bash_record(ft.LAUNCH_COMMAND, "l1"),
+                           ft.tool_result_record("l1"), ft.coder_record(), ft.bash_record(ft.PACKET_COMMAND, "p1"),
+                           ft.bash_record(ft.LAUNCH_COMMAND, "l2"), ft.tool_result_record("l2", is_error=True),
+                           ft.text_record())
+
+        self.assert_passes(self.run_gate())
+
+    def test_fix_resume_fork_with_a_coder_passes(self):
+        self.write_records(ft.skill_record("fix", "resume"), ft.coder_record(), ft.text_record())
+
+        self.assert_passes(self.run_gate())
+
+    def test_fix_fork_with_only_a_refused_launch_and_an_unmarked_hand_back_is_sent_back(self):
+        self.write_records(ft.skill_record("fix"), ft.bash_record(ft.LAUNCH_COMMAND, "l1"),
+                           ft.tool_result_record("l1", is_error=True), ft.coder_record(),
+                           ft.handback_record("Done.", "h1"))
+
+        self.assert_fix_sent_back(self.run_gate(), fix_fork_review.all_launches_refused_reason(set()))
+
+    def test_fix_fork_with_only_a_refused_launch_passes_on_its_last_accepted_hand_back_when_marked(self):
+        refused_launch = f'{ft.LAUNCH_COMMAND} --aikido "app.py:3=111"'
+        marked = f"{fix_fork_review.NO_REVIEW_PREFIX} x\n{fix_fork_review.NO_REPLY_PREFIX} 111"
+        self.write_records(ft.skill_record("fix"), ft.bash_record(refused_launch, "l1"),
+                           ft.tool_result_record("l1", is_error=True), ft.coder_record(),
+                           ft.handback_record("Done.", "h1"), ft.tool_result_record("h1", is_error=True),
+                           ft.handback_record(marked, "h2"), ft.tool_result_record("h2"))
+
+        self.assert_passes(self.run_gate())
+
+    def test_fix_fork_hand_back_with_both_marker_lines_in_backticks_passes(self):
+        refused_launch = f'{ft.LAUNCH_COMMAND} --aikido "app.py:3=111"'
+        wrapped = f"`{fix_fork_review.NO_REVIEW_PREFIX} x`\n`{fix_fork_review.NO_REPLY_PREFIX} 111`"
+        self.write_records(ft.skill_record("fix"), ft.bash_record(refused_launch, "l1"),
+                           ft.tool_result_record("l1", is_error=True), ft.coder_record(),
+                           ft.handback_record(wrapped, "h1"), ft.tool_result_record("h1"))
+
+        self.assert_passes(self.run_gate())
 
     def test_other_agent_type_passes(self):
         self.transcript.write_text(ft.FIXTURE.read_text())

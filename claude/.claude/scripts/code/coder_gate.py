@@ -24,9 +24,9 @@
                                   MAX_GATE_AGE_SECONDS.
                                   A /code fork (agent type code-fork) is not a coder: the hook denies its hand-back
                                   while its transcript shows a coder dispatch with no review and no stop.md write
-                                  after it (fork_review.py), or a close pass its coders ticked with no /close-branch
-                                  call in the run or with a counted criteria box open (fork_close_pass.py), and reads
-                                  no gate file.
+                                  after it, or a /fix fork with no launch, no packet or an unmarked all-refused
+                                  hand-back (fork_review.py), or a close pass its coders ticked with no /close-branch
+                                  call or a counted criteria box open (fork_close_pass.py), and reads no gate file.
   coder_gate.py bash-hook         PreToolUse hook on Bash: refuses a coder's whole-package check
 
 A command may hold {files}, or {files:.ts,.tsx} to keep only those suffixes, and {tests} or {tests:.ts,.tsx} to keep
@@ -890,9 +890,9 @@ def close_pass_reason_or_none(event):
 def run_hook():
     hook_started = time.monotonic()
     event = json.load(sys.stdin)
-    # A /code fork is judged on its own transcript, its coders' transcripts and the plan, never on the coder gate file.
-    # The review check fails closed: its crash exits 2 through run_gate. The close-pass check fails open
-    # (close_pass_reason_or_none).
+    # A /code or /fix code-fork is judged on its own transcript, its coders' transcripts and the plan, never on the
+    # coder gate file. The review check fails closed: its crash exits 2 through run_gate. The close-pass check fails
+    # open (close_pass_reason_or_none).
     if event.get("agent_type") == FORK_AGENT_TYPE:
         reasons = [fork_review.missing_review_reason(event), close_pass_reason_or_none(event)]
         found_reasons = [reason for reason in reasons if reason]

@@ -4,9 +4,10 @@ On Stop only, also block a main-session message that ends on a permission questi
 (permission_question.py), a main-session message that says the session will do, or is doing, a step it has not
 started (announced_step.py), and a main-session turn that ends with a /code run dead on a server error and neither
 a retry wait launched nor the run relaunched (overload_retry.py); send every reason that holds. On SubagentStop
-only, also block a /code fork that dispatched a coder for a phase and ran no review of it and wrote no stop
-(fork_review.py), and a /code fork whose coder ticked a close pass with no /close-branch call in the run or with
-a counted criteria box open (fork_close_pass.py).
+only, also block a /code fork that dispatched a coder for a phase and ran no review of it and wrote no stop, and a
+/fix code-fork with no launch, no packet or an unmarked all-refused hand-back (fork_review.py), and a /code fork
+whose coder ticked a close pass with no /close-branch call in the run or with a counted criteria box open
+(fork_close_pass.py).
 
 A sentence claims staging when it says `<is|are|were|was|now|all|been|left|remain|remains|stay|stays> staged`,
 `I staged`, `I've staged` or `I have staged`, and holds no `not`, `no`, `nothing`, `none`, `never` or

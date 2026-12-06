@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1392 changes
+1393 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [Phase 1 gate for /fix code-forks for fix-skill-hotfixes](notes/2026-12-04-phase-1-gate-for-fix-code-forks-for-fix-skill.md) [script/fork-review, script/fix-fork-review, script/script-utils, script/coder-gate, script/staged-claim-gate] A /fix code-fork can no longer hand back after a coder edit with no review loop launch or packet; an all-refused fork must carry the no-review line and list every Aikido comment_id.
 * [Phase 0 contracts for /fix skill hotfixes: aikido_targets owner, fix source constants, string_content move](notes/2026-12-04-phase-0-contracts-for-fix-skill-hotfixes-aikido.md) [script/aikido-targets, script/review-launch, script/review-fix, script/fork-review, script/script-utils] Shared contracts for the /fix skill hotfixes: a single owner of Aikido target parsing, named fix-source constants, and string_content in script_utils. No behavior change.
 * [A command counts the mechanical waste in the transcripts of a hillclimb run](notes/2026-11-30-a-command-counts-the-mechanical-waste-in-the.md) [script/hillclimb-waste, script/transcript-waste, script/bash-opened-paths, skill/hillclimb] hillclimb_waste.py prints each mechanical waste moment of the transcripts of a hillclimb run, with file, rows, times and its own cost, and keeps the moments the harness causes apart.
 * [The Stop hook asks for one timed retry when a /code run dies on a server error](notes/2026-11-30-the-stop-hook-asks-for-one-timed-retry-when-a-code.md) [script/staged-claim-gate, script/overload-retry] A main session whose /code run died on an overload or 5xx error is sent back, once per stop chain, to launch a timed wait that names the run.

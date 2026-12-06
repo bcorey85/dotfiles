@@ -12,6 +12,9 @@ line is skipped. `missing_review_reason` has two callers; this module never chec
 - gates/staged_claim_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
 - code/coder_gate.py `hook` checks no event name: its settings.json registration on the SubagentHandback matcher
   limits it to PreToolUse SubagentHandback (a fork that ends through the hand-back).
+A fork that is not a /code run goes to lib/fix_fork_review.py, which judges a /fix code-fork: at PreToolUse
+SubagentHandback it reads `tool_input.message`; at SubagentStop it reads the transcript's last hand-back call that was
+not denied, never `last_assistant_message`.
 lib/fork_close_pass.py reads the fork's transcript through `transcript_path_of`, `code_fork_transcript` and
 `read_fork_review`.
 
@@ -25,6 +28,7 @@ import re
 import sys
 from typing import NamedTuple
 
+import fix_fork_review
 import loop_transcript
 import script_utils
 from agent_names import FORK_AGENT_TYPE
@@ -33,9 +37,6 @@ from shell_command_words import command_call_arguments, script_call_arguments, u
 from shell_expansion import redirect_target_words
 from shell_statements import shell_code
 from stop_file_names import STOP_FILE
-
-# The first record of a /code fork is the skill text, which opens with the skill's base directory.
-SKILL_BASE = re.compile(r"\ABase directory for this skill: \S*/skills/code\s*\n")
 
 # A write target that is one variable: `$f` or `${f}`.
 WHOLE_VARIABLE = re.compile(r"\$\{?(?P<name>\w+)\}?")
@@ -152,7 +153,7 @@ def read_fork_review(transcript_path):
             if record is None:
                 continue
             seen_first_record = True
-            if not SKILL_BASE.match(script_utils.string_content(record)):
+            if not script_utils.opens_skill_text(record, "code"):
                 return ForkReview(False, segments)
     return ForkReview(seen_first_record, segments)
 
@@ -202,16 +203,19 @@ def code_fork_transcript(hook):
 
 def missing_review_reason(hook):
     """REASON when the hook's agent is a /code fork that dispatched a coder for a phase and ran no review of it and
-    wrote no stop, else None. It does not check the event name."""
+    wrote no stop. For a code-fork that is not a /code run, the /fix reader's verdict
+    (fix_fork_review.missing_packet_reason). Else None. It does not check the event name."""
     transcript_path = code_fork_transcript(hook)
     if transcript_path is None:
         return None
 
     try:
         fork_review = read_fork_review(transcript_path)
+        if not fork_review.is_code_run:
+            return fix_fork_review.missing_packet_reason(hook, transcript_path)
     except OSError as error:
         print(f"fork-review: cannot read {transcript_path}: {error}", file=sys.stderr)
         return None
-    if not fork_review.is_code_run or reviewed(fork_review):
+    if reviewed(fork_review):
         return None
     return REASON

@@ -21,6 +21,7 @@ GIT_IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GI
                 "GIT_COMMITTER_EMAIL": "t@example.com"}
 sys.path.insert(0, str(GATE_SCRIPT.parent.parent / "lib"))
 import check_scope  # noqa: E402
+import fix_fork_review  # noqa: E402
 import fork_review  # noqa: E402
 import fork_transcript  # noqa: E402
 import script_utils  # noqa: E402
@@ -972,6 +973,63 @@ def load_gate_module():
     gate_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate_module)
     return gate_module
+
+
+class FixForkHandbackTests(unittest.TestCase):
+    """PreToolUse SubagentHandback of a /fix code-fork: the hook reads the call's own message."""
+
+    AGENT_ID = "a2e579eef90fbd9e9"
+    REFUSED_LAUNCH = f'{fork_transcript.LAUNCH_COMMAND} --aikido "app.py:3=111"'
+    NO_REVIEW_LINE = f"{fix_fork_review.NO_REVIEW_PREFIX} every finding was left out"
+    NO_REPLY_LINE = f"{fix_fork_review.NO_REPLY_PREFIX} 111"
+
+    def setUp(self):
+        temp_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_directory.cleanup)
+        self.root = pathlib.Path(temp_directory.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.transcript = self.root / f"agent-{self.AGENT_ID}.jsonl"
+        self.env = {**os.environ, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "0"}
+
+    def write_records(self, *records):
+        self.transcript.write_text(fork_transcript.jsonl_text(records))
+
+    def hand_back(self, message):
+        event = {"hook_event_name": "PreToolUse", "tool_name": "SubagentHandback", "agent_type": "code-fork",
+                 "agent_id": self.AGENT_ID, "agent_transcript_path": str(self.transcript), "cwd": str(self.root),
+                 "tool_input": {"message": message}}
+        done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "hook"], cwd=self.root, env=self.env,
+                              input=json.dumps(event), capture_output=True, text=True)
+        self.assertEqual(0, done.returncode, done.stderr)
+        return done.stdout
+
+    def denial_reason(self, message):
+        output = json.loads(self.hand_back(message))["hookSpecificOutput"]
+        self.assertEqual("deny", output["permissionDecision"])
+        return output["permissionDecisionReason"]
+
+    def write_refused_launch_fork(self):
+        self.write_records(fork_transcript.skill_record("fix"),
+                           fork_transcript.bash_record(self.REFUSED_LAUNCH, "l1"),
+                           fork_transcript.tool_result_record("l1", is_error=True), fork_transcript.coder_record())
+
+    def test_a_fix_fork_with_a_coder_and_no_launch_is_denied(self):
+        self.write_records(fork_transcript.skill_record("fix"), fork_transcript.coder_record())
+
+        self.assertIn(fix_fork_review.NO_LAUNCH_REASON, self.denial_reason("BEHAVIOR: done"))
+
+    def test_a_fix_fork_with_a_refused_launch_and_both_marker_lines_is_not_denied(self):
+        self.write_refused_launch_fork()
+
+        self.assertEqual("", self.hand_back(f"{self.NO_REVIEW_LINE}\n{self.NO_REPLY_LINE}"))
+
+    def test_a_fix_fork_with_a_refused_launch_and_no_reply_line_is_denied_naming_the_comment(self):
+        self.write_refused_launch_fork()
+
+        reason = self.denial_reason(self.NO_REVIEW_LINE)
+
+        self.assertIn("missing: 111", reason)
 
 
 class SessionPointerTests(unittest.TestCase):

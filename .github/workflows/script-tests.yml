@@ -3,6 +3,8 @@ name: script-tests
 on:
   workflow_dispatch:
   push:
+    branches-ignore:
+      - master
     paths:
       - "claude/.claude/scripts/**"
       - "claude/.claude/hooks/**"
@@ -27,6 +29,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: script-tests-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   part:

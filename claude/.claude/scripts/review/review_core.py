@@ -23,9 +23,7 @@ import subprocess
 import sys
 from collections import Counter
 
-import review_toolkit_path  # noqa: F401  (puts the live toolkit folders on sys.path)
-
-# isort: split
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
 import review_loop_plan
 import script_utils
@@ -37,6 +35,9 @@ SMELL_MIN_ADDED_LINES = 40
 DEFAULT_MAX_ROUNDS = 2
 MAX_CHECK_FIX_PASSES = 2
 CHECK_STILL_FAILING = "check_still_failing"
+NO_ACTIONABLE_FINDINGS = "no_actionable_findings"
+ALL_ASKS_REJECTED = "all_asks_rejected"
+MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
 STRAY_FILES = "stray_files"
 SKIPPED = "skipped"
@@ -79,7 +80,7 @@ FINDINGS_SCHEMA = {
 }
 
 
-def run_git(repo, *args):
+def core_git(repo, *args):
     proc = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
@@ -87,11 +88,11 @@ def run_git(repo, *args):
 
 
 def resolve_commit(repo, ref):
-    return run_git(repo, "rev-parse", ref).strip()
+    return core_git(repo, "rev-parse", ref).strip()
 
 
 def diff_summary(repo, base_commit):
-    numstat = run_git(repo, "diff", "--numstat", base_commit)
+    numstat = core_git(repo, "diff", "--numstat", base_commit)
     files = []
     added_lines = 0
     for line in numstat.splitlines():
@@ -102,7 +103,7 @@ def diff_summary(repo, base_commit):
         files.append(rel_path)
         if add_str.isdigit():
             added_lines += int(add_str)
-    untracked = untracked_files(repo)
+    untracked = untracked_names(repo)
     for rel_path in untracked:
         abs_path = os.path.join(repo, rel_path)
         if os.path.isfile(abs_path):
@@ -110,7 +111,7 @@ def diff_summary(repo, base_commit):
                 added_lines += sum(1 for _ in handle)
     added_tracked = [
         line.split("\t", 1)[1]
-        for line in run_git(repo, "diff", "--name-status", "--diff-filter=A", base_commit).splitlines()
+        for line in core_git(repo, "diff", "--name-status", "--diff-filter=A", base_commit).splitlines()
         if "\t" in line
     ]
     return {
@@ -121,8 +122,8 @@ def diff_summary(repo, base_commit):
     }
 
 
-def untracked_files(repo):
-    status_out = run_git(repo, "status", "--porcelain", "-uall")
+def untracked_names(repo):
+    status_out = core_git(repo, "status", "--porcelain", "-uall")
     found = [line[3:].strip() for line in status_out.splitlines() if line.startswith("?? ")]
     return sorted(set(found))
 
@@ -152,9 +153,9 @@ def file_digests(repo, rel_paths):
 
 def diff_fingerprint(repo, base_commit):
     head = resolve_commit(repo, "HEAD")
-    diff_text = run_git(repo, "diff", base_commit)
-    status_text = run_git(repo, "status", "--porcelain", "-uall")
-    untracked = untracked_files(repo)
+    diff_text = core_git(repo, "diff", base_commit)
+    status_text = core_git(repo, "status", "--porcelain", "-uall")
+    untracked = untracked_names(repo)
     untracked_digests = file_digests(repo, untracked)
     untracked_lines = "\n".join(f"{path}:{untracked_digests.get(path)}" for path in untracked)
     payload = f"{head}\n{status_text}\n{untracked_lines}\n{diff_text}".encode("utf-8", errors="replace")
@@ -201,11 +202,7 @@ def save_state(state_path, state):
     parent = os.path.dirname(os.path.abspath(state_path))
     if parent:
         os.makedirs(parent, exist_ok=True)
-    tmp_path = state_path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as handle:
-        json.dump(state, handle, indent=2)
-        handle.write("\n")
-    os.replace(tmp_path, state_path)
+    script_utils.write_text_atomically(state_path, json.dumps(state, indent=2) + "\n")
 
 
 def next_action(state):
@@ -283,7 +280,7 @@ def gutted_blocker(state):
     return change_removal.removal_blocker(change.added, removed, written)
 
 
-def cmd_start(args):
+def command_start(args):
     repo = os.path.abspath(args.repo)
     base_commit = resolve_commit(repo, args.base)
     summary = diff_summary(repo, base_commit)
@@ -378,7 +375,7 @@ def apply_standing_ruling(entry, ruling):
     entry["ruling_reason"] = f"covered by the standing ruling by {label}: {ruling['summary']}"
 
 
-def cmd_record(args):
+def command_record(args):
     state = load_state(args.state)
     with open(args.input, encoding="utf-8") as handle:
         incoming = validate_finding_payload(json.load(handle))
@@ -407,7 +404,7 @@ def cmd_record(args):
     has_actionable = any(f["status"] in ("fix", "ask") for f in state["findings"])
     state["phase"] = "fix" if has_actionable else "done"
     if not has_actionable:
-        state["done_reason"] = "no_actionable_findings"
+        state["done_reason"] = NO_ACTIONABLE_FINDINGS
     state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
     save_state(args.state, state)
     out = {"added": added, "dropped_missing_files": dropped_missing, "next": next_action(state)}
@@ -415,7 +412,7 @@ def cmd_record(args):
     return 0
 
 
-def cmd_rule(args):
+def command_rule(args):
     state = load_state(args.state)
     matched = next((item for item in state["findings"] if item["id"] == args.id), None)
     if matched is None:
@@ -427,7 +424,7 @@ def cmd_rule(args):
         matched["ruling_reason"] = args.reason
     has_actionable = any(f["status"] in ("fix", "ask") for f in state["findings"])
     state["phase"] = "fix" if has_actionable else "done"
-    state["done_reason"] = None if has_actionable else "all_asks_rejected"
+    state["done_reason"] = None if has_actionable else ALL_ASKS_REJECTED
     save_state(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
@@ -458,8 +455,7 @@ def restore_pass_bytes(repo, saved, rel_paths):
             if os.path.exists(abs_path):
                 os.remove(abs_path)
             continue
-        with open(abs_path, "wb") as handle:
-            handle.write(saved[rel_path])
+        script_utils.write_text_atomically(abs_path, saved[rel_path])
 
 
 def stray_text(strays, reason):
@@ -480,7 +476,7 @@ def guard_outside_writes(repo, base_commit, allowed_files, check_cmd):
     pass changed is put back, then judged by the check: one the fix needs (the check fails with it put back alone and
     passes with every stray restored) is kept; any other sets the blocker that stops the loop. Returns (put back,
     kept, blocker)."""
-    changed = run_git(repo, "diff", "--name-only", "--diff-filter=MDT", base_commit).splitlines()
+    changed = core_git(repo, "diff", "--name-only", "--diff-filter=MDT", base_commit).splitlines()
     strays = sorted(rel_path for rel_path in changed if rel_path.strip() and rel_path not in allowed_files)
     if not strays:
         return [], [], None
@@ -524,8 +520,7 @@ def restore_deleted_untracked(repo, snapshot, fix_targets):
         parent = os.path.dirname(abs_path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        with open(abs_path, "wb") as handle:
-            handle.write(base64.b64decode(encoded))
+        script_utils.write_text_atomically(abs_path, base64.b64decode(encoded))
         restored.append(rel_path)
     return sorted(restored)
 
@@ -542,7 +537,7 @@ def run_check_cmd(repo, check_cmd, round_num):
     }
 
 
-def changed_files_since(repo, summary_files, prev_digests):
+def summary_files_changed(repo, summary_files, prev_digests):
     now = file_digests(repo, summary_files)
     changed = [path for path in summary_files if now.get(path) != prev_digests.get(path)]
     return sorted(changed), now
@@ -558,7 +553,7 @@ def record_check_failure(state, check_result):
     return next_action(state)
 
 
-def prior_issue_entries(findings, round_num):
+def round_prior_issues(findings, round_num):
     """The round's findings as the next reviewers' prior issues, in live /review's form: fixed, or skipped with the
     ruling's reason."""
     entries = []
@@ -592,10 +587,9 @@ def write_fix_diff(state, state_path):
     """The diff from the tree the round's reviewers read to the tree now, saved beside the state for the next
     round's reviewers, as live /review's plan_second_round does."""
     now_tree = worktree_snapshot.work_tree_tree(state["repo"])
-    diff_text = run_git(state["repo"], "diff", state["review_tree"], now_tree)
+    diff_text = core_git(state["repo"], "diff", state["review_tree"], now_tree)
     diff_path = f"{os.path.abspath(state_path)}.round{state['round']}-fix.diff"
-    with open(diff_path, "w", encoding="utf-8") as handle:
-        handle.write(diff_text)
+    script_utils.write_text_atomically(diff_path, diff_text)
     return diff_path
 
 
@@ -616,7 +610,7 @@ def stop(state, reason, blocker):
     state["blocker"] = blocker
 
 
-def cmd_verify(args):
+def command_verify(args):
     state = load_state(args.state)
     skips = read_skips(args.skipped)
     repo = state["repo"]
@@ -659,9 +653,9 @@ def cmd_verify(args):
         state["phase"] = "done"
         state["done_reason"] = "fix_removed_change"
     elif changed_since_review:
-        changed_files, now_digests = changed_files_since(repo, summary["files"], state.get("last_digests", {}))
+        changed_files, now_digests = summary_files_changed(repo, summary["files"], state.get("last_digests", {}))
         settle_fixes(state, skips)
-        state["prior_issues"] = prior_issue_entries(state["findings"], state["round"])
+        state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp
         state["last_digests"] = now_digests
         state["last_fix_files"] = changed_files
@@ -675,7 +669,7 @@ def cmd_verify(args):
         else:
             state["reviewers"] = select_reviewers(summary, round_num=state["round"])
             state["phase"] = "done"
-            state["done_reason"] = "max_rounds_reached"
+            state["done_reason"] = MAX_ROUNDS_REACHED
     else:
         state["phase"] = "done"
         state["done_reason"] = "no_code_change"
@@ -685,13 +679,13 @@ def cmd_verify(args):
     return 0
 
 
-def cmd_status(args):
+def command_status(args):
     state = load_state(args.state)
     print(json.dumps({"round": state["round"], "phase": state["phase"], "next": next_action(state)}, indent=2))
     return 0
 
 
-def cmd_schema(args):
+def command_schema(args):
     print(json.dumps(FINDINGS_SCHEMA, indent=2))
     return 0
 
@@ -715,31 +709,31 @@ def main(argv=None):
     p_start.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS)
     p_start.add_argument("--plan", default=None, help="repo-relative plan path: reviewers get its brief and rulings")
     p_start.add_argument("--phase", default=None, help="the plan phase under review")
-    p_start.set_defaults(func=cmd_start)
+    p_start.set_defaults(func=command_start)
 
     p_record = sub.add_parser("record", help="validate and record reviewer findings JSON")
     p_record.add_argument("--state", required=True)
     p_record.add_argument("--in", dest="input", required=True)
-    p_record.set_defaults(func=cmd_record)
+    p_record.set_defaults(func=command_record)
 
     p_rule = sub.add_parser("rule", help="record accept/reject ruling on an ask finding")
     p_rule.add_argument("--state", required=True)
     p_rule.add_argument("--id", required=True)
     p_rule.add_argument("--decision", required=True, choices=VALID_DECISIONS)
     p_rule.add_argument("--reason", default=None)
-    p_rule.set_defaults(func=cmd_rule)
+    p_rule.set_defaults(func=command_rule)
 
     p_verify = sub.add_parser("verify", help="verify fix pass, run check command, advance round")
     p_verify.add_argument("--state", required=True)
     p_verify.add_argument("--skipped", default=None, help="JSON file: {\"skipped\": {finding id: coder's reason}}")
-    p_verify.set_defaults(func=cmd_verify)
+    p_verify.set_defaults(func=command_verify)
 
     p_status = sub.add_parser("status", help="print current state and next action")
     p_status.add_argument("--state", required=True)
-    p_status.set_defaults(func=cmd_status)
+    p_status.set_defaults(func=command_status)
 
     p_schema = sub.add_parser("schema", help="print strict findings JSON Schema")
-    p_schema.set_defaults(func=cmd_schema)
+    p_schema.set_defaults(func=command_schema)
 
     args = parser.parse_args(argv)
     return args.func(args)

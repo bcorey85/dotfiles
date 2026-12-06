@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin dual-harness shell over scripts/review_core.py for Claude Code and Antigravity (agy).
+"""Thin dual-harness shell over review_core.py for Claude Code and Antigravity (agy).
 
 Both harnesses share the same headless interface:
   <claude|agy> -p <prompt> --output-format json [--json-schema <schema>] [--model <model>] [--effort <effort>]
@@ -8,6 +8,7 @@ This shell holds zero loop state of its own; review_core.py owns all state trans
 """
 
 import argparse
+import contextlib
 import json
 import os
 import pathlib
@@ -15,20 +16,23 @@ import subprocess
 import sys
 import tempfile
 
-import review_toolkit_path  # noqa: F401  (puts the live toolkit folders on sys.path)
-
-# isort: split
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import coder_report
+import full_check
+import full_check_receipt
 import plan_format
 import review_core
 import review_launch
 import review_loop_prompt_file
 import review_loop_prompts
+import reviewed_tree
 import script_utils
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
-DEFAULT_AGENTS_DIR = os.path.expanduser("~/.claude/agents")
+DEFAULT_AGENTS_DIR = str(pathlib.Path(__file__).resolve().parents[2] / "agents")
+CREDITED_REASONS = (review_core.NO_ACTIONABLE_FINDINGS, review_core.ALL_ASKS_REJECTED)
+CREDIT_RECORDED = "recorded"
 
 HARNESS_BIN = {
     "claude": "claude",
@@ -125,14 +129,7 @@ def invoke_harness(
     cmd = [binary, "-p", prompt, "--output-format", "json"]
     if system_append and harness == "claude":
         cmd += ["--append-system-prompt", system_append]
-    if schema_json:
-        cmd += ["--json-schema", schema_json]
-    if model:
-        cmd += ["--model", model]
-    if effort:
-        cmd += ["--effort", effort]
-    if harness == "claude" and tools:
-        cmd += ["--tools", tools]
+    cmd += option_flags(harness, schema_json, model, effort, tools)
     if read_only:
         cmd += list(HARNESS_REVIEW_FLAGS.get(harness, ()))
     if skip_permissions:
@@ -141,16 +138,37 @@ def invoke_harness(
     if proc.returncode != 0:
         raise RuntimeError(f"{binary} failed (rc={proc.returncode}): {proc.stderr.strip()}")
     raw = json.loads(proc.stdout)
-    if isinstance(raw, dict) and isinstance(raw.get("structured_output"), dict):
+    return harness_reply(raw, schema_json)
+
+
+def option_flags(harness, schema_json, model, effort, tools):
+    flags = []
+    if schema_json:
+        flags += ["--json-schema", schema_json]
+    if model:
+        flags += ["--model", model]
+    if effort:
+        flags += ["--effort", effort]
+    if harness == "claude" and tools:
+        flags += ["--tools", tools]
+    return flags
+
+
+def harness_reply(raw, schema_json):
+    """The structured output of a harness reply, else its result text: as text with no schema, else parsed as JSON."""
+    if not isinstance(raw, dict):
+        return raw
+    if isinstance(raw.get("structured_output"), dict):
         return raw["structured_output"]
-    if not schema_json and isinstance(raw, dict) and isinstance(raw.get("result"), str):
-        return raw["result"]
-    if isinstance(raw, dict) and isinstance(raw.get("result"), str):
-        try:
-            return json.loads(raw["result"])
-        except json.JSONDecodeError:
-            return {"text": raw["result"]}
-    return raw
+    result = raw.get("result")
+    if not isinstance(result, str):
+        return raw
+    if not schema_json:
+        return result
+    try:
+        return json.loads(result)
+    except json.JSONDecodeError:
+        return {"text": result}
 
 
 def strip_frontmatter(text):
@@ -246,7 +264,7 @@ def context_block(role, action, repo):
     return parts
 
 
-def review_prompt(role, action, repo, agents_dir=None):
+def role_review_prompt(role, action, repo, agents_dir=None):
     files = action["files"]
     base_commit = action["base_commit"]
     file_list = ", ".join(files)
@@ -292,8 +310,7 @@ def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_d
     report = invoke_harness(harness, repo, prompt, **coder_opts)
     report_text = report if isinstance(report, str) else json.dumps(report)
     skips_file = os.path.join(list_dir, "skipped.json")
-    with open(skips_file, "w", encoding="utf-8") as handle:
-        json.dump({"skipped": skipped_fixes(report_text, action["fixes"])}, handle)
+    script_utils.write_text_atomically(skips_file, json.dumps({"skipped": skipped_fixes(report_text, action["fixes"])}))
     _, ver = run_core("verify", "--state", state_path, "--skipped", skips_file)
     return ver["next"]
 
@@ -311,7 +328,7 @@ def model_for_role(role, opts):
 def reviewer_findings(harness, repo, role, action, schema_json, opts):
     """The reviewer's findings list. A reply with no findings list is retried once, then fails the step: a prose
     reply never counts as a clean review."""
-    prompt = review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
+    prompt = role_review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
     agent = base_role(role)
     for _attempt in range(2):
         reply = invoke_harness(
@@ -339,8 +356,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
             item.setdefault("reviewer", role)
             combined.append(item)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
-    with open(findings_file, "w", encoding="utf-8") as handle:
-        json.dump({"findings": combined}, handle)
+    script_utils.write_text_atomically(findings_file, json.dumps({"findings": combined}))
     _, rec = run_core("record", "--state", state_path, "--in", findings_file)
     return rec["next"]
 
@@ -388,7 +404,31 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     return last_next
 
 
-def run_loop(
+def start_action(harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume):
+    """The first action of the run: the saved run's next action on a resume, else a new run's."""
+    if resume and os.path.isfile(state_path):
+        _, step = run_core("status", "--state", state_path)
+        return step["next"]
+    start_args = ["start", "--repo", repo, "--base", base_ref, "--state", state_path, "--max-rounds", str(max_rounds)]
+    optional = (("--check", check_cmd), ("--notes", notes), ("--plan", plan), ("--phase", phase))
+    for flag, value in optional:
+        if value:
+            start_args += [flag, value]
+    protected = HARNESS_PROTECTED_FILES.get(harness, ())
+    if protected:
+        start_args += ["--protected-files", *protected]
+    _, step = run_core(*start_args)
+    return step["next"]
+
+
+def run_fix_checks_step(harness, repo, action, coder_opts, state_path):
+    err = action["check"]["tail"]
+    invoke_harness(harness, repo, f"Fix the failing check command output:\n{err}\n", **coder_opts)
+    _, ver = run_core("verify", "--state", state_path)
+    return ver["next"]
+
+
+def drive_review(
     harness,
     repo,
     base_ref,
@@ -409,33 +449,7 @@ def run_loop(
 ):
     if plan is None:
         plan = review_launch.launch_plan(pathlib.Path(repo), None) or None
-    if resume and os.path.isfile(state_path):
-        _, step = run_core("status", "--state", state_path)
-    else:
-        start_args = [
-            "start",
-            "--repo",
-            repo,
-            "--base",
-            base_ref,
-            "--state",
-            state_path,
-            "--max-rounds",
-            str(max_rounds),
-        ]
-        if check_cmd:
-            start_args += ["--check", check_cmd]
-        if notes:
-            start_args += ["--notes", notes]
-        if plan:
-            start_args += ["--plan", plan]
-        if phase:
-            start_args += ["--phase", phase]
-        protected = HARNESS_PROTECTED_FILES.get(harness, ())
-        if protected:
-            start_args += ["--protected-files", *protected]
-        _, step = run_core(*start_args)
-    action = step["next"]
+    action = start_action(harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume)
     opts = {
         "model": model,
         "review_model": review_model,
@@ -470,24 +484,71 @@ def run_loop(
             elif kind == "fix":
                 action = run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir)
             elif kind == "fix_checks":
-                err = action["check"]["tail"]
-                invoke_harness(harness, repo, f"Fix the failing check command output:\n{err}\n", **coder_opts)
-                _, ver = run_core("verify", "--state", state_path)
-                action = ver["next"]
+                action = run_fix_checks_step(harness, repo, action, coder_opts, state_path)
             else:
                 raise RuntimeError(f"unexpected action: {kind}")
 
     return action
 
 
+def credit_refusal(action, repo):
+    """None when the loop's last action earns the reviewed-tree credit, else why it does not. A capped loop earns it
+    only with a passed full check of the tree as it stands, as capped_review.effective_status reads a capped packet."""
+    if action["action"] != "done":
+        return f"the loop stopped on {action['action']}"
+    if action["blocker"]:
+        return "the loop stopped on a blocker"
+    if action["open"]:
+        return "findings are still open"
+    reason = action["reason"]
+    if reason in CREDITED_REASONS:
+        return None
+    if reason != review_core.MAX_ROUNDS_REACHED:
+        return f"the loop ended {reason}"
+    receipt = full_check_receipt.valid_receipt(repo)
+    if receipt is None or receipt["result"] != full_check.PASSED:
+        return "the loop hit its round cap with no passed full check of the final tree"
+    return None
+
+
+def record_credit(action, repo):
+    """'recorded', or the reason no credit was recorded."""
+    refusal = credit_refusal(action, repo)
+    if refusal:
+        return refusal
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not session:
+        return "no CLAUDE_CODE_SESSION_ID to credit"
+    if not reviewed_tree.record_reviewed(session, repo):
+        return "the tree could not be fingerprinted"
+    return CREDIT_RECORDED
+
+
+def start_base(repo, base, plan):
+    """The commit a new review diffs against: the given base, else live /review's clean-tree default, else HEAD; then
+    resolved as live /review resolves it (merge base with HEAD, merged-in commits folded out)."""
+    if base is None:
+        with contextlib.redirect_stdout(sys.stderr):
+            base = review_launch.clean_tree_base(pathlib.Path(repo), plan or "", [])
+    if base is None:
+        return "HEAD"
+    return review_launch.resolved_base(repo, base).used
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--harness", required=True, choices=sorted(HARNESS_BIN))
     parser.add_argument("--repo", default=".")
-    parser.add_argument("--base", default="HEAD")
+    parser.add_argument(
+        "--base",
+        default=None,
+        help="default: HEAD, or with no change in scope the last reviewed base, as live /review",
+    )
     parser.add_argument("--state", required=True)
     parser.add_argument("--check", default=None)
-    parser.add_argument("--notes", default=None)
+    notes_group = parser.add_mutually_exclusive_group()
+    notes_group.add_argument("--notes", default=None)
+    notes_group.add_argument("--notes-file", default=None, help="a file whose text is the caller notes")
     parser.add_argument(
         "--plan",
         default=None,
@@ -512,14 +573,27 @@ def main(argv=None):
     )
     parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
     args = parser.parse_args(argv)
-    result = run_loop(
+    repo = os.path.abspath(args.repo)
+    state_path = os.path.abspath(args.state)
+    plan = args.plan or review_launch.launch_plan(pathlib.Path(repo), None) or None
+    notes = args.notes
+    if args.notes_file:
+        notes = pathlib.Path(args.notes_file).read_text(encoding="utf-8")
+    base = args.base
+    if not (args.resume and os.path.isfile(state_path)):
+        try:
+            base = start_base(repo, args.base, plan)
+        except review_launch.LaunchError as error:
+            print(f"review_driver: {error}", file=sys.stderr)
+            return 2
+    result = drive_review(
         args.harness,
-        os.path.abspath(args.repo),
-        args.base,
-        os.path.abspath(args.state),
+        repo,
+        base,
+        state_path,
         check_cmd=args.check,
-        notes=args.notes,
-        plan=args.plan,
+        notes=notes,
+        plan=plan,
         phase=args.phase,
         max_rounds=args.max_rounds,
         model=args.model,
@@ -531,7 +605,8 @@ def main(argv=None):
         rule_asks=args.rule_asks,
         resume=args.resume,
     )
-    print(json.dumps(result, indent=2))
+    credit = record_credit(result, repo)
+    print(json.dumps({**result, "credit": credit}, indent=2))
     return 0
 
 

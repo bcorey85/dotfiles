@@ -1,4 +1,4 @@
-"""Failure-class fixture suite for scripts/review_driver.py.
+"""Failure-class fixture suite for review/review_driver.py.
 
 Each test reproduces a failure class that lowers planted-bug recall against live /review.
 """
@@ -12,8 +12,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = os.environ.get("REVIEW_DRIVER_SCRIPT", str(ROOT / "scripts" / "review_driver.py"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from toolkit_paths import REVIEW_DIR
+
+SCRIPT = os.environ.get("REVIEW_DRIVER_SCRIPT", str(REVIEW_DIR / "review_driver.py"))
 CORE = Path(SCRIPT).with_name("review_core.py")
 
 PROSE_CLAUDE = """#!/bin/sh
@@ -118,6 +120,34 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         with open(prompt_file, encoding="utf-8") as handle:
             self.assertIn(driver_module().COMMENT_FINDING_RULE, handle.read())
+
+    def test_loop_ending_with_an_open_finding_records_no_review_credit(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    # subtracts b\n    return a + b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, COMMENT_FINDING_CLAUDE)
+        os.chmod(fake, 0o755)
+        home = os.path.join(root, "home")
+        env = {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "CODER_PROMPT_FILE": os.path.join(root, "coder-prompt.txt"),
+            "HOME": home,
+            "CLAUDE_CODE_SESSION_ID": "credit-test",
+        }
+
+        proc = subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
+             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        result = json.loads(proc.stdout)
+        self.assertTrue(result["open"])
+        self.assertFalse(os.path.exists(os.path.join(home, ".claude", "state", "review-gate")))
 
 
 if __name__ == "__main__":

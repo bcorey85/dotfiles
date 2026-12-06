@@ -1,4 +1,4 @@
-# The /review and /fix fork run
+# The /fix fork run
 
 ## The run folder
 

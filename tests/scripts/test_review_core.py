@@ -1,4 +1,4 @@
-"""Failure-class fixture suite for scripts/review_core.py.
+"""Failure-class fixture suite for review/review_core.py.
 
 Each test reproduces a real failure class mined from review_loop_script.py and review_fix.py fix commits.
 """
@@ -11,8 +11,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(ROOT / "scripts" / "review_core.py"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from toolkit_paths import REVIEW_DIR
+
+SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(REVIEW_DIR / "review_core.py"))
 
 
 def run_core(*args):

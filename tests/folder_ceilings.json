@@ -15,9 +15,9 @@
     "reason": "origin/master bash_ast/all_step_words/unittest fixes + #100167 lib integrity fixes"
   },
   "review": {
-    "max_files": 72,
-    "max_lines": 19863,
-    "reason": "origin/master #99011/#100058/#100011 + #100167 review integrity fixes and C901 split"
+    "max_files": 74,
+    "max_lines": 21193,
+    "reason": "review_core.py and review_driver.py moved in from scripts/ when /review switched to review_core (2026-12-06)"
   },
   "telemetry": {
     "max_files": 10,

@@ -32,6 +32,7 @@ PROMPT_READING_TESTS = (
     "test_mutation_lock.py",
     "test_phase_asks.py",
     "test_refactor_flow.py",
+    "test_review_driver.py",
     "test_review_loop_census.py",
     "test_review_loop_coder.py",
     "test_review_loop_named_tests.py",
@@ -58,6 +59,7 @@ PROMPT_READER_SIGNAL = re.compile(
 SIGNAL_BUT_NO_PROMPT_READ = {
     "test_change_size_bar.py": "names a signal module but reads no prompt",
     "test_clone_pairs.py": "runs a skill's Python script",
+    "test_goal_blind_research.py": "runs a skill's Python script",
     "test_fix_induced.py": "names a signal module but reads no prompt",
     "test_ledger_write.py": "runs a skill's script",
     "test_log_escape_check.py": "runs a review skill's script",
@@ -67,6 +69,7 @@ SIGNAL_BUT_NO_PROMPT_READ = {
     "test_parallel_tests.py": "names a signal module but reads no prompt",
     "test_phase_asks_chain.py": "names a signal module but reads no prompt",
     "test_pyright_config.py": "lists the skill script folders, reads no markdown",
+    "test_review_core.py": "names a signal module but reads no prompt",
     "test_review_loop_criteria_quotes.py": "names a signal module but reads no prompt",
     "test_review_loop_scope_guard.py": "names a signal module but reads no prompt",
     "test_review_scope.py": "runs a review skill's script",

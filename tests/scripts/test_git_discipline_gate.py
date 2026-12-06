@@ -140,8 +140,8 @@ class GitDisciplineGateTest(GateCaseBase):
                                          "git -C <repo> push -u origin HEAD`. "
                                          "To bring a base into unfinished work, run `git merge <base>` with the work "
                                          "uncommitted: git stops and changes nothing when the merge touches an "
-                                         "edited file. If it stops, commit the work once /review hands back "
-                                         "converged or deferred, then merge.")
+                                         "edited file. If it stops, commit the work once the review run ends "
+                                         "done with credit: recorded, then merge.")
         for command in ("git pull --rebase", "git pull --rebase --no-autostash",
                         "git rebase --autostash --no-autostash",
                         "git -c rebase.autoStash=false pull --rebase", "git config --get rebase.autoStash",

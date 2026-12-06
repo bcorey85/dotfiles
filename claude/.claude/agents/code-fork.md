@@ -1,6 +1,6 @@
 ---
 name: code-fork
-description: Runs the /code, /review and /fix skills' steps. Started only by those skills; never dispatch it.
+description: Runs the /code and /fix skills' steps. Started only by those skills; never dispatch it.
 model: sonnet
 disallowedTools: Edit, NotebookEdit
 ---

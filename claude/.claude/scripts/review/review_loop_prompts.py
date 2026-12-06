@@ -12,6 +12,10 @@ from coder_report import ALREADY_APPLIED_MARKER, SKIPPED_MARKER
 ISSUE_CHARS = 240
 MAX_LISTED_ISSUES = 50
 MAX_LISTED_PATHS = 40
+FIX_DIFF_LINE = (
+    "Round-one fix diff (what the coder changed since the first review; read it, and review only "
+    "the owned files under Review scope (this round)): "
+)
 
 FENCE = (
     'Fix only the issues listed below. Do not refactor surrounding code. Do not "improve" things you '
@@ -57,6 +61,9 @@ RULED_OUT_REVIEWER_RULE = "Out of scope by the user's ruling; file no finding on
 
 RUN_NOTES_HEADING = "Run notes from the user. They bind this run; the plan stays the spec:"
 GUIDANCE_RULE = "Guidance from the main session. Follow it within the issues and the plan; it changes neither: "
+
+TEST_STRATEGY_RULE = ("The plan's test strategy binds every phase. File a fix for each changed source the diff "
+                      "leaves without the tests it asks for:\n")
 
 CLASS_TAG_RULE = ("Tag each Fix, Ask and Nit item with its class in brackets, right after its file:line, or first when "
                   "it names none. One of: " + " ".join(f"[{name}]" for name in handback.CLASSES) + ".")
@@ -110,8 +117,7 @@ def _agent_reviewer_lines(repo, agent, owned, fix_diff_path, test_strategy, near
     if agent == "test-reviewer":
         lines.append("Source under test: the diff's non-test files.")
         if test_strategy:
-            lines.append("The plan's test strategy binds every phase. File a fix for each changed source the diff "
-                         "leaves without the tests it asks for:\n" + test_strategy)
+            lines.append(TEST_STRATEGY_RULE + test_strategy)
     if agent == "smell-reviewer":
         lines.append("Bound: the round-one fix diff." if fix_diff_path else "Bound: the diff under first review.")
         if nearest_functions:
@@ -131,8 +137,7 @@ def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_ask
         lines.append(RULED_OUT_REVIEWER_RULE + ", ".join(sorted(ruled_out)))
     lines.append(CLASS_TAG_RULE)
     if fix_diff_path:
-        lines.append("Round-one fix diff (what the coder changed since the first review; read it, and review only "
-                     "the owned files under Review scope (this round)): " + fix_diff_path)
+        lines.append(FIX_DIFF_LINE + fix_diff_path)
     lines += _agent_reviewer_lines(repo, agent, owned, fix_diff_path, test_strategy, nearest_functions, census_base)
     if no_code_rulings:
         lines.append(NO_CODE_REVIEW_RULE)

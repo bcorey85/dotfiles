@@ -459,6 +459,28 @@ class PhaseStartTest(unittest.TestCase):
         self.assertIn("phase 1 of docs/plans/x/plan.md was ticked since the start record; starting a new record at "
                       "HEAD", done.stderr)
 
+    def test_resume_after_ticking_a_git_ignored_plan_starts_a_new_record_at_head(self):
+        (self.repo / ".gitignore").write_text("docs/plans/\n")
+        git(self.repo, "add", ".gitignore")
+        git(self.repo, "commit", "-q", "-m", "ignore plans")
+        plan_file = self.repo / "docs/plans/x/plan.md"
+        plan_file.parent.mkdir(parents=True)
+        plan_file.write_text("## Phase Status\n\n- [ ] Phase 1: first (risk: low)\n")
+        self.phase_start()
+        (self.repo / "mine.py").write_text("# change\n")
+        git(self.repo, "add", "mine.py")
+        git(self.repo, "commit", "-q", "-m", "phase 1 code")
+        plan_file.write_text("## Phase Status\n\n- [x] Phase 1: first (risk: low)\n")
+
+        done = self.phase_start_with("--resume")
+
+        head = git(self.repo, "rev-parse", "HEAD")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), head)
+        self.assertEqual(self.start_json()["head"], head)
+        self.assertIn("phase 1 of docs/plans/x/plan.md was ticked since the start record; starting a new record at "
+                      "HEAD", done.stderr)
+
     def test_resume_after_a_commit_that_ticked_no_phase_keeps_the_recorded_head(self):
         self.commit_plan(" ", "the plan")
         started_from = self.phase_start().stdout.strip()

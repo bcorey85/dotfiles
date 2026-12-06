@@ -1,6 +1,6 @@
 ---
 name: close-branch
-description: The one closing phase. Scripts first, then four report-only reviewers in parallel on the whole branch diff, one coder that fixes every finding, a report-only gate on the fix diff, then a coder round for the gate's findings, then the recap sheet. Use for "close the branch", "/close-branch", and the plan's Close pass. Hands back a read queue; the staging of semantic files, the commit and the PR stay the user's.
+description: The one closing phase. Scripts first, then four report-only reviewers in parallel on the whole branch diff, one coder that fixes blocking findings only (non-blocking items defer to one follow-up item), a report-only gate that checks only whether those fixes hold, then the recap sheet. Use for "close the branch", "/close-branch", and the plan's Close pass. Hands back a read queue; the staging of semantic files, the commit and the PR stay the user's.
 allowed-tools: [Bash, Read, Glob, Grep, Agent, AskUserQuestion, Skill]
 ---
 
@@ -48,36 +48,32 @@ Send all four `Agent` calls in ONE message. Omit `model` on each. Each reports a
 
 While they run, read the diff yourself for a surprise none of them is placed to see (a behavior change, a dropped case, a cross-file break) and note each as a finding.
 
-## Step 3: one fix coder
+## Step 3: one fix coder (blocking items only)
 
-Merge the four reports and your own findings into one list, deduplicated by file and line. Each item keeps its file, line, source reviewer and proposed change. It holds:
+Merge the four reports and your own findings into one list, deduplicated by file and line. Each item keeps its file, line, source reviewer and proposed change. Split it into **blocking** (for the coder) and **non-blocking** (deferred to one follow-up item):
 
-- every code-reviewer and smell-reviewer finding, nits included;
-- every test-intent cull and WEAK finding. A `REQUIRES-MUTATION` cull is not acted on: list it under open items in the recap, marked `not run`;
-- every criterion the plan-verifier marked partial, missing, or MISSING, and every failed automated check, each as "write or fix the covering test" or "build the missing behavior";
-- every failing full-check line from Step 1.
-- each `OVERSIZED:` part from Step 1, as "check each new <part> file against a plan step, criterion or finding, and cut the rest", with the plan and criteria paths;
-- each `GODFILE:`, `TEST-FANOUT:`, stale doc placeholder, and ephemeral ticket-script hit from Step 1.
+- **Blocking (goes to Step 3 coder):** items that, in normal daily use, lose work, write a wrong record, crash, ship a defect unseen, block normal flow, or regress existing behavior — plus every criterion the plan-verifier marked partial, missing, or MISSING, and every failing full-check line from Step 1. Any test an item asks for must meet the test bar (a bug a person will likely hit in normal use that loses work, writes a wrong record, crashes, or ships a defect unseen, and no existing test catches; never a private helper or verbatim wording/markdown test).
+- **Non-blocking (deferred, not dispatched to the coder):** cleanups, smells, nits, stale comments, renames, out-of-bar test requests, feature creep, `OVERSIZED`/`GODFILE`/`TEST-FANOUT` cleanups, and `REQUIRES-MUTATION` culls. Log each with `actioned: "deferred"` in Step 5 and group them into one follow-up item under `Open items` in Step 6.
 
-An `ask` takes its proposed change, unless that change cuts or changes a ticket AC: that ask goes to the user, not to the coder, logged with disposition `ask` and actioned `ask`.
+An `ask` that cuts or changes a ticket AC goes to the user, not to the coder, logged with disposition `ask` and actioned `ask`. Other blocking asks take their proposed change; non-blocking asks defer.
 
-Before the dispatch, run `python3 ~/.claude/skills/close-branch/scripts/fix_diff.py mark` to record the reviewed tree. The index stays as the user left it. When the merged list has **12 or fewer items** (and spans ≤8 files), dispatch `coder` ONCE with the whole list. When it exceeds **12 items** or spans **>8 files**, split Step 3 into two sequential `coder` dispatches so bug fixes and refactors do not tangle: Pass 3a for correctness, missing ACs, failing checks, and stale doc placeholders (`code-reviewer` + `plan-verifier` + `full_check`), then Pass 3b for structure, smells, test culls, `OVERSIZED`, `GODFILE`, `TEST-FANOUT`, and ephemeral scripts (`smell-reviewer` + `test-intent-reviewer`). Each coder runs the tests for the files it changed. With an empty list, skip to Step 5.
+Before the dispatch, run `python3 ~/.claude/skills/close-branch/scripts/fix_diff.py mark` to record the reviewed tree. The index stays as the user left it. Dispatch `coder` ONCE with the blocking list (split into two sequential `coder` dispatches only when the blocking list exceeds **12 items** or spans **>8 files**). Each coder runs the tests for the files it changed. With no blocking items, skip to Step 5.
 
 ## Step 4: the fix-diff gate
 
 The fix diff is the `diff_command` that `python3 ~/.claude/skills/close-branch/scripts/fix_diff.py show` prints, with its `files`. Run in one response:
 
 - the check from Step 1 again;
-- ONE `code-reviewer` (omit `model`) with this prompt: "Report-only gate. Review ONLY the fix diff: `<diff_command>`, which lists these files: <files>. The fixes answered these findings: <the Step 3 list, one line each>. For each finding, say whether the diff fixes it. Report every new defect the diff introduces, with file, line and severity (critical, high, medium, low). For each criterion in this list, name the test that now covers it, or say MISSING: <the criteria from Step 3>."
+- ONE `code-reviewer` (omit `model`) with this prompt: "Report-only gate. Review ONLY the fix diff: `<diff_command>`, which lists these files: <files>. The fixes answered these findings: <the Step 3 list, one line each>. Judge ONLY whether each fix holds: for each finding, say whether the diff fixes it; report ONLY a new blocking defect the diff introduces (loses work, writes a wrong record, crashes, ships unseen, or regresses), with file and line. Do not raise cleanups, smells, style nits, or out-of-bar tests. For each criterion in this list, name the test that now covers it, or say MISSING: <the criteria from Step 3>."
 
-The gate FAILS on a red full check, a critical or high finding, a criterion still MISSING, or a Step 3 finding the diff left unfixed without showing it wrong. Medium and low findings do not fail it and never go to open items.
+The gate FAILS only on a red full check, a new blocking defect, a criterion still MISSING, or a Step 3 finding the diff left unfixed without showing it wrong. Non-blocking observations never fail the gate and never trigger another coder pass.
 
-- On a pass with medium or low findings, dispatch `coder` ONCE with them, then run the check from Step 1 again; on a red check, STOP and report the failing lines to the user; on green, go to Step 5.
-- On a fail, run `python3 ~/.claude/skills/close-branch/scripts/fix_diff.py mark` (the index stays as the user left it), dispatch `coder` ONCE with the failing items and the medium and low findings, and run Step 4 once more on the new fix diff. On that rerun, the gate prompt's findings list is the items that coder got: the failing items and the medium and low findings. A second fail → STOP: report the failing items and that gate's medium and low findings to the user.
+- On a pass, go straight to Step 5 (any non-blocking observation joins the single follow-up item under `Open items`).
+- On a fail, run `python3 ~/.claude/skills/close-branch/scripts/fix_diff.py mark` (the index stays as the user left it), dispatch `coder` ONCE with ONLY the failing blocking items, and run Step 4 once more on the new fix diff. On that rerun, the gate prompt's findings list is those failing items. A second fail → STOP: report the failing items to the user.
 
 ## Step 5: log
 
-1. Rerun `verify-prep`. Log every finding from Steps 2 to 4 (`[]` when none) with `~/.claude/scripts/review/verify-log review --result <PASS|PASS WITH WARNINGS|NEEDS CHANGES> --rows <file>`. Each entry is `{"desc": "<one line>", "file": "<path>", "line": 0, "class": "<bug|smell|...>", "actioned": "<fixed|skipped_fp|ask>"}`: `actioned` is `fixed`, or `skipped_fp` for a finding the coder showed wrong (nothing is deferred); `class` is optional; `disposition` is optional except on an open ask, which needs `"disposition": "ask"`. Rerun `verify-prep`; it must report the review as ran.
+1. Rerun `verify-prep`. Log every finding from Steps 2 to 4 (`[]` when none) with `~/.claude/scripts/review/verify-log review --result <PASS|PASS WITH WARNINGS|NEEDS CHANGES> --rows <file>`. Each entry is `{"desc": "<one line>", "file": "<path>", "line": 0, "class": "<bug|smell|...>", "actioned": "<fixed|skipped_fp|deferred|ask>"}`: `actioned` is `fixed`, `skipped_fp` for a finding the coder showed wrong, `deferred` for a non-blocking item moved to the follow-up item, or `ask` for an open user decision (which also needs `"disposition": "ask"`). Rerun `verify-prep`; it must report the review as ran.
 2. Convert the plan-verifier's verdict table to a JSON list (moving each criterion the gate showed covered to `done` with its covering test as the evidence) and log it with `~/.claude/scripts/review/verify-log --rows <file>`:
 
    ```json
@@ -119,13 +115,13 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 <one paragraph: what this branch does, from the spec>
 
 ### Change map                    (from git diff --stat)
-### Close pass                    (findings by reviewer: fixed / shown wrong / ask; gate result and rounds)
+### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; gate result and rounds)
 ### Criteria changes              (each sign-off line rg printed: the criterion, what changed, who signed, when)
 ### Concentration                 (largest module and branch counts, and the Diff split line)
 ### Deferred findings             (ledger_deferred.py's line as printed, or each row triaged fixed / stale / carried)
 ### Companion branches            (<repo>@<branch> — <PR url, or "no PR", or "not pushed">; or "none")
 ### Smoke-test checklist          (verify-log's checklist skeleton, every human-only item with concrete steps)
-### Open items                    (asks, REQUIRES-MUTATION culls not run, Step 7's status line when it is not `adr: done`)
+### Open items                    (asks, one consolidated follow-up item for deferred non-blocking findings, Step 7's status line when it is not `adr: done`)
 ### Still unstaged                (from stage.mjs, blast-radius order)
 
 Next: read the residue → run the smoke checklist → stage → /commit → open the PR → /adr <plan folder> → `adr_flow.py status <plan folder>` (`adr: done` ends the branch).

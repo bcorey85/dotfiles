@@ -326,7 +326,7 @@ class PrepTest(VerifyBranchBase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn(str(gate_env_file), done.stderr)
 
-    def test_the_review_step_is_a_report_only_review_then_one_coder_for_every_finding(self):
+    def test_the_review_step_is_a_report_only_review_then_one_coder_for_blocking_findings(self):
         self.task_dir()
 
         done = self.prep()
@@ -334,11 +334,11 @@ class PrepTest(VerifyBranchBase):
         review_step = done.stdout.split("STEP 1:", 1)[1].split("STEP 2:", 1)[0]
         self.assertIn("report only", review_step)
         self.assertIn("Label each finding blocker/ask/fix/nit", review_step)
-        self.assertIn("subagent_type=coder ONCE with every finding, nits included", review_step)
-        self.assertIn("nothing is deferred", review_step)
+        self.assertIn("subagent_type=coder ONCE with blocking findings only", review_step)
+        self.assertIn("Defer cleanups, smells, nits", review_step)
         self.assertNotIn("route the findings with /review", review_step)
         self.assertIn("actioned `ask`", review_step)
-        self.assertNotIn("`deferred`", review_step)
+        self.assertIn("deferred", review_step)
 
     def test_the_verifier_prompt_has_no_gate_env_line_when_no_plan_command_sets_a_variable(self):
         self.task_dir()
@@ -1994,7 +1994,7 @@ class ReviewLogTest(VerifyBranchBase):
         self.assertEqual(self.jsonl(self.findings), [])
 
     def test_a_finding_left_unfixed_is_refused(self):
-        for disposition, actioned in (("fix", "none"), ("fix", "deferred"), ("nit", "deferred"), ("nit", "none"),
+        for disposition, actioned in (("fix", "none"), ("nit", "none"),
                                       ("fix", "ask"), ("ask", "none"), ("ask", "deferred")):
             with self.subTest(disposition=disposition, actioned=actioned):
                 findings = json.dumps([{"desc": "[smell] dup helper", "file": "src/a.py", "line": 1,
@@ -2003,6 +2003,16 @@ class ReviewLogTest(VerifyBranchBase):
                 self.assertEqual(done.returncode, 2)
                 self.assertIn(f"actioned `{actioned}` is not allowed", done.stderr)
                 self.assertEqual(self.jsonl(self.findings), [])
+
+    def test_non_blocking_findings_can_be_deferred(self):
+        findings = json.dumps([
+            {"desc": "stale comment", "file": "src/a.py", "line": 1, "disposition": "nit", "actioned": "deferred"},
+            {"desc": "[smell] dup helper", "file": "src/a.py", "line": 4, "disposition": "fix", "actioned": "deferred"},
+        ])
+        done = self.log_review(findings, "PASS WITH WARNINGS")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        finding_rows = [row for row in self.jsonl(self.findings) if row["_type"] != "review_run"]
+        self.assertEqual([row["actioned"] for row in finding_rows], ["deferred", "deferred"])
 
     def test_a_finding_whose_desc_is_tagged_blocker_is_refused_like_any_unfixed_one(self):
         findings = json.dumps([{"desc": "**[blocker]** data loss", "file": "src/a.py", "line": 1,

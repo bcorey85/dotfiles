@@ -748,6 +748,18 @@ class AdrFlowTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "adr: done")
 
+    def test_status_with_a_git_ignored_plan_folder_that_was_deleted_is_done(self):
+        self.write(".gitignore", "docs/plans/\n")
+        self.git("add", ".gitignore")
+        self.git("commit", "-q", "-m", "ignore plans")
+        self.commit_adr("yield-view")
+        self.gh = self.fake_gh(FAKE_GH_VIEW)
+
+        result = self.run_flow("status", "docs/plans/yield-view")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "adr: done")
+
     def test_status_with_a_dir_that_is_not_a_task_dir_cannot_tell(self):
         self.write("docs/other/LED-5-x/a.md", "a\n")
         self.gh = self.fake_gh(FAKE_GH_VIEW)

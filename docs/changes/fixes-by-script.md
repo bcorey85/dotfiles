@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-992 fix notes
+1019 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -29,6 +29,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/pull-keep-index | 24 | 0 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 2 |
+| script/review-core | 23 | 23 |
 | skill/code | 23 | 2 |
 | script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
@@ -40,8 +41,8 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/inline-interpreter-hint | 17 | 1 |
 | script/review-launch | 17 | 0 |
 | script/criteria-dry-run | 15 | 0 |
+| script/refactor-flow | 15 | 2 |
 | script/herdr-worktree | 14 | 0 |
-| script/refactor-flow | 14 | 1 |
 | script/log-review-finding | 13 | 0 |
 | script/verify-common | 13 | 1 |
 | script/memory-cap-scope | 12 | 2 |
@@ -50,11 +51,11 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/lane-status | 11 | 0 |
 | script/log-escape | 11 | 0 |
 | script/herdr-worktree-prune | 10 | 3 |
+| script/phase-start | 10 | 2 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 0 |
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
-| script/phase-start | 9 | 1 |
 | script/rg-path-gate | 9 | 3 |
 | script/wait-loop-gate | 9 | 2 |
 | script/check-scope | 8 | 0 |
@@ -65,12 +66,12 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/reviewed-tree | 8 | 2 |
 | script/reviewer-dispatch | 8 | 0 |
 | skill/refactor | 8 | 1 |
+| script/adr-flow | 7 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/log-review-metrics | 7 | 0 |
 | script/merge-gate | 7 | 7 |
 | script/open-child-gate | 7 | 0 |
 | script/review-loop-ruled | 7 | 1 |
-| script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
@@ -88,20 +89,20 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
+| script/land-lane | 5 | 3 |
 | script/moment-price | 5 | 3 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
 | skill/hillclimb | 5 | 5 |
 | (no component) | 4 | 0 |
+| agent/goal-blind-researcher | 4 | 1 |
 | script/bash-safety-gate | 4 | 0 |
 | script/gate-commands | 4 | 0 |
-| script/land-lane | 4 | 2 |
 | script/lanes | 4 | 0 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
-| agent/goal-blind-researcher | 3 | 0 |
 | rule/global-claude-md | 3 | 1 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |
@@ -193,6 +194,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/batch-reads-nudge | 1 | 0 |
 | script/block-credential-read | 1 | 0 |
 | script/branch-ci | 1 | 0 |
+| script/build-changes | 1 | 1 |
 | script/capped-review | 1 | 0 |
 | script/check-parts | 1 | 1 |
 | script/ci-run | 1 | 0 |

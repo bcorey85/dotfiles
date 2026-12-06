@@ -1,7 +1,7 @@
-"""review_launch.py: `review_fix.py launch`, the start of every /review and /fix run.
+"""review_launch.py: `review_fix.py launch`, the start of every /code and /fix run.
 
 It starts review_loop_script.py --reviewers main as a detached process and returns when the loop asks for reviewers
-(`ACTION: dispatch-reviewer`, see reviewer_dispatch.py) or when the loop exits. With --detach (the /review and /fix
+(`ACTION: dispatch-reviewer`, see reviewer_dispatch.py) or when the loop exits. With --detach (the /code and /fix
 fork) it returns once the loop has started and names the `code_wait.py review --loop` command that waits on it.
 It records the session's dispatch row, writes the prompt file, the loop's pid, <loop dir>/handoff.txt and
 <loop dir>/launch.json (the packet arguments the wait prints, which name the run's mode (`fix` or `review`), and the
@@ -772,7 +772,7 @@ def _refuse_empty_review_scope(repo, base, plan, changed, scoped):
                           "empty and no reviewer would read anything. Nothing was launched.")
     raise LaunchError(f"the working tree of {repo} has no changes {since}, so the review scope is empty and no "
                       "reviewer would read anything. Nothing was launched. To review committed work, start a "
-                      "fresh `/review base=<ref>`: a `/review resume` launches nothing when no run is pending.")
+                      "fresh launch with `--base <ref>`: a resume launches nothing when no run is pending.")
 
 
 def _wait_for_launch(options, loop_dir, loop):
@@ -793,7 +793,7 @@ def _wait_for_launch(options, loop_dir, loop):
 
 
 def command_launch(argv, loop_script):
-    """Runs the launch. The /review and /fix skills run it with `--detach`: it returns at once and prints the
+    """Runs the launch. The /code and /fix runs launch it with `--detach`: it returns at once and prints the
     `code_wait.py review --loop` command that waits for the loop. Without `--detach` it waits for the loop's first
     reviewer request or its end."""
     options = launch_arguments(argv)

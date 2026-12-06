@@ -5,7 +5,7 @@ code-fork that still has some.
 `fork_children.py <fork id> [--repo PATH]` prints one JSON object: the code-fork's id, the agent ids of the coders and
 reviewers it started that have not finished or been stopped, the launches whose result names no agent id yet, and
 what became of the repo's detached /code review loop (stopped only when its process is this code-fork's own review
-start, begun inside the code-fork's lifetime; the review-fix loop of a /review or /fix fork is never stopped here and
+start, begun inside the code-fork's lifetime; the review-fix loop of a /fix fork is never stopped here and
 reads `not_code_phase`). The loop reads `stopped` once its process group exited within the stop wait of the SIGTERM and
 `signalled` when a process of the group is still alive then (the leader may have exited while a child lives on);
 `query_failed` when `ps` could not answer or the code-fork transcript could not be read.
@@ -54,7 +54,7 @@ LOOP_NO_REPO = "no_repo"
 REVIEW_FIX_LAUNCH = "review_fix.py launch"
 DENY_REASON = ("code fork {fork} has live children: {ids}. Run python3 {script} {fork}: TaskStop each agent id it "
                "names; for a launch with no agent id yet, rerun it once the launch result names one. It stops a /code "
-               "review loop only, never a /review or /fix loop. Then TaskStop the fork.")
+               "review loop only, never a /fix loop. Then TaskStop the fork.")
 UNRESOLVED_LAUNCH = "launch {launch} (no agent id yet)"
 
 
@@ -190,7 +190,7 @@ def stop_fork_loop(repo, fork_transcript):
     """Stop the repo's detached /code review loop when it is this code-fork's: its pid is alive, its command line holds
     the review start script, the code-fork's own Bash commands ran that script, and the loop started inside the
     code-fork's lifetime. Reports `stopped` once every process of the loop's group exited, `signalled` when one is
-    still alive after process_group.STOP_WAIT_SECONDS. The review-fix loop of a /review or /fix fork is not stopped.
+    still alive after process_group.STOP_WAIT_SECONDS. The review-fix loop of a /fix fork is not stopped.
     Exits with a named error line when the signal raises OSError."""
     pid = code_wait.running_review_pid(repo)
     if pid is None:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook on Write: the code-fork agent writes only files inside a run folder.
 
-code-fork runs the /code, /review and /fix steps. A coder makes every repo edit; the fork writes only its own
+code-fork runs the /code and /fix steps. A coder makes every repo edit; the fork writes only its own
 handoff, findings, run notes and stop files in the run folder, `git rev-parse --git-path code-phase`: a
 `code-phase` directory whose parent is a git directory (it holds a HEAD file). A shell heredoc cannot carry that
 text, because the safety gate reads a heredoc's body as command text. Any other agent, and the main session, passes

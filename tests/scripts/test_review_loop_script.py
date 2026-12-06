@@ -1141,6 +1141,37 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         self.assertEqual(host.kept_open, ["on-app"])
         self.assertEqual(host.open_fixes, [])
 
+    def test_an_unrelated_class_pass_after_a_met_ruling_skips_judge_while_undoing_it_is_caught(self):
+        host = RulingCheckHost()
+        host.repo = str(self.repo)
+        host.out = self.scratch / "out"
+        host.files_touched = set()
+        host.ruling_files_before = frozenset({"app.py", "tests/test_other.py"})
+        ruling = "app.py:1 swap to real loop"
+        host.ruling_texts = lambda _findings: [(review_loop_ruling_check.USER_RULED_SOURCE, ruling)]
+        host.issue_text = lambda finding: finding
+        backup = file_backup.Backup(self.repo, self.scratch / "copies", [], [])
+        kept = {"verdicts": [{"ruling": ruling, "verdict": "kept", "file": "", "kept": ""}]}
+        against = {"verdicts": [{"ruling": ruling, "verdict": "against", "file": "app.py", "kept": "old stub"}]}
+        calls = []
+
+        def fake_judge(*args, **kwargs):
+            calls.append(args[2])
+            return kept if len(calls) == 1 else against
+
+        with mock.patch.object(review_loop_ruling_check, "reply_with_one_retry", side_effect=fake_judge):
+            first = types.SimpleNamespace(changed=["app.py"], reverted=[], diffs=["d1"])
+            host.check_rulings_kept("fix-1", [], first, backup)
+            # Unrelated class pass touches only tests/test_other.py -> does not re-call judge or fail
+            other = types.SimpleNamespace(changed=["tests/test_other.py"], reverted=[], diffs=["d2"])
+            host.check_rulings_kept("class-1", [], other, backup)
+            self.assertEqual(len(calls), 1)
+            # A later pass touching app.py IS judged and rejected when it undoes the ruling
+            undo = types.SimpleNamespace(changed=["app.py"], reverted=[], diffs=["d3"])
+            with self.assertRaises(review_loop_ruling_check.RulingBrokenError):
+                host.check_rulings_kept("fix-2", [], undo, backup)
+        self.assertEqual(len(calls), 2)
+
     def test_a_code_edit_against_a_no_code_ruling_reaches_the_packet_and_the_next_reviewer_prompt(self):
         ruled = ruled_change_text.changed_text(
             "app.py:2 [bug] Proposed change: deny the limit", "Make no code change.", ruled_change_text.USER_CLAUSE

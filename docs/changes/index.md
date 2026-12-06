@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1456 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1457 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Keep whole scripts CLAUDE.md under standing ruling and allow paired test files in scope guard](notes/2026-12-06-keep-whole-scripts-claude-md-under-standing-ruling.md).
+Latest change: 2026-12-06, [Match multi-file deletion lists and skip re-judging met rulings on unrelated fix passes](notes/2026-12-06-match-multi-file-deletion-lists-and-skip-re.md).
 
 ## Top gains
 

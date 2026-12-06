@@ -16,8 +16,8 @@
   },
   "review": {
     "max_files": 72,
-    "max_lines": 19742,
-    "reason": "paired test-file scope guard check (#99011)"
+    "max_lines": 19776,
+    "reason": "paired test-file scope guard (#99011), multi-file names_deletion (#100058), met-ruling tracking (#100011)"
   },
   "telemetry": {
     "max_files": 10,

@@ -3,18 +3,16 @@
 Analyze both sides of the flywheel:
 
 - **Catches** — what `/review` logs on every run (via `log-review-metrics`): repo, iter, disposition counts (`fix`/`ask`/`nit`/`blocker`), outcome buckets (`fixed`/`skipped_fp`), `test_intent`, `culled`, `result`. Every row also carries `comment_noise`, always 0 and not reported. Rows dated before 2026-09-01 also carry `class_closed` and `fixed_classes`; do not report either.
-- **Escapes** — what got PAST the gates (`review_escape` ledger rows via `~/.claude/scripts/telemetry/log-escape`, fed by `/cc`, `/refactor`, `/close-branch`, and manual `/escape`): `stage_found`, `gate_missed`, `class`, `severity`, `guard`, `miss_reason`, `path_key`. `path_key` is a keyed hash of the file path, never the path.
-- **Scans** — what the deterministic scans found and how much was real (`scan_run` ledger rows via `~/.claude/scripts/telemetry/log-scan`, fed by `/code` prohibition scans): `scan`, `stage`, `exit`, `candidates`, `confirmed`, `fixed`, `fp`.
-- **Plans** — one row per finalized (or abandoned) plan (via `~/.claude/scripts/telemetry/log-spec-run`, fed by `/eng-spec`): `verdict`, `phases`, `criteria`, `decisions`, `research_q`, `gaps`, `falsified`.
-- **Per-finding rows** — the same catches at finding granularity (via `~/.claude/skills/review/log-review-finding`, fed by `/review`, `/refactor`, `/close-branch`): `kind=run` rows carry `gate`, `scope`, `diff_loc`, `n_findings` including the silent runs; `kind=finding` rows carry `gate`, `disposition` (+ optional `blocker`), `class`, `path_key`, `line`, `actioned`. `path_key` is a keyed hash of the file path, never the path, so the join key is `path_key:line`. This is the only source with a per-gate denominator and a per-finding join key.
-
-The escapes and scans live in the ledger. On a machine with no ledger found (PATH, then `${CARGO_HOME:-~/.cargo}/bin`), the writers append to `~/.claude/review-escapes.jsonl` and `~/.claude/scan-runs.jsonl` instead. This lane does not read those files.
+- **Escapes** — what got PAST the gates (`~/.claude/review-escapes.jsonl` via `~/.claude/scripts/telemetry/log-escape`, fed by `/cc`, `/refactor`, `/close-branch`, and manual `/escape`): `stage_found`, `gate_missed`, `class`, `severity`, `guard`, `miss_reason`, `file`.
+- **Scans** — what the deterministic scans found and how much was real (`~/.claude/scan-runs.jsonl` via `~/.claude/scripts/telemetry/log-scan`, fed by `/code` prohibition scans): `scan`, `stage`, `exit`, `candidates`, `confirmed`, `fixed`, `fp`.
+- **Plans** — one row per finalized (or abandoned) plan (`~/.claude/spec-runs.jsonl` via `~/.claude/scripts/telemetry/log-spec-run`, fed by `/eng-spec`): `verdict`, `phases`, `criteria`, `decisions`, `research_q`, `gaps`, `falsified`.
+- **Per-finding rows** — the same catches at finding granularity (`~/.claude/review-findings.jsonl` via `~/.claude/skills/review/log-review-finding`, fed by `/review`, `/refactor`, `/close-branch`): `kind=run` rows carry `gate`, `scope`, `diff_loc`, `n_findings` including the silent runs; `kind=finding` rows carry `gate`, `disposition` (+ optional `blocker`), `class`, `file`, `line`, `actioned`. This is the only source with a per-gate denominator and a per-finding join key.
 
 ## Instructions
 
-1. **Locate the rows**: every step below that runs `ledger` first checks `command -v ledger` and, when it is absent, skips the step with one line. When a `ledger` read exits 75 (its cache is behind), run `ledger worker --once` and repeat the read once. When a read still exits non-zero, report it as `not read (<its last stderr line>)` and skip what needs it. Never count a failed read as no rows. Review rows live in the ledger: find them with `ledger query` over `review_run`, `review_finding`, `review_metrics`, `review_escape`, `scan_run` and `spec_run`. For escapes, read `ledger yield --escapes --class all --until <today UTC>` for the per-gate and per-class counts, and `ledger query` over `review_escape` for the rest. If `${REVIEW_ESCAPES_FILE:-$HOME/.claude/review-escapes.jsonl}` exists, add one line: this lane does not read the jsonl escape rows. If `review_metrics` has no rows, say so and stop. If `review_escape` has no rows, analyze catches and note that no escapes have been logged yet — which is either great news or (more likely, early on) means the capture points haven't fired yet; don't interpret an empty escape log as proof of trustworthiness until catch volume is substantial.
+1. **Locate the rows**: read `~/.claude/review-findings.jsonl`, `~/.claude/review-metrics.jsonl`, `~/.claude/review-escapes.jsonl`, `~/.claude/scan-runs.jsonl`, and `~/.claude/spec-runs.jsonl`. If `review-metrics.jsonl` is missing or empty, say so and stop. If `review-escapes.jsonl` is missing or empty, analyze catches and note that no escapes have been logged yet — don't interpret an empty escape log as proof of trustworthiness until catch volume is substantial.
 
-1a. **Per-gate contribution** — read `ledger yield --class all` (per-gate runs, silent runs, findings, `actioned` by a later edit, `dismissed`, `disposed_fixed`) and `ledger query` over `review_finding`. Skip with one line if `ledger` is absent or the rows are thin. Otherwise, per `gate`:
+1a. **Per-gate contribution** — read `~/.claude/review-findings.jsonl`. Skip with one line if missing or thin. Otherwise, per `gate`:
 
 - **Yield and denominator**: findings per run, and the share of runs with `n_findings=0`. Report the raw pair; read it with the next two before judging.
 - **Action rate**: `actioned=fixed` over all its findings. `skipped_fp` is the false-positive rate; `deferred` is the branch-exit queue this gate is feeding.
@@ -23,16 +21,16 @@ The escapes and scans live in the ledger. On a machine with no ledger found (PAT
 - **Yield against `diff_loc`**: bucket runs by reviewed-diff size and report the buckets, never a pooled rate — a weak-looking gate may be reading oversized diffs.
 - Keep the `-deep` tiers separate from their base agents throughout.
 
-1b. **Scan precision** — read `ledger query` over `scan_run`. Skip this step with one line if `ledger` is absent or the table is empty. Only the prohibition and acceptance-stub scans are active; the three whole-tree sweeps that once fed this file are retired, so their rows are history — report them as such and never as a current rate. For each active scan, compute:
+1b. **Scan precision** — read `~/.claude/scan-runs.jsonl`. Skip this step with one line if missing or empty. Only the prohibition and acceptance-stub scans are active; the three whole-tree sweeps that once fed this file are retired, so their rows are history — report them as such and never as a current rate. For each active scan, compute:
 
 - **Precision**: `sum(confirmed) / sum(candidates)`. A scan trending toward zero is training its reader to skim; say so and propose tightening its threshold or retiring it. Report the raw pair, never the ratio alone — 3/4 and 300/400 are not the same evidence.
 - **Did-not-run rate**: share of rows with `exit=2`. Any non-trivial rate means the scan is silently absent from runs that reported clean, and every clean report since is suspect.
 - Report scan findings BESIDE the agent-gate numbers, never merged into them.
 
-1d. **Per-class recall** — the only step here that measures what the gates MISS. Everything else in this lane counts what they found, which cannot distinguish a gate that catches everything from one nobody points at. Read `ledger yield --recall --class all --until <today UTC>` (skip with one line if `ledger` is absent); it joins the two sides on `class`. Per class report the raw pair:
+1d. **Per-class recall** — join `review-findings.jsonl` (`kind=finding`) and `review-escapes.jsonl` on `class`. Per class report the raw pair:
 
-- **caught** = `review_finding` rows of that class, listed by the gates that filed them: `ledger query "select class, gate, count(*) from review_finding group by class, gate"`. Skip the caught side with one line if `ledger` is absent.
-- **missed** = `review_escape` rows of that class, listed by `gate_missed`; the same `--recall` output carries them.
+- **caught** = `kind=finding` rows of that class, listed by `gate`.
+- **missed** = `review-escapes.jsonl` rows of that class, listed by `gate_missed`.
 - **recall** = caught / (caught + missed), reported with both numbers beside it and never alone.
 
 Read it by class, not by gate — the two sides only meet at the class. Three corrections:

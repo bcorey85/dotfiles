@@ -12,7 +12,6 @@ import branch_ci
 import ci_run
 import full_check_base
 import full_check_receipt
-import ledger_cli
 import plan_format
 import reviewed_tree
 import script_utils
@@ -185,57 +184,64 @@ def require_branch(top, timeout=None):
     return branch
 
 
+def _findings_path():
+    override = os.environ.get("REVIEW_FINDINGS_FILE")
+    if override:
+        return pathlib.Path(override)
+    return pathlib.Path.home() / ".claude" / "review-findings.jsonl"
+
+
 def review_ran(repo, branch, fingerprint):
     """(ran, reason). A branch-exit code-reviewer run row that verify-log wrote (it carries REVIEW_MARKER and a tree
-    fingerprint) counts when its fingerprint equals `fingerprint`. `ledger yield --review-trees` lists the
-    fingerprints of the checkout the process runs in, so `repo` and `branch` come from that checkout. Raises
-    ledger_cli.LedgerUnreadError when the ledger is not installed, stays busy after the shared wait, or fails."""
-    try:
-        listed = ledger_cli.read_ledger(["yield", "--review-trees"])
-    except OSError as error:
-        raise ledger_cli.LedgerUnreadError(f"ledger yield --review-trees: cannot run ledger: {error}") from error
+    fingerprint) counts when its fingerprint equals `fingerprint`. Reads REVIEW_FINDINGS_FILE (default
+    ~/.claude/review-findings.jsonl)."""
+    path = _findings_path()
+    trees = []
+    if path.is_file():
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict):
+                    continue
+                if (row.get("kind") == "run" and row.get("gate") == REVIEW_GATE
+                        and row.get("scope") == "branch-exit" and row.get("source") == REVIEW_MARKER
+                        and row.get("repo") == repo and row.get("branch") == branch and row.get("tree")):
+                    trees.append(row["tree"])
 
-    if listed.returncode != 0:
-        raise ledger_cli.LedgerUnreadError(
-            f"ledger yield --review-trees: {ledger_cli.ledger_failure_reason(listed)}")
-
-    trees = listed.stdout.splitlines()[1:]
     if not trees:
         return False, f"no {REVIEW_GATE} branch-exit run row from verify-log for {repo}@{branch}"
     if fingerprint in trees:
-        return True, f"{REVIEW_GATE} run row in the ledger, tree unchanged since"
+        return True, f"{REVIEW_GATE} run row in review-findings.jsonl, tree unchanged since"
     return False, TREE_DIFFERS_REASON
 
 
 def review_records_read(review):
-    """The phrase naming the records that decided the review when the ledger was unread."""
+    """The phrase naming the records that decided the review when review-findings.jsonl had no matching row."""
     if review.get("coveredByCommitReview"):
         return "this checkout's record and the shared reviewed record"
     return "this checkout's record"
 
 
 def review_state(repo, branch, fingerprint, logged_tree, top):
-    """{"read", "ran", "reason"} for the context's `review`. read is True when the ledger answered. When it gives no
-    answer (not installed, busy or failing), read is False, and the review counts as ran only when verify-log logged
-    one for this same tree from this branch's saved context (`logged_tree` is the fingerprint it saved there).
-    A branch review logged on an earlier tree (a ledger row for this branch on another tree, or, with the ledger
-    unread, a saved `logged_tree`) also counts when a converged /review covers the work tree's uncommitted change
-    against HEAD, or, on a tree with no change against HEAD, the last commit's change against HEAD~1 (not when HEAD
-    is a merge; reviewed_tree.shared_record_covers); a converged review with no branch review logged earlier does
-    not. That case adds "coveredByCommitReview": True, so the asks the earlier branch review left open stay open."""
-    try:
-        ran, reason = review_ran(repo, branch, fingerprint)
-    except ledger_cli.LedgerUnreadError as error:
-        logged_here = logged_tree == fingerprint
-        if not logged_here and logged_tree and reviewed_tree.shared_record_covers(top):
-            return {"read": False, "ran": True, "reason": f"{error}; {COVERED_BY_COMMIT_REVIEW_REASON}",
-                    "coveredByCommitReview": True}
-        record = ("verify-log logged a review of this tree from this checkout" if logged_here
-                  else "no review of this tree was logged from this checkout")
-        return {"read": False, "ran": logged_here, "reason": f"{error}; {record}"}
-    if not ran and reason == TREE_DIFFERS_REASON and reviewed_tree.shared_record_covers(top):
+    """{"read", "ran", "reason"} for the context's `review`. Reads review-findings.jsonl first; falls back to the
+    checkout's saved `logged_tree` and `reviewed_tree.shared_record_covers(top)`."""
+    ran, reason = review_ran(repo, branch, fingerprint)
+    if ran:
+        return {"read": True, "ran": True, "reason": reason}
+    if reason == TREE_DIFFERS_REASON and reviewed_tree.shared_record_covers(top):
         return {"read": True, "ran": True, "reason": COVERED_BY_COMMIT_REVIEW_REASON, "coveredByCommitReview": True}
-    return {"read": True, "ran": ran, "reason": reason}
+    if logged_tree == fingerprint:
+        return {"read": False, "ran": True, "reason": "verify-log logged a review of this tree from this checkout"}
+    if logged_tree and reviewed_tree.shared_record_covers(top):
+        return {"read": False, "ran": True, "reason": COVERED_BY_COMMIT_REVIEW_REASON,
+                "coveredByCommitReview": True}
+    return {"read": True, "ran": False, "reason": reason}
 
 
 def _github_run_result(run_row, passed):

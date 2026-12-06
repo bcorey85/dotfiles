@@ -130,7 +130,6 @@ import capped_review
 import handback
 import handback_store
 import handoff_files
-import ledger_cli
 import plan_format
 import review_asks
 import review_launch
@@ -684,9 +683,6 @@ def packet_sections(packet, state, replies, unreviewed_fix, capped_defer):
         sections.append(deferred_from_cap_section(packet))
     if unreviewed_fix:
         sections.append(handback.unreviewed_fix_section(packet))
-    ledger_warning = ledger_cli.missing_ledger_warning()
-    if ledger_warning:
-        sections.append(("Ledger", [ledger_warning]))
     return sections
 
 

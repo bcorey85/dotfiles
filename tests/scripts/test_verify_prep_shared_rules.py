@@ -16,7 +16,6 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 import full_check_receipt
-import ledger_cli
 import plan_format
 import verify_common
 
@@ -170,16 +169,6 @@ class VerifyPrepFullCheckAndHelpTest(unittest.TestCase):
         done = self.run_prep("--help", with_bin=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("verify-prep", done.stdout)
-
-    def test_read_ledger_stops_immediately_on_no_cache_meta(self):
-        self.write_stub("ledger", 'echo "open_ready: the cache file has no cache_meta" >&2\nexit 75\n')
-        env_patch = unittest.mock.patch.dict(os.environ, {"PATH": str(self.bin_dir)})
-        started = time.monotonic()
-        with env_patch, self.assertRaises(ledger_cli.LedgerBusyError) as raised:
-            ledger_cli.read_ledger(["yield", "--review-trees"], wait_seconds=90)
-        elapsed = time.monotonic() - started
-        self.assertLess(elapsed, 2.0)
-        self.assertIn("0 s of pauses", str(raised.exception))
 
     def test_verify_prep_payload_uses_passed_local_receipt(self):
         before = self.run_prep("--base", "main", "--ticket-file", str(self.ticket))

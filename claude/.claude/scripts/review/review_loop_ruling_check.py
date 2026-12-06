@@ -4,7 +4,7 @@ texts. A pass the judge finds against a ruling has its work tree and index put b
 the backup holds) and the run stops. The put-back restores the work tree and index only: HEAD is not rewound, so a
 commit the coder made during the pass stays in HEAD and the blocker names it. The host class holds repo,
 out, files_touched, user_ruled, session_ruled, adopted, no_code_broken and approval_ask_paths, and has keep_open,
-issue_text, coder_held_files, ruled_texts, keep_unreverted_open and drop_approval_asks."""
+issue_text, ruled_texts, keep_unreverted_open and drop_approval_asks."""
 import functools
 import pathlib
 import sys
@@ -96,14 +96,16 @@ class RulingCheck:
     ruling_ask_paths_before = frozenset()
     # The commit HEAD named before the ruling-checked pass, None in a repo with no commit.
     ruling_head_before = None
+    # Ruling text -> frozenset of repo-relative paths touched by the earlier pass(es) that met it.
+    met_ruling_files = types.MappingProxyType({})
 
     def holds_ruling(self):
         """Whether the run holds an accepted ruling a fix pass is judged against."""
         return bool(self.ruled_texts or self.adopted)
 
     def begin_ruling_check(self, call_name, paths, findings, issue_texts):
-        """The Backup of the files a pass may write and the existing files its findings name, left out the held files
-        with a holder row (their owner may write them during the pass), or None when the run holds no ruling.
+        """The Backup of the files a pass may write and the existing files its findings name, or None when the run holds
+        no ruling.
         Raises RulingCheckFaultError when git cannot list the repo files or read their index entries."""
         if not self.holds_ruling():
             return None
@@ -158,36 +160,62 @@ class RulingCheck:
             shown.setdefault(pass_texts.get(text, text), source)
         return [(source, text) for text, source in shown.items()]
 
-    def ruling_check_prompt(self, call_name, findings, diff_file):
+    def active_rulings(self, rulings, changed):
+        """The rulings this pass must be judged against: every ruling not yet met by an earlier pass, plus any met
+        ruling whose files (touched when met or named in its text) overlap `changed`."""
+        changed_set = set(changed)
+        active = []
+        for source, text in rulings:
+            met_files = self.met_ruling_files.get(text)
+            if met_files is None:
+                active.append((source, text))
+                continue
+            touches_met = bool(changed_set & met_files) or any(
+                script_utils.texts_name_repo_file((text,), p, self.repo, self.ruling_files_before) for p in changed_set
+            )
+            if touches_met:
+                active.append((source, text))
+        return active
+
+    def ruling_check_prompt(self, call_name, findings, diff_file, rulings=None):
+        judged = self.ruling_texts(findings) if rulings is None else rulings
         lines = [f"You are the ruling-check judge for fix pass {call_name}.",
-                 f"A [{USER_RULED_SOURCE}] or [{ADOPTED_SOURCE}] ruling below was accepted: the code it names "
-                 f"must change as the ruling says. A [{SESSION_RULED_SOURCE}] text carries no outcome mark: judge it "
-                 f"as accepted only when its text says so. Read the pass diff in {diff_file}, and the files "
-                 f"it changes where the diff is not enough. Judge each ruling: "
-                 f"'{VERDICT_AGAINST}' when the pass keeps what the ruling dropped or does what it forbade, "
-                 f"'{VERDICT_KEPT}' otherwise. Name the file and what the pass kept for an '{VERDICT_AGAINST}'.",
+                 f"A [{USER_RULED_SOURCE}] or [{ADOPTED_SOURCE}] ruling below was accepted: check the current tree as "
+                 f"well as the pass diff in {diff_file} (if the tree already holds the ruled change and this pass "
+                 f"leaves it intact, judge '{VERDICT_KEPT}'). A [{SESSION_RULED_SOURCE}] text carries no outcome mark: "
+                 f"judge it as accepted only when its text says so. Judge each ruling: "
+                 f"'{VERDICT_AGAINST}' when the pass keeps what the ruling dropped, undoes a prior ruled edit, or does "
+                 f"what it forbade, '{VERDICT_KEPT}' otherwise. Name the file and what the pass kept for an "
+                 f"'{VERDICT_AGAINST}'.",
                  "", "Rulings:"]
-        lines += [f"- [{source}] {text}" for source, text in self.ruling_texts(findings)]
+        for source, text in judged:
+            note = ""
+            if text in self.met_ruling_files:
+                note = " (already met by an earlier pass; judge 'against' only if this pass undoes it)"
+            lines.append(f"- [{source}] {text}{note}")
         lines += ["", f"End your reply with one JSON object: {VERDICT_SHAPE}."]
         return "\n".join(lines)
 
     def check_rulings_kept(self, call_name, findings, result, backup):
-        """Judges a pass against the run's rulings. Returns at once with no backup or no changed file. A pass the
-        judge finds against a ruling is put back and raises RulingBrokenError; one the judge cannot be reached for or
-        read raises RulingCheckFaultError and stays in the tree. The put-back restores the work tree and index only;
-        a coder commit made during the pass stays in HEAD."""
-        if backup is None:
+        """Judges a pass against the run's rulings. Returns at once with no backup, no changed file, or when every
+        ruling was already met by an earlier pass and this pass touches none of their files. A pass the judge finds
+        against a ruling is put back and raises RulingBrokenError; one the judge cannot be reached for or read raises
+        RulingCheckFaultError and stays in the tree. The put-back restores the work tree and index only; a coder
+        commit made during the pass stays in HEAD."""
+        if backup is None or not result.changed:
             return
-        if not result.changed:
+
+        rulings = self.ruling_texts(findings)
+        active = self.active_rulings(rulings, result.changed)
+        if rulings and not active:
             return
 
         check_dir = self.out / CHECK_FOLDER / call_name
         diff_file = check_dir / DIFF_NAME
         check_dir.mkdir(parents=True, exist_ok=True)
         script_utils.write_text_atomically(diff_file, "\n\n".join(result.diffs))
-        prompt = self.ruling_check_prompt(call_name, findings, diff_file)
-        ruling_count = len(self.ruling_texts(findings))
-        problem = functools.partial(verdict_problem, ruling_count=ruling_count)
+        prompt = self.ruling_check_prompt(call_name, findings, diff_file, rulings=active)
+        problem = functools.partial(verdict_problem, ruling_count=len(active))
         try:
             parsed = reply_with_one_retry(claude_call, "ruling-check", prompt, self.repo, self.out, ("verdicts",),
                                           VERDICT_SHAPE, problem=problem, model="sonnet", tools="Read,Grep")
@@ -201,6 +229,10 @@ class RulingCheck:
 
         against = [verdict for verdict in parsed["verdicts"] if verdict["verdict"] == VERDICT_AGAINST]
         if not against:
+            updated = dict(self.met_ruling_files)
+            for _source, text in active:
+                updated[text] = frozenset(updated.get(text, ())) | frozenset(result.changed)
+            self.met_ruling_files = types.MappingProxyType(updated)
             return
         self.put_back_pass(call_name, findings, result, backup, against)
 
@@ -219,7 +251,8 @@ class RulingCheck:
         kept_broken = list(self.no_code_broken[:self.ruling_no_code_mark])
         added_broken = self.no_code_broken[self.ruling_no_code_mark:]
         self.no_code_broken = kept_broken + [entry for entry in added_broken if entry["file"] not in put_back]
-        filed_paths = [path for path in self.approval_ask_paths if path not in self.ruling_ask_paths_before]
+        filed_paths = [path for path in self.approval_ask_paths
+                       if path not in self.ruling_ask_paths_before and path in put_back]
         self.drop_approval_asks(filed_paths)
 
     def put_back_pass(self, call_name, findings, result, backup, against):

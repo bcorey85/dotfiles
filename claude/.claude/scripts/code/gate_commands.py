@@ -552,7 +552,8 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None):
     commands = []
     for package_dir, package_paths in by_package.items():
         commands += script_package_commands(repo_dir, package_dir, package_paths, derives_js_tests)
-    listed_cargo = [command for command in listed if runs_cargo(command)]
+    listed_cargo = [command for command in listed if runs_cargo(command)
+                    and not check_scope.runs_whole_check(command, str(repo_dir))]
     lists_clippy = any(check_scope.runs_cargo_clippy(command) for command in listed_cargo)
     if not listed_cargo:
         commands += cargo_commands(repo_dir, paths, derives_cargo_tests)

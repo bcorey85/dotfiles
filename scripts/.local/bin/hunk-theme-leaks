@@ -26,23 +26,59 @@ function decodeJsString(literal) {
   });
 }
 
+function findJsStringEnd(line, start) {
+  for (let i = start; i < line.length; i++) {
+    if (line[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (line[i] === "'") {
+      return i;
+    }
+  }
+  return -1;
+}
+
 function readBaseRules(mainJsPath, baseId) {
   const nameMarker = `"name":"${baseId}"`;
+  const parsePrefix = "JSON.parse('";
   const mainJs = fs.readFileSync(mainJsPath, "utf8");
 
   for (const line of mainJs.split("\n")) {
-    if (!line.includes("JSON.parse('") || !line.includes(nameMarker)) {
+    if (!line.includes(parsePrefix) || !line.includes(nameMarker)) {
       continue;
     }
     if (!line.includes('"tokenColors":')) {
       continue;
     }
 
-    const start = line.indexOf("JSON.parse('") + "JSON.parse('".length;
-    const end = line.lastIndexOf("')");
-    const theme = JSON.parse(decodeJsString(line.slice(start, end)));
-    if (theme.name === baseId) {
-      return theme.tokenColors;
+    let searchFrom = 0;
+    while (true) {
+      const prefixIndex = line.indexOf(parsePrefix, searchFrom);
+      if (prefixIndex === -1) {
+        break;
+      }
+      const start = prefixIndex + parsePrefix.length;
+      const end = findJsStringEnd(line, start);
+      if (end === -1) {
+        break;
+      }
+      searchFrom = end + 1;
+      if (line[end + 1] !== ")") {
+        continue;
+      }
+      const rawLiteral = line.slice(start, end);
+      if (!rawLiteral.includes(nameMarker)) {
+        continue;
+      }
+      try {
+        const theme = JSON.parse(decodeJsString(rawLiteral));
+        if (theme && theme.name === baseId && Array.isArray(theme.tokenColors)) {
+          return theme.tokenColors;
+        }
+      } catch {
+        continue;
+      }
     }
   }
   return null;

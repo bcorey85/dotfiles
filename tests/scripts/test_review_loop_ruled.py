@@ -32,6 +32,7 @@ import review_loop_script
 import review_loop_signoffs
 import review_user_ruled
 import ruled_change_text
+import script_core
 import script_utils
 import signoff_lines
 from approval_ask_chain import accepted_approval_ask_text
@@ -168,6 +169,24 @@ class ApprovalRulingTest(unittest.TestCase):
     def test_a_session_ruling_that_modifies_the_approval_ask_still_files_the_ask(self):
         finding = parse_finding(accepted_approval_ask_text("CLAUDE.md", "keep the edit and reword line 3", "session"))
         self.assertEqual(self.ask_filed(finding, session_ruled=[finding.text]), 1)
+
+    def test_unrestored_approval_only_file_keeps_its_approval_ask_after_ruling_check_put_back(self):
+        import review_loop_ruling_check
+
+        class Host(review_loop_ruling_check.RulingCheck):
+            def __init__(self):
+                self.no_code_broken = []
+                self.ruling_no_code_mark = 0
+                self.ruling_ask_paths_before = frozenset()
+                self.approval_ask_paths = ["CLAUDE.md", "AGENTS.md"]
+                self.dropped = []
+
+            def drop_approval_asks(self, paths):
+                self.dropped.extend(paths)
+
+        host = Host()
+        host.drop_pass_records_of({"AGENTS.md"})
+        self.assertEqual(host.dropped, ["AGENTS.md"])
 
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
@@ -1645,7 +1664,7 @@ class ApprovalEditRevertTest(unittest.TestCase):
     def test_a_snapshot_that_could_not_list_files_deletes_nothing_and_files_an_ask(self):
         host = approval_host(reverts=True)
         host.repo = str(self.repo)
-        with mock.patch.object(review_loop_ruled.script_utils, "git_output", return_value=None):
+        with mock.patch.object(script_core, "git_output", return_value=None):
             host.snapshot_approval_blobs()
         self.claude_md.write_text("rules\nnew rule\n")
 
@@ -1706,26 +1725,25 @@ class OwnerLineEditTest(unittest.TestCase):
     def edit_scripts_md(self, text):
         return lambda: self.scripts_md.write_text(text)
 
-    def test_only_an_owner_line_edit_stands_under_the_ruling(self):
+    def test_any_edit_to_scripts_claude_md_stands_under_the_ruling(self):
         added = SCRIPTS_MD_WITH_NEW_BULLET
         updated = SCRIPTS_MD.replace("`lib/plan_format.py`", "`lib/plan_format.py` `read_plan`")
         cases = {
-            "owner bullet added": (added, True),
-            "owner bullet updated": (updated, True),
-            "prose bullet added under Data": (SCRIPTS_MD + "- Prose bullet.\n", False),
-            "owner bullet plus prose line": (added + "- Prose bullet.\n", False),
-            "owner bullet removed": (SCRIPTS_MD.replace("- Plan text: `lib/plan_format.py`.\n", ""), False),
+            "owner bullet added": added,
+            "owner bullet updated": updated,
+            "prose bullet added under Data": SCRIPTS_MD + "- Prose bullet.\n",
+            "owner bullet plus prose line": added + "- Prose bullet.\n",
+            "owner bullet removed": SCRIPTS_MD.replace("- Plan text: `lib/plan_format.py`.\n", ""),
         }
-        for name, (edited, kept) in cases.items():
+        for name, edited in cases.items():
             with self.subTest(name):
                 self.scripts_md.write_text(SCRIPTS_MD)
 
                 host = self.coder_pass(self.edit_scripts_md(edited))
 
-                self.assertEqual(self.scripts_md.read_text(), edited if kept else SCRIPTS_MD, name)
+                self.assertEqual(self.scripts_md.read_text(), edited, name)
                 self.assertEqual(host.user_only_asks, [], name)
-                expected = KEPT_REASON if kept else review_loop_ruled.REVERTED_APPROVAL_EDIT_REASON
-                self.assertEqual([reason for _ask, reason in host.dropped_asks], [expected], name)
+                self.assertEqual([reason for _ask, reason in host.dropped_asks], [KEPT_REASON], name)
 
     def test_a_finding_on_the_kept_file_files_no_ask(self):
         added = SCRIPTS_MD_WITH_NEW_BULLET
@@ -1791,19 +1809,17 @@ class OwnerLineEditTest(unittest.TestCase):
         reasons = [reason for _ask, reason in host.dropped_asks]
         self.assertEqual(reasons, [KEPT_REASON, review_loop_ruled.REVERTED_APPROVAL_EDIT_REASON])
 
-    def test_the_snapshot_clears_a_stale_ruling_and_pre_pass_text(self):
+    def test_the_snapshot_clears_a_stale_ruling(self):
         host = approval_host(reverts=True)
         host.repo = str(self.repo)
         host.plan = PLAN_PATH
         host.snapshot_approval_blobs()
         self.assertIsNotNone(host.owner_line_ruling)
-        self.assertEqual(host.owner_file_before, SCRIPTS_MD)
 
         self.scripts_md.unlink()
         host.snapshot_approval_blobs()
 
         self.assertIsNone(host.owner_line_ruling)
-        self.assertIsNone(host.owner_file_before)
 
     def test_the_packet_line_reports_the_kept_edit_and_proposes_no_revert(self):
         added = SCRIPTS_MD_WITH_NEW_BULLET
@@ -1860,7 +1876,7 @@ class OwnerLineEditTest(unittest.TestCase):
                 self.assertEqual([reason for _ask, reason in host.dropped_asks],
                                  [review_loop_ruled.REVERTED_APPROVAL_EDIT_REASON], name)
 
-    def test_an_owner_line_edit_with_a_ruling_but_no_pre_pass_text_is_reverted(self):
+    def test_an_owner_line_edit_with_a_ruling_but_no_pre_pass_blob_is_reverted(self):
         added = SCRIPTS_MD_WITH_NEW_BULLET
         host = approval_host(reverts=True)
         host.repo = str(self.repo)
@@ -1868,12 +1884,12 @@ class OwnerLineEditTest(unittest.TestCase):
         host.files_touched = set()
         host.snapshot_approval_blobs()
         self.assertIsNotNone(host.owner_line_ruling)
-        host.owner_file_before = None
+        host.approval_blobs[SCRIPTS_CLAUDE_MD] = None
         self.scripts_md.write_text(added)
 
         host.reverted = host.ask_for_approval_only_edits([SCRIPTS_CLAUDE_MD], [])
 
-        self.assertEqual(self.scripts_md.read_text(), SCRIPTS_MD)
+        self.assertFalse(self.scripts_md.exists())
         self.assertEqual([reason for _ask, reason in host.dropped_asks],
                          [review_loop_ruled.REVERTED_APPROVAL_EDIT_REASON])
 

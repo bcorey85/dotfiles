@@ -1489,6 +1489,21 @@ class HeldAskTest(unittest.TestCase):
         self.assertEqual([path.read_text() for path in moved], [carried_findings])
         self.assertIn("ACTION: done", output)
 
+    def test_asks_done_moves_another_packets_unlaunched_findings_aside(self):
+        self.packet(packet_text(CLEAN_EMPTY_FIELDS, ask=[THIRD_ASK]))
+        earlier_id = self.stored_state()["packet_id"]
+        self.asks_done("--by", "session", "accepted")
+        earlier_findings = self.findings_file().read_text()
+        self.packet(ONE_ASK)
+        self.assertNotIn(review_fix_asks.PENDING_LAUNCH_KEY, self.stored_state())
+
+        output = self.asks_done("--by", "session", "accepted")
+
+        moved = list(self.findings_file().parent.glob("ask-findings-*.md"))
+        self.assertEqual([path.read_text() for path in moved], [earlier_findings])
+        self.assertIn(f"packet {earlier_id}; it is now {moved[0]}", output)
+        self.assertNotEqual(self.findings_file().read_text(), earlier_findings)
+
     def test_a_retry_whose_row_fails_again_keeps_its_run_and_the_next_retry_prints_the_replaced_line(self):
         current_id, _ = self.rule_current_then_carried_with_a_failed_row_on_the_current_packet()
 

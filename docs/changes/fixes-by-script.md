@@ -7,24 +7,24 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-975 fix notes
+985 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
-| script/review-loop-script | 85 | 2 |
-| script/review-fix | 83 | 2 |
+| script/review-loop-script | 86 | 3 |
+| script/review-fix | 84 | 3 |
 | script/handback | 61 | 0 |
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
-| script/script-utils | 36 | 3 |
+| script/script-utils | 38 | 5 |
+| script/review-loop | 36 | 2 |
+| script/git-discipline-gate | 35 | 5 |
 | script/plan-format | 35 | 2 |
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 0 |
-| script/review-loop | 34 | 0 |
-| script/git-discipline-gate | 33 | 3 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 0 |
 | script/shell-write-gate | 24 | 0 |
@@ -32,7 +32,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | skill/code | 23 | 2 |
 | script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
-| script/shell-command | 20 | 1 |
+| script/shell-command | 21 | 2 |
 | script/code-review-start | 19 | 2 |
 | skill/review | 19 | 1 |
 | script/verify-log | 18 | 3 |
@@ -43,30 +43,32 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-worktree | 14 | 0 |
 | script/refactor-flow | 14 | 1 |
 | script/log-review-finding | 13 | 0 |
-| script/verify-common | 12 | 0 |
+| script/verify-common | 13 | 1 |
 | script/check-output | 11 | 0 |
 | script/comment-bloat-gate | 11 | 1 |
 | script/lane-status | 11 | 0 |
 | script/log-escape | 11 | 0 |
+| script/memory-cap-scope | 11 | 1 |
 | script/herdr-worktree-prune | 10 | 3 |
-| script/memory-cap-scope | 10 | 0 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 0 |
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
 | script/phase-start | 9 | 1 |
+| script/rg-path-gate | 9 | 3 |
+| script/wait-loop-gate | 9 | 2 |
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
-| script/rg-path-gate | 8 | 2 |
-| script/wait-loop-gate | 8 | 1 |
 | skill/refactor | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
+| script/review-loop-ruled | 7 | 1 |
+| script/reviewed-tree | 7 | 1 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
@@ -75,31 +77,30 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-worktree-watch | 6 | 0 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 0 |
+| script/merge-gate | 6 | 6 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 0 |
-| script/review-loop-ruled | 6 | 0 |
-| script/reviewed-tree | 6 | 0 |
 | script/shell-statements | 6 | 0 |
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |
 | script/fork-children | 5 | 0 |
+| script/fork-write-scope | 5 | 1 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
-| script/merge-gate | 5 | 5 |
 | script/moment-price | 5 | 3 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
 | (no component) | 4 | 0 |
 | script/bash-safety-gate | 4 | 0 |
-| script/fork-write-scope | 4 | 0 |
 | script/gate-commands | 4 | 0 |
 | script/land-lane | 4 | 2 |
 | script/lanes | 4 | 0 |
 | script/log-scan | 4 | 0 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
+| skill/hillclimb | 4 | 4 |
 | agent/goal-blind-researcher | 3 | 0 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |
@@ -125,7 +126,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/tests-run | 3 | 1 |
 | script/transcript-pages | 3 | 3 |
 | script/worktree-snapshot | 3 | 0 |
-| skill/hillclimb | 3 | 3 |
 | skill/stage | 3 | 0 |
 | agent/code-fork | 2 | 0 |
 | agent/code-reviewer | 2 | 0 |
@@ -198,6 +198,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/ci-run | 1 | 0 |
 | script/clone-pairs | 1 | 0 |
 | script/close-pass-boxes | 1 | 0 |
+| script/code-flow | 1 | 1 |
 | script/code-launch-gate | 1 | 0 |
 | script/code-phase-start | 1 | 0 |
 | script/code-run-names | 1 | 0 |
@@ -279,6 +280,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/stored-result | 1 | 1 |
 | script/suites-on-github | 1 | 0 |
 | script/system-resources | 1 | 0 |
+| script/telemetry | 1 | 1 |
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |
 | script/test-ownership-gate | 1 | 0 |

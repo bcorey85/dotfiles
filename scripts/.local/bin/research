@@ -42,8 +42,11 @@ fi
 
 # Filename taxonomy: same rule as `bookmark` — the topic prefix is the vault's
 # index, and the headless run can't list notes/ to learn the existing prefixes.
-prefixes="$(ls "$VAULT/notes" 2>/dev/null | sed -n 's/^\(.*\) - .*/\1/p' \
-  | sort | uniq -c | sort -rn | awk '$1 >= 2 { $1 = ""; sub(/^ /, ""); print }' | paste -sd '|' -)"
+prefixes=""
+if [ -d "$VAULT/notes" ]; then
+  prefixes="$({ ls "$VAULT/notes" 2>/dev/null || true; } | sed -n 's/^\(.*\) - .*/\1/p' \
+    | sort | uniq -c | sort -rn | awk '$1 >= 2 { $1 = ""; sub(/^ /, ""); print }' | paste -sd '|' -)"
+fi
 
 prompt="Research and answer this question from a senior software engineer: $q
 

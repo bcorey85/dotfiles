@@ -51,11 +51,18 @@ picks="$(grep -rn --include='*.org' -E '^\*+ (TODO|NEXT|WAITING) ' . 2>/dev/null
 # Flip each picked headline's keyword to DONE and record a CLOSED timestamp
 # (same shape nvim-orgmode writes), which the nightly /daily-recap reads as
 # "completed today". Process picks bottom-up so the inserted CLOSED lines
-# don't shift the line numbers of picks above. cat > file (not mv) keeps the
-# inode + permissions.
+# don't shift the line numbers of picks above. Write to a temp file in the
+# same directory and rename atomically so an interrupted write never wipes
+# the org file.
 now="$(date +'%Y-%m-%d %a %H:%M')"
-printf '%s\n' "$picks" | sort -t: -k2 -rn | while IFS=: read -r file line _; do
-  tmp="$(mktemp)"
+tmp=""
+trap 'rm -f "${tmp:-}"' EXIT
+while IFS=: read -r file line _; do
+  dir="$(dirname -- "$file")"
+  tmp="$(mktemp "$dir/.todo.XXXXXX")"
+  if mode="$(stat -c '%a' "$file" 2>/dev/null || stat -f '%Lp' "$file" 2>/dev/null)"; then
+    chmod "$mode" "$tmp"
+  fi
   awk -v n="$line" -v closed="CLOSED: [$now]" '
     NR == n && match($0, /^\*+ (TODO|NEXT|WAITING) /) {
       stars = $0; sub(/ .*/, "", stars)
@@ -65,6 +72,7 @@ printf '%s\n' "$picks" | sort -t: -k2 -rn | while IFS=: read -r file line _; do
     }
     { print }
   ' "$file" >"$tmp"
-  cat "$tmp" >"$file"
-done
+  mv -f "$tmp" "$file"
+  tmp=""
+done < <(printf '%s\n' "$picks" | sort -t: -k2 -rn)
 printf '%s\n' "$picks" | cut -d: -f3- | sed -E 's/^\*+ (TODO|NEXT|WAITING) /✓ /'

@@ -437,6 +437,17 @@ class RuledOutLoopTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
         self.assertTrue(review_loop_ruled_out.names_deletion(["delete ./lib/x.py"], "lib/x.py", "/repo"))
         self.assertFalse(review_loop_ruled_out.names_deletion(["delete lib.py.bak"], "lib.py", "/repo"))
 
+    def test_a_named_deletion_list_matches_all_listed_paths_and_not_other_actions(self):
+        self.assertTrue(review_loop_ruled_out.names_deletion(["delete a.py and b.py"], "a.py", "/repo"))
+        self.assertTrue(review_loop_ruled_out.names_deletion(["delete a.py and b.py"], "b.py", "/repo"))
+        for target in ("a.py", "b.py", "c.py"):
+            self.assertTrue(review_loop_ruled_out.names_deletion(["delete a.py, b.py and c.py"], target, "/repo"))
+            self.assertTrue(
+                review_loop_ruled_out.names_deletion(["delete `a.py`, `b.py`, and `c.py`"], target, "/repo")
+            )
+        self.assertTrue(review_loop_ruled_out.names_deletion(["delete a.py and update b.py"], "a.py", "/repo"))
+        self.assertFalse(review_loop_ruled_out.names_deletion(["delete a.py and update b.py"], "b.py", "/repo"))
+
     def test_a_ruled_out_file_in_a_removed_folder_is_put_back(self):
         (self.repo / "sub").mkdir()
         self.commit_files({"sub/keys.py": "a = 1\n"})

@@ -28,6 +28,7 @@ none.
 Exit 0 prints one summary line, then the output of the pull. Bad arguments print this text to stderr and
 exit 2."""
 import argparse
+import contextlib
 import os
 import pathlib
 import shlex
@@ -281,9 +282,11 @@ def stop_on_tracked_plan_files(lane):
     )
 
 
-def land_once(lane, main, remote, base, check_pass=None):
+def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None):
     """One pass of steps 0 to 6; the LandedPass. `check_pass(lane, remote_base, vouched)` runs between the merge
-    and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller."""
+    and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller.
+    `push_guard`, when given, returns a context manager held across the post-test checks and push; `before_push` runs
+    inside it before the push."""
     remote_base = f"{remote}/{base}"
     base_ref = remote_base_ref(remote_base)
     stop_on_dirty_lane(lane)
@@ -302,19 +305,23 @@ def land_once(lane, main, remote, base, check_pass=None):
             land_git(lane, "reset", "--hard", pre_merge_head)
         raise
     outcome = f"{merge_phrase}, {tests_pass(lane, remote, remote_base, vouched)}"
-    stop_unless_main_has_base(main, base)
-    preflight(main, vouched.head)
-    stop_if_lane_moved(lane, vouched)
-    base_sha = land_git_text(lane, "rev-parse", base_ref)
-    push_lane(lane, remote, base, vouched.head)
+    guard = push_guard() if push_guard is not None else contextlib.nullcontext()
+    with guard:
+        if before_push is not None:
+            before_push()
+        stop_unless_main_has_base(main, base)
+        preflight(main, vouched.head)
+        stop_if_lane_moved(lane, vouched)
+        base_sha = land_git_text(lane, "rev-parse", base_ref)
+        push_lane(lane, remote, base, vouched.head)
     return LandedPass(outcome=outcome, commit=vouched.head, base_sha=base_sha)
 
 
-def land(lane, main, remote, base, check_pass=None):
+def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None):
     """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
     for _attempt in range(MAX_ATTEMPTS):
         try:
-            return land_once(lane, main, remote, base, check_pass)
+            return land_once(lane, main, remote, base, check_pass, before_push=before_push, push_guard=push_guard)
         except PushRejectedError as rejected:
             last_cause = str(rejected)
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")

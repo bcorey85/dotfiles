@@ -42,6 +42,7 @@ from review_fix_findings_file import (
     finding_ask_indexes,
     findings_file_holds,
     holds_accepted_asks,
+    move_other_findings_aside,
     packets_finding_lines,
     stored_finding_lines,
 )
@@ -90,6 +91,7 @@ from review_fix_state import (
     print_action,
     record_packet_asks_logged,
     save_fix_state,
+    state_lock,
 )
 from review_loop_findings import criteria_covered, plan_item_criteria_ids
 from script_utils import one_line
@@ -523,11 +525,7 @@ def _print_asks_done_result(target, findings_file, run_replaced, summary_lines):
         print_action("done", *summary_lines)
 
 
-def command_asks_done(argv):
-    options = asks_done_options(argv)
-    if options.correct:
-        return command_correct_asks(options)
-
+def _run_asks_done(options):
     state = load_fix_state()
     waiting = waiting_ask_packets(state)
     if not waiting or is_retry_of_done_packet(state, waiting, options):
@@ -543,6 +541,7 @@ def command_asks_done(argv):
     target.setdefault(ASKS_DECIDED_BY_KEY, deciders)
     run_packets = pair_packets(state, target)
     first_print = not any(packet.get("asks_redispatched") for packet in run_packets)
+    moved_lines = move_other_findings_aside(state) if finding_lines and not target.get("asks_redispatched") else []
     findings_file = write_unprinted_fix_run(state, target, finding_lines, run_packets)
 
     expected_lines = packets_finding_lines(run_packets) if len(run_packets) > 1 else stored_finding_lines(target)
@@ -557,7 +556,8 @@ def command_asks_done(argv):
     retryable = target is state or bool(failures)
     summary_lines = [summary_line(target, asks, ask_counts, decided_by, failures, held_packet is not None, retryable),
                      *["- " + failure for failure in failures],
-                     *held_summary_lines(held_packet, target["packet_id"], retryable, bool(asks))]
+                     *held_summary_lines(held_packet, target["packet_id"], retryable, bool(asks)),
+                     *moved_lines]
     deviation_lines = unprinted_deviation_lines(target, asks, outcomes, notes, decided_by)
     record_ruled_asks_once(target, asks, outcomes, repo)
     record_unrecorded_relay(target, relayed, repo, logged_now.new_indexes)
@@ -586,3 +586,11 @@ def command_asks_done(argv):
     if not failures:
         record_packet_asks_logged(target["packet_id"])
     return 0
+
+
+def command_asks_done(argv):
+    options = asks_done_options(argv)
+    if options.correct:
+        return command_correct_asks(options)
+    with state_lock():
+        return _run_asks_done(options)

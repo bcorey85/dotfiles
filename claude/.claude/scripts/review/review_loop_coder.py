@@ -1,5 +1,5 @@
 """review_loop_coder.py: the review loop's fix-coder call. It snapshots the tree around the call, records the
-untracked files the coder wrote, notes the held files that changed, and returns the diffs of what it changed. Putting
+untracked files the coder wrote, and returns the diffs of what it changed. Putting
 back the untracked files a call deleted is the guard in review_loop_untracked, which wraps every model call."""
 import difflib
 import pathlib
@@ -20,7 +20,7 @@ DIFF_CONTEXT = 12
 
 
 def coder_fault_notes():
-    """The notes the loop's model calls left for the packet's tool_fault: untracked files a call removed, held files
+    """The notes the loop's model calls left for the packet's tool_fault: untracked files a call removed, files a pass
     a coder changed, ruled-out files put back, out-of-scope files put back, a failed put-back step, out-of-scope
     files the loop could not copy, ruling checks that could not judge a pass, a criteria file that turned the
     AC-quote guard off, and writes outside the reviewed repo or a transcript that could not be read for them."""

@@ -33,11 +33,13 @@ import json
 import os
 import pathlib
 
+import file_lock
 import git_raw_diff
 import notes_paths
 import script_utils
 
 GIT_TIMEOUT_SECONDS = 10
+LOCK_TIMEOUT_SECONDS = 5
 REVIEWED_SUFFIX = ".reviewed"
 # Per session: repo top level -> {"base": HEAD when recorded, "tree": the fingerprint recorded then}.
 BASE_SUFFIX = ".reviewed-base"
@@ -320,11 +322,14 @@ def record_base(session, top, tree_hash, stored_tree=False):
 def record_shared_base(top, head, tree_hash):
     """Add {"base": head, "tree": tree_hash} to the repo's latest SHARED_LIMIT pairs in the shared bases record."""
     entry = {"base": head, "tree": tree_hash}
-    shared = script_utils.read_json_object(shared_bases_file())
-    stored = shared.get(top)
-    entries = [value for value in stored if value != entry] if isinstance(stored, list) else []
-    shared[top] = [*entries, entry][-SHARED_LIMIT:]
-    script_utils.write_text_atomically(shared_bases_file(), json.dumps(shared) + "\n")
+    target = shared_bases_file()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock.hold_exclusive(target.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
+        shared = script_utils.read_json_object(target)
+        stored = shared.get(top)
+        entries = [value for value in stored if value != entry] if isinstance(stored, list) else []
+        shared[top] = [*entries, entry][-SHARED_LIMIT:]
+        script_utils.write_text_atomically(target, json.dumps(shared) + "\n")
 
 
 def shared_base_entries(top):
@@ -449,17 +454,21 @@ def record_reviewed(session, repo_dir, tree=None):
     script_utils.write_text_atomically(reviewed_file(session), json.dumps(reviewed) + "\n")
     record_base(session, top, tree_hash, stored_tree=tree is not None)
 
-    shared = read_shared_reviewed()
-    stored = shared.get(top)
-    trees = [value for value in stored if value != tree_hash] if isinstance(stored, list) else []
-    shared[top] = [*trees, tree_hash][-SHARED_LIMIT:]
-    script_utils.write_text_atomically(shared_reviewed_file(), json.dumps(shared) + "\n")
+    shared_target = shared_reviewed_file()
+    shared_target.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock.hold_exclusive(shared_target.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
+        shared = read_shared_reviewed()
+        stored = shared.get(top)
+        trees = [value for value in stored if value != tree_hash] if isinstance(stored, list) else []
+        shared[top] = [*trees, tree_hash][-SHARED_LIMIT:]
+        script_utils.write_text_atomically(shared_target, json.dumps(shared) + "\n")
     return True
 
 
 def is_reviewed(session, repo_dir, tree=None):
     """True when repo_dir's working tree, notes paths left out, is exactly a tree that a converged review covered:
-    the one recorded for the session, one in the shared record that any session wrote, or, after part of it was
+    the one recorded for the session, one in the shared record that any session wrote (non-empty changes only; a clean
+    tree matches only when this session recorded it at the current HEAD), or, after part of it was
     committed, the session's recorded tree taken against the HEAD stored at record time while that HEAD is an
     ancestor of the current one (session record only). `tree` is a (top, hash) pair that `reviewed_fingerprint`
     already returned, used in place of fingerprinting again."""
@@ -467,11 +476,16 @@ def is_reviewed(session, repo_dir, tree=None):
     if found is None:
         return False
     top, tree_hash = found
-    if read_reviewed(session).get(top) == tree_hash:
-        return True
-
-    if shared_record_holds(top, tree_hash):
-        return True
+    if tree_hash != NO_CHANGE_FINGERPRINT:
+        if read_reviewed(session).get(top) == tree_hash:
+            return True
+        if shared_record_holds(top, tree_hash):
+            return True
+    elif read_reviewed(session).get(top) == NO_CHANGE_FINGERPRINT:
+        stored = script_utils.read_json_object(base_file(session)).get(top)
+        if (isinstance(stored, dict) and stored.get("tree") == NO_CHANGE_FINGERPRINT
+                and stored.get("base") == script_utils.head_commit(top, timeout=GIT_TIMEOUT_SECONDS)):
+            return True
     return matches_recorded_base(session, repo_dir, top)
 
 

@@ -39,26 +39,27 @@ WORK_HOOKS = ("scripts/bash-safety-gate.sh", "scripts/block-credential-read.sh",
               "scripts/agent-model-guard.sh", "scripts/warn-skip-hooks.sh")
 # The lib modules a copied hook_input.py imports.
 HOOK_INPUT_LIB_MODULES = (
-    "hook_input.py", "facade_module.py", "script_utils.py", "script_core.py",
+    "hook_input.py", "script_utils.py", "script_core.py",
     "script_state_io.py", "import_guard.py", "gate_refusal.py",
     "shell_command.py", "shell_options.py", "shell_directory.py", "shell_quoting.py", "code_text.py",
 )
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = (
-    "criteria_verdict.py", "facade_module.py", "shell_command.py", "shell_options.py",
+    "criteria_verdict.py", "shell_command.py", "shell_options.py",
     "shell_directory.py", "shell_quoting.py",
                           "makefile_text.py",
                           "test_run_output.py", "check_output.py", "check_scope.py", "numstat.py", "source_paths.py",
                           "linked_installs.py", "worktree_snapshot.py", "expected_red.py", "full_check_receipt.py",
-                          "reviewed_tree.py", "git_raw_diff.py", "pytest_config.py", "notes_paths.py", "ansi_text.py",
-                          "path_list.py", "code_text.py",
+                          "reviewed_tree.py", "file_lock.py", "git_raw_diff.py", "pytest_config.py", "notes_paths.py",
+                          "ansi_text.py", "path_list.py", "code_text.py",
                           "gate_env.py", "plan_format.py", "plan_sections.py", "plan_criteria.py",
                           "source_text.py", "collision_retry.py",
                           "ask_outcome_words.py", "import_guard.py", "shell_command_words.py", "code_run_names.py",
                           "fork_review.py", "loop_transcript.py", "transcript_time.py", "iso_time.py",
                           "stop_file_names.py", "shell_statements.py", "shell_expansion.py", "memory_cap_scope.py",
                           "message_text.py", "agent_names.py", "fork_close_pass.py", "close_pass_boxes.py",
-                          "session_registry.py", "process_group.py", "file_lock.py")
+                          "session_registry.py", "process_group.py", "file_lock.py", "bash_ast.py",
+                          "tree_sitter_xml.py")
 
 
 def first_python_that_starts(names):

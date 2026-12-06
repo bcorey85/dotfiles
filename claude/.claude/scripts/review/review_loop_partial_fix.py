@@ -4,8 +4,8 @@ approval-only path (an approval ask now), and the diff the coder left
 (`PARTIAL_FIX_NAME`, in the review-fix folder of the repo's git dir so the next launch on the repo finds it; no record
 when git names no git dir). Each path's diff is the coder's own, read before any sign-off or comment lines were put
 back; a path the put-back returned to its old text, or the loop reverted, has no diff in the record. The
-stop note names those findings as unverified. The next launch sends those not on a held file to the coder again, and
-keeps only the held ones in the record after that pass, or when none of its findings is left to send (no diff then); a
+stop note names those findings as unverified. The next launch sends them to the coder again, and
+drops the record after that pass or when none of its findings is left to send; a
 run that stops before the first fix pass leaves the record as it is. The record names
 the branch it was written on (null when git failed, "" on a detached HEAD), and a launch on another branch
 stops; a null branch, or a branch git cannot name at launch, skips that check.
@@ -60,22 +60,18 @@ class DeadPassRecord(typing.NamedTuple):
     pending: PendingRecord | None
 
 
-def dead_pass_record(repo, call_name, findings, reverted_findings, saved, held_unfixed, kept_error):
+def dead_pass_record(repo, call_name, findings, reverted_findings, kept_error):
     """After the coder pass `call_name` died: the stop note words and the pending record. A pass that is not a
     finding pass (its prompt comes from a check's output, which the next launch runs again) saves nothing. The
-    `findings` the coder was given, less the `reverted_findings` (approval asks now), are unverified; the `saved`
-    texts on a held file (an entry of `held_unfixed`, no coder got them) stay in the record. `kept_error` holds the
-    pass diffs. With no finding at all the record is deleted: an older record would send approval asks to the
-    coder again."""
+    `findings` the coder was given, less the `reverted_findings` (approval asks now), are unverified. `kept_error`
+    holds the pass diffs. With no finding at all the record is deleted: an older record would send approval asks to
+    the coder again."""
     if not is_finding_pass(call_name):
         return DeadPassRecord("", None)
     recorded_texts = [item.text for item in findings if item not in reverted_findings]
-    held_texts = held_saved_texts(saved, held_unfixed)
-    if not recorded_texts and not held_texts:
-        return DeadPassRecord("", PendingRecord([], {}))
-    pending = PendingRecord([*recorded_texts, *held_texts], kept_error.diffs)
     if not recorded_texts:
-        return DeadPassRecord("", pending)
+        return DeadPassRecord("", PendingRecord([], {}))
+    pending = PendingRecord(recorded_texts, kept_error.diffs)
     record_file = review_fix_file(repo, PARTIAL_FIX_NAME)
     return DeadPassRecord(unverified_note(recorded_texts, record_file, bool(kept_error.changed)), pending)
 
@@ -133,21 +129,12 @@ def saved_findings_not_in_header(saved, findings):
     return [text for text in saved if text not in findings]
 
 
-def held_saved_texts(saved, held_unfixed):
-    """The `saved` texts that sit on a held file (an entry of `held_unfixed`): no coder got them, so they stay in the
-    record."""
-    held_texts = [entry["item"].text for entry in held_unfixed]
-    return [text for text in saved if text in held_texts]
-
-
-def settle_if_finding_pass(call_name, saved, held_unfixed):
-    """After the coder pass `call_name` ran: the pending record when it took the `saved` findings (a finding pass
-    with saved texts), else None. The coder was sent every saved finding except those on a held file (an entry of
-    `held_unfixed`), which stay in the record for the next launch with no diff, because the pass left the old one out
-    of date."""
+def settle_if_finding_pass(call_name, saved):
+    """After the coder pass `call_name` ran: an empty pending record when it took the `saved` findings (a finding pass
+    with saved texts), else None."""
     if not saved or not is_finding_pass(call_name):
         return None
-    return PendingRecord(held_saved_texts(saved, held_unfixed), {})
+    return PendingRecord([], {})
 
 
 def save_pending(repo, pending, at):
@@ -185,7 +172,7 @@ def coder_failure_blocker(call_name, error, scope_guard_failed=False, died=True)
 
 
 class PartialFixRuns:
-    """The partial-fix record of a run, as a mixin for `LoopRun`. The host class holds repo, held_unfixed,
+    """The partial-fix record of a run, as a mixin for `LoopRun`. The host class holds repo,
     files_touched and pending_record, and has undo_protected_edits, flag_broken_no_code_rulings,
     ask_for_approval_only_edits, keep_coder_commit_in_scope, keep_unreverted_open."""
 
@@ -195,21 +182,20 @@ class PartialFixRuns:
 
     def settle_saved_after_pass(self, call_name):
         """After the coder pass `call_name` ran: settles the saved record when the pass took its findings."""
-        settled = settle_if_finding_pass(call_name, self.saved_record_texts, ())
+        settled = settle_if_finding_pass(call_name, self.saved_record_texts)
         if settled is None:
             return
         self.pending_record = settled
         self.saved_record_texts = settled.texts
 
     def settle_saved_without_coder(self):
-        """When no coder pass will take the saved findings (every one is held, ruled out or otherwise answered
-        before the coder): only the ones on a held file stay in the record, and a record with none is dropped at
-        the end of the run. Sets the pending record only; the run writes once at its end."""
+        """When no coder pass will take the saved findings (every one is ruled out or otherwise answered
+        before the coder): drop the record at the end of the run. Sets the pending record only; the run writes once
+        at its end."""
         if not self.saved_record_texts:
             return
-        held_texts = held_saved_texts(self.saved_record_texts, ())
-        self.pending_record = PendingRecord(held_texts, {})
-        self.saved_record_texts = held_texts
+        self.pending_record = PendingRecord([], {})
+        self.saved_record_texts = []
 
     def failed_pass_blocker(self, call_name, error, snapshots, findings, nits):
         """The stop text of a coder pass that died, or that finished while the loop could not undo all of
@@ -228,8 +214,7 @@ class PartialFixRuns:
         outside_blocker = review_loop_outside_writes.take_outside_blocker(call_name, self.repo)
         if outside_blocker:
             blocker += " " + outside_blocker
-        dead = dead_pass_record(self.repo, call_name, findings, reverted_findings, self.saved_record_texts,
-                                (), kept_error)
+        dead = dead_pass_record(self.repo, call_name, findings, reverted_findings, kept_error)
         if dead.pending is not None:
             self.pending_record = dead.pending
         return blocker + dead.note

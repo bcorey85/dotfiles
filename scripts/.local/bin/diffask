@@ -67,7 +67,8 @@ collect_context() {
         # Clean tree: fall back to the branch's diff against the default
         # branch, so reviewing committed-but-unmerged work still has context.
         local default base
-        default=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@')
+        default=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
+        default="${default#origin/}"
         [ -z "$default" ] && default=main
         base=$(git merge-base HEAD "$default" 2>/dev/null || true)
         [ -n "$base" ] && [ "$base" != "$(git rev-parse HEAD)" ] && diff=$(git diff "$base" HEAD)
@@ -118,10 +119,10 @@ ask() {
                 "$prompt"
             ;;
         opencode)
-            # opencode run takes the whole message as an argument (no stdin
-            # contract); model only passed when explicitly set.
-            "$opencode_bin" run ${DIFFASK_MODEL:+-m "$DIFFASK_MODEL"} \
-                "$(printf '%s\n\n%s\n\n%s' "$system_prompt" "$context" "$prompt")"
+            # Pipe via stdin so large diffs never hit Linux's 128 KB
+            # MAX_ARG_STRLEN argv limit; model only passed when explicitly set.
+            printf '%s\n\n%s\n\n%s' "$system_prompt" "$context" "$prompt" \
+                | "$opencode_bin" run ${DIFFASK_MODEL:+-m "$DIFFASK_MODEL"}
             ;;
         *)
             echo "diffask: unknown DIFFASK_BACKEND '$backend' (claude|opencode)" >&2
@@ -147,7 +148,10 @@ while true; do
     IFS= read -r question || break
     [ -z "$question" ] && continue
     [ "$question" = "q" ] && break
-    answer=$(ask "$question" "$context" "$history")
+    if ! answer=$(ask "$question" "$context" "$history"); then
+        printf '\ndiffask: request failed (try again)\n\n' >&2
+        continue
+    fi
     printf '\n%s\n\n' "$answer"
     history=$(printf 'Q: %s\nA: %s' "$question" "$answer")
 done

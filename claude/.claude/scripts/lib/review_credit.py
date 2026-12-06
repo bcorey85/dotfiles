@@ -109,6 +109,7 @@ def code_fingerprint(repo_dir, base_ref, *, target="HEAD", exclude_prefixes=DEFA
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return None
+    top = top.resolve()
     current = script_utils.current_branch(top, timeout=timeout)
     if current and base_ref == current:
         return None
@@ -145,6 +146,7 @@ def record_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=N
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return None
+    top = top.resolve()
     resolved_base = base_ref or default_base_ref(top, timeout=timeout)
     if not resolved_base:
         return None
@@ -199,6 +201,7 @@ def check_credit(repo_dir, *, base_ref=None, target="HEAD", require_no_open_asks
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return CreditCheck(CREDIT_NO_RECORD, None, "not a git repository")
+    top = top.resolve()
     store = _load_store(credit_store_path())
     rows = store.get(str(top))
     if not isinstance(rows, list) or not rows:

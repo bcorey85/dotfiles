@@ -28,19 +28,14 @@
      --no-pager, --git-dir and --work-tree. Rule 7 passes a linked worktree; bash-safety-gate.sh still denies the
      plain spellings (`git push --force`, `git reset --hard`, ...) everywhere, linked worktrees included
   8. git push, and gh pr create in the hook's cwd, when the repo's HEAD tree differs, notes paths left out, from
-     every tree a converged review recorded for that repo (reviewed_tree.push_review_state); a repo with no review
-     record passes, and so does a lone, placed `git push` of one plain branch (`<remote> <refspec>`), the command's
-     only step besides a `cd` the gate follows, whose commits, none a merge, each change only notes paths
-     (notes_only_push.py, the list read at the commit the push updates), and so does a lane's lone plain push of
-     its own branch with the user's suites-on-GitHub setting on (lane_push.py), which records nothing as reviewed. A
-     denied push the gate could not place says which folder it judged. A placed `git push` of the checked-out
-     branch (no refspec, or a source of HEAD, @ or that branch) is also denied while that branch holds an unruled
-     phase ask (push_asks.py); `gh pr create`, a push the gate could not place and a push after a `switch` or
-     HEAD-moving `checkout` earlier in the command and folder are not checked for asks. Any other push form and a
-     lone notes-only push pass;
-     the value word of an option the parsing owners cannot read is read as a remote or refspec, so such a push may
-     be judged either way. A batch that holds a user-only ask passes with a note to the model, and an unreadable
-     store with a line on stderr
+     every tree a converged review recorded for that repo (reviewed_tree.push_review_state or
+     review_credit.check_credit); a repo with no review record passes. Notes-only pushes and suites-on-GitHub lane
+     pushes go through `tools/push_branch.py` instead of raw `git push`. A denied push the gate could not place says
+     which folder it judged. A placed `git push` of the checked-out branch (no refspec, or a source of HEAD, @ or that
+     branch) is also denied while that branch holds an unruled phase ask (push_asks.py); `gh pr create`, a push the
+     gate could not place and a push after a `switch` or HEAD-moving `checkout` earlier in the command and folder are
+     not checked for asks. A batch that holds a user-only ask passes with a note to the model, and an unreadable store
+     with a line on stderr
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -103,15 +98,13 @@ import docker_run_names
 import git_destructive_calls
 import hook_input
 import land_lane_calls
-import lane_push
 import masked_commit_pipelines
-import notes_only_push
+import review_credit
 import reviewed_tree
 import script_utils
 import shell_command
 import shell_quoting
 import shell_statements
-import suites_on_github
 import user_prompts
 from git_calls import REPO_ENVIRONMENT_NAMES, git_calls, git_dir_holder, is_linked_worktree
 from git_destructive_calls import (
@@ -512,7 +505,7 @@ def check_autostash(command, calls):
                     f"{MERGE_WITH_WORK_UNCOMMITTED}")
 
 
-def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
+def run(raw):
     try:
         payload = payload_of(raw)
         command = command_of(payload)
@@ -553,7 +546,7 @@ def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
     check_push_expansion(command, calls)
     check_land_lane(payload, command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
-    check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_source)
+    check_push_reviewed(calls, judged_pushes)
     push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
@@ -628,16 +621,6 @@ def check_directory_emptying(command, payload_cwd):
                     "delete bash-safety-gate denies as rm_recursive_force, split into files. A blocked delete "
                     "is never split or disguised. Leave the files and report the delete as a stop, so the user "
                     f"can run `rm -r {shlex.quote(folder)}` themselves.")
-
-
-def push_is_notes_only(command, call, payload_cwd):
-    """True when the `git push` call is the command's only step besides a `cd` the gate follows and sends only notes
-    paths (notes_only_push.py). An earlier step can commit after the hook reads HEAD, so a longer command, a command
-    or process substitution anywhere in the command or a command the step reader cannot parse answers False and
-    keeps the whole-tree check."""
-    if not lane_push.is_sole_push_step(command, payload_cwd):
-        return False
-    return notes_only_push.pushes_only_notes(call)
 
 
 def push_denial(directory, call):
@@ -726,12 +709,11 @@ def earlier_ref_mover_in_repo(call, calls, folder):
     return "commit" if saw_commit else None
 
 
-def check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_source=suites_on_github.DEFAULT_SOURCE):
+def check_push_reviewed(calls, judged_pushes):
     """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
-    A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
-    is judged at the hook's cwd, with no call. With the suites-on-GitHub setting on, so does a lane's plain push of its
-    own branch (lane_push.py). A push chained after `merge`/`rebase`/`cherry-pick`/`pull` in a reviewed repo is refused
-    so the push runs as its own command; a push chained after `commit` is judged on the working tree it will commit."""
+    A repo with no review record passes. `gh pr create` is judged at the hook's cwd, with no call. A push chained
+    after `merge`/`rebase`/`cherry-pick`/`pull` in a reviewed repo is refused so the push runs as its own command;
+    a push chained after `commit` is judged on the working tree it will commit."""
     for directory, call in judged_pushes:
         state = reviewed_tree.push_review_state(directory)
         if state == reviewed_tree.PUSH_NO_RECORD:
@@ -749,9 +731,7 @@ def check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_sourc
                 raise DenyError(push_denial(directory, call))
         if state != reviewed_tree.PUSH_CHANGED:
             continue
-        if call is not None and push_is_notes_only(command, call, payload_cwd):
-            continue
-        if call is not None and lane_push.lane_may_push(command, call, payload_cwd, suites_source):
+        if review_credit.check_credit(directory).status == review_credit.CREDIT_MATCHED:
             continue
         raise DenyError(push_denial(directory, call))
 
@@ -795,13 +775,11 @@ def check_push_asks(command, calls, judged_pushes, payload_cwd):
     sys.path.insert(0, os.path.join(scripts_dir, "review"))
     import push_asks
     notes = []
-    for folder, call in judged:
+    for folder, _call in judged:
         standing = push_asks.asks_against_push(folder)
         if standing.note and standing.note not in notes:
             notes.append(standing.note)
         if not standing.denial:
-            continue
-        if push_is_notes_only(command, call, payload_cwd):
             continue
         raise DenyError(standing.denial)
     return notes

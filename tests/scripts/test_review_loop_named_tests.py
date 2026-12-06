@@ -79,14 +79,17 @@ class NamedTestsLoopTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
         self.assertNotIn("failed:", packet["scoped_tests"])
 
     def test_a_fix_pass_that_deletes_a_named_test_file_outside_the_review_scope_has_it_put_back(self):
-        deleting = {"result": "Fixed 1.", "edits": {"app.py": loop_tests.APP_FIXED}, "deletes": [TEST_FILE]}
+        unpaired_test = "tests/test_other.py"
+        self.commit_files({unpaired_test: WITH_NAMED_TEST})
+        self.gate_commands = [f"python3 -m pytest {unpaired_test}::test_limit"]
+        deleting = {"result": "Fixed 1.", "edits": {"app.py": loop_tests.APP_FIXED}, "deletes": [unpaired_test]}
 
         coder_prompts = self.run_with_coders(deleting)
 
         self.assertEqual(len(coder_prompts), 1)
-        self.assertEqual((self.repo / TEST_FILE).read_text(), WITH_NAMED_TEST)
+        self.assertEqual((self.repo / unpaired_test).read_text(), WITH_NAMED_TEST)
         _row, packet = self.stored_packet()
-        self.assertIn(f"put them back: {TEST_FILE}", packet["tool_fault"])
+        self.assertIn(f"put them back: {unpaired_test}", packet["tool_fault"])
 
     def test_a_failed_restore_pass_still_records_the_files_the_first_pass_edited(self):
         deleting = {"result": "Fixed 1.",

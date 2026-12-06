@@ -22,7 +22,7 @@ TEMPLATE = pathlib.Path(os.environ.get("ADR_TEMPLATE") or CLAUDE_DIR / "skills" 
 # adr_flow reads the ticket-key grammar from plan_format, which imports these.
 LIB_DIR = SCRIPT_UTILS.parent
 PLAN_FORMAT_FILES = (
-    "plan_format.py", "plan_sections.py", "plan_criteria.py", "facade_module.py",
+    "plan_format.py", "plan_sections.py", "plan_criteria.py",
     "script_core.py", "script_state_io.py", "source_text.py", "ask_outcome_words.py", "message_text.py",
     "session_registry.py", "process_group.py",
 )

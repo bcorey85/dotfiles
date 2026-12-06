@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1457 changes
+1458 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -58,6 +58,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Delete facade_module.py and patch script_core directly in tests](notes/2026-12-06-delete-facade-module-py-and-patch-script-core.md) [script/script-utils] Delete lib/facade_module.py runtime module-subclassing glue and update tests to patch script_core directly.
 * [Remove claudemd_linecount PostToolUse hook and record 2026-12-06 docs-kind rulings](notes/2026-12-06-remove-claudemd-linecount-posttooluse-hook-and.md) [script/claudemd-linecount] Remove the claudemd_linecount.py PostToolUse Write|Edit hook after the work hook census showed 93,565 fires, 34 spoke, and only 2 of 29 warnings followed by an edit to the same file.
 * [Delete verify-branch and consolidate branch closing into close-branch](notes/2026-12-04-delete-verify-branch-and-consolidate-branch.md) [skill/verify-branch, skill/close-branch, rule/orchestration, shared/lane-brief, agent/plan-verifier] Deletes the duplicate verify-branch skill and folds its referenced exit-code, logging, and Jira-refetch blocks into close-branch so every branch exit runs one canonical skill.
 * [Second cull-all run removes 86 review loop tests](notes/2026-11-30-second-cull-all-run-removes-86-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 514 to 428 tests after the second cull-all run, on the user's yes to a shown list.

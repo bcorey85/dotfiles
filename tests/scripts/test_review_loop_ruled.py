@@ -32,6 +32,7 @@ import review_loop_script
 import review_loop_signoffs
 import review_user_ruled
 import ruled_change_text
+import script_core
 import script_utils
 import signoff_lines
 from approval_ask_chain import accepted_approval_ask_text
@@ -1645,7 +1646,7 @@ class ApprovalEditRevertTest(unittest.TestCase):
     def test_a_snapshot_that_could_not_list_files_deletes_nothing_and_files_an_ask(self):
         host = approval_host(reverts=True)
         host.repo = str(self.repo)
-        with mock.patch.object(review_loop_ruled.script_utils, "git_output", return_value=None):
+        with mock.patch.object(script_core, "git_output", return_value=None):
             host.snapshot_approval_blobs()
         self.claude_md.write_text("rules\nnew rule\n")
 

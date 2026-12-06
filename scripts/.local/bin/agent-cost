@@ -100,11 +100,20 @@ SPEND=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --days)  DAYS="${2:-0}"; shift 2 ;;
-    --since) SINCE="${2:-}"; shift 2 ;;
+    --days|--since|--by|--repo)
+      if [ $# -lt 2 ]; then
+        printf 'agent-cost: %s requires a value\n' "$1" >&2
+        exit 2
+      fi
+      case "$1" in
+        --days)  DAYS="$2" ;;
+        --since) SINCE="$2" ;;
+        --by)    BY="$2" ;;
+        --repo)  REPO="$2" ;;
+      esac
+      shift 2
+      ;;
     --spend) SPEND=1; shift ;;
-    --by)   BY="${2:-agent}"; shift 2 ;;
-    --repo) REPO="${2:-}"; shift 2 ;;
     -h|--help) sed -n '/^# Usage:/,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf 'agent-cost: unknown argument %s (try --help)\n' "$1" >&2; exit 2 ;;
   esac
@@ -255,7 +264,7 @@ END {
   for (group in dispatches)
     printf "%-28s %5d %10.2f %9.3f %9.2f %9.2f %9.2f %6.1f%%\n", \
       group, dispatches[group], cost[group], cost[group]/dispatches[group], \
-      output[group]/1e6, cache_write[group]/1e6, cache_read[group]/1e6, 100*cost[group]/tot | cmd
+      output[group]/1e6, cache_write[group]/1e6, cache_read[group]/1e6, (tot > 0 ? 100*cost[group]/tot : 0) | cmd
   close(cmd)
   printf "\n%d dispatches, $%.2f, mean $%.3f\n", cnt, tot, tot/cnt
   printf "billed volume: %.2fM output, %.2fM cache write, %.2fM cache read\n", \
@@ -343,10 +352,10 @@ END {
   printf "%-28s %5s %12s %9s %9s %9s %7s\n", by, "n", "total", "mean", "boot", "max", "share"
   for (k in n)
     printf "%-28s %5d %12d %9d %9d %9d %6.1f%%\n", \
-      k, n[k], s[k], s[k]/n[k], b[k]/n[k], mx[k], 100*s[k]/tot | cmd
+      k, n[k], s[k], s[k]/n[k], b[k]/n[k], mx[k], (tot > 0 ? 100*s[k]/tot : 0) | cmd
   close(cmd)
   printf "\n%d dispatches, %d tokens, mean %d\n", cnt, tot, tot/cnt
   printf "mean bootstrap %d tokens/dispatch (%.0f%% of the mean dispatch)\n", \
-    boot/cnt, 100*(boot/cnt)/(tot/cnt)
+    boot/cnt, (tot > 0 ? 100*(boot/cnt)/(tot/cnt) : 0)
 }
 '

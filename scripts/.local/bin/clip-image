@@ -3,20 +3,31 @@ set -euo pipefail
 
 SAVE_DIR="${HOME}/Pictures/clipboard"
 mkdir -p "$SAVE_DIR"
-FILE="$SAVE_DIR/clip-$(date +%Y%m%d-%H%M%S).png"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+FILE="$SAVE_DIR/clip-${STAMP}.png"
 
 notify() {
-  command -v notify-send >/dev/null && notify-send "clip-image" "$1"
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send "clip-image" "$1" 2>/dev/null || true
+  fi
 }
 
 if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-paste >/dev/null; then
   MIME_TYPES=$(wl-paste --list-types 2>/dev/null || true)
-  if echo "$MIME_TYPES" | grep -q "^image/png"; then
-    wl-paste --type image/png > "$FILE"
-  elif echo "$MIME_TYPES" | grep -q "^image/"; then
-    IMG_TYPE=$(echo "$MIME_TYPES" | grep "^image/" | head -1)
-    wl-paste --type "$IMG_TYPE" > "$FILE"
+  if printf '%s\n' "$MIME_TYPES" | grep -q "^image/png"; then
+    IMG_TYPE="image/png"
+  elif IMG_TYPE="$(printf '%s\n' "$MIME_TYPES" | grep -m1 "^image/")"; then
+    ext="${IMG_TYPE#image/}"
+    ext="${ext%%;*}"
+    ext="${ext%%+*}"
+    ext="${ext//[^a-zA-Z0-9]/}"
+    FILE="$SAVE_DIR/clip-${STAMP}.${ext:-bin}"
   else
+    notify "No image in clipboard"
+    exit 0
+  fi
+  if ! wl-paste --type "$IMG_TYPE" > "$FILE" 2>/dev/null || [[ ! -s "$FILE" ]]; then
+    rm -f "$FILE"
     notify "No image in clipboard"
     exit 0
   fi
@@ -28,7 +39,7 @@ elif command -v xclip >/dev/null; then
     exit 0
   fi
 elif command -v pngpaste >/dev/null; then
-  if ! pngpaste "$FILE" 2>/dev/null; then
+  if ! pngpaste "$FILE" 2>/dev/null || [[ ! -s "$FILE" ]]; then
     rm -f "$FILE"
     notify "No image in clipboard"
     exit 0

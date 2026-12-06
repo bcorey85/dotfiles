@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-989 fix notes
+990 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -20,8 +20,8 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
 | script/script-utils | 39 | 6 |
+| script/git-discipline-gate | 36 | 6 |
 | script/review-loop | 36 | 2 |
-| script/git-discipline-gate | 35 | 5 |
 | script/plan-format | 35 | 2 |
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 0 |
@@ -61,6 +61,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/format-changed | 8 | 3 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
+| script/reviewed-tree | 8 | 2 |
 | script/reviewer-dispatch | 8 | 0 |
 | skill/refactor | 8 | 1 |
 | script/herdr-phase-change | 7 | 0 |
@@ -68,7 +69,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
 | script/review-loop-ruled | 7 | 1 |
-| script/reviewed-tree | 7 | 1 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |

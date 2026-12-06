@@ -119,7 +119,7 @@ class ForkChildrenTest(unittest.TestCase):
         self.assertIn(f"code fork {FORK_ID} has live children: ", reason)
         self.assertIn("TaskStop each agent id it names; for a launch with no agent id yet, rerun it once the launch "
                       "result names one.", reason)
-        self.assertIn("stops a /code review loop only, never a /review or /fix loop.", reason)
+        self.assertIn("stops a /code review loop only, never a /fix loop.", reason)
         self.assertTrue(reason.endswith("Then TaskStop the fork."), reason)
         for name in names:
             self.assertIn(name, reason)

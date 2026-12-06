@@ -218,6 +218,25 @@ class LintScriptTest(unittest.TestCase):
         self.assertEqual(last_line(finished.stdout),
                          "lint failed: ruff rules (2 errors), complexity gate (1 error)", finished.stdout)
 
+    def test_no_argument_runs_the_duplicate_code_check_and_fails_on_a_shared_function_name(self):
+        self.prepare_full_lint_tree()
+        shutil.copy(REPO_ROOT / "tests" / "duplicate_code.py", self.tree / "tests" / "duplicate_code.py")
+        shutil.copy(REPO_ROOT / "tests" / "scripts" / "toolkit_paths.py",
+                    self.tree / "tests" / "scripts" / "toolkit_paths.py")
+        clone_pairs_dest = self.tree / "claude" / ".claude" / "skills" / "refactor" / "scripts" / "clone_pairs.py"
+        clone_pairs_dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO_ROOT / "claude" / ".claude" / "skills" / "refactor" / "scripts" / "clone_pairs.py",
+                    clone_pairs_dest)
+        tools_dir = self.tree / "claude" / ".claude" / "scripts" / "tools"
+        tools_dir.mkdir(parents=True, exist_ok=True)
+        (tools_dir / "first.py").write_text("def shared_helper():\n    return 1\n")
+        (tools_dir / "second.py").write_text("def shared_helper():\n    return 2\n")
+
+        finished = self.lint(merged_output=True)
+
+        self.assertEqual(finished.returncode, 1, finished.stdout)
+        self.assertIn("duplicate code", last_line(finished.stdout))
+
 
 if __name__ == "__main__":
     unittest.main()

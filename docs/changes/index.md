@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1467 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1469 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Global CLAUDE.md points toolkit bug queueing to gh_queue.py](notes/2026-12-06-global-claude-md-points-toolkit-bug-queueing-to-gh.md).
+Latest change: 2026-12-06, [Foreground full-suite hook allows runs when background tasks are disabled](notes/2026-12-06-foreground-full-suite-hook-allows-runs-when.md).
 
 ## Top gains
 

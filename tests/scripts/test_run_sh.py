@@ -158,6 +158,21 @@ esac""")
 
         self.assertEqual(finished.returncode, 1)
 
+    def test_duplicate_code_runs_once_not_twice(self):
+        write_stub(self.bin_dir / "ruff", "exit 0")
+        record_file = self.bin_dir / "duplicate_calls"
+        write_stub(self.bin_dir / "python3", f"""case "$*" in
+  *duplicate_code.py*) echo "$*" >> {record_file}; exit 0 ;;
+  *) exit 0 ;;
+esac""")
+        bash_path = shutil.which("bash")
+        finished = subprocess.run([bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)},
+                                  capture_output=True, text=True, timeout=30)
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        calls = record_file.read_text().splitlines() if record_file.exists() else []
+        self.assertEqual(len(calls), 1, calls)
+
 
 if __name__ == "__main__":
     unittest.main()

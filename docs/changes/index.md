@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1472 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1473 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Cut unused ledger MCP server and synchronous ledger-hook entries](notes/2026-12-06-cut-unused-ledger-mcp-server-and-synchronous.md).
+Latest change: 2026-12-06, [Decouple merge_gate verify-branch from Claude-only close-branch receipts](notes/2026-12-06-decouple-merge-gate-verify-branch-from-claude-only.md).
 
 ## Top gains
 

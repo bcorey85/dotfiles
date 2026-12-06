@@ -26,7 +26,24 @@ VERDICT_SHAPE = '{"verdicts": [{"ruling": "..", "verdict": "kept|against", "file
 USER_RULED_SOURCE = "user_ruled"
 SESSION_RULED_SOURCE = "session_ruled"
 ADOPTED_SOURCE = "adopted"
+RESUME_RULING_SOURCE = "resume_ruling"
+RESUME_RULING_PREFIX = "Resume ruling:"
 VERDICT_TEXT_KEYS = handback.ENTRY_TEXT_KEYS["against_ruling"]
+
+
+def resume_rulings_in(notes):
+    """The non-empty standing ruling texts from `Resume ruling:` lines in `notes`."""
+    if not notes:
+        return []
+    rulings = []
+    for raw in notes.splitlines():
+        line = raw.strip()
+        if not line.startswith(RESUME_RULING_PREFIX):
+            continue
+        text = line[len(RESUME_RULING_PREFIX):].strip()
+        if text:
+            rulings.append(text)
+    return rulings
 
 # The notes for the packet's tool_fault: one for each ruling check that could not judge a pass.
 RULING_CHECK_FAULTS = []
@@ -101,7 +118,7 @@ class RulingCheck:
 
     def holds_ruling(self):
         """Whether the run holds an accepted ruling a fix pass is judged against."""
-        return bool(self.ruled_texts or self.adopted)
+        return bool(self.ruled_texts or self.adopted or resume_rulings_in(getattr(self, "run_notes", "")))
 
     def begin_ruling_check(self, call_name, paths, findings, issue_texts):
         """The Backup of the files a pass may write and the existing files its findings name, or None when the run holds
@@ -154,6 +171,7 @@ class RulingCheck:
         sources = [(USER_RULED_SOURCE, text) for text in self.user_ruled]
         sources += [(SESSION_RULED_SOURCE, text) for text in self.session_ruled]
         sources += [(ADOPTED_SOURCE, ruling.text) for ruling in self.adopted.values()]
+        sources += [(RESUME_RULING_SOURCE, text) for text in resume_rulings_in(getattr(self, "run_notes", ""))]
         pass_texts = {finding.text: self.issue_text(finding) for finding in findings}
         shown = {}
         for source, text in sources:
@@ -180,10 +198,10 @@ class RulingCheck:
     def ruling_check_prompt(self, call_name, findings, diff_file, rulings=None):
         judged = self.ruling_texts(findings) if rulings is None else rulings
         lines = [f"You are the ruling-check judge for fix pass {call_name}.",
-                 f"A [{USER_RULED_SOURCE}] or [{ADOPTED_SOURCE}] ruling below was accepted: check the current tree as "
-                 f"well as the pass diff in {diff_file} (if the tree already holds the ruled change and this pass "
-                 f"leaves it intact, judge '{VERDICT_KEPT}'). A [{SESSION_RULED_SOURCE}] text carries no outcome mark: "
-                 f"judge it as accepted only when its text says so. Judge each ruling: "
+                 f"A [{USER_RULED_SOURCE}], [{ADOPTED_SOURCE}] or [{RESUME_RULING_SOURCE}] ruling below was accepted: "
+                 f"check the current tree as well as the pass diff in {diff_file} (if the tree already holds the "
+                 f"ruled change and this pass leaves it intact, judge '{VERDICT_KEPT}'). A [{SESSION_RULED_SOURCE}] "
+                 f"text carries no outcome mark: judge it as accepted only when its text says so. Judge each ruling: "
                  f"'{VERDICT_AGAINST}' when the pass keeps what the ruling dropped, undoes a prior ruled edit, or does "
                  f"what it forbade, '{VERDICT_KEPT}' otherwise. Name the file and what the pass kept for an "
                  f"'{VERDICT_AGAINST}'.",

@@ -56,6 +56,10 @@ RULED_OUT_CODER_RULE = "The user ruled these files out of scope. Never edit, cre
 RULED_OUT_REVIEWER_RULE = "Out of scope by the user's ruling; file no finding on them: "
 
 RUN_NOTES_HEADING = "Run notes from the user. They bind this run; the plan stays the spec:"
+REVIEWER_RESUME_RULING_RULE = (
+    "For any 'Resume ruling:' line below that cuts or closes scope, file a finding that would re-add or undo it "
+    "as an Ask on that ruling, never as a Fix."
+)
 GUIDANCE_RULE = "Guidance from the main session. Follow it within the issues and the plan; it changes neither: "
 
 CLASS_TAG_RULE = ("Tag each Fix, Ask and Nit item with its class in brackets, right after its file:line, or first when "
@@ -100,9 +104,13 @@ def review_scope_lines(repo, owned, prior_issues, open_asks):
     return lines
 
 
-def run_notes_block(notes):
+def run_notes_block(notes, for_reviewer=False):
     """The run notes block of a reviewer or coder prompt: the heading, then the text."""
-    return RUN_NOTES_HEADING + "\n" + notes.strip("\n")
+    lines = [RUN_NOTES_HEADING]
+    if for_reviewer and any(line.strip().startswith("Resume ruling:") for line in notes.splitlines()):
+        lines.append(REVIEWER_RESUME_RULING_RULE)
+    lines.append(notes.strip("\n"))
+    return "\n".join(lines)
 
 
 def _agent_reviewer_lines(repo, agent, owned, fix_diff_path, test_strategy, nearest_functions, census_base):
@@ -140,7 +148,7 @@ def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_ask
     if brief:
         lines.append(brief)
     if run_notes:
-        lines.append(run_notes_block(run_notes))
+        lines.append(run_notes_block(run_notes, for_reviewer=True))
     return "\n".join(lines)
 
 

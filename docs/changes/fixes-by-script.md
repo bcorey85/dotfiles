@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-985 fix notes
+986 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -29,7 +29,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/pull-keep-index | 24 | 0 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 2 |
-| skill/code | 23 | 2 |
+| skill/code | 24 | 3 |
 | script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
 | script/shell-command | 21 | 2 |

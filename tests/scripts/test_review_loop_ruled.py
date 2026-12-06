@@ -2403,5 +2403,39 @@ class RepairMalformedRulingTest(unittest.TestCase):
             self.assertFalse(loop.untested_fix)
 
 
+class ResumeRulingStandingTest(unittest.TestCase):
+    def test_a_resume_ruling_in_run_notes_reaches_reviewers_as_ask_only_and_puts_back_a_violating_fix_pass(self):
+        import review_loop_ruling_check
+
+        with tempfile.TemporaryDirectory() as folder:
+            repo = pathlib.Path(folder).resolve()
+            (repo / "app.py").write_text("WORDS = ['a']\n")
+            init_repo(repo)
+            out = repo / "out"
+            out.mkdir()
+            loop = review_loop_script.LoopRun(str(repo), out, "", (), {"fixed": [], "files_touched": set()})
+            loop.run_notes = "Resume ruling: cut extra words back to the plan's list.\n"
+
+            prompt = review_loop_prompts.reviewer_prompt(
+                str(repo), "code-reviewer", ["app.py"], [], run_notes=loop.run_notes,
+            )
+            self.assertIn("Resume ruling: cut extra words back to the plan's list.", prompt)
+            self.assertIn("Ask on that ruling, never as a Fix", prompt)
+            self.assertTrue(loop.holds_ruling())
+
+            findings = [parse_finding("`app.py:1` [bug] restore extra words")]
+            backup = loop.begin_ruling_check("fix1", ["app.py"], findings, [findings[0].text])
+            (repo / "app.py").write_text("WORDS = ['a', 'extra']\n")
+            result = review_loop_script.CoderResult("applied", ["+WORDS = ['a', 'extra']"], ["app.py"], [])
+            verdict = {"verdicts": [{"ruling": "cut extra words back to the plan's list.", "verdict": "against",
+                                     "file": "app.py", "kept": "re-added extra"}]}
+            with (
+                mock.patch("review_loop_ruling_check.reply_with_one_retry", return_value=verdict),
+                self.assertRaises(review_loop_ruling_check.RulingBrokenError),
+            ):
+                loop.check_rulings_kept("fix1", findings, result, backup)
+            self.assertEqual((repo / "app.py").read_text(), "WORDS = ['a']\n")
+
+
 if __name__ == "__main__":
     unittest.main()

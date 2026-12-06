@@ -22,6 +22,7 @@ sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib", "review"
 import expected_red
 import full_check
 import plan_format
+import plan_integrity
 import script_utils
 import standing_rulings
 from plan_verification import verification_format_failure
@@ -66,12 +67,11 @@ def check_plan(plan_lines, plan, plan_path, final):
     red_failure = print_failure(expected_red_failure(plan_lines, plan_path, repo_dir))
     for row in plan_format.plain_verification_item_warnings(plan_lines, plan_path):
         print(row)
-    ac_failures = spec_ac_rows(pathlib.Path(plan_path))
+    ac_failures = spec_ac_rows(pathlib.Path(plan_path)) + plan_integrity.integrity_failures(
+        plan_lines, pathlib.Path(plan_path), repo_dir, final)
     for row in ac_failures:
         print(row)
-    criteria_failure = None
-    if final:
-        criteria_failure = print_failure(plan_format.missing_criteria_failure(pathlib.Path(plan_path)))
+    criteria_failure = print_failure(plan_format.missing_criteria_failure(pathlib.Path(plan_path))) if final else None
     return bool(plan["failures"] or manual_failure or verification_failure or red_failure or ac_failures
                 or criteria_failure)
 

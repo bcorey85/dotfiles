@@ -450,5 +450,68 @@ class PlanCheckVerdictTest(unittest.TestCase):
         self.assertIn(f"{self.plan}:{bad_line}:", done.stdout)
 
 
+class PlanIntegrityCheckTest(unittest.TestCase):
+    VALID_PLAN = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n"
+                  "## Phase 1: First\n\n#### Automated Verification:\n\n- [ ] **Check**: lists - `ls -l`\n")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name)
+        self.plan = self.folder / "spec.md"
+        self.plan.write_text(self.VALID_PLAN)
+
+    def run_check(self, *flags):
+        return subprocess.run([sys.executable, str(PLAN_CHECK), "check", *flags, str(self.plan)],
+                              cwd=self.folder, capture_output=True, text=True, check=False)
+
+    def test_unconfirmed_user_ruling_in_decision_log_fails_check(self):
+        decisions = self.folder / "03-decisions.md"
+        decisions.write_text("### D1. Scope (user, 2026-12-01)\n\n- Choice: keep it.\n")
+        self.assertEqual(0, self.run_check().returncode)
+
+        decisions.write_text("### D1. Scope (planner; owner raised no objection, 2026-12-01)\n")
+        done = self.run_check()
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn(f"{decisions}:1:", done.stdout)
+
+    def test_unresolved_decision_queue_item_fails_final_check_only(self):
+        (self.folder / "03-decisions.md").write_text("## Queue\n\n- [ ] D1. Open choice\n")
+
+        self.assertEqual(0, self.run_check().returncode)
+        final_done = self.run_check("--final")
+        self.assertEqual(1, final_done.returncode, final_done.stdout)
+        self.assertIn("03-decisions.md:3:", final_done.stdout)
+
+    def test_signoff_dated_after_criteria_edit_fails_check(self):
+        criteria = self.folder / "acceptance-criteria.md"
+        criteria.write_text("# Acceptance Criteria\n\n- [ ] **AC1**: Works.\n")
+        dec1 = 1796083200  # 2026-12-01 UTC
+        os.utime(criteria, (dec1, dec1))
+        decisions = self.folder / "03-decisions.md"
+
+        decisions.write_text("- User sign-off on AC1 (2026-12-01).\n")
+        self.assertEqual(0, self.run_check().returncode)
+
+        decisions.write_text("- User sign-off on AC1 (2026-12-05).\n")
+        done = self.run_check()
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn(f"{decisions}:1:", done.stdout)
+
+    def test_cited_path_line_checks_range_and_missing_file_under_repo_dir(self):
+        src = self.folder / "src"
+        src.mkdir()
+        (src / "app.py").write_text("a\nb\nc\nd\ne\n")
+
+        self.plan.write_text(self.VALID_PLAN + "\nSee `src/app.py:1-5` and `thirdparty/lib.py:99`.\n")
+        self.assertEqual(0, self.run_check().returncode)
+
+        self.plan.write_text(self.VALID_PLAN + "\nSee `src/app.py:6` and `src/missing.py:2`.\n")
+        done = self.run_check()
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("src/app.py:6", done.stdout)
+        self.assertIn("src/missing.py:2", done.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

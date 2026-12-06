@@ -151,7 +151,8 @@ AUTOSTASH_KEYS = {"rebase.autostash", "merge.autostash"}
 # The path the stash and autostash denies name for bringing a base into unfinished work.
 MERGE_WITH_WORK_UNCOMMITTED = ("To bring a base into unfinished work, run `git merge <base>` with the work "
                                "uncommitted: git stops and changes nothing when the merge touches an edited file. If "
-                               "it stops, commit the work once /review hands back converged or deferred, then merge.")
+                               "it stops, commit the work once the review run ends done with "
+                               "credit: recorded, then merge.")
 REPO_OPTIONS = {"-C", "--git-dir", "--work-tree"}
 REPO_OPTION_PREFIXES = ("--git-dir=", "--work-tree=")
 REPO_ENV_PREFIXES = tuple(name + "=" for name in REPO_ENVIRONMENT_NAMES)

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1478 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1506 changes, 25 with a measured gain, 290 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Serialize concurrent land_lane runs and stop CI retry storms](notes/2026-12-06-serialize-concurrent-land-lane-runs-and-stop-ci.md).
+Latest change: 2026-12-06, [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md).
 
 ## Top gains
 

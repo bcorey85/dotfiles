@@ -136,8 +136,8 @@ class GateReplayTest(unittest.TestCase):
         self.assertEqual(denials, "1")
         self.assertEqual(redundant, "1")
         self.assertEqual(bypasses, "1")
-        # The bare `git stash` denial's reason is 495 characters long; 495 // 4 is 123 deny-text tokens.
-        self.assertEqual(deny_tokens, "123")
+        # The bare `git stash` denial's reason is 501 characters long; 501 // 4 is 125 deny-text tokens.
+        self.assertEqual(deny_tokens, "125")
         self.assertGreater(float(median_ms), 0.0)
 
     def test_missing_gate_file_stops_and_names_the_gate(self):

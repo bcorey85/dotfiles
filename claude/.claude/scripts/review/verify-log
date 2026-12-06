@@ -30,9 +30,9 @@ review: logs the branch-wide code-reviewer run row (stamped with a fingerprint o
 notes paths left out (`lib/notes_paths.py`; a context saved before `notesEntries` existed keeps the old
 fingerprint), so prep can tell a later code change; the tree is also credited in the reviewed-tree record, so the push
 check allows its push) and one finding row per reviewer finding. --rows is a JSON list of
-{"desc","file","line","actioned", optional "class","disposition"}; `actioned` is required and must be `fixed` or
-`skipped_fp`, except that an `ask` finding the user must rule on may stay `ask`. --findings, when given, must equal
-its length.
+{"desc","file","line","actioned", optional "class","disposition"}; `actioned` is required and must be `fixed`,
+`skipped_fp`, or `deferred` (non-blocking findings only; `[blocker]` findings and `ask` findings cannot be deferred;
+an `ask` finding the user must rule on stays `ask`). --findings, when given, must equal its length.
 A second review for a tree a branch-review row already covers logs nothing, credits that tree for the push check and
 exits 2; a tree that only an earlier-tree row plus a converged /review cover logs its rows.
 
@@ -64,7 +64,9 @@ LEADING_MARKS = r"[\s*_`]*"
 REVIEW_RESULTS = ("PASS", "PASS WITH WARNINGS", "NEEDS CHANGES")
 LEADING_INT = re.compile(r"^\s*(\d+)")
 REVIEW_OUTCOMES = ("fixed", "skipped_fp")
+DEFERRED = "deferred"
 ASK = "ask"
+BLOCKER_TAG = re.compile(r"\[blocker\]", re.IGNORECASE)
 # The session name verify-log credits its review to in the reviewed-tree record; the push check reads the shared part.
 REVIEW_SESSION = "verify-branch"
 
@@ -183,10 +185,13 @@ def load_review_findings(source):
         finding.setdefault("class", "correctness")
         finding.setdefault("disposition", "fix")
         is_open_ask = finding["disposition"] == ASK and finding["actioned"] == ASK
-        if finding["actioned"] not in REVIEW_OUTCOMES and not is_open_ask:
-            raise vc.VerifyError(f"finding {index}: actioned `{finding['actioned']}` is not allowed; the coder "
-                                 "dispatch fixes every finding, nits included. Log it `fixed`, or `skipped_fp` when "
-                                 "it is wrong; only an `ask` the user must rule on stays `ask`")
+        is_non_blocking_deferred = (finding["actioned"] == DEFERRED
+                                    and finding["disposition"] != ASK
+                                    and not BLOCKER_TAG.search(str(finding["desc"])))
+        if finding["actioned"] not in REVIEW_OUTCOMES and not is_open_ask and not is_non_blocking_deferred:
+            raise vc.VerifyError(f"finding {index}: actioned `{finding['actioned']}` is not allowed; log blocking "
+                                 "findings `fixed` or `skipped_fp` (only non-blocking findings may be `deferred`, and "
+                                 "only an `ask` the user must rule on stays `ask`)")
         finding["line"] = normalize_line(finding.get("line"), f"finding {index}")
     return findings
 

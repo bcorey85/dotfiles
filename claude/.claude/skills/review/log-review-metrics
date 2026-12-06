@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# log-review-metrics — one metrics row per /review run, written through `ledger write`
+# log-review-metrics — one metrics row per live-loop run (/code, /fix; /review runs through review_driver and writes none), written through `ledger write`
 #
 # usage: log-review-metrics key=value [key=value ...]
 #   e.g. log-review-metrics iter=2 fix=1 fixed=2 skipped_fp=1 ask=0 result=PASS

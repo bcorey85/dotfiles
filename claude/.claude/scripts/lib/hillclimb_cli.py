@@ -7,7 +7,7 @@ import read_run_store
 import transcript_pages
 
 
-def build_reads_parser(reads):
+def make_reads_parser(reads):
     parser = argparse.ArgumentParser(
         prog=reads.SCRIPT,
         description=(reads.__doc__ or "") + "\n\n" + reads.HELP_NOTE,
@@ -44,7 +44,7 @@ def build_reads_parser(reads):
 
 
 def run_cli(reads, verbs, argv=None):
-    parser = build_reads_parser(reads)
+    parser = make_reads_parser(reads)
     args = parser.parse_args(argv)
     try:
         return verbs[args.command](args)

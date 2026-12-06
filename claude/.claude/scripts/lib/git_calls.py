@@ -459,7 +459,7 @@ def quoted_text_runs_as_code(code, offset, quoted):
 
 def _ast_git_calls(command, directory, context):
     """Extract git calls via `bash_ast` (tree-sitter-bash), returning (calls, has_non_shell_runner) or None."""
-    placed = bash_ast.placed_commands(command, directory)
+    placed = bash_ast.ast_placed_commands(command, directory)
     if placed is None:
         return None
     calls = []

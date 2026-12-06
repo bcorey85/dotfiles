@@ -971,7 +971,7 @@ def _cli_context():
 
 
 def build_reads_parser():
-    return hillclimb_cli.build_reads_parser(_cli_context())
+    return hillclimb_cli.make_reads_parser(_cli_context())
 
 
 def main(argv=None):

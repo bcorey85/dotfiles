@@ -227,7 +227,7 @@ def _walk_nested_substitutions(node, parent_dir, out):
         _walk_nested_substitutions(child, parent_dir, out)
 
 
-def placed_commands(command, start_dir="."):
+def ast_placed_commands(command, start_dir="."):
     """Return list of `PlacedCommand` nodes across `command` with scoped `cd` tracking, or None if unavailable."""
     root = parse_bash(command)
     if root is None:

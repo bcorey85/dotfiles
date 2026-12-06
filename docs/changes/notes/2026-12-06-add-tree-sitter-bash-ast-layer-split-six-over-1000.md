@@ -25,7 +25,7 @@ census
 
 ## Result
 
-All six bypass cases are denied in `tests/scripts/test_bash_ast.py`, every toolkit script is under 1,000 LOC, and `bash tests/lint.sh` enforces the caps mechanically.
+All six bypass cases are denied in `tests/scripts/test_bash_ast.py`, every toolkit script is under 1,000 LOC, `tests/duplicate_code.py` passes, and `bash tests/lint.sh` enforces the caps mechanically.
 
 ## Watch
 

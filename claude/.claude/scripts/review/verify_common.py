@@ -195,25 +195,12 @@ def review_ran(repo, branch, fingerprint):
     """(ran, reason). A branch-exit code-reviewer run row that verify-log wrote (it carries REVIEW_MARKER and a tree
     fingerprint) counts when its fingerprint equals `fingerprint`. Reads REVIEW_FINDINGS_FILE (default
     ~/.claude/review-findings.jsonl)."""
-    path = _findings_path()
-    trees = []
-    if path.is_file():
-        with path.open(encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                if not isinstance(row, dict):
-                    continue
-                if (row.get("kind") == "run" and row.get("gate") == REVIEW_GATE
-                        and row.get("scope") == "branch-exit" and row.get("source") == REVIEW_MARKER
-                        and row.get("repo") == repo and row.get("branch") == branch and row.get("tree")):
-                    trees.append(row["tree"])
-
+    trees = [
+        row["tree"] for row in script_utils.read_jsonl(_findings_path())
+        if isinstance(row, dict) and row.get("kind") == "run" and row.get("gate") == REVIEW_GATE
+        and row.get("scope") == "branch-exit" and row.get("source") == REVIEW_MARKER
+        and row.get("repo") == repo and row.get("branch") == branch and row.get("tree")
+    ]
     if not trees:
         return False, f"no {REVIEW_GATE} branch-exit run row from verify-log for {repo}@{branch}"
     if fingerprint in trees:
@@ -229,19 +216,25 @@ def review_records_read(review):
 
 
 def review_state(repo, branch, fingerprint, logged_tree, top):
-    """{"read", "ran", "reason"} for the context's `review`. Reads review-findings.jsonl first; falls back to the
-    checkout's saved `logged_tree` and `reviewed_tree.shared_record_covers(top)`."""
-    ran, reason = review_ran(repo, branch, fingerprint)
-    if ran:
-        return {"read": True, "ran": True, "reason": reason}
-    if reason == TREE_DIFFERS_REASON and reviewed_tree.shared_record_covers(top):
-        return {"read": True, "ran": True, "reason": COVERED_BY_COMMIT_REVIEW_REASON, "coveredByCommitReview": True}
+    """{"read", "ran", "reason"} for the context's `review`. Reads review-findings.jsonl when present; falls back to
+    the checkout's saved `logged_tree` and `reviewed_tree.shared_record_covers(top)` when the file is absent."""
+    if _findings_path().is_file():
+        ran, reason = review_ran(repo, branch, fingerprint)
+        if ran:
+            return {"read": True, "ran": True, "reason": reason}
+        if reason == TREE_DIFFERS_REASON and reviewed_tree.shared_record_covers(top):
+            return {"read": True, "ran": True, "reason": COVERED_BY_COMMIT_REVIEW_REASON,
+                    "coveredByCommitReview": True}
+        return {"read": True, "ran": False, "reason": reason}
     if logged_tree == fingerprint:
         return {"read": False, "ran": True, "reason": "verify-log logged a review of this tree from this checkout"}
     if logged_tree and reviewed_tree.shared_record_covers(top):
         return {"read": False, "ran": True, "reason": COVERED_BY_COMMIT_REVIEW_REASON,
                 "coveredByCommitReview": True}
-    return {"read": True, "ran": False, "reason": reason}
+    if logged_tree:
+        return {"read": True, "ran": False, "reason": TREE_DIFFERS_REASON}
+    return {"read": True, "ran": False,
+            "reason": f"no {REVIEW_GATE} branch-exit run row from verify-log for {repo}@{branch}"}
 
 
 def _github_run_result(run_row, passed):

@@ -4,7 +4,6 @@
 Reads REVIEW_FINDINGS_FILE (default ~/.claude/review-findings.jsonl) and prints deferred finding rows
 (`kind == "finding"`, `actioned == "deferred"`) for the current git checkout's repo and branch.
 """
-import json
 import os
 import pathlib
 import sys
@@ -21,26 +20,11 @@ def findings_path():
 
 
 def read_deferred_rows(path, repo, branch):
-    if not path.is_file():
-        return []
-    rows = []
-    with path.open(encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(row, dict):
-                continue
-            if row.get("kind") != "finding" or row.get("actioned") != "deferred":
-                continue
-            if row.get("repo") != repo or row.get("branch") != branch:
-                continue
-            rows.append(row)
-    return rows
+    return [
+        row for row in script_utils.read_jsonl(path)
+        if isinstance(row, dict) and row.get("kind") == "finding" and row.get("actioned") == "deferred"
+        and row.get("repo") == repo and row.get("branch") == branch
+    ]
 
 
 def main():

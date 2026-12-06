@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-Deleted `claude/.claude/scripts/lib/ledger_cli.py`, switched `ledger_deferred.py` and `verify_common.review_ran` to read `~/.claude/review-findings.jsonl` directly, removed `missing_ledger_warning()` from `review_fix.py` and ledger checks from `claude-doctor.sh`, and updated `/audit` (`review.md`, `skills.md`) and `claude/.claude/README.md` to use flat JSONL logs.
+Deleted `claude/.claude/scripts/lib/ledger_cli.py`, switched `ledger_deferred.py` and `verify_common.review_ran` to read `~/.claude/review-findings.jsonl` via `script_utils.read_jsonl`, removed `missing_ledger_warning()` from `review_fix.py` and ledger checks from `claude-doctor.sh`, and updated `/audit` (`review.md`, `skills.md`) and `claude/.claude/README.md` to use flat JSONL logs.
 
 ## Evidence
 

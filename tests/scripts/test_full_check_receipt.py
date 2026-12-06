@@ -14,7 +14,6 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
-import capped_review
 import check_scope
 import full_check
 import full_check_receipt
@@ -656,12 +655,6 @@ class SettingSkippedReceiptTest(ReceiptTestCase):
         self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
         self.assertEqual(full_check_receipt.receipt_problem(self.repo), self.SETTING_PROBLEM)
         self.assertEqual(verify_common.full_check_state(self.repo), {"valid": False, "reason": self.SETTING_PROBLEM})
-
-    def test_a_capped_packet_stays_capped_on_it(self):
-        packet = {"status": capped_review.CAP_REACHED, "blockers": [], "findings_remaining": [], "open_classes": [],
-                  "unrun_reviewer": False, "full_check": full_check.PASSED, "full_check_tree": ""}
-
-        self.assertEqual(capped_review.effective_status(packet, self.repo), capped_review.CAP_REACHED)
 
     def test_the_hand_back_gate_alone_accepts_it(self):
         reason = loop_transcript.missing_receipt_reason(ReviewedRepo(self.repo), self.repo)

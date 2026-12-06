@@ -103,22 +103,22 @@ class PlanEditAndRelayCountsTests(unittest.TestCase):
         (phase_dir / "stop.md").write_text(
             "Phase 1 complete. All 7 findings handled.\n\nTo go on: /code resume\n"
         )
-        packet = {
-            "status": "converged",
-            "iter": 1,
-            "fixed": [{"finding": f"fix {i}", "file_line": f"a.py:{i}"} for i in range(1, 5)],
-            "skipped_fp": [{"item": "skip 1", "reason": "false positive", "file_line": "a.py:5", "class": "bug"}],
-            "blockers": [],
-            "findings_remaining": [],
-            "ask": [],
-            "class_closure": "closed",
-            "files_touched": ["a.py"],
-            "nit": [
-                {"finding": "nit 1", "file_line": "a.py:6"},
-                {"finding": "nit 2", "file_line": "a.py:7"},
+        result = {
+            "action": "done",
+            "reason": "no_actionable_findings",
+            "fixed": [{"id": f"f{i}", "file": "a.py", "line": i, "title": f"fix {i}"} for i in range(1, 5)],
+            "skipped": [{"id": "s1", "file": "a.py", "line": 5, "title": "skip 1"}],
+            "advisory": [
+                {"id": "a1", "file": "a.py", "line": 6, "title": "nit 1"},
+                {"id": "a2", "file": "a.py", "line": 7, "title": "nit 2"},
             ],
+            "rejected": [],
+            "open": [],
+            "blocker": None,
+            "failed_check": None,
+            "credit": "recorded",
         }
-        (phase_dir / "review.out").write_text(json.dumps(packet) + "\n")
+        (phase_dir / "review-result.json").write_text(json.dumps(result) + "\n")
 
         relayed = self._run(CODE_RELAY, cwd=repo)
         self.assertEqual(relayed.returncode, 0, relayed.stderr)

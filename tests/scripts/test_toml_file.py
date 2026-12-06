@@ -139,7 +139,7 @@ class Python310Test(unittest.TestCase):
     def test_the_stand_in_finds_every_entry_script_the_work_machine_crashed_on(self):
         names = {pathlib.Path(script).name for script in toolkit_python_files()}
 
-        self.assertLessEqual({"review_fix.py", "gate_commands.py", "code_review_start.py", "plan_check.py"}, names)
+        self.assertLessEqual({"gate_commands.py", "plan_check.py"}, names)
 
     def test_a_repo_with_toml_config_takes_the_no_config_path_with_a_note(self):
         scratch = tempfile.TemporaryDirectory()

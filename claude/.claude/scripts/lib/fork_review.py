@@ -40,15 +40,16 @@ SKILL_BASE = re.compile(rf"\A{re.escape(script_utils.SKILL_BASE_MARKER)} \S*/ski
 # A write target that is one variable: `$f` or `${f}`.
 WHOLE_VARIABLE = re.compile(r"\$\{?(?P<name>\w+)\}?")
 
+REVIEW_DRIVER_SCRIPT = "review_driver.py"
 CODE_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "code"
+REVIEW_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "review"
 
 REASON = ("This /code run dispatched a coder for a phase but ran no review of it and wrote no stop. If a coder of this "
           "phase is still running, wait for it with "
           f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {WAIT_AGENT_VERB} <id>` first; then "
           "run step 5 of the /code skill now: run "
-          f"`python3 {CODE_SCRIPTS_DIR / REVIEW_START_SCRIPT}` as that step says, then "
-          f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {WAIT_REVIEW_VERB}`. If the run must stop before its review, "
-          f"write the stop to `<run folder>/{STOP_FILE}` first.")
+          f"`python3 {REVIEW_SCRIPTS_DIR / REVIEW_DRIVER_SCRIPT}` as that step says. If the run must stop before its "
+          f"review, write the stop to `<run folder>/{STOP_FILE}` first.")
 
 
 class Segment(NamedTuple):
@@ -113,6 +114,9 @@ def read_bash_call(segments, line_number, command):
     segment = segments[-1]
     if writes_stop_file(command):
         segment.stop_lines.append(line_number)
+    if script_call_arguments(command, REVIEW_DRIVER_SCRIPT):
+        segment.review_start_lines.append(line_number)
+        segment.review_wait_lines.append(line_number)
     if script_call_arguments(command, REVIEW_START_SCRIPT):
         segment.review_start_lines.append(line_number)
 

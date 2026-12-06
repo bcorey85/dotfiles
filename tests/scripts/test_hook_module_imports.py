@@ -1,4 +1,4 @@
-"""A lib module and handback.py never import a hook module: a hook imports them, so the import would be a cycle, and a
+"""A lib module never imports a hook module: a hook imports lib, so the import would be a cycle, and a
 hook's own checks would load inside every importer."""
 import ast
 import json
@@ -9,9 +9,6 @@ import unittest
 import toolkit_paths
 
 HOOK_SCRIPT = re.compile(r"scripts/[\w/-]+\.py")
-HANDBACK = toolkit_paths.REVIEW_DIR / "handback.py"
-# handback.py is the registered hook command; it hands `hook ...` to handback_hook.py, which imports it back.
-DISPATCHED_HOOKS = {"handback": ("handback_hook",)}
 
 
 def hook_modules():
@@ -19,8 +16,7 @@ def hook_modules():
     settings = json.loads((toolkit_paths.CLAUDE_DIR / "settings.json").read_text())
     commands = [hook.get("command", "") for entries in settings.get("hooks", {}).values()
                 for entry in entries for hook in entry.get("hooks", [])]
-    modules = {pathlib.Path(script).stem for command in commands for script in HOOK_SCRIPT.findall(command)}
-    return modules | {"handback_hook"}
+    return {pathlib.Path(script).stem for command in commands for script in HOOK_SCRIPT.findall(command)}
 
 
 def imported_modules(path):
@@ -52,7 +48,7 @@ def import_closure(roots, hooks):
 
 class HookModuleImportTest(unittest.TestCase):
     def test_settings_name_the_review_hooks(self):
-        self.assertLessEqual({"handback", "open_child_gate"}, hook_modules())
+        self.assertLessEqual({"open_child_gate"}, hook_modules())
 
     def test_settings_register_no_gate_for_the_deleted_review_loop_agent_and_no_missing_script(self):
         settings = json.loads((toolkit_paths.CLAUDE_DIR / "settings.json").read_text())
@@ -64,19 +60,14 @@ class HookModuleImportTest(unittest.TestCase):
         self.assertNotIn("review_loop_gate", hook_modules())
         self.assertEqual(missing, [])
 
-    def test_handback_closure_holds_its_review_and_lib_imports(self):
-        closure_names = {path.name for path in import_closure([HANDBACK], hook_modules())}
-
-        self.assertLessEqual({"handback.py", "full_check.py", "handback_store.py", "loop_transcript.py"}, closure_names)
-
-    def test_no_lib_module_or_handback_imports_a_hook_module(self):
+    def test_no_lib_module_imports_a_hook_module(self):
         hooks = hook_modules()
-        roots = [HANDBACK, *toolkit_paths.LIB_DIR.glob("*.py")]
+        roots = list(toolkit_paths.LIB_DIR.glob("*.py"))
         importers = sorted(import_closure(roots, hooks))
 
         offenders = []
         for path in importers:
-            exempt_hooks = {path.stem, *DISPATCHED_HOOKS.get(path.stem, ())}
+            exempt_hooks = {path.stem}
             offenders += [f"{path.name} imports {module}"
                           for module in sorted(imported_modules(path) & (hooks - exempt_hooks))]
 

@@ -555,13 +555,9 @@ def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
     check_land_lane(payload, command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
     check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_source)
-    push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
     check_masked_commit(command)
-    if push_notes:
-        # Every rule has passed, so no denial follows this JSON line.
-        hook_input.emit_added_context("PreToolUse", "\n".join(push_notes))
 
 
 def check_land_lane(payload, command):
@@ -771,41 +767,6 @@ def moved_head_before(call, calls, folder):
         if git_destructive_calls.moves_head(earlier, names_tracked_path):
             return True
     return False
-
-
-def check_push_asks(command, calls, judged_pushes, payload_cwd):
-    """Rule 8, second part: a `git push` that sends the checked-out branch, when that branch holds an unruled phase
-    ask (push_asks.py). `gh pr create`, a push the gate could not place, a push after a `switch` or HEAD-moving
-    `checkout` earlier in the command and folder, and any other push form pass unchecked. A denial raises, except for
-    a `git push` that `push_is_notes_only` passes. Returns the notes of batches that hold a user-only ask, for the
-    caller to hand on. push_asks is imported only when the command sends the branch."""
-    judged = []
-    for directory, call in judged_pushes:
-        if call is None or not call.placed:
-            continue
-        folder = repo_folder_of_call(call, directory)
-        if moved_head_before(call, calls, folder):
-            continue
-        if push_sends_checked_out_branch(call, folder):
-            judged.append((folder, call))
-    if not judged:
-        return []
-    gate_file = os.path.realpath(__file__)
-    gates_dir = os.path.dirname(gate_file)
-    scripts_dir = os.path.dirname(gates_dir)
-    sys.path.insert(0, os.path.join(scripts_dir, "review"))
-    import push_asks
-    notes = []
-    for folder, call in judged:
-        standing = push_asks.asks_against_push(folder)
-        if standing.note and standing.note not in notes:
-            notes.append(standing.note)
-        if not standing.denial:
-            continue
-        if push_is_notes_only(command, call, payload_cwd):
-            continue
-        raise DenyError(standing.denial)
-    return notes
 
 
 def _word_has_shell_expansion(raw_word):

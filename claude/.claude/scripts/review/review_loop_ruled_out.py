@@ -16,7 +16,10 @@ RULED_OUT_REASON = "the user ruled the file out of scope"
 # `out-of-scope/` copies the dirty files outside the pass's scope.
 BACKUP_FOLDER = "pass-backup"
 # A move or rename takes the old path away, so a coder's `git mv` is a deletion of it that the finding names.
-DELETION_WORD = r"(?:delet|remov|mov|renam)\w*"
+DELETION_WORD = r"(?:delet|remov|mov|renam)\w*|drop(?:ping|ped)?"
+FILE_ADJECTIVE = (
+    r"(?:the|this|stale|old|duplicate|unused|extra|flat|stray|leftover|redundant|obsolete|cop(?:y|ies)|files?)"
+)
 
 # One note per coder pass that changed a ruled-out file or deleted a file of the diff, for the packet's tool_fault.
 RULED_OUT_FAULTS = []
@@ -63,9 +66,11 @@ def names_deletion(finding_texts, path, root):
     token_start, token_end = finding_paths.PATH_TOKEN_START, finding_paths.PATH_TOKEN_END
     other_path = rf"`?{script_utils.PATH_TEXT}`?"
     list_prefix = rf"(?:{other_path}\s*(?:,\s*(?:and\s+)?|\band\s+))*"
-    as_object = rf"{DELETION_WORD}\s+(?:the\s+)?(?:files?\s+)?{list_prefix}`?{token_start}{escaped}`?{token_end}"
-    as_subject = rf"{token_start}{escaped}`?\s+(?:is|should\s+be|can\s+be)\s+{DELETION_WORD}"
-    pattern = re.compile(f"{as_object}|{as_subject}", re.IGNORECASE)
+    as_object = rf"(?:{DELETION_WORD})\s+(?:{FILE_ADJECTIVE}\s+)*{list_prefix}`?{token_start}{escaped}`?{token_end}"
+    as_subject = rf"{token_start}{escaped}`?\s+(?:is|should\s+be|can\s+be)\s+(?:{DELETION_WORD})"
+    as_lead_file = (rf"^\s*(?:[-*]\s+|\d+\.\s+)?`?{token_start}{escaped}`?(?::\d+)?{token_end}"
+                    rf".*?\b(?:{DELETION_WORD})\s+(?:this|the)\s+(?:{FILE_ADJECTIVE}\s+)*file\b")
+    pattern = re.compile(f"{as_object}|{as_subject}|{as_lead_file}", re.IGNORECASE)
     return any(pattern.search(text) for text in finding_paths.texts_relative_to(finding_texts, root))
 
 

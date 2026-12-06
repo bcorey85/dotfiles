@@ -484,6 +484,23 @@ class RuledOutLoopTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
             with self.subTest(finding_text):
                 self.assertTrue(review_loop_ruled_out.names_deletion([finding_text], "lib.py", "/repo"))
 
+    def test_a_stale_copy_drop_or_lead_file_deletion_finding_matches_without_matching_in_file_edits(self):
+        for finding_text in (
+            "drop lib.py",
+            "lib.py should be dropped",
+            "remove the stale flat copy lib.py",
+            "lib.py:1 [duplication] stale flat copy shadows lib/index.py; remove this file",
+        ):
+            with self.subTest(should_match=finding_text):
+                self.assertTrue(review_loop_ruled_out.names_deletion([finding_text], "lib.py", "/repo"))
+        for finding_text in (
+            "lib.py:10 remove unused import",
+            "lib.py:10 unused helper foo(); delete it",
+            "delete unused import in lib.py",
+        ):
+            with self.subTest(should_not_match=finding_text):
+                self.assertFalse(review_loop_ruled_out.names_deletion([finding_text], "lib.py", "/repo"))
+
     def test_a_directory_a_pass_made_at_a_ruled_out_path_is_left_in_place_and_noted(self):
         review_loop_ruled_out.RULED_OUT_FAULTS.clear()
         self.addCleanup(review_loop_ruled_out.RULED_OUT_FAULTS.clear)

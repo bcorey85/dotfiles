@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1487 changes
+1490 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -80,6 +80,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [review_driver hands every protected-file ask to the user](notes/2026-12-06-review-driver-hands-every-protected-file-ask-to.md) [script/review-core] With --rule-asks, an ask on a protected file (CLAUDE.md, settings.json and the harness's other protected files) goes to the user and never to the headless ruler.
+* [review_core keeps the coder's skip reasons across a failing check or a no-change pass](notes/2026-12-06-review-core-keeps-the-coder-s-skip-reasons-across.md) [script/review-core] A finding the coder skipped stays skipped with its reason when the check fails after the fix pass, and when the coder changed nothing, in place of reading as fixed or open.
+* [review_core keeps a stopped loop's reason when an ask is ruled](notes/2026-12-06-review-core-keeps-a-stopped-loop-s-reason-when-an.md) [script/review-core] A ruling on an ask after the loop stopped at its round cap no longer rewrites the stop to all_asks_rejected or reopens a fix pass, so a capped loop with a rejected ask no longer earns review credit.
 * [review_driver's fixer edits a wrong comment, never the code](notes/2026-12-06-review-driver-s-fixer-edits-a-wrong-comment-never.md) [script/review-core] The review_driver fix brief tells the coder to fix a wrong, stale or misleading comment by editing or deleting it, never by changing code behavior to make the comment true.
 * [review_driver loads the coder's preloaded skills](notes/2026-12-06-review-driver-loads-the-coder-s-preloaded-skills.md) [script/review-core] Each harness call appends the agent's preloaded skills from script_utils.preloaded_skills_prompt: a system-prompt append for claude, a prompt prefix for agy.
 * [review_core stops when a fix pass guts the change](notes/2026-12-06-review-core-stops-when-a-fix-pass-guts-the-change.md) [script/review-core] A fix pass that removes half or more of the change's added lines stops the loop with fix_gutted_change, through live change_removal.is_gutted.

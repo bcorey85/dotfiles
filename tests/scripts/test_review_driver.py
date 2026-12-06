@@ -11,9 +11,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from toolkit_paths import REVIEW_DIR
+from toolkit_paths import LIB_DIR, REVIEW_DIR
+
+sys.path.insert(0, str(LIB_DIR))
+import reviewed_tree
 
 SCRIPT = os.environ.get("REVIEW_DRIVER_SCRIPT", str(REVIEW_DIR / "review_driver.py"))
 CORE = Path(SCRIPT).with_name("review_core.py")
@@ -34,6 +38,15 @@ else:
     with open(os.environ["CODER_PROMPT_FILE"], "w", encoding="utf-8") as handle:
         handle.write(prompt)
     print(json.dumps({"result": "Edited the comment."}))
+"""
+
+SCRIPTED_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+if "--json-schema" not in args:
+    print(json.dumps({"result": "done"}))
+    sys.exit(0)
+print(json.dumps({"structured_output": {"findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]"))}}))
 """
 
 
@@ -149,6 +162,38 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertTrue(result["open"])
         self.assertFalse(os.path.exists(os.path.join(home, ".claude", "state", "review-gate")))
 
+    def scripted_env(self, root, **extra):
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, SCRIPTED_CLAUDE)
+        os.chmod(fake, 0o755)
+        return {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "HOME": os.path.join(root, "home"),
+            "CLAUDE_CODE_SESSION_ID": "driver-test",
+            **extra,
+        }
+
+    def run_driver(self, root, repo, env, *extra_args):
+        return subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--state", os.path.join(root, "state.json"),
+             "--agents-dir", os.path.join(root, "agents"), *extra_args],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def test_clean_end_records_review_credit_the_push_check_reads(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        proc = self.run_driver(root, repo, env)
+
+        self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
+        with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
+            self.assertTrue(reviewed_tree.is_reviewed("driver-test", repo))
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,8 +24,10 @@ import sys
 from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
+import change_added_ranges
 import change_removal
 import review_loop_plan
+import reviewed_tree
 import script_utils
 import source_paths
 import standing_rulings
@@ -41,6 +43,10 @@ MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
 STRAY_FILES = "stray_files"
 SKIPPED = "skipped"
+EMPTY_DIFF = "empty_diff"
+CLEAN = "clean"
+FIX_REMOVED_CHANGE = "fix_removed_change"
+NO_CODE_CHANGE = "no_code_change"
 FIX_DIFF_LINE = (
     "Round-one fix diff (what the coder changed since the first review; read it, and review only "
     "the owned files under Review scope (this round)): "
@@ -91,24 +97,31 @@ def resolve_commit(repo, ref):
     return core_git(repo, "rev-parse", ref).strip()
 
 
+def added_line_count(repo, base_commit, untracked):
+    """Lines the work tree adds against the base; an untracked file counts whole."""
+    added_ranges = change_added_ranges.change_added_ranges(repo, base_commit)
+    if added_ranges is None:
+        raise RuntimeError(f"git could not read the lines added against {base_commit}")
+    total = 0
+    for rel_path, spans in added_ranges.items():
+        if rel_path in untracked:
+            total += len(change_added_ranges.read_untracked(repo, rel_path).lines)
+            continue
+        total += sum(last - first + 1 for first, last in spans)
+    return total
+
+
 def diff_summary(repo, base_commit):
     numstat = core_git(repo, "diff", "--numstat", base_commit)
     files = []
-    added_lines = 0
     for line in numstat.splitlines():
         parts = line.split("\t")
         if len(parts) < 3:
             continue
-        add_str, rel_path = parts[0], parts[2]
-        files.append(rel_path)
-        if add_str.isdigit():
-            added_lines += int(add_str)
-    untracked = untracked_names(repo)
-    for rel_path in untracked:
-        abs_path = os.path.join(repo, rel_path)
-        if os.path.isfile(abs_path):
-            with open(abs_path, encoding="utf-8", errors="replace") as handle:
-                added_lines += sum(1 for _ in handle)
+        files.append(parts[2])
+    untracked = script_utils.untracked_paths(repo)
+    if untracked is None:
+        raise RuntimeError("git could not list the untracked files")
     added_tracked = [
         line.split("\t", 1)[1]
         for line in core_git(repo, "diff", "--name-status", "--diff-filter=A", base_commit).splitlines()
@@ -118,14 +131,8 @@ def diff_summary(repo, base_commit):
         "files": sorted(set(files) | set(untracked)),
         "new_files": sorted(set(added_tracked) | set(untracked)),
         "untracked": untracked,
-        "added_lines": added_lines,
+        "added_lines": added_line_count(repo, base_commit, set(untracked)),
     }
-
-
-def untracked_names(repo):
-    status_out = core_git(repo, "status", "--porcelain", "-uall")
-    found = [line[3:].strip() for line in status_out.splitlines() if line.startswith("?? ")]
-    return sorted(set(found))
 
 
 def snapshot_untracked(repo, paths):
@@ -151,17 +158,6 @@ def file_digests(repo, rel_paths):
     return digests
 
 
-def diff_fingerprint(repo, base_commit):
-    head = resolve_commit(repo, "HEAD")
-    diff_text = core_git(repo, "diff", base_commit)
-    status_text = core_git(repo, "status", "--porcelain", "-uall")
-    untracked = untracked_names(repo)
-    untracked_digests = file_digests(repo, untracked)
-    untracked_lines = "\n".join(f"{path}:{untracked_digests.get(path)}" for path in untracked)
-    payload = f"{head}\n{status_text}\n{untracked_lines}\n{diff_text}".encode("utf-8", errors="replace")
-    return hashlib.sha256(payload).hexdigest()[:16]
-
-
 def code_reviewers(summary, round_num):
     """Round one splits code review into two lensed code-reviewers on a multi-file diff, as live /review does."""
     files = summary["files"]
@@ -173,8 +169,7 @@ def code_reviewers(summary, round_num):
 
 def select_reviewers(summary, round_num=1):
     reviewers = code_reviewers(summary, round_num)
-    has_test = any("test" in os.path.basename(p).lower() or "/tests/" in f"/{p}" for p in summary["files"])
-    if has_test:
+    if any(source_paths.is_test_path(rel_path) for rel_path in summary["files"]):
         reviewers.append("test-reviewer")
     if round_num == 1 and (summary["added_lines"] >= SMELL_MIN_ADDED_LINES or summary["new_files"]):
         reviewers.append("smell-reviewer")
@@ -234,7 +229,7 @@ def next_action(state):
     pending_asks = [f for f in state["findings"] if f["status"] == "ask"]
     if pending_asks:
         return {"action": "ask", "round": state["round"], "asks": pending_asks, "notes": state.get("notes")}
-    reason = state.get("done_reason", "clean")
+    reason = state.get("done_reason", CLEAN)
     return {
         "action": "done",
         "round": state["round"],
@@ -266,14 +261,12 @@ def gutted_blocker(state):
     saved = state.get("change_at_start")
     if not saved:
         return None
-    change = object.__new__(review_loop_plan.ChangeUnderReview)
-    change.repo = state["repo"]
-    change.start = saved["start"]
-    change.added = {rel_path: Counter(lines) for rel_path, lines in saved["added"].items()}
-    change.start_texts = {
+    added = {rel_path: Counter(lines) for rel_path, lines in saved["added"].items()}
+    start_texts = {
         rel_path: script_utils.git_output(state["repo"], "show", f"{saved['tree']}:{rel_path}") or ""
         for rel_path in saved["files"]
     }
+    change = review_loop_plan.ChangeUnderReview.from_saved(state["repo"], saved["start"], added, start_texts)
     removed, written = change.removal()
     if not change_removal.is_gutted(change.added, removed, written):
         return None
@@ -289,7 +282,7 @@ def command_start(args):
         "base": args.base,
         "base_commit": base_commit,
         "start_head": resolve_commit(repo, "HEAD"),
-        "last_fingerprint": diff_fingerprint(repo, base_commit),
+        "last_fingerprint": reviewed_tree.work_tree_fingerprint(repo, base=base_commit),
         "last_digests": file_digests(repo, summary["files"]),
         "last_fix_files": [],
         "scope_files": list(summary["files"]),
@@ -304,7 +297,7 @@ def command_start(args):
         "max_rounds": args.max_rounds,
         "round": 1,
         "phase": "review" if summary["files"] else "done",
-        "done_reason": None if summary["files"] else "empty_diff",
+        "done_reason": None if summary["files"] else EMPTY_DIFF,
         "diff": summary,
         "reviewers": select_reviewers(summary, round_num=1),
         "findings": [],
@@ -402,9 +395,10 @@ def command_record(args):
         added += 1
 
     has_actionable = any(f["status"] in ("fix", "ask") for f in state["findings"])
-    state["phase"] = "fix" if has_actionable else "done"
-    if not has_actionable:
-        state["done_reason"] = NO_ACTIONABLE_FINDINGS
+    if has_actionable:
+        state["phase"] = "fix"
+    else:
+        stop(state, NO_ACTIONABLE_FINDINGS, None)
     state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
     save_state(args.state, state)
     out = {"added": added, "dropped_missing_files": dropped_missing, "next": next_action(state)}
@@ -422,9 +416,13 @@ def command_rule(args):
     matched["status"] = "fix" if args.decision == "accept" else "rejected"
     if args.reason:
         matched["ruling_reason"] = args.reason
+    loop_stopped = state["phase"] == "done" and state.get("done_reason") != ALL_ASKS_REJECTED
     has_actionable = any(f["status"] in ("fix", "ask") for f in state["findings"])
-    state["phase"] = "fix" if has_actionable else "done"
-    state["done_reason"] = None if has_actionable else ALL_ASKS_REJECTED
+    if not loop_stopped and has_actionable:
+        state["phase"] = "fix"
+        state["done_reason"] = None
+    elif not loop_stopped:
+        stop(state, ALL_ASKS_REJECTED, None)
     save_state(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
@@ -548,8 +546,7 @@ def record_check_failure(state, check_result):
     state["failed_check_passes"] = state.get("failed_check_passes", 0) + 1
     if state["failed_check_passes"] <= MAX_CHECK_FIX_PASSES:
         return {"action": "fix_checks", "round": state["round"], "check": check_result}
-    state["phase"] = "done"
-    state["done_reason"] = CHECK_STILL_FAILING
+    stop(state, CHECK_STILL_FAILING, None)
     return next_action(state)
 
 
@@ -593,15 +590,19 @@ def write_fix_diff(state, state_path):
     return diff_path
 
 
-def settle_fixes(state, skips):
+def apply_skips(state, skips):
+    """Marks each open fix finding the coder skipped as SKIPPED with its reason."""
     for item in state["findings"]:
-        if item["status"] != "fix":
-            continue
-        if item["id"] in skips:
+        if item["status"] == "fix" and item["id"] in skips:
             item["status"] = SKIPPED
             item["skip_reason"] = skips[item["id"]]
-            continue
-        item["status"] = "fixed"
+
+
+def settle_fixes(state, skips):
+    apply_skips(state, skips)
+    for item in state["findings"]:
+        if item["status"] == "fix":
+            item["status"] = "fixed"
 
 
 def stop(state, reason, blocker):
@@ -612,7 +613,8 @@ def stop(state, reason, blocker):
 
 def command_verify(args):
     state = load_state(args.state)
-    skips = read_skips(args.skipped)
+    pending_skips = state.setdefault("pending_skips", {})
+    pending_skips.update(read_skips(args.skipped))
     repo = state["repo"]
     base_commit = state["base_commit"]
     fix_targets = {f["file"] for f in state["findings"] if f["status"] == "fix"}
@@ -622,7 +624,7 @@ def command_verify(args):
     restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), fix_targets)
     out = {"reverted_outside_scope": reverted, "kept_outside_scope": kept, "restored_untracked": restored}
 
-    new_fp = diff_fingerprint(repo, base_commit)
+    new_fp = reviewed_tree.work_tree_fingerprint(repo, base=base_commit)
     changed_since_review = new_fp != state["last_fingerprint"]
     out["changed_since_review"] = changed_since_review
     summary = diff_summary(repo, base_commit)
@@ -650,11 +652,10 @@ def command_verify(args):
         state["failed_check_passes"] = 0
 
     if changed_since_review and not summary["files"]:
-        state["phase"] = "done"
-        state["done_reason"] = "fix_removed_change"
+        stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
         changed_files, now_digests = summary_files_changed(repo, summary["files"], state.get("last_digests", {}))
-        settle_fixes(state, skips)
+        settle_fixes(state, pending_skips)
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp
         state["last_digests"] = now_digests
@@ -668,11 +669,11 @@ def command_verify(args):
             state["phase"] = "review"
         else:
             state["reviewers"] = select_reviewers(summary, round_num=state["round"])
-            state["phase"] = "done"
-            state["done_reason"] = MAX_ROUNDS_REACHED
+            stop(state, MAX_ROUNDS_REACHED, None)
     else:
-        state["phase"] = "done"
-        state["done_reason"] = "no_code_change"
+        apply_skips(state, pending_skips)
+        stop(state, NO_CODE_CHANGE, None)
+    state["pending_skips"] = {}
 
     save_state(args.state, state)
     print(json.dumps({**out, "next": next_action(state)}, indent=2))

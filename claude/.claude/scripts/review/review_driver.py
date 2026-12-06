@@ -17,9 +17,8 @@ import sys
 import tempfile
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
+import capped_review
 import coder_report
-import full_check
-import full_check_receipt
 import plan_format
 import review_core
 import review_launch
@@ -85,23 +84,23 @@ RULINGS_SCHEMA = {
 }
 
 
-def load_role_tools(agents_dir, role):
+def read_role_file(agents_dir, role):
+    """The raw text of the role's agent file, or "" with no agents dir or no such file."""
     if not agents_dir:
+        return ""
+    role_path = os.path.join(agents_dir, f"{role}.md")
+    if not os.path.isfile(role_path):
+        return ""
+    with open(role_path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def load_role_tools(agents_dir, role):
+    tools_value = script_utils.frontmatter_value(read_role_file(agents_dir, role), "tools")
+    if not tools_value:
         return None
-    path = os.path.join(agents_dir, f"{role}.md")
-    if not os.path.isfile(path):
-        return None
-    with open(path, encoding="utf-8") as handle:
-        lines = handle.read().splitlines()
-    if not lines or lines[0].strip() != "---":
-        return None
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
-        if line.startswith("tools:"):
-            names = [part.strip() for part in line.split(":", 1)[1].split(",") if part.strip()]
-            return ",".join(names) if names else None
-    return None
+    names = [part.strip() for part in tools_value.split(",") if part.strip()]
+    return ",".join(names) if names else None
 
 
 def run_core(*args):
@@ -201,14 +200,7 @@ def strip_output_format(text):
 
 
 def load_role_instructions(agents_dir, role):
-    if not agents_dir:
-        return ""
-    path = os.path.join(agents_dir, f"{role}.md")
-    if not os.path.isfile(path):
-        return ""
-    with open(path, encoding="utf-8") as handle:
-        raw = handle.read()
-    return strip_output_format(strip_frontmatter(raw))
+    return strip_output_format(strip_frontmatter(read_role_file(agents_dir, role)))
 
 
 def base_role(role):
@@ -217,13 +209,7 @@ def base_role(role):
 
 def load_reviewer_instructions(agents_dir, role):
     """The whole role file but its frontmatter: its Output Format section holds the defect bar."""
-    if not agents_dir:
-        return ""
-    path = os.path.join(agents_dir, f"{role}.md")
-    if not os.path.isfile(path):
-        return ""
-    with open(path, encoding="utf-8") as handle:
-        return strip_frontmatter(handle.read())
+    return strip_frontmatter(read_role_file(agents_dir, role))
 
 
 def preloaded_skills(agents_dir, role):
@@ -374,8 +360,15 @@ def rule_asks_prompt(asks, notes=None):
 
 
 def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
-    """Rules each ask not yet handed to the user; adds the ids the ruler hands to the user to `user_asks`."""
+    """Rules each ask not yet handed to the user; an ask on a protected file and each id the ruler hands to the user go
+    to `user_asks`."""
+    protected = HARNESS_PROTECTED_FILES.get(harness, ())
+    for ask in action["asks"]:
+        if review_core.is_protected_file(ask["file"], protected):
+            user_asks.add(ask["id"])
     asks = [ask for ask in action["asks"] if ask["id"] not in user_asks]
+    if not asks:
+        return action
     schema_json = json.dumps(RULINGS_SCHEMA, separators=(",", ":"))
     reply = invoke_harness(
         harness,
@@ -437,7 +430,7 @@ def drive_review(
     notes=None,
     plan=None,
     phase=None,
-    max_rounds=2,
+    max_rounds=review_core.DEFAULT_MAX_ROUNDS,
     model=None,
     review_model=None,
     fix_model=None,
@@ -493,7 +486,7 @@ def drive_review(
 
 def credit_refusal(action, repo):
     """None when the loop's last action earns the reviewed-tree credit, else why it does not. A capped loop earns it
-    only with a passed full check of the tree as it stands, as capped_review.effective_status reads a capped packet."""
+    only when capped_review.effective_status reads it as deferred."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:
@@ -505,8 +498,16 @@ def credit_refusal(action, repo):
         return None
     if reason != review_core.MAX_ROUNDS_REACHED:
         return f"the loop ended {reason}"
-    receipt = full_check_receipt.valid_receipt(repo)
-    if receipt is None or receipt["result"] != full_check.PASSED:
+    capped_packet = {
+        "status": capped_review.CAP_REACHED,
+        "blockers": [],
+        "findings_remaining": [],
+        "open_classes": [],
+        "unrun_reviewer": [],
+        "full_check": None,
+        "full_check_tree": None,
+    }
+    if capped_review.effective_status(capped_packet, repo) != capped_review.DEFERRED:
         return "the loop hit its round cap with no passed full check of the final tree"
     return None
 
@@ -555,7 +556,7 @@ def main(argv=None):
         help="repo-relative plan path for the reviewer brief; default: the code-phase run file's plan, as live /review",
     )
     parser.add_argument("--phase", default=None, help="the plan phase under review")
-    parser.add_argument("--max-rounds", type=int, default=2)
+    parser.add_argument("--max-rounds", type=int, default=review_core.DEFAULT_MAX_ROUNDS)
     parser.add_argument("--model", default=None, help="override model for all roles")
     parser.add_argument("--review-model", default=None, help="override model for reviewer roles")
     parser.add_argument("--fix-model", default=None, help="override model for coder fix passes")

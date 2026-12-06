@@ -16,7 +16,7 @@
   },
   "review": {
     "max_files": 74,
-    "max_lines": 21193,
+    "max_lines": 21205,
     "reason": "review_core.py and review_driver.py moved in from scripts/ when /review switched to review_core (2026-12-06)"
   },
   "telemetry": {

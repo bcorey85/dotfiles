@@ -169,6 +169,8 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         rc, rec, _ = run_core("record", "--state", state, "--in", fpath)
         self.assertEqual(rc, 0)
         self.assertEqual(rec["next"]["action"], "ask")
+        self.assertEqual([ask["file"] for ask in rec["next"]["asks"]], ["CLAUDE.md"])
+        self.assertNotIn("fixes", rec["next"])
 
     def test_fix_that_reverts_entire_change_stops_with_fix_removed_change(self):
         root, repo = self.make_repo()
@@ -286,6 +288,86 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         _, ver, _ = run_core("verify", "--state", state)
         self.assertEqual(ver["next"]["action"], "review")
         self.assertEqual(ver["next"]["round"], 2)
+
+    def capped_loop_with_open_ask(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--max-rounds", "1")
+        fpath = os.path.join(root, "f.json")
+        write_findings(
+            fpath,
+            [
+                {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"},
+                {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"},
+            ],
+        )
+        run_core("record", "--state", state, "--in", fpath)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
+        _, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(ver["next"]["action"], "ask")
+        with open(state, encoding="utf-8") as handle:
+            findings = json.load(handle)["findings"]
+        ask_id = next(item["id"] for item in findings if item["title"] == "Floats?")
+        return state, ask_id
+
+    def test_reject_after_round_cap_keeps_the_cap_reason(self):
+        state, ask_id = self.capped_loop_with_open_ask()
+        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "reject", "--reason", "no")
+        self.assertEqual(ruled["next"]["action"], "done")
+        self.assertEqual(ruled["next"]["reason"], "max_rounds_reached")
+
+    def record_two_fixes(self, check=None):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        args = ["start", "--repo", repo, "--base", "HEAD", "--state", state]
+        if check:
+            args += ["--check", check]
+        run_core(*args)
+        fpath = os.path.join(root, "f.json")
+        write_findings(
+            fpath,
+            [
+                {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"},
+                {"file": "app.py", "line": 1, "severity": "fix", "title": "Name", "detail": "rename"},
+            ],
+        )
+        run_core("record", "--state", state, "--in", fpath)
+        with open(state, encoding="utf-8") as handle:
+            ids = {item["title"]: item["id"] for item in json.load(handle)["findings"]}
+        return root, repo, state, ids
+
+    def finding_by_title(self, state, title):
+        with open(state, encoding="utf-8") as handle:
+            return next(item for item in json.load(handle)["findings"] if item["title"] == title)
+
+    def test_skip_survives_a_failing_check_then_passing_verify(self):
+        root, repo, state, ids = self.record_two_fixes(check="python3 -c 'import app; assert app.add(2, 3) == 5'")
+        skips = os.path.join(root, "skips.json")
+        write_text(skips, json.dumps({"skipped": {ids["Name"]: "SKIPPED: keep name"}}))
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+        rc, _, _ = run_core("verify", "--state", state, "--skipped", skips)
+        self.assertEqual(rc, 1)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
+        rc, _, _ = run_core("verify", "--state", state)
+        self.assertEqual(rc, 0)
+        skipped = self.finding_by_title(state, "Name")
+        self.assertEqual(skipped["status"], "skipped")
+        self.assertEqual(skipped["skip_reason"], "SKIPPED: keep name")
+        self.assertEqual(self.finding_by_title(state, "Wrong op")["status"], "fixed")
+
+    def test_skip_reason_kept_when_the_coder_changes_nothing(self):
+        root, _, state, ids = self.record_two_fixes()
+        skips = os.path.join(root, "skips.json")
+        write_text(skips, json.dumps({"skipped": {ids["Name"]: "SKIPPED: keep name"}}))
+        _, ver, _ = run_core("verify", "--state", state, "--skipped", skips)
+        self.assertEqual(ver["next"]["reason"], "no_code_change")
+        skipped = self.finding_by_title(state, "Name")
+        self.assertEqual(skipped["status"], "skipped")
+        self.assertEqual(skipped["skip_reason"], "SKIPPED: keep name")
+        self.assertEqual(self.finding_by_title(state, "Wrong op")["status"], "fix")
+
 
 if __name__ == "__main__":
     unittest.main()

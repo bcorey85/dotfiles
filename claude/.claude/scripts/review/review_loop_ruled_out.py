@@ -6,6 +6,7 @@ import re
 import typing
 
 import file_backup
+import finding_paths
 import review_loop_untracked
 import script_utils
 import worktree_snapshot
@@ -43,7 +44,7 @@ def skip_ruled_out(items, ruled_out, skipped_fp, repo):
     reason RULED_OUT_REASON, however many callers or rounds meet it."""
     kept, ruled, recorded = [], [], 0
     for item in items:
-        if script_utils.matching_repo_path(item.path, ruled_out, repo) is None:
+        if finding_paths.matching_repo_path(item.path, ruled_out, repo) is None:
             kept.append(item)
             continue
         ruled.append(item)
@@ -59,13 +60,13 @@ def names_deletion(finding_texts, path, root):
     containing `path` as a whole token (`delete A and B`, `delete A, B and C`), or `path` followed by "is/should be/can
     be deleted/removed". A path under `root` counts as `path`, and so does `./path`."""
     escaped = re.escape(path)
-    token_start, token_end = script_utils.PATH_TOKEN_START, script_utils.PATH_TOKEN_END
+    token_start, token_end = finding_paths.PATH_TOKEN_START, finding_paths.PATH_TOKEN_END
     other_path = rf"`?{script_utils.PATH_TEXT}`?"
     list_prefix = rf"(?:{other_path}\s*(?:,\s*(?:and\s+)?|\band\s+))*"
     as_object = rf"{DELETION_WORD}\s+(?:the\s+)?(?:files?\s+)?{list_prefix}`?{token_start}{escaped}`?{token_end}"
     as_subject = rf"{token_start}{escaped}`?\s+(?:is|should\s+be|can\s+be)\s+{DELETION_WORD}"
     pattern = re.compile(f"{as_object}|{as_subject}", re.IGNORECASE)
-    return any(pattern.search(text) for text in script_utils.texts_relative_to(finding_texts, root))
+    return any(pattern.search(text) for text in finding_paths.texts_relative_to(finding_texts, root))
 
 
 class PassGuard:

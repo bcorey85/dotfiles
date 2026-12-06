@@ -5,10 +5,7 @@ that directory to sys.path."""
 
 import os
 import pathlib
-import re
-import shutil
 import subprocess
-import time
 from collections import namedtuple
 
 from script_core import (
@@ -350,28 +347,6 @@ def branch_or_placeholder(cwd):
     return current_branch(cwd) or NO_BRANCH
 
 
-def remote_ref_state(repo, remote, ref):
-    """(has_ref, git_error): True when the remote has the full ref, False when it answered that it has none, None with
-    the git error when the lookup fails. `ls-remote --exit-code` exits 2 for an answered "no such ref"."""
-    listed = subprocess.run(["git", "-C", repo, "ls-remote", "--exit-code", remote, ref], capture_output=True,
-                            stdin=subprocess.DEVNULL)
-    if listed.returncode == 0:
-        return True, ""
-    if listed.returncode == 2:
-        return False, ""
-    return None, process_stderr_text(listed)
-
-
-def branch_merge_ref(repo, branch):
-    """The upstream ref set for the branch in git config, or None when none is set or git fails."""
-    return git_output(repo, "config", "--get", f"branch.{branch}.merge")
-
-
-def branch_remote(repo, branch):
-    """The remote set for the branch in git config, or None when none is set or git fails."""
-    return git_output(repo, "config", "--get", f"branch.{branch}.remote")
-
-
 def repo_name(cwd):
     """The repository name that tools/repo-name prints (a linked worktree reports its main checkout). When the script
     fails, the name of cwd, as repo-name prints outside a repo. REPO_NAME_SCRIPT names another script."""
@@ -383,132 +358,6 @@ def repo_name(cwd):
 
     name = finished.stdout.strip() if finished is not None and finished.returncode == 0 else ""
     return name or pathlib.Path(cwd).resolve().name
-
-
-def run_retrying(argv, retry_exit_codes, attempts, backoff_seconds, timeout_seconds, sleep=time.sleep, stop_if=None,
-                 **run_kwargs):
-    """Run argv with captured text output, at most `attempts` times, and return the last CompletedProcess. A run is
-    tried again, after sleeping backoff_seconds times the number of runs so far, when its exit code is in
-    retry_exit_codes or it does not finish in timeout_seconds. Any other exit code, or a result for which `stop_if`
-    returns True, is returned at once. When the last run times out, subprocess.TimeoutExpired is raised; when it exits
-    with a retry code, that result is returned."""
-    for attempt in range(1, attempts + 1):
-        is_last = attempt == attempts
-        done = _run_text_or_none_on_timeout(argv, timeout_seconds, is_last, run_kwargs)
-        if done is not None and (done.returncode not in retry_exit_codes or is_last or (stop_if and stop_if(done))):
-            return done
-        sleep(backoff_seconds * attempt)
-
-
-def _run_text_or_none_on_timeout(argv, timeout_seconds, is_last, run_kwargs):
-    """One captured text run of argv: its CompletedProcess, or None on a timeout, which is raised on the last try."""
-    try:
-        return subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=timeout_seconds,
-                              **run_kwargs)
-    except subprocess.TimeoutExpired:
-        if is_last:
-            raise
-    return None
-
-
-def attempts_within(wait_seconds, backoff_seconds):
-    """The most tries of a run_retrying loop whose pauses (backoff_seconds times 1, then times 2, ...) add up to no
-    more than wait_seconds. Always at least 1."""
-    attempts = 1
-    waited = 0
-    while waited + backoff_seconds * attempts <= wait_seconds:
-        waited += backoff_seconds * attempts
-        attempts += 1
-    return attempts
-
-
-# A ledger read whose cache is behind exits 75 at once and starts a worker that catches up. Every caller waits up to
-# wait_seconds of pauses between tries (LEDGER_WAIT_SECONDS by default; each try may also run up to
-# LEDGER_CALL_TIMEOUT_SECONDS), then reports the read as not done; the ledger never blocks the work.
-LEDGER_BUSY_EXIT = 75
-LEDGER_NO_CACHE_META = "no cache_meta"
-LEDGER_WAIT_SECONDS = 90
-LEDGER_BACKOFF_SECONDS = 3
-LEDGER_CALL_TIMEOUT_SECONDS = 60
-# These two exist so a test need not wait.
-LEDGER_BACKOFF_ENV = "LEDGER_READ_BACKOFF_SECONDS"
-LEDGER_CALL_TIMEOUT_ENV = "LEDGER_READ_CALL_TIMEOUT_SECONDS"
-
-
-class LedgerUnreadError(Exception):
-    """A ledger read gave no answer. Callers carry on without it and say what was not read."""
-
-
-class LedgerNotInstalledError(LedgerUnreadError):
-    """No `ledger` program is on PATH or in the cargo bin folder."""
-
-
-class LedgerBusyError(LedgerUnreadError):
-    """A ledger read found the cache still behind (exit 75) or timed out on its last try. The message names the
-    command, the seconds of pauses and the ledger's own last stderr line."""
-
-
-def ledger_failure_reason(done):
-    """The last stderr line of a finished ledger call, or `exited <code>` when it wrote none."""
-    stderr_lines = done.stderr.strip().splitlines()
-    return stderr_lines[-1] if stderr_lines else f"exited {done.returncode}"
-
-
-def ledger_bin():
-    """The path of the `ledger` program: the first on PATH, else the one `cargo install` puts in
-    ${CARGO_HOME:-~/.cargo}/bin. None when neither exists. A hook or a Bash tool call can run without the login
-    shell's PATH, so the cargo folder is checked by its path. Same lookup as ledger_bin in lib/_ledger.sh."""
-    on_path = shutil.which("ledger")
-    if on_path:
-        return on_path
-
-    cargo_home = os.environ.get("CARGO_HOME")
-    if not cargo_home:
-        home = os.environ.get("HOME")
-        if not home:
-            return None
-        cargo_home = os.path.join(home, ".cargo")
-    cargo_ledger = os.path.join(cargo_home, "bin", "ledger")
-    if os.path.isfile(cargo_ledger) and os.access(cargo_ledger, os.X_OK):
-        return cargo_ledger
-    return None
-
-
-def missing_ledger_warning():
-    """The line a report shows the user when telemetry is on and no ledger is found: the run's rows went to the
-    fallback jsonl files, which the ledger's readers never see. None otherwise."""
-    if not telemetry_switch_on() or ledger_bin():
-        return None
-    return ("No ledger found on PATH or in the cargo bin folder ($CARGO_HOME/bin, default ~/.cargo/bin): this run's "
-            "review rows went to the jsonl files under ~/.claude, where the ledger's readers do not see them. "
-            "Install the ledger or put its folder on PATH.")
-
-
-def read_ledger(args, wait_seconds=LEDGER_WAIT_SECONDS):
-    """Run `ledger <args>` and return its CompletedProcess for any exit but 75. Exit 75 and a call that does not
-    finish in time are tried again, with pauses totalling wait_seconds (each try may also run up to
-    LEDGER_CALL_TIMEOUT_SECONDS); 0 means one try. Then LedgerBusyError is raised. Raises
-    LedgerNotInstalledError when ledger_bin finds no ledger."""
-    ledger = ledger_bin()
-    if ledger is None:
-        raise LedgerNotInstalledError("ledger not installed")
-
-    backoff = float(os.environ.get(LEDGER_BACKOFF_ENV, LEDGER_BACKOFF_SECONDS))
-    timeout = float(os.environ.get(LEDGER_CALL_TIMEOUT_ENV, LEDGER_CALL_TIMEOUT_SECONDS))
-    attempts = attempts_within(wait_seconds, LEDGER_BACKOFF_SECONDS)
-    waited = round(backoff * attempts * (attempts - 1) / 2)
-    command = " ".join(["ledger", *args])
-    try:
-        done = run_retrying([ledger, *args], (LEDGER_BUSY_EXIT,), attempts, backoff, timeout,
-                            stop_if=lambda result: LEDGER_NO_CACHE_META in (result.stderr or ""))
-    except subprocess.TimeoutExpired:
-        raise LedgerBusyError(f"{command}: no answer within {timeout:g} s per try ({waited} s of pauses)") from None
-    if done.returncode != LEDGER_BUSY_EXIT:
-        return done
-
-    if LEDGER_NO_CACHE_META in (done.stderr or ""):
-        waited = 0
-    raise LedgerBusyError(f"{command}: {ledger_failure_reason(done)} ({waited} s of pauses)")
 
 
 def last_change_ns(path):
@@ -600,87 +449,6 @@ def write_command_outputs(output_file, command_outputs):
     sections = [f"$ {command}\n{outcome}\n{output}" for command, outcome, output in command_outputs]
     output_file.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomically(output_file, "\n\n".join(sections))
-
-
-# What stands before and after a repo-relative path that a finding or note holds as a whole token: no longer path
-# around it (`pkg/app.py`, `app.py/x`, `app.pyc`), but a sentence's closing dot may follow (`edit app.py.`).
-# Path characters include `$`, `+` and `@` on both sides.
-PATH_TOKEN_START = rf"(?<![{PATH_CHARS}/])"
-PATH_TOKEN_END = rf"(?![{PATH_NAME_CHARS}/]|\.\w)"
-
-
-def names_path(path, text, as_token=False):
-    """True when `text` holds `path` as a whole path: not the start or the middle of a longer name (`/x/app-v2`).
-    With `as_token`, the boundaries are PATH_TOKEN_START and PATH_TOKEN_END, for a repo-relative path in prose."""
-    if as_token:
-        return re.search(f"{PATH_TOKEN_START}{re.escape(path)}{PATH_TOKEN_END}", text) is not None
-    return re.search(rf"(?<![{PATH_CHARS}]){re.escape(path)}(?![{PATH_CHARS}])", text) is not None
-
-
-CURRENT_FOLDER_PREFIX = re.compile(rf"{PATH_TOKEN_START}\./")
-
-
-def texts_relative_to(finding_texts, root):
-    """The finding texts with each `root/` prefix and each leading `./` cut out, so a path under `root` or written
-    `./lib/x.py` reads as its repo-relative path."""
-    root_prefix = f"{root}/"
-    return [CURRENT_FOLDER_PREFIX.sub("", text.replace(root_prefix, "")) for text in finding_texts]
-
-
-def texts_name_path(finding_texts, path, root):
-    """Whether one of the finding texts holds `path` as a whole token. A path under `root` counts as `path`."""
-    relative_texts = texts_relative_to(finding_texts, root)
-    return any(names_path(path, text, as_token=True) for text in relative_texts)
-
-
-def path_has_tail(path, tail):
-    """True when `path` is `tail` or ends with `/` and `tail`."""
-    return bool(tail) and (path == tail or path.endswith(f"/{tail}"))
-
-
-def path_in_repo(path, repo):
-    """`path` relative to `repo` when it is absolute and sits under it, else unchanged."""
-    if not path or not pathlib.PurePath(path).is_absolute():
-        return path
-    try:
-        return pathlib.PurePath(path).relative_to(repo).as_posix()
-    except ValueError:
-        return path
-
-
-def matching_repo_path(path, targets, repo):
-    """The path in `targets` that `path` names (exact when `path` is a file in `repo`, else the sole tail match),
-    None when none matches."""
-    rel = path_in_repo(path, repo)
-    if bool(rel) and (pathlib.Path(repo) / rel).is_file():
-        return rel if rel in targets else None
-    matches = [target for target in sorted(targets) if path_has_tail(target, rel)]
-    return matches[0] if len(matches) == 1 else None
-
-
-def texts_name_path_by_suffix(finding_texts, path, root, known_paths):
-    """Whether one of the finding texts holds a proper trailing part of `path` (`x.py` for `lib/x.py`) that has a `/` or
-    a `.` in it, as a whole token, and `path` is the only one of `known_paths` that ends with that part. A part that
-    two known paths end with names neither."""
-    parts = path.split("/")
-    for start in range(1, len(parts)):
-        suffix = "/".join(parts[start:])
-        if "/" not in suffix and "." not in suffix:
-            continue
-        if not texts_name_path(finding_texts, suffix, root):
-            continue
-        owners = [known for known in known_paths if path_has_tail(known, suffix)]
-        if owners == [path]:
-            return True
-    return False
-
-
-def texts_name_repo_file(finding_texts, path, root, known_paths):
-    """Whether the finding texts name `path`: in full, with a `./` prefix, or by a trailing part of it that no other of
-    `known_paths` ends with."""
-    if texts_name_path(finding_texts, path, root):
-        return True
-    return texts_name_path_by_suffix(finding_texts, path, root, known_paths)
 
 
 def pop_option(arguments, flag):

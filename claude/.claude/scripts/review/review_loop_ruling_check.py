@@ -12,6 +12,7 @@ import types
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
 import file_backup
+import finding_paths
 import handback
 import script_utils
 from review_loop_calls import ModelCallError, claude_call
@@ -123,7 +124,7 @@ class RulingCheck:
                 findings, f"tool fault: {error} so fix pass {call_name} did not run.") from error
         self.ruling_ask_paths_before = frozenset(self.approval_ask_paths)
         named = [path for path in listing
-                 if script_utils.texts_name_repo_file(issue_texts, path, self.repo, self.ruling_files_before)]
+                 if finding_paths.texts_name_repo_file(issue_texts, path, self.repo, self.ruling_files_before)]
         backup_dir = self.out / CHECK_FOLDER / call_name / BACKUP_FOLDER
         backup = file_backup.save_files(self.repo, {*paths, *named}, backup_dir)
         try:
@@ -171,7 +172,7 @@ class RulingCheck:
                 active.append((source, text))
                 continue
             touches_met = bool(changed_set & met_files) or any(
-                script_utils.texts_name_repo_file((text,), p, self.repo, self.ruling_files_before) for p in changed_set
+                finding_paths.texts_name_repo_file((text,), p, self.repo, self.ruling_files_before) for p in changed_set
             )
             if touches_met:
                 active.append((source, text))

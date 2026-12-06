@@ -32,7 +32,7 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 
 ## The ledger is optional
 
-- No skill, agent or script needs `ledger` to finish. A script reads it through `script_utils.read_ledger`; a skill step that runs `ledger` itself checks the exit code. When the ledger is not installed, stays busy or fails, go on without its answer, and print what was not read and the command that reads it. Never treat an unread ledger as an empty answer.
+- No skill, agent or script needs `ledger` to finish. A script reads it through `ledger_cli.read_ledger`; a skill step that runs `ledger` itself checks the exit code. When the ledger is not installed, stays busy or fails, go on without its answer, and print what was not read and the command that reads it. Never treat an unread ledger as an empty answer.
 - Write ledger rows through `telemetry/ledger-write`, which keeps the row in a local file when the ledger is absent.
 
 ## Changes during a run

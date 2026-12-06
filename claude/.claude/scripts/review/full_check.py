@@ -82,6 +82,7 @@ import check_parts
 import check_scope
 import collision_retry
 import expected_red
+import finding_paths
 import full_check_receipt
 import gate_env
 import memory_cap_scope
@@ -517,7 +518,7 @@ def base_run_would_test_head(root, repo_path, check_command, env, gate_assignmen
 
     own_paths = (str(repo_path), str(root))
     gate_values = (gate_assignments or {}).values()
-    names_repo_path = any(script_utils.names_path(path, text)
+    names_repo_path = any(finding_paths.names_path(path, text)
                           for path in own_paths for text in (check_command, *gate_values))
     return names_repo_path or import_path_enters_repo(env, own_paths, repo_path)
 

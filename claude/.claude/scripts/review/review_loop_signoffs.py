@@ -11,11 +11,11 @@ import plan_format
 import protected_lines
 import review_loop_coder
 import signoff_lines
+from finding_paths import path_in_repo
 from finding_record import parse_finding
 from review_loop_prompts import session_ruled_issue, user_ruled_issue
 from review_loop_put_back import put_back_lines
 from review_loop_ruled import CODER_GATE
-from script_utils import path_in_repo
 
 SIGNOFF_ASK_NOTE = "[sign-off] a recorded ruling that no coder edits; the caller routes it"
 HANDBACK_EDIT_NOTE = "[sign-off] a ruled change to a recorded ruling that no coder edits; the caller applies it"

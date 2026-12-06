@@ -15,8 +15,8 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 import full_check_receipt
+import ledger_cli
 import plan_format
-import script_utils
 import verify_common
 
 PLAN_CHECK = toolkit_paths.CODE_DIR / "plan_check.py"
@@ -174,8 +174,8 @@ class VerifyPrepFullCheckAndHelpTest(unittest.TestCase):
         self.write_stub("ledger", 'echo "open_ready: the cache file has no cache_meta" >&2\nexit 75\n')
         env_patch = unittest.mock.patch.dict(os.environ, {"PATH": str(self.bin_dir)})
         started = time.monotonic()
-        with env_patch, self.assertRaises(script_utils.LedgerBusyError) as raised:
-            script_utils.read_ledger(["yield", "--review-trees"], wait_seconds=90)
+        with env_patch, self.assertRaises(ledger_cli.LedgerBusyError) as raised:
+            ledger_cli.read_ledger(["yield", "--review-trees"], wait_seconds=90)
         elapsed = time.monotonic() - started
         self.assertLess(elapsed, 2.0)
         self.assertIn("0 s of pauses", str(raised.exception))

@@ -8,7 +8,7 @@ import os
 import pathlib
 import urllib.parse
 
-import script_utils
+import finding_paths
 
 # The folders a repo keeps a Python virtualenv in.
 VENV_FOLDERS = (".venv", "venv")
@@ -37,7 +37,7 @@ def import_path_enters_repo(env, own_paths, repo_path):
 
 def names_path_inside(entry, repo_path):
     """True when the file's text names a path inside the repo."""
-    return entry.is_file() and script_utils.names_path(str(repo_path), entry.read_text(errors="replace"))
+    return entry.is_file() and finding_paths.names_path(str(repo_path), entry.read_text(errors="replace"))
 
 
 def is_editable_entry(entry, repo_path, inside_only):

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1462 changes
+1463 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,6 +31,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Split ledger_cli and finding_paths out of script_utils and drop dead git helpers](notes/2026-12-06-split-ledger-cli-and-finding-paths-out-of-script.md) [script/script-utils] Extract lib/ledger_cli.py and lib/finding_paths.py out of lib/script_utils.py (-231 LOC from script_utils), remove three dead git helpers, and update all 19 callers.
 * [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md) [script/lint, script/test-quality] Fix all owner-rule, hook-safety, atomic-write, 4-patch, and C901 > 10 violations and enforce them with zero allowlists plus a per-folder line ratchet and eval-provenance test.
 * [Migrate git_calls, git_commit_calls, masked_commit_pipelines, and check_scope onto bash_ast and add tree-sitter-bash to CI](notes/2026-12-06-migrate-git-calls-git-commit-calls-masked-commit.md) [script/shell-command, script/git-discipline-gate] Add in-process tree-sitter-bash support to lib/bash_ast.py and GitHub CI, migrate git_calls, git_commit_calls, masked_commit_pipelines, and check_scope onto bash_ast, and delete GIT_CALL_TEXT and COMMITTING_CALL regex fallbacks.
 * [Add tree-sitter bash AST layer, split six over-1000-LOC scripts, and enforce size caps in lint.sh](notes/2026-12-06-add-tree-sitter-bash-ast-layer-split-six-over-1000.md) [script/shell-command, script/git-discipline-gate, script/lint, script/script-utils, script/plan-format, rule/global, skill/coder-core] Add lib/bash_ast.py backed by tree-sitter CLI + bash.so to close six git-gate bypasses, split all six >1000-LOC scripts under 1000 LOC, and enforce hard <=1000 LOC and startup-context size caps in tests/lint.sh.

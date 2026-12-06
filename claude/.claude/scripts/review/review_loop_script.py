@@ -73,6 +73,7 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 STALE_PROSE_LOG = "stale-prose.log"
 sys.path[:0] = [str(SCRIPT_DIR.parent / folder) for folder in (".", "review", "code", "lib", "telemetry")]
 import coder_gate
+import finding_paths
 import format_files
 import full_check
 import full_check_gate
@@ -480,7 +481,7 @@ class LoopRun(
         nits."""
         kept_nits, ruled_nits = [], []
         for nit in review["nit"]:
-            if script_utils.matching_repo_path(nit.path, self.ruled_out, self.repo) is None:
+            if finding_paths.matching_repo_path(nit.path, self.ruled_out, self.repo) is None:
                 kept_nits.append(nit)
             else:
                 ruled_nits.append(nit)
@@ -553,11 +554,11 @@ class LoopRun(
         that the pass's gate does not show the fix needs, and OutsideWriteError when the pass's transcript shows a write
         outside the reviewed repo (the file is left as written). A pass that stops on a stray file or an outside write
         adds its changed files to files_touched before it raises; on return the caller adds them."""
-        finding_paths = [
-            script_utils.path_in_repo(finding.path, self.repo) for finding in findings if finding.path
+        cited_paths = [
+            finding_paths.path_in_repo(finding.path, self.repo) for finding in findings if finding.path
         ]
         diff_files = self.review_scope()
-        files_in_scope = list(dict.fromkeys([*diff_files, *finding_paths]))
+        files_in_scope = list(dict.fromkeys([*diff_files, *cited_paths]))
         issue_texts = [self.issue_text(finding) for finding in findings]
         self.note_briefed(findings)
         named = self.named_tests() if restore_named else []

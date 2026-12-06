@@ -8,6 +8,7 @@ import pathlib
 import typing
 
 import file_backup
+import finding_paths
 import script_utils
 import source_paths
 import worktree_snapshot
@@ -50,14 +51,14 @@ class PassScope(typing.NamedTuple):
         """Whether the pass may change `path` (allowed, own-guarded, named by a finding, or paired test of one)."""
         if path in self.allowed or self.has_own_guard(path):
             return True
-        if script_utils.texts_name_repo_file(self.finding_texts, path, self.root, self.repo_files):
+        if finding_paths.texts_name_repo_file(self.finding_texts, path, self.root, self.repo_files):
             return True
         source_name = paired_source_name(path)
         if not source_name or not self.finding_texts:
             return False
         return any(
             not source_paths.is_test_path(f) and f.rsplit("/", 1)[-1] == source_name
-            and script_utils.texts_name_repo_file(self.finding_texts, f, self.root, self.repo_files)
+            and finding_paths.texts_name_repo_file(self.finding_texts, f, self.root, self.repo_files)
             for f in self.repo_files
         )
 

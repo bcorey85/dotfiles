@@ -11,7 +11,7 @@ import unittest
 from toolkit_paths import LIB_DIR, TOOLS_DIR
 
 sys.path.insert(0, str(LIB_DIR))
-import script_utils
+import ledger_cli
 
 SCRIPT = pathlib.Path(os.environ.get("MOMENT_PRICE_PATH") or TOOLS_DIR / "moment_price.py")
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
@@ -49,7 +49,7 @@ class MomentPriceTest(unittest.TestCase):
         self.folder = pathlib.Path(folder.name)
         self.config = self.folder / "config"
         self.env = {**os.environ, "PATH": os.pathsep.join([str(self.folder), "/usr/bin", "/bin"]),
-                    "CARGO_HOME": str(self.folder / "no-cargo"), script_utils.LEDGER_BACKOFF_ENV: "0",
+                    "CARGO_HOME": str(self.folder / "no-cargo"), ledger_cli.LEDGER_BACKOFF_ENV: "0",
                     "CLAUDE_CONFIG_DIR": str(self.config)}
 
     def run_script(self, *args):

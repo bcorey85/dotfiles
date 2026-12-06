@@ -16,7 +16,7 @@ from unittest import mock
 from toolkit_paths import LIB_DIR, TOOLS_DIR
 
 sys.path.insert(0, str(LIB_DIR))
-import script_utils
+import ledger_cli
 
 SCRIPT = pathlib.Path(os.environ.get("LEDGER_DEFERRED_SCRIPT") or TOOLS_DIR / "ledger_deferred.py")
 BUSY_LINE = "cache behind: too many shard rows are not loaded yet; retry"
@@ -28,7 +28,7 @@ class LedgerDeferredTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
         self.env = {**os.environ, "PATH": os.pathsep.join([str(self.folder), "/usr/bin", "/bin"]),
-                    script_utils.LEDGER_BACKOFF_ENV: "0"}
+                    ledger_cli.LEDGER_BACKOFF_ENV: "0"}
 
     def plant(self, body):
         stub = self.folder / "ledger"
@@ -72,7 +72,7 @@ class LedgerDeferredTest(unittest.TestCase):
         self.assertEqual(75, done.returncode)
         first = f"ledger yield --deferred: {BUSY_LINE} (0 s of pauses)"
         self.assertEqual(f"deferred: not read ({first}; {first}; the worker already ran)\n", done.stdout)
-        attempts = script_utils.attempts_within(script_utils.LEDGER_WAIT_SECONDS, script_utils.LEDGER_BACKOFF_SECONDS)
+        attempts = ledger_cli.attempts_within(ledger_cli.LEDGER_WAIT_SECONDS, ledger_cli.LEDGER_BACKOFF_SECONDS)
         self.assertEqual(attempts + 1, len(calls.read_text().splitlines()),
                          "first read tries every attempt, the read after the worker tries once")
 

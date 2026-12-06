@@ -30,6 +30,7 @@ from approval_asks_store import (
     wanted_entry,
     write_saved_asks,
 )
+from finding_paths import path_has_tail, path_in_repo
 from finding_record import parse_finding
 from format_files import PROMPT_MARKDOWN_NAMES
 from review_asks import ask_question, rejected_ask_text
@@ -51,7 +52,6 @@ from review_loop_findings import (
 from review_loop_packet import located
 from review_loop_prompts import user_ruled_issue
 from ruled_change_text import is_no_code_finding, ruled_note
-from script_utils import path_has_tail, path_in_repo
 from source_paths import is_doc_path
 
 # The fix coder's agent name: the gate of its plan impacts and of its approval asks.

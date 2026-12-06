@@ -13,10 +13,10 @@ import hook_input
 import protected_lines
 import script_utils
 import source_text
+from finding_paths import path_in_repo
 from finding_record import parse_finding
 from review_loop_findings import ask_quoted_text
 from review_loop_put_back import put_back_lines
-from script_utils import path_in_repo
 
 COMMENT_ASK_NOTE = ("[comment] a fix pass removed this code comment (the lines quoted after) and no finding names it; "
                     "the loop put it back")

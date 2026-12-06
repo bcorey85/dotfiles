@@ -10,6 +10,7 @@ import typing
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import ci_run
 import full_check_receipt
+import ledger_cli
 import plan_format
 import reviewed_tree
 import script_utils
@@ -186,15 +187,15 @@ def review_ran(repo, branch, fingerprint):
     """(ran, reason). A branch-exit code-reviewer run row that verify-log wrote (it carries REVIEW_MARKER and a tree
     fingerprint) counts when its fingerprint equals `fingerprint`. `ledger yield --review-trees` lists the
     fingerprints of the checkout the process runs in, so `repo` and `branch` come from that checkout. Raises
-    script_utils.LedgerUnreadError when the ledger is not installed, stays busy after the shared wait, or fails."""
+    ledger_cli.LedgerUnreadError when the ledger is not installed, stays busy after the shared wait, or fails."""
     try:
-        listed = script_utils.read_ledger(["yield", "--review-trees"])
+        listed = ledger_cli.read_ledger(["yield", "--review-trees"])
     except OSError as error:
-        raise script_utils.LedgerUnreadError(f"ledger yield --review-trees: cannot run ledger: {error}") from error
+        raise ledger_cli.LedgerUnreadError(f"ledger yield --review-trees: cannot run ledger: {error}") from error
 
     if listed.returncode != 0:
-        raise script_utils.LedgerUnreadError(
-            f"ledger yield --review-trees: {script_utils.ledger_failure_reason(listed)}")
+        raise ledger_cli.LedgerUnreadError(
+            f"ledger yield --review-trees: {ledger_cli.ledger_failure_reason(listed)}")
 
     trees = listed.stdout.splitlines()[1:]
     if not trees:
@@ -222,7 +223,7 @@ def review_state(repo, branch, fingerprint, logged_tree, top):
     not. That case adds "coveredByCommitReview": True, so the asks the earlier branch review left open stay open."""
     try:
         ran, reason = review_ran(repo, branch, fingerprint)
-    except script_utils.LedgerUnreadError as error:
+    except ledger_cli.LedgerUnreadError as error:
         logged_here = logged_tree == fingerprint
         if not logged_here and logged_tree and reviewed_tree.shared_record_covers(top):
             return {"read": False, "ran": True, "reason": f"{error}; {COVERED_BY_COMMIT_REVIEW_REASON}",

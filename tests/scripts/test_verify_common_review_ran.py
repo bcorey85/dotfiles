@@ -16,8 +16,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = pathlib.Path(os.environ.get("VERIFY_COMMON_SCRIPTS_DIR") or REPO_ROOT / "claude" / ".claude" / "scripts")
 sys.path.insert(0, str(SCRIPTS_DIR / "review"))
 sys.path.insert(0, str(SCRIPTS_DIR / "lib"))
+import ledger_cli
 import reviewed_tree
-import script_utils
 import verify_common
 
 PLANTED_TREE = "sha256:" + "ab12" * 16
@@ -58,13 +58,13 @@ class ReviewRan(unittest.TestCase):
         self.assertFalse(ran)
 
     def test_no_ledger_on_path_raises_unread(self):
-        with self.assertRaises(script_utils.LedgerNotInstalledError):
+        with self.assertRaises(ledger_cli.LedgerNotInstalledError):
             verify_common.review_ran("some-repo", "some-branch", PLANTED_TREE)
 
     def test_nonzero_exit_raises_unread_with_stderr_line(self):
         plant_ledger(self.directory.name, 'echo "ledger yield: not inside a git repository" >&2\nexit 1\n')
 
-        with self.assertRaises(script_utils.LedgerUnreadError) as raised:
+        with self.assertRaises(ledger_cli.LedgerUnreadError) as raised:
             verify_common.review_ran("some-repo", "some-branch", PLANTED_TREE)
 
         self.assertEqual(str(raised.exception),
@@ -187,7 +187,7 @@ class ReviewStateAfterCommit(unittest.TestCase):
         self.assertTrue(reviewed_tree.record_reviewed("review-session", self.repo))
         self.git("commit", "-q", "-am", "reviewed change")
 
-        with mock.patch.object(script_utils, "read_ledger", return_value=mock.Mock(
+        with mock.patch.object(ledger_cli, "read_ledger", return_value=mock.Mock(
                 returncode=0, stdout=f"tree\n{OTHER_TREE}\n")):
             review = verify_common.review_state("some-repo", "some-branch", PLANTED_TREE, None, self.repo)
 
@@ -204,7 +204,7 @@ class BusyLedger(unittest.TestCase):
         self.calls = pathlib.Path(self.directory.name) / "calls"
         patcher = mock.patch.dict(os.environ, {
             "PATH": os.pathsep.join([self.directory.name, "/usr/bin", "/bin"]),
-            script_utils.LEDGER_BACKOFF_ENV: "0", script_utils.LEDGER_CALL_TIMEOUT_ENV: "10"})
+            ledger_cli.LEDGER_BACKOFF_ENV: "0", ledger_cli.LEDGER_CALL_TIMEOUT_ENV: "10"})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -225,27 +225,27 @@ class BusyLedger(unittest.TestCase):
     def test_a_ledger_that_stays_busy_raises_ledger_busy_with_its_own_line_and_never_reads_as_no_review(self):
         self.plant_script("echo 'ledger: cache behind, retry' >&2\nexit 75\n")
 
-        with self.assertRaises(script_utils.LedgerBusyError) as raised:
+        with self.assertRaises(ledger_cli.LedgerBusyError) as raised:
             verify_common.review_ran("some-repo", "some-branch", PLANTED_TREE)
 
         self.assertIn("ledger yield --review-trees", str(raised.exception))
         self.assertIn("ledger: cache behind, retry", str(raised.exception))
-        self.assertEqual(self.tries(), script_utils.attempts_within(script_utils.LEDGER_WAIT_SECONDS,
-                                                                    script_utils.LEDGER_BACKOFF_SECONDS))
+        self.assertEqual(self.tries(), ledger_cli.attempts_within(ledger_cli.LEDGER_WAIT_SECONDS,
+                                                                    ledger_cli.LEDGER_BACKOFF_SECONDS))
 
     def test_the_busy_message_names_the_time_spent_waiting(self):
         self.plant_script("exit 75\n")
 
-        with self.assertRaises(script_utils.LedgerBusyError) as raised:
+        with self.assertRaises(ledger_cli.LedgerBusyError) as raised:
             verify_common.review_ran("some-repo", "some-branch", PLANTED_TREE)
 
         self.assertRegex(str(raised.exception), r"\d+ s of pauses")
 
     def test_a_ledger_that_does_not_answer_in_time_raises_ledger_busy(self):
         self.plant_script("exec sleep 30\n")
-        os.environ[script_utils.LEDGER_CALL_TIMEOUT_ENV] = "0.3"
+        os.environ[ledger_cli.LEDGER_CALL_TIMEOUT_ENV] = "0.3"
 
-        with self.assertRaises(script_utils.LedgerBusyError) as raised:
+        with self.assertRaises(ledger_cli.LedgerBusyError) as raised:
             verify_common.review_ran("some-repo", "some-branch", PLANTED_TREE)
 
         self.assertIn("no answer within", str(raised.exception))
@@ -253,7 +253,7 @@ class BusyLedger(unittest.TestCase):
     def test_a_real_failure_is_not_tried_again(self):
         self.plant_script("echo 'ledger yield: broken schema' >&2\nexit 1\n")
 
-        with self.assertRaises(script_utils.LedgerUnreadError) as raised:
+        with self.assertRaises(ledger_cli.LedgerUnreadError) as raised:
             verify_common.review_ran("some-repo", "some-branch", PLANTED_TREE)
 
         self.assertEqual(str(raised.exception), "ledger yield --review-trees: ledger yield: broken schema")

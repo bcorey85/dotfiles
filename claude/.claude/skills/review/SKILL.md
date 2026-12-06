@@ -15,7 +15,6 @@ allowed-tools: [Bash, Read, Write]
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
    - `base=<ref>`: `--base <ref>`
    - `plan=<path>`: `--plan <path>`
-   - `iter=N`: `--max-rounds N`
    - `--repo <absolute path>` when the work lives outside your cwd's repo
 
    Run with Bash `run_in_background: true`:
@@ -28,7 +27,7 @@ allowed-tools: [Bash, Read, Write]
 
 2. **Read `<run folder>/review-result.json`** when it exits. On a non-zero exit, report the last lines of `review-driver.log` and stop.
    - `action: done`: report `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit`. When `credit` is not `recorded`, say that the push check will refuse this tree and why.
-   - `action: ask`: put each ask to the user (id, file:line, title, detail) and stop. Never rule an ask yourself.
+   - `action: ask`: put each ask to the user (id, file:line, title, detail) and stop. Never rule an ask yourself. Once the user rules, go on at step 3: `/review resume <ruling>`, or run its `review_core.py rule` commands and rerun with `--resume`.
 
 3. **Resume** (`$ARGUMENTS` starts with `resume`; the rest is the user's ruling): for each ask, run `python3 ~/.claude/scripts/review/review_core.py rule --state <run folder>/review-core-state.json --id <id> --decision <accept|reject> --reason '<the user's reason>'`. Then rerun step 1's command with `--resume` and the same flags, and go on at step 2.
 

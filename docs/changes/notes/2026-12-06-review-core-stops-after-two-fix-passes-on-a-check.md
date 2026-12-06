@@ -17,7 +17,8 @@ queue: "port-the-lens-split-defect-bar-and-a-fix-checks"
 
 `scripts/review_core.py` counts failing checks in a row in `failed_check_passes` (a passing check resets it). Past
 `MAX_CHECK_FIX_PASSES` (2) fix passes, `verify` ends the run with `reason: check_still_failing` and `failed_check` set
-to the last check.
+to the last check. A `full_check.py` check that hit a setup fault (read from
+its receipt) stops at once with `reason: check_setup_fault` and a `blocker`, and no fix pass is sent.
 
 ## Evidence
 

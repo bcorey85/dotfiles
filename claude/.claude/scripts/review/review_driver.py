@@ -3,6 +3,7 @@
 
 Both harnesses share the same headless interface:
   <claude|agy> -p <prompt> --output-format json [--json-schema <schema>] [--model <model>] [--effort <effort>]
+claude alone also takes [--tools <names>] and [--append-system-prompt <text>].
 
 This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
 """
@@ -19,6 +20,8 @@ import tempfile
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import capped_review
 import coder_report
+import format_files
+import full_check_receipt
 import plan_format
 import review_core
 import review_launch
@@ -30,7 +33,12 @@ import script_utils
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
 DEFAULT_AGENTS_DIR = str(pathlib.Path(__file__).resolve().parents[2] / "agents")
-CREDITED_REASONS = (review_core.NO_ACTIONABLE_FINDINGS, review_core.ALL_ASKS_REJECTED)
+CREDITED_REASONS = (
+    review_core.NO_ACTIONABLE_FINDINGS,
+    review_core.ALL_ASKS_REJECTED,
+    review_core.ALL_FIXES_SKIPPED,
+    review_core.MAX_ROUNDS_REACHED,
+)
 CREDIT_RECORDED = "recorded"
 
 HARNESS_BIN = {
@@ -39,7 +47,7 @@ HARNESS_BIN = {
 }
 
 HARNESS_PROTECTED_FILES = {
-    "claude": ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "settings.json"),
+    "claude": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json"),
     "agy": ("AGENTS.md", "GEMINI.md"),
 }
 
@@ -246,9 +254,9 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     )
 
 
-def fix_prompt(repo, action, list_dir, agents_dir=None):
-    """Live /review's coder brief (fence, SKIPPED line, scoped tests, files in scope, out-of-scope rule)."""
-    issues = [f"{f['file']}:{f['line']} {f['title']}: {f['detail']}" for f in action["fixes"]]
+def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
+    """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
+    out-of-scope rule), with the coder role text and the comment rule."""
     brief = review_loop_prompts.coder_prompt(
         repo, issues, [], action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
     )
@@ -268,7 +276,8 @@ def skipped_fixes(report, fixes):
 def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
     list_dir = os.path.join(tmpdir, f"fix-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
-    prompt = fix_prompt(repo, action, list_dir, agents_dir=agents_dir)
+    issues = [f"{f['file']}:{f['line']} {f['title']}: {f['detail']}" for f in action["fixes"]]
+    prompt = fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)
     report = invoke_harness(harness, repo, prompt, **coder_opts)
     report_text = report if isinstance(report, str) else json.dumps(report)
     skips_file = os.path.join(list_dir, "skipped.json")
@@ -358,7 +367,13 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
         skip_permissions=opts["skip_permissions"],
         read_only=True,
     )
-    by_id = {r["id"]: r for r in reply.get("rulings", []) if isinstance(r, dict) and "id" in r}
+    if not isinstance(reply, dict):
+        user_asks.update(ask["id"] for ask in asks)
+        return action
+    rulings = reply.get("rulings", [])
+    if not isinstance(rulings, list):
+        rulings = []
+    by_id = {r["id"]: r for r in rulings if isinstance(r, dict) and "id" in r}
     last_next = action
     for ask in asks:
         ruling = by_id.get(ask["id"])
@@ -377,7 +392,7 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
 def start_action(harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume):
     """The first action of the run: the saved run's next action on a resume, else a new run's."""
     if resume and os.path.isfile(state_path):
-        _, step = run_core("status", "--state", state_path)
+        _, step = run_core("check-final", "--state", state_path)
         return step["next"]
     start_args = ["start", "--repo", repo, "--base", base_ref, "--state", state_path, "--max-rounds", str(max_rounds)]
     optional = (("--check", check_cmd), ("--notes", notes), ("--plan", plan), ("--phase", phase))
@@ -391,9 +406,12 @@ def start_action(harness, repo, base_ref, state_path, max_rounds, check_cmd, not
     return step["next"]
 
 
-def run_fix_checks_step(harness, repo, action, coder_opts, state_path):
-    err = action["check"]["tail"]
-    invoke_harness(harness, repo, f"Fix the failing check command output:\n{err}\n", **coder_opts)
+def run_fix_checks_step(harness, repo, action, coder_opts, state_path, tmpdir, agents_dir):
+    list_dir = os.path.join(tmpdir, f"fix-checks-round-{action['round']}")
+    os.makedirs(list_dir, exist_ok=True)
+    issue = f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"
+    prompt = fix_prompt(repo, [issue], action, list_dir, agents_dir=agents_dir)
+    invoke_harness(harness, repo, prompt, **coder_opts)
     _, ver = run_core("verify", "--state", state_path)
     return ver["next"]
 
@@ -452,7 +470,7 @@ def drive_review(
             elif kind == "fix":
                 action = run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir)
             elif kind == "fix_checks":
-                action = run_fix_checks_step(harness, repo, action, coder_opts, state_path)
+                action = run_fix_checks_step(harness, repo, action, coder_opts, state_path, tmpdir, agents_dir)
             else:
                 raise RuntimeError(f"unexpected action: {kind}")
 
@@ -460,8 +478,9 @@ def drive_review(
 
 
 def credit_refusal(action, repo):
-    """None when the loop's last action earns the reviewed-tree credit, else why it does not. A capped loop earns it
-    only when capped_review.effective_status reads it as deferred."""
+    """None when the loop's last action earns the reviewed-tree credit, else why it does not. Every credited ending
+    needs a valid full-check receipt for the final tree: a passed one at the round cap, else any the live loop's
+    hand-back gate accepts (one the setting or a CI gate satisfied counts)."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:
@@ -469,21 +488,15 @@ def credit_refusal(action, repo):
     if action["open"]:
         return "findings are still open"
     reason = action["reason"]
-    if reason in CREDITED_REASONS:
-        return None
-    if reason != review_core.MAX_ROUNDS_REACHED:
+    if reason not in CREDITED_REASONS:
         return f"the loop ended {reason}"
-    capped_packet = {
-        "status": capped_review.CAP_REACHED,
-        "blockers": [],
-        "findings_remaining": [],
-        "open_classes": [],
-        "unrun_reviewer": [],
-        "full_check": None,
-        "full_check_tree": None,
-    }
-    if capped_review.effective_status(capped_packet, repo) != capped_review.DEFERRED:
-        return "the loop hit its round cap with no passed full check of the final tree"
+    if reason == review_core.MAX_ROUNDS_REACHED:
+        if not capped_review.passed_receipt_covers(repo):
+            return "no passed full check covers the final tree"
+        return None
+    problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
+    if problem:
+        return f"no valid full check covers the final tree: {problem}"
     return None
 
 
@@ -549,6 +562,8 @@ def main(argv=None):
     )
     parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
     args = parser.parse_args(argv)
+    if args.max_rounds < review_core.MIN_ROUNDS:
+        parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
     repo = os.path.abspath(args.repo)
     state_path = os.path.abspath(args.state)
     notes = args.notes

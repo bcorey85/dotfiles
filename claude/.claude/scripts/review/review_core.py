@@ -9,6 +9,7 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
   record  --state FILE --in FINDINGS_JSON
   rule    --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT]
   verify  --state FILE [--skipped SKIPS_JSON]
+  check-final --state FILE
   status  --state FILE
   schema
 """
@@ -33,11 +34,15 @@ import source_paths
 import standing_rulings
 import worktree_snapshot
 
+SMELL_MIN_ADDED_LINES = 40
 DEFAULT_MAX_ROUNDS = 2
+MIN_ROUNDS = 1
 MAX_CHECK_FIX_PASSES = 2
 CHECK_STILL_FAILING = "check_still_failing"
 NO_ACTIONABLE_FINDINGS = "no_actionable_findings"
 ALL_ASKS_REJECTED = "all_asks_rejected"
+ALL_FIXES_SKIPPED = "all_fixes_skipped"
+CHECK_SETUP_FAULT = "check_setup_fault"
 MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
 STRAY_FILES = "stray_files"
@@ -57,7 +62,6 @@ LENSES = {
     "code-reviewer@backend-state": review_loop_plan.BACKEND_LENS_A,
     "code-reviewer@backend-inputs": review_loop_plan.BACKEND_LENS_B,
 }
-ROLE_FOR_LENS = {lens: role for role, lens in LENSES.items()}
 MAX_SNAPSHOT_BYTES = 256 * 1024
 VALID_SEVERITIES = (FIX, ASK, ADVISORY)
 ACCEPT = "accept"
@@ -101,10 +105,12 @@ def resolve_commit(repo, ref):
 
 
 def diff_summary(scope):
-    """The files of a `base_scope` result and the untracked ones."""
+    """The files of a `base_scope` result, the untracked ones, the new ones (untracked or added) and the lines added."""
     return {
         "files": sorted(scope),
+        "new_files": sorted(path for path, entry in scope.items() if entry[1] in ("??", "A")),
         "untracked": sorted(path for path, entry in scope.items() if entry[1] == "??"),
+        "added_lines": sum(entry[0] for entry in scope.values()),
     }
 
 
@@ -119,33 +125,26 @@ def snapshot_untracked(repo, paths):
     return snap
 
 
-def file_digests(repo, rel_paths):
-    digests = {}
-    for rel_path in rel_paths:
-        abs_path = os.path.join(repo, rel_path)
-        if not os.path.isfile(abs_path):
-            digests[rel_path] = None
-            continue
-        with open(abs_path, "rb") as handle:
-            digests[rel_path] = hashlib.sha256(handle.read()).hexdigest()[:16]
-    return digests
+def code_reviewers(summary, round_num):
+    """Round one splits code review into two lensed code-reviewers on a multi-file diff of enough added lines; any
+    other round, or a smaller diff, sends one plain code-reviewer."""
+    files = summary["files"]
+    if round_num != 1 or len(files) <= 1 or summary["added_lines"] < review_loop_plan.LENS_SPLIT_MIN_LINES:
+        return ["code-reviewer"]
+    kind = "ui" if any(source_paths.is_ui_path(rel_path) for rel_path in files) else "backend"
+    return [f"code-reviewer@{kind}-state", f"code-reviewer@{kind}-inputs"]
 
 
-def role_tag(agent, owned):
-    """The role a first-round dispatch runs as: a lensed code-reviewer is named by its lens."""
-    lens = getattr(owned, "lens", None)
-    if lens is None:
-        return agent
-    return ROLE_FOR_LENS[lens]
-
-
-def select_reviewers(scope, round_num=1):
-    """Round one sends the reviewers live /review's first_round_plan picks for the `base_scope` result; later rounds
-    send the code-reviewer, and the test-reviewer when a test file changed."""
-    if round_num == 1:
-        return [role_tag(agent, owned) for agent, owned in review_loop_plan.first_round_plan(scope)]
-    has_tests = any(source_paths.is_test_path(path) for path in scope)
-    return ["code-reviewer"] + (["test-reviewer"] if has_tests else [])
+def select_reviewers(summary, round_num=1):
+    """The reviewers for a `diff_summary` result: the code-reviewers, the test-reviewer when a test file changed,
+    and in round one the smell-reviewer on a diff of SMELL_MIN_ADDED_LINES added lines or a new file."""
+    reviewers = code_reviewers(summary, round_num)
+    has_test = any("test" in os.path.basename(p).lower() or "/tests/" in f"/{p}" for p in summary["files"])
+    if has_test:
+        reviewers.append("test-reviewer")
+    if round_num == 1 and (summary["added_lines"] >= SMELL_MIN_ADDED_LINES or summary["new_files"]):
+        reviewers.append("smell-reviewer")
+    return reviewers
 
 
 def finding_id(item):
@@ -243,18 +242,17 @@ def gutted_blocker(state):
 
 
 def command_start(args):
+    if args.max_rounds < MIN_ROUNDS:
+        print(f"--max-rounds must be at least {MIN_ROUNDS}", file=sys.stderr)
+        return 2
     repo = os.path.abspath(args.repo)
     base_commit = resolve_commit(repo, args.base)
     scope = review_loop_plan.base_scope(repo, base_commit)
     summary = diff_summary(scope)
     state = {
         "repo": repo,
-        "base": args.base,
         "base_commit": base_commit,
-        "start_head": resolve_commit(repo, "HEAD"),
         "last_fingerprint": reviewed_tree.work_tree_fingerprint(repo, base=base_commit),
-        "last_digests": file_digests(repo, summary["files"]),
-        "last_fix_files": [],
         "scope_files": list(summary["files"]),
         "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
         "change_at_start": change_at_start(repo) if summary["files"] else None,
@@ -269,7 +267,7 @@ def command_start(args):
         "phase": "review" if summary["files"] else "done",
         "done_reason": None if summary["files"] else EMPTY_DIFF,
         "diff": summary,
-        "reviewers": select_reviewers(scope, round_num=1),
+        "reviewers": select_reviewers(summary, round_num=1),
         "findings": [],
         "rulings": {},
         "checks": [],
@@ -344,7 +342,6 @@ def command_record(args):
         incoming = validate_finding_payload(json.load(handle))
     standing = standing_reword_ruling(state)
     existing_ids = {item["id"] for item in state["findings"]}
-    last_fix_files = set(state.get("last_fix_files", []))
     dropped_missing = []
     added = 0
 
@@ -357,8 +354,6 @@ def command_record(args):
             continue
         status = resolve_finding_status(item, state["rulings"].get(fid), state.get("protected_files", ()))
         entry = {"id": fid, "round": state["round"], "status": status, **item}
-        if state["round"] > 1 and item["file"] in last_fix_files:
-            entry["fix_induced"] = True
         apply_standing_ruling(entry, standing)
         state["findings"].append(entry)
         existing_ids.add(fid)
@@ -369,6 +364,7 @@ def command_record(args):
         state["phase"] = "fix"
     else:
         stop(state, NO_ACTIONABLE_FINDINGS, None)
+        check_final_tree(state)
     state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
     save_state(args.state, state)
     out = {"added": added, "dropped_missing_files": dropped_missing, "next": next_action(state)}
@@ -396,6 +392,7 @@ def command_rule(args):
         state["done_reason"] = None
     elif not loop_stopped:
         stop(state, ALL_ASKS_REJECTED, None)
+        state["final_check_due"] = final_check_needed(state)
     save_state(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
@@ -506,17 +503,70 @@ def run_check_cmd(repo, check_cmd, round_num):
     }
 
 
-def summary_files_changed(repo, summary_files, prev_digests):
-    now = file_digests(repo, summary_files)
-    changed = [path for path in summary_files if now.get(path) != prev_digests.get(path)]
-    return sorted(changed), now
+def latest_check_run_id(repo):
+    import full_check_receipt
+
+    started, _rows = full_check_receipt.latest_run(repo)
+    return started.get("run_id") if started else None
+
+
+def final_check_needed(state):
+    """True when the ending has a check command and no receipt valid for the tree."""
+    import full_check_receipt
+
+    if not state.get("check_cmd"):
+        return False
+    return full_check_receipt.receipt_problem(state["repo"], accepts_skipped=True) is not None
+
+
+def command_check_final(args):
+    """Runs the final check `rule` marked due, then clears the mark. The driver calls it on --resume: a ruling call
+    is a short foreground command and must not run a suite."""
+    state = load_state(args.state)
+    if state.get("final_check_due"):
+        check_final_tree(state)
+        state["final_check_due"] = False
+        save_state(args.state, state)
+    print(json.dumps({"next": next_action(state)}, indent=2))
+    return 0
+
+
+def check_final_tree(state):
+    """Runs the check command once at an ending no verify pass checked (zero findings, every ask rejected), so a
+    full_check.py check leaves the receipt the credit needs. A receipt already valid for the tree, or no check
+    command, runs nothing. The result never changes the ending: credit is refused when no valid receipt results."""
+    if not final_check_needed(state):
+        return
+    check_result = run_check_cmd(state["repo"], state.get("check_cmd"), state["round"])
+    if check_result is not None:
+        state["checks"].append(check_result)
+
+
+def unrunnable_check_result(repo, run_id_before):
+    """The result line of a full_check.py run this verify started when it hit a setup fault, else None. A failure the
+    fixer can act on, a check that is not full_check.py and a receipt left by an earlier run give None."""
+    import full_check
+    import full_check_receipt
+
+    started, rows = full_check_receipt.latest_run(repo)
+    if started is None or started.get("run_id") == run_id_before:
+        return None
+    finished = next((row for row in reversed(rows) if row.get("kind") == full_check_receipt.FINISHED), None)
+    if finished is None:
+        return None
+    result = finished.get("result") or ""
+    if full_check.is_setup_fault_result(result):
+        return result
+    return None
 
 
 def record_check_failure(state, check_result):
     """A fix pass for the failing check, or past MAX_CHECK_FIX_PASSES in a row, done with the check named."""
     state["failed_check_passes"] = state.get("failed_check_passes", 0) + 1
     if state["failed_check_passes"] <= MAX_CHECK_FIX_PASSES:
-        return {"action": "fix_checks", "round": state["round"], "check": check_result}
+        files = sorted(state.get("scope_files", []))
+        return {"action": "fix_checks", "round": state["round"], "check": check_result, "files": files,
+                "notes": state.get("notes")}
     stop(state, CHECK_STILL_FAILING, None)
     return next_action(state)
 
@@ -576,6 +626,30 @@ def settle_fixes(state, skips):
             item["status"] = FIXED
 
 
+def fixed_files(state):
+    return {item["file"] for item in state["findings"] if item["status"] == FIXED}
+
+
+def failed_check_step(state, check_result, unrunnable):
+    """The next action after a failing check: a stop naming the result when the check could not run, else a fix pass
+    for it."""
+    if not unrunnable:
+        return record_check_failure(state, check_result)
+    stop(state, CHECK_SETUP_FAULT, f"the check could not run, so no fix pass can make it pass: {unrunnable}")
+    return next_action(state)
+
+
+def end_unchanged_pass(state, pending_skips):
+    """Stops a loop whose fix pass changed nothing: ALL_FIXES_SKIPPED when the coder skipped every open fix finding
+    (the check, when there is one, has already run this pass), else NO_CODE_CHANGE."""
+    had_fixes = any(f["status"] == FIX for f in state["findings"])
+    apply_skips(state, pending_skips)
+    every_fix_skipped = had_fixes and not any(f["status"] == FIX for f in state["findings"])
+    resume_reason = state.pop("resume_reason", None)
+    end_reason = ALL_FIXES_SKIPPED if every_fix_skipped else NO_CODE_CHANGE
+    stop(state, resume_reason or end_reason, None)
+
+
 def stop(state, reason, blocker):
     state["phase"] = "done"
     state["done_reason"] = reason
@@ -612,12 +686,13 @@ def command_verify(args):
         print(json.dumps({**out, "check": None, "next": next_action(state)}, indent=2))
         return 0
 
+    run_id_before = latest_check_run_id(repo)
     check_result = run_check_cmd(repo, state.get("check_cmd"), state["round"])
     out["check"] = check_result
     if check_result is not None:
         state["checks"].append(check_result)
         if check_result["exit_code"] != 0:
-            next_step = record_check_failure(state, check_result)
+            next_step = failed_check_step(state, check_result, unrunnable_check_result(repo, run_id_before))
             save_state(args.state, state)
             print(json.dumps({**out, "next": next_step}, indent=2))
             return 1
@@ -626,12 +701,10 @@ def command_verify(args):
     if changed_since_review and not summary["files"]:
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
-        changed_files, now_digests = summary_files_changed(repo, summary["files"], state.get("last_digests", {}))
         settle_fixes(state, pending_skips)
+        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed_files(state))
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp
-        state["last_digests"] = now_digests
-        state["last_fix_files"] = changed_files
         state["diff"] = summary
         resume_reason = state.pop("resume_reason", None)
         if resume_reason:
@@ -640,15 +713,13 @@ def command_verify(args):
             if state.get("review_tree"):
                 state["fix_diff_path"] = write_fix_diff(state, args.state)
             state["round"] += 1
-            state["reviewers"] = select_reviewers(scope, round_num=state["round"])
+            state["reviewers"] = select_reviewers(summary, round_num=state["round"])
             state["phase"] = "review"
         else:
-            state["reviewers"] = select_reviewers(scope, round_num=state["round"])
+            state["reviewers"] = select_reviewers(summary, round_num=state["round"])
             stop(state, MAX_ROUNDS_REACHED, None)
     else:
-        apply_skips(state, pending_skips)
-        resume_reason = state.pop("resume_reason", None)
-        stop(state, resume_reason or NO_CODE_CHANGE, None)
+        end_unchanged_pass(state, pending_skips)
     state["pending_skips"] = {}
 
     save_state(args.state, state)
@@ -704,6 +775,10 @@ def main(argv=None):
     p_verify.add_argument("--state", required=True)
     p_verify.add_argument("--skipped", default=None, help="JSON file: {\"skipped\": {finding id: coder's reason}}")
     p_verify.set_defaults(func=command_verify)
+
+    p_final = sub.add_parser("check-final", help="run the final check a rule marked due, then clear the mark")
+    p_final.add_argument("--state", required=True)
+    p_final.set_defaults(func=command_check_final)
 
     p_status = sub.add_parser("status", help="print current state and next action")
     p_status.add_argument("--state", required=True)

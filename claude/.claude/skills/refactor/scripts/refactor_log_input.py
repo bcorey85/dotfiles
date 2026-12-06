@@ -40,7 +40,7 @@ LOG_TEMPLATE = {
     },
 }
 
-FIELD_NOTES = f"""Input file: one JSON object. `log` reads all of it; `handoff` reads only `handoff` and `modifier`.
+FIELD_NOTES = f"""Input file: one JSON object. `log` reads all of it; `handoff` reads only `handoff`.
 
   finder       smell-reviewer or complexity-reviewer; omit it in targeted mode (no finder is dispatched).
   lane         required whenever there is a finder.
@@ -242,8 +242,3 @@ def read_refactor_log(path):
     return refactor_log
 
 
-def read_modifier(refactor_log):
-    modifier = refactor_log.get("modifier")
-    if modifier is not None and not isinstance(modifier, str):
-        raise RefactorFlowError("`modifier` must be a string")
-    return modifier

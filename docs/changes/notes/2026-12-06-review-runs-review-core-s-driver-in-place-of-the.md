@@ -16,11 +16,12 @@ asked: "2026-12-06: the user ruled to swap /review onto review_core now that ben
 
 `skills/review/SKILL.md` no longer forks a Sonnet code-fork that runs `review_fix.py launch`. The main session runs
 `review/review_driver.py --harness claude --rule-asks --max-rounds 2` in the background, with `full_check.py` as the
-check, a state file in the run folder, and the arguments mapped to `--base`, `--plan`, `--max-rounds` and
+check, a state file in the run folder, and the arguments mapped to `--base`, `--plan` and
 `--notes-file`. It reads the result JSON, reports a done run, or puts each ask to the user; `/review resume <ruling>`
 records each ruling with `review_core.py rule` and reruns the driver with `--resume`. `review_core.py` and
-`review_driver.py` moved from `scripts/` into `claude/.claude/scripts/review/`, and `scripts/review_toolkit_path.py` is
-deleted. `/code`, `/fix` and the live loop are unchanged.
+`review_driver.py` are added under `claude/.claude/scripts/review/`. `/code`, `/fix` and the live loop are unchanged.
+The opencode `review` command still loads the review skill and is knowingly not patched: the driver shells out to
+`claude -p`, a harness opencode does not have.
 
 Callers of the review loop after the swap:
 
@@ -37,7 +38,7 @@ No live-loop file lost its last caller: every `review_fix.py launch` flag the ol
 `--lane`, `--file`, `--ruled-out`, `--ci-gate`, `--fast`, `--deep`, `--iter`) still has a caller in `/code` or `/fix`,
 or is set by `review_launch.py` itself (`--file`). No live-loop file is deleted.
 
-/review no longer takes `+fast`, `+deep`, `--ruled-out`, `ci-gate=` or a file as a scope limit (a named file becomes a
+/review no longer takes `+fast`, `+deep`, `--ruled-out`, `ci-gate=`, `iter=` or a file as a scope limit (a named file becomes a
 `Review these files closely:` line). /review runs no longer write `log-review-metrics` or `log-review-finding` rows,
 so the review audit counts only /code and /fix runs. /refactor's handoff no longer passes a modifier to /review, and `refactor_log_input` accepts the `modifier` field and ignores it.
 

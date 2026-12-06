@@ -2,7 +2,7 @@
 
 Analyze both sides of the flywheel:
 
-- **Catches** — what the live loop (`/code`, `/fix`) logs on every run (via `log-review-metrics`); `/review` runs through `review_driver` and writes no rows: repo, iter, disposition counts (`fix`/`ask`/`nit`/`blocker`), outcome buckets (`fixed`/`skipped_fp`), `test_intent`, `culled`, `result`. Every row also carries `comment_noise`, always 0 and not reported. Rows dated before 2026-09-01 also carry `class_closed` and `fixed_classes`; do not report either.
+- **Catches** — what the live loop (`/code`, `/fix`) logs on every run (via `log-review-metrics`): repo, iter, disposition counts (`fix`/`ask`/`nit`/`blocker`), outcome buckets (`fixed`/`skipped_fp`), `test_intent`, `culled`, `result`. `/review` runs through `review_driver` and writes no rows. Every row also carries `comment_noise`, always 0 and not reported. Rows dated before 2026-09-01 also carry `class_closed` and `fixed_classes`; do not report either.
 - **Escapes** — what got PAST the gates (`review_escape` ledger rows via `~/.claude/scripts/telemetry/log-escape`, fed by `/cc`, `/refactor`, `/close-branch`, and manual `/escape`): `stage_found`, `gate_missed`, `class`, `severity`, `guard`, `miss_reason`, `path_key`. `path_key` is a keyed hash of the file path, never the path.
 - **Scans** — what the deterministic scans found and how much was real (`scan_run` ledger rows via `~/.claude/scripts/telemetry/log-scan`, fed by `/code` prohibition scans): `scan`, `stage`, `exit`, `candidates`, `confirmed`, `fixed`, `fp`.
 - **Plans** — one row per finalized (or abandoned) plan (via `~/.claude/scripts/telemetry/log-spec-run`, fed by `/eng-spec`): `verdict`, `phases`, `criteria`, `decisions`, `research_q`, `gaps`, `falsified`.

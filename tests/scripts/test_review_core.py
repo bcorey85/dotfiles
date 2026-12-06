@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from toolkit_paths import REVIEW_DIR
+from toolkit_paths import LIB_DIR, REVIEW_DIR
 
 SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(REVIEW_DIR / "review_core.py"))
 
@@ -186,7 +186,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(ver["next"]["action"], "done")
         self.assertEqual(ver["next"]["reason"], "fix_removed_change")
 
-    def test_round_two_tags_fix_induced_and_failing_check_blocks_done(self):
+    def test_failing_check_blocks_done_then_a_passing_one_starts_round_two(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         state = os.path.join(root, "state.json")
@@ -216,12 +216,6 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(good_ver["next"]["action"], "review")
         self.assertEqual(good_ver["next"]["round"], 2)
 
-        f2 = os.path.join(root, "f2.json")
-        write_findings(f2, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Stray comment", "detail": "rm"}])
-        _, rec2, _ = run_core("record", "--state", state, "--in", f2)
-        self.assertEqual(rec2["next"]["action"], "fix")
-        self.assertTrue(rec2["next"]["fixes"][0].get("fix_induced"))
-
     def test_check_the_fixer_cannot_pass_stops_with_the_check_named(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
@@ -243,6 +237,60 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertLess(len(actions), 6)
         self.assertEqual(ver["next"]["reason"], "check_still_failing")
         self.assertEqual(ver["next"]["failed_check"]["cmd"], "exit 3")
+
+    def test_round_one_fix_outside_the_diff_survives_round_two(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        f1 = os.path.join(root, "f1.json")
+        write_findings(f1, [{"file": "other.py", "line": 1, "severity": "fix", "title": "Bad value", "detail": "?"}])
+        run_core("record", "--state", state, "--in", f1)
+        write_text(os.path.join(repo, "other.py"), "VALUE = 2\n")
+        _, ver1, _ = run_core("verify", "--state", state)
+        self.assertEqual(ver1["next"]["action"], "review")
+
+        f2 = os.path.join(root, "f2.json")
+        write_findings(f2, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", f2)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        _, ver2, _ = run_core("verify", "--state", state)
+
+        self.assertNotEqual(ver2["next"].get("reason"), "stray_files")
+        self.assertEqual(ver2["reverted_outside_scope"], [])
+        with open(os.path.join(repo, "other.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "VALUE = 2\n")
+
+    def test_check_that_cannot_run_stops_with_a_blocker_and_sends_no_fix_pass(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        check_script = os.path.join(root, "fake_check.py")
+        write_text(
+            check_script,
+            "import sys\n"
+            f"sys.path.insert(0, {str(LIB_DIR)!r})\n"
+            "import full_check_receipt\n"
+            "repo = sys.argv[1]\n"
+            "run_id = full_check_receipt.write_started_row(repo, 'make test', 'make test')\n"
+            "tree = full_check_receipt.current_tree(repo)\n"
+            "full_check_receipt.write_finished_row(repo, run_id, 'setup fault (exit 1)', 1, False, False, False,"
+            " tree, '')\n"
+            "sys.exit(1)\n",
+        )
+        state = os.path.join(root, "state.json")
+        check = f"python3 {check_script} {repo}"
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", check)
+        f1 = os.path.join(root, "f1.json")
+        write_findings(f1, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", f1)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # fix\n")
+
+        rc, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(rc, 1)
+        self.assertEqual(ver["next"]["action"], "done")
+        self.assertEqual(ver["next"]["reason"], "check_setup_fault")
+        self.assertIn("setup fault", ver["next"]["blocker"])
 
     def test_new_file_the_fix_creates_stays(self):
         root, repo = self.make_repo()
@@ -424,18 +472,34 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer"])
 
-    def test_large_change_with_tests_adds_the_test_and_smell_reviewers(self):
+    def test_multi_file_change_of_enough_lines_splits_into_two_backend_lens_reviewers(self):
         root, repo = self.make_repo()
-        body = "".join(f"def f{n}():\n    return {n}\n" for n in range(25))
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n" + body)
-        write_text(os.path.join(repo, "tests", "test_app.py"), "def test_add():\n    pass\n")
-        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer", "test-reviewer", "smell-reviewer"])
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n" + "# note\n" * 6)
+        write_text(os.path.join(repo, "other.py"), "VALUE = 1\n" + "# note\n" * 6)
+        self.assertEqual(
+            self.start_reviewers(root, repo), ["code-reviewer@backend-state", "code-reviewer@backend-inputs"]
+        )
 
-    def test_docs_only_change_is_not_split_across_lens_reviewers(self):
-        root, repo = self.make_repo({"docs/a.md": "a\n", "docs/b.md": "b\n"})
-        write_text(os.path.join(repo, "docs", "a.md"), "a\n" * 12)
-        write_text(os.path.join(repo, "docs", "b.md"), "b\n" * 12)
-        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer"])
+    def test_multi_file_change_with_a_ui_file_splits_into_two_ui_lens_reviewers(self):
+        root, repo = self.make_repo({"src/App.tsx": "export const A = 1;\n"})
+        write_text(os.path.join(repo, "src", "App.tsx"), "export const A = 1;\n" + "// note\n" * 6)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n" + "# note\n" * 6)
+        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer@ui-state", "code-reviewer@ui-inputs"])
+
+    def test_changed_test_file_adds_the_test_reviewer(self):
+        root, repo = self.make_repo({"tests/test_app.py": "def test_add():\n    pass\n"})
+        write_text(os.path.join(repo, "tests", "test_app.py"), "def test_add():\n    assert True\n")
+        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer", "test-reviewer"])
+
+    def test_change_of_forty_added_lines_adds_the_smell_reviewer(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n" + "# note\n" * 40)
+        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer", "smell-reviewer"])
+
+    def test_new_file_adds_the_smell_reviewer_whatever_its_size(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "fresh.py"), "VALUE = 2\n")
+        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer", "smell-reviewer"])
 
     def test_renamed_file_reads_as_the_plain_new_path_in_the_diff_summary(self):
         root, repo = self.make_repo()

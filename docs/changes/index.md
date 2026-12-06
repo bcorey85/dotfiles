@@ -7,7 +7,7 @@ okf_version: "0.2"
 
 1499 changes, 25 with a measured gain, 289 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [review_core picks round-one reviewers and models as live /review does](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md).
+Latest change: 2026-12-06, [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md).
 
 ## Top gains
 

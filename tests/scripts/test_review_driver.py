@@ -14,9 +14,11 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from toolkit_paths import LIB_DIR, REVIEW_DIR
+from toolkit_paths import CLAUDE_DIR, LIB_DIR, REVIEW_DIR
 
 sys.path.insert(0, str(LIB_DIR))
+import full_check_receipt
+import receipt_repo
 import reviewed_tree
 
 SCRIPT = os.environ.get("REVIEW_DRIVER_SCRIPT", str(REVIEW_DIR / "review_driver.py"))
@@ -44,7 +46,7 @@ SCRIPTED_CLAUDE = """#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
 if "--json-schema" not in args:
-    print(json.dumps({"result": "done"}))
+    print(json.dumps({"result": os.environ.get("FAKE_CODER_REPLY", "done")}))
     sys.exit(0)
 print(json.dumps({"structured_output": {"findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]"))}}))
 """
@@ -130,7 +132,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         )
         self.assertEqual(json.loads(status.stdout)["next"]["action"], "review")
 
-    def test_comment_finding_gives_the_fixer_the_comment_rule(self):
+    def test_every_fix_prompt_carries_the_comment_rule(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    # subtracts b\n    return a + b\n")
         bin_dir = os.path.join(root, "bin")
@@ -205,12 +207,79 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
 
         proc = self.run_driver(root, repo, env)
 
         self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
             self.assertTrue(reviewed_tree.is_reviewed("driver-test", repo))
+
+    def test_clean_end_with_no_passed_full_check_records_no_credit(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        proc = self.run_driver(root, repo, env)
+
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["reason"], "no_actionable_findings")
+        self.assertNotEqual(result["credit"], "recorded")
+        with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
+            self.assertFalse(reviewed_tree.is_reviewed("driver-test", repo))
+
+    def fake_full_check(self, root, repo, skipped_by_setting=False):
+        """A --check command that writes the receipt full_check.py writes, with no receipt planted beforehand."""
+        script = os.path.join(root, "fake_full_check.py")
+        result = "not run (skipped by the suites-on-GitHub setting)" if skipped_by_setting else "passed"
+        write_text(
+            script,
+            "import sys\n"
+            f"sys.path.insert(0, {str(LIB_DIR)!r})\n"
+            "import full_check_receipt\n"
+            f"repo = {repo!r}\n"
+            "run_id = full_check_receipt.write_started_row(repo, 'make test', 'make test')\n"
+            "tree = full_check_receipt.current_tree(repo)\n"
+            f"full_check_receipt.write_finished_row(repo, run_id, {result!r}, 0, False, False, True, tree, '',"
+            f" skipped={skipped_by_setting!r}, skipped_by={'setting' if skipped_by_setting else ''!r})\n",
+        )
+        return f"python3 {script}"
+
+    def test_zero_findings_end_runs_the_check_and_records_credit_without_a_planted_receipt(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        proc = self.run_driver(root, repo, env, "--check", self.fake_full_check(root, repo))
+
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["reason"], "no_actionable_findings")
+        self.assertEqual(result["credit"], "recorded")
+
+    def test_zero_findings_end_records_credit_when_the_setting_skipped_the_check(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        check = self.fake_full_check(root, repo, skipped_by_setting=True)
+
+        proc = self.run_driver(root, repo, env, "--check", check)
+
+        self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
+
+    def test_coder_skipping_every_finding_ends_credited_with_a_passed_check(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "?"}
+        env = self.scripted_env(
+            root, FAKE_FINDINGS=json.dumps([finding]), FAKE_CODER_REPLY="SKIPPED 1: false positive"
+        )
+        receipt_repo.plant_receipt(repo)
+
+        result = json.loads(self.run_driver(root, repo, env).stdout)
+
+        self.assertEqual(result["reason"], "all_fixes_skipped")
+        self.assertEqual(len(result["skipped"]), 1)
+        self.assertEqual(result["credit"], "recorded")
 
     def test_base_flag_reviews_the_commits_since_that_ref(self):
         root, repo = self.make_repo()
@@ -228,6 +297,39 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         parent = rev_parse.stdout.strip()
         self.assertEqual(state["base_commit"], parent)
         self.assertIn("second.py", state["diff"]["files"])
+
+    def test_no_base_on_a_clean_tree_reviews_the_commits_since_the_last_reviewed_base(self):
+        root, repo = self.make_repo()
+        git = ["git", "-C", repo]
+        reviewed_base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
+        first = json.loads(self.run_driver(root, repo, env).stdout)
+        self.assertEqual(first["credit"], "recorded")
+        write_text(os.path.join(repo, "second.py"), "VALUE = 2\n")
+        subprocess.run([*git, "add", "."], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "second"], check=True)
+        head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+        self.run_driver(root, repo, env, "--state", os.path.join(root, "second-state.json"))
+
+        with open(os.path.join(root, "second-state.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+        self.assertNotEqual(state["base_commit"], head)
+        self.assertEqual(state["base_commit"], reviewed_base)
+        self.assertIn("second.py", state["diff"]["files"])
+
+    def test_review_skill_runs_the_driver_with_its_flags_and_maps_base(self):
+        skill = (CLAUDE_DIR / "skills" / "review" / "SKILL.md").read_text(encoding="utf-8")
+        run_lines = [line for line in skill.splitlines() if "review/review_driver.py" in line]
+        self.assertEqual(len(run_lines), 1)
+        words = run_lines[0].split()
+        self.assertIn("--harness", words)
+        self.assertEqual(words[words.index("--harness") + 1], "claude")
+        self.assertEqual(words[words.index("--max-rounds") + 1], "2")
+        self.assertIn("--rule-asks", words)
+        self.assertIn("`base=<ref>`: `--base <ref>`", skill)
 
     def test_plan_outside_the_repo_exits_2(self):
         root, repo = self.make_repo()
@@ -271,6 +373,23 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         with open(state_path, encoding="utf-8") as handle:
             findings = json.load(handle)["findings"]
         self.assertEqual([(item["id"], item["round"]) for item in findings], [(ask_id, 1)])
+
+    def test_rejecting_the_last_ask_runs_the_check_on_resume_not_in_the_rule_call_and_records_credit(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
+        check = self.fake_full_check(root, repo)
+        paused = json.loads(self.run_driver(root, repo, env, "--check", check).stdout)
+        state_path = os.path.join(root, "state.json")
+        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
+                        "--decision", "reject"], check=True, capture_output=True)
+
+        self.assertIsNotNone(full_check_receipt.receipt_problem(repo, accepts_skipped=True))
+        resumed = json.loads(self.run_driver(root, repo, env, "--check", check, "--resume").stdout)
+
+        self.assertEqual(resumed["reason"], "all_asks_rejected")
+        self.assertEqual(resumed["credit"], "recorded")
 
     def test_rule_asks_hands_a_protected_file_ask_to_the_user_and_never_to_the_ruler(self):
         root, repo = self.make_repo()

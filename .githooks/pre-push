@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Git pre-push hook for dotfiles.
+
+Guards pushes targeting refs/heads/master so master's head never ships a broken
+docs/changes ledger or a failing script test to lanes branched from it:
+  1. Exports docs/changes at the pushed commit and runs build_changes.py --check.
+  2. Unless a green suite receipt already covers the pushed commit, runs every
+     test file in tests/scripts/test_*.py that matches or references a script
+     touched in <remote_sha>..<local_sha>.
+
+Pushes to non-master refs and branch deletions exit 0 immediately.
+AGENT_EVALS_DIR overrides the agent-evals checkout (default ~/agent-evals).
+"""
+import contextlib
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ZERO_SHA = "0" * 40
+MASTER_REF = "refs/heads/master"
+SCRIPT_PREFIXES = (
+    "claude/.claude/scripts/",
+    "claude/.claude/hooks/",
+    "scripts/.local/bin/",
+    "scripts/.local/lib/",
+    ".githooks/",
+)
+SKILL_SCRIPT_PATTERN = re.compile(r"^claude/\.claude/skills/[^/]+/scripts/")
+TEST_FILE_PATTERN = re.compile(r"^tests/scripts/test_[^/]+\.py$")
+IGNORED_STEMS = frozenset({"__init__", "conftest"})
+CLEAN_ENV_KEYS = ("CLAUDE_SKIP_HOOKS", "CLAUDE_CODE_SESSION_ID")
+
+
+def git(repo, *args, check=True, env=None, input_bytes=None):
+    return subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        check=check,
+        env=env,
+        input=input_bytes,
+    )
+
+
+def git_text(repo, *args, check=True):
+    return git(repo, *args, check=check).stdout.decode("utf-8", errors="replace").strip()
+
+
+def commit_exists(repo, sha):
+    if not sha or sha == ZERO_SHA:
+        return False
+    return git(repo, "cat-file", "-e", f"{sha}^{{commit}}", check=False).returncode == 0
+
+
+def parse_master_pushes(stdin_text):
+    pushes = []
+    for raw_line in stdin_text.splitlines():
+        parts = raw_line.split()
+        if len(parts) != 4:
+            continue
+        _local_ref, local_sha, remote_ref, remote_sha = parts
+        if remote_ref == MASTER_REF and local_sha != ZERO_SHA:
+            pushes.append((local_sha, remote_sha))
+    return pushes
+
+
+def is_script_path(rel_path):
+    return rel_path.startswith(SCRIPT_PREFIXES) or bool(SKILL_SCRIPT_PATTERN.match(rel_path))
+
+
+def script_stem_tokens(rel_path):
+    name = pathlib.PurePosixPath(rel_path).name
+    stem = pathlib.PurePosixPath(name).stem if name.endswith((".py", ".sh")) else name
+    if not stem or stem in IGNORED_STEMS:
+        return ()
+    underscore = stem.replace("-", "_")
+    return (stem,) if underscore == stem else (stem, underscore)
+
+
+def check_change_ledger(repo, local_sha):
+    listed = git(repo, "ls-tree", "-r", "--name-only", "-z", local_sha, "--", "docs/changes", check=False)
+    if listed.returncode != 0 or not listed.stdout:
+        return True
+
+    evals_root = pathlib.Path(os.environ.get("AGENT_EVALS_DIR") or (pathlib.Path.home() / "agent-evals"))
+    build_changes = evals_root / "bin" / "build_changes.py"
+    if not build_changes.is_file():
+        print(f"pre-push: warning: {build_changes} not found; the change ledger was not checked", file=sys.stderr)
+        return True
+
+    with tempfile.TemporaryDirectory(prefix="pre-push-changes-") as scratch:
+        scratch_path = pathlib.Path(scratch)
+        export_dir = scratch_path / "tree"
+        export_dir.mkdir()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env["GIT_INDEX_FILE"] = str(scratch_path / "index")
+        git(repo, "read-tree", local_sha, env=env)
+        files_z = git(repo, "ls-files", "-z", "--", "docs/changes", env=env).stdout
+        git(repo, "checkout-index", "-z", "--stdin", f"--prefix={export_dir}/", env=env, input_bytes=files_z)
+        finished = subprocess.run(
+            [sys.executable, str(build_changes), "--check", "--root", str(export_dir / "docs" / "changes")],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    if finished.returncode == 0:
+        return True
+    if finished.stdout:
+        print(finished.stdout.rstrip(), file=sys.stderr)
+    if finished.stderr:
+        print(finished.stderr.rstrip(), file=sys.stderr)
+    print(
+        f"pre-push: docs/changes at {local_sha[:12]} failed build_changes.py --check; "
+        "fix the change files before pushing to master",
+        file=sys.stderr,
+    )
+    return False
+
+
+def suite_receipt_covers(repo, local_sha, remote_sha):
+    receipt_script = pathlib.Path(repo) / "claude" / ".claude" / "scripts" / "tools" / "suite_receipt.py"
+    if not receipt_script.is_file() or not commit_exists(repo, remote_sha):
+        return False
+    finished = subprocess.run(
+        [sys.executable, str(receipt_script), "check", str(repo), local_sha, "--base", remote_sha],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return finished.returncode == 0
+
+
+def touched_paths(repo, local_sha, remote_sha):
+    if commit_exists(repo, remote_sha):
+        out = git(repo, "diff", "--name-only", "--no-renames", "-z", remote_sha, local_sha).stdout
+    else:
+        out = git(repo, "ls-tree", "-r", "--name-only", "-z", local_sha).stdout
+    return [p for p in out.decode("utf-8", errors="replace").split("\0") if p]
+
+
+def existing_test_files(repo, local_sha):
+    out = git(repo, "ls-tree", "-r", "--name-only", "-z", local_sha, "--", "tests/scripts", check=False).stdout
+    names = {}
+    for rel in out.decode("utf-8", errors="replace").split("\0"):
+        if TEST_FILE_PATTERN.match(rel):
+            names[pathlib.PurePosixPath(rel).name] = rel
+    return names
+
+
+def matching_test_files(repo, local_sha, remote_sha):
+    all_tests = existing_test_files(repo, local_sha)
+    if not all_tests:
+        return []
+
+    matched = set()
+    tokens = set()
+    for rel_path in touched_paths(repo, local_sha, remote_sha):
+        if TEST_FILE_PATTERN.match(rel_path):
+            base = pathlib.PurePosixPath(rel_path).name
+            if base in all_tests:
+                matched.add(base)
+        if is_script_path(rel_path):
+            tokens.update(script_stem_tokens(rel_path))
+
+    if not tokens:
+        return sorted(matched)
+
+    for token in tokens:
+        direct = f"test_{token.replace('-', '_')}.py"
+        if direct in all_tests:
+            matched.add(direct)
+
+    pattern = "|".join(re.escape(token) for token in sorted(tokens))
+    grepped = git(repo, "grep", "-l", "-E", "-w", pattern, local_sha, "--", "tests/scripts/test_*.py", check=False)
+    if grepped.returncode not in (0, 1):
+        err = grepped.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git grep failed (exit {grepped.returncode}): {err}")
+    for line in grepped.stdout.decode("utf-8", errors="replace").splitlines():
+        if ":" not in line:
+            continue
+        _, rel = line.split(":", 1)
+        base = pathlib.PurePosixPath(rel).name
+        if base in all_tests:
+            matched.add(base)
+
+    return sorted(matched)
+
+
+@contextlib.contextmanager
+def checkout_for_tests(repo, local_sha):
+    head_sha = git_text(repo, "rev-parse", "HEAD", check=False)
+    dirty = git_text(repo, "status", "--porcelain", "--untracked-files=no", check=False)
+    if head_sha == local_sha and not dirty:
+        yield pathlib.Path(repo)
+        return
+
+    with tempfile.TemporaryDirectory(prefix="pre-push-worktree-") as scratch:
+        worktree = pathlib.Path(scratch) / "tree"
+        git(repo, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", str(worktree), local_sha)
+        try:
+            yield worktree
+        finally:
+            git(repo, "worktree", "remove", "--force", str(worktree), check=False)
+
+
+def check_touched_tests(repo, local_sha, remote_sha):
+    if suite_receipt_covers(repo, local_sha, remote_sha):
+        return True
+
+    test_files = matching_test_files(repo, local_sha, remote_sha)
+    if not test_files:
+        return True
+
+    with checkout_for_tests(repo, local_sha) as run_dir:
+        runner = run_dir / "tests" / "parallel_tests.py"
+        if not runner.is_file():
+            print(f"pre-push: {runner} not found; cannot run {len(test_files)} test file(s)", file=sys.stderr)
+            return False
+        env = {k: v for k, v in os.environ.items() if k not in CLEAN_ENV_KEYS}
+        finished = subprocess.run(
+            [sys.executable, str(runner), *test_files],
+            cwd=run_dir,
+            env=env,
+            check=False,
+        )
+
+    if finished.returncode == 0:
+        return True
+    print(
+        f"pre-push: {len(test_files)} touched-script test file(s) failed at {local_sha[:12]}: "
+        f"{', '.join(test_files)}",
+        file=sys.stderr,
+    )
+    return False
+
+
+def main():
+    pushes = parse_master_pushes(sys.stdin.read())
+    if not pushes:
+        return 0
+
+    repo = pathlib.Path(git_text(os.getcwd(), "rev-parse", "--show-toplevel"))
+    ok = True
+    for local_sha, remote_sha in pushes:
+        ledger_ok = check_change_ledger(repo, local_sha)
+        tests_ok = check_touched_tests(repo, local_sha, remote_sha)
+        if not (ledger_ok and tests_ok):
+            ok = False
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

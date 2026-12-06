@@ -179,7 +179,9 @@ resume_lane() {
         herdr-api workspace focus "$ws" >/dev/null
     fi
 
-    "$bin_dir/herdr-dev" --headless --resume "$wt" "$ws" "$session" "$brief"
+    local dev_flags=(--headless --resume)
+    [ "$harness" = "claude" ] || dev_flags+=(--harness "$harness")
+    "$bin_dir/herdr-dev" "${dev_flags[@]}" "$wt" "$ws" "$session" "$brief"
 }
 
 # Close workspace $1 through the multiplexer this shell lives in.
@@ -477,6 +479,17 @@ reown_lane() {
 }
 
 prune_after_close=0
+harness="${HERDR_HARNESS:-claude}"
+
+if [ "${1:-}" = "--harness" ]; then
+    [ $# -ge 2 ] || fail "--harness needs claude or agy"
+    harness="$2"
+    shift 2
+fi
+case "$harness" in
+    claude|agy) ;;
+    *) fail "unknown harness: $harness (expected claude or agy)" ;;
+esac
 
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;

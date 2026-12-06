@@ -240,7 +240,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(ver["next"]["reason"], "check_still_failing")
         self.assertEqual(ver["next"]["failed_check"]["cmd"], "exit 3")
 
-    def test_untracked_new_file_edit_detected_and_stray_untracked_removed(self):
+    def test_new_file_the_fix_creates_stays(self):
         root, repo = self.make_repo()
         new_file = os.path.join(repo, "feature.py")
         write_text(new_file, "def double(x):\n    return x + 1\n")
@@ -252,18 +252,38 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         )
         run_core("record", "--state", state, "--in", fpath)
 
-        write_text(new_file, "def double(x):\n    return x * 2\n")
-        stray = os.path.join(repo, "stray_scratch.py")
-        write_text(stray, "junk = 1\n")
+        write_text(new_file, "from helpers import twice\n\ndef double(x):\n    return twice(x)\n")
+        helper = os.path.join(repo, "helpers.py")
+        write_text(helper, "def twice(x):\n    return x * 2\n")
 
         rc, ver, _ = run_core("verify", "--state", state)
         self.assertEqual(rc, 0)
         self.assertTrue(ver["changed_since_review"])
-        self.assertEqual(ver["reverted_outside_scope"], ["stray_scratch.py"])
-        self.assertFalse(os.path.exists(stray))
+        self.assertEqual(ver["reverted_outside_scope"], [])
+        self.assertTrue(os.path.exists(helper))
         self.assertEqual(ver["next"]["action"], "review")
         self.assertEqual(ver["next"]["round"], 2)
 
+    def test_round_one_ask_does_not_hold_back_the_fixes(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(
+            fpath,
+            [
+                {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"},
+                {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"},
+            ],
+        )
+        _, rec, _ = run_core("record", "--state", state, "--in", fpath)
+        self.assertEqual(rec["next"]["action"], "fix")
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
+        _, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(ver["next"]["action"], "review")
+        self.assertEqual(ver["next"]["round"], 2)
 
 if __name__ == "__main__":
     unittest.main()

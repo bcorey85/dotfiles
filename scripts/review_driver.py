@@ -10,6 +10,7 @@ This shell holds zero loop state of its own; review_core.py owns all state trans
 import argparse
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -17,9 +18,13 @@ import tempfile
 import review_toolkit_path  # noqa: F401  (puts the live toolkit folders on sys.path)
 
 # isort: split
+import coder_report
 import plan_format
+import review_core
+import review_launch
 import review_loop_prompt_file
 import review_loop_prompts
+import script_utils
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
@@ -106,9 +111,14 @@ def invoke_harness(
     tools=None,
     skip_permissions=False,
     read_only=False,
+    system_append="",
 ):
     binary = HARNESS_BIN[harness]
+    if system_append and harness != "claude":
+        prompt = f"{system_append}\n\n---\n\n{prompt}"
     cmd = [binary, "-p", prompt, "--output-format", "json"]
+    if system_append and harness == "claude":
+        cmd += ["--append-system-prompt", system_append]
     if schema_json:
         cmd += ["--json-schema", schema_json]
     if model:
@@ -127,6 +137,8 @@ def invoke_harness(
     raw = json.loads(proc.stdout)
     if isinstance(raw, dict) and isinstance(raw.get("structured_output"), dict):
         return raw["structured_output"]
+    if not schema_json and isinstance(raw, dict) and isinstance(raw.get("result"), str):
+        return raw["result"]
     if isinstance(raw, dict) and isinstance(raw.get("result"), str):
         try:
             return json.loads(raw["result"])
@@ -190,6 +202,14 @@ def load_reviewer_instructions(agents_dir, role):
         return strip_frontmatter(handle.read())
 
 
+def preloaded_skills(agents_dir, role):
+    """The skills the agent's frontmatter preloads, as live hands them to `claude -p --agent`."""
+    if not agents_dir:
+        return ""
+    claude_home = pathlib.Path(agents_dir).resolve().parent
+    return script_utils.preloaded_skills_prompt(role, claude_home=claude_home)
+
+
 def plan_lines(action, repo):
     plan_path = os.path.join(repo, action["plan"])
     with open(plan_path, encoding="utf-8") as handle:
@@ -205,6 +225,8 @@ def context_block(role, action, repo):
     if prior_issues:
         scope_lines = review_loop_prompts.review_scope_lines(repo, action["files"], prior_issues, ())
         parts.append("\n".join(scope_lines))
+    if action.get("fix_diff"):
+        parts.append(review_core.FIX_DIFF_LINE + action["fix_diff"])
     if not action.get("plan"):
         if notes:
             parts.append(f"Caller notes: {notes}")
@@ -240,12 +262,34 @@ def review_prompt(role, action, repo, agents_dir=None):
     )
 
 
-def fix_prompt(fixes, notes=None, agents_dir=None):
-    bullets = "\n".join(f"- [{f['id']}] {f['file']}:{f['line']} {f['title']}: {f['detail']}" for f in fixes)
-    note_line = f"\nCaller notes: {notes}\n" if notes else ""
+def fix_prompt(repo, action, list_dir, agents_dir=None):
+    """Live /review's coder brief (fence, SKIPPED line, scoped tests, files in scope, out-of-scope rule)."""
+    issues = [f"{f['file']}:{f['line']} {f['title']}: {f['detail']}" for f in action["fixes"]]
+    brief = review_loop_prompts.coder_prompt(
+        repo, issues, [], action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
+    )
     instructions = load_role_instructions(agents_dir, "coder")
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
-    return f"{prefix}Fix these verified review findings with minimal, clean edits:{note_line}\n{bullets}\n"
+    return f"{prefix}{brief}\n"
+
+
+def skipped_fixes(report, fixes):
+    """Finding id -> the coder's reason, for each issue its report marks SKIPPED and is not covered by another."""
+    skips = coder_report.skipped_issues(report, len(fixes))
+    return {fixes[number - 1]["id"]: line for number, line in skips.items()}
+
+
+def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
+    list_dir = os.path.join(tmpdir, f"fix-round-{action['round']}")
+    os.makedirs(list_dir, exist_ok=True)
+    prompt = fix_prompt(repo, action, list_dir, agents_dir=agents_dir)
+    report = invoke_harness(harness, repo, prompt, **coder_opts)
+    report_text = report if isinstance(report, str) else json.dumps(report)
+    skips_file = os.path.join(list_dir, "skipped.json")
+    with open(skips_file, "w", encoding="utf-8") as handle:
+        json.dump({"skipped": skipped_fixes(report_text, action["fixes"])}, handle)
+    _, ver = run_core("verify", "--state", state_path, "--skipped", skips_file)
+    return ver["next"]
 
 
 def model_for_role(role, opts):
@@ -258,11 +302,12 @@ def model_for_role(role, opts):
     return DEFAULT_ROLE_MODELS.get(role)
 
 
-def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
-    combined = []
-    for role in action["reviewers"]:
-        prompt = review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
-        agent = base_role(role)
+def reviewer_findings(harness, repo, role, action, schema_json, opts):
+    """The reviewer's findings list. A reply with no findings list is retried once, then fails the step: a prose
+    reply never counts as a clean review."""
+    prompt = review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
+    agent = base_role(role)
+    for _attempt in range(2):
         reply = invoke_harness(
             harness,
             repo,
@@ -273,8 +318,18 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
             tools=load_role_tools(opts.get("agents_dir"), agent),
             skip_permissions=opts["skip_permissions"],
             read_only=True,
+            system_append=preloaded_skills(opts.get("agents_dir"), agent),
         )
-        for item in reply.get("findings", []):
+        findings = reply.get("findings") if isinstance(reply, dict) else None
+        if isinstance(findings, list):
+            return findings
+    raise RuntimeError(f"{role} returned no findings list twice; round {action['round']} not recorded")
+
+
+def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
+    combined = []
+    for role in action["reviewers"]:
+        for item in reviewer_findings(harness, repo, role, action, schema_json, opts):
             item.setdefault("reviewer", role)
             combined.append(item)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
@@ -296,12 +351,14 @@ def rule_asks_prompt(asks, notes=None):
     )
 
 
-def run_rule_asks_step(harness, repo, action, opts, state_path):
+def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
+    """Rules each ask not yet handed to the user; adds the ids the ruler hands to the user to `user_asks`."""
+    asks = [ask for ask in action["asks"] if ask["id"] not in user_asks]
     schema_json = json.dumps(RULINGS_SCHEMA, separators=(",", ":"))
     reply = invoke_harness(
         harness,
         repo,
-        rule_asks_prompt(action["asks"], notes=action.get("notes")),
+        rule_asks_prompt(asks, notes=action.get("notes")),
         schema_json=schema_json,
         model=model_for_role("coder", opts),
         effort=opts["effort"],
@@ -311,9 +368,10 @@ def run_rule_asks_step(harness, repo, action, opts, state_path):
     )
     by_id = {r["id"]: r for r in reply.get("rulings", []) if isinstance(r, dict) and "id" in r}
     last_next = action
-    for ask in action["asks"]:
+    for ask in asks:
         ruling = by_id.get(ask["id"])
         if not ruling or ruling.get("decision") not in ("accept", "reject"):
+            user_asks.add(ask["id"])
             continue
         decision = ruling["decision"]
         reason = ruling.get("reason") or "no reason given"
@@ -343,6 +401,8 @@ def run_loop(
     rule_asks=False,
     resume=False,
 ):
+    if plan is None:
+        plan = review_launch.launch_plan(pathlib.Path(repo), None) or None
     if resume and os.path.isfile(state_path):
         _, step = run_core("status", "--state", state_path)
     else:
@@ -383,7 +443,9 @@ def run_loop(
         "effort": effort,
         "tools": load_role_tools(agents_dir, "coder"),
         "skip_permissions": skip_permissions,
+        "system_append": preloaded_skills(agents_dir, "coder"),
     }
+    user_asks = set()
 
     with tempfile.TemporaryDirectory() as tmpdir:
         _, schema_obj = run_core("schema")
@@ -396,14 +458,11 @@ def run_loop(
             elif kind == "ask":
                 if not rule_asks:
                     return action
-                action = run_rule_asks_step(harness, repo, action, opts, state_path)
-                if action["action"] == "ask":
+                action = run_rule_asks_step(harness, repo, action, opts, state_path, user_asks)
+                if action["action"] == "ask" and all(ask["id"] in user_asks for ask in action["asks"]):
                     return action
             elif kind == "fix":
-                prompt = fix_prompt(action["fixes"], notes=action.get("notes"), agents_dir=agents_dir)
-                invoke_harness(harness, repo, prompt, **coder_opts)
-                _, ver = run_core("verify", "--state", state_path)
-                action = ver["next"]
+                action = run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir)
             elif kind == "fix_checks":
                 err = action["check"]["tail"]
                 invoke_harness(harness, repo, f"Fix the failing check command output:\n{err}\n", **coder_opts)
@@ -423,7 +482,11 @@ def main(argv=None):
     parser.add_argument("--state", required=True)
     parser.add_argument("--check", default=None)
     parser.add_argument("--notes", default=None)
-    parser.add_argument("--plan", default=None, help="repo-relative plan path for the reviewer brief")
+    parser.add_argument(
+        "--plan",
+        default=None,
+        help="repo-relative plan path for the reviewer brief; default: the code-phase run file's plan, as live /review",
+    )
     parser.add_argument("--phase", default=None, help="the plan phase under review")
     parser.add_argument("--max-rounds", type=int, default=2)
     parser.add_argument("--model", default=None, help="override model for all roles")

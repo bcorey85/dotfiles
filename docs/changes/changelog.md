@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1456 changes
+1464 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [review_driver finds the plan as live /review does](notes/2026-12-06-review-driver-finds-the-plan-as-live-review-does.md) [script/review-core] With no --plan, the driver takes the plan the code-phase run file names, through live review_launch.launch_plan.
+* [review_core gives round-two reviewers the round-one fix diff](notes/2026-12-06-review-core-gives-round-two-reviewers-the-round.md) [script/review-core] verify writes the fix pass's diff against the reviewed tree; the round-two review action names it and the driver adds live's fix-diff line.
 * [review_core gives round-two reviewers round one's findings](notes/2026-12-06-review-core-gives-round-two-reviewers-round-one-s.md) [script/review-core] Round-two reviewers get round one's fixed and rejected findings as prior issues, rendered by live /review's review_scope_lines.
 * [review_core applies the plan's standing reword ruling to asks](notes/2026-12-06-review-core-applies-the-plan-s-standing-reword.md) [script/review-core] With a plan set, review_core records an ask that rewords an acceptance criterion as a fix when the plan's decision log holds a standing reword ruling, before any ruler sees it.
 * [review_core briefs reviewers on the plan as live /review does](notes/2026-12-06-review-core-briefs-reviewers-on-the-plan-as-live.md) [script/review-core] review_core and review_driver take --plan and --phase; each reviewer gets live /review's plan brief, with the caller notes as its handoff, and the test-reviewer gets the plan's test strategy.
@@ -67,6 +69,12 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [review_driver loads the coder's preloaded skills](notes/2026-12-06-review-driver-loads-the-coder-s-preloaded-skills.md) [script/review-core] Each harness call appends the agent's preloaded skills from script_utils.preloaded_skills_prompt: a system-prompt append for claude, a prompt prefix for agy.
+* [review_core stops when a fix pass guts the change](notes/2026-12-06-review-core-stops-when-a-fix-pass-guts-the-change.md) [script/review-core] A fix pass that removes half or more of the change's added lines stops the loop with fix_gutted_change, through live change_removal.is_gutted.
+* [review_core keeps new files a fix pass creates](notes/2026-12-06-review-core-keeps-new-files-a-fix-pass-creates.md) [script/review-core] The stray-file gate now matches live keep_needed_files: files the pass created stay; a changed out-of-scope file is kept only when the check needs it, else it stops the loop.
+* [review_driver uses live coder_prompt and reads SKIPPED lines](notes/2026-12-06-review-driver-uses-live-coder-prompt-and-reads.md) [script/review-core] The fix pass gets live coder_prompt (fence, SKIPPED line, scoped tests, files in scope, out-of-scope rule); a skipped finding is marked skipped, not fixed.
+* [review_driver fails a step on a prose reviewer reply](notes/2026-12-06-review-driver-fails-a-step-on-a-prose-reviewer.md) [script/review-core] A reviewer reply with no findings list is retried once, then the driver stops with an error; it is never recorded as zero findings.
+* [review_core applies fixes before it returns asks](notes/2026-12-06-review-core-applies-fixes-before-it-returns-asks.md) [script/review-core] next_action now orders fix, review, ask, done, so a round-one ask no longer holds back the fixes or the second review round.
 * [review_driver hands an ask the ruler cannot settle to the user](notes/2026-12-06-review-driver-hands-an-ask-the-ruler-cannot-settle.md) [script/review-core] Under --rule-asks the ruler may answer 'user'; that ask, and one it leaves unruled, stays open and the driver returns the ask action, where it used to record a reject.
 * [review_core stops after two fix passes on a check that keeps failing](notes/2026-12-06-review-core-stops-after-two-fix-passes-on-a-check.md) [script/review-core] review_core verify hands back done with reason check_still_failing and the failed check named once the check fails a third time in a row, in place of asking for another fix_checks pass until the run times out.
 * [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md) [skill/review, skill/code] plan_format.ruling_owner and review_fix_plan_impacts name the live session that ruled so a lane's own pick never reads as the orchestrating session's sign-off.

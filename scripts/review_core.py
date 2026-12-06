@@ -8,7 +8,7 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
           [--plan PATH --phase N]
   record  --state FILE --in FINDINGS_JSON
   rule    --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT]
-  verify  --state FILE
+  verify  --state FILE [--skipped SKIPS_JSON]
   status  --state FILE
   schema
 """
@@ -21,18 +21,29 @@ import os
 import pathlib
 import subprocess
 import sys
+from collections import Counter
 
 import review_toolkit_path  # noqa: F401  (puts the live toolkit folders on sys.path)
 
 # isort: split
+import change_removal
 import review_loop_plan
+import script_utils
 import source_paths
 import standing_rulings
+import worktree_snapshot
 
 SMELL_MIN_ADDED_LINES = 40
 DEFAULT_MAX_ROUNDS = 2
 MAX_CHECK_FIX_PASSES = 2
 CHECK_STILL_FAILING = "check_still_failing"
+CHANGE_GUTTED = "fix_gutted_change"
+STRAY_FILES = "stray_files"
+SKIPPED = "skipped"
+FIX_DIFF_LINE = (
+    "Round-one fix diff (what the coder changed since the first review; read it, and review only "
+    "the owned files under Review scope (this round)): "
+)
 LENSES = {
     "code-reviewer@ui-state": review_loop_plan.LENS_A,
     "code-reviewer@ui-inputs": review_loop_plan.LENS_B,
@@ -198,12 +209,17 @@ def save_state(state_path, state):
 
 
 def next_action(state):
-    pending_asks = [f for f in state["findings"] if f["status"] == "ask"]
-    if pending_asks:
-        return {"action": "ask", "round": state["round"], "asks": pending_asks, "notes": state.get("notes")}
+    """Fixes, then the next review round, then the asks: an ask waits for the end of the loop, as in live /review."""
     pending_fixes = [f for f in state["findings"] if f["status"] == "fix"]
     if pending_fixes and state["phase"] != "done":
-        return {"action": "fix", "round": state["round"], "fixes": pending_fixes, "notes": state.get("notes")}
+        scope = set(state.get("scope_files", [])) | {f["file"] for f in pending_fixes}
+        return {
+            "action": "fix",
+            "round": state["round"],
+            "fixes": pending_fixes,
+            "files": sorted(scope),
+            "notes": state.get("notes"),
+        }
     if state["phase"] == "review" and state["round"] <= state["max_rounds"]:
         return {
             "action": "review",
@@ -211,23 +227,60 @@ def next_action(state):
             "reviewers": state["reviewers"],
             "lenses": {role: LENSES[role] for role in state["reviewers"] if role in LENSES},
             "prior_issues": state.get("prior_issues", []),
+            "fix_diff": state.get("fix_diff_path"),
             "plan": state.get("plan"),
             "phase": state.get("phase_name"),
             "files": state["diff"]["files"],
             "base_commit": state["base_commit"],
             "notes": state.get("notes"),
         }
+    pending_asks = [f for f in state["findings"] if f["status"] == "ask"]
+    if pending_asks:
+        return {"action": "ask", "round": state["round"], "asks": pending_asks, "notes": state.get("notes")}
     reason = state.get("done_reason", "clean")
     return {
         "action": "done",
         "round": state["round"],
         "reason": reason,
         "failed_check": state["checks"][-1] if reason == CHECK_STILL_FAILING else None,
+        "blocker": state.get("blocker"),
         "fixed": [f for f in state["findings"] if f["status"] == "fixed"],
+        "skipped": [f for f in state["findings"] if f["status"] == SKIPPED],
         "open": [f for f in state["findings"] if f["status"] == "fix"],
         "advisory": [f for f in state["findings"] if f["status"] == "advisory"],
         "rejected": [f for f in state["findings"] if f["status"] == "rejected"],
     }
+
+
+def change_at_start(repo):
+    """What live /review's ChangeUnderReview measures at the loop start, kept in the state: the HEAD and the work
+    tree then, and the source lines the change adds."""
+    change = review_loop_plan.ChangeUnderReview(repo)
+    return {
+        "start": change.start,
+        "tree": worktree_snapshot.work_tree_tree(repo),
+        "added": {rel_path: dict(lines) for rel_path, lines in change.added.items()},
+        "files": sorted(change.start_texts),
+    }
+
+
+def gutted_blocker(state):
+    """Live /review's stop text when the fix passes removed half or more of the lines the change adds, else None."""
+    saved = state.get("change_at_start")
+    if not saved:
+        return None
+    change = object.__new__(review_loop_plan.ChangeUnderReview)
+    change.repo = state["repo"]
+    change.start = saved["start"]
+    change.added = {rel_path: Counter(lines) for rel_path, lines in saved["added"].items()}
+    change.start_texts = {
+        rel_path: script_utils.git_output(state["repo"], "show", f"{saved['tree']}:{rel_path}") or ""
+        for rel_path in saved["files"]
+    }
+    removed, written = change.removal()
+    if not change_removal.is_gutted(change.added, removed, written):
+        return None
+    return change_removal.removal_blocker(change.added, removed, written)
 
 
 def cmd_start(args):
@@ -244,6 +297,7 @@ def cmd_start(args):
         "last_fix_files": [],
         "scope_files": list(summary["files"]),
         "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
+        "change_at_start": change_at_start(repo) if summary["files"] else None,
         "check_cmd": args.check,
         "notes": args.notes,
         "plan": args.plan,
@@ -354,6 +408,7 @@ def cmd_record(args):
     state["phase"] = "fix" if has_actionable else "done"
     if not has_actionable:
         state["done_reason"] = "no_actionable_findings"
+    state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
     save_state(args.state, state)
     out = {"added": added, "dropped_missing_files": dropped_missing, "next": next_action(state)}
     print(json.dumps(out, indent=2))
@@ -378,24 +433,84 @@ def cmd_rule(args):
     return 0
 
 
-def guard_outside_writes(repo, base_commit, allowed_files):
-    modified = [
-        line.strip() for line in run_git(repo, "diff", "--name-only", base_commit).splitlines() if line.strip()
-    ]
-    reverted = []
-    for rel_path in modified:
-        if rel_path in allowed_files:
-            continue
+def put_back(repo, base_commit, rel_paths):
+    for rel_path in rel_paths:
         subprocess.run(["git", "-C", repo, "checkout", base_commit, "--", rel_path], check=True, capture_output=True)
-        reverted.append(rel_path)
-    for rel_path in untracked_files(repo):
-        if rel_path in allowed_files:
-            continue
+
+
+def read_pass_bytes(repo, rel_paths):
+    """Each path's bytes as the pass left them; None for a file the pass deleted."""
+    saved = {}
+    for rel_path in rel_paths:
         abs_path = os.path.join(repo, rel_path)
-        if os.path.isfile(abs_path):
-            os.remove(abs_path)
-            reverted.append(rel_path)
-    return sorted(reverted)
+        if not os.path.isfile(abs_path):
+            saved[rel_path] = None
+            continue
+        with open(abs_path, "rb") as handle:
+            saved[rel_path] = handle.read()
+    return saved
+
+
+def restore_pass_bytes(repo, saved, rel_paths):
+    for rel_path in rel_paths:
+        abs_path = os.path.join(repo, rel_path)
+        if saved[rel_path] is None:
+            if os.path.exists(abs_path):
+                os.remove(abs_path)
+            continue
+        with open(abs_path, "wb") as handle:
+            handle.write(saved[rel_path])
+
+
+def stray_text(strays, reason):
+    pronoun = "it" if len(strays) == 1 else "them"
+    each = "it" if len(strays) == 1 else "each of them"
+    return (
+        f"the fix pass changed {', '.join(strays)} outside the review scope and "
+        f"{reason.format(it=pronoun, each=each)}; the loop put {pronoun} back"
+    )
+
+
+def check_passes(repo, check_cmd):
+    return run_check_cmd(repo, check_cmd, 0)["exit_code"] == 0
+
+
+def guard_outside_writes(repo, base_commit, allowed_files, check_cmd):
+    """Live /review's stray-file gate: a file the pass created stays. An existing file outside the scope that the
+    pass changed is put back, then judged by the check: one the fix needs (the check fails with it put back alone and
+    passes with every stray restored) is kept; any other sets the blocker that stops the loop. Returns (put back,
+    kept, blocker)."""
+    changed = run_git(repo, "diff", "--name-only", "--diff-filter=MDT", base_commit).splitlines()
+    strays = sorted(rel_path for rel_path in changed if rel_path.strip() and rel_path not in allowed_files)
+    if not strays:
+        return [], [], None
+    saved = read_pass_bytes(repo, strays)
+    put_back(repo, base_commit, strays)
+    if not check_cmd:
+        return strays, [], stray_text(strays, "no gate ran to show that the fix needs {it}")
+    if check_passes(repo, check_cmd):
+        return strays, [], stray_text(strays, "the gate passes without {it}")
+    restore_pass_bytes(repo, saved, strays)
+    if not check_passes(repo, check_cmd):
+        put_back(repo, base_commit, strays)
+        return strays, [], stray_text(strays, "the gate fails with {it} and without {it}")
+    needed = list(strays)
+    if len(strays) > 1:
+        needed = []
+        for stray in strays:
+            put_back(repo, base_commit, [stray])
+            if not check_passes(repo, check_cmd):
+                needed.append(stray)
+            restore_pass_bytes(repo, saved, [stray])
+    not_needed = [rel_path for rel_path in strays if rel_path not in needed]
+    put_back(repo, base_commit, not_needed)
+    if not needed:
+        put_back(repo, base_commit, strays)
+        reason = "the gate fails without all of {it} but passes with any one of {it} put back"
+        return strays, [], stray_text(strays, reason)
+    if not_needed:
+        return not_needed, needed, stray_text(not_needed, "the gate passes with {each} put back alone")
+    return [], needed, None
 
 
 def restore_deleted_untracked(repo, snapshot, fix_targets):
@@ -448,44 +563,95 @@ def prior_issue_entries(findings, round_num):
     ruling's reason."""
     entries = []
     for item in findings:
-        if item["round"] != round_num or item["status"] not in ("fixed", "rejected"):
+        if item["round"] != round_num or item["status"] not in ("fixed", "rejected", SKIPPED):
             continue
         entry = {"issue": f"{item['title']}: {item['detail']}", "status": "fixed", "file": item["file"]}
         if item["status"] == "rejected":
-            entry["status"] = "skipped"
+            entry["status"] = SKIPPED
             entry["reason"] = item.get("ruling_reason") or "ruled reject"
+        if item["status"] == SKIPPED:
+            entry["status"] = SKIPPED
+            entry["reason"] = item["skip_reason"]
         entries.append(entry)
     return entries
 
 
+def read_skips(skips_path):
+    """{finding id: the coder's SKIPPED line} from the --skipped JSON file; {} with none given."""
+    if not skips_path:
+        return {}
+    with open(skips_path, encoding="utf-8") as handle:
+        payload = json.load(handle)
+    skips = payload.get("skipped") if isinstance(payload, dict) else None
+    if not isinstance(skips, dict):
+        raise ValueError(f"{skips_path}: expected a JSON object with a 'skipped' object of finding id to reason")
+    return skips
+
+
+def write_fix_diff(state, state_path):
+    """The diff from the tree the round's reviewers read to the tree now, saved beside the state for the next
+    round's reviewers, as live /review's plan_second_round does."""
+    now_tree = worktree_snapshot.work_tree_tree(state["repo"])
+    diff_text = run_git(state["repo"], "diff", state["review_tree"], now_tree)
+    diff_path = f"{os.path.abspath(state_path)}.round{state['round']}-fix.diff"
+    with open(diff_path, "w", encoding="utf-8") as handle:
+        handle.write(diff_text)
+    return diff_path
+
+
+def settle_fixes(state, skips):
+    for item in state["findings"]:
+        if item["status"] != "fix":
+            continue
+        if item["id"] in skips:
+            item["status"] = SKIPPED
+            item["skip_reason"] = skips[item["id"]]
+            continue
+        item["status"] = "fixed"
+
+
+def stop(state, reason, blocker):
+    state["phase"] = "done"
+    state["done_reason"] = reason
+    state["blocker"] = blocker
+
+
 def cmd_verify(args):
     state = load_state(args.state)
+    skips = read_skips(args.skipped)
     repo = state["repo"]
     base_commit = state["base_commit"]
     fix_targets = {f["file"] for f in state["findings"] if f["status"] == "fix"}
     allowed_files = set(state.get("scope_files", [])) | fix_targets
 
-    reverted = guard_outside_writes(repo, base_commit, allowed_files)
+    reverted, kept, stray_blocker = guard_outside_writes(repo, base_commit, allowed_files, state.get("check_cmd"))
     restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), fix_targets)
+    out = {"reverted_outside_scope": reverted, "kept_outside_scope": kept, "restored_untracked": restored}
 
     new_fp = diff_fingerprint(repo, base_commit)
     changed_since_review = new_fp != state["last_fingerprint"]
+    out["changed_since_review"] = changed_since_review
     summary = diff_summary(repo, base_commit)
 
+    blocker = stray_blocker
+    reason = STRAY_FILES
+    if blocker is None:
+        blocker = gutted_blocker(state)
+        reason = CHANGE_GUTTED
+    if blocker is not None:
+        stop(state, reason, blocker)
+        save_state(args.state, state)
+        print(json.dumps({**out, "check": None, "next": next_action(state)}, indent=2))
+        return 0
+
     check_result = run_check_cmd(repo, state.get("check_cmd"), state["round"])
+    out["check"] = check_result
     if check_result is not None:
         state["checks"].append(check_result)
         if check_result["exit_code"] != 0:
             next_step = record_check_failure(state, check_result)
             save_state(args.state, state)
-            out = {
-                "changed_since_review": changed_since_review,
-                "reverted_outside_scope": reverted,
-                "restored_untracked": restored,
-                "check": check_result,
-                "next": next_step,
-            }
-            print(json.dumps(out, indent=2))
+            print(json.dumps({**out, "next": next_step}, indent=2))
             return 1
         state["failed_check_passes"] = 0
 
@@ -494,15 +660,15 @@ def cmd_verify(args):
         state["done_reason"] = "fix_removed_change"
     elif changed_since_review:
         changed_files, now_digests = changed_files_since(repo, summary["files"], state.get("last_digests", {}))
-        for item in state["findings"]:
-            if item["status"] == "fix":
-                item["status"] = "fixed"
+        settle_fixes(state, skips)
         state["prior_issues"] = prior_issue_entries(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp
         state["last_digests"] = now_digests
         state["last_fix_files"] = changed_files
         state["diff"] = summary
         if state["round"] < state["max_rounds"]:
+            if state.get("review_tree"):
+                state["fix_diff_path"] = write_fix_diff(state, args.state)
             state["round"] += 1
             state["reviewers"] = select_reviewers(summary, round_num=state["round"])
             state["phase"] = "review"
@@ -515,14 +681,7 @@ def cmd_verify(args):
         state["done_reason"] = "no_code_change"
 
     save_state(args.state, state)
-    out = {
-        "changed_since_review": changed_since_review,
-        "reverted_outside_scope": reverted,
-        "restored_untracked": restored,
-        "check": check_result,
-        "next": next_action(state),
-    }
-    print(json.dumps(out, indent=2))
+    print(json.dumps({**out, "next": next_action(state)}, indent=2))
     return 0
 
 
@@ -572,6 +731,7 @@ def main(argv=None):
 
     p_verify = sub.add_parser("verify", help="verify fix pass, run check command, advance round")
     p_verify.add_argument("--state", required=True)
+    p_verify.add_argument("--skipped", default=None, help="JSON file: {\"skipped\": {finding id: coder's reason}}")
     p_verify.set_defaults(func=cmd_verify)
 
     p_status = sub.add_parser("status", help="print current state and next action")

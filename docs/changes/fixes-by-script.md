@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-976 fix notes
+984 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -43,6 +43,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-worktree | 14 | 0 |
 | script/refactor-flow | 14 | 1 |
 | script/log-review-finding | 13 | 0 |
+| script/review-core | 13 | 13 |
 | script/verify-common | 12 | 0 |
 | script/check-output | 11 | 0 |
 | script/comment-bloat-gate | 11 | 1 |
@@ -87,7 +88,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
 | script/merge-gate | 5 | 5 |
-| script/review-core | 5 | 5 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |

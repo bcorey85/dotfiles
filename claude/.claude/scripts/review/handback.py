@@ -862,7 +862,7 @@ def adopt_settles(packet, held):
 def record_clean_review(session_id, committing_session=None):
     """Credit the tree the session's review-loop covered, when false_clean_reason finds the session's review ended
     clean: the tree stored on the hand-back, else the dispatch repo's tree as it stands (a row from before hand-backs
-    stored one). The one writer of the reviewed-tree record. The credit goes to committing_session, default the
+    stored one). Writes the reviewed-tree record for the live loop. The credit goes to committing_session, default the
     reviewing session. Returns (refusal, repo): the refusal text or None, and the repo the stored dispatch names (None
     when it names none, and then no tree is recorded)."""
     seen = hand_back_standing(session_id)

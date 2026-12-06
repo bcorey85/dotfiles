@@ -29,7 +29,7 @@ deferred), `review` also prints a notice that lists each impact and the sentence
 On the phase route (not `--loop`), once the loop has ended, `review` also prints a `Tool fault:` line naming the held
 files whose bytes changed (the `held_changed` field of <git dir>/code-phase/review-scope.json), or a could-not-be-read
 line when that file does not parse or its `held_changed` is not a list of paths.
-`review --loop <loop dir>` waits the same way on a loop that `review_fix.py launch --detach` started for the /review
+`review --loop <loop dir>` waits the same way on a loop that `review_fix.py launch --detach` started for the /code
 or /fix fork: its pid is <loop dir>/loop.pid, and once the loop ends with a packet it prints the packet command to run.
 Each call waits at most WAIT_SECONDS, then says to run the same command again.
 """
@@ -528,7 +528,7 @@ def launched_review_command(folder):
 
 
 def launched_review(folder):
-    """The review `review_fix.py launch --detach` started in `folder` for the /review or /fix fork."""
+    """The review `review_fix.py launch --detach` started in `folder` for the /code or /fix fork."""
     pid_file = pathlib.Path(folder) / reviewer_dispatch.PID_FILE
     if not pid_file.is_file():
         raise UsageError(f"{folder} holds no {reviewer_dispatch.PID_FILE}; expected the loop folder that "

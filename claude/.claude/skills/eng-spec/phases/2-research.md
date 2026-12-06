@@ -1,21 +1,26 @@
 # Phase 2: Goal-blind research (before any design thinking)
 
-5. **Dispatch `goal-blind-researcher`** with the path to
-   `00-ticket.md` and the task directory. When Phase 1 read the ticket from a
-   file inside the repo, also pass that source ticket file's path relative to the session working directory,
-   so research searches skip it. It runs the phase and returns paths:
-   questions, leak check, `02-research.md`.
+5. **Run the goal-blind research script** with the path to
+   `00-ticket.md` and the task directory:
 
-   **Pass the ticket by path, never inline**, and don't repeat what the feature
-   is. Don't hand-edit `01-questions.md`.
+   ```bash
+   python3 ~/.claude/skills/eng-spec/scripts/goal_blind_research.py \
+     --ticket <task-dir>/00-ticket.md --task-dir <task-dir>
+   ```
 
-   Returns `UNRESOLVED after 2 cycles` → a question is entangled with the goal.
-   Put it to the user and re-dispatch; don't wave it through.
+   When Phase 1 read the ticket from a file inside the repo, also pass
+   `--source-ticket <repo-relative-path>` so research searches skip it. The script runs
+   `spec-questions → spec-leak-check → spec-research` and prints the paths (`01-questions.md`,
+   leak check verdict, `02-research.md`).
+
+   **Pass the ticket by path, never inline**, and don't hand-edit `01-questions.md`.
+
+   Exits non-zero with `UNRESOLVED` → a question is entangled with the goal.
+   Put it to the user and re-run; don't wave it through.
 
    **The user cancels while research runs** → delete only
-   `<task-dir>/01-questions.md` with a plain `rm <path>` (no flags), then stop
-   `goal-blind-researcher` and tell the user the directory is left for them to
-   remove. Stopping it does not stop the child it waits on; that child finds its questions file gone and writes nothing.
+   `<task-dir>/01-questions.md` with a plain `rm <path>` (no flags), stop the script,
+   and tell the user the directory is left for them to remove.
 
 6. **Summarize `02-research.md`, then let the user drill in.** Never step
    through every section in turn.

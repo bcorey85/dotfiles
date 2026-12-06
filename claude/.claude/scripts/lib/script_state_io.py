@@ -187,7 +187,12 @@ def bash_commands(transcript_path):
     commands = []
     with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
         for line in transcript:
-            calls = tool_use_calls(line)
+            if '"tool_use"' not in line:
+                continue
+            record = transcript_record(line)
+            if not record or not makes_own_calls(record):
+                continue
+            calls = record_tool_calls(record)
             commands += [tool_input.get("command") for name, tool_input in calls
                          if name == "Bash" and isinstance(tool_input.get("command"), str)]
     return commands
@@ -528,13 +533,18 @@ def move_aside(folder, name, previous_name, caller):
 
 
 def append_jsonl(path, row):
-    """Append one JSON row as one write, so concurrent appenders cannot interleave inside a row."""
+    """Append one JSON row, looping on short writes so a row is never truncated."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     line = (json.dumps(row) + "\n").encode("utf-8")
     descriptor = os.open(str(path), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    view = memoryview(line)
     try:
-        os.write(descriptor, line)
+        while view:
+            written = os.write(descriptor, view)
+            if written <= 0:
+                raise OSError(f"short write to {path}")
+            view = view[written:]
     finally:
         os.close(descriptor)
 

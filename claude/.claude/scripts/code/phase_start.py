@@ -315,6 +315,12 @@ def main():
         refusal = other_run_refusal(run_folder)
         if refusal is not None:
             sys.exit(refusal)
+
+    try:
+        record = start_record(repo)
+    except StartRecordError as error:
+        sys.exit(f"phase_start: {error}")
+
     script_utils.move_aside(run_folder, stop_file_names.STOP_FILE, stop_file_names.PREVIOUS_STOP_FILE, CALLER)
     script_utils.move_aside(run_folder, code_wait.HANDOFF_FILE, code_wait.PREVIOUS_HANDOFF_FILE, CALLER)
     script_utils.move_aside(run_folder, stop_file_names.LOOP_DIR_FILE, stop_file_names.PREVIOUS_LOOP_DIR_FILE, CALLER)
@@ -324,11 +330,6 @@ def main():
                                 CALLER)
     if "--resume" not in sys.argv[1:]:
         resume_review_gate.clear_resume(run_folder)
-
-    try:
-        record = start_record(repo)
-    except StartRecordError as error:
-        sys.exit(f"phase_start: {error}")
 
     try:
         kept = read_start_record(repo)

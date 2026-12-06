@@ -88,6 +88,9 @@ with open(os.path.join(fake_dir, "calls.jsonl"), "a") as handle:
     handle.write(json.dumps(record) + "\\n")
 
 if os.environ.get("FAKE_CLAUDE_HANG"):
+    to_delete = os.environ.get("FAKE_CLAUDE_DELETE_BEFORE_HANG")
+    if to_delete and os.path.exists(to_delete):
+        os.unlink(to_delete)
     grandchild = subprocess.Popen(["sleep", "60"])
     with open(os.path.join(fake_dir, "grandchild.pid"), "w") as handle:
         handle.write(str(grandchild.pid))
@@ -5479,6 +5482,37 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
         while self.is_running(grandchild) and time.time() < deadline:
             time.sleep(0.05)
         self.assertFalse(self.is_running(grandchild), "the grandchild of the claude call survived the stop")
+
+    def test_sigterm_restores_untracked_file_deleted_by_interrupted_child(self):
+        untracked = self.repo / "untracked_keep.txt"
+        untracked.write_text("important notes\n")
+        self.env["FAKE_CLAUDE_HANG"] = "1"
+        self.env["FAKE_CLAUDE_DELETE_BEFORE_HANG"] = str(untracked)
+        (self.fake_dir / "scenario.json").write_text(json.dumps({"code-reviewer": [{"result": CLEAN_REVIEW}]}))
+        prompt = self.scratch / "prompt.txt"
+        prompt.write_text(self.prompt_file_text())
+        script = subprocess.Popen(
+            self.script_command(prompt),
+            env=self.env,
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(script.wait)
+        grandchild_file = self.fake_dir / "grandchild.pid"
+        deadline = time.time() + 20
+        while not grandchild_file.exists() and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(grandchild_file.exists(), "the stand-in claude never started its grandchild")
+        self.addCleanup(self.kill_quietly, int(grandchild_file.read_text()))
+        self.assertFalse(untracked.exists())
+
+        os.killpg(script.pid, signal.SIGTERM)
+        exit_code = script.wait(timeout=20)
+
+        self.assertEqual(exit_code, 128 + signal.SIGTERM)
+        self.assertTrue(untracked.exists(), "SIGTERM bypassed guard.restore() and lost the untracked file")
+        self.assertEqual(untracked.read_text(), "important notes\n")
 
     @staticmethod
     def is_running(pid):

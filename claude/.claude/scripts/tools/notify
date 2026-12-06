@@ -27,26 +27,24 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   osascript -e "display notification \"$esc_message\" with title \"$esc_title\""
 
 elif grep -qi microsoft /proc/version 2>/dev/null; then
-  # WSL - use Windows toast via PowerShell WinRT API
-  powershell.exe -NoProfile -Command "
-    \$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+  # WSL - use Windows toast via PowerShell WinRT API. Base64-encode title and message
+  # so arbitrary characters cannot break out of PowerShell or XML.
+  title_b64=$(printf '%s' "$title" | base64 | tr -d '\n')
+  message_b64=$(printf '%s' "$message" | base64 | tr -d '\n')
+  powershell.exe -NoProfile -Command '& {
+    $app = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
     [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime] | Out-Null
-    \$template = @'
-<toast>
-  <visual>
-    <binding template=\"ToastGeneric\">
-      <text>$title</text>
-      <text>$message</text>
-    </binding>
-  </visual>
-</toast>
-'@
-    \$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-    \$xml.LoadXml(\$template)
-    \$toast = [Windows.UI.Notifications.ToastNotification]::new(\$xml)
-    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(\$app).Show(\$toast)
-  " &>/dev/null &
+    $t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($args[0]))
+    $m = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($args[1]))
+    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $xml.LoadXml("<toast><visual><binding template=`"ToastGeneric`"><text></text><text></text></binding></visual></toast>")
+    $nodes = $xml.GetElementsByTagName("text")
+    $nodes.Item(0).AppendChild($xml.CreateTextNode($t)) | Out-Null
+    $nodes.Item(1).AppendChild($xml.CreateTextNode($m)) | Out-Null
+    $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show($toast)
+  } '"'$title_b64' '$message_b64'" &>/dev/null &
 
 else
   # Native Linux

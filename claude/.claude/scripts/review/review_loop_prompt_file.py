@@ -6,10 +6,6 @@ The prompt file is header lines (`key: value`), a blank line, then the handoff b
   given-base: <ref>         the base as given, written only when the base line holds something else: its merge
                             base with HEAD, or a commit built on the base with merges left out
   files: <path>, <path>     review only these files
-  held files: <path>, ...   files another session holds (dirty at the run's start, not the run's own): never
-                            reviewed, never edited
-  held-by: <json list>      the proof for held files: one {"path", "session", "claim"} object per file a named
-                            session holds. A held file with no row is held without proof: its findings go to the coder
   ruled-out files: <path>, ...  files the user ruled out of this review: never reviewed, no finding on one goes to a
                             coder, and a coder pass never leaves one changed
   findings: <json file>     fix-first: a JSON list of finding texts the fix coder applies before any review

@@ -422,6 +422,15 @@ class FolderFlagCommandsTest(GateCommandsTestCase):
 
         self.assertEqual(["cargo clippy --all-targets --manifest-path crate/Cargo.toml -- -D warnings"], commands)
 
+    def test_listed_whole_suite_cargo_test_is_dropped_for_derived_scoped_commands(self):
+        repo = self.new_repo({"Cargo.toml": "", "src/lib.rs": ""})
+        section = "- **File**: `src/lib.rs`\n- [ ] Suite passes: `cargo test`\n"
+
+        commands = gate_commands.derive_gate_commands(repo, section)
+
+        self.assertNotIn("cargo test", commands)
+        self.assertIn("cargo test --lib --bins", commands)
+
 
 ROOT_AND_NESTED_FILES = {"pyproject.toml": RUFF_CONFIG, "app.py": "", "test_app.py": "", "pkg/b.py": "",
                          "tests/test_b.py": ""}

@@ -4,7 +4,7 @@ texts. A pass the judge finds against a ruling has its work tree and index put b
 the backup holds) and the run stops. The put-back restores the work tree and index only: HEAD is not rewound, so a
 commit the coder made during the pass stays in HEAD and the blocker names it. The host class holds repo,
 out, files_touched, user_ruled, session_ruled, adopted, no_code_broken and approval_ask_paths, and has keep_open,
-issue_text, coder_held_files, ruled_texts, keep_unreverted_open and drop_approval_asks."""
+issue_text, ruled_texts, keep_unreverted_open and drop_approval_asks."""
 import functools
 import pathlib
 import sys
@@ -102,8 +102,8 @@ class RulingCheck:
         return bool(self.ruled_texts or self.adopted)
 
     def begin_ruling_check(self, call_name, paths, findings, issue_texts):
-        """The Backup of the files a pass may write and the existing files its findings name, left out the held files
-        with a holder row (their owner may write them during the pass), or None when the run holds no ruling.
+        """The Backup of the files a pass may write and the existing files its findings name, or None when the run holds
+        no ruling.
         Raises RulingCheckFaultError when git cannot list the repo files or read their index entries."""
         if not self.holds_ruling():
             return None

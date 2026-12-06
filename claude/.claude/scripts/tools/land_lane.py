@@ -39,6 +39,7 @@ from typing import NamedTuple
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib")]
+import file_lock
 import github_run
 import land_queue_close
 import memory_cap_scope
@@ -47,6 +48,8 @@ import suite_receipt
 import worktree_snapshot
 
 MAX_ATTEMPTS = 3
+LAND_LOCK_FILE = "land-lane.lock"
+LAND_LOCK_TIMEOUT_SECONDS = github_run.RUN_TIMEOUT_SECONDS
 SUITE_COMMAND = "bash tests/run.sh"
 DEFAULT_MAIN = "~/dotfiles"
 DEFAULT_BASE = "master"
@@ -317,13 +320,31 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     return LandedPass(outcome=outcome, commit=vouched.head, base_sha=base_sha)
 
 
+def land_lock_path(main):
+    """Path of the repo-scoped lock file serializing land() runs on <main>'s git common dir."""
+    common_dir = land_git_text(main, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return pathlib.Path(common_dir) / LAND_LOCK_FILE
+
+
+@contextlib.contextmanager
+def hold_land_lock(main):
+    """Hold the per-repo land lock across the land loop, turning a timeout into a LandError."""
+    lock_path = land_lock_path(main)
+    try:
+        with file_lock.hold_exclusive(lock_path, LAND_LOCK_TIMEOUT_SECONDS):
+            yield
+    except file_lock.LockTimeoutError as error:
+        raise LandError(str(error)) from error
+
+
 def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None):
     """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
-    for _attempt in range(MAX_ATTEMPTS):
-        try:
-            return land_once(lane, main, remote, base, check_pass, before_push=before_push, push_guard=push_guard)
-        except PushRejectedError as rejected:
-            last_cause = str(rejected)
+    with hold_land_lock(main):
+        for _attempt in range(MAX_ATTEMPTS):
+            try:
+                return land_once(lane, main, remote, base, check_pass, before_push=before_push, push_guard=push_guard)
+            except PushRejectedError as rejected:
+                last_cause = str(rejected)
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
 
 

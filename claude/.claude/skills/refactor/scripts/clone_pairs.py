@@ -6,7 +6,6 @@ tests/duplicate_code.py. Plain functions; no repo state beyond the paths passed 
 """
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -15,6 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "lib"))
+import shell_command
 from changed_lines import changed_line_sets, range_touched
 
 MAX_CLONE_PAIRS = 40
@@ -85,7 +85,7 @@ def run_jscpd(target, timeout, min_tokens=AUDIT_MIN_TOKENS, cwd=None):
     """Returns (clone_pairs, note). Never raises: detector failure is a note, not a stop."""
     override = os.environ.get("REFACTOR_JSCPD_CMD")
     if override:
-        command = shlex.split(override)
+        command = shell_command.segment_words(override)
     elif shutil.which("npx"):
         command = ["npx", "--yes", JSCPD_PACKAGE]
     else:

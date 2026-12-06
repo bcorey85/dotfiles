@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1452 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1453 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Remove claudemd_linecount PostToolUse hook and record 2026-12-06 docs-kind rulings](notes/2026-12-06-remove-claudemd-linecount-posttooluse-hook-and.md).
+Latest change: 2026-12-06, [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md).
 
 ## Top gains
 

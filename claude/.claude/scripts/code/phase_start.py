@@ -288,13 +288,52 @@ def report_to_refusal(repo):
             f"result to it.")
 
 
-def main():
+def parse_phase_start_args(argv):
     flags = ("--new-run", "--resume")
-    unknown = [arg for arg in sys.argv[1:] if arg not in flags]
+    unknown = [arg for arg in argv if arg not in flags]
     if unknown:
         sys.exit(f"phase_start: unknown argument {unknown[0]}\nusage: phase_start.py [--new-run | --resume]")
-    if "--new-run" in sys.argv[1:] and "--resume" in sys.argv[1:]:
+    is_new_run = "--new-run" in argv
+    is_resume = "--resume" in argv
+    if is_new_run and is_resume:
         sys.exit("phase_start: --new-run and --resume exclude each other\nusage: phase_start.py [--new-run | --resume]")
+    return is_new_run, is_resume
+
+
+def prepare_run_folder(repo, is_new_run, is_resume):
+    if is_new_run:
+        refusal = report_to_refusal(repo)
+        if refusal is not None:
+            sys.exit(refusal)
+
+    run_folder = code_wait.phase_dir(repo)
+    if is_resume:
+        refusal = other_run_refusal(run_folder)
+        if refusal is not None:
+            sys.exit(refusal)
+
+    script_utils.move_aside(run_folder, stop_file_names.STOP_FILE, stop_file_names.PREVIOUS_STOP_FILE, CALLER)
+    script_utils.move_aside(run_folder, code_wait.HANDOFF_FILE, code_wait.PREVIOUS_HANDOFF_FILE, CALLER)
+    script_utils.move_aside(run_folder, stop_file_names.LOOP_DIR_FILE, stop_file_names.PREVIOUS_LOOP_DIR_FILE, CALLER)
+    script_utils.move_aside(run_folder, code_wait.SCOPE_FILE, code_wait.PREVIOUS_SCOPE_FILE, CALLER)
+    if is_new_run:
+        script_utils.move_aside(run_folder, stop_file_names.RUN_NOTES_FILE, stop_file_names.PREVIOUS_RUN_NOTES_FILE,
+                                CALLER)
+    if not is_resume:
+        resume_review_gate.clear_resume(run_folder)
+    return run_folder
+
+
+def read_kept_record(repo):
+    try:
+        return read_start_record(repo)
+    except StartRecordError as error:
+        print(f"phase_start: replacing the bad start record: {error}", file=sys.stderr)
+        return None
+
+
+def main():
+    is_new_run, is_resume = parse_phase_start_args(sys.argv[1:])
 
     repo = script_utils.repo_root(pathlib.Path.cwd())
     if repo is None:
@@ -305,49 +344,27 @@ def main():
     if holder_refusal is not None:
         sys.exit(holder_refusal)
 
-    if "--new-run" in sys.argv[1:]:
-        refusal = report_to_refusal(repo)
-        if refusal is not None:
-            sys.exit(refusal)
-
-    run_folder = code_wait.phase_dir(repo)
-    if "--resume" in sys.argv[1:]:
-        refusal = other_run_refusal(run_folder)
-        if refusal is not None:
-            sys.exit(refusal)
-    script_utils.move_aside(run_folder, stop_file_names.STOP_FILE, stop_file_names.PREVIOUS_STOP_FILE, CALLER)
-    script_utils.move_aside(run_folder, code_wait.HANDOFF_FILE, code_wait.PREVIOUS_HANDOFF_FILE, CALLER)
-    script_utils.move_aside(run_folder, stop_file_names.LOOP_DIR_FILE, stop_file_names.PREVIOUS_LOOP_DIR_FILE, CALLER)
-    script_utils.move_aside(run_folder, code_wait.SCOPE_FILE, code_wait.PREVIOUS_SCOPE_FILE, CALLER)
-    if "--new-run" in sys.argv[1:]:
-        script_utils.move_aside(run_folder, stop_file_names.RUN_NOTES_FILE, stop_file_names.PREVIOUS_RUN_NOTES_FILE,
-                                CALLER)
-    if "--resume" not in sys.argv[1:]:
-        resume_review_gate.clear_resume(run_folder)
+    run_folder = prepare_run_folder(repo, is_new_run, is_resume)
 
     try:
         record = start_record(repo)
     except StartRecordError as error:
         sys.exit(f"phase_start: {error}")
 
-    try:
-        kept = read_start_record(repo)
-    except StartRecordError as error:
-        print(f"phase_start: replacing the bad start record: {error}", file=sys.stderr)
-        kept = None
-    if "--resume" in sys.argv[1:]:
+    kept = read_kept_record(repo)
+    if is_resume:
         base = resume_base(repo, kept)
         if base is not None:
             record_resume_or_exit(run_folder, repo)
             print(base)
             return 0
-    same_run = "--new-run" not in sys.argv[1:] and kept is not None and kept["head"] == record["head"]
+    same_run = not is_new_run and kept is not None and kept["head"] == record["head"]
     if same_run:
         print(kept["head"])
         return 0
 
     write_record(repo, record)
-    if "--resume" in sys.argv[1:]:
+    if is_resume:
         record_resume_or_exit(run_folder, repo)
     print(record["head"])
     return 0

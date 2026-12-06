@@ -100,20 +100,7 @@ def one_line_path(value, key, where):
         raise RefactorFlowError(f"{where}: `{key}` must not contain a space followed by `name=` (got {value!r})")
 
 
-def validate_finding(finding, index, mode):
-    where = f"findings[{index}]"
-    if not isinstance(finding, dict):
-        raise RefactorFlowError(f"{where}: must be an object")
-
-    for key in ("class", "disposition", "actioned", "file"):
-        require_text(finding, key, where)
-    one_line_path(finding["file"], "file", where)
-
-    line = finding.get("line")
-    if isinstance(line, bool) or not isinstance(line, int):
-        raise RefactorFlowError(f"{where}: `line` must be an integer (0 when the finding names no line)")
-
-    finding["desc"] = single_line(finding, "desc", where)
+def _validate_finding_ruling(finding, where):
     plan_structure = finding.get("plan_structure", False)
     if not isinstance(plan_structure, bool):
         raise RefactorFlowError(f"{where}: `plan_structure` must be true or false (got {plan_structure!r})")
@@ -128,6 +115,23 @@ def validate_finding(finding, index, mode):
     if plan_structure and finding["actioned"] == "fixed" and ruled_by is None:
         raise RefactorFlowError(f"{where}: a {PLAN_STRUCTURE_TAG} finding is an ask the user answers: "
                                 f"never actioned=fixed without `ruled_by` (`user` or `session`)")
+
+
+def validate_finding(finding, index, mode):
+    where = f"findings[{index}]"
+    if not isinstance(finding, dict):
+        raise RefactorFlowError(f"{where}: must be an object")
+
+    for key in ("class", "disposition", "actioned", "file"):
+        require_text(finding, key, where)
+    one_line_path(finding["file"], "file", where)
+
+    line = finding.get("line")
+    if isinstance(line, bool) or not isinstance(line, int):
+        raise RefactorFlowError(f"{where}: `line` must be an integer (0 when the finding names no line)")
+
+    finding["desc"] = single_line(finding, "desc", where)
+    _validate_finding_ruling(finding, where)
     if not isinstance(finding.get("escape", False), bool):
         raise RefactorFlowError(f"{where}: `escape` must be true or false (got {finding['escape']!r})")
     if finding.get("escape"):
@@ -187,17 +191,19 @@ def validated_targets(refactor_log, finder, mode):
     return targets
 
 
-def validate_log(mode, refactor_log):
+def _validate_finder(refactor_log, mode):
     finder = refactor_log.get("finder") or None
     if mode == "targeted":
         if finder:
             raise RefactorFlowError("`finder` must be omitted in targeted mode (no finder is dispatched)")
     elif not isinstance(finder, str) or finder not in FINDERS:
         raise RefactorFlowError(f"`finder` must be one of {sorted(FINDERS)}")
+    lane = require_text(refactor_log, "lane", "log input") if finder else None
+    return finder, lane
 
-    lane = None
-    if finder:
-        lane = require_text(refactor_log, "lane", "log input")
+
+def validate_log(mode, refactor_log):
+    finder, lane = _validate_finder(refactor_log, mode)
 
     findings = refactor_log.get("findings", [])
     if not isinstance(findings, list):

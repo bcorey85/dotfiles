@@ -586,7 +586,7 @@ def base_run(repo, check_command, log, timeout, env=None, on_start=None, live_tr
     # The base run's paths name the temp worktree; the head run's name the repo.
     base_log_text = pathlib.Path(log).read_text(errors="replace")
     base_log_text = base_log_text.replace(str(base_repo), str(repo_path)).replace(str(tree), str(root))
-    pathlib.Path(log).write_text(base_log_text)
+    script_utils.write_text_atomically(log, base_log_text)
     return BaseRun(result, *log_comparison(base_log_text.splitlines()))
 
 

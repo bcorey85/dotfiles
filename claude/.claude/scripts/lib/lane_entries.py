@@ -15,6 +15,7 @@ import re
 from typing import NamedTuple
 
 import file_lock
+import iso_time
 import script_utils
 
 LOCK_TIMEOUT_SECONDS = 10
@@ -93,7 +94,7 @@ def _is_iso_with_offset(value):
     if not isinstance(value, str) or not STARTED_AT_PATTERN.fullmatch(value):
         return False
     try:
-        datetime.datetime.fromisoformat(value)
+        iso_time.parse_iso_timestamp(value)
     except ValueError:
         return False
     return True
@@ -126,6 +127,18 @@ class OwnerChange(NamedTuple):
     previous_reports_to: str
 
 
+def _validate_field_values(data, allowed, file):
+    """Raises LaneFileError when any present field fails its value rule or cannot encode as UTF-8."""
+    for field in allowed:
+        if field not in data:
+            continue
+        is_valid, expected = FIELD_RULES[field]
+        if not is_valid(data[field]):
+            raise LaneFileError(file, field, expected)
+        if not _encodes_as_utf8(data[field]):
+            raise LaneFileError(file, field, "UTF-8 text")
+
+
 def validate_entry(data, file):
     """Raises LaneFileError unless `data` is a lane entry that belongs in `file`."""
     if not isinstance(data, dict):
@@ -140,14 +153,7 @@ def validate_entry(data, file):
         if field not in allowed:
             raise LaneFileError(file, field, f"no such field (allowed: {', '.join(allowed)})")
 
-    for field in allowed:
-        if field not in data:
-            continue
-        is_valid, expected = FIELD_RULES[field]
-        if not is_valid(data[field]):
-            raise LaneFileError(file, field, expected)
-        if not _encodes_as_utf8(data[field]):
-            raise LaneFileError(file, field, "UTF-8 text")
+    _validate_field_values(data, allowed, file)
 
     if not NAME_PATTERN.fullmatch(data["name"]) or data["name"] != pathlib.Path(file).stem:
         raise LaneFileError(file, "name", "a lane name equal to the file name")

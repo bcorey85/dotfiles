@@ -66,7 +66,6 @@ A failure whose output names a path that does not exist where the command ran (p
 found`, python's `can't open file`, a shell or `cd` error) is a command error: the command is wrong, not the code. It
 never denies the call or counts toward the cap, a run whose only failures are command errors has the result
 "command-error", and the stamp names each one with its missing-path line."""
-import fcntl
 import json
 import os
 import pathlib
@@ -88,6 +87,7 @@ release_import_guard = import_guard.guard("coder-gate", __name__, tool=guarded_t
 import check_output
 import check_scope
 import collision_retry
+import file_lock
 import fork_close_pass
 import fork_review
 import gate_env
@@ -349,8 +349,7 @@ FINISH_KEY = "finish"
 def _finish_under_lock(gate_file, checked_gate):
     # The report of the run, or None when the gate was cleared or set again during the lock wait.
     lock_path = gate_file.with_suffix(".lock")
-    with lock_path.open("w") as lock_file:
-        fcntl.flock(lock_file, fcntl.LOCK_EX)
+    with file_lock.hold_exclusive(lock_path, GATE_BUDGET_SECONDS):
         try:
             gate = json.loads(gate_file.read_text())
         except FileNotFoundError:
@@ -420,9 +419,8 @@ def finish_gate():
 def command_directory(command, repo_root):
     # A leading `cd <dir> &&` or `cd <dir> ;`, or a package manager's folder flag (`pnpm -C <dir>`,
     # `npm --prefix <dir>`, `yarn --cwd <dir>`), sets the directory that {files} or {tests} is relative to.
-    try:
-        words = shlex.split(command)
-    except ValueError:
+    words = shell_command.closed_segment_words(command)
+    if words is None:
         return repo_root
     if len(words) >= 3 and words[0] == "cd" and words[2] in ("&&", ";"):
         return str((pathlib.Path(repo_root) / words[1]).resolve())
@@ -861,8 +859,7 @@ def _run_stored_gate(gate, event, hook_started):
 def _run_gate_under_lock(gate_file, checked_gate, event, hook_started):
     # The report of the run, or None when the gate was cleared or set again during the lock wait.
     lock_path = gate_file.with_suffix(".lock")
-    with lock_path.open("w") as lock_file:
-        fcntl.flock(lock_file, fcntl.LOCK_EX)
+    with file_lock.hold_exclusive(lock_path, GATE_BUDGET_SECONDS):
 
         # Fail-open: a gate cleared, or set again (new setAt) during the lock wait, is not the gate
         # that was checked above, so the hand-back goes through.

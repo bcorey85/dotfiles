@@ -214,6 +214,16 @@ def allowed_with_background(sentence):
     return announces_report(sentence, announcement) or bool(BACKGROUND_TASK_PROGRESS.match(announcement.group(0)))
 
 
+def is_exempt_sentence(sentence, sentence_gated):
+    """Whether a sentence with an announcement is exempt: question, gated, negated, interpretation, or user request."""
+    if sentence.rstrip().endswith("?"):
+        return True
+    if sentence_gated or negated(sentence) or is_interpretation_reading(sentence):
+        return True
+    request = REQUEST_THEN_STEP.search(sentence)
+    return bool(request and not FIRST_PERSON.search(sentence[:request.start()]))
+
+
 def announced_step(message, transcript_path=None):
     """The first sentence of a final message that announces a step that neither `gated` nor `negated` passes and
     that is not chained to a gated sentence, or None. A Then or Next sentence passes after a gated one. A
@@ -231,12 +241,7 @@ def announced_step(message, transcript_path=None):
             continue
         sentence_gated = gated(sentence)
         previous_gated = sentence_gated
-        if not ANNOUNCEMENT.search(sentence) or sentence.rstrip().endswith("?"):
-            continue
-        if sentence_gated or negated(sentence) or is_interpretation_reading(sentence):
-            continue
-        request = REQUEST_THEN_STEP.search(sentence)
-        if request and not FIRST_PERSON.search(sentence[:request.start()]):
+        if not ANNOUNCEMENT.search(sentence) or is_exempt_sentence(sentence, sentence_gated):
             continue
         if not allowed_with_background(sentence):
             return sentence.strip()

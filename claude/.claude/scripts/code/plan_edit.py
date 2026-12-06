@@ -13,6 +13,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import plan_format
+import script_utils
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
@@ -58,7 +59,7 @@ def _edit_tick(plan_path, phase_id):
     if mark != " ":
         raise ValueError(f"Phase {phase_id} in {resolved} is already marked [{mark}], not [ ]")
     lines[line_index] = lines[line_index].replace("[ ]", "[x]", 1)
-    resolved.write_text("".join(lines))
+    script_utils.write_text_atomically(resolved, "".join(lines))
     print(f"plan_edit: ticked Phase {phase_id} in {resolved}")
 
 

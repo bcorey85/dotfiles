@@ -357,11 +357,11 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         gate_file = self.repo / ".git/coder-gate.json"
 
         def clear_while_waiting(lock_file, operation):
-            gate_file.unlink()
+            gate_file.unlink(missing_ok=True)
 
         printed = io.StringIO()
         with mock.patch.dict(os.environ, self.env), \
-                mock.patch.object(gate.fcntl, "flock", side_effect=clear_while_waiting), \
+                mock.patch.object(gate.file_lock.fcntl, "flock", side_effect=clear_while_waiting), \
                 mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))), \
                 contextlib.redirect_stdout(printed):
             gate.run_hook()
@@ -384,7 +384,7 @@ class CoderGateEnvironmentTests(unittest.TestCase):
 
         printed = io.StringIO()
         with mock.patch.dict(os.environ, self.env), \
-                mock.patch.object(gate.fcntl, "flock", side_effect=set_again_while_waiting), \
+                mock.patch.object(gate.file_lock.fcntl, "flock", side_effect=set_again_while_waiting), \
                 mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))), \
                 contextlib.redirect_stdout(printed):
             gate.run_hook()

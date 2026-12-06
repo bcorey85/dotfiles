@@ -352,6 +352,59 @@ def _record_call(made, seconds, previous_seconds, file, number, starts, calls, c
     return message_id
 
 
+def _max_seconds(previous_seconds, seconds):
+    return seconds if previous_seconds is None else max(previous_seconds, seconds)
+
+
+def _handle_agy_row(kind, row, seconds, previous_seconds, file, number, last_agy_message_id,
+                    starts, calls, call_file, call_rows):
+    """Process one agy conversation row and return the updated `last_agy_message_id`."""
+    if kind == "PLANNER_RESPONSE":
+        made = _agy_assistant_call(row, seconds, number)
+        if made is not None:
+            return _record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows)
+        return last_agy_message_id
+    if kind == "GENERIC" and last_agy_message_id is not None:
+        call_rows[last_agy_message_id].add(number)
+        return last_agy_message_id
+    return None
+
+
+def _read_transcript_file(file, starts, calls, call_file, call_rows, call_tools, compactions):
+    """Parse one transcript file into the shared per-message maps and `compactions` list."""
+    previous_seconds = None
+    tool_owner = {}
+    last_agy_message_id = None
+    try:
+        file_rows = transcript_lines.strict_rows(file)
+    except transcript_lines.TranscriptReadError as error:
+        raise StopError(str(error)) from None
+    for number, row in file_rows:
+        where = f"{file}:{number}"
+        kind = row.get("type")
+        if kind == "system" and row.get("subtype") == reader_compaction.COMPACT_BOUNDARY:
+            compactions.append(row_seconds(row, where))
+        if kind == "CHECKPOINT":
+            compactions.append(row_seconds(row, where))
+            last_agy_message_id = None
+            continue
+        if kind in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC"):
+            seconds = row_seconds(row, where)
+            last_agy_message_id = _handle_agy_row(
+                kind, row, seconds, previous_seconds, file, number, last_agy_message_id,
+                starts, calls, call_file, call_rows)
+            previous_seconds = _max_seconds(previous_seconds, seconds)
+            continue
+        if kind not in script_utils.CONVERSATION_RECORD_TYPES:
+            continue
+        seconds = row_seconds(row, where)
+        made = assistant_call(row, seconds, where) if kind == "assistant" else None
+        message_id = (_record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows)
+                      if made is not None else None)
+        _record_tool_links(kind, row, number, message_id, tool_owner, call_rows, call_tools)
+        previous_seconds = _max_seconds(previous_seconds, seconds)
+
+
 def read_transcripts(files):
     """The LiveRow list of the calls in the transcript files, each message id once with the tokens of its last row,
     and the seconds of every compaction. A call starts at the latest time of any earlier user or assistant row of its
@@ -363,44 +416,7 @@ def read_transcripts(files):
     call_tools = collections.defaultdict(set)
     compactions = []
     for file in files:
-        previous_seconds = None
-        tool_owner = {}
-        last_agy_message_id = None
-        try:
-            file_rows = transcript_lines.strict_rows(file)
-        except transcript_lines.TranscriptReadError as error:
-            raise StopError(str(error)) from None
-        for number, row in file_rows:
-            where = f"{file}:{number}"
-            kind = row.get("type")
-            if kind == "system" and row.get("subtype") == reader_compaction.COMPACT_BOUNDARY:
-                compactions.append(row_seconds(row, where))
-            if kind == "CHECKPOINT":
-                compactions.append(row_seconds(row, where))
-                last_agy_message_id = None
-                continue
-            if kind in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC"):
-                seconds = row_seconds(row, where)
-                if kind == "PLANNER_RESPONSE":
-                    made = _agy_assistant_call(row, seconds, number)
-                    if made is not None:
-                        last_agy_message_id = _record_call(
-                            made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows)
-                elif kind == "GENERIC" and last_agy_message_id is not None:
-                    call_rows[last_agy_message_id].add(number)
-                else:
-                    last_agy_message_id = None
-                previous_seconds = seconds if previous_seconds is None else max(previous_seconds, seconds)
-                continue
-            if kind not in script_utils.CONVERSATION_RECORD_TYPES:
-                continue
-            seconds = row_seconds(row, where)
-            made = assistant_call(row, seconds, where) if kind == "assistant" else None
-            message_id = (_record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file,
-                                       call_rows)
-                          if made is not None else None)
-            _record_tool_links(kind, row, number, message_id, tool_owner, call_rows, call_tools)
-            previous_seconds = seconds if previous_seconds is None else max(previous_seconds, seconds)
+        _read_transcript_file(file, starts, calls, call_file, call_rows, call_tools, compactions)
     rows = []
     indexed = []
     for number, (message_id, call) in enumerate(calls.items(), start=1):

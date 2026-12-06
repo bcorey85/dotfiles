@@ -45,6 +45,10 @@ PRE_COMMIT_ENTRY_START = re.compile(r"^(?:[ \t]*-[ \t]+[\w-]+:|[ \t]*id:|[^\s#])
 PRE_COMMIT_FILES_LINE = re.compile(r"^[ \t]*(?:-[ \t]+)?files:[ \t]*(.*?)[ \t\r]*$")
 # An `exclude:` line: `indent` ends at the column of the key, which the lines of a block scalar value stand right of.
 PRE_COMMIT_EXCLUDE_LINE = re.compile(r"^(?P<indent>[ \t]*(?:-[ \t]+)?)exclude:[ \t]*(?P<value>.*?)[ \t\r]*$")
+PRE_COMMIT_ARGS_LINE = re.compile(r"^(?P<indent>[ \t]*(?:-[ \t]+)?)args:[ \t]*(?P<value>.*?)[ \t\r]*$")
+PRE_COMMIT_ARGS_ITEM = re.compile(r"^(?P<indent>[ \t]+)-[ \t]+(?P<value>.*?)[ \t\r]*$")
+RUFF_FORMAT_SKIP_ARGS = {"--check", "--diff", "--force-exclude"}
+RUFF_CHECK_SKIP_ARGS = {"--fix", "--force-exclude"}
 PRE_COMMIT_TRAILING_COMMENT = re.compile(r"[ \t]+#.*$")
 QUOTE_CHARACTERS = ('"', "'")
 # A `files:` value that starts with one of these (after one quote pair is stripped) is a block scalar, anchor, tag,
@@ -223,6 +227,7 @@ class RuffHook:
         self.hook_id = hook_id
         self.files = None
         self.exclude = None
+        self.args = []
 
     def excludes(self, path):
         """True when this hook's `exclude:` regex matches `path`."""
@@ -337,36 +342,90 @@ def top_level_exclude(config_text):
     return None
 
 
+def strip_yaml_scalar(raw_value):
+    """Strip trailing comments and one matching quote pair from a single YAML arg scalar."""
+    value = PRE_COMMIT_TRAILING_COMMENT.sub("", raw_value).strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in QUOTE_CHARACTERS:
+        quote = value[0]
+        value = value[1:-1]
+        if quote == "'":
+            value = value.replace("''", "'")
+    return value
+
+
+def args_values(lines, index):
+    """(args list, next_index) for a pre-commit `args:` line at `lines[index]` (flow `[a, b]`, multi-line flow,
+    or block `- a`), or None."""
+    match = PRE_COMMIT_ARGS_LINE.match(lines[index])
+    if not match:
+        return None
+    raw_value = PRE_COMMIT_TRAILING_COMMENT.sub("", match.group("value")).strip()
+    if raw_value.startswith("["):
+        buf = raw_value
+        next_index = index + 1
+        while not buf.endswith("]") and next_index < len(lines):
+            buf += " " + PRE_COMMIT_TRAILING_COMMENT.sub("", lines[next_index]).strip()
+            next_index += 1
+        inner = buf[1:-1].strip() if buf.endswith("]") else ""
+        items = [strip_yaml_scalar(part) for part in inner.split(",")] if inner else []
+        return [item for item in items if item], next_index
+    if raw_value:
+        return [], index + 1
+    key_column = len(match.group("indent"))
+    items = []
+    next_index = index + 1
+    while next_index < len(lines):
+        item_match = PRE_COMMIT_ARGS_ITEM.match(lines[next_index])
+        if not item_match or len(item_match.group("indent")) < key_column:
+            break
+        item = strip_yaml_scalar(item_match.group("value"))
+        if item:
+            items.append(item)
+        next_index += 1
+    return items, next_index
+
+
 def parse_ruff_hooks(config_text):
     """The ruff hooks of a .pre-commit-config.yaml text. The toolkit has no YAML parser, so each line is matched on
     its own: a hook entry runs from its `id:` line to the next list item that starts with a key, the next `id:`
     line or the next key at column 0 (`PRE_COMMIT_ENTRY_START`), a `files:` line after the `id:` line is the hook's
-    regex, and an `exclude:` value after it (`exclude_value`) is the regex of the files the hook skips."""
+    regex, an `exclude:` value after it (`exclude_value`) is the regex of the files the hook skips, and `args:`
+    collects forwarded CLI flags."""
     hooks = []
     current = None
     lines = config_text.splitlines()
-    for index, line in enumerate(lines):
+    index = 0
+    while index < len(lines):
+        line = lines[index]
         if PRE_COMMIT_ENTRY_START.match(line):
             current = None
         id_match = PRE_COMMIT_RUFF_HOOK.match(line)
         if id_match:
             current = RuffHook(id_match.group(1))
             hooks.append(current)
+            index += 1
             continue
 
         if current is None:
+            index += 1
+            continue
+
+        parsed_args = args_values(lines, index)
+        if parsed_args is not None:
+            current.args.extend(parsed_args[0])
+            index = parsed_args[1]
             continue
 
         files = files_value(line)
         if files is not None:
             current.files = files
         exclude = exclude_value(lines, index)
-        if exclude is None:
-            continue
-        if exclude[1] is None:
-            note_unread_exclude(index)
-            continue
-        current.exclude = exclude[1]
+        if exclude is not None:
+            if exclude[1] is None:
+                note_unread_exclude(index)
+            else:
+                current.exclude = exclude[1]
+        index += 1
     return hooks
 
 
@@ -453,6 +512,18 @@ def repo_formats_with_ruff(repo, pre_commit, check_command=""):
     return RUFF_FORMAT_HOOK_ID in pre_commit.hook_ids() or RUFF_FORMAT_COMMAND in pre_commit.text
 
 
+def ruff_hook_args(hooks, hook_ids, skip_flags):
+    """Ordered unique CLI args from pre-commit hooks in `hook_ids`, omitting flags in `skip_flags`."""
+    collected = []
+    for hook in hooks:
+        if hook.hook_id not in hook_ids:
+            continue
+        for arg in hook.args:
+            if arg not in skip_flags and arg not in collected:
+                collected.append(arg)
+    return collected
+
+
 def run_python_formatters(repo, python_files, pre_commit, configured_only=False, check_command=""):
     if not python_files or not ruff_enabled(repo, pre_commit):
         return
@@ -460,9 +531,11 @@ def run_python_formatters(repo, python_files, pre_commit, configured_only=False,
     targets = ruff_targets(repo, python_files, pre_commit)
     formats = not configured_only or repo_formats_with_ruff(repo, pre_commit, check_command)
     if formats and targets.format:
-        run_quiet(["ruff", "format", "--force-exclude", *targets.format], repo)
+        format_args = ruff_hook_args(pre_commit.ruff_hooks, (RUFF_FORMAT_HOOK_ID,), RUFF_FORMAT_SKIP_ARGS)
+        run_quiet(["ruff", "format", "--force-exclude", *format_args, *targets.format], repo)
     if targets.check:
-        run_quiet(["ruff", "check", "--fix", "--force-exclude", *targets.check], repo)
+        check_args = ruff_hook_args(pre_commit.ruff_hooks, RUFF_CHECK_HOOK_IDS, RUFF_CHECK_SKIP_ARGS)
+        run_quiet(["ruff", "check", "--fix", "--force-exclude", *check_args, *targets.check], repo)
 
 
 def repo_formats_with_rustfmt(repo, check_command=""):

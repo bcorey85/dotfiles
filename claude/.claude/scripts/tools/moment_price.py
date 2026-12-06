@@ -10,14 +10,13 @@ session, as one line; or print the token cost of a hillclimb run itself.
   moment_price.py run-cost <run-id> [--main-session <id>] [--since <ts>] [--json]
   moment_price.py check <export.md>
 
-`--session` reads the transcripts of a session id, or the one transcript of a subagent's id, and reads the ledger when
-the id names no transcript. `--rows` and `--call` count only the matching calls (another call in the same window adds
-nothing); `--since`/`--until` labels its price line `(whole window)`. A compaction inside a window is named in the
-label, not priced.
+`--session` reads the transcripts of a session id, or the one transcript of a subagent's id. `--rows` and `--call`
+count only the matching calls (another call in the same window adds nothing); `--since`/`--until` labels its price
+line `(whole window)`. A compaction inside a window is named in the label, not priced.
 
-A block, request or minute shared by several ranges counts once. All three sources parse into one list of Call records,
-and price_calls is the only function that sums them. A file that does not parse, a range outside the file, a window
-with no rows, and a ledger that cannot be read all stop with a message and a non-zero exit; none prints a zero
+A block, request or minute shared by several ranges counts once. Both sources parse into one list of Call records,
+and price_calls is the only function that sums them. A file that does not parse, a range outside the file, a session
+with no transcripts, and a window with no rows all stop with a message and a non-zero exit; none prints a zero
 price. Exit codes: 0 done, 1 a stop, 2 a bad command line."""
 import argparse
 import collections
@@ -48,13 +47,6 @@ BLOCK_FORM = "## Block <N> · <HH:MM> · <who> · <fresh> / <cache read> / <outp
 WHO_WITH_MODEL = re.compile(r".*\((.+)\)")
 SESSION_ID = re.compile(r"[0-9a-f-]+")
 RANGE = re.compile(r"(\d+)(?:-(\d+))?")
-LEDGER_COLUMNS = ["ts", "model", "input_tokens", "cache_creation_tokens", "cache_read_tokens", "output_tokens",
-                  "duration_ms"]
-# A request row is stamped when the request ended and the blocks it made carry earlier times, so the query reaches
-# this far past the window end and the script keeps every request whose span overlaps the window: ended at or after
-# the start, started at or before the end.
-REQUEST_SLACK = datetime.timedelta(hours=1)
-SESSION_COLUMN = "session"
 USAGE_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 
 
@@ -67,7 +59,7 @@ class UsageError(Exception):
 
 
 class Call(NamedTuple):
-    """One block, ledger row or transcript call. A user block has is_call False and no tokens; its time still counts."""
+    """One export block or transcript call. A user block has is_call False and no tokens; its time still counts."""
     index: int
     seconds: float
     model: str
@@ -78,7 +70,7 @@ class Call(NamedTuple):
 
 
 class LiveRow(NamedTuple):
-    """One ledger row or transcript call: its Call, stamped at the request's end, and the second the request started."""
+    """One transcript call: its Call, stamped at the request's end, and the second the request started."""
     call: Call
     start_seconds: float
 
@@ -93,11 +85,9 @@ class TranscriptCall(NamedTuple):
 
 
 class LiveRead(NamedTuple):
-    """The LiveRows of a session, the seconds of each compaction, whether they came from transcripts, and the
-    indexed TranscriptCall records when read from transcripts."""
+    """The LiveRows of a session, the seconds of each compaction, and the indexed TranscriptCall records."""
     rows: list
     compactions: list
-    from_transcripts: bool
     transcript_calls: tuple = ()
 
 
@@ -208,52 +198,11 @@ def parse_windows(since_texts, until_texts):
     return windows
 
 
-def window_clause(window):
-    """The `ts` condition of one window. The ledger stores `ts` as UTC text with milliseconds. The start rounds up so
-    a row before it stays out."""
-    since_text = iso_time.utc_millisecond_text(window.since, round_up=True)
-    until_text = iso_time.utc_millisecond_text(window.until + REQUEST_SLACK)
-    return f"ts >= '{since_text}' and ts <= '{until_text}'"
-
-
-def ledger_sql(session, windows):
-    """The query for the windows. Every quoted value has passed a character check, so none can carry a quote."""
-    if SESSION_ID.fullmatch(session) is None:
-        raise StopError(f"{session!r}: expected a session id of characters 0-9, a-f and -")
-    clauses = [window_clause(window) for window in windows]
-    condition = clauses[0] if len(clauses) == 1 else "((" + ") or (".join(clauses) + "))"
-    return (f"select {', '.join(LEDGER_COLUMNS)} from otel_api_request where {SESSION_COLUMN} = '{session}' "
-            f"and {condition} order by ts")
-
-
-def ledger_command(sql):
-    return f'ledger query "{sql}"'
-
-
-def read_live_rows(session, windows):
-    """The LiveRow list of the ledger's otel_api_request rows that the windows' query returns. Stops when the ledger
-    cannot be read or a row is bad; each stop carries the query."""
-    sql = ledger_sql(session, windows)
-    command = ledger_command(sql)
-    not_read = f"not read: the otel_api_request rows of session {session}"
-    try:
-        done = script_utils.read_ledger(["query", sql])
-    except script_utils.LedgerUnreadError as error:
-        raise StopError(f"{not_read} ({error}); read them with: {command}") from None
-    if done.returncode != 0:
-        reason = script_utils.ledger_failure_reason(done)
-        raise StopError(f"{not_read} ({reason}); read them with: {command}")
-
-    lines = [line for line in done.stdout.splitlines() if line.strip()]
-    rows = [line.split("\t") for line in lines[1:]]
-    return [live_call(number, row, command) for number, row in enumerate(rows, start=1)]
-
-
 def transcript_files(session):
     """The transcript files of a session id, or of an agent id (the one `agent-<id>.jsonl`); empty when the id names
-    no transcript, so the ledger path runs."""
+    no transcript."""
     if SESSION_ID.fullmatch(session) is None:
-        return []
+        raise StopError(f"{session!r}: expected a session id of characters 0-9, a-f and -")
     found = [transcript.path for transcript in run_transcripts.every_transcript_of(session)]
     if found:
         return found
@@ -408,23 +357,19 @@ def read_transcripts(files):
         rows.append(live_row)
         indexed.append(TranscriptCall(message_id, call_file[message_id], live_row,
                                       frozenset(call_rows[message_id]), frozenset(call_tools[message_id])))
-    return LiveRead(rows, compactions, True, tuple(indexed))
+    return LiveRead(rows, compactions, tuple(indexed))
 
 
-def read_session(session, windows):
-    """The LiveRead of a session: from its transcripts when it has any, else from the ledger."""
+def read_session(session):
+    """The LiveRead of a session from its transcripts; stops when the session has no transcript files."""
     files = transcript_files(session)
     if not files:
-        return LiveRead(read_live_rows(session, windows), [], False)
+        raise StopError(f"no transcript files for session {session}")
     return read_transcripts(files)
 
 
-def empty_window_message(session, window, read):
-    if read.from_transcripts:
-        return f"no transcript calls for session {session} in the window {window.label}"
-    command = ledger_command(ledger_sql(session, [window]))
-    return (f"no otel_api_request rows for session {session} in the window {window.label}; "
-            f"rows may not be collected yet; rerun after `ledger collect`; check with: {command}")
+def empty_window_message(session, window):
+    return f"no transcript calls for session {session} in the window {window.label}"
 
 
 def compaction_note(read, windows):
@@ -443,13 +388,13 @@ def overlaps(row, window):
 
 def live_selection(session, windows):
     """The calls of the rows that overlap any window, each row once, in row order. A window that no row overlaps
-    stops the call, naming the window (and, for a ledger read, its query)."""
-    read = read_session(session, windows)
+    stops the call, naming the window."""
+    read = read_session(session)
     rows = read.rows
     for window in windows:
         if any(overlaps(row, window) for row in rows):
             continue
-        raise StopError(empty_window_message(session, window, read))
+        raise StopError(empty_window_message(session, window))
     calls = [row.call for row in rows if any(overlaps(row, window) for window in windows)]
     merged = merged_ranges([(window.since, window.until) for window in windows])
     span_seconds = sum(window_span_seconds(since, until, "merged window") for since, until in merged)
@@ -547,27 +492,6 @@ def export_selection(export, range_texts):
         chosen_calls += block_calls
     label = "blocks " + ", ".join(f"{first}-{last}" for first, last in ranges)
     return Selection(chosen_calls, label, span_seconds)
-
-
-def live_call(number, row, command):
-    """One ledger row as a LiveRow; stops when the row does not have the columns the query asked for."""
-    if len(row) != len(LEDGER_COLUMNS):
-        raise StopError(f"ledger row {number}: {len(row)} columns; expected {','.join(LEDGER_COLUMNS)} from: {command}")
-    stamp, model, plain_input, cache_creation, cache_read, output, duration_ms = row
-    try:
-        tokens = [int(value) for value in (plain_input, cache_creation, cache_read, output)]
-    except ValueError:
-        raise StopError(f"ledger row {number}: token columns are not whole numbers {row!r}; from: {command}") from None
-    try:
-        seconds = iso_time.parse_zoned_iso_timestamp(stamp).timestamp()
-    except iso_time.IsoTimestampError:
-        raise StopError(f"ledger row {number}: bad ts {stamp!r}; expected an ISO timestamp; from: {command}") from None
-    try:
-        duration_seconds = int(duration_ms) / 1000
-    except ValueError:
-        raise StopError(f"ledger row {number}: duration_ms is not a whole number {row!r}; from: {command}") from None
-    call = Call(number, seconds, model, tokens[0] + tokens[1], tokens[2], tokens[3], True)
-    return LiveRow(call, seconds - duration_seconds)
 
 
 def export_span_seconds(calls, label):

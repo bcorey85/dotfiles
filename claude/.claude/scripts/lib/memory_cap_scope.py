@@ -94,10 +94,11 @@ def cap_available():
 def background_deny_text():
     """The deny text for a full suite run in the foreground: it names the memory cap only where cap_available."""
     cap_clause = f", inside the cap (`{CAPPED_PREFIX} <test command>`)" if cap_available() else ""
+    scoped_cap_clause = " (still inside the cap)" if cap_available() else ""
     return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "
             f"with the Bash tool's run_in_background set to true{cap_clause}, "
             f"then go on with other work or end the turn until the completion notice arrives. "
-            f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground.")
+            f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground{scoped_cap_clause}.")
 
 
 def capped_shell_argv(program, command):

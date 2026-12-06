@@ -168,9 +168,22 @@ class LoopTranscript:
         self.scope_root = None  # the ROOT= that the last review-scope call printed
         self.finding_calls = {}  # Bash tool_use_id -> the key=value fields of each `kind=finding` call, in order
         self.ask_rows = []  # {file, line, finding_id} of each `actioned=ask` row whose id the log helper printed
-        with open(path, encoding="utf-8") as fh:
+        non_empty = 0
+        valid_records = 0
+        with open(path, encoding="utf-8", errors="replace") as fh:
             for n, line in enumerate(fh):
-                self.read_record(n, json.loads(line))
+                if not line.strip():
+                    continue
+                non_empty += 1
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(record, dict):
+                    valid_records += 1
+                    self.read_record(n, record)
+        if non_empty and not valid_records:
+            raise ValueError(f"{path} has no valid JSONL records")
 
     def read_record(self, n, rec):
         content = (rec.get("message") or {}).get("content")
@@ -495,6 +508,8 @@ def written_paths(transcript_path, since=None, succeeded_only=False):
 def refused_call_ids(line):
     """The tool_use ids whose tool_result blocks on this transcript line have `is_error` true."""
     record = script_utils.transcript_record(line) if '"tool_result"' in line else None
+    if not record or not script_utils.makes_own_calls(record):
+        return []
     results = script_utils.record_blocks(record, "tool_result")
     return [block.get("tool_use_id") for block in results if block.get("is_error")]
 
@@ -503,6 +518,8 @@ def call_paths_by_id(line):
     """The (tool_use id, file paths) of each Write, Edit, MultiEdit and NotebookEdit call on one transcript line
     that names a path. A call with no id gets a key of its own."""
     record = script_utils.transcript_record(line) if '"tool_use"' in line else None
+    if not record or not script_utils.makes_own_calls(record):
+        return []
     calls = []
     for block in script_utils.record_blocks(record, "tool_use"):
         if block.get("name") not in WRITE_TOOL_NAMES:

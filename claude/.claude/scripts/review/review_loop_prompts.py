@@ -51,11 +51,6 @@ LATER_PHASE_RULE = (
     "unapplied and report it as a PLAN-IMPACT: "
 )
 
-HELD_FILES_RULE = (
-    "Never edit these files: another session holds uncommitted edits in them. When an issue needs one of them, skip "
-    "it and say so: "
-)
-
 RULED_OUT_CODER_RULE = "The user ruled these files out of scope. Never edit, create or delete them: "
 
 RULED_OUT_REVIEWER_RULE = "Out of scope by the user's ruling; file no finding on them: "
@@ -185,13 +180,11 @@ def path_list(paths, list_file, in_scope=()):
     return f"{', '.join(entries)} (every path is listed in {list_file})"
 
 
-def _coder_scope_lines(files, list_dir, later_phase_files, held_files, ruled_out_files):
+def _coder_scope_lines(files, list_dir, later_phase_files, ruled_out_files):
     lines = ["", "Files in scope: " + path_list(files, list_dir / "files-in-scope.txt"), "", OUT_OF_SCOPE_RULE]
     if later_phase_files:
         listed = path_list(sorted(later_phase_files), list_dir / "later-phase-files.txt", files)
         lines += ["", LATER_PHASE_RULE + listed]
-    if held_files:
-        lines += ["", HELD_FILES_RULE + path_list(sorted(held_files), list_dir / "held-files.txt", files)]
     if ruled_out_files:
         listed = path_list(sorted(ruled_out_files), list_dir / "ruled-out-files.txt", files)
         lines += ["", RULED_OUT_CODER_RULE + listed]
@@ -199,7 +192,7 @@ def _coder_scope_lines(files, list_dir, later_phase_files, held_files, ruled_out
 
 
 def coder_prompt(repo, findings, small_items, files, list_dir, gate_env=(), later_phase_files=(), guidance="",
-                 held_files=(), no_code_numbers=(), named_tests=(), ruled_out_files=(), adopted_numbers=(),
+                 no_code_numbers=(), named_tests=(), ruled_out_files=(), adopted_numbers=(),
                  run_notes=""):
     """The fix coder's brief. `list_dir` is the folder that takes the full issue texts, the full small-item texts
     and each path list the brief folds."""
@@ -222,7 +215,7 @@ def coder_prompt(repo, findings, small_items, files, list_dir, gate_env=(), late
                  *listed_texts(small_items, list_dir / "small-items.txt", "small item")]
     if named_tests:
         body += ["", NAMED_TESTS_RULE + path_list(named_tests, list_dir / "named-tests.txt")]
-    body += _coder_scope_lines(files, list_dir, later_phase_files, held_files, ruled_out_files)
+    body += _coder_scope_lines(files, list_dir, later_phase_files, ruled_out_files)
     if guidance:
         body += ["", GUIDANCE_RULE + guidance]
     gate_env_text = plan_format.gate_env_text(list(gate_env))

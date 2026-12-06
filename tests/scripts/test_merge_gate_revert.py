@@ -177,6 +177,49 @@ class MergeGateRevertTest(unittest.TestCase):
         self.assertIn("20.0%", refused.stdout)
         self.assertEqual(self.origin_master(), before)
 
+    def test_resume_after_self_pause_allows_next_gate_merge(self):
+        now = datetime.datetime.now(datetime.timezone.utc)
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        history_file = self.state_dir / merge_gate_state.HISTORY_FILE_NAME
+        rows = [
+            {
+                "at": (now - datetime.timedelta(days=idx)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                "base": "master",
+                "commit": f"{idx:040x}",
+                "event": "merge",
+            }
+            for idx in range(5)
+        ]
+        rows.append({
+            "at": now.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "event": "revert",
+            "revert_commit": "f" * 40,
+            "reverted_commit": f"{0:040x}",
+        })
+        history_file.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+
+        self.ready_lane("tests/scripts/after-self-pause.txt")
+        refused = self.run_gate()
+        self.assertEqual(refused.returncode, 1)
+
+        resumed = self.run_revert("resume")
+        self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr)
+
+        landed = self.run_gate()
+        self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
+        self.assertTrue((self.main / "tests/scripts/after-self-pause.txt").exists())
+
+    def test_revert_rolls_back_local_commit_when_push_fails(self):
+        self.ready_lane("tests/scripts/push-fail.txt")
+        landed = self.run_gate()
+        self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
+        head_before = test_merge_gate.git(self.main, "rev-parse", "HEAD")
+
+        test_merge_gate.git(self.main, "remote", "set-url", "--push", "origin", str(self.tmp / "missing.git"))
+        failed = self.run_revert("--main", str(self.main))
+        self.assertEqual(failed.returncode, 1)
+        self.assertEqual(test_merge_gate.git(self.main, "rev-parse", "HEAD"), head_before)
+
 
 if __name__ == "__main__":
     unittest.main()

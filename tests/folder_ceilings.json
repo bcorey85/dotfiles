@@ -1,28 +1,28 @@
 {
   "code": {
     "max_files": 17,
-    "max_lines": 6015,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 6016,
+    "reason": "phase_start.py validates start_record before moving aside run-folder files"
   },
   "gates": {
     "max_files": 21,
-    "max_lines": 5491,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 5549,
+    "reason": "self-matching pgrep wait-loop deny in wait_loop_gate.py (#100054)"
   },
   "lib": {
     "max_files": 150,
-    "max_lines": 30006,
-    "reason": "sync with 73927b0da merged before ratchet landed"
+    "max_lines": 30220,
+    "reason": "origin/master bash_ast/all_step_words/unittest fixes + #100167 lib integrity fixes"
   },
   "review": {
     "max_files": 72,
-    "max_lines": 19742,
-    "reason": "paired test-file scope guard check (#99011)"
+    "max_lines": 19863,
+    "reason": "origin/master #99011/#100058/#100011 + #100167 review integrity fixes and C901 split"
   },
   "telemetry": {
     "max_files": 10,
-    "max_lines": 1072,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 1105,
+    "reason": "ledger-write error handling and telemetry script integrity fixes"
   },
   "tools": {
     "max_files": 31,

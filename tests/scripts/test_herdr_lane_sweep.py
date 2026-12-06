@@ -252,7 +252,7 @@ class HerdrLaneSweepTest(unittest.TestCase):
 
         self.assertEqual(finished.stdout.splitlines(), ["closed lane-a"], finished.stderr)
         self.assertEqual(len(fetches), 1, fetches)
-        self.assertIn("origin master", fetches[0])
+        self.assertIn("origin +refs/heads/master:refs/remotes/origin/master", fetches[0])
 
     def test_a_worktree_whose_git_status_fails_is_kept_with_the_reason(self):
         worktree = self.add_lane("lane-a")
@@ -352,7 +352,10 @@ class HerdrLaneSweepTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stdout.splitlines(), ["closed lane-a"])
         self.assertEqual(len(fetches), 1, fetches)
-        self.assertTrue(fetches[0].endswith("fetch --quiet origin master"), fetches)
+        self.assertTrue(
+            fetches[0].endswith("fetch --quiet origin +refs/heads/master:refs/remotes/origin/master"),
+            fetches,
+        )
 
     def test_no_origin_default_branch_and_a_local_only_current_branch_keeps_the_lane_with_the_reason(self):
         worktree = self.add_lane("lane-a")
@@ -517,7 +520,10 @@ class HerdrLaneSweepTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stdout.splitlines(), ["closed lane-a"])
         self.assertEqual(len(fetches), 1, fetches)
-        self.assertTrue(fetches[0].endswith("fetch --quiet origin master"), fetches)
+        self.assertTrue(
+            fetches[0].endswith("fetch --quiet origin +refs/heads/master:refs/remotes/origin/master"),
+            fetches,
+        )
 
     def test_a_close_that_fails_with_no_output_is_kept_with_its_exit_code(self):
         worktree = self.add_lane("lane-a")

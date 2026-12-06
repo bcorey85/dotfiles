@@ -931,9 +931,3 @@ __all__ = [
     "unread_criterion_tokens",
     "verification_list_items",
 ]
-
-import facade_module
-import plan_criteria
-import plan_sections
-
-facade_module.install_facade(globals(), (plan_sections, plan_criteria))

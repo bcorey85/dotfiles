@@ -8,8 +8,10 @@ import json
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 
 from stubs import write_stub
@@ -78,6 +80,32 @@ class HunkReviewPaneRenameTest(unittest.TestCase):
         write_stub(self.stub_dir / "herdr-api", "exit 1")
         result = self.run_pane(HERDR_PANE_ID="p7")
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_sigterm_cleans_up_state_dir(self):
+        ready = self.root / "ready"
+        write_stub(
+            self.stub_dir / "hunk",
+            f'echo $$ > "$HUNK_REVIEW_PIDFILE"\ntouch "{ready}"\nexec sleep 30',
+        )
+        env = {**self.env, "HERDR_PANE_ID": "p9"}
+        proc = subprocess.Popen(
+            [str(HUNK_REVIEW_PANE)],
+            env=env,
+            cwd=self.root,
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.addCleanup(lambda: proc.poll() is None and os.killpg(proc.pid, signal.SIGKILL))
+        state_dir = self.root / "hunk-review-pane" / "p9"
+        deadline = time.monotonic() + 5.0
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue((state_dir / "hunk.pid").exists())
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=5)
+        self.assertFalse(state_dir.exists())
 
 
 POP_LINE = """

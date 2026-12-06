@@ -22,6 +22,7 @@ from handback_store import (
     DISPATCH_RAN,
     DISPATCH_REPO_KIND,
     hand_back_dispatch_rows,
+    hand_back_standing,
     record,
     record_handback,
     session_rows,
@@ -196,7 +197,6 @@ def transcript_gates(transcript, event, session_id, agent_id, message, packet, c
     except Exception as error:
         print(f"handback hook: transcript gates skipped, {type(error).__name__}: {error}", file=sys.stderr)
         return None, False
-    rerecord_dispatch_repo(session_id, transcript, event.get("cwd"))
     open_work = open_work_reason(open_dispatches)
     if open_work:
         return open_work, False
@@ -260,13 +260,14 @@ def _handle_handback(event, session_id, tool_input):
         return ("The review-loop packet does not parse: " + "; ".join(problems) +
                 ". Hand back one JSON object alone (no fence, no prose around it) with the keys and rules of the "
                 "Return packet section in your instructions.")
+    transcript = read_loop_transcript(event)
+    if transcript is not None:
+        rerecord_dispatch_repo(session_id, transcript, event.get("cwd"))
     clean_status = status
     if packet is not None:
-        dispatch_rows = hand_back_dispatch_rows(session_id)
-        dispatch = dispatch_rows[-1] if dispatch_rows else {}
+        dispatch = hand_back_standing(session_id).get("dispatch") or {}
         clean_status = effective_status(packet, dispatch.get("repo"))
     steps = loop_steps(session_id, agent_id)
-    transcript = read_loop_transcript(event)
     unreviewed = (clean_status in CLEAN_STATUSES and "reviewer" not in steps
                   and not claim_no_review(session_id, agent_id, transcript))
     if unreviewed and not was_recorded(session_id, agent_id, "unreviewed"):

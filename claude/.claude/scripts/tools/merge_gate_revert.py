@@ -14,6 +14,7 @@ import sys
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR)]
+import file_lock
 import land_lane
 import merge_gate_state
 import script_utils
@@ -38,39 +39,45 @@ def is_merge_commit(repo, commit):
 
 def revert_last_merge(main_path, remote, base):
     """Revert the newest unreverted gate merge on <base>, push it, record the revert, and pause the gate."""
-    target_row = merge_gate_state.newest_unreverted_merge()
-    if target_row is None:
-        report("no unreverted merge-gate commit found in history; nothing reverted")
-        return EXIT_FAILED
-    target_commit = target_row["commit"]
     main = str(pathlib.Path(main_path).expanduser().resolve())
     try:
-        land_lane.stop_unless_main_has_base(main, base)
-        dirty = {name: code for name, code in land_lane.dirty_files(main).items() if code != "??"}
-        if dirty:
-            names = ", ".join(sorted(dirty))
-            raise land_lane.LandError(f"{main} has uncommitted changes ({names}); clean it before reverting")
-        land_lane.land_git(main, "fetch", remote)
-        remote_base = f"{remote}/{base}"
-        land_lane.land_git(main, "merge", "--ff-only", land_lane.remote_base_ref(remote_base))
-        if not script_utils.is_ancestor(main, target_commit, "HEAD"):
-            raise land_lane.LandError(f"{target_commit[:12]} is not an ancestor of {remote_base}; nothing reverted")
-        revert_args = ["revert", "--no-edit"]
-        if is_merge_commit(main, target_commit):
-            revert_args.extend(["-m", "1"])
-        revert_args.append(target_commit)
-        reverted = land_lane.land_git(main, *revert_args, check=False)
-        if reverted.returncode != 0:
-            land_lane.land_git(main, "revert", "--abort", check=False)
-            detail = (reverted.stderr or reverted.stdout).strip()
-            raise land_lane.LandError(f"git revert {target_commit[:12]} failed and was aborted: {detail}")
-        revert_sha = land_lane.land_git_text(main, "rev-parse", "HEAD")
-        land_lane.land_git(main, "push", remote, f"HEAD:{base}")
-    except land_lane.LandError as error:
+        with merge_gate_state.hold_lock():
+            target_row = merge_gate_state.newest_unreverted_merge()
+            if target_row is None:
+                report("no unreverted merge-gate commit found in history; nothing reverted")
+                return EXIT_FAILED
+            target_commit = target_row["commit"]
+            land_lane.stop_unless_main_has_base(main, base)
+            dirty = {name: code for name, code in land_lane.dirty_files(main).items() if code != "??"}
+            if dirty:
+                names = ", ".join(sorted(dirty))
+                raise land_lane.LandError(f"{main} has uncommitted changes ({names}); clean it before reverting")
+            land_lane.land_git(main, "fetch", remote)
+            remote_base = f"{remote}/{base}"
+            land_lane.land_git(main, "merge", "--ff-only", land_lane.remote_base_ref(remote_base))
+            if not script_utils.is_ancestor(main, target_commit, "HEAD"):
+                raise land_lane.LandError(f"{target_commit[:12]} is not an ancestor of {remote_base}; nothing reverted")
+            pre_revert_head = land_lane.land_git_text(main, "rev-parse", "HEAD")
+            revert_args = ["revert", "--no-edit"]
+            if is_merge_commit(main, target_commit):
+                revert_args.extend(["-m", "1"])
+            revert_args.append(target_commit)
+            reverted = land_lane.land_git(main, *revert_args, check=False)
+            if reverted.returncode != 0:
+                land_lane.land_git(main, "revert", "--abort", check=False)
+                detail = (reverted.stderr or reverted.stdout).strip()
+                raise land_lane.LandError(f"git revert {target_commit[:12]} failed and was aborted: {detail}")
+            revert_sha = land_lane.land_git_text(main, "rev-parse", "HEAD")
+            try:
+                land_lane.land_git(main, "push", remote, f"HEAD:{base}")
+            except land_lane.LandError:
+                land_lane.land_git(main, "reset", "--hard", pre_revert_head, check=False)
+                raise
+            merge_gate_state.record_revert(target_commit, revert_sha)
+            pause_path = merge_gate_state.pause_gate(f"reverted {target_commit[:7]} via {revert_sha[:7]}")
+    except (land_lane.LandError, file_lock.LockTimeoutError) as error:
         report(str(error))
         return EXIT_FAILED
-    merge_gate_state.record_revert(target_commit, revert_sha)
-    pause_path = merge_gate_state.pause_gate(f"reverted {target_commit[:7]} via {revert_sha[:7]}")
     report(f"reverted {target_commit[:7]} with {revert_sha[:7]} and pushed to {remote}/{base}")
     report(f"paused merge_gate: {pause_path} (run `merge_gate_revert.py resume` or remove the file to resume)")
     return EXIT_OK

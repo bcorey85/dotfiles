@@ -16,7 +16,8 @@ import review_fix_plan_impacts
 class SessionAdoptionLinesTest(unittest.TestCase):
     def test_entry_opens_with_the_adopt_decision_words(self):
         impacts = [{"text": "assumed A, found B"}]
-        lines = review_fix_plan_impacts.session_adoption_lines(impacts, lambda impact: "words", "2026-01-02 03:04")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": ""}):
+            lines = review_fix_plan_impacts.session_adoption_lines(impacts, lambda impact: "words", "2026-01-02 03:04")
         self.assertEqual(lines[0], f"- 2026-01-02: Adopt plan change. Ruled by {plan_format.SESSION_RULING_OWNER} "
                                    "at 2026-01-02 03:04.")
 

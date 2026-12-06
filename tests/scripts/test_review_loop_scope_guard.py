@@ -21,6 +21,7 @@ import review_loop_scope_guard
 import review_loop_scoped_tests
 import review_loop_script
 import review_loop_stray_files
+import script_core
 import script_utils
 import suites_on_github
 import suites_setting_file
@@ -641,7 +642,7 @@ class ScopeGuardTest(unittest.TestCase):
                 return None
             return real_git_output(repo, *args, **kwargs)
 
-        with mock.patch.object(script_utils, "git_output", side_effect=listing_fails), self.assertRaises(RuntimeError):
+        with mock.patch.object(script_core, "git_output", side_effect=listing_fails), self.assertRaises(RuntimeError):
             self.guard()
 
         self.assertFalse([args for args in calls if "rm" in args])
@@ -684,7 +685,7 @@ class ScopeGuardTest(unittest.TestCase):
             self.guard()
 
     def test_a_failed_head_lookup_in_a_repo_with_a_commit_raises(self):
-        with mock.patch.object(script_utils, "head_commit", return_value=None), self.assertRaises(RuntimeError):
+        with mock.patch.object(script_core, "head_commit", return_value=None), self.assertRaises(RuntimeError):
             self.guard()
 
     def test_a_failed_index_listing_at_undo_raises_and_restores_no_index_entry(self):
@@ -698,8 +699,8 @@ class ScopeGuardTest(unittest.TestCase):
                 return None
             return real_git_output(repo, *args, **kwargs)
 
-        with mock.patch.object(script_utils, "git_output", side_effect=listing_fails), \
-                mock.patch.object(script_utils, "restore_index_entry") as restore, \
+        with mock.patch.object(script_core, "git_output", side_effect=listing_fails), \
+                mock.patch.object(script_core, "restore_index_entry") as restore, \
                 self.assertRaises(RuntimeError):
             guard.undo()
 

@@ -52,6 +52,7 @@ from review_fix_state import (
     print_action,
     review_fix_dir,
     save_fix_state,
+    state_lock,
 )
 
 
@@ -234,11 +235,7 @@ def refuse_unless_correctable(state, packet_id):
                          f"packet is {state['packet_id']!r}.")
 
 
-def command_correct_asks(options):
-    """`asks-done --correct <outcome>...`: re-answers the asks of the current packet, before or after its fix run
-    launched. Each new row is logged under the ask's earlier finding_id and supersedes the old row, the findings file
-    is rewritten from the unlaunched answers, and the launch line is printed (or the pending flag is cleared when no
-    unlaunched ask is left to apply)."""
+def _run_correct_asks(options):
     state = load_fix_state()
     refuse_unless_correctable(state, options.packet_id)
     first_print = not any(packet.get("asks_redispatched") for packet in correction_packets(state))
@@ -272,3 +269,12 @@ def command_correct_asks(options):
                             "pending. Run nothing more.")
     run_target = state if state.get("asks_launch_line") == state.get(PENDING_LAUNCH_KEY) else active_held_packet(state)
     return print_fix_run(run_target or state, findings_file, summary_lines)
+
+
+def command_correct_asks(options):
+    """`asks-done --correct <outcome>...`: re-answers the asks of the current packet, before or after its fix run
+    launched. Each new row is logged under the ask's earlier finding_id and supersedes the old row, the findings file
+    is rewritten from the unlaunched answers, and the launch line is printed (or the pending flag is cleared when no
+    unlaunched ask is left to apply)."""
+    with state_lock():
+        return _run_correct_asks(options)

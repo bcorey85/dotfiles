@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1456 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1465 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md).
+Latest change: 2026-12-06, [Remove redundant unread_overwrite check from fork_write_scope](notes/2026-12-06-remove-redundant-unread-overwrite-check-from-fork.md).
 
 ## Top gains
 

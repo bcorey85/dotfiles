@@ -32,6 +32,7 @@ import review_loop_script
 import review_loop_signoffs
 import review_user_ruled
 import ruled_change_text
+import script_core
 import script_utils
 import signoff_lines
 from approval_ask_chain import accepted_approval_ask_text
@@ -168,6 +169,24 @@ class ApprovalRulingTest(unittest.TestCase):
     def test_a_session_ruling_that_modifies_the_approval_ask_still_files_the_ask(self):
         finding = parse_finding(accepted_approval_ask_text("CLAUDE.md", "keep the edit and reword line 3", "session"))
         self.assertEqual(self.ask_filed(finding, session_ruled=[finding.text]), 1)
+
+    def test_unrestored_approval_only_file_keeps_its_approval_ask_after_ruling_check_put_back(self):
+        import review_loop_ruling_check
+
+        class Host(review_loop_ruling_check.RulingCheck):
+            def __init__(self):
+                self.no_code_broken = []
+                self.ruling_no_code_mark = 0
+                self.ruling_ask_paths_before = frozenset()
+                self.approval_ask_paths = ["CLAUDE.md", "AGENTS.md"]
+                self.dropped = []
+
+            def drop_approval_asks(self, paths):
+                self.dropped.extend(paths)
+
+        host = Host()
+        host.drop_pass_records_of({"AGENTS.md"})
+        self.assertEqual(host.dropped, ["AGENTS.md"])
 
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
@@ -1645,7 +1664,7 @@ class ApprovalEditRevertTest(unittest.TestCase):
     def test_a_snapshot_that_could_not_list_files_deletes_nothing_and_files_an_ask(self):
         host = approval_host(reverts=True)
         host.repo = str(self.repo)
-        with mock.patch.object(review_loop_ruled.script_utils, "git_output", return_value=None):
+        with mock.patch.object(script_core, "git_output", return_value=None):
             host.snapshot_approval_blobs()
         self.claude_md.write_text("rules\nnew rule\n")
 

@@ -21,6 +21,7 @@ sys.path.insert(0, str(SCRIPT.parent))
 module_spec = importlib.util.spec_from_file_location("script_utils", SCRIPT)
 script_utils = importlib.util.module_from_spec(module_spec)
 module_spec.loader.exec_module(script_utils)
+script_core = importlib.import_module("script_core")
 
 
 class ItemsMissingByKeyTest(unittest.TestCase):
@@ -1710,7 +1711,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         self.assertIsNotNone(script_utils.index_entry(self.repo, "ab.txt"))
 
     def test_a_failed_index_listing_raises_in_place_of_reading_as_not_in_the_index(self):
-        with unittest.mock.patch.object(script_utils, "git_output", return_value=None), \
+        with unittest.mock.patch.object(script_core, "git_output", return_value=None), \
                 self.assertRaises(RuntimeError):
             script_utils.index_entry(self.repo, "a.md")
 
@@ -1723,13 +1724,13 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
                 return real_git_output(repo, *args, **kwargs)
 
             with self.subTest(failing_command=failing_command), \
-                    unittest.mock.patch.object(script_utils, "head_commit", return_value=None), \
-                    unittest.mock.patch.object(script_utils, "git_output", side_effect=lookup_fails), \
+                    unittest.mock.patch.object(script_core, "head_commit", return_value=None), \
+                    unittest.mock.patch.object(script_core, "git_output", side_effect=lookup_fails), \
                     self.assertRaises(RuntimeError):
                 script_utils.head_commit_or_unborn(self.repo)
 
     def test_head_commit_or_unborn_raises_when_head_fails_but_the_branch_names_a_commit(self):
-        with unittest.mock.patch.object(script_utils, "head_commit", return_value=None), \
+        with unittest.mock.patch.object(script_core, "head_commit", return_value=None), \
                 self.assertRaises(RuntimeError):
             script_utils.head_commit_or_unborn(self.repo)
 
@@ -1759,7 +1760,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         self.assertIsNotNone(entries["naïve é.md"])
 
     def test_index_entries_of_no_paths_runs_no_git_call(self):
-        with unittest.mock.patch.object(script_utils, "git_output") as fake_git:
+        with unittest.mock.patch.object(script_core, "git_output") as fake_git:
             self.assertEqual(script_utils.index_entries(self.repo, []), {})
 
         fake_git.assert_not_called()
@@ -1802,7 +1803,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         blob = script_utils.work_tree_blob(self.repo, "a.md", keep_object=True)
         (self.repo / "a.md").write_text("coder edit\n")
 
-        with unittest.mock.patch.object(script_utils, "write_text_atomically", side_effect=OSError("disk full")):
+        with unittest.mock.patch.object(script_core, "write_text_atomically", side_effect=OSError("disk full")):
             restored = script_utils.restore_blob(self.repo, "a.md", blob)
 
         self.assertFalse(restored)
@@ -1835,7 +1836,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         (self.repo / "b.md").write_text("two edited\n")
         self.git_run("add", "b.md")
 
-        with unittest.mock.patch.object(script_utils, "restore_index_entry", return_value=False) as restore:
+        with unittest.mock.patch.object(script_core, "restore_index_entry", return_value=False) as restore:
             failed = script_utils.restore_index_entries(self.repo, entries_before)
 
         restore.assert_called_once_with(self.repo, "b.md", entries_before["b.md"])
@@ -1843,10 +1844,10 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
 
     def test_an_index_git_cannot_read_names_every_path_and_writes_none(self):
         entries_before = script_utils.index_entries(self.repo, ["a.md", "new.md"])
-        unreadable = unittest.mock.patch.object(script_utils, "index_entries",
+        unreadable = unittest.mock.patch.object(script_core, "index_entries",
                                                 side_effect=script_utils.GitCallError("no index"))
 
-        with unreadable, unittest.mock.patch.object(script_utils, "restore_index_entry") as restore:
+        with unreadable, unittest.mock.patch.object(script_core, "restore_index_entry") as restore:
             failed = script_utils.restore_index_entries(self.repo, entries_before)
 
         restore.assert_not_called()
@@ -1855,7 +1856,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
     def test_every_entry_unchanged_makes_no_write_and_fails_no_path(self):
         entries_before = script_utils.index_entries(self.repo, ["a.md", "new.md"])
 
-        with unittest.mock.patch.object(script_utils, "restore_index_entry", return_value=False) as restore:
+        with unittest.mock.patch.object(script_core, "restore_index_entry", return_value=False) as restore:
             failed = script_utils.restore_index_entries(self.repo, entries_before)
 
         restore.assert_not_called()
@@ -1899,22 +1900,22 @@ class CommitsSinceTest(unittest.TestCase):
         self.assertEqual([line.split(" ", 1)[1] for line in listing], ["only"])
 
     def test_an_unborn_repo_with_no_commit_before_gives_an_empty_list(self):
-        with unittest.mock.patch.object(script_utils, "head_commit_or_unborn", return_value=None), \
-                unittest.mock.patch.object(script_utils, "git_output") as git_output:
+        with unittest.mock.patch.object(script_core, "head_commit_or_unborn", return_value=None), \
+                unittest.mock.patch.object(script_core, "git_output") as git_output:
             self.assertEqual(script_utils.commits_since(self.repo, None), [])
 
         git_output.assert_not_called()
 
     def test_a_head_that_git_cannot_read_gives_none(self):
         error = script_utils.GitCallError("head unreadable")
-        with unittest.mock.patch.object(script_utils, "head_commit_or_unborn", side_effect=error), \
-                unittest.mock.patch.object(script_utils, "git_output") as git_output:
+        with unittest.mock.patch.object(script_core, "head_commit_or_unborn", side_effect=error), \
+                unittest.mock.patch.object(script_core, "git_output") as git_output:
             self.assertIsNone(script_utils.commits_since(self.repo, None))
 
         git_output.assert_not_called()
 
     def test_a_failed_git_log_gives_none_not_an_empty_list(self):
-        with unittest.mock.patch.object(script_utils, "git_output", return_value=None):
+        with unittest.mock.patch.object(script_core, "git_output", return_value=None):
             self.assertIsNone(script_utils.commits_since(self.repo, "abc123"))
 
 
@@ -1963,8 +1964,8 @@ class CommittedTextTest(unittest.TestCase):
 
     def test_a_git_failure_gives_none(self):
         self.commit_file("a.py", "x = 1\n")
-        with unittest.mock.patch.object(script_utils, "git_output", return_value=None), \
-                unittest.mock.patch.object(script_utils, "inside_git_work_tree", return_value=True):
+        with unittest.mock.patch.object(script_core, "git_output", return_value=None), \
+                unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True):
             self.assertIsNone(script_utils.committed_text(str(self.repo / "a.py")))
 
     def test_a_failed_show_of_a_listed_file_gives_none(self):
@@ -1974,8 +1975,8 @@ class CommittedTextTest(unittest.TestCase):
         def answer(folder, *arguments, **options):
             return answers[arguments[0]]
 
-        with unittest.mock.patch.object(script_utils, "git_output", side_effect=answer), \
-                unittest.mock.patch.object(script_utils, "inside_git_work_tree", return_value=True):
+        with unittest.mock.patch.object(script_core, "git_output", side_effect=answer), \
+                unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True):
             self.assertIsNone(script_utils.committed_text(str(self.repo / "a.py")))
 
 

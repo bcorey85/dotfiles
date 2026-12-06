@@ -311,13 +311,7 @@ if [ -n "$claimant" ]; then
     fi
 fi
 
-# An entry left by an earlier lane of this name would keep its brief and report-to, because
-# `lanes.py add` replaces an entry only when its worktree folder is gone and the folder is made next.
-# No entry (exit 1) is the usual case; any other failure is reported by the add below.
 label="$(basename "$worktree")"
-if [ -n "$lane" ]; then
-    python3 "$lanes_cli" remove "$label" >/dev/null 2>&1 || true
-fi
 
 base_branch=""
 if [ "$base" = HEAD ]; then
@@ -395,6 +389,16 @@ herdr-api workspace focus "$ws" >/dev/null
 # The lane entry lets herdr-lane-resume reopen the lane. A failed write must not stop
 # the run: the workspace is already open, so it warns and the lane still starts.
 if [ -n "$lane" ]; then
+    # An entry left by an earlier lane of this name whose worktree was this folder (now recreated) or is gone
+    # is replaced; a live entry pointing to another existing worktree is left untouched.
+    existing_wt=$(python3 "$lanes_cli" get "$label" 2>/dev/null | jq -r '.entry.worktree // empty' 2>/dev/null) || existing_wt=""
+    if [ -n "$existing_wt" ]; then
+        existing_real=$(readlink -f "$existing_wt" 2>/dev/null || printf '%s' "$existing_wt")
+        worktree_real=$(readlink -f "$worktree" 2>/dev/null || printf '%s' "$worktree")
+        if [ "$existing_real" = "$worktree_real" ] || [ ! -e "$existing_wt" ]; then
+            python3 "$lanes_cli" remove "$label" >/dev/null 2>&1 || true
+        fi
+    fi
     # The commit the lane branch starts from, so herdr-lane-sweep can tell a lane with work of its own from a new one.
     base_commit=$(git -C "$worktree" rev-parse --verify HEAD 2>/dev/null) || base_commit=""
     if ! add_error=$(printf '%s' "$prompt" | python3 "$lanes_cli" add --name "$label" --worktree "$worktree" \

@@ -414,6 +414,17 @@ def step_words(command):
     return peeled_commands(simple_commands)
 
 
+def all_step_words(command):
+    """Like `step_words`, plus the steps inside every command substitution (`$(...)`, backticks, double-quoted
+    included) and process substitution (`<(...)`, `>(...)`), recursively."""
+    steps = list(step_words(command))
+    nested = list(substitution_spans(command)) + [command[s:e] for s, e in process_substitution_bounds(command)]
+    for span in nested:
+        if span and span != command:
+            steps.extend(all_step_words(span))
+    return steps
+
+
 def segment_words(segment):
     """The words of one command text, quotes removed: shlex.split reads back what shlex.join wrote, so quoted inline
     code stays one word. Text shlex cannot read (an unbalanced quote) is split on whitespace."""
@@ -843,8 +854,3 @@ __all__ = [
     "with_bang_clobber_as_pipe",
     "without_redirection_words",
 ]
-
-import facade_module
-import shell_options
-
-facade_module.install_facade(globals(), (shell_options,))

@@ -115,9 +115,10 @@ def call_key(name, tool_input):
 
 def call_target(tool_input):
     """The command, path or first text value that names what a call works on."""
-    command = tool_input.get("command")
-    if isinstance(command, str):
-        return command
+    for key in ("command", "CommandLine"):
+        command = tool_input.get(key)
+        if isinstance(command, str):
+            return command
     paths = loop_transcript.input_paths(tool_input)
     if paths:
         return paths[0]

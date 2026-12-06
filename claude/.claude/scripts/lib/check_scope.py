@@ -25,6 +25,7 @@ from shell_command import (
     options_before_separator,
     split_command_steps,
     split_simple_commands,
+    step_words,
     unwrap_docker,
     without_assignments,
     without_flag_values,
@@ -471,7 +472,7 @@ def _ast_step_words(command):
     try:
         commands = _ast_simple_commands(command)
     except ValueError:
-        return []
+        return step_words(command)
     result = []
     for words in commands:
         peeled = command_after_wrappers(words)

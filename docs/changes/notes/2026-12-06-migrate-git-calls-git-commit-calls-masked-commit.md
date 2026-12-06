@@ -19,7 +19,7 @@ queue: "migrate-masked-commit-pipelines-and-check-scope"
 - Installed `tree-sitter==0.27.0` and `tree-sitter-bash==0.25.1` in `.github/workflows/script-tests.yml`.
 - Deleted `GIT_CALL_TEXT` and the legacy regex fallback in `claude/.claude/scripts/lib/git_calls.py`, handling `git rebase --exec`/`-x`, `docker`/`podman exec`/`run`, and code runners directly over `bash_ast`.
 - Deleted the unused `COMMITTING_CALL` regex generator and its 5 helpers in `claude/.claude/scripts/lib/git_commit_calls.py`, and switched `is_sole_git_command` onto `bash_ast.has_substitution`.
-- Migrated `claude/.claude/scripts/lib/masked_commit_pipelines.py` and `claude/.claude/scripts/lib/check_scope.py` onto `bash_ast` (with fallback only for zsh-only syntax / unclosed quotes), and added `bash_ast.py` + `tree_sitter_xml.py` to `CODER_GATE_LIB_MODULES` in `tests/scripts/toolkit_paths.py`.
+- Migrated `claude/.claude/scripts/lib/masked_commit_pipelines.py` and `claude/.claude/scripts/lib/check_scope.py` onto `bash_ast` (with fallback only for zsh-only syntax / unclosed quotes, including `step_words` fallback in `check_scope._ast_step_words`), and added `bash_ast.py` + `tree_sitter_xml.py` to `CODER_GATE_LIB_MODULES` in `tests/scripts/toolkit_paths.py`.
 
 ## Evidence
 

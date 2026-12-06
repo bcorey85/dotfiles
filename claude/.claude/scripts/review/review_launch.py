@@ -37,6 +37,7 @@ from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import code_wait
+import file_lock
 import handback_hook
 import handback_store
 import hook_input
@@ -91,6 +92,8 @@ from review_loop_prompt_file import (
 )
 
 STATE_NAME = reviewer_dispatch.LAUNCH_STATE_NAME
+LAUNCH_LOCK_NAME = "launch.lock"
+LAUNCH_LOCK_TIMEOUT_SECONDS = 30
 AGENT_PREFIX = "review-script-"
 DEFAULT_HANDOFF = "Review the working tree against HEAD."
 FAST_MODEL = "haiku"
@@ -831,41 +834,48 @@ def command_launch(argv, loop_script):
             read_run_notes_file(options.run_notes)
         except PromptFileError as error:
             raise LaunchError(f"--run-notes {error}") from error
-    stop_earlier_loops(state_dir, repo, options.skill)
-    agent_id = f"{AGENT_PREFIX}{script_utils.sortable_unique_id()}"
-    loop_dir = script_run_dir(state_dir, agent_id)
-    loop_dir.mkdir(parents=True, exist_ok=True)
-    findings_file = loop_dir / FINDINGS_JSON if findings else None
-    if findings_file:
-        write_findings(findings_file, findings)
-    given_base = base_resolution.given_if_moved() if base_resolution else None
-    run_notes_copy = copy_run_notes(options.run_notes, loop_dir) if options.run_notes else None
-    pairs = header_pairs(options, base, paths, findings_file, ruled_out, found.adopted, given_base, plan, repo,
-                         run_notes_copy)
-    prompt = render_prompt(pairs, handoff)
-    prompt_file, log_path = write_script_prompt(state_dir, agent_id, prompt)
-    handoff_file = loop_dir / HANDOFF_NAME
-    script_utils.write_text_atomically(handoff_file, handoff)
-    launch_file = loop_dir / reviewer_dispatch.LAUNCH_FILE
-    launch_record = {reviewer_dispatch.PACKET_ARGS_KEY: packet_args(options, launch_file),
-                     RELAUNCH_KEY: relaunch_args(options, repo, paths, handoff_file, ruled_out, plan,
-                                                 run_notes_copy),
-                     USER_RULED_RECORD_KEY: user_ruled,
-                     reviewer_dispatch.LAUNCH_BRANCH_KEY: script_utils.current_branch(repo),
-                     reviewer_dispatch.LAUNCH_TIME_KEY: time.time(),
-                     reviewer_dispatch.LAUNCH_DETACH_KEY: options.detach}
-    script_utils.write_text_atomically(launch_file, json.dumps(launch_record) + "\n")
-    consume_run_folder_inputs(repo, options)
-    record_resume_loop(repo, loop_dir)
-    print(f"The review loop runs as a script; its log is {log_path}")
-    sys.stdout.flush()
 
-    handback_hook.record_script_dispatch(session_id, repo, no_review=options.no_review)
-    command = loop_script_command(loop_script, repo, state_dir, session_id, agent_id, prompt_file,
-                                  gate_commands=options.tests, reviewers=REVIEWERS_MAIN,
-                                  gates_every_run=bool(options.tests))
-    with log_path.open("w") as log:
-        loop = subprocess.Popen(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                start_new_session=True)
-    script_utils.write_text_atomically(loop_dir / reviewer_dispatch.PID_FILE, f"{loop.pid}\n")
+    state_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = state_dir / LAUNCH_LOCK_NAME
+    try:
+        with file_lock.hold_exclusive(lock_path, LAUNCH_LOCK_TIMEOUT_SECONDS):
+            stop_earlier_loops(state_dir, repo, options.skill)
+            agent_id = f"{AGENT_PREFIX}{script_utils.sortable_unique_id()}"
+            loop_dir = script_run_dir(state_dir, agent_id)
+            loop_dir.mkdir(parents=True, exist_ok=True)
+            findings_file = loop_dir / FINDINGS_JSON if findings else None
+            if findings_file:
+                write_findings(findings_file, findings)
+            given_base = base_resolution.given_if_moved() if base_resolution else None
+            run_notes_copy = copy_run_notes(options.run_notes, loop_dir) if options.run_notes else None
+            pairs = header_pairs(options, base, paths, findings_file, ruled_out, found.adopted, given_base, plan, repo,
+                                 run_notes_copy)
+            prompt = render_prompt(pairs, handoff)
+            prompt_file, log_path = write_script_prompt(state_dir, agent_id, prompt)
+            handoff_file = loop_dir / HANDOFF_NAME
+            script_utils.write_text_atomically(handoff_file, handoff)
+            launch_file = loop_dir / reviewer_dispatch.LAUNCH_FILE
+            launch_record = {reviewer_dispatch.PACKET_ARGS_KEY: packet_args(options, launch_file),
+                             RELAUNCH_KEY: relaunch_args(options, repo, paths, handoff_file, ruled_out, plan,
+                                                         run_notes_copy),
+                             USER_RULED_RECORD_KEY: user_ruled,
+                             reviewer_dispatch.LAUNCH_BRANCH_KEY: script_utils.current_branch(repo),
+                             reviewer_dispatch.LAUNCH_TIME_KEY: time.time(),
+                             reviewer_dispatch.LAUNCH_DETACH_KEY: options.detach}
+            script_utils.write_text_atomically(launch_file, json.dumps(launch_record) + "\n")
+            consume_run_folder_inputs(repo, options)
+            record_resume_loop(repo, loop_dir)
+            print(f"The review loop runs as a script; its log is {log_path}")
+            sys.stdout.flush()
+
+            handback_hook.record_script_dispatch(session_id, repo, no_review=options.no_review)
+            command = loop_script_command(loop_script, repo, state_dir, session_id, agent_id, prompt_file,
+                                          gate_commands=options.tests, reviewers=REVIEWERS_MAIN,
+                                          gates_every_run=bool(options.tests))
+            with log_path.open("w") as log:
+                loop = subprocess.Popen(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=log,
+                                        stderr=subprocess.STDOUT, start_new_session=True)
+            script_utils.write_text_atomically(loop_dir / reviewer_dispatch.PID_FILE, f"{loop.pid}\n")
+    except file_lock.LockTimeoutError as error:
+        raise LaunchError(str(error)) from error
     return _wait_for_launch(options, loop_dir, loop)

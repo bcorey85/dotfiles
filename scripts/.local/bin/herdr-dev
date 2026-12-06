@@ -75,7 +75,7 @@ claude_session="${3:-}"
 start_prompt="${4:-}"
 
 if [ -z "$ws" ]; then
-    ws=$(herdr-api pane current 2>/dev/null | jq -r '.result.pane.workspace_id // empty')
+    ws=$(herdr-api pane current 2>/dev/null | jq -r '.result.pane.workspace_id // empty') || ws=""
 fi
 if [ -z "$ws" ]; then
     echo "herdr-dev: no workspace — pass one, or run inside herdr or tuios" >&2
@@ -131,7 +131,7 @@ build_tuios_console() {
 # ── Tab 1 "code": claude (40%) | hunk (60%); --headless: claude alone ───────
 code_tab=$(herdr-api workspace get "$ws" | jq -r '.result.workspace.active_tab_id')
 agent=$(herdr-api pane list --workspace "$ws" \
-    | jq -r --arg t "$code_tab" '.result.panes[] | select(.tab_id == $t) | .pane_id' | head -1)
+    | jq -r --arg t "$code_tab" '[.result.panes[] | select(.tab_id == $t) | .pane_id] | first // empty')
 
 herdr-api tab rename "$code_tab" code >/dev/null
 herdr-api pane rename "$agent" claude >/dev/null
@@ -174,7 +174,7 @@ fi
 
 # ── Tab 2 "console": three equal shells (--headless: no console tab) ───────
 build_console_tab() {
-    local console c1 c2 console_tab mprocs_cfg
+    local console c1 c2 console_tab mprocs_cfg quoted_mprocs_cfg
     console=$(herdr-api tab create --workspace "$ws" --label console --cwd "$dir" --no-focus)
     c1=$(jq -r '.result.root_pane.pane_id' <<<"$console")
 
@@ -195,7 +195,8 @@ build_console_tab() {
         mprocs_cfg="$HOME/.config/mprocs/projects/$(basename "$dir").yaml"
     fi
     if [ -n "$mprocs_cfg" ] && command -v mprocs &>/dev/null; then
-        run "$c1" "mprocs --config \"$mprocs_cfg\""
+        quoted_mprocs_cfg=$(printf '%q' "$mprocs_cfg")
+        run "$c1" "mprocs --config $quoted_mprocs_cfg"
     fi
 }
 

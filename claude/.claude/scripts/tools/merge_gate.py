@@ -33,6 +33,7 @@ but the pull of the main checkout failed (never rerun: the push is done). Every 
 `rerun: <command>`. Every line the gate itself prints starts with `merge_gate: `; land_lane's preflight names, a local
 suite's log tail and the pull's output are passed through."""
 import argparse
+import contextlib
 import json
 import os
 import pathlib
@@ -43,6 +44,7 @@ from typing import NamedTuple
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
+import file_lock
 import git_raw_diff
 import land_lane
 import land_queue_close
@@ -442,13 +444,31 @@ def print_stop(stop, lane, main, args):
     return EXIT_USER if stop.to_user else EXIT_FAILED
 
 
+@contextlib.contextmanager
+def hold_gate_lock():
+    """Hold the merge gate's lock, turning a timeout into a LandError."""
+    try:
+        with merge_gate_state.hold_lock():
+            yield
+    except file_lock.LockTimeoutError as error:
+        raise land_lane.LandError(str(error)) from error
+
+
 def finish_landing(landed, lane, main, args):
     """Print the summary of a pushed pass, record the gate merge, pull the main checkout, and close landed queue
     items; the exit code."""
-    merge_gate_state.record_merge(landed.commit, args.base)
     short = landed.commit[:7]
-    say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
-    if land_lane.pull_main(str(main)) == 0:
+    try:
+        with merge_gate_state.hold_lock():
+            merge_gate_state.record_merge(landed.commit, args.base)
+            say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
+            pull_code = land_lane.pull_main(str(main))
+    except file_lock.LockTimeoutError as error:
+        merge_gate_state.record_merge(landed.commit, args.base)
+        say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
+        say(str(error))
+        pull_code = 1
+    if pull_code == 0:
         land_queue_close.close_landed_queue_items(lane, landed.base_sha, landed.commit, args.base, prefix=PREFIX)
         return EXIT_LANDED
     quoted_command = shlex.join(["git", "-C", str(main), "pull", "--rebase=merges", "--autostash"])
@@ -481,7 +501,8 @@ def land_with_checks(lane, args):
         credited_head = land_lane.land_git_text(lane, "rev-parse", "HEAD")
         credit = verify_common.branch_review_covers(lane)
         checks = static_checks(credit, credited_head, main)
-        landed = land_lane.land(lane, str(main), args.remote, args.base, check_pass=checks)
+        landed = land_lane.land(lane, str(main), args.remote, args.base, check_pass=checks,
+                                before_push=stop_if_paused, push_guard=hold_gate_lock)
     except NothingToLandError as nothing:
         say(str(nothing))
         return EXIT_LANDED

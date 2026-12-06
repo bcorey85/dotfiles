@@ -1,11 +1,13 @@
 """review_fix_state.py: what every review_fix.py verb shares: the saved state under <git dir>/review-fix, the
 usage error, the ACTION and user-text printers, and the ask logger."""
 import argparse
+import contextlib
 import json
 import os
 import pathlib
 import sys
 
+import file_lock
 import handback_store
 import script_utils
 from ask_outcome_words import USER_ONLY_KEY
@@ -34,6 +36,7 @@ DEFER_LINE_PREFIX = "plan_impact: RESOLVED: deferred to phase end"
 DEFER_LINE = f"{DEFER_LINE_PREFIX} by the session, <date>: <summary>"
 
 DEFER_COMMAND = f"{REVIEW_FIX_COMMAND} defer"
+LOCK_TIMEOUT_SECONDS = 5
 
 
 def defer_instruction(handoff_file):
@@ -105,6 +108,15 @@ def review_fix_state_file():
     return review_fix_dir() / STATE_FILE_NAME
 
 
+@contextlib.contextmanager
+def state_lock(state_file=None, timeout_seconds=LOCK_TIMEOUT_SECONDS):
+    """Holds an exclusive lock on the review-fix state file across a read-modify-write."""
+    path = state_file or review_fix_state_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock.hold_exclusive(path.with_suffix(".lock"), timeout_seconds):
+        yield
+
+
 def clear_asks_launch_pending(findings_file):
     """Clears the pending fix-run flag when findings_file is the asks-done findings file. The fix state sits beside
     that file, so the launch's --repo plays no part. Any other file, a missing state, or a state that is not
@@ -116,28 +128,31 @@ def clear_asks_launch_pending(findings_file):
     state_file = run_dir / STATE_FILE_NAME
     if not state_file.exists():
         return
-    state = read_state(state_file)
-    if state is None:
-        print(f"review_fix: {state_file} is not readable JSON; the pending fix-run flag was not cleared.",
-              file=sys.stderr)
-        return
-    if PENDING_LAUNCH_KEY not in state:
-        return
-    pending_line = state.pop(PENDING_LAUNCH_KEY)
-    packets = [state, *(state.get("waiting_packets") or [])]
-    answered_held = state.get(ANSWERED_HELD_KEY)
-    if answered_held is not None:
-        packets.append(answered_held)
-    for packet in packets:
-        if packet.get("asks_launch_line") != pending_line:
-            continue
-        packet[ASKS_LAUNCHED_KEY] = True
-        pending_indexes = packet.pop(PENDING_INDEXES_KEY, None)
-        if pending_indexes is not None:
-            launched = set(packet.get(LAUNCHED_INDEXES_KEY) or [])
-            launched.update(pending_indexes)
-            packet[LAUNCHED_INDEXES_KEY] = sorted(launched)
-    save_fix_state(state, state_file)
+    with state_lock(state_file):
+        if not state_file.exists():
+            return
+        state = read_state(state_file)
+        if state is None:
+            print(f"review_fix: {state_file} is not readable JSON; the pending fix-run flag was not cleared.",
+                  file=sys.stderr)
+            return
+        if PENDING_LAUNCH_KEY not in state:
+            return
+        pending_line = state.pop(PENDING_LAUNCH_KEY)
+        packets = [state, *(state.get("waiting_packets") or [])]
+        answered_held = state.get(ANSWERED_HELD_KEY)
+        if answered_held is not None:
+            packets.append(answered_held)
+        for packet in packets:
+            if packet.get("asks_launch_line") != pending_line:
+                continue
+            packet[ASKS_LAUNCHED_KEY] = True
+            pending_indexes = packet.pop(PENDING_INDEXES_KEY, None)
+            if pending_indexes is not None:
+                launched = set(packet.get(LAUNCHED_INDEXES_KEY) or [])
+                launched.update(pending_indexes)
+                packet[LAUNCHED_INDEXES_KEY] = sorted(launched)
+        save_fix_state(state, state_file)
 
 
 def read_state(state_file=None):

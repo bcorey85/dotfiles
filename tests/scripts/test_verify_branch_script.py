@@ -1550,6 +1550,18 @@ class OpenAskTest(VerifyBranchBase):
         self.assertIn("--asks-ruled", done.stderr)
         self.assertEqual(self.verifier_rows(), [])
 
+    def test_review_with_open_ask_does_not_credit_push_until_asks_ruled(self):
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            logged = self.log_review(self.ASK, "PASS WITH WARNINGS")
+            self.assertEqual(logged.returncode, 0, logged.stderr)
+            self.assertNotEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_REVIEWED)
+
+            self.assertEqual(self.prep().returncode, 0)
+            ruled = self.log("--rows", "-", "--asks-ruled", "user kept the API shape, 2026-12-06", stdin=self.rows())
+            self.assertEqual(ruled.returncode, 0, ruled.stderr)
+            self.assertIn("CLEAN.", ruled.stdout)
+            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_REVIEWED)
+
     def test_a_later_review_of_a_fixed_tree_with_no_ask_is_clean(self):
         self.assertEqual(self.log_review(self.ASK, "PASS WITH WARNINGS").returncode, 0)
         self.write("src/a.py", "print(3)\n")

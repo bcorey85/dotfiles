@@ -92,6 +92,35 @@ FAMILY_FILE="$HOME/.cache/theme-family"
 GHOSTTY_SWITCH="$HOME/.config/ghostty/theme-switch.conf"
 DEFAULT_FAMILY="dredge"
 
+resolve_write_target() { # <path> -> resolved path if symlink, else <path>
+  local target="$1" resolved
+  if [ -L "$target" ]; then
+    resolved="$(readlink -f "$target" 2>/dev/null)" || resolved="$target"
+    printf '%s\n' "$resolved"
+  else
+    printf '%s\n' "$target"
+  fi
+}
+
+mktemp_beside() { # <resolved-target-path> -> temp file in the same directory
+  local target_dir
+  target_dir="$(dirname "$1")"
+  mkdir -p "$target_dir"
+  mktemp "$target_dir/.theme-mode.XXXXXX"
+}
+
+write_atomic_text() { # <path> <text> — write <text> + newline atomically, preserving symlinks
+  local target tmp
+  target="$(resolve_write_target "$1")"
+  tmp="$(mktemp_beside "$target")"
+  if printf '%s\n' "$2" >"$tmp"; then
+    mv "$tmp" "$target"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
 families() { printf '%s\n' edge bamboo gruvbox-material nightfox dredge flexoki token-flint token kanagawa tairiki everforest gruvbox papercolor hybrid vitesse min kanagawa-paper monoglow; }
 
 claude_theme_file() { # <family> <mode> -> the authored Claude Code theme JSON, empty if none
@@ -282,96 +311,17 @@ drop_overridden_scopes() { # <extra scope lines> — stdin minus every scope lin
 }
 
 hunk_custom_theme() { # <family> <mode> <base> -> a [custom_theme] TOML table, or nothing
-  # Some per-family branches below are inert (their families are gone);
-  # retained as the pattern for re-adding a family whose colors no bundled
-  # theme matches.
-  local bg panel panelAlt border accent accentMuted text muted addedBg removedBg
-  local ctxBg sAdd sRem lnFg badgeAdd badgeRem badgeNeu fRename fMod fUntracked note
-  local kw str num fn typ punct op konst esc
+  local bg="" panel="" panelAlt="" border="" accent="" accentMuted="" text="" muted="" addedBg="" removedBg=""
+  local ctxBg="" sAdd="" sRem="" lnFg="" badgeAdd="" badgeRem="" badgeNeu="" fRename="" fMod="" fUntracked="" note=""
+  local kw="" str="" num="" fn="" typ="" punct="" op="" konst="" esc=""
+  local cmt="" addWord="" remWord="" cls="" key=""
   # Secondary roles. Each one defaults (below the case) to the generic role a
   # family that does not set it already used, so leaving them unset reproduces
   # the previous output byte for byte.
-  local mem param attr tag vbi imp pre prim ns mac bfn var lang use call
+  local mem="" param="" attr="" tag="" vbi="" imp="" pre="" prim="" ns="" mac="" bfn="" var="" lang="" use="" call=""
   # Extra TOML scope lines appended last, so they out-rank the base theme.
-  local extra
+  local extra=""
   case "$1:$2" in
-    flume:light)
-      # flume mesa (warm cream #f3ede8) — the family's light half. comment
-      # #706878 (~5:1 on paper).
-      bg="#f3ede8"; panel="#ece5df"; panelAlt="#ddd6e0"; border="#c8c0ca"
-      accent="#3f7180"; accentMuted="#d3ccd5"; text="#413b49"; muted="#706878"
-      addedBg="#e0e8dc"; removedBg="#eadadd"; ctxBg="#f3ede8"
-      sAdd="#557245"; sRem="#934d5b"; lnFg="#a39ba8"
-      badgeAdd="#557245"; badgeRem="#934d5b"; badgeNeu="#3f7180"
-      fRename="#72518f"; fMod="#815f1d"; fUntracked="#706878"; note="#ece5df"
-      # flume roles: keyword purple, string green, number/boolean rust, fn teal,
-      # type yellow, operator neutral text.
-      kw="#72518f"; str="#557245"; num="#9b5146"; fn="#3f7180"; typ="#815f1d"; punct="#625b69"; op="#413b49"
-      ;;
-    flume:*)
-      # flume mira (violet-charcoal #24212f) — the family's dark half. comment
-      # lifted to #a29bb0 (~5.5:1; stock #918a9a ~4.7:1).
-      bg="#24212f"; panel="#292634"; panelAlt="#353142"; border="#4b485a"
-      accent="#72b5bf"; accentMuted="#596073"; text="#d9d4df"; muted="#a29bb0"
-      addedBg="#2a3735"; removedBg="#402a35"; ctxBg="#24212f"
-      sAdd="#84b39f"; sRem="#dd789b"; lnFg="#5b6070"
-      badgeAdd="#84b39f"; badgeRem="#dd789b"; badgeNeu="#72a8c7"
-      fRename="#b69bd2"; fMod="#d8a36b"; fUntracked="#a29bb0"; note="#292634"
-      # flume roles: keyword purple, string green, number/boolean rust, fn cyan
-      # accent, type yellow, operator neutral text.
-      kw="#b69bd2"; str="#84b39f"; num="#e49a7b"; fn="#72b5bf"; typ="#d8a36b"; punct="#9d96aa"; op="#d9d4df"
-      ;;
-    zenbones:light)
-      # zenbones light (warm sand #f0edec). Chrome from the theme's own
-      # CursorLine/Pmenu. Comment grey lifted to #726a64 (stock #948985 ~3.0:1).
-      bg="#f0edec"; panel="#e9e4e2"; panelAlt="#dad3cf"; border="#cfc1ba"
-      accent="#a8334c"; accentMuted="#a4968f"; text="#2c363c"; muted="#726a64"
-      addedBg="#cbe5b8"; removedBg="#ebd8da"; ctxBg="#f0edec"
-      sAdd="#4f6c31"; sRem="#a8334c"; lnFg="#a4968f"
-      badgeAdd="#4f6c31"; badgeRem="#a8334c"; badgeNeu="#286486"
-      fRename="#a8334c"; fMod="#944927"; fUntracked="#4f6c31"; note="#e9e4e2"
-      # zenbones is low-color: keyword/fn use fg, only string/type/number tint.
-      kw="#2c363c"; str="#556570"; num="#556570"; fn="#2c363c"; typ="#6a5549"; punct="#2c363c"; op="#14161b"
-      ;;
-    zenbones:*)
-      # zenbones dark (warm near-black #1c1917). Chrome from the theme's own
-      # CursorLine/Pmenu. Comment grey lifted to #8f857e (stock #6e6763 ~3.1:1).
-      bg="#1c1917"; panel="#25211f"; panelAlt="#302b29"; border="#403833"
-      accent="#de6e7c"; accentMuted="#685f5a"; text="#b4bdc3"; muted="#8f857e"
-      addedBg="#232d1a"; removedBg="#3e2225"; ctxBg="#1c1917"
-      sAdd="#819b69"; sRem="#de6e7c"; lnFg="#685f5a"
-      badgeAdd="#819b69"; badgeRem="#de6e7c"; badgeNeu="#6099c0"
-      fRename="#de6e7c"; fMod="#b77e64"; fUntracked="#819b69"; note="#25211f"
-      # zenbones is low-color: keyword/fn use fg, only string/type/number tint.
-      kw="#b4bdc3"; str="#868c91"; num="#868c91"; fn="#b4bdc3"; typ="#a1938c"; punct="#b4bdc3"; op="#e0e2ea"
-      ;;
-    tempus:light)
-      # tempus day (Prot's WCAG-tuned warm-cream light #f8f2e5). comment = fgalt
-      # #68607d. Diff bgs are washes over bgalt #e7e3d7. red softened to brick
-      # #a3352a (stock col1 #c81000 is high-saturation red).
-      bg="#f8f2e5"; panel="#e7e3d7"; panelAlt="#dcd7c9"; border="#d0cbba"
-      accent="#8050a7"; accentMuted="#d0cbba"; text="#464340"; muted="#68607d"
-      addedBg="#dde7cf"; removedBg="#f0e0cf"; ctxBg="#f8f2e5"
-      sAdd="#107410"; sRem="#a3352a"; lnFg="#b0a99a"
-      badgeAdd="#107410"; badgeRem="#a3352a"; badgeNeu="#385dc4"
-      fRename="#8050a7"; fMod="#806000"; fUntracked="#68607d"; note="#e7e3d7"
-      # tempus roles: keyword purple, string blue, number rust-orange, fn rose,
-      # type teal, operator neutral fg.
-      kw="#8050a7"; str="#0f64c4"; num="#b24000"; fn="#b63052"; typ="#007070"; punct="#68607d"; op="#464340"
-      ;;
-    tempus:*)
-      # tempus classic (Prot's WCAG-tuned dark #232323). Palette already legible;
-      # comment = fgalt #949d9f. Diff bgs are washes over bgalt #312e30.
-      bg="#232323"; panel="#312e30"; panelAlt="#3a3739"; border="#444142"
-      accent="#d58888"; accentMuted="#6b6868"; text="#aeadaf"; muted="#949d9f"
-      addedBg="#283026"; removedBg="#332a24"; ctxBg="#232323"
-      sAdd="#8c9e3d"; sRem="#d4823d"; lnFg="#6b6868"
-      badgeAdd="#8c9e3d"; badgeRem="#d4823d"; badgeNeu="#6e9cb0"
-      fRename="#d58888"; fMod="#b1942b"; fUntracked="#949d9f"; note="#312e30"
-      # tempus roles: keyword pink, string blue, number blue, fn warm-rose,
-      # type green, operator neutral fg.
-      kw="#d58888"; str="#8e9cc0"; num="#6e9cb0"; fn="#b58d88"; typ="#6da280"; punct="#949d9f"; op="#aeadaf"
-      ;;
     gruvbox-material:light)
       # gruvbox-material HARD light (#f9f5d7), foreground=mix. Chrome
       # ladder bg1 #f5edca / bg3 #f2e5bc / bg5 #ebdbb2. Diff washes are the
@@ -1132,8 +1082,7 @@ EOF
       ;;
     *) return 0 ;;
   esac
-  # Roles the retired families never set; default them so their (inert) branches
-  # still emit legal TOML.
+  # Roles some families leave unset; default them to the generic role.
   konst="${konst:-$num}"; esc="${esc:-$str}"
   # Secondary-role defaults — the generic role each scope used before these
   # vars existed.
@@ -1345,36 +1294,66 @@ EOF
   fi
 }
 
-hunk_set_block() { # <file> <block-or-empty> — replace theme-mode's marked block
-  # Drops any prior marked block (markers inclusive), then appends the fresh one
-  # at EOF. Empty content just clears it (the builtin path). The [custom_theme]
-  # table lands after hunk's bare keys, keeping the same "tables sort last"
-  # invariant hunk_set relies on.
-  local file="$1" content="$2" tmp
-  tmp="$(mktemp)"
-  awk -v b="$HUNK_BLOCK_BEGIN" -v e="$HUNK_BLOCK_END" '
-    $0 == b { skip = 1; next } $0 == e { skip = 0; next } !skip { print }
-  ' "$file" >"$tmp"
+hunk_write_config() { # <file> <theme-toml-value> <transparent-toml-value> <block-or-empty>
+  # Single atomic rewrite of hunk's self-written config.toml: sets top-level
+  # keys only above the first [table] header, strips a closed marked block (never
+  # dropping the rest of the file if a begin marker is unclosed), and appends the
+  # fresh block at EOF.
+  local target tmp theme_val="$2" trans_val="$3" content="$4"
+  target="$(resolve_write_target "$1")"
+  tmp="$(mktemp_beside "$target")"
+  if [ ! -f "$target" ]; then
+    printf 'theme = %s\ntransparent_background = %s\n' "$theme_val" "$trans_val" >"$tmp"
+  else
+    awk -v b="$HUNK_BLOCK_BEGIN" -v e="$HUNK_BLOCK_END" \
+        -v theme_val="$theme_val" -v trans_val="$trans_val" '
+      { lines[++n] = $0 }
+      END {
+        i = 1
+        while (i <= n) {
+          if (lines[i] == b) {
+            end_idx = 0
+            for (j = i + 1; j <= n; j++) {
+              if (lines[j] == e) { end_idx = j; break }
+            }
+            if (end_idx > 0) {
+              for (j = i; j <= end_idx; j++) skip[j] = 1
+              i = end_idx + 1
+              continue
+            }
+          }
+          i++
+        }
+        in_table = 0
+        seen_theme = 0
+        seen_trans = 0
+        for (i = 1; i <= n; i++) {
+          if (skip[i]) continue
+          line = lines[i]
+          if (!in_table && line ~ /^[ \t]*\[/) {
+            if (!seen_theme) { print "theme = " theme_val; seen_theme = 1 }
+            if (!seen_trans) { print "transparent_background = " trans_val; seen_trans = 1 }
+            in_table = 1
+          }
+          if (!in_table && line ~ /^theme[ \t]*=/) {
+            if (!seen_theme) { print "theme = " theme_val; seen_theme = 1 }
+            continue
+          }
+          if (!in_table && line ~ /^transparent_background[ \t]*=/) {
+            if (!seen_trans) { print "transparent_background = " trans_val; seen_trans = 1 }
+            continue
+          }
+          print line
+        }
+        if (!seen_theme) print "theme = " theme_val
+        if (!seen_trans) print "transparent_background = " trans_val
+      }
+    ' "$target" >"$tmp" || { rm -f "$tmp"; return 1; }
+  fi
   if [ -n "$content" ]; then
     { echo "$HUNK_BLOCK_BEGIN"; printf '%s\n' "$content"; echo "$HUNK_BLOCK_END"; } >>"$tmp"
   fi
-  mv "$tmp" "$file"
-}
-
-hunk_set() { # <file> <key> <toml-value> — set a top-level key, preserving the rest
-  # Anchored so it only ever touches the top-level key, never a same-named key
-  # inside one of hunk's tables ([vcs], [pager], [custom_theme], ...). Those
-  # tables all sort after the bare keys hunk writes, so appending stays legal
-  # TOML: a new key added below a table header would silently join that table.
-  local file="$1" key="$2" value="$3"
-  if grep -q "^$key = " "$file" 2>/dev/null; then
-    sed -i.bak "s|^$key = .*|$key = $value|" "$file" && rm -f "$file.bak"
-  elif grep -q '^\[' "$file" 2>/dev/null; then
-    sed -i.bak "1i\\
-$key = $value" "$file" && rm -f "$file.bak"
-  else
-    printf '%s = %s\n' "$key" "$value" >>"$file"
-  fi
+  mv "$tmp" "$target"
 }
 
 hunk_leak_scopes() { # <base> <block> -> scope lines that out-rank the base's deeper selectors
@@ -1391,24 +1370,21 @@ hunk_leak_scopes() { # <base> <block> -> scope lines that out-rank the base's de
 }
 
 hunk_apply() { # <family> <mode> — point hunk's config at the family's theme
-  local base custom cfg
+  local base custom cfg theme_val trans_val
   base="$(hunk_theme "$1" "$2")"
   cfg="$HOME/.config/hunk/config.toml"
   # No template here, unlike herdr/starship: hunk WRITES this file itself
   # (the in-app View menu persists theme, wrap, line numbers and more), so
   # regenerating it would silently drop the user's other preferences. Set only
   # the keys this script owns, and create the file when there is none.
-  mkdir -p "$(dirname "$cfg")"
-  [ -f "$cfg" ] || : >"$cfg"
 
   # A family with a custom block selects theme="custom" and inherits syntax from
-  # `base`; one without falls back to the plain builtin. Set the bare keys before
-  # appending the [custom_theme] table so they stay above it (bare keys first).
+  # `base`; one without falls back to the plain builtin.
   custom="$(hunk_custom_theme "$1" "$2" "$base")"
   if [ -n "$custom" ]; then
-    hunk_set "$cfg" theme '"custom"'
+    theme_val='"custom"'
   elif [ -n "$base" ]; then
-    hunk_set "$cfg" theme "\"$base\""
+    theme_val="\"$base\""
   else
     return 0
   fi
@@ -1418,7 +1394,7 @@ hunk_apply() { # <family> <mode> — point hunk's config at the family's theme
   # popup panels see-through: hunk 0.23 leaves the diff text visible in the
   # spaces of the selection and note popups.
   if [[ "$custom" == *$'\n'"background "* ]]; then
-    hunk_set "$cfg" transparent_background false
+    trans_val="false"
     # A full block owns all syntax colour, so the base's deeper selectors
     # (`keyword.operator.expression.delete` over our `keyword.operator.expression`)
     # must not win. The block ends in [custom_theme.syntax_scopes], so the
@@ -1429,12 +1405,12 @@ hunk_apply() { # <family> <mode> — point hunk's config at the family's theme
       custom="$custom"$'\n'"$leak_scopes"
     fi
   else
-    hunk_set "$cfg" transparent_background true
+    trans_val="true"
   fi
   # Write (or clear, when empty) the [custom_theme] table so hunk's diff/syntax
   # colors match nvim's exactly. The builtin base is close on syntax but
   # its diff/chrome colors differ from the family's, which this block overrides.
-  hunk_set_block "$cfg" "$custom"
+  hunk_write_config "$cfg" "$theme_val" "$trans_val" "$custom"
   # No reload: hunk reads its config at launch, and the session daemon exposes
   # no config command. Running reviews keep their colors; the next one flips.
 }
@@ -1464,21 +1440,20 @@ delta_apply() { # <family> <mode> — write delta's include from the hunk diff p
   border="$(toml_string "$custom" border)"
   text="$(toml_string "$custom" text)"
 
-  mkdir -p "$(dirname "$DELTA_THEME")"
-  cat >"$DELTA_THEME" <<EOF
+  local delta_target delta_tmp
+  delta_target="$(resolve_write_target "$DELTA_THEME")"
+  delta_tmp="$(mktemp_beside "$delta_target")"
+  {
+    cat <<EOF
 # Written by theme-mode — do not edit. Colours are quoted: a bare # starts a comment.
 [delta]
 	$2 = true
 EOF
-
-  # A family whose hunk block is syntax-only keeps delta's own colours for the mode.
-  if [ -z "$added_bg" ]; then
-    return 0
-  fi
-
-  # git marks moved code bold magenta (from) and bold cyan (to); delta passes
-  # those through raw unless mapped.
-  cat >>"$DELTA_THEME" <<EOF
+    # A family whose hunk block is syntax-only keeps delta's own colours for the mode.
+    if [ -n "$added_bg" ]; then
+      # git marks moved code bold magenta (from) and bold cyan (to); delta passes
+      # those through raw unless mapped.
+      cat <<EOF
 	minus-style = "syntax $removed_bg"
 	minus-emph-style = "syntax $removed_word"
 	plus-style = "syntax $added_bg"
@@ -1493,6 +1468,8 @@ EOF
 	file-decoration-style = "$border ul"
 	hunk-header-decoration-style = "$border ul"
 EOF
+    fi
+  } >"$delta_tmp" && mv "$delta_tmp" "$delta_target" || { rm -f "$delta_tmp"; return 1; }
 }
 
 herdr_palette() { # <family> <mode> -> the [theme] + [theme.custom] TOML block
@@ -1503,66 +1480,6 @@ herdr_palette() { # <family> <mode> -> the [theme] + [theme.custom] TOML block
   local base_name accent panel_bg surface_dim surface0 surface1 overlay0 overlay1
   local text subtext0 green yellow red blue teal peach
   case "$1:$2" in
-    flume:light)
-      # flume mesa (warm cream #f3ede8) — comment #706878 (~5:1 on paper).
-      base_name="one-light"
-      accent="#3f7180" panel_bg="#ece5df" surface_dim="#ddd6e0"
-      surface0="#d0c8ce" surface1="#c8c0ca"
-      overlay0="#706878" overlay1="#706878"
-      text="#413b49" subtext0="#706878"
-      green="#557245" yellow="#815f1d" red="#934d5b"
-      blue="#3f7180" teal="#356f80" peach="#9b5146"
-      ;;
-    flume:*)
-      # flume mira (violet-charcoal #24212f) — comment lifted to #a29bb0.
-      base_name="one-dark"
-      accent="#72b5bf" panel_bg="#292634" surface_dim="#323043"
-      surface0="#353142" surface1="#4b485a"
-      overlay0="#5b6070" overlay1="#a29bb0"
-      text="#d9d4df" subtext0="#a29bb0"
-      green="#84b39f" yellow="#d8a36b" red="#dd789b"
-      blue="#72a8c7" teal="#8ac8cf" peach="#e49a7b"
-      ;;
-    zenbones:light)
-      # zenbones light (warm sand #f0edec) — comment lifted to #726a64.
-      base_name="one-light"
-      accent="#a8334c" panel_bg="#e9e4e2" surface_dim="#ded7d3"
-      surface0="#d4cbc5" surface1="#c8bdb6"
-      overlay0="#a4968f" overlay1="#726a64"
-      text="#2c363c" subtext0="#726a64"
-      green="#4f6c31" yellow="#944927" red="#a8334c"
-      blue="#286486" teal="#3b8992" peach="#944927"
-      ;;
-    zenbones:*)
-      # zenbones dark (warm near-black #1c1917) — comment lifted to #8f857e.
-      base_name="one-dark"
-      accent="#de6e7c" panel_bg="#25211f" surface_dim="#302b29"
-      surface0="#383330" surface1="#45403b"
-      overlay0="#685f5a" overlay1="#8f857e"
-      text="#b4bdc3" subtext0="#8f857e"
-      green="#819b69" yellow="#b77e64" red="#de6e7c"
-      blue="#6099c0" teal="#66a5ad" peach="#d68c67"
-      ;;
-    tempus:light)
-      # tempus day (Prot WCAG-tuned warm-cream #f8f2e5) — comment = fgalt #68607d.
-      base_name="one-light"
-      accent="#8050a7" panel_bg="#e7e3d7" surface_dim="#dcd7c9"
-      surface0="#d0cbba" surface1="#c4bfae"
-      overlay0="#68607d" overlay1="#68607d"
-      text="#464340" subtext0="#68607d"
-      green="#107410" yellow="#806000" red="#a3352a"
-      blue="#385dc4" teal="#007070" peach="#b24000"
-      ;;
-    tempus:*)
-      # tempus classic (Prot WCAG-tuned dark #232323) — comment = fgalt #949d9f.
-      base_name="one-dark"
-      accent="#d58888" panel_bg="#312e30" surface_dim="#3a3739"
-      surface0="#444142" surface1="#4e4b4c"
-      overlay0="#6b6868" overlay1="#949d9f"
-      text="#aeadaf" subtext0="#949d9f"
-      green="#8c9e3d" yellow="#b1942b" red="#d4823d"
-      blue="#6e9cb0" teal="#6da280" peach="#d0913d"
-      ;;
     gruvbox-material:light)
       # gruvbox-material HARD light (#f9f5d7), foreground=mix.
       base_name="one-light"
@@ -1979,9 +1896,10 @@ herdr_apply() { # <family> <mode> — regenerate the live config, reload the ser
   # Same contract as starship: the stowed file is the TEMPLATE and the real
   # config is machine-local, so toggling never dirties the tracked file. herdr
   # has no include mechanism, hence full regeneration rather than a fragment.
-  local tmp palette_file
-  tmp="$(mktemp)"
-  palette_file="$(mktemp)"
+  local cfg_target tmp palette_file
+  cfg_target="$(resolve_write_target "$cfg")"
+  tmp="$(mktemp_beside "$cfg_target")"
+  palette_file="$(mktemp_beside "$cfg_target")"
   herdr_palette "$1" "$2" >"$palette_file"
   # awk, not sed: the palette is multi-line and contains #/& which sed's
   # replacement would mangle. The block is read from a FILE via getline, not
@@ -1994,7 +1912,7 @@ herdr_apply() { # <family> <mode> — regenerate the live config, reload the ser
       close(pf); next
     }
     { print }
-  ' "$tmpl" >"$tmp" && mv "$tmp" "$cfg" || { rm -f "$tmp" "$palette_file"; return 0; }
+  ' "$tmpl" >"$tmp" && mv "$tmp" "$cfg_target" || { rm -f "$tmp" "$palette_file"; return 0; }
   rm -f "$palette_file"
 
   # No-op (non-zero, swallowed) when no server is running.
@@ -2080,18 +1998,29 @@ tuios_apply() { # <family> <mode> — write tuios's theme file, reload every cli
   tuios theme reload >/dev/null 2>&1 || true
 }
 
-current_mode() { cat "$MODE_FILE" 2>/dev/null | tr -d '[:space:]'; }
+read_state() { # <file> -> trimmed contents, empty if missing
+  [ -r "$1" ] || return 0
+  tr -d '[:space:]' <"$1" 2>/dev/null || true
+}
+current_mode() {
+  local m
+  m="$(read_state "$MODE_FILE")"
+  case "$m" in dark | light) echo "$m" ;; *) echo "dark" ;; esac
+}
 current_family() {
   local f
-  f="$(cat "$FAMILY_FILE" 2>/dev/null | tr -d '[:space:]')"
-  families | grep -qx "$f" && echo "$f" || echo "$DEFAULT_FAMILY"
+  f="$(read_state "$FAMILY_FILE")"
+  if [ -n "$f" ] && families | grep -Fqx -- "$f"; then
+    echo "$f"
+  else
+    echo "$DEFAULT_FAMILY"
+  fi
 }
 
 apply() { # <family> <mode> — write state and repaint herdr + ghostty
   local family="$1" mode="$2"
-  mkdir -p "$(dirname "$MODE_FILE")"
-  printf '%s\n' "$mode" >"$MODE_FILE"     # nvim picks these up
-  printf '%s\n' "$family" >"$FAMILY_FILE" # via its own watcher
+  write_atomic_text "$MODE_FILE" "$mode"     # nvim picks these up
+  write_atomic_text "$FAMILY_FILE" "$family" # via its own watcher
 
   # ghostty: machine-local include; wins over the fallback `theme =` line
   # because config-file includes are processed after the main config.
@@ -2103,18 +2032,23 @@ apply() { # <family> <mode> — write state and repaint herdr + ghostty
   # builtins keep working. A theme file is just a config fragment (palette /
   # background / foreground), so config-file loads it identically on any
   # platform. Builtins have no file on disk and still go through `theme =`.
-  mkdir -p "$(dirname "$GHOSTTY_SWITCH")"
-  local theme custom
+  local theme custom ghostty_target ghostty_tmp
   theme="$(ghostty_theme "$family" "$mode")"
   custom="$(dirname "$GHOSTTY_SWITCH")/themes/$theme"
-  {
+  ghostty_target="$(resolve_write_target "$GHOSTTY_SWITCH")"
+  ghostty_tmp="$(mktemp_beside "$ghostty_target")"
+  if {
     echo "# Written by theme-mode — do not edit. Reload ghostty: ctrl+shift+,"
     if [ -f "$custom" ]; then
       echo "config-file = $custom"
     else
       echo "theme = $theme"
     fi
-  } >"$GHOSTTY_SWITCH"
+  } >"$ghostty_tmp"; then
+    mv "$ghostty_tmp" "$ghostty_target"
+  else
+    rm -f "$ghostty_tmp"
+  fi
 
   # Ghostty reloads its config on SIGUSR2 (1.2+). Without this the include above
   # sits on disk until you hit ctrl+shift+, by hand. USR2 ONLY — ghostty crashes
@@ -2128,21 +2062,22 @@ apply() { # <family> <mode> — write state and repaint herdr + ghostty
   local claude_settings="$HOME/.claude/settings.json"
   if command -v jq >/dev/null 2>&1 && [ -f "$claude_settings" ]; then
     local claude_active="$HOME/.claude/themes/active.json"
-    local claude_source claude_tmp
+    local claude_source claude_target claude_tmp
     claude_source="$(claude_theme_file "$family" "$mode")"
-    mkdir -p "$HOME/.claude/themes"
-    claude_tmp="$(mktemp)"
+    claude_target="$(resolve_write_target "$claude_active")"
+    claude_tmp="$(mktemp_beside "$claude_target")"
     if { [ -n "$claude_source" ] && [ -f "$claude_source" ] &&
       jq --arg n "Active ($family $mode)" '.name = $n' "$claude_source" >"$claude_tmp"; } ||
       jq -n --arg n "Active ($family $mode)" --arg b "$mode" '{name: $n, base: $b}' >"$claude_tmp"; then
-      mv "$claude_tmp" "$claude_active"
+      mv "$claude_tmp" "$claude_target"
     else
       rm -f "$claude_tmp"
     fi
 
-    claude_tmp="$(mktemp)"
+    claude_target="$(resolve_write_target "$claude_settings")"
+    claude_tmp="$(mktemp_beside "$claude_target")"
     if jq '.theme = "custom:active"' "$claude_settings" >"$claude_tmp" 2>/dev/null; then
-      mv "$claude_tmp" "$claude_settings"
+      mv "$claude_tmp" "$claude_target"
     else
       rm -f "$claude_tmp"
     fi
@@ -2154,12 +2089,19 @@ apply() { # <family> <mode> — write state and repaint herdr + ghostty
   # `palette =` line swapped to `$family-$mode`, so EVERY running shell flips on
   # its next prompt with no reload. Only the top-level `palette = ` line matches
   # the anchored sed — the [palettes.*] headers are untouched. The palette names
-  # in the template are `<family>-<mode>` (e.g. flume-dark), so this is a two-
+  # in the template are `<family>-<mode>` (e.g. dredge-dark), so this is a two-
   # axis swap now, not mode-only.
   local starship_tmpl="$HOME/.config/starship.toml.template"
   local starship_cfg="$HOME/.config/starship.toml"
   if [ -f "$starship_tmpl" ]; then
-    sed "s/^palette = .*/palette = \"$family-$mode\"/" "$starship_tmpl" >"$starship_cfg"
+    local starship_target starship_tmp
+    starship_target="$(resolve_write_target "$starship_cfg")"
+    starship_tmp="$(mktemp_beside "$starship_target")"
+    if sed "s/^palette = .*/palette = \"$family-$mode\"/" "$starship_tmpl" >"$starship_tmp"; then
+      mv "$starship_tmp" "$starship_target"
+    else
+      rm -f "$starship_tmp"
+    fi
   fi
 
   # herdr: regenerate ~/.config/herdr/config.toml from the stowed template with
@@ -2188,7 +2130,7 @@ case "$arg" in
     ;;
   use)
     family="${2:-}"
-    if ! families | grep -qx "$family"; then
+    if ! families | grep -Fqx -- "$family"; then
       echo "unknown family: '$family' (see: theme-mode list)" >&2
       exit 2
     fi

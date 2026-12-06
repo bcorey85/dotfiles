@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-984 fix notes
+986 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -15,14 +15,14 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
 | script/review-loop-script | 86 | 3 |
-| script/review-fix | 83 | 2 |
+| script/review-fix | 84 | 3 |
 | script/handback | 61 | 0 |
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
-| script/script-utils | 38 | 5 |
+| script/script-utils | 39 | 6 |
+| script/review-loop | 36 | 2 |
 | script/git-discipline-gate | 35 | 5 |
 | script/plan-format | 35 | 2 |
-| script/review-loop | 35 | 1 |
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 0 |
 | script/quality-check-cap | 25 | 0 |
@@ -43,7 +43,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-worktree | 14 | 0 |
 | script/refactor-flow | 14 | 1 |
 | script/log-review-finding | 13 | 0 |
-| script/verify-common | 12 | 0 |
+| script/verify-common | 13 | 1 |
 | script/check-output | 11 | 0 |
 | script/comment-bloat-gate | 11 | 1 |
 | script/lane-status | 11 | 0 |
@@ -68,6 +68,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
 | script/review-loop-ruled | 7 | 1 |
+| script/reviewed-tree | 7 | 1 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
@@ -76,9 +77,9 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-worktree-watch | 6 | 0 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 0 |
+| script/merge-gate | 6 | 6 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 0 |
-| script/reviewed-tree | 6 | 0 |
 | script/shell-statements | 6 | 0 |
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |
@@ -87,7 +88,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
-| script/merge-gate | 5 | 5 |
 | script/moment-price | 5 | 3 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
@@ -198,6 +198,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/ci-run | 1 | 0 |
 | script/clone-pairs | 1 | 0 |
 | script/close-pass-boxes | 1 | 0 |
+| script/code-flow | 1 | 1 |
 | script/code-launch-gate | 1 | 0 |
 | script/code-phase-start | 1 | 0 |
 | script/code-run-names | 1 | 0 |
@@ -279,6 +280,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/stored-result | 1 | 1 |
 | script/suites-on-github | 1 | 0 |
 | script/system-resources | 1 | 0 |
+| script/telemetry | 1 | 1 |
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |
 | script/test-ownership-gate | 1 | 0 |

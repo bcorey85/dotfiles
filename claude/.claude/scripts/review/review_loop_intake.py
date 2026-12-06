@@ -1,7 +1,7 @@
 """review_loop_intake.py: how the loop takes in one reviewer's findings, as a mixin for `LoopRun`. A round's review and
 the final read of the last fix pass share it: the review is split, its plan impacts are routed, its row is filed and
 its asks are added. The host class holds repo, skipped_fp, asks, split_review, route_plan_items, without_impact_repeats,
-record_review, add_ask and without_held_findings."""
+record_review, add_ask and without_ruled_out_findings."""
 import typing
 
 import script_utils
@@ -50,10 +50,10 @@ class ReviewIntake:
         return script_utils.repo_file_paths_or_raise(self.repo)
 
     def take_review(self, agent, owned, review, tree_paths):
-        """Takes in one reviewer's review of the files `owned`: drops what held and ruled-out files hold, splits it,
+        """Takes in one reviewer's review of the files `owned`: drops what ruled-out files hold, splits it,
         routes its plan impacts to the coder or holds them for a ruling, files its row and adds its asks. Returns a
         TakenReview. A plan impact never stops the run."""
-        review = self.without_held_findings(review)
+        review = self.without_ruled_out_findings(review)
         split = self.split_review(tree_paths, review)
         parsed, design = split.parsed, split.design
         self.skipped_fp += [{"item": item, "reason": ABSENT_FILE_REASON} for item in split.absent]

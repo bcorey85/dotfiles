@@ -21,14 +21,22 @@ cmd="${1:-menu}"
 
 case "$cmd" in
     add)
-        snap=$(snapshot)
-        cwd=$(jq -r '.result.snapshot as $s | $s.panes[] | select(.pane_id == $s.focused_pane_id) | .cwd' <<<"$snap")
-        root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)
+        snap=$(snapshot) || { echo "herdr-harpoon: could not read herdr snapshot" >&2; exit 1; }
+        cwd=$(jq -r '.result.snapshot as $s | [$s.panes[]? | select(.pane_id == $s.focused_pane_id) | .cwd] | first // empty' <<<"$snap")
+        root=""
+        if [ -n "$cwd" ]; then
+            root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)
+        fi
         if [ -n "$root" ]; then
             entry="$root"
         else
             # No git root — pin the focused workspace by label instead.
-            entry="@$(jq -r '.result.snapshot as $s | $s.workspaces[] | select(.workspace_id == $s.focused_workspace_id) | .label' <<<"$snap")"
+            label=$(jq -r '.result.snapshot as $s | [$s.workspaces[]? | select(.workspace_id == $s.focused_workspace_id) | .label] | first // empty' <<<"$snap")
+            if [ -z "$label" ]; then
+                echo "herdr-harpoon: no focused pane or workspace to pin" >&2
+                exit 1
+            fi
+            entry="@$label"
         fi
         if ! grep -Fxq "$entry" "$LIST"; then
             echo "$entry" >> "$LIST"
@@ -36,12 +44,16 @@ case "$cmd" in
         ;;
     jump)
         n="${2:?harpoon: jump requires a slot number}"
+        if [[ ! "$n" =~ ^[1-9][0-9]*$ ]]; then
+            echo "herdr-harpoon: slot must be a positive integer, got: $n" >&2
+            exit 1
+        fi
         entry=$(sed -n "${n}p" "$LIST")
         [ -z "$entry" ] && exit 0
         if [[ "$entry" == @* ]]; then
             label="${entry#@}"
             ws=$(herdr-api workspace list 2>/dev/null \
-              | jq -r --arg l "$label" '.result.workspaces[] | select(.label == $l) | .workspace_id' | head -1)
+              | jq -r --arg l "$label" '[.result.workspaces[]? | select(.label == $l) | .workspace_id] | first // empty') || ws=""
             if [ -z "$ws" ]; then
                 ws=$(herdr-api workspace create --cwd "$HOME" --label "$label" --focus \
                     | jq -r '.result.workspace.workspace_id')

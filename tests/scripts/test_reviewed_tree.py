@@ -169,6 +169,16 @@ class SplitCommitCredit(unittest.TestCase):
         self.assertFalse(reviewed_tree.base_file(SESSION).exists())
         self.assertFalse(reviewed_tree.is_reviewed(SESSION, unborn))
 
+    def test_clean_tree_record_does_not_credit_other_session_or_later_commit(self):
+        self.assertTrue(reviewed_tree.record_reviewed(SESSION, self.repo))
+        self.assertTrue(reviewed_tree.is_reviewed(SESSION, self.repo))
+        self.assertFalse(reviewed_tree.is_reviewed("other-session", self.repo))
+
+        write(self.repo, "a.txt", "a committed\n")
+        git(self.repo, "commit", "-q", "-am", "later commit")
+        self.assertFalse(reviewed_tree.is_reviewed(SESSION, self.repo))
+        self.assertFalse(reviewed_tree.is_reviewed("other-session", self.repo))
+
 
 if __name__ == "__main__":
     unittest.main()

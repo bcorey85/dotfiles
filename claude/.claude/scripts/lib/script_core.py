@@ -739,16 +739,22 @@ def write_text_atomically(path, content):
     """Write `content` (text, or bytes for a binary-exact write) to `path` so a reader sees the old file or the new
     one, never a half-written file."""
     path = pathlib.Path(path)
-    mode = "wb" if isinstance(content, bytes) else "w"
+    is_bytes = isinstance(content, bytes)
+    mode = "wb" if is_bytes else "w"
+    encoding = None if is_bytes else "utf-8"
     temp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
 
     # A new file gets 0o666 less the umask, as write_text gives. The kernel applies the umask here, so it is never read.
     descriptor = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
     try:
-        with os.fdopen(descriptor, mode) as temp_file:
+        with os.fdopen(descriptor, mode, encoding=encoding) as temp_file:
             temp_file.write(content)
-        if path.exists():
-            os.chmod(temp_path, stat.S_IMODE(path.stat().st_mode))
+        try:
+            existing_mode = stat.S_IMODE(path.stat().st_mode)
+        except FileNotFoundError:
+            existing_mode = None
+        if existing_mode is not None:
+            os.chmod(temp_path, existing_mode)
         os.replace(temp_path, path)
     except BaseException:
         temp_path.unlink(missing_ok=True)

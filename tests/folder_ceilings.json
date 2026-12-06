@@ -1,8 +1,8 @@
 {
   "code": {
     "max_files": 17,
-    "max_lines": 6015,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 6016,
+    "reason": "phase_start.py validates start_record before moving aside run-folder files"
   },
   "gates": {
     "max_files": 21,
@@ -11,18 +11,18 @@
   },
   "lib": {
     "max_files": 150,
-    "max_lines": 30110,
-    "reason": "tree-sitter-bash AST walkers + all_step_words (#100031) and unittest discover pattern (#100050)"
+    "max_lines": 30220,
+    "reason": "origin/master bash_ast/all_step_words/unittest fixes + #100167 lib integrity fixes"
   },
   "review": {
     "max_files": 72,
-    "max_lines": 19776,
-    "reason": "paired test-file scope guard (#99011), multi-file names_deletion (#100058), met-ruling tracking (#100011)"
+    "max_lines": 19863,
+    "reason": "origin/master #99011/#100058/#100011 + #100167 review integrity fixes and C901 split"
   },
   "telemetry": {
     "max_files": 10,
-    "max_lines": 1072,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 1105,
+    "reason": "ledger-write error handling and telemetry script integrity fixes"
   },
   "tools": {
     "max_files": 31,

@@ -224,11 +224,10 @@ def own_guard_test(signoffs):
 
 
 class Sendable(typing.NamedTuple):
-    """kept: the items the coder may get. held: the ones in a file another session holds. ruled: the ones in a file the
-    user ruled out of scope. signoff: the ones that hit a recorded ruling, filed as asks."""
+    """kept: the items the coder may get. ruled: the ones in a file the user ruled out of scope. signoff: the ones
+    that hit a recorded ruling, filed as asks."""
 
     kept: list
-    held: list
     ruled: list
     signoff: list
 
@@ -330,7 +329,7 @@ class LoopRun(
         # closure), which file no finding row
         self.check_fixed = 0
         # the items skipped with no finding row: the caller's fix-first findings the coder skipped, and every item on
-        # a held file
+        # a ruled-out file
         self.given_skipped = 0
         self.last_pass = ""
         # a change (a coder pass, or a whole expected-red not-run) that no passed full check ran after
@@ -465,7 +464,7 @@ class LoopRun(
         self.open_fixes = [item for item in self.open_fixes if not matches_any_finding(item, findings)]
 
     def sendable(self, items, check_signoffs=True):
-        """A Sendable (kept, held, ruled, signoff). One on a ruled-out file goes to skipped_fp with that reason. With
+        """A Sendable (kept, ruled, signoff). One on a ruled-out file goes to skipped_fp with that reason. With
         `check_signoffs`, one that hits a recorded ruling goes to the asks, or to the hand-back edits when it was
         user- or session-ruled, except a session-ruled one on a user's sign-off line, which stays an ask."""
         split = review_loop_ruled_out.skip_ruled_out(items, self.ruled_out, self.skipped_fp, self.repo)
@@ -474,9 +473,9 @@ class LoopRun(
         signoff = []
         if check_signoffs:
             kept, signoff = self.split_signoff_items(kept)
-        return Sendable(kept, [], split.ruled, signoff)
+        return Sendable(kept, split.ruled, signoff)
 
-    def without_held_findings(self, review):
+    def without_ruled_out_findings(self, review):
         """The review without its fixes, asks and nits on ruled-out files: fixes and asks go to skipped_fp, nits to
         nits."""
         kept_nits, ruled_nits = [], []
@@ -624,11 +623,10 @@ class LoopRun(
         return self.restore_named_tests(call_name, named, result)
 
     def pass_scope(self, files_in_scope):
-        """The paths a coder pass may change: the files in its scope and the ones earlier passes touched. The held,
+        """The paths a coder pass may change: the files in its scope and the ones earlier passes touched. The
         ruled-out and later-phase files count too, as has_own_guard's paths do: the loop rules on those by its own
-        rules. A ruled-out file is put back, a held file a holder row proves is left and noted; one with no holder row
-        is the coder's to change. A later-phase edit stops the loop. A file the sign-off snapshot holds is guarded
-        only on its sign-off lines; its other lines stay as the pass left them."""
+        rules. A ruled-out file is put back. A later-phase edit stops the loop. A file the sign-off snapshot holds is
+        guarded only on its sign-off lines; its other lines stay as the pass left them."""
         return {*files_in_scope, *self.files_touched, *self.ruled_out, *self.later_phase_files}
 
     def coder_brief(self, call_name, findings, nits, files_in_scope, issue_texts, named):
@@ -642,7 +640,6 @@ class LoopRun(
             self.gate_env,
             self.later_phase_files,
             self.guidance,
-            (),
             no_code_numbers(findings),
             named,
             self.ruled_out,
@@ -701,7 +698,7 @@ class LoopRun(
         parsed_findings = [parse_finding(text) for text in texts]
         sendable = self.sendable(parsed_findings)
         findings = sendable.kept
-        withheld = withheld_adopted(parsed_findings, self.adopted, findings, sendable.held)
+        withheld = withheld_adopted(parsed_findings, self.adopted, findings, ())
         if withheld:
             self.unrecord_ruled_out(withheld)
             self.keep_open(findings)
@@ -787,14 +784,12 @@ class LoopRun(
             return
 
         parsed_open = [parse_finding(text) for text in closure["open"]]
-        # A member in a file a named session holds goes to held_unfixed, one in a ruled-out file to skipped_fp; neither
-        # gates clean status.
+        # A member in a ruled-out file goes to skipped_fp and does not gate clean status.
         sendable = self.sendable(parsed_open)
         open_findings = sendable.kept
-        held_texts = [item.text for item in sendable.held]
         ruled_texts = [item.text for item in sendable.ruled]
         if not open_findings:
-            self.closure.receipt = receipt_all_held(held_texts, ruled_texts)
+            self.closure.receipt = receipt_all_held((), ruled_texts)
             return
 
         _report, _diffs, class_changed, reverted = self.repair(CLASS_FIX_PASS, open_findings)
@@ -803,13 +798,13 @@ class LoopRun(
         if class_changed:
             sent = [item for item in self.not_put_back(open_findings) if item not in reverted_findings]
             sent_texts = [item.text for item in sent]
-            receipt = receipt_after_class_repair(sent_texts, held_texts, ruled_texts, reverted_texts)
+            receipt = receipt_after_class_repair(sent_texts, (), ruled_texts, reverted_texts)
             self.closure.open_classes = []
             self.closure.receipt = receipt
         else:
             self.closure.open_classes = [item.text for item in open_findings if item not in reverted_findings]
             self.closure.receipt = receipt_still_open(
-                self.closure.open_classes, held_texts, ruled_texts, reverted_texts
+                self.closure.open_classes, (), ruled_texts, reverted_texts
             )
 
         self.post_cap_round(CLASS_CLOSURE)

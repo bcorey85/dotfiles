@@ -170,6 +170,24 @@ class ApprovalRulingTest(unittest.TestCase):
         finding = parse_finding(accepted_approval_ask_text("CLAUDE.md", "keep the edit and reword line 3", "session"))
         self.assertEqual(self.ask_filed(finding, session_ruled=[finding.text]), 1)
 
+    def test_unrestored_approval_only_file_keeps_its_approval_ask_after_ruling_check_put_back(self):
+        import review_loop_ruling_check
+
+        class Host(review_loop_ruling_check.RulingCheck):
+            def __init__(self):
+                self.no_code_broken = []
+                self.ruling_no_code_mark = 0
+                self.ruling_ask_paths_before = frozenset()
+                self.approval_ask_paths = ["CLAUDE.md", "AGENTS.md"]
+                self.dropped = []
+
+            def drop_approval_asks(self, paths):
+                self.dropped.extend(paths)
+
+        host = Host()
+        host.drop_pass_records_of({"AGENTS.md"})
+        self.assertEqual(host.dropped, ["AGENTS.md"])
+
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}

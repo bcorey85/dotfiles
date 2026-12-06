@@ -181,10 +181,6 @@ def tally_actioned(loop):
     loop.tallies["skipped_fp"] = every_actioned.count("skipped_fp") + loop.given_skipped
 
 
-# The running loop and its repo, so the stop signal can save the record held only in memory.
-RUNNING = {"loop": None, "repo": None}
-
-
 def save_pending_record(repo, pending, in_flight):
     """Saves the partial-fix record. A save failure is printed to stderr; it is raised only when no other exception
     is in flight, so it never replaces the real crash cause."""
@@ -218,7 +214,6 @@ def run_loop(request):
     run_identity = {"lane": header["lane"], **run_scope}
     loop, check_command = build_loop(request)
     initial_index = _index_snapshot(request.repo)
-    RUNNING.update(loop=loop, repo=request.repo)
     try:
         header_findings = read_findings(header)
         saved = review_loop_partial_fix.saved_findings(request.repo)
@@ -271,14 +266,14 @@ def run_loop(request):
 
 def stop_on_sigterm(_signal_number, _frame):
     """The stop signal of a caller stopping the loop: kill the process group of every claude call
-    that is running and remove the base run's worktree, then exit without a packet."""
+    that is running and remove the base run's worktree, then unwind via SystemExit so finally blocks
+    restore untracked backups and save the partial-fix record before exiting without a packet."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     for pid in list(LIVE_CHILDREN):
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(pid, signal.SIGKILL)
     full_check_gate.remove_live_base_trees()
-    if RUNNING["loop"] is not None:
-        save_pending_record(RUNNING["repo"], RUNNING["loop"].pending_record, in_flight=True)
-    os._exit(128 + signal.SIGTERM)
+    raise SystemExit(128 + signal.SIGTERM)
 
 
 def parse_review_loop_arguments(argv):

@@ -154,7 +154,11 @@ dir=$(state_dir "$HERDR_PANE_ID")
 mkdir -p "$dir"
 export HUNK_REVIEW_HANDOFF="$dir/handoff"
 export HUNK_REVIEW_PIDFILE="$dir/hunk.pid"
-trap 'rm -rf "$dir"' EXIT
+cleanup() { rm -rf "$dir"; }
+trap cleanup EXIT
+trap 'cleanup; trap - EXIT HUP; kill -HUP $$' HUP
+trap 'cleanup; trap - EXIT INT; kill -INT $$' INT
+trap 'cleanup; trap - EXIT TERM; kill -TERM $$' TERM
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
 echo "$repo_root" >"$dir/root"

@@ -262,9 +262,7 @@ def _write(lane):
     file = lane_file(lane["name"])
     validate_entry(lane, file)
     text = json.dumps(lane, indent=2, ensure_ascii=False) + "\n"
-    # Encode here: the writer's text mode uses the locale encoding. validate_entry refuses a value that is not UTF-8,
-    # because herdr-lane-resume reads lane fields through jq, which cannot carry it.
-    script_utils.write_text_atomically(file, text.encode("utf-8"))
+    script_utils.write_text_atomically(file, text)
 
 
 def _existing_entry(name):

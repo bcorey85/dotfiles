@@ -27,8 +27,10 @@ fi
 repoRoot="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repoRoot"
 
-# The gates under test pass everything while the session switch that turns hooks off is set.
+# The gates under test pass everything while the session switch that turns hooks off is set, and tests
+# expecting no live session fail when the caller's session id leaks in.
 unset CLAUDE_SKIP_HOOKS
+unset CLAUDE_CODE_SESSION_ID
 
 lintStatus=0
 "$BASH" "$repoRoot/tests/lint.sh" || lintStatus=$?

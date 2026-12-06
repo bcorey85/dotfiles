@@ -2314,6 +2314,29 @@ class NoReviewExemptionOwnerTest(HandbackTestBase):
         self.assertEqual("", out)
         self.assertFalse(self.handback_rows()[-1]["no_reviewer"])
 
+    def test_cap_reached_effective_status_uses_dispatch_repo_override_from_transcript(self):
+        dispatch_repo = receipt_repo.make_repo(self)
+        receipt_repo.plant_receipt(dispatch_repo)
+        other_repo = receipt_repo.make_repo(self)
+        self.dispatch("review-loop", prompt=f"repo: {dispatch_repo}\nscope: branch\n")
+        self.dispatch("code-reviewer", "l1")
+        self.dispatch("coder", "l1")
+        scope_steps = [
+            {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "s1", "name": "Bash",
+                 "input": {"command": "~/.claude/scripts/review/review-scope --base HEAD"}}]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "s1", "content": f"ROOT={other_repo}\n"}]}},
+            coder_step("t1"),
+        ]
+        capped = json_packet(status="cap-reached", findings_remaining=[{"finding": "minor", "file_line": "app.py:1"}],
+                             open_classes=[], unrun_reviewer="", full_check="passed", full_check_tree="")
+
+        out = self.loop_hand_back("l1", "scope: branch\n", capped, scope_steps)
+
+        reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn(handback_hook.CAPPED_ON_A_FIX_REASON, reason)
+
 
 class NoStoreReExportTest(unittest.TestCase):
     def test_every_script_reads_only_names_handback_defines(self):

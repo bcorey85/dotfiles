@@ -128,7 +128,7 @@ class WrittenPathsTest(unittest.TestCase):
             with open(transcript, "w", encoding="utf-8") as fh:
                 for name, tool_input in calls:
                     block = {"type": "tool_use", "name": name, "input": tool_input}
-                    fh.write(json.dumps({"message": {"content": [block]}}) + "\n")
+                    fh.write(json.dumps({"type": "assistant", "message": {"content": [block]}}) + "\n")
 
             written = loop_transcript.written_paths(transcript)
 
@@ -149,7 +149,7 @@ class WrittenPathsTest(unittest.TestCase):
             with open(transcript, "w", encoding="utf-8") as fh:
                 for edited, timestamp in rows:
                     block = {"type": "tool_use", "name": "Edit", "input": {"file_path": edited}}
-                    record = {"message": {"content": [block]}}
+                    record = {"type": "assistant", "message": {"content": [block]}}
                     if timestamp is not None:
                         record["timestamp"] = timestamp
                     fh.write(json.dumps(record) + "\n")
@@ -181,6 +181,18 @@ class WrittenPathsTest(unittest.TestCase):
 
         self.assertEqual(everything, {"/r/refused.py", "/r/done.py", "/r/cut_off.py"})
         self.assertEqual(succeeded, {"/r/done.py", "/r/cut_off.py"})
+
+    def test_loop_transcript_skips_torn_jsonl_lines_without_crashing(self):
+        valid = {"type": "user", "message": {"content": "hello"}}
+        with tempfile.TemporaryDirectory() as folder:
+            transcript = os.path.join(folder, "torn.jsonl")
+            with open(transcript, "wb") as fh:
+                fh.write((json.dumps(valid) + "\n").encode("utf-8"))
+                fh.write(b'{"type": "assistant", "message": \xff\xfe')
+
+            parsed = loop_transcript.LoopTranscript(transcript)
+
+        self.assertEqual(parsed.prompt, "hello")
 
 
 class BackgroundForkIdTest(unittest.TestCase):

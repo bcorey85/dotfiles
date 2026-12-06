@@ -91,6 +91,7 @@ from review_loop_prompt_file import (
     PromptFileError,
     copy_run_notes,
     loop_script_command,
+    normalized_plan,
     read_run_notes_file,
     script_run_dir,
     skippable_gate_problem,
@@ -506,12 +507,20 @@ def run_scope(argv, repo, base, coder_handoff, plan, phase, ruled_out=()):
     return review_scope(repo, base, coder_handoff, plan, phase, ruled_out=ruled_out)
 
 
+def plan_option(repo, plan):
+    """`plan` relative to `repo` when it lies inside `repo`, or NO_PLAN unchanged."""
+    if plan == NO_PLAN:
+        return NO_PLAN
+    return normalized_plan(repo, plan)
+
+
 def main(argv):
     if len(argv) < 5:
         sys.exit(__doc__)
     lane, plan, phase, handoff_file = argv[1:5]
     base = base_option(argv)
     repo = pathlib.Path.cwd().resolve()
+    plan = plan_option(repo, plan)
     handoff_path = pathlib.Path(handoff_file)
     if not handoff_path.is_file():
         sys.exit(f"code_review_start: no hand-off file at {handoff_path.resolve()}. Write this phase's hand-off block "

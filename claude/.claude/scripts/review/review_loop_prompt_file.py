@@ -262,12 +262,25 @@ def plan_read_line(repo, plan, phase):
             "Read only that section of it.")
 
 
+def normalized_plan(repo, plan):
+    """`plan` relative to `repo` when it lies inside `repo`, else `plan` unchanged."""
+    if not plan:
+        return ""
+    repo_root = pathlib.Path(repo).resolve()
+    relative = script_utils.repo_relative(repo_root, plan)
+    return relative if relative is not None else plan
+
+
 def reviewer_brief(header, handoff, repo):
     """The brief every reviewer of the run gets. The plan's folder is left out of the diff command and of the
     untracked files: the plan documents are not the change under review. The brief names the plan lines of the
     phase when `repo` holds the plan, the header has a `phase:` and the plan has a matching section."""
-    plan = header.get(PLAN_KEY, "")
-    lines = [f"{key}: {header[key]}" for key in (PLAN_KEY, "phase") if header.get(key)]
+    plan = normalized_plan(repo, header.get(PLAN_KEY, ""))
+    lines = []
+    if plan:
+        lines.append(f"{PLAN_KEY}: {plan}")
+    if header.get("phase"):
+        lines.append(f"phase: {header['phase']}")
     plan_folder = plan_format.plan_folder(plan)
     read_line = plan_read_line(repo, plan, header.get("phase"))
     if read_line:

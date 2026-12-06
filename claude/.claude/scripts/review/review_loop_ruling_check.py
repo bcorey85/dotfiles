@@ -219,7 +219,8 @@ class RulingCheck:
         kept_broken = list(self.no_code_broken[:self.ruling_no_code_mark])
         added_broken = self.no_code_broken[self.ruling_no_code_mark:]
         self.no_code_broken = kept_broken + [entry for entry in added_broken if entry["file"] not in put_back]
-        filed_paths = [path for path in self.approval_ask_paths if path not in self.ruling_ask_paths_before]
+        filed_paths = [path for path in self.approval_ask_paths
+                       if path not in self.ruling_ask_paths_before and path in put_back]
         self.drop_approval_asks(filed_paths)
 
     def put_back_pass(self, call_name, findings, result, backup, against):

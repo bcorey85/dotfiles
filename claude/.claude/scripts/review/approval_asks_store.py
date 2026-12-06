@@ -10,10 +10,13 @@ phase. An entry saved with none has no identity, and the resumed run's own appli
 import json
 import typing
 
+import file_lock
 import handback
 import script_utils
 from ask_outcome_words import USER_ONLY_KEY
 from review_fix_names import APPROVAL_ASKS_NAME, HELD_APPROVAL_NAME, REVIEW_FIX_FOLDER
+
+LOCK_TIMEOUT_SECONDS = 5
 
 # The saved base of a path whose pre-pass content is not known (the snapshot could not list the files, or could not
 # hash this one). A blob id is hex, so it never equals this word; None stays the base of an absent file.
@@ -178,6 +181,13 @@ def read_approval_paths(repo):
     return read_saved_asks(repo)[0]
 
 
+def _write_saved_asks_unlocked(saved, paths, wanted, identities=None):
+    saved_identities = {path: identity for path, identity in (identities or {}).items() if path in paths}
+    contents = {PATHS_KEY: paths, WANTED_KEY: wanted, IDENTITIES_KEY: saved_identities}
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    script_utils.write_text_atomically(saved, json.dumps(contents))
+
+
 def write_saved_asks(repo, paths, wanted, identities=None):
     """Saves `paths` (path to base blob id, None for an absent file, or `UNKNOWN_BASE`) and `wanted` (the
     wanted-change entries, shaped as `read_saved_asks` describes), the asks of `repo` still waiting on the user, for a
@@ -186,10 +196,9 @@ def write_saved_asks(repo, paths, wanted, identities=None):
     saved = approval_paths_file(repo)
     if saved is None:
         return
-    saved_identities = {path: identity for path, identity in (identities or {}).items() if path in paths}
-    contents = {PATHS_KEY: paths, WANTED_KEY: wanted, IDENTITIES_KEY: saved_identities}
     saved.parent.mkdir(parents=True, exist_ok=True)
-    script_utils.write_text_atomically(saved, json.dumps(contents))
+    with file_lock.hold_exclusive(saved.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
+        _write_saved_asks_unlocked(saved, paths, wanted, identities)
 
 
 def user_only_changes(asks):
@@ -244,20 +253,25 @@ def write_held_changes(repo, changes):
     saved = held_changes_file(repo)
     if saved is None or not changes:
         return
-    held = read_held_changes(repo) | set(changes)
     saved.parent.mkdir(parents=True, exist_ok=True)
-    script_utils.write_text_atomically(saved, json.dumps(sorted(held)))
+    with file_lock.hold_exclusive(saved.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
+        held = read_held_changes(repo) | set(changes)
+        script_utils.write_text_atomically(saved, json.dumps(sorted(held)))
 
 
 def forget_held_changes(repo, changes):
     """Drops `changes` from the held approval changes of `repo`, as the user ruled the kept packet that held them.
     Leaves the file alone when none of them is held."""
-    held = read_held_changes(repo)
-    kept = held - set(changes)
-    if kept == held:
-        return
     saved = held_changes_file(repo)
-    script_utils.write_text_atomically(saved, json.dumps(sorted(kept)))
+    if saved is None or not changes:
+        return
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock.hold_exclusive(saved.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
+        held = read_held_changes(repo)
+        kept = held - set(changes)
+        if kept == held:
+            return
+        script_utils.write_text_atomically(saved, json.dumps(sorted(kept)))
 
 
 def check_approval_paths_readable(repo, asks):
@@ -278,10 +292,15 @@ def forget_ruled_approval_paths(repo, asks):
     if not ruled_changes:
         return
     forget_held_changes(repo, ruled_changes)
-    saved = read_saved_file(repo)
-    # Matched on the change text, which is written from the exact filed path: parsing the path back out of the ask's
-    # location drops a folder name that holds a space.
-    kept = {path: base for path, base in saved.paths.items() if approval_change(path) not in ruled_changes}
-    kept_wanted = [entry for entry in saved.wanted if entry["change"] not in ruled_changes]
-    if len(kept) != len(saved.paths) or len(kept_wanted) != len(saved.wanted):
-        write_saved_asks(repo, kept, kept_wanted, saved.identities)
+    saved_file = approval_paths_file(repo)
+    if saved_file is None:
+        return
+    saved_file.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock.hold_exclusive(saved_file.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
+        saved = read_saved_file(repo)
+        # Matched on the change text, which is written from the exact filed path: parsing the path back out of the ask's
+        # location drops a folder name that holds a space.
+        kept = {path: base for path, base in saved.paths.items() if approval_change(path) not in ruled_changes}
+        kept_wanted = [entry for entry in saved.wanted if entry["change"] not in ruled_changes]
+        if len(kept) != len(saved.paths) or len(kept_wanted) != len(saved.wanted):
+            _write_saved_asks_unlocked(saved_file, kept, kept_wanted, saved.identities)

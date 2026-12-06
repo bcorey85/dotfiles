@@ -269,7 +269,10 @@ def log_review(args, context, top):
     review = vc.review_state(context["repo"], context["branch"], fingerprint, context.get(vc.REVIEW_LOGGED_TREE), top)
     logged_on_this_tree = review["ran"] and not review.get("coveredByCommitReview")
     if logged_on_this_tree:
-        credited = credit_reviewed_tree(top)
+        asks_open = (context.get(vc.REVIEW_LOGGED_TREE) == fingerprint
+                     and bool(context.get(vc.REVIEW_ASKS))
+                     and context.get(vc.REVIEW_ASKS_RULED_TREE) != fingerprint)
+        credited = False if asks_open else credit_reviewed_tree(top)
         push_note = " The push check now credits this tree, so a push needs no new review." if credited else ""
         raise vc.VerifyError(f"a branch review already counts for this tree ({review['reason']}): nothing to "
                              f"log.{push_note} Rerun verify-prep. Change the tree (a fix) before logging another "
@@ -289,11 +292,12 @@ def log_review(args, context, top):
     check_all(writes, top)
     write_all(writes, top)
 
-    credit_reviewed_tree(top)
+    open_asks = [log_text(finding["desc"], None) for finding in findings if finding["actioned"] == ASK]
+    if not open_asks:
+        credit_reviewed_tree(top)
 
     context[vc.REVIEW_LOGGED_TREE] = fingerprint
     context["reviewLoggedHead"] = context["head"]
-    open_asks = [log_text(finding["desc"], None) for finding in findings if finding["actioned"] == ASK]
     context[vc.REVIEW_ASKS] = open_asks
     context.pop(vc.REVIEW_ASKS_RULED_TREE, None)
     vc.save_context(vc.context_path(context["repo"], context["branch"]), context)
@@ -542,6 +546,7 @@ def log_rows(args, context, top):
             print("  Rerun with the guards added to those rows and --escapes-only to log the escapes.")
         return 0
     if asks_ruled is not None and open_asks:
+        credit_reviewed_tree(top)
         print(f"asks ruled: {log_text(asks_ruled, None)}")
     print("CLEAN. The packet needs the bare /refactor check, then:")
     print(packet)

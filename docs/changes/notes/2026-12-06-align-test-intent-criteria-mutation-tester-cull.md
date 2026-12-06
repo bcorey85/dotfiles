@@ -16,7 +16,7 @@ unmeasured: "The test-reviewer SubagentHandback send line cannot be graded in he
 ## Change
 
 - `agents/test-intent-reviewer.md`: applies the likely-and-costly bar to Step 5 weak assertions and unpinned (`absent`) plan promises, and tightens Step 6 `CULL-COVERED` to require the survivor to enter the same entry point (not only a shared downstream helper).
-- `agents/spec-criteria.md`, `skills/coder-core/SKILL.md`, `skills/_shared/plan-format.md`, `agents/plan-verifier.md`, `agents/test-reviewer.md`: separates non-ticket additions under `## Damage-path additions` in `acceptance-criteria.md`, keeps ticket acceptance criteria always tested, and subjects non-ticket criteria to the likely-and-costly bar (`bar-exempt` in `plan-verifier`).
+- `agents/spec-criteria.md`, `skills/coder-core/SKILL.md`, `skills/_shared/plan-format.md`, `agents/plan-verifier.md`, `agents/test-reviewer.md`: separates non-ticket additions under `## Damage-path additions` in `acceptance-criteria.md`, keeps ticket acceptance criteria always tested, and subjects non-ticket criteria to the likely-and-costly bar (`bar-exempt` in `plan-verifier`; concise wording in `coder-core` to stay within size-cap).
 - `agents/mutation-tester.md`: requires `KILLED` verdicts and the `### Evidence` block to state whether each failing test failed on an `assertion` or a `crash`.
 - `skills/test-audit/SKILL.md`: requires Cull-all Step 3 to check that the survivor enters the same entry point (function, caller/wrapper, and filter path) as the cut test before mutating, refusing shared-helper-only survivors.
 - `agents/test-reviewer.md`: tells the agent to deliver its report in one `SubagentHandback` call when that tool is available.

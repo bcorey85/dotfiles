@@ -35,9 +35,12 @@ if [ "${1:-}" = "today" ]; then
       printing { print }
     ' "$JOURNAL")"
     if [ -n "$slice" ]; then
-      tmp="$(mktemp -t note-today.XXXXXX.md)"
+      tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/note-today.XXXXXX")"
+      trap 'rm -rf "${tmp_dir:-}"' EXIT
+      tmp="$tmp_dir/today.md"
       printf '# Journal — %s\n\n%s\n' "$TODAY" "$slice" >"$tmp"
-      exec "$HOME/.local/bin/glow-fit" -p "$tmp"
+      "$HOME/.local/bin/glow-fit" -p "$tmp"
+      exit $?
     fi
   fi
   echo "nothing captured today — press any key"

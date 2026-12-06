@@ -1,5 +1,5 @@
 """review_loop_coder.py: the review loop's fix-coder call. It snapshots the tree around the call, records the
-untracked files the coder wrote, notes the held files that changed, and returns the diffs of what it changed. Putting
+untracked files the coder wrote, and returns the diffs of what it changed. Putting
 back the untracked files a call deleted is the guard in review_loop_untracked, which wraps every model call."""
 import difflib
 import pathlib
@@ -20,7 +20,7 @@ DIFF_CONTEXT = 12
 
 
 def coder_fault_notes():
-    """The notes the loop's model calls left for the packet's tool_fault: untracked files a call removed, held files
+    """The notes the loop's model calls left for the packet's tool_fault: untracked files a call removed, files a pass
     a coder changed, ruled-out files put back, out-of-scope files put back, a failed put-back step, out-of-scope
     files the loop could not copy, ruling checks that could not judge a pass, a criteria file that turned the
     AC-quote guard off, and writes outside the reviewed repo or a transcript that could not be read for them."""
@@ -261,7 +261,7 @@ def record_fix_diff(out, role, path, difference):
     """Writes one path's diff file under `out` and adds its line counts to FIX_DIFF_STATS."""
     diff_file = fix_diff_file(out, role, path)
     diff_file.parent.mkdir(parents=True, exist_ok=True)
-    diff_file.write_text("\n".join(difference))
+    script_utils.write_text_atomically(diff_file, "\n".join(difference))
     added = sum(1 for line in difference if line.startswith("+") and not line.startswith("+++"))
     removed = sum(1 for line in difference if line.startswith("-") and not line.startswith("---"))
     FIX_DIFF_STATS.append({"path": path, "added": added, "removed": removed, "diff_file": str(diff_file)})

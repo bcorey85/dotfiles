@@ -1,4 +1,4 @@
-"""Tests for tools/moment_price.py: one priced line per moment, from an export file, a transcript or the ledger."""
+"""Tests for tools/moment_price.py: one priced line per moment, from an export file or session transcripts."""
 import datetime
 import json
 import os
@@ -11,7 +11,7 @@ import unittest
 from toolkit_paths import LIB_DIR, TOOLS_DIR
 
 sys.path.insert(0, str(LIB_DIR))
-import script_utils
+import ledger_cli
 
 SCRIPT = pathlib.Path(os.environ.get("MOMENT_PRICE_PATH") or TOOLS_DIR / "moment_price.py")
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
@@ -49,7 +49,7 @@ class MomentPriceTest(unittest.TestCase):
         self.folder = pathlib.Path(folder.name)
         self.config = self.folder / "config"
         self.env = {**os.environ, "PATH": os.pathsep.join([str(self.folder), "/usr/bin", "/bin"]),
-                    "CARGO_HOME": str(self.folder / "no-cargo"), script_utils.LEDGER_BACKOFF_ENV: "0",
+                    "CARGO_HOME": str(self.folder / "no-cargo"), ledger_cli.LEDGER_BACKOFF_ENV: "0",
                     "CLAUDE_CONFIG_DIR": str(self.config)}
 
     def run_script(self, *args):
@@ -212,9 +212,7 @@ class MomentPriceTest(unittest.TestCase):
         self.assertIn("across midnight", done.stderr)
 
     def test_live_rows_are_summed_into_one_line(self):
-        rows_for_printf = LIVE_ROWS.replace("\n", "\\n")
-        wrong_query = "case \"$2\" in *\"where session = '7f3a-2c' and \"*) ;; *) echo wrong query >&2; exit 65;; esac"
-        self.plant_ledger(f'[ "$1" = query ] || exit 64\n{wrong_query}\nprintf "{rows_for_printf}"\n')
+        self.plant_rows(LIVE_ROWS)
 
         done = self.run_script(*self.live_args())
 
@@ -222,39 +220,28 @@ class MomentPriceTest(unittest.TestCase):
                     " · opus 160 fresh / 3,000 cache read / 25 output\n")
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
-    def plant_rows(self, rows):
-        """A ledger stub that records its query text in query.txt and prints `rows`."""
-        query_file = self.folder / "query.txt"
-        self.plant_ledger(f'printf "%s" "$2" >> "{query_file}"\nprintf "{rows.replace(chr(10), chr(92) + "n")}"\n')
-        return query_file
+    def plant_rows(self, rows, session=None):
+        """Write a session transcript for each live-window test from TSV rows (ts, model, tokens, duration_ms)."""
+        sessions = [session] if session else ["7f3a-2c", ONE_BLOCK_SESSION, THREE_REQUEST_SESSION]
+        records = []
+        for idx, line in enumerate(rows.splitlines()[1:], start=1):
+            if not line.strip():
+                continue
+            stamp, model, plain_in, cache_cr, cache_rd, out, duration_ms = line.split("\t")
+            end_dt = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            start_dt = end_dt - datetime.timedelta(milliseconds=int(duration_ms))
+            start_iso = start_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            records.append(json.dumps({"type": "user", "timestamp": start_iso}) + "\n")
+            usage = {"input_tokens": int(plain_in), "cache_creation_input_tokens": int(cache_cr),
+                     "cache_read_input_tokens": int(cache_rd), "output_tokens": int(out)}
+            records.append(json.dumps({"type": "assistant", "timestamp": stamp,
+                                       "message": {"id": f"msg_{idx}", "model": model, "usage": usage}}) + "\n")
+        project = self.config / "projects" / "some-project"
+        project.mkdir(parents=True, exist_ok=True)
+        for sid in sessions:
+            (project / f"{sid}.jsonl").write_text("".join(records))
 
-    def test_the_window_is_written_in_the_ledger_form_in_utc(self):
-        query_file = self.plant_rows(LIVE_ROWS)
-
-        done = self.run_script("price", "--session", "7f3a-2c", "--since", "2026-11-22T09:00:00-05:00",
-                               "--until", "2026-11-22T14:58:10Z")
-
-        self.assertEqual(0, done.returncode, done.stderr)
-        self.assertIn("ts >= '2026-11-22T14:00:00.000Z' and ts <= '2026-11-22T15:58:10.000Z'", query_file.read_text())
-
-    def test_a_since_with_sub_millisecond_digits_rounds_up_and_an_until_rounds_down(self):
-        query_file = self.plant_rows(LIVE_ROWS)
-
-        done = self.run_script("price", "--session", "7f3a-2c", "--since", "2026-11-22T14:55:42.3135Z",
-                               "--until", "2026-11-22T14:58:10.9995Z")
-
-        self.assertEqual(0, done.returncode, done.stderr)
-        self.assertIn("ts >= '2026-11-22T14:55:42.314Z' and ts <= '2026-11-22T15:58:10.999Z'", query_file.read_text())
-
-    def test_a_since_at_whole_seconds_starts_at_the_first_millisecond_of_that_second(self):
-        query_file = self.plant_rows(LIVE_ROWS)
-
-        done = self.run_script("price", "--session", "7f3a-2c", "--since", "2026-11-22T14:55:42Z", "--until", UNTIL)
-
-        self.assertEqual(0, done.returncode, done.stderr)
-        self.assertIn("ts >= '2026-11-22T14:55:42.000Z'", query_file.read_text())
-
-    def test_a_bad_timestamp_stops_before_the_ledger_runs(self):
+    def test_a_bad_timestamp_stops_before_reading_session(self):
         for bad in ("notatime", "2026-13-45T00:00:00Z"):
             with self.subTest(bad):
                 done = self.run_script("price", "--session", "7f3a-2c", "--since", bad, "--until", UNTIL)
@@ -334,17 +321,7 @@ class MomentPriceTest(unittest.TestCase):
         done = self.run_script(*self.live_args())
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
-        self.assertIn("no otel_api_request rows", done.stderr)
-
-    def test_the_query_reads_the_duration_and_stops_one_hour_after_until(self):
-        query_file = self.plant_rows(ONE_BLOCK_ROWS)
-
-        self.run_script("price", "--session", ONE_BLOCK_SESSION, "--since", ONE_BLOCK_SINCE,
-                        "--until", ONE_BLOCK_UNTIL)
-
-        query = query_file.read_text()
-        self.assertIn("duration_ms from otel_api_request", query)
-        self.assertIn("ts <= '2026-11-22T15:55:33.322Z'", query)
+        self.assertIn("no transcript calls", done.stderr)
 
     def test_json_on_the_live_path_carries_the_totals(self):
         self.plant_rows(LIVE_ROWS)
@@ -355,53 +332,25 @@ class MomentPriceTest(unittest.TestCase):
         self.assertEqual((2, 2, {"opus": {"fresh": 160, "cache_read": 3000, "output": 25}}, 3185),
                          (price["calls"], price["minutes"], price["models"], price["tokens"]))
 
-    def test_a_malformed_ledger_row_is_a_stop_naming_the_row(self):
-        header = LIVE_ROWS.splitlines()[0]
-        cases = {
-            "wrong column count": f"{header}\n{FIRST_ROW_TS}\topus\t1\n",
-            "token not a number": f"{header}\n{FIRST_ROW_TS}\topus\tx\t0\t0\t0\t10\n",
-            "bad ts": f"{header}\nyesterday\topus\t1\t0\t0\t0\t10\n",
-            "blank duration": f"{header}\n{FIRST_ROW_TS}\topus\t1\t0\t0\t0\t\n",
-            "duration not a number": f"{header}\n{FIRST_ROW_TS}\topus\t1\t0\t0\t0\tNULL\n",
-        }
-        for name, rows in cases.items():
-            with self.subTest(name):
-                self.plant_rows(rows)
-
-                done = self.run_script(*self.live_args())
-
-                self.assertEqual((1, ""), (done.returncode, done.stdout))
-                self.assertIn("ledger row 1", done.stderr)
-
     def test_a_window_with_no_rows_is_a_stop_not_a_zero_line(self):
-        header_only = LIVE_ROWS.splitlines()[0]
-        self.plant_ledger(f'printf "{header_only}\\n"\n')
+        self.plant_rows(LIVE_HEADER)
 
         done = self.run_script(*self.live_args())
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
-        self.assertIn("no otel_api_request rows", done.stderr)
-        self.assertIn("rows may not be collected yet; rerun after `ledger collect`", done.stderr)
-        self.assertIn('check with: ledger query "select', done.stderr)
+        self.assertIn("no transcript calls", done.stderr)
 
-    def test_a_missing_ledger_names_what_was_not_read_and_the_command(self):
-        done = self.run_script(*self.live_args())
+    def test_session_with_no_transcript_stops_without_starting_ledger(self):
+        ran_marker = self.folder / "ledger_ran"
+        self.plant_ledger(f'touch "{ran_marker}"\nexit 0\n')
 
-        self.assertEqual((1, ""), (done.returncode, done.stdout))
-        self.assertIn("not read", done.stderr)
-        self.assertIn('ledger query "select', done.stderr)
-
-    def test_a_failing_ledger_is_a_stop(self):
-        self.plant_ledger("echo broken >&2\nexit 3\n")
-
-        done = self.run_script(*self.live_args())
+        done = self.run_script(*self.live_args("dead-beef-1234"))
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
-        self.assertIn("broken", done.stderr)
-        self.assertIn("not read", done.stderr)
-        self.assertIn('ledger query "select', done.stderr)
+        self.assertIn("dead-beef-1234", done.stderr)
+        self.assertFalse(ran_marker.exists())
 
-    def test_a_session_id_that_could_carry_a_quote_is_refused_before_the_ledger_runs(self):
+    def test_a_session_id_that_could_carry_a_quote_is_refused(self):
         done = self.run_script(*self.live_args("x'; drop table t; --"))
 
         self.assertEqual(1, done.returncode)
@@ -621,8 +570,8 @@ class MomentPriceTest(unittest.TestCase):
                     self.assertIn(bad, done.stderr)
                     self.assertIn(reason, done.stderr)
 
-    def test_a_bad_window_among_good_ones_stops_before_the_ledger_runs(self):
-        query_file = self.plant_rows(LIVE_ROWS)
+    def test_a_bad_window_among_good_ones_stops_before_reading_session(self):
+        self.plant_rows(LIVE_ROWS)
         cases = {
             "bad timestamp": ((SINCE, "notatime"), "notatime", "expected an ISO timestamp"),
             "reversed": ((UNTIL, SINCE), f"{UNTIL}..{SINCE}", "--since is after --until"),
@@ -639,7 +588,6 @@ class MomentPriceTest(unittest.TestCase):
                     done = self.run_script(*self.window_args(*place(bad)))
 
                     self.assertEqual((1, ""), (done.returncode, done.stdout))
-                    self.assertFalse(query_file.exists())
                     self.assertIn(label, done.stderr)
                     self.assertIn(reason, done.stderr)
 
@@ -651,7 +599,7 @@ class MomentPriceTest(unittest.TestCase):
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
         self.assertIn(f"{empty_window[0]}..{empty_window[1]}", done.stderr)
-        self.assertIn("ts >= '2026-11-22T10:00:00.000Z' and ts <= '2026-11-22T11:00:10.000Z'", done.stderr)
+        self.assertIn("no transcript calls", done.stderr)
         self.assertNotIn("14:55:40", done.stderr)
 
     def test_unequal_since_and_until_counts_exit_2(self):
@@ -764,42 +712,6 @@ class MomentPriceTest(unittest.TestCase):
 
         self.assertEqual(["label", "calls", "minutes", "tokens", "models"], list(price))
 
-    def test_several_windows_are_read_with_one_query(self):
-        query_file = self.plant_rows(LIVE_ROWS)
-
-        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
-
-        query = query_file.read_text()
-        self.assertEqual(0, done.returncode, done.stderr)
-        expected = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
-                    "and ((ts >= '2026-11-22T14:55:40.000Z' and ts <= '2026-11-22T15:56:00.000Z') "
-                    "or (ts >= '2026-11-22T14:57:50.000Z' and ts <= '2026-11-22T15:58:10.000Z')) order by ts")
-        self.assertEqual(expected, query)
-
-    FIRST_CLAUSE = "and ((ts >= '2026-11-22T14:55:40.000Z'"
-    SECOND_CLAUSE = ") or (ts >= '2026-11-22T14:57:50.000Z'"
-
-    def test_a_failing_ledger_stop_carries_the_query_of_every_window(self):
-        self.plant_ledger("echo broken >&2\nexit 3\n")
-
-        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
-
-        self.assertEqual((1, ""), (done.returncode, done.stdout))
-        self.assertIn("session 7f3a-2c", done.stderr)
-        self.assertIn(self.FIRST_CLAUSE, done.stderr)
-        self.assertIn(self.SECOND_CLAUSE, done.stderr)
-
-    def test_a_bad_row_stop_carries_the_query_of_every_window(self):
-        self.plant_rows(f"{LIVE_HEADER}{FIRST_ROW_TS}\topus\t1\n")
-
-        done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
-
-        self.assertEqual((1, ""), (done.returncode, done.stdout))
-        self.assertIn("ledger row 1", done.stderr)
-        self.assertIn('from: ledger query "select', done.stderr)
-        self.assertIn(self.FIRST_CLAUSE, done.stderr)
-        self.assertIn(self.SECOND_CLAUSE, done.stderr)
-
     def test_json_of_one_range_keeps_its_text(self):
         done = self.run_script("price", RETRO, "1-2", "--json")
 
@@ -826,24 +738,12 @@ class MomentPriceTest(unittest.TestCase):
 
                 self.assertEqual((1, "", expected), (done.returncode, done.stdout, done.stderr))
 
-    def test_one_window_keeps_the_query_text(self):
-        query_file = self.plant_rows(LIVE_ROWS)
-
-        self.run_script(*self.live_args())
-
-        expected = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
-                    "and ts >= '2026-11-22T14:55:42.777Z' and ts <= '2026-11-22T15:58:10.000Z' order by ts")
-        self.assertEqual(expected, query_file.read_text())
-
     def test_one_window_with_no_rows_keeps_its_message(self):
         self.plant_rows(LIVE_HEADER)
 
         done = self.run_script(*self.live_args())
 
-        sql = (f"select {QUERY_COLUMNS} from otel_api_request where session = '7f3a-2c' "
-               "and ts >= '2026-11-22T14:55:42.777Z' and ts <= '2026-11-22T15:58:10.000Z' order by ts")
-        expected = (f"moment_price price: no otel_api_request rows for session 7f3a-2c in the window {SINCE}..{UNTIL}; "
-                    f'rows may not be collected yet; rerun after `ledger collect`; check with: ledger query "{sql}"\n')
+        expected = f"moment_price price: no transcript calls for session 7f3a-2c in the window {SINCE}..{UNTIL}\n"
         self.assertEqual(expected, done.stderr)
 
     # A session priced from its transcripts, with no ledger on PATH.

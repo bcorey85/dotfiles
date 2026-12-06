@@ -2587,5 +2587,18 @@ class PushChainedAndExpansionTest(GateCaseBase):
                            cwd=self.repo)
 
 
+    def test_quoted_and_process_substitutions_running_land_lane_or_merge_gate_are_denied(self):
+        for script in ("~/.claude/scripts/tools/land_lane.py", "~/.claude/scripts/tools/merge_gate.py"):
+            for command in (
+                f'out="$(python3 {script} /x)"',
+                f'echo "$(python3 {script} /x)"',
+                f"cat <(python3 {script} /x)",
+            ):
+                with self.subTest(command=command):
+                    self.assert_denied(command, "[git-discipline-gate]", cwd=self.repo)
+        self.assert_allowed("diff <(git show HEAD:tools/merge_gate.py) y", cwd=self.repo)
+        self.assert_allowed('echo "$(cat land_lane.py)"', cwd=self.repo)
+
+
 if __name__ == "__main__":
     unittest.main()

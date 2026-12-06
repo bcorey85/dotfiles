@@ -76,6 +76,19 @@ def read_run(repo, run_id):
     return fields, ""
 
 
+def _run_fields_reason(run_id, fields, head):
+    """One-line reason why a CI run's status, conclusion or headSha does not verify `head`, or "" when it does."""
+    if fields["status"] != "completed":
+        return f"CI run {run_id} is {fields['status']}, not completed"
+    if not fields["conclusion"]:
+        return f"CI run {run_id} is completed with no conclusion"
+    if fields["conclusion"] != "success":
+        return f"CI run {run_id} concluded {fields['conclusion']}, not success"
+    if fields["headSha"] != head:
+        return f"CI run {run_id} ran on {fields['headSha']}, not on HEAD {head}"
+    return ""
+
+
 def unverified_reason(repo, text, log):
     """"" when the CI run `text` names verifies the tree of `repo` now, else one line that says why not."""
     ids = run_ids(text)
@@ -93,17 +106,9 @@ def unverified_reason(repo, text, log):
     if fields is None:
         return why
 
-    if fields["status"] != "completed":
-        return f"CI run {ids[0]} is {fields['status']}, not completed"
-
-    if not fields["conclusion"]:
-        return f"CI run {ids[0]} is completed with no conclusion"
-
-    if fields["conclusion"] != "success":
-        return f"CI run {ids[0]} concluded {fields['conclusion']}, not success"
-
-    if fields["headSha"] != head:
-        return f"CI run {ids[0]} ran on {fields['headSha']}, not on HEAD {head}"
+    fields_reason = _run_fields_reason(ids[0], fields, head)
+    if fields_reason:
+        return fields_reason
 
     tree = full_check_receipt.notes_free_tree(repo, head, log)
     if tree is None:

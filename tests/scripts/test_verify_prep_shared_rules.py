@@ -10,13 +10,14 @@ import time
 import unittest
 import unittest.mock
 
+import receipt_repo
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 import full_check_receipt
+import ledger_cli
 import plan_format
-import script_utils
 import verify_common
 
 PLAN_CHECK = toolkit_paths.CODE_DIR / "plan_check.py"
@@ -174,8 +175,8 @@ class VerifyPrepFullCheckAndHelpTest(unittest.TestCase):
         self.write_stub("ledger", 'echo "open_ready: the cache file has no cache_meta" >&2\nexit 75\n')
         env_patch = unittest.mock.patch.dict(os.environ, {"PATH": str(self.bin_dir)})
         started = time.monotonic()
-        with env_patch, self.assertRaises(script_utils.LedgerBusyError) as raised:
-            script_utils.read_ledger(["yield", "--review-trees"], wait_seconds=90)
+        with env_patch, self.assertRaises(ledger_cli.LedgerBusyError) as raised:
+            ledger_cli.read_ledger(["yield", "--review-trees"], wait_seconds=90)
         elapsed = time.monotonic() - started
         self.assertLess(elapsed, 2.0)
         self.assertIn("0 s of pauses", str(raised.exception))
@@ -228,6 +229,32 @@ class VerifyPrepFullCheckAndHelpTest(unittest.TestCase):
         self.assertEqual(empty.returncode, 0, empty.stderr)
         self.assertIn("FULL CHECK: no valid receipt", empty.stdout)
         self.assertNotIn("  full check:", empty.stdout)
+
+    def test_verify_prep_github_full_check_fails_when_another_workflow_failed(self):
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True,
+                              check=True).stdout.strip()
+        mixed_runs = [
+            {"databaseId": 1001, "status": "completed", "conclusion": "success",
+             "headSha": head, "name": "lint", "workflowName": "lint"},
+            {"databaseId": 1002, "status": "completed", "conclusion": "failure",
+             "headSha": head, "name": "script-tests", "workflowName": "script-tests"},
+        ]
+        self.write_stub("gh", f"printf '%s\\n' '{json.dumps(mixed_runs)}'\n")
+        result = self.run_prep("--base", "main", "--ticket-file", str(self.ticket), with_bin=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("FULL CHECK: GitHub run 1002 not passed", result.stdout)
+        self.assertIn("  full check: GitHub run 1002 is failure; the suite criterion is not done.", result.stdout)
+
+    def test_verify_prep_not_run_ci_receipt_checks_github(self):
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True,
+                              check=True).stdout.strip()
+        receipt_repo.plant_receipt(self.repo, result="not run (CI)")
+        failed_runs = [{"databaseId": 2002, "status": "completed", "conclusion": "failure",
+                        "headSha": head, "name": "script-tests", "workflowName": "script-tests"}]
+        self.write_stub("gh", f"printf '%s\\n' '{json.dumps(failed_runs)}'\n")
+        result = self.run_prep("--base", "main", "--ticket-file", str(self.ticket), with_bin=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("FULL CHECK: GitHub run 2002 not passed", result.stdout)
 
 
 if __name__ == "__main__":

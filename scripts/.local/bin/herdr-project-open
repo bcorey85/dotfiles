@@ -13,13 +13,11 @@ label="$(basename "$dir")"
 # Prefer an existing workspace with the project's label; fall back to one
 # whose focused pane already sits in the project dir (covers renamed labels).
 ws=$(herdr-api workspace list 2>/dev/null \
-  | jq -r --arg l "$label" '.result.workspaces[] | select(.label == $l) | .workspace_id' \
-  | head -1)
+  | jq -r --arg l "$label" '[.result.workspaces[]? | select(.label == $l) | .workspace_id] | first // empty') || ws=""
 
 if [ -z "$ws" ]; then
   ws=$(herdr-api api snapshot 2>/dev/null \
-    | jq -r --arg d "$dir" '.result.snapshot.panes[] | select(.cwd == $d) | .workspace_id' \
-    | head -1)
+    | jq -r --arg d "$dir" '[.result.snapshot.panes[]? | select(.cwd == $d) | .workspace_id] | first // empty') || ws=""
 fi
 
 if [ -n "$ws" ]; then

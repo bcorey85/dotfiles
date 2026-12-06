@@ -107,8 +107,17 @@ def is_forced_clean(call):
     clean_forced_by_config), and no dry-run flag."""
     if call.subcommand != "clean":
         return False
-    options = options_before_separator(call.arguments)
-    # `-e <pattern>` and `-e<pattern>` hold a value, so the letters after `e` are not flags.
+    raw_options = options_before_separator(call.arguments)
+    # `-e <pattern>` and `--exclude <pattern>` take the next word as a pattern, so `-n` after `-e` is not dry-run.
+    options = []
+    skip_next = False
+    for option in raw_options:
+        if skip_next:
+            skip_next = False
+            continue
+        options.append(option)
+        if option == "--exclude" or (is_short_cluster(option) and value_letter_ends_cluster(option, "e")):
+            skip_next = True
     clusters = [flags_before_value(option, "e") for option in options if is_short_cluster(option)]
     forced = any("f" in letters for letters in clusters) or any(is_long_prefix(o, "--force", "--f") for o in options)
     forced = forced or clean_forced_by_config(call)

@@ -88,6 +88,9 @@ with open(os.path.join(fake_dir, "calls.jsonl"), "a") as handle:
     handle.write(json.dumps(record) + "\\n")
 
 if os.environ.get("FAKE_CLAUDE_HANG"):
+    to_delete = os.environ.get("FAKE_CLAUDE_DELETE_BEFORE_HANG")
+    if to_delete and os.path.exists(to_delete):
+        os.unlink(to_delete)
     grandchild = subprocess.Popen(["sleep", "60"])
     with open(os.path.join(fake_dir, "grandchild.pid"), "w") as handle:
         handle.write(str(grandchild.pid))
@@ -1140,6 +1143,37 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
 
         self.assertEqual(host.kept_open, ["on-app"])
         self.assertEqual(host.open_fixes, [])
+
+    def test_an_unrelated_class_pass_after_a_met_ruling_skips_judge_while_undoing_it_is_caught(self):
+        host = RulingCheckHost()
+        host.repo = str(self.repo)
+        host.out = self.scratch / "out"
+        host.files_touched = set()
+        host.ruling_files_before = frozenset({"app.py", "tests/test_other.py"})
+        ruling = "app.py:1 swap to real loop"
+        host.ruling_texts = lambda _findings: [(review_loop_ruling_check.USER_RULED_SOURCE, ruling)]
+        host.issue_text = lambda finding: finding
+        backup = file_backup.Backup(self.repo, self.scratch / "copies", [], [])
+        kept = {"verdicts": [{"ruling": ruling, "verdict": "kept", "file": "", "kept": ""}]}
+        against = {"verdicts": [{"ruling": ruling, "verdict": "against", "file": "app.py", "kept": "old stub"}]}
+        calls = []
+
+        def fake_judge(*args, **kwargs):
+            calls.append(args[2])
+            return kept if len(calls) == 1 else against
+
+        with mock.patch.object(review_loop_ruling_check, "reply_with_one_retry", side_effect=fake_judge):
+            first = types.SimpleNamespace(changed=["app.py"], reverted=[], diffs=["d1"])
+            host.check_rulings_kept("fix-1", [], first, backup)
+            # Unrelated class pass touches only tests/test_other.py -> does not re-call judge or fail
+            other = types.SimpleNamespace(changed=["tests/test_other.py"], reverted=[], diffs=["d2"])
+            host.check_rulings_kept("class-1", [], other, backup)
+            self.assertEqual(len(calls), 1)
+            # A later pass touching app.py IS judged and rejected when it undoes the ruling
+            undo = types.SimpleNamespace(changed=["app.py"], reverted=[], diffs=["d3"])
+            with self.assertRaises(review_loop_ruling_check.RulingBrokenError):
+                host.check_rulings_kept("fix-2", [], undo, backup)
+        self.assertEqual(len(calls), 2)
 
     def test_a_code_edit_against_a_no_code_ruling_reaches_the_packet_and_the_next_reviewer_prompt(self):
         ruled = ruled_change_text.changed_text(
@@ -5480,6 +5514,37 @@ class ReviewLoopScriptTest(ReviewLoopHarness, unittest.TestCase):
             time.sleep(0.05)
         self.assertFalse(self.is_running(grandchild), "the grandchild of the claude call survived the stop")
 
+    def test_sigterm_restores_untracked_file_deleted_by_interrupted_child(self):
+        untracked = self.repo / "untracked_keep.txt"
+        untracked.write_text("important notes\n")
+        self.env["FAKE_CLAUDE_HANG"] = "1"
+        self.env["FAKE_CLAUDE_DELETE_BEFORE_HANG"] = str(untracked)
+        (self.fake_dir / "scenario.json").write_text(json.dumps({"code-reviewer": [{"result": CLEAN_REVIEW}]}))
+        prompt = self.scratch / "prompt.txt"
+        prompt.write_text(self.prompt_file_text())
+        script = subprocess.Popen(
+            self.script_command(prompt),
+            env=self.env,
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(script.wait)
+        grandchild_file = self.fake_dir / "grandchild.pid"
+        deadline = time.time() + 20
+        while not grandchild_file.exists() and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(grandchild_file.exists(), "the stand-in claude never started its grandchild")
+        self.addCleanup(self.kill_quietly, int(grandchild_file.read_text()))
+        self.assertFalse(untracked.exists())
+
+        os.killpg(script.pid, signal.SIGTERM)
+        exit_code = script.wait(timeout=20)
+
+        self.assertEqual(exit_code, 128 + signal.SIGTERM)
+        self.assertTrue(untracked.exists(), "SIGTERM bypassed guard.restore() and lost the untracked file")
+        self.assertEqual(untracked.read_text(), "important notes\n")
+
     @staticmethod
     def is_running(pid):
         try:
@@ -5982,7 +6047,6 @@ class FixRoundWiringTest(unittest.TestCase):
             with (
                 mock.patch.object(loop, "repair", side_effect=repair),
                 mock.patch.object(loop, "review_scope", return_value=["app.py"]),
-                mock.patch.object(loop, "plan_second_round"),
                 mock.patch.object(loop, "mark_repaired"),
                 mock.patch.object(
                     full_check_gate.format_files, "lint_problems", return_value=[("ruff", "app.py:1:1: E501")]
@@ -6008,7 +6072,6 @@ class FixRoundWiringTest(unittest.TestCase):
             with (
                 mock.patch.object(loop, "repair", side_effect=repair),
                 mock.patch.object(loop, "review_scope", return_value=["app.py"]),
-                mock.patch.object(loop, "plan_second_round"),
                 mock.patch.object(loop, "mark_repaired"),
                 mock.patch.object(
                     full_check_gate.format_files, "lint_problems", return_value=[("ruff", "app.py:1:1: E501")]
@@ -6069,7 +6132,6 @@ class FixRoundWiringTest(unittest.TestCase):
                 mock.patch.object(loop, "review_round", side_effect=review_round),
                 mock.patch.object(loop, "fix_round", side_effect=fix_round),
                 mock.patch.object(loop, "read_late_repairs"),
-                mock.patch.object(loop, "apply_pending_cap"),
             ):
                 loop_script.walk(loop, "", ())
 

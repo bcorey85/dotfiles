@@ -198,7 +198,7 @@ class GitDisciplineAmendTest(HookRunTest):
 
 class RunGateTest(HookRunTest):
     PORTED = ("calibration-guard",
-              "claudemd-linecount", "comment-bloat-gate", "emit-orchestration", "format-changed",
+              "comment-bloat-gate", "emit-orchestration", "format-changed",
               "git-discipline-gate", "log-agent-usage", "quality-check-cap",
               "spec-budget-gate", "stale-citation-gate")
     GATES = ("quality-check-cap", "git-discipline-gate",

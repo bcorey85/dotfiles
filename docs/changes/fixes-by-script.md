@@ -7,24 +7,24 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-985 fix notes
+1002 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
 | component | fixes | 7 days to newest note |
 | --- | --- | --- |
 | script/code-step | 177 | 0 |
-| script/review-loop-script | 85 | 2 |
-| script/review-fix | 83 | 2 |
+| script/review-loop-script | 86 | 3 |
+| script/review-fix | 84 | 3 |
 | script/handback | 61 | 0 |
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
+| script/script-utils | 39 | 6 |
+| script/review-loop | 36 | 2 |
+| script/git-discipline-gate | 35 | 5 |
+| script/plan-format | 35 | 2 |
 | script/review-loop-gate | 35 | 0 |
-| script/script-utils | 35 | 2 |
 | script/coder-gate | 34 | 0 |
-| script/plan-format | 34 | 1 |
-| script/review-loop | 34 | 0 |
-| script/git-discipline-gate | 32 | 2 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 0 |
 | script/shell-write-gate | 24 | 0 |
@@ -32,31 +32,34 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | skill/code | 23 | 2 |
 | script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
+| script/shell-command | 21 | 2 |
 | script/code-review-start | 19 | 2 |
-| script/shell-command | 19 | 0 |
 | skill/review | 19 | 1 |
 | script/verify-log | 18 | 3 |
 | script/code-wait | 17 | 1 |
+| script/inline-interpreter-hint | 17 | 1 |
 | script/review-launch | 17 | 0 |
-| script/inline-interpreter-hint | 16 | 0 |
 | script/criteria-dry-run | 15 | 0 |
 | script/herdr-worktree | 14 | 0 |
 | script/refactor-flow | 14 | 1 |
 | script/review-core | 14 | 14 |
 | script/log-review-finding | 13 | 0 |
-| script/verify-common | 12 | 0 |
+| script/verify-common | 13 | 1 |
+| script/memory-cap-scope | 12 | 2 |
 | script/check-output | 11 | 0 |
 | script/comment-bloat-gate | 11 | 1 |
 | script/lane-status | 11 | 0 |
 | script/log-escape | 11 | 0 |
 | script/herdr-worktree-prune | 10 | 3 |
-| script/memory-cap-scope | 10 | 0 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 0 |
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
 | script/phase-start | 9 | 1 |
+| script/rg-path-gate | 9 | 3 |
+| script/wait-loop-gate | 9 | 2 |
 | script/check-scope | 8 | 0 |
+| script/format-changed | 8 | 3 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
@@ -65,42 +68,40 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
-| script/rg-path-gate | 7 | 1 |
-| script/wait-loop-gate | 7 | 0 |
+| script/review-loop-ruled | 7 | 1 |
+| script/reviewed-tree | 7 | 1 |
 | script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
-| script/format-changed | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
 | script/herdr-worktree-watch | 6 | 0 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 0 |
+| script/merge-gate | 6 | 6 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 0 |
-| script/review-loop-ruled | 6 | 0 |
-| script/reviewed-tree | 6 | 0 |
 | script/shell-statements | 6 | 0 |
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |
 | script/fork-children | 5 | 0 |
+| script/fork-write-scope | 5 | 1 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
-| script/merge-gate | 5 | 5 |
+| script/moment-price | 5 | 3 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
 | (no component) | 4 | 0 |
 | script/bash-safety-gate | 4 | 0 |
-| script/fork-write-scope | 4 | 0 |
 | script/gate-commands | 4 | 0 |
 | script/land-lane | 4 | 2 |
 | script/lanes | 4 | 0 |
 | script/log-scan | 4 | 0 |
-| script/moment-price | 4 | 2 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
+| skill/hillclimb | 4 | 4 |
 | agent/goal-blind-researcher | 3 | 0 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |
@@ -111,6 +112,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-lane-continue | 3 | 0 |
 | script/herdr-wake-limited | 3 | 0 |
 | script/hunk-review-pane | 3 | 0 |
+| script/lint | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
 | script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
@@ -125,7 +127,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/tests-run | 3 | 1 |
 | script/transcript-pages | 3 | 3 |
 | script/worktree-snapshot | 3 | 0 |
-| skill/hillclimb | 3 | 3 |
 | skill/stage | 3 | 0 |
 | agent/code-fork | 2 | 0 |
 | agent/code-reviewer | 2 | 0 |
@@ -161,6 +162,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/session-registry | 2 | 0 |
 | script/signoff-lines | 2 | 0 |
 | script/source-text | 2 | 0 |
+| script/spec-budget-gate | 2 | 1 |
 | script/stale-prose | 2 | 1 |
 | script/sweep-scratchpads | 2 | 0 |
 | script/unread-overwrite | 2 | 0 |
@@ -197,6 +199,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/ci-run | 1 | 0 |
 | script/clone-pairs | 1 | 0 |
 | script/close-pass-boxes | 1 | 0 |
+| script/code-flow | 1 | 1 |
 | script/code-launch-gate | 1 | 0 |
 | script/code-phase-start | 1 | 0 |
 | script/code-run-names | 1 | 0 |
@@ -227,7 +230,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/lane-push | 1 | 0 |
 | script/lane-sessions | 1 | 1 |
 | script/ledger-hook | 1 | 0 |
-| script/lint | 1 | 0 |
 | script/log-agent-usage | 1 | 0 |
 | script/log-skill-use | 1 | 0 |
 | script/merge-built-page | 1 | 0 |
@@ -274,15 +276,16 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/shell-variables | 1 | 0 |
 | script/simplify-slices | 1 | 0 |
 | script/single-caller-census | 1 | 1 |
-| script/spec-budget-gate | 1 | 0 |
 | script/standing-rulings | 1 | 0 |
 | script/statusline-command | 1 | 0 |
 | script/stored-result | 1 | 1 |
 | script/suites-on-github | 1 | 0 |
 | script/system-resources | 1 | 0 |
+| script/telemetry | 1 | 1 |
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |
 | script/test-ownership-gate | 1 | 0 |
+| script/test-quality | 1 | 1 |
 | script/test-suite | 1 | 0 |
 | script/tests | 1 | 0 |
 | script/toml-file | 1 | 0 |

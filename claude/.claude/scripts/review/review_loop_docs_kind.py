@@ -10,8 +10,8 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder
 import change_added_ranges
 import diff_ranges
 import script_utils
+from finding_paths import path_in_repo
 from handback import DOCS_CLASS
-from script_utils import path_in_repo
 
 STALE = "stale"
 NEW = "new"

@@ -276,6 +276,67 @@ def untracked_note(untracked):
     return f"untracked files, not in any git diff: {listed}{more}"
 
 
+def _review_step_lines(context, step, size_lines, gate_env_lines, untracked):
+    if context["review"]["ran"]:
+        return [f"REVIEW: ran. {context['review']['reason']}. Skip the code-reviewer dispatch."], step
+    diff = context["diff"]
+    merge_scope = context.get("cleanBaseMerge")
+    lines = [
+        f"STEP {step}: branch-wide code review has NOT run on this tree ({context['review']['reason']}).",
+        "  Dispatch Agent subagent_type=code-reviewer (omit model) with this prompt:",
+        "  ---",
+        "  " + (vps.scoped_merge_review_prompt(merge_scope)
+                if merge_scope else REVIEW_PROMPT.format(base=context["mergeBase"])),
+        *size_lines,
+        *gate_env_lines,
+    ]
+    if diff["uncommitted"]:
+        lines.append(f"  {diff['uncommitted']} uncommitted file(s) are outside `base...HEAD`: also read `git diff` "
+                     "(working tree).")
+    if untracked:
+        lines.append(f"  {untracked}: read them too.")
+    lines += [
+        "  ---",
+        "  Read the diff yourself for anything the reviewer missed and add it as a finding.",
+        "  Dispatch Agent subagent_type=coder ONCE with every finding, nits included, each with its "
+        "file, line and proposed change. An `ask` takes its proposed change, unless that change cuts "
+        "or changes a ticket AC: that ask goes to the user and is logged with disposition `ask` and "
+        "actioned `ask`. A correct finding the coder could not fix goes to the user the same way. "
+        "The coder runs the tests for the files it changed.",
+        "  With no finding, skip the coder. Log the review after the fixes.",
+        "  Write the findings to a JSON list ([] when none) of",
+        '  {"desc","file","line","actioned", optional "class","disposition"} and run. `actioned` is required: '
+        "fixed or skipped_fp (ask only for an ask the user must rule on; "
+        "an open ask also needs disposition ask); nothing is deferred.",
+        "  verify-log review --result <PASS|PASS WITH WARNINGS|NEEDS CHANGES> --rows <file|->",
+        "  Then rerun verify-prep (it must report the review as ran) before STEP 2.",
+    ]
+    return lines, step + 1
+
+
+def _full_check_status_line(full_check):
+    if full_check["valid"]:
+        return f"FULL CHECK: valid for this tree ({full_check['reason']})."
+    if full_check.get("source") == "github":
+        return f"FULL CHECK: GitHub run {full_check['runId']} not passed ({full_check['reason']})."
+    return f"FULL CHECK: no valid receipt for this tree ({full_check['reason']})."
+
+
+def _full_check_prompt_lines(full_check):
+    if full_check["valid"] and full_check.get("source") == "github":
+        return [f"  full check: GitHub run {full_check['runId']} passed for this tree "
+                f"({full_check['reason']}); take this run as the result of any listed check that is the "
+                "repo's full suite, and run only the other listed checks."]
+    if full_check["valid"] and full_check["reason"].endswith("passed"):
+        return [f"  full check: passed receipt valid for this tree ({full_check['reason']}); take this "
+                "receipt as the result of any listed check that is the repo's full suite, and run only the "
+                "other listed checks."]
+    if full_check.get("source") == "github":
+        state_label = full_check.get("conclusion") or full_check.get("status") or "not completed"
+        return [f"  full check: GitHub run {full_check['runId']} is {state_label}; the suite criterion is not done."]
+    return []
+
+
 def print_plan(context):
     lines = []
     lines.append(f"verify-prep: {context['note']}")
@@ -300,50 +361,10 @@ def print_plan(context):
     lines.append("")
 
     size_lines = vps.size_guidance_lines(context)
-    step = 1
-    if not context["review"]["ran"]:
-        merge_scope = context.get("cleanBaseMerge")
-        lines.append(f"STEP {step}: branch-wide code review has NOT run on this tree "
-                     f"({context['review']['reason']}).")
-        lines.append("  Dispatch Agent subagent_type=code-reviewer (omit model) with this prompt:")
-        lines.append("  ---")
-        if merge_scope:
-            lines.append("  " + vps.scoped_merge_review_prompt(merge_scope))
-        else:
-            lines.append("  " + REVIEW_PROMPT.format(base=context["mergeBase"]))
-        lines += size_lines
-        lines += gate_env_lines
-        if diff["uncommitted"]:
-            lines.append(f"  {diff['uncommitted']} uncommitted file(s) are outside `base...HEAD`: also read `git diff` "
-                         "(working tree).")
-        if untracked:
-            lines.append(f"  {untracked}: read them too.")
-        lines.append("  ---")
-        lines.append("  Read the diff yourself for anything the reviewer missed and add it as a finding.")
-        lines.append("  Dispatch Agent subagent_type=coder ONCE with every finding, nits included, each with its "
-                     "file, line and proposed change. An `ask` takes its proposed change, unless that change cuts "
-                     "or changes a ticket AC: that ask goes to the user and is logged with disposition `ask` and "
-                     "actioned `ask`. A correct finding the coder could not fix goes to the user the same way. "
-                     "The coder runs the tests for the files it changed.")
-        lines.append("  With no finding, skip the coder. Log the review after the fixes.")
-        lines.append("  Write the findings to a JSON list ([] when none) of")
-        lines.append(
-            '  {"desc","file","line","actioned", optional "class","disposition"} and run. `actioned` is required: '
-            "fixed or skipped_fp (ask only for an ask the user must rule on; "
-            "an open ask also needs disposition ask); nothing is deferred."
-        )
-        lines.append("  verify-log review --result <PASS|PASS WITH WARNINGS|NEEDS CHANGES> --rows <file|->")
-        lines.append("  Then rerun verify-prep (it must report the review as ran) before STEP 2.")
-        step += 1
-    else:
-        lines.append(f"REVIEW: ran. {context['review']['reason']}. Skip the code-reviewer dispatch.")
+    review_lines, step = _review_step_lines(context, 1, size_lines, gate_env_lines, untracked)
+    lines += review_lines
     full_check = context["fullCheck"]
-    if full_check["valid"]:
-        lines.append(f"FULL CHECK: valid for this tree ({full_check['reason']}).")
-    elif full_check.get("source") == "github":
-        lines.append(f"FULL CHECK: GitHub run {full_check['runId']} not passed ({full_check['reason']}).")
-    else:
-        lines.append(f"FULL CHECK: no valid receipt for this tree ({full_check['reason']}).")
+    lines.append(_full_check_status_line(full_check))
     lines.append(f"STEP {step}: dispatch Agent subagent_type=plan-verifier (omit model), prompt exactly:")
     lines.append("  ---")
     lines.append("  scope: branch")
@@ -355,18 +376,7 @@ def print_plan(context):
                  "covers committed and uncommitted changes")
     if untracked:
         lines.append(f"  {untracked}: they are part of the branch.")
-    if full_check["valid"] and full_check.get("source") == "github":
-        lines.append(f"  full check: GitHub run {full_check['runId']} passed for this tree "
-                     f"({full_check['reason']}); take this run as the result of any listed check that is the "
-                     "repo's full suite, and run only the other listed checks.")
-    elif full_check["valid"] and full_check["reason"].endswith("passed"):
-        lines.append(f"  full check: passed receipt valid for this tree ({full_check['reason']}); take this "
-                     "receipt as the result of any listed check that is the repo's full suite, and run only the "
-                     "other listed checks.")
-    elif full_check.get("source") == "github":
-        state_label = full_check.get("conclusion") or full_check.get("status") or "not completed"
-        lines.append(f"  full check: GitHub run {full_check['runId']} is {state_label}; the suite criterion is not "
-                     "done.")
+    lines += _full_check_prompt_lines(full_check)
     if not context["review"]["read"]:
         records = vc.review_records_read(context["review"])
         lines.append(f"  review state: not read from the ledger ({context['review']['reason']}); {records} "

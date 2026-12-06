@@ -122,7 +122,8 @@ class TelemetryWiringTest(unittest.TestCase):
             calls.append(command)
             return 0, ""
 
-        with mock.patch.object(self.loop_script, "log_call", side_effect=record):
+        telemetry = importlib.import_module("review_loop_telemetry")
+        with mock.patch.object(telemetry, "log_call", side_effect=record):
             run = self.loop_script.TelemetryRun("sess", "lane", [], iter_number, tallies, [row], self.out)
             self.loop_script.write_telemetry("/repo", run)
         self.run_commands = [cmd for cmd in calls if "kind=run" in cmd]

@@ -62,7 +62,7 @@ ALLOWED_HITS = [
     ("scripts/gates/emit_orchestration.py", "MISSING_WARNING = ", PRINTED),
     ("scripts/gates/emit_orchestration.py", "os.path.join(os.environ.get", "injects the user's own rules file"),
     ("scripts/lib/script_utils.py", "Installed as ~/.claude/scripts/lib/script_utils.py", "docstring text"),
-    ("scripts/lib/script_utils.py", "under ~/.claude, where the ledger's readers", PRINTED),
+    ("scripts/lib/ledger_cli.py", "under ~/.claude, where the ledger's readers", PRINTED),
     ("scripts/code/code_review_start.py", "code_review_start.py <lane>", PRINTED),
     ("scripts/code/phase_start.py", "python3 ~/.claude/scripts/code/phase_start.py", PRINTED),
     ("scripts/lib/plan_format.py", "PLAN_CHECK_OWNER_COMMAND = ", PRINTED),

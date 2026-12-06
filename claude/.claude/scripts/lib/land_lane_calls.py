@@ -41,7 +41,7 @@ def shell_runs_launched_script(program, script_name):
     launcher runs the script."""
     if os.path.basename(program[0]) not in shell_command.SHELL_INTERPRETERS:
         return False
-    file_index = shell_command.skip_options(program, 1, set())
+    file_index = shell_command.skip_options(program, 1, {"-o", "+o"})
     if file_index >= len(program):
         return False
     if not is_python_launcher(program[file_index]):
@@ -142,7 +142,7 @@ def runs_script(command, script_name):
     """True when a step of the command runs the script. Text shlex cannot read is cut on its operators and split on
     blanks, so a step is still read."""
     code = shell_statements.shell_code(command)
-    return any(step_runs_script(words, script_name) for words in shell_command.step_words(code))
+    return any(step_runs_script(words, script_name) for words in shell_command.all_step_words(code))
 
 
 class GateStep(typing.NamedTuple):
@@ -155,7 +155,7 @@ def gate_steps(command):
     (plain_gate_words)."""
     plain_words = plain_gate_words(command)
     code = shell_statements.shell_code(command)
-    return [GateStep(words, words == plain_words) for words in shell_command.step_words(code)
+    return [GateStep(words, words == plain_words) for words in shell_command.all_step_words(code)
             if step_runs_script(words, GATE_SCRIPT_NAME)]
 
 

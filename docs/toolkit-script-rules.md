@@ -32,7 +32,7 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 
 ## The ledger is optional
 
-- No skill, agent or script needs `ledger` to finish. A script reads it through `script_utils.read_ledger`; a skill step that runs `ledger` itself checks the exit code. When the ledger is not installed, stays busy or fails, go on without its answer, and print what was not read and the command that reads it. Never treat an unread ledger as an empty answer.
+- No skill, agent or script needs `ledger` to finish. A script reads it through `ledger_cli.read_ledger`; a skill step that runs `ledger` itself checks the exit code. When the ledger is not installed, stays busy or fails, go on without its answer, and print what was not read and the command that reads it. Never treat an unread ledger as an empty answer.
 - Write ledger rows through `telemetry/ledger-write`, which keeps the row in a local file when the ledger is absent.
 
 ## Changes during a run
@@ -45,6 +45,7 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 - Add code for a defect only when a session hit it, or when it fires on every run. A case that only a reviewer or a designer thought of gets the fallback stop, not new code.
 - Before you write a helper, search `lib/` (list it; every file there is a shared module) and the other scripts for one that does the job. Use it, or move it into a shared module and make both callers use it.
 - Do not add a verb, a route or a state field to a script over 1000 lines. First split it by concern, or cut it.
+- Each folder under `claude/.claude/scripts/` has a file-count and line-count ceiling in `tests/folder_ceilings.json`, enforced by `tests/lint.sh`. A folder at its ceiling never grows unless the same commit raises its ceiling with a reason; adding a new guard means deleting or merging an old one first.
 - When a design gives a size estimate, report the real diff size at hand-over. If the diff is more than twice the estimate, stop and report to the orchestrator before review.
 
 ## Tests

@@ -333,6 +333,55 @@ def command_rule(words):
         return rule_open_asks(words)
 
 
+def _parse_and_validate_rulings(words, asks, open_ts):
+    call, refusal = split_ruler(words)
+    if refusal:
+        print(f"phase_asks: {refusal}. Nothing was logged.", file=sys.stderr)
+        return None
+    ruler = call.ruler
+    relayed, refusal = verified_phase_relay(call, asks, open_ts)
+    if refusal:
+        print(f"phase_asks: {refusal}. Nothing was logged.", file=sys.stderr)
+        return None
+    rulings, refusal = read_rulings(call.outcome_words, len(asks))
+    if refusal:
+        print(f"phase_asks: {refusal}. Run `{rule_command(len(asks), by_user=ruler == plan_format.USER_RULING)}`",
+              file=sys.stderr)
+        return None
+    user_command = f"rule --by {plan_format.USER_RULING} ..."
+    outcomes = [outcome for outcome, _reason in rulings]
+    refusal = review_asks.user_only_refusal(asks, ruler, user_command, outcomes=outcomes)
+    if refusal:
+        print(f"phase_asks: {refusal}. Nothing was logged.", file=sys.stderr)
+        return None
+    return ruler, relayed, rulings, outcomes
+
+
+def _prepare_ruling_writes(store_sessions, rows_repo, asks, outcomes):
+    for store_session in store_sessions:
+        store_file = handback_store.session_file(store_session)
+        if not script_utils.can_append(store_file):
+            # Checked before any row is written or outcome row logged: a rerun would log them all again.
+            print(f"phase_asks: cannot write the ruling: {store_file} or its folder is not writable. Nothing was "
+                  "logged.", file=sys.stderr)
+            return False
+    # Checked before any row is written: a damaged file must stop the ruling with nothing logged.
+    try:
+        check_approval_paths_readable(rows_repo, asks)
+    except ApprovalAsksFileError as error:
+        print(f"phase_asks: {error}. Nothing was logged.", file=sys.stderr)
+        return False
+    # An accepted approval ask puts its file back to the pre-pass text; a failed restore logs nothing.
+    try:
+        restored = restore_accepted_approvals(rows_repo, asks, outcomes)
+    except ApprovalRestoreError as error:
+        print(f"phase_asks: {error}. Or answer the ask `rejected:<reason>`. Nothing was logged.", file=sys.stderr)
+        return False
+    for line in restored_lines(restored):
+        print(line)
+    return True
+
+
 def rule_open_asks(words):
     session_id, repo, state = session_state()
     if repo is None:
@@ -344,33 +393,16 @@ def rule_open_asks(words):
     if state.ruled_row is not None:
         print("These phase review asks are already ruled; nothing is logged again. Done.")
         return 0
-
     if not session_id:
         print("phase_asks: CLAUDE_CODE_SESSION_ID is not set; the ruling's outcome rows are logged under it. "
               "Nothing was logged.", file=sys.stderr)
         return 2
 
     asks = state.open_row["asks"]
-    call, refusal = split_ruler(words)
-    if refusal:
-        print(f"phase_asks: {refusal}. Nothing was logged.", file=sys.stderr)
+    parsed = _parse_and_validate_rulings(words, asks, state.open_row["ts"])
+    if parsed is None:
         return 2
-    ruler = call.ruler
-    relayed, refusal = verified_phase_relay(call, asks, state.open_row["ts"])
-    if refusal:
-        print(f"phase_asks: {refusal}. Nothing was logged.", file=sys.stderr)
-        return 2
-    rulings, refusal = read_rulings(call.outcome_words, len(asks))
-    if refusal:
-        print(f"phase_asks: {refusal}. Run `{rule_command(len(asks), by_user=ruler == plan_format.USER_RULING)}`",
-              file=sys.stderr)
-        return 2
-    user_command = f"rule --by {plan_format.USER_RULING} ..."
-    outcomes = [outcome for outcome, _reason in rulings]
-    refusal = review_asks.user_only_refusal(asks, ruler, user_command, outcomes=outcomes)
-    if refusal:
-        print(f"phase_asks: {refusal}. Nothing was logged.", file=sys.stderr)
-        return 2
+    ruler, relayed, rulings, outcomes = parsed
 
     # A ruled row goes to the file of each session whose open row it answers (the latest open row, and the older ones
     # its asks were carried from): prune_stale deletes a file by its own age, and a ruling kept in another file could
@@ -378,29 +410,9 @@ def rule_open_asks(words):
     answered_rows = handback_store.unruled_open_rows(repo)
     # The rejected-ask rows go to the ruling session and to each session that opened the asks, once each.
     store_sessions = list(dict.fromkeys([session_id, *(open_row["session_id"] for open_row in answered_rows)]))
-    for store_session in store_sessions:
-        store_file = handback_store.session_file(store_session)
-        if not script_utils.can_append(store_file):
-            # Checked before any row is written or outcome row logged: a rerun would log them all again.
-            print(f"phase_asks: cannot write the ruling: {store_file} or its folder is not writable. Nothing was "
-                  "logged.", file=sys.stderr)
-            return 1
-
     rows_repo = handback_store.ruled_rows_repo(repo)
-    # Checked before any row is written: a damaged file must stop the ruling with nothing logged.
-    try:
-        check_approval_paths_readable(rows_repo, asks)
-    except ApprovalAsksFileError as error:
-        print(f"phase_asks: {error}. Nothing was logged.", file=sys.stderr)
+    if not _prepare_ruling_writes(store_sessions, rows_repo, asks, outcomes):
         return 1
-    # An accepted approval ask puts its file back to the pre-pass text; a failed restore logs nothing.
-    try:
-        restored = restore_accepted_approvals(rows_repo, asks, outcomes)
-    except ApprovalRestoreError as error:
-        print(f"phase_asks: {error}. Or answer the ask `rejected:<reason>`. Nothing was logged.", file=sys.stderr)
-        return 1
-    for line in restored_lines(restored):
-        print(line)
 
     # Before the outcome rows: a hung or failed logger must not lose them. A rerun adds none (the store skips a text
     # already rejected). The key is the one the review loop reads them under.

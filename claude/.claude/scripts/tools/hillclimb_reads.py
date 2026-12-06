@@ -19,7 +19,6 @@ page: a second page in one call is a stop. Exit codes: 0 done, 1 a stop, 2 a bad
 `$XDG_STATE_HOME/hillclimb-reads/<run id>/`: `run.json` and `reads.jsonl` hold no transcript text, `moments.jsonl`
 holds quotes, `steering.json` and `steering-answers.json` (`steering_answers`) hold file paths and line numbers, and
 no transcript text."""
-import argparse
 import collections
 import datetime
 import os
@@ -952,56 +951,31 @@ def unread_line(entry, unread, groups):
     return f"{run_rendering.entry_label(entry)} ({entry['agent_type']}): unread {'; '.join(parts)}"
 
 
+
 # ---- command line -----------------------------------------------------------------------------------------------
 
-def build_reads_parser():
-    parser = argparse.ArgumentParser(prog=SCRIPT, description=(__doc__ or "") + "\n\n" + HELP_NOTE,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = parser.add_subparsers(dest="command", required=True)
-    listing = commands.add_parser("list", help="start a run, or reprint one")
-    listing.add_argument("sessions", nargs="*")
-    listing.add_argument("--since")
-    listing.add_argument("--until")
-    listing.add_argument("--run")
-    following = commands.add_parser("next", help="the first unread page of a group")
-    following.add_argument("run")
-    following.add_argument("group")
-    following.add_argument("--quote")
-    showing = commands.add_parser("show", help="one page, or one repeat whole")
-    showing.add_argument("run")
-    showing.add_argument("target")
-    showing.add_argument("rest", nargs="*")
-    quoting = commands.add_parser("quote", help="quote a page that show printed")
-    quoting.add_argument("run")
-    quoting.add_argument("transcript")
-    quoting.add_argument("page", type=int)
-    quoting.add_argument("--quote", required=True)
-    saving = commands.add_parser("moments", help="save the moment lines on stdin, one JSON object each")
-    saving.add_argument("run")
-    saving.add_argument("group")
-    saving.add_argument("--done", action="store_true")
-    checking = commands.add_parser("check", help="exit 0 only when every page was read and each group has a list")
-    checking.add_argument("run")
-    answering = commands.add_parser("steering", help="save an answer for each marked steering file")
-    answering.add_argument("run")
-    return parser
-
+import hillclimb_cli
 
 VERBS = {"list": cmd_list, "next": cmd_next, "show": cmd_show, "quote": cmd_quote, "moments": cmd_moments,
          "check": cmd_check, "steering": cmd_steering}
 
 
+import types
+
+
+def _cli_context():
+    return types.SimpleNamespace(
+        SCRIPT=SCRIPT, __doc__=__doc__, HELP_NOTE=HELP_NOTE,
+        UsageError=UsageError, StopError=StopError, STOPPED=STOPPED,
+    )
+
+
+def build_reads_parser():
+    return hillclimb_cli.make_reads_parser(_cli_context())
+
+
 def main(argv=None):
-    parser = build_reads_parser()
-    args = parser.parse_args(argv)
-    try:
-        return VERBS[args.command](args)
-    except UsageError as error:
-        parser.error(str(error))
-    except (StopError, read_run_store.RunStoreError) as error:
-        message = transcript_pages.escape_text(str(error))
-        print(f"{SCRIPT}: {message}", file=sys.stderr)
-        return STOPPED
+    return hillclimb_cli.run_cli(_cli_context(), VERBS, argv)
 
 
 if __name__ == "__main__":

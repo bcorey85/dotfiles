@@ -6,7 +6,6 @@ to survive compaction). TOTAL is every guarded file at once (eng-spec, its spec-
 consumes). An edit that grows past a ceiling is denied; growth only by displacement. Ceiling changes need the
 user's explicit sign-off: never raise one to make an edit fit. CLAUDE_SKIP_HOOKS skips the gate. Any error allows.
 """
-import contextlib
 import json
 import os
 import sys
@@ -99,11 +98,45 @@ def phase_paths(base):
     if os.path.islink(top) or not os.path.isdir(top):
         return []
     found = []
-    for directory, directories, names in os.walk(top):
-        for name in directories + names:
+    for directory, _directories, names in os.walk(top):
+        for name in names:
             if name.endswith(".md"):
                 found.append(os.path.join(directory, name))
     return found
+
+
+def prospective_word_count(tool, tool_input, old_words):
+    if tool == "Write":
+        content = tool_input.get("content")
+        return word_count("" if content is None or content is False else jq_string(content))
+    if tool in ("Edit", "MultiEdit"):
+        return old_words + edited_words(tool_input, "new_string") - edited_words(tool_input, "old_string")
+    return None
+
+
+def total_guarded_words(base):
+    guarded = list(eng_spec_files(base))
+    for name in AGENT_FILES:
+        extra = base + "/agents/" + name
+        if os.path.exists(extra):
+            guarded.append(extra)
+    for name in SHARED_FILES:
+        extra = base + SHARED_PREFIX + name
+        if os.path.exists(extra):
+            guarded.append(extra)
+    return word_count("".join(read_text(path) for path in guarded if os.path.isfile(path)))
+
+
+def resident_word_count(base, file_path, new_words):
+    def prospective(path):
+        return new_words if path == file_path else words_in_file(path)
+
+    spine = prospective(base + "/skills/eng-spec/SKILL.md")
+    phases = list(phase_paths(base))
+    if "/skills/eng-spec/phases/" in file_path and file_path.endswith(".md") and file_path not in phases:
+        phases.append(file_path)
+    max_phase = max((prospective(phase) for phase in phases), default=0)
+    return spine + max_phase, spine, max_phase
 
 
 def check(raw):
@@ -123,38 +156,13 @@ def check(raw):
     tool = payload.get("tool_name")
     tool = tool if isinstance(tool, str) else ""
     old_words = words_in_file(file_path)
-    if tool == "Write":
-        content = tool_input.get("content")
-        new_words = word_count("" if content is None or content is False else jq_string(content))
-    elif tool in ("Edit", "MultiEdit"):
-        new_words = old_words + edited_words(tool_input, "new_string") - edited_words(tool_input, "old_string")
-    else:
+    new_words = prospective_word_count(tool, tool_input, old_words)
+    if new_words is None:
         return
 
-    def prospective(path):
-        return new_words if path == file_path else words_in_file(path)
-
-    guarded = "\n".join(eng_spec_files(base))
-    for name in AGENT_FILES:
-        extra = base + "/agents/" + name
-        if os.path.exists(extra):
-            guarded += "\n" + extra
-    for name in SHARED_FILES:
-        extra = base + SHARED_PREFIX + name
-        if os.path.exists(extra):
-            guarded += "\n" + extra
-    # Unquoted `cat $GUARDED`: paths split on whitespace, files are concatenated before counting.
-    total = word_count("".join(read_text(path) for path in guarded.split() if os.path.isfile(path)))
+    total = total_guarded_words(base)
     new_total = total - old_words + new_words
-
-    spine = prospective(base + "/skills/eng-spec/SKILL.md")
-    phases = "\n".join(phase_paths(base))
-    if "/skills/eng-spec/phases/" in file_path and file_path.endswith(".md"):
-        phases += "\n" + file_path
-    max_phase = 0
-    for phase in phases.split():
-        max_phase = max(max_phase, prospective(phase))
-    resident = spine + max_phase
+    resident, spine, max_phase = resident_word_count(base, file_path, new_words)
 
     if resident > RESIDENT_CEILING and new_words > old_words:
         hook_input.emit_decision(
@@ -181,8 +189,12 @@ def check(raw):
 
 
 def main():
-    with contextlib.suppress(Exception):
+    try:
         check(hook_input.read_stdin_text())
+    except (json.JSONDecodeError, ValueError):
+        return 0
+    except Exception as error:
+        hook_input.emit_stderr(f"spec-budget-gate: {type(error).__name__}: {error}")
     return 0
 
 

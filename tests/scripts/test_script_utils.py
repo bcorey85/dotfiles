@@ -21,6 +21,9 @@ sys.path.insert(0, str(SCRIPT.parent))
 module_spec = importlib.util.spec_from_file_location("script_utils", SCRIPT)
 script_utils = importlib.util.module_from_spec(module_spec)
 module_spec.loader.exec_module(script_utils)
+script_core = importlib.import_module("script_core")
+finding_paths = importlib.import_module("finding_paths")
+ledger_cli = importlib.import_module("ledger_cli")
 
 
 class ItemsMissingByKeyTest(unittest.TestCase):
@@ -144,16 +147,16 @@ class MoveAsideTest(unittest.TestCase):
 
 class NamesPathTest(unittest.TestCase):
     def test_the_default_boundary_rejects_a_trailing_dot_and_the_token_boundary_accepts_it(self):
-        self.assertFalse(script_utils.names_path("app.py", "edit app.py."))
-        self.assertTrue(script_utils.names_path("app.py", "edit app.py.", as_token=True))
+        self.assertFalse(finding_paths.names_path("app.py", "edit app.py."))
+        self.assertTrue(finding_paths.names_path("app.py", "edit app.py.", as_token=True))
 
     def test_the_token_boundary_rejects_a_longer_path_or_name_around_the_path(self):
         for text in ("pkg/app.py", "app.py/x", "app.pyc", "app.py.bak", "my-app.py", "xapp.py"):
             with self.subTest(text=text):
-                self.assertFalse(script_utils.names_path("app.py", text, as_token=True))
+                self.assertFalse(finding_paths.names_path("app.py", text, as_token=True))
         for text in ("`app.py:3`", "see app.py, then", "(app.py)"):
             with self.subTest(text=text):
-                self.assertTrue(script_utils.names_path("app.py", text, as_token=True))
+                self.assertTrue(finding_paths.names_path("app.py", text, as_token=True))
 
 
 class PathCharsTest(unittest.TestCase):
@@ -208,7 +211,7 @@ class NamesPathSigilTest(unittest.TestCase):
         ]
         for path, text, as_token, expected in cases:
             with self.subTest(path=path, text=text, as_token=as_token):
-                self.assertEqual(script_utils.names_path(path, text, as_token=as_token), expected)
+                self.assertEqual(finding_paths.names_path(path, text, as_token=as_token), expected)
 
 
 class TextsNamePathTest(unittest.TestCase):
@@ -222,7 +225,7 @@ class TextsNamePathTest(unittest.TestCase):
         ]
         for texts, path, expected in cases:
             with self.subTest(texts=texts):
-                self.assertEqual(script_utils.texts_name_path(texts, path, "/repo"), expected)
+                self.assertEqual(finding_paths.texts_name_path(texts, path, "/repo"), expected)
 
 
 class TextsNamePathBySuffixTest(unittest.TestCase):
@@ -238,7 +241,7 @@ class TextsNamePathBySuffixTest(unittest.TestCase):
         ]
         for texts, path, expected in cases:
             with self.subTest(texts=texts, path=path):
-                self.assertEqual(script_utils.texts_name_path_by_suffix(texts, path, "/repo", known), expected)
+                self.assertEqual(finding_paths.texts_name_path_by_suffix(texts, path, "/repo", known), expected)
 
     def test_path_has_tail_matches_whole_path_segments_only(self):
         cases = [
@@ -249,7 +252,7 @@ class TextsNamePathBySuffixTest(unittest.TestCase):
         ]
         for path, tail, expected in cases:
             with self.subTest(path=path, tail=tail):
-                self.assertEqual(script_utils.path_has_tail(path, tail), expected)
+                self.assertEqual(finding_paths.path_has_tail(path, tail), expected)
 
     def test_a_middle_trailing_part_of_a_deep_path_is_tried(self):
         known = ["a/b/x.py", "c/x.py"]
@@ -259,7 +262,7 @@ class TextsNamePathBySuffixTest(unittest.TestCase):
         ]
         for texts, path, expected in cases:
             with self.subTest(texts=texts, path=path):
-                self.assertEqual(script_utils.texts_name_path_by_suffix(texts, path, "/repo", known), expected)
+                self.assertEqual(finding_paths.texts_name_path_by_suffix(texts, path, "/repo", known), expected)
 
     def test_texts_name_repo_file_takes_a_full_name_a_dot_slash_name_or_a_unique_trailing_part(self):
         known = ["lib/x.py", "a/dup.py", "b/dup.py"]
@@ -272,15 +275,15 @@ class TextsNamePathBySuffixTest(unittest.TestCase):
         ]
         for texts, path, expected in cases:
             with self.subTest(texts=texts, path=path):
-                self.assertEqual(script_utils.texts_name_repo_file(texts, path, "/repo", known), expected)
+                self.assertEqual(finding_paths.texts_name_repo_file(texts, path, "/repo", known), expected)
 
     def test_a_dot_slash_prefix_reads_as_the_repo_relative_path(self):
-        self.assertTrue(script_utils.texts_name_path(["- `./lib/x.py:1` wrong"], "lib/x.py", "/repo"))
-        self.assertFalse(script_utils.texts_name_path(["- `../lib/x.py:1` wrong"], "lib/x.py", "/repo"))
+        self.assertTrue(finding_paths.texts_name_path(["- `./lib/x.py:1` wrong"], "lib/x.py", "/repo"))
+        self.assertFalse(finding_paths.texts_name_path(["- `../lib/x.py:1` wrong"], "lib/x.py", "/repo"))
 
     def test_a_dot_slash_inside_a_path_is_not_cut(self):
-        self.assertEqual(["`lib/./x.py`"], script_utils.texts_relative_to(["`lib/./x.py`"], "/repo"))
-        self.assertFalse(script_utils.texts_name_path(["`lib/./x.py:1`"], "lib/x.py", "/repo"))
+        self.assertEqual(["`lib/./x.py`"], finding_paths.texts_relative_to(["`lib/./x.py`"], "/repo"))
+        self.assertFalse(finding_paths.texts_name_path(["`lib/./x.py:1`"], "lib/x.py", "/repo"))
 
 
 class NextNumberedDirTest(unittest.TestCase):
@@ -590,7 +593,7 @@ class RunRetryingTest(unittest.TestCase):
         return len(list(self.folder.glob("run-*")))
 
     def run_retrying(self, argv, attempts=4, timeout_seconds=10):
-        return script_utils.run_retrying(argv, (75,), attempts, 2, timeout_seconds, sleep=self.sleeps.append)
+        return ledger_cli.run_retrying(argv, (75,), attempts, 2, timeout_seconds, sleep=self.sleeps.append)
 
     def test_a_clean_run_is_not_repeated(self):
         done = self.run_retrying(self.plant(["0"]))
@@ -625,7 +628,7 @@ class AttemptsWithinTest(unittest.TestCase):
         cases = [(18, 3, 4), (90, 3, 8), (2, 3, 1), (3, 3, 2), (0, 3, 1), (83, 3, 7), (84, 3, 8)]
         for wait, backoff, expected in cases:
             with self.subTest(wait=wait, backoff=backoff):
-                self.assertEqual(expected, script_utils.attempts_within(wait, backoff))
+                self.assertEqual(expected, ledger_cli.attempts_within(wait, backoff))
 
 
 class LedgerFailureReasonTest(unittest.TestCase):
@@ -634,7 +637,7 @@ class LedgerFailureReasonTest(unittest.TestCase):
         for stderr, expected in cases:
             with self.subTest(stderr=stderr):
                 done = subprocess.CompletedProcess(["ledger"], 3, stdout="", stderr=stderr)
-                self.assertEqual(expected, script_utils.ledger_failure_reason(done))
+                self.assertEqual(expected, ledger_cli.ledger_failure_reason(done))
 
 
 class ReadLedgerTest(unittest.TestCase):
@@ -648,7 +651,7 @@ class ReadLedgerTest(unittest.TestCase):
         environment = unittest.mock.patch.dict(os.environ, {
             "PATH": os.pathsep.join([str(self.folder), "/usr/bin", "/bin"]),
             "CARGO_HOME": str(self.folder / "cargo"),
-            script_utils.LEDGER_BACKOFF_ENV: "0", script_utils.LEDGER_CALL_TIMEOUT_ENV: "10"})
+            ledger_cli.LEDGER_BACKOFF_ENV: "0", ledger_cli.LEDGER_CALL_TIMEOUT_ENV: "10"})
         environment.start()
         self.addCleanup(environment.stop)
 
@@ -663,22 +666,22 @@ class ReadLedgerTest(unittest.TestCase):
     def test_a_ledger_busy_for_six_tries_is_waited_for_and_its_answer_returned(self):
         self.plant('[ "$tries" -le 6 ] && { echo "cache behind" >&2; exit 75; }\necho "the answer: $*"\n')
 
-        done = script_utils.read_ledger(["yield", "--deferred"])
+        done = ledger_cli.read_ledger(["yield", "--deferred"])
 
         self.assertEqual((0, "the answer: yield --deferred\n", 7), (done.returncode, done.stdout, self.tries()))
 
     def test_another_failure_is_returned_after_one_try(self):
         self.plant('echo "broken schema" >&2\nexit 1\n')
 
-        done = script_utils.read_ledger(["yield", "--deferred"])
+        done = ledger_cli.read_ledger(["yield", "--deferred"])
 
         self.assertEqual((1, "broken schema\n", 1), (done.returncode, done.stderr, self.tries()))
 
     def test_a_ledger_that_stays_busy_raises_with_its_stderr_line_and_the_wait(self):
         self.plant('echo "cache behind: too many shard rows are not loaded yet; retry" >&2\nexit 75\n')
 
-        with self.assertRaises(script_utils.LedgerBusyError) as raised:
-            script_utils.read_ledger(["yield", "--deferred"])
+        with self.assertRaises(ledger_cli.LedgerBusyError) as raised:
+            ledger_cli.read_ledger(["yield", "--deferred"])
 
         self.assertEqual("ledger yield --deferred: cache behind: too many shard rows are not loaded yet; retry "
                          "(0 s of pauses)", str(raised.exception))
@@ -686,28 +689,28 @@ class ReadLedgerTest(unittest.TestCase):
 
     def test_the_wait_in_the_message_is_the_sum_of_the_pauses(self):
         busy = subprocess.CompletedProcess(["ledger"], 75, "", "cache behind\n")
-        with unittest.mock.patch.dict(os.environ, {script_utils.LEDGER_BACKOFF_ENV: "3"}), \
-                unittest.mock.patch.object(script_utils, "run_retrying", return_value=busy) as retrying:
+        with unittest.mock.patch.dict(os.environ, {ledger_cli.LEDGER_BACKOFF_ENV: "3"}), \
+                unittest.mock.patch.object(ledger_cli, "run_retrying", return_value=busy) as retrying:
             self.plant("exit 75\n")
-            with self.assertRaises(script_utils.LedgerBusyError) as raised:
-                script_utils.read_ledger(["yield", "--deferred"])
+            with self.assertRaises(ledger_cli.LedgerBusyError) as raised:
+                ledger_cli.read_ledger(["yield", "--deferred"])
 
         self.assertEqual("ledger yield --deferred: cache behind (84 s of pauses)", str(raised.exception))
         self.assertEqual(8, retrying.call_args.args[2])
 
     def test_a_ledger_that_never_answers_raises_busy(self):
         self.plant("exec sleep 30\n")
-        os.environ[script_utils.LEDGER_CALL_TIMEOUT_ENV] = "0.3"
+        os.environ[ledger_cli.LEDGER_CALL_TIMEOUT_ENV] = "0.3"
 
-        with self.assertRaises(script_utils.LedgerBusyError) as raised:
-            script_utils.read_ledger(["yield", "--deferred"])
+        with self.assertRaises(ledger_cli.LedgerBusyError) as raised:
+            ledger_cli.read_ledger(["yield", "--deferred"])
 
         self.assertIn("no answer within 0.3 s", str(raised.exception))
         self.assertEqual(8, self.tries())
 
     def test_no_ledger_on_path_or_in_the_cargo_folder_raises_not_installed(self):
-        with self.assertRaises(script_utils.LedgerNotInstalledError):
-            script_utils.read_ledger(["yield", "--deferred"])
+        with self.assertRaises(ledger_cli.LedgerNotInstalledError):
+            ledger_cli.read_ledger(["yield", "--deferred"])
 
     def test_the_ledger_in_the_cargo_bin_folder_answers_when_path_has_none(self):
         cargo_bin = self.folder / "cargo" / "bin"
@@ -716,7 +719,7 @@ class ReadLedgerTest(unittest.TestCase):
         stub.write_text('#!/bin/sh\necho "cargo ledger: $*"\n')
         stub.chmod(0o755)
 
-        done = script_utils.read_ledger(["yield", "--deferred"])
+        done = ledger_cli.read_ledger(["yield", "--deferred"])
 
         self.assertEqual((0, "cargo ledger: yield --deferred\n"), (done.returncode, done.stdout))
 
@@ -733,7 +736,7 @@ class MissingLedgerWarningTest(unittest.TestCase):
         self.addCleanup(environment.stop)
 
     def test_telemetry_on_with_no_ledger_names_the_jsonl_fallback(self):
-        warning = script_utils.missing_ledger_warning()
+        warning = ledger_cli.missing_ledger_warning()
 
         self.assertIn("No ledger found on PATH or in the cargo bin folder ($CARGO_HOME/bin, default ~/.cargo/bin)",
                       warning)
@@ -743,24 +746,24 @@ class MissingLedgerWarningTest(unittest.TestCase):
         del os.environ["CARGO_HOME"]
         os.environ["HOME"] = ""
 
-        self.assertIsNone(script_utils.ledger_bin())
+        self.assertIsNone(ledger_cli.ledger_bin())
 
     def test_a_directory_named_ledger_in_the_cargo_bin_folder_is_not_a_ledger(self):
         (self.folder / "cargo" / "bin" / "ledger").mkdir(parents=True)
 
-        self.assertIsNone(script_utils.ledger_bin())
+        self.assertIsNone(ledger_cli.ledger_bin())
 
     def test_telemetry_off_gives_no_warning(self):
         os.environ["CLAUDE_TOOLKIT_TELEMETRY"] = "0"
 
-        self.assertIsNone(script_utils.missing_ledger_warning())
+        self.assertIsNone(ledger_cli.missing_ledger_warning())
 
     def test_a_ledger_on_path_gives_no_warning(self):
         stub = self.folder / "ledger"
         stub.write_text("#!/bin/sh\n")
         stub.chmod(0o755)
 
-        self.assertIsNone(script_utils.missing_ledger_warning())
+        self.assertIsNone(ledger_cli.missing_ledger_warning())
 
 
 class RunProcessTest(unittest.TestCase):
@@ -1710,7 +1713,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         self.assertIsNotNone(script_utils.index_entry(self.repo, "ab.txt"))
 
     def test_a_failed_index_listing_raises_in_place_of_reading_as_not_in_the_index(self):
-        with unittest.mock.patch.object(script_utils, "git_output", return_value=None), \
+        with unittest.mock.patch.object(script_core, "git_output", return_value=None), \
                 self.assertRaises(RuntimeError):
             script_utils.index_entry(self.repo, "a.md")
 
@@ -1723,13 +1726,13 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
                 return real_git_output(repo, *args, **kwargs)
 
             with self.subTest(failing_command=failing_command), \
-                    unittest.mock.patch.object(script_utils, "head_commit", return_value=None), \
-                    unittest.mock.patch.object(script_utils, "git_output", side_effect=lookup_fails), \
+                    unittest.mock.patch.object(script_core, "head_commit", return_value=None), \
+                    unittest.mock.patch.object(script_core, "git_output", side_effect=lookup_fails), \
                     self.assertRaises(RuntimeError):
                 script_utils.head_commit_or_unborn(self.repo)
 
     def test_head_commit_or_unborn_raises_when_head_fails_but_the_branch_names_a_commit(self):
-        with unittest.mock.patch.object(script_utils, "head_commit", return_value=None), \
+        with unittest.mock.patch.object(script_core, "head_commit", return_value=None), \
                 self.assertRaises(RuntimeError):
             script_utils.head_commit_or_unborn(self.repo)
 
@@ -1759,7 +1762,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         self.assertIsNotNone(entries["naïve é.md"])
 
     def test_index_entries_of_no_paths_runs_no_git_call(self):
-        with unittest.mock.patch.object(script_utils, "git_output") as fake_git:
+        with unittest.mock.patch.object(script_core, "git_output") as fake_git:
             self.assertEqual(script_utils.index_entries(self.repo, []), {})
 
         fake_git.assert_not_called()
@@ -1802,7 +1805,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         blob = script_utils.work_tree_blob(self.repo, "a.md", keep_object=True)
         (self.repo / "a.md").write_text("coder edit\n")
 
-        with unittest.mock.patch.object(script_utils, "write_text_atomically", side_effect=OSError("disk full")):
+        with unittest.mock.patch.object(script_core, "write_text_atomically", side_effect=OSError("disk full")):
             restored = script_utils.restore_blob(self.repo, "a.md", blob)
 
         self.assertFalse(restored)
@@ -1835,7 +1838,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         (self.repo / "b.md").write_text("two edited\n")
         self.git_run("add", "b.md")
 
-        with unittest.mock.patch.object(script_utils, "restore_index_entry", return_value=False) as restore:
+        with unittest.mock.patch.object(script_core, "restore_index_entry", return_value=False) as restore:
             failed = script_utils.restore_index_entries(self.repo, entries_before)
 
         restore.assert_called_once_with(self.repo, "b.md", entries_before["b.md"])
@@ -1843,10 +1846,10 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
 
     def test_an_index_git_cannot_read_names_every_path_and_writes_none(self):
         entries_before = script_utils.index_entries(self.repo, ["a.md", "new.md"])
-        unreadable = unittest.mock.patch.object(script_utils, "index_entries",
+        unreadable = unittest.mock.patch.object(script_core, "index_entries",
                                                 side_effect=script_utils.GitCallError("no index"))
 
-        with unreadable, unittest.mock.patch.object(script_utils, "restore_index_entry") as restore:
+        with unreadable, unittest.mock.patch.object(script_core, "restore_index_entry") as restore:
             failed = script_utils.restore_index_entries(self.repo, entries_before)
 
         restore.assert_not_called()
@@ -1855,7 +1858,7 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
     def test_every_entry_unchanged_makes_no_write_and_fails_no_path(self):
         entries_before = script_utils.index_entries(self.repo, ["a.md", "new.md"])
 
-        with unittest.mock.patch.object(script_utils, "restore_index_entry", return_value=False) as restore:
+        with unittest.mock.patch.object(script_core, "restore_index_entry", return_value=False) as restore:
             failed = script_utils.restore_index_entries(self.repo, entries_before)
 
         restore.assert_not_called()
@@ -1899,22 +1902,22 @@ class CommitsSinceTest(unittest.TestCase):
         self.assertEqual([line.split(" ", 1)[1] for line in listing], ["only"])
 
     def test_an_unborn_repo_with_no_commit_before_gives_an_empty_list(self):
-        with unittest.mock.patch.object(script_utils, "head_commit_or_unborn", return_value=None), \
-                unittest.mock.patch.object(script_utils, "git_output") as git_output:
+        with unittest.mock.patch.object(script_core, "head_commit_or_unborn", return_value=None), \
+                unittest.mock.patch.object(script_core, "git_output") as git_output:
             self.assertEqual(script_utils.commits_since(self.repo, None), [])
 
         git_output.assert_not_called()
 
     def test_a_head_that_git_cannot_read_gives_none(self):
         error = script_utils.GitCallError("head unreadable")
-        with unittest.mock.patch.object(script_utils, "head_commit_or_unborn", side_effect=error), \
-                unittest.mock.patch.object(script_utils, "git_output") as git_output:
+        with unittest.mock.patch.object(script_core, "head_commit_or_unborn", side_effect=error), \
+                unittest.mock.patch.object(script_core, "git_output") as git_output:
             self.assertIsNone(script_utils.commits_since(self.repo, None))
 
         git_output.assert_not_called()
 
     def test_a_failed_git_log_gives_none_not_an_empty_list(self):
-        with unittest.mock.patch.object(script_utils, "git_output", return_value=None):
+        with unittest.mock.patch.object(script_core, "git_output", return_value=None):
             self.assertIsNone(script_utils.commits_since(self.repo, "abc123"))
 
 
@@ -1963,8 +1966,8 @@ class CommittedTextTest(unittest.TestCase):
 
     def test_a_git_failure_gives_none(self):
         self.commit_file("a.py", "x = 1\n")
-        with unittest.mock.patch.object(script_utils, "git_output", return_value=None), \
-                unittest.mock.patch.object(script_utils, "inside_git_work_tree", return_value=True):
+        with unittest.mock.patch.object(script_core, "git_output", return_value=None), \
+                unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True):
             self.assertIsNone(script_utils.committed_text(str(self.repo / "a.py")))
 
     def test_a_failed_show_of_a_listed_file_gives_none(self):
@@ -1974,8 +1977,8 @@ class CommittedTextTest(unittest.TestCase):
         def answer(folder, *arguments, **options):
             return answers[arguments[0]]
 
-        with unittest.mock.patch.object(script_utils, "git_output", side_effect=answer), \
-                unittest.mock.patch.object(script_utils, "inside_git_work_tree", return_value=True):
+        with unittest.mock.patch.object(script_core, "git_output", side_effect=answer), \
+                unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True):
             self.assertIsNone(script_utils.committed_text(str(self.repo / "a.py")))
 
 

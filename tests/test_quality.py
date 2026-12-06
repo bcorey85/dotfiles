@@ -145,10 +145,19 @@ def check_test_function(fn_node, file_reads_toolkit_md, rel_path):
                                 )
                             )
 
-    # 4. Self-mocking: 2+ patch.object on the same target with mock-only assertions
+    # 4. Self-mocking: 2+ patch.object on the same target with mock-only assertions, or 4+ patches on the same target
     if patch_targets:
         top_target, top_count = patch_targets.most_common(1)[0]
-        if top_count >= 2 and mock_asserts > 0 and mock_asserts >= total_asserts:
+        if top_count >= 4:
+            violations.append(
+                (
+                    fn_node.lineno,
+                    "TQ002",
+                    f"{rel_path}:{fn_node.lineno}: self-mocking test ({top_count} patches on "
+                    f"`{top_target}`, max 3) in {fn_node.name}",
+                )
+            )
+        elif top_count >= 2 and mock_asserts > 0 and mock_asserts >= total_asserts:
             violations.append(
                 (
                     fn_node.lineno,
@@ -190,6 +199,38 @@ def check_file(path, repo_root):
     return violations
 
 
+MAX_SCRIPT_LOC = 1000
+MAX_CLAUDE_MD_LINES = 60
+MAX_CODER_CORE_WORDS = 1310
+
+
+def check_size_caps(repo_root):
+    """Enforce hard <= 1000 LOC on toolkit scripts (zero allowlists) and startup-context ceilings."""
+    violations = []
+    for folder in (repo_root / "claude" / ".claude" / "scripts", repo_root / "claude" / ".claude" / "skills"):
+        if not folder.is_dir():
+            continue
+        for script in sorted(folder.rglob("*.py")):
+            if "__pycache__" in script.parts or "synced" in script.parts:
+                continue
+            lines = len(script.read_text(encoding="utf-8", errors="replace").splitlines())
+            if lines > MAX_SCRIPT_LOC:
+                rel = script.relative_to(repo_root)
+                violations.append((1, "size-cap", f"{rel}: {lines} lines (max {MAX_SCRIPT_LOC})"))
+    claude_md = repo_root / "claude" / ".claude" / "CLAUDE.md"
+    if claude_md.is_file():
+        lines = len(claude_md.read_text(encoding="utf-8", errors="replace").splitlines())
+        if lines > MAX_CLAUDE_MD_LINES:
+            violations.append((1, "size-cap", f"claude/.claude/CLAUDE.md: {lines} lines (max {MAX_CLAUDE_MD_LINES})"))
+    coder_core = repo_root / "claude" / ".claude" / "skills" / "coder-core" / "SKILL.md"
+    if coder_core.is_file():
+        words = len(coder_core.read_text(encoding="utf-8", errors="replace").split())
+        if words > MAX_CODER_CORE_WORDS:
+            msg = f"claude/.claude/skills/coder-core/SKILL.md: {words} words (max {MAX_CODER_CORE_WORDS})"
+            violations.append((1, "size-cap", msg))
+    return violations
+
+
 def main(argv):
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     paths = (
@@ -198,7 +239,7 @@ def main(argv):
         else sorted((repo_root / "tests" / "scripts").glob("test_*.py"))
     )
 
-    all_violations = []
+    all_violations = [] if argv else check_size_caps(repo_root)
     for path in paths:
         if path.is_dir():
             for child in sorted(path.glob("test_*.py")):

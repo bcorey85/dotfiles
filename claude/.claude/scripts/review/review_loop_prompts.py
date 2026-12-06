@@ -51,11 +51,6 @@ LATER_PHASE_RULE = (
     "unapplied and report it as a PLAN-IMPACT: "
 )
 
-HELD_FILES_RULE = (
-    "Never edit these files: another session holds uncommitted edits in them. When an issue needs one of them, skip "
-    "it and say so: "
-)
-
 RULED_OUT_CODER_RULE = "The user ruled these files out of scope. Never edit, create or delete them: "
 
 RULED_OUT_REVIEWER_RULE = "Out of scope by the user's ruling; file no finding on them: "
@@ -113,6 +108,22 @@ def run_notes_block(notes):
     return RUN_NOTES_HEADING + "\n" + notes.strip("\n")
 
 
+def _agent_reviewer_lines(repo, agent, owned, fix_diff_path, test_strategy, nearest_functions, census_base):
+    lines = []
+    if agent == "test-reviewer":
+        lines.append("Source under test: the diff's non-test files.")
+        if test_strategy:
+            lines.append(TEST_STRATEGY_RULE + test_strategy)
+    if agent == "smell-reviewer":
+        lines.append("Bound: the round-one fix diff." if fix_diff_path else "Bound: the diff under first review.")
+        if nearest_functions:
+            lines.append(nearest_functions)
+        if not fix_diff_path:
+            lines += single_caller_census.census_report_lines(repo, census_base or "HEAD", set(owned))
+            lines += ts_dead_weight.ts_dead_weight_lines(repo, census_base or "HEAD", set(owned))
+    return lines
+
+
 def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_asks=(), brief="", test_strategy="",
                     no_code_rulings=(), ruled_out=(), nearest_functions="", census_base="", run_notes=""):
     # The fix diff goes in a file the reviewer reads: inlined, a large diff runs the call past its prompt limit.
@@ -124,17 +135,7 @@ def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_ask
     if fix_diff_path:
         lines.append("Round-one fix diff (what the coder changed since the first review; read it, and review only "
                      "the owned files under Review scope (this round)): " + fix_diff_path)
-    if agent == "test-reviewer":
-        lines.append("Source under test: the diff's non-test files.")
-        if test_strategy:
-            lines.append(TEST_STRATEGY_RULE + test_strategy)
-    if agent == "smell-reviewer":
-        lines.append("Bound: the round-one fix diff." if fix_diff_path else "Bound: the diff under first review.")
-        if nearest_functions:
-            lines.append(nearest_functions)
-    if agent == "smell-reviewer" and not fix_diff_path:
-        lines += single_caller_census.census_report_lines(repo, census_base or "HEAD", set(owned))
-        lines += ts_dead_weight.ts_dead_weight_lines(repo, census_base or "HEAD", set(owned))
+    lines += _agent_reviewer_lines(repo, agent, owned, fix_diff_path, test_strategy, nearest_functions, census_base)
     if no_code_rulings:
         lines.append(NO_CODE_REVIEW_RULE)
         lines += [f"  - {script_utils.one_line(text, ISSUE_CHARS)}" for text in no_code_rulings]
@@ -181,8 +182,19 @@ def path_list(paths, list_file, in_scope=()):
     return f"{', '.join(entries)} (every path is listed in {list_file})"
 
 
+def _coder_scope_lines(files, list_dir, later_phase_files, ruled_out_files):
+    lines = ["", "Files in scope: " + path_list(files, list_dir / "files-in-scope.txt"), "", OUT_OF_SCOPE_RULE]
+    if later_phase_files:
+        listed = path_list(sorted(later_phase_files), list_dir / "later-phase-files.txt", files)
+        lines += ["", LATER_PHASE_RULE + listed]
+    if ruled_out_files:
+        listed = path_list(sorted(ruled_out_files), list_dir / "ruled-out-files.txt", files)
+        lines += ["", RULED_OUT_CODER_RULE + listed]
+    return lines
+
+
 def coder_prompt(repo, findings, small_items, files, list_dir, gate_env=(), later_phase_files=(), guidance="",
-                 held_files=(), no_code_numbers=(), named_tests=(), ruled_out_files=(), adopted_numbers=(),
+                 no_code_numbers=(), named_tests=(), ruled_out_files=(), adopted_numbers=(),
                  run_notes=""):
     """The fix coder's brief. `list_dir` is the folder that takes the full issue texts, the full small-item texts
     and each path list the brief folds."""
@@ -205,14 +217,7 @@ def coder_prompt(repo, findings, small_items, files, list_dir, gate_env=(), late
                  *listed_texts(small_items, list_dir / "small-items.txt", "small item")]
     if named_tests:
         body += ["", NAMED_TESTS_RULE + path_list(named_tests, list_dir / "named-tests.txt")]
-    body += ["", "Files in scope: " + path_list(files, list_dir / "files-in-scope.txt")]
-    body += ["", OUT_OF_SCOPE_RULE]
-    if later_phase_files:
-        body += ["", LATER_PHASE_RULE + path_list(sorted(later_phase_files), list_dir / "later-phase-files.txt", files)]
-    if held_files:
-        body += ["", HELD_FILES_RULE + path_list(sorted(held_files), list_dir / "held-files.txt", files)]
-    if ruled_out_files:
-        body += ["", RULED_OUT_CODER_RULE + path_list(sorted(ruled_out_files), list_dir / "ruled-out-files.txt", files)]
+    body += _coder_scope_lines(files, list_dir, later_phase_files, ruled_out_files)
     if guidance:
         body += ["", GUIDANCE_RULE + guidance]
     gate_env_text = plan_format.gate_env_text(list(gate_env))

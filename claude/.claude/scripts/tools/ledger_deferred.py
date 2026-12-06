@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
-import script_utils
+import ledger_cli
 
 READ_ARGS = ["yield", "--deferred"]
 WORKER_TIMEOUT_SECONDS = 120
@@ -19,14 +19,14 @@ WORKER_TIMEOUT_SECONDS = 120
 def run_worker_once():
     """Run `ledger worker --once` to bring the cache up to date. Returns None when it finished with exit 0, else the
     reason it did not."""
-    ledger = script_utils.ledger_bin()
+    ledger = ledger_cli.ledger_bin()
     try:
         worker = subprocess.run([ledger, "worker", "--once"], capture_output=True, text=True,
                                 errors="replace", timeout=WORKER_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return f"ledger worker --once: no answer within {WORKER_TIMEOUT_SECONDS} s"
     if worker.returncode != 0:
-        return f"ledger worker --once: {script_utils.ledger_failure_reason(worker)}"
+        return f"ledger worker --once: {ledger_cli.ledger_failure_reason(worker)}"
     return None
 
 
@@ -37,26 +37,26 @@ def read_after_worker(first_error):
     if worker_problem:
         return None, f"{first_error}; the worker ran and failed: {worker_problem}"
     try:
-        return script_utils.read_ledger(READ_ARGS, wait_seconds=0), None
-    except script_utils.LedgerBusyError as error:
+        return ledger_cli.read_ledger(READ_ARGS, wait_seconds=0), None
+    except ledger_cli.LedgerBusyError as error:
         return None, f"{first_error}; {error}; the worker already ran"
 
 
 def main():
     try:
-        done = script_utils.read_ledger(READ_ARGS)
-    except script_utils.LedgerNotInstalledError:
+        done = ledger_cli.read_ledger(READ_ARGS)
+    except ledger_cli.LedgerNotInstalledError:
         print("deferred: not tracked (ledger not installed)")
         return 0
-    except script_utils.LedgerBusyError as first_error:
+    except ledger_cli.LedgerBusyError as first_error:
         done, reason = read_after_worker(first_error)
         if done is None:
             print(f"deferred: not read ({reason})")
-            return script_utils.LEDGER_BUSY_EXIT
+            return ledger_cli.LEDGER_BUSY_EXIT
 
     if done.returncode != 0:
         print(done.stderr, end="", file=sys.stderr)
-        print(f"deferred: not read ({script_utils.ledger_failure_reason(done)})")
+        print(f"deferred: not read ({ledger_cli.ledger_failure_reason(done)})")
         return done.returncode
 
     print(done.stdout, end="")

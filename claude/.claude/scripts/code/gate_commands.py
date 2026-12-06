@@ -16,7 +16,7 @@ import pytest_config
 import script_utils
 from linked_installs import VENV_FOLDERS
 from plan_verification import verification_command
-from shell_command import resolved_command_words
+from shell_command import closed_segment_words, resolved_command_words
 from source_paths import SCRIPT_SUFFIXES, is_runnable_test_file
 
 # The plan argument that stands for a task with no plan file.
@@ -180,10 +180,9 @@ def listed_commands(repo_dir, phase_section):
 def listed_words(listed):
     # The words of each listed command, leaving out one the shell splitter cannot read.
     for command in listed:
-        try:
-            yield shlex.split(command)
-        except ValueError:
-            continue
+        words = closed_segment_words(command)
+        if words is not None:
+            yield words
 
 
 def chains_a_command(words):
@@ -553,7 +552,8 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None):
     commands = []
     for package_dir, package_paths in by_package.items():
         commands += script_package_commands(repo_dir, package_dir, package_paths, derives_js_tests)
-    listed_cargo = [command for command in listed if runs_cargo(command)]
+    listed_cargo = [command for command in listed if runs_cargo(command)
+                    and not check_scope.runs_whole_check(command, str(repo_dir))]
     lists_clippy = any(check_scope.runs_cargo_clippy(command) for command in listed_cargo)
     if not listed_cargo:
         commands += cargo_commands(repo_dir, paths, derives_cargo_tests)

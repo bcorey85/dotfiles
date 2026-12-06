@@ -203,8 +203,8 @@ def main():
         if unchanged:
             sys.stdout.write(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "PreToolUse", "additionalContext": context_text(unchanged)}}))
-    except Exception:
-        pass
+    except Exception as error:
+        print(f"deferred-push-check: {type(error).__name__}: {error}", file=sys.stderr)
     sys.exit(0)
 
 

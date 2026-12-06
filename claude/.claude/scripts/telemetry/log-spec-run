@@ -88,4 +88,4 @@ fi
 
 "$script_dir/telemetry_enabled.sh" 2>/dev/null || exit 0
 
-printf '%s\n' "$json" | bash "$script_dir/ledger-write" spec_run
+printf '%s\n' "$json" | bash "$script_dir/ledger-write" --fallback spec_run

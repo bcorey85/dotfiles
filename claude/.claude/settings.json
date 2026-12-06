@@ -299,10 +299,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/claudemd_linecount.py"
-          },
-          {
-            "type": "command",
             "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/comment_bloat_gate.py"
           },
           {

@@ -393,6 +393,24 @@ class LedgerWriteTest(unittest.TestCase):
                 self.assertIn("usage: ledger-write <type>", done.stdout)
                 self.assertEqual(fake_ledger.recorded_rows(self.ledger_env), [])
 
+    def test_fallback_writes_locally_and_exits_zero_when_ledger_fails(self):
+        failing_cargo = self.temp_root / "failing-cargo"
+        (failing_cargo / "bin").mkdir(parents=True)
+        failing_ledger = failing_cargo / "bin" / "ledger"
+        failing_ledger.write_text("#!/usr/bin/env bash\necho 'database is locked' >&2\nexit 1\n")
+        failing_ledger.chmod(0o755)
+        extra_env = {"CARGO_HOME": str(failing_cargo)}
+
+        for row_type in ("scan_run", "spec_run"):
+            with self.subTest(row_type=row_type):
+                script, args, file_name, expected_fields = CASES[row_type]
+                done = self.run_script(script, args, extra_env=extra_env)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn("ledger write exit 1", done.stderr)
+                row = self.logged_rows(file_name)[-1]
+                for key, value in expected_fields.items():
+                    self.assertEqual(row[key], value)
+
 
 if __name__ == "__main__":
     unittest.main()

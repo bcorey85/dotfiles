@@ -27,14 +27,12 @@ Exit codes: 0 ok or a clean stop, 1 bad input (nothing was written), 2 a writer 
 """
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
@@ -42,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import change_added_ranges
 import clone_pairs
+import file_lock
 import handoff_files
 import numstat
 import plan_format
@@ -509,8 +508,7 @@ def load_written_state():
 def locked_state_file():
     path = written_state_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_suffix(".lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with file_lock.hold_exclusive(path.with_suffix(".lock"), 30):
         yield path
 
 
@@ -527,9 +525,7 @@ def record_written(input_path, digest):
         for oldest in list(state)[:-MAX_STATE_INPUTS]:
             del state[oldest]
 
-        with tempfile.NamedTemporaryFile("w", dir=path.parent, suffix=".tmp", delete=False) as staged:
-            staged.write(json.dumps(state))
-        os.replace(staged.name, path)
+        script_utils.write_text_atomically(path, json.dumps(state))
 
 
 class RowCounts(NamedTuple):

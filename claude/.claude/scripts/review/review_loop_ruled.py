@@ -1,12 +1,11 @@
 """review_loop_ruled.py: what a review loop does with asks it drops, with findings the user already ruled on, and with
 a coder's edit to an approval-only file (it reverts the edit and reports it; each finding on that file becomes an
 approval ask carrying the wanted change; user-only unless `session_rules_approval_path`), as a mixin
-for `LoopRun`. The one exception is an edit to the scripts
-CLAUDE.md that only adds or updates owner bullets (`owner_lines.owner_lines_only`) under a standing ruling that covered
-owner lines before the pass: it stays and is reported in the dropped asks. The host class holds asks, plan_impacts,
+for `LoopRun`. The one exception is an edit to the scripts CLAUDE.md under a standing ruling before the pass: it stays
+and is reported in the dropped asks. The host class holds asks, plan_impacts,
 resolved_texts, files_touched, repo and plan (the plan's path in repo, or ""), and provides `add_ask`. The mixin sets
-`owner_file_before` (the scripts CLAUDE.md text before the latest pass) and `owner_line_ruling` (the ruling read
-before it) on the host. The caller sets `row_identity` (the run's lane, scope and phase) before the run files an ask;
+`owner_line_ruling` (the ruling read before the latest pass) on the host. The caller sets `row_identity` (the run's
+lane, scope and phase) before the run files an ask;
 each approval or wanted-change ask is saved with it and put back with it by a later run (`ask_identities`)."""
 import dataclasses
 import pathlib
@@ -16,7 +15,6 @@ from typing import NamedTuple
 import coder_report
 import handback
 import handback_store
-import hook_input
 import owner_lines
 import plan_format
 import review_loop_ruled_out
@@ -32,6 +30,7 @@ from approval_asks_store import (
     wanted_entry,
     write_saved_asks,
 )
+from finding_paths import path_has_tail, path_in_repo
 from finding_record import parse_finding
 from format_files import PROMPT_MARKDOWN_NAMES
 from review_asks import ask_question, rejected_ask_text
@@ -53,7 +52,6 @@ from review_loop_findings import (
 from review_loop_packet import located
 from review_loop_prompts import user_ruled_issue
 from ruled_change_text import is_no_code_finding, ruled_note
-from script_utils import path_has_tail, path_in_repo
 from source_paths import is_doc_path
 
 # The fix coder's agent name: the gate of its plan impacts and of its approval asks.
@@ -267,9 +265,7 @@ class RuledFindings:
         self.approval_head_before = None  # the commit HEAD named before the latest coder pass
         self.approval_snapshot_ok = False  # whether the latest snapshot could list the repo's files
         self.approval_unhashed = set()  # approval-only files the latest snapshot could not hash or index-read
-        # work-tree text of the scripts CLAUDE.md before the latest pass (None: absent, unhashed, unreadable, unlisted)
-        self.owner_file_before = None
-        # the standing ruling that covers owner lines, read before the latest pass (None: none, or no such file)
+        # the standing ruling that covers scripts CLAUDE.md, read before the latest pass (None: none, or no such file)
         self.owner_line_ruling = None
         # each wanted-change ask on the list, saved with the paths (shape: `read_saved_asks`)
         self.wanted_entries = []
@@ -571,19 +567,13 @@ class RuledFindings:
         return self.approval_blobs.get(path)
 
     def keeps_owner_line_edit(self, path):
-        """True when the pass's edit to `path` stays: `path` is the scripts CLAUDE.md, a standing ruling covered owner
-        lines before the pass, and the edit only adds or updates owner bullets. The kept edit is reported in the
-        dropped asks. Fail closed: a missing ruling, missing pre-pass text, an unreadable file, or an index entry or
-        commit whose content differs from the work tree returns False, and the edit is reverted. It touches neither the
-        index nor HEAD."""
+        """True when the pass's edit to `path` stays: `path` is the scripts CLAUDE.md, a standing ruling covered it
+        before the pass, and the staged/committed content matches the work tree. The kept edit is reported in the
+        dropped asks. Fail closed: a missing ruling, missing pre-pass file, or an index entry or commit whose content
+        differs from the work tree returns False, and the edit is reverted. It touches neither the index nor HEAD."""
         if path != owner_lines.SCRIPTS_CLAUDE_MD:
             return False
-        if self.owner_line_ruling is None or self.owner_file_before is None:
-            return False
-        after = hook_input.read_file_text(Path(self.repo) / path)
-        if after is None:
-            return False
-        if not owner_lines.owner_lines_only(self.owner_file_before, after):
+        if self.owner_line_ruling is None or self.approval_blobs.get(path) is None:
             return False
         if not self.staged_and_committed_match_work_tree(path):
             return False
@@ -676,7 +666,6 @@ class RuledFindings:
         scripts CLAUDE.md is listed, also saves its text and the standing ruling that covers owner lines, both read
         before the pass so a ruling the pass writes grants nothing to that same pass; a malformed ruling line raises
         PlanFormatError."""
-        self.owner_file_before = None
         self.owner_line_ruling = None
         self.approval_blobs = {}
         self.approval_index_entries = {}
@@ -701,10 +690,6 @@ class RuledFindings:
             self.approval_blobs[path] = blob
             self.approval_index_entries[path] = entries[path]
         if self.approval_blobs.get(owner_lines.SCRIPTS_CLAUDE_MD) is None:
-            return
-        self.owner_file_before = hook_input.read_file_text(Path(self.repo) / owner_lines.SCRIPTS_CLAUDE_MD)
-        if self.owner_file_before is None:
-            # Fail closed: with no pre-pass text the edit is reverted as before.
             return
         self.owner_line_ruling = self.standing_ruling_covering(standing_rulings.COVERS_OWNER_LINES)
 

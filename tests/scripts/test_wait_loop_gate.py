@@ -37,8 +37,8 @@ def run_command(command, subagent=True, agent_type="coder", in_background=False)
 
 
 class WaitLoopGateTest(unittest.TestCase):
-    def assert_denied(self, command):
-        finished = run_command(command)
+    def assert_denied(self, command, subagent=True):
+        finished = run_command(command, subagent)
         self.assertEqual(finished.returncode, 0)
         decision = json.loads(finished.stdout)["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
@@ -221,6 +221,18 @@ class WaitLoopGateTest(unittest.TestCase):
         self.assert_passes('pkill -xf "sleep 30"', subagent=False)
         seat = {"agent_type": "claude", "tool_input": {"command": "killall node"}}
         self.assertEqual(run_hook(json.dumps(seat)).stdout, "")
+
+    def test_self_matching_pgrep_wait_loop_denied_in_main_and_subagent(self):
+        for command in (
+            'until grep -q . LOG && ! pgrep -f "run_round3.sh" >/dev/null; do sleep 10; done',
+            "until ! pgrep -f 'drive2.py round2'; do sleep 20; done &",
+        ):
+            for subagent in (False, True):
+                with self.subTest(command=command, subagent=subagent):
+                    reason = self.assert_denied(command, subagent=subagent)
+                    self.assertIn("kill -0", reason)
+        self.assert_passes('until ! pgrep -f "[r]un_round3.sh"; do sleep 10; done', subagent=False)
+        self.assert_passes('pgrep -f "run_round3.sh"', subagent=False)
 
     def test_garbage_stdin_passes(self):
         for stdin in ("", "not json", "[1, 2]", '{"agent_id": "x", "tool_input": null}',

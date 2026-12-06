@@ -37,6 +37,7 @@ from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import code_wait
+import file_lock
 import handback_hook
 import handback_store
 import hook_input
@@ -91,6 +92,8 @@ from review_loop_prompt_file import (
 )
 
 STATE_NAME = reviewer_dispatch.LAUNCH_STATE_NAME
+LAUNCH_LOCK_NAME = "launch.lock"
+LAUNCH_LOCK_TIMEOUT_SECONDS = 30
 AGENT_PREFIX = "review-script-"
 DEFAULT_HANDOFF = "Review the working tree against HEAD."
 FAST_MODEL = "haiku"
@@ -370,34 +373,24 @@ def check_files_exist(repo, paths, base):
         raise LaunchError(f"--file names no file in {repo}: {', '.join(missing)}")
 
 
-def header_pairs(options, base, paths, findings_file, ruled_out=(), adopted=None, given_base=None, plan="", repo="",
-                 run_notes_copy=None):
-    # A launch with no --fix still runs fix-first when adopted rulings come back as findings (`findings_file` is set).
-    mode = "fix-first" if options.fix or findings_file else "review-first"
-    pairs = [("mode", mode), ("caller", options.skill), ("lane", options.lane)]
-    if plan:
-        pairs.append((PLAN_KEY, plan))
-        # reviewer_dispatch.plan_arguments passes --plan only when the header holds both plan and repo.
-        pairs.append((REPO_KEY, str(repo)))
-    if base:
-        pairs.append((BASE_KEY, base))
-    if given_base:
-        pairs.append((GIVEN_BASE_KEY, given_base))
-    if paths:
-        pairs.append((FILES_KEY, LIST_SEPARATOR.join(paths)))
-    if ruled_out:
-        pairs.append((RULED_OUT_FILES_KEY, LIST_SEPARATOR.join(ruled_out)))
-    if findings_file:
-        pairs.append((FINDINGS_KEY, str(findings_file)))
-    if findings_file and options.user_ruled:
+def _finding_header_pairs(options, findings_file, adopted):
+    if not findings_file:
+        return []
+    pairs = [(FINDINGS_KEY, str(findings_file))]
+    if options.user_ruled:
         pairs.append((USER_RULED_HEADER_KEY, LIST_SEPARATOR.join(str(number) for number in options.user_ruled)))
         ruled_at = plan_format.ruled_at_now()
         pairs.append((USER_RULED_AT_KEY, ruled_at))
-    if findings_file and adopted:
+    if adopted:
         rows = [{"number": number, **ruling._asdict()} for number, ruling in adopted.items()]
         pairs.append((ADOPTED_HEADER_KEY, json.dumps(rows)))
-    if findings_file and options.session_ruled:
+    if options.session_ruled:
         pairs.append((SESSION_RULED_HEADER_KEY, LIST_SEPARATOR.join(str(number) for number in options.session_ruled)))
+    return pairs
+
+
+def _option_header_pairs(options, run_notes_copy):
+    pairs = []
     if options.no_review:
         pairs.append((NO_REVIEW_KEY, YES))
     if options.fast:
@@ -416,6 +409,28 @@ def header_pairs(options, base, paths, findings_file, ruled_out=(), adopted=None
         pairs.append((FIX_ROUNDS_KEY, str(options.fix_rounds)))
     if options.post_cap_passes:
         pairs.append((POST_CAP_PASSES_KEY, options.post_cap_passes))
+    return pairs
+
+
+def header_pairs(options, base, paths, findings_file, ruled_out=(), adopted=None, given_base=None, plan="", repo="",
+                 run_notes_copy=None):
+    # A launch with no --fix still runs fix-first when adopted rulings come back as findings (`findings_file` is set).
+    mode = "fix-first" if options.fix or findings_file else "review-first"
+    pairs = [("mode", mode), ("caller", options.skill), ("lane", options.lane)]
+    if plan:
+        pairs.append((PLAN_KEY, plan))
+        # reviewer_dispatch.plan_arguments passes --plan only when the header holds both plan and repo.
+        pairs.append((REPO_KEY, str(repo)))
+    if base:
+        pairs.append((BASE_KEY, base))
+    if given_base:
+        pairs.append((GIVEN_BASE_KEY, given_base))
+    if paths:
+        pairs.append((FILES_KEY, LIST_SEPARATOR.join(paths)))
+    if ruled_out:
+        pairs.append((RULED_OUT_FILES_KEY, LIST_SEPARATOR.join(ruled_out)))
+    pairs += _finding_header_pairs(options, findings_file, adopted)
+    pairs += _option_header_pairs(options, run_notes_copy)
     return pairs
 
 
@@ -458,6 +473,23 @@ def packet_args(options, launch_file):
     return [*args, "--lane", options.lane, "--launch", str(launch_file)]
 
 
+def _relaunch_option_args(options, run_notes_copy):
+    args = []
+    if options.fast:
+        args.append("--fast")
+    if options.deep:
+        args.append("--deep")
+    if options.ci_gate:
+        args += ["--ci-gate", options.ci_gate]
+    for gate in options.skip_gates:
+        args += ["--skip-gate", gate]
+    for test_command in options.tests:
+        args += ["--test", test_command]
+    if run_notes_copy:
+        args += ["--run-notes", str(run_notes_copy)]
+    return args
+
+
 def relaunch_args(options, repo, paths, handoff_file, ruled_out=(), plan="", run_notes_copy=None):
     """The flags a later fix run of this review carries: the same repo, range, plan, files, ruled-out files,
     reviewer model, CI gate, skipped gates, run notes, lane, handoff and test commands. `--fix`, `--also-fix`,
@@ -472,18 +504,7 @@ def relaunch_args(options, repo, paths, handoff_file, ruled_out=(), plan="", run
         args += ["--file", path]
     for path in ruled_out:
         args += ["--ruled-out", path]
-    if options.fast:
-        args.append("--fast")
-    if options.deep:
-        args.append("--deep")
-    if options.ci_gate:
-        args += ["--ci-gate", options.ci_gate]
-    for gate in options.skip_gates:
-        args += ["--skip-gate", gate]
-    for test_command in options.tests:
-        args += ["--test", test_command]
-    if run_notes_copy:
-        args += ["--run-notes", str(run_notes_copy)]
+    args += _relaunch_option_args(options, run_notes_copy)
     return [*args, "--lane", options.lane, "--handoff", str(handoff_file)]
 
 
@@ -720,11 +741,7 @@ def fix_run_findings(options, repo):
                           left.adopted)
 
 
-def command_launch(argv, loop_script):
-    """Runs the launch. The /review and /fix skills run it with `--detach`: it returns at once and prints the
-    `code_wait.py review --loop` command that waits for the loop. Without `--detach` it waits for the loop's first
-    reviewer request or its end."""
-    options = launch_arguments(argv)
+def _validate_launch_env(options):
     # The --fix launch of the printed line clears before the session, repo and file checks, so a launch that fails
     # below still lets the fork report the failure.
     if options.fix:
@@ -733,11 +750,54 @@ def command_launch(argv, loop_script):
     if not session_id:
         raise LaunchError("CLAUDE_CODE_SESSION_ID is not set, so the review loop cannot be tied to this session. "
                           "Nothing was launched. Tell the user.")
-
     found_root = script_utils.repo_root(options.repo or os.getcwd())
     if found_root is None:
         raise LaunchError(f"{options.repo or os.getcwd()} is not inside a git work tree")
-    repo = found_root.resolve()
+    return session_id, found_root.resolve()
+
+
+def _refuse_empty_review_scope(repo, base, plan, changed, scoped):
+    since = f"since {base}" if base else "against HEAD"
+    if changed and not scoped:
+        raise LaunchError(f"every changed file {since} is under the plan folder {plan_format.plan_folder(plan)}, "
+                          "which holds plan documents, not the change, so the review scope is empty and no "
+                          "reviewer would read anything. Nothing was launched. Name a file with --file to "
+                          "review it.")
+    if changed:
+        outside_plan = f" outside the plan folder {plan_format.plan_folder(plan)}" if scoped != changed else ""
+        raise LaunchError(f"every changed file {since}{outside_plan} was given to --ruled-out, so the review scope "
+                          "is empty and no reviewer would read anything. Nothing was launched.")
+    if base:
+        raise LaunchError(f"the branch in {repo} has no changes of its own {since}, so the review scope is "
+                          "empty and no reviewer would read anything. Nothing was launched.")
+    raise LaunchError(f"the working tree of {repo} has no changes {since}, so the review scope is empty and no "
+                      "reviewer would read anything. Nothing was launched. To review committed work, start a "
+                      "fresh `/review base=<ref>`: a `/review resume` launches nothing when no run is pending.")
+
+
+def _wait_for_launch(options, loop_dir, loop):
+    if options.detach:
+        wait_command = code_wait.launched_review_command(loop_dir)
+        print(f"The review loop started. Run `{wait_command}` now, again while it prints `Still working`.")
+        return 0
+    dispatch_lines = reviewer_dispatch.wait_for_step(loop_dir, lambda: loop.poll() is None)
+    if dispatch_lines is not None:
+        print("\n".join(dispatch_lines))
+        return 0
+    try:
+        packet_command = reviewer_dispatch.packet_command(loop_dir)
+    except reviewer_dispatch.ManifestError as error:
+        raise LaunchError(str(error)) from error
+    print(f"The review loop script exited {loop.returncode}. Run `{packet_command}` now.")
+    return 0
+
+
+def command_launch(argv, loop_script):
+    """Runs the launch. The /review and /fix skills run it with `--detach`: it returns at once and prints the
+    `code_wait.py review --loop` command that waits for the loop. Without `--detach` it waits for the loop's first
+    reviewer request or its end."""
+    options = launch_arguments(argv)
+    session_id, repo = _validate_launch_env(options)
 
     # The fork writes its stop, and the relay reads it, in the run folder of the starting directory, not of --repo.
     run_folder = code_wait.phase_dir_or_none(pathlib.Path.cwd())
@@ -766,22 +826,7 @@ def command_launch(argv, loop_script):
         raise LaunchError(f"every finding in {options.fix} was left out: a recorded ruling already settled each plan "
                           "impact, and there is nothing else to fix or review. Nothing was launched.")
     if not findings and not in_scope:
-        since = f"since {base}" if base else "against HEAD"
-        if changed and not scoped:
-            raise LaunchError(f"every changed file {since} is under the plan folder {plan_format.plan_folder(plan)}, "
-                              "which holds plan documents, not the change, so the review scope is empty and no "
-                              "reviewer would read anything. Nothing was launched. Name a file with --file to "
-                              "review it.")
-        if changed:
-            outside_plan = f" outside the plan folder {plan_format.plan_folder(plan)}" if scoped != changed else ""
-            raise LaunchError(f"every changed file {since}{outside_plan} was given to --ruled-out, so the review scope "
-                              "is empty and no reviewer would read anything. Nothing was launched.")
-        if base:
-            raise LaunchError(f"the branch in {repo} has no changes of its own {since}, so the review scope is "
-                              "empty and no reviewer would read anything. Nothing was launched.")
-        raise LaunchError(f"the working tree of {repo} has no changes {since}, so the review scope is empty and no "
-                          "reviewer would read anything. Nothing was launched. To review committed work, start a "
-                          "fresh `/review base=<ref>`: a `/review resume` launches nothing when no run is pending.")
+        _refuse_empty_review_scope(repo, base, plan, changed, scoped)
 
     state_dir = script_utils.git_path(repo, STATE_NAME)
     if options.run_notes:
@@ -789,55 +834,48 @@ def command_launch(argv, loop_script):
             read_run_notes_file(options.run_notes)
         except PromptFileError as error:
             raise LaunchError(f"--run-notes {error}") from error
-    stop_earlier_loops(state_dir, repo, options.skill)
-    agent_id = f"{AGENT_PREFIX}{script_utils.sortable_unique_id()}"
-    loop_dir = script_run_dir(state_dir, agent_id)
-    loop_dir.mkdir(parents=True, exist_ok=True)
-    findings_file = loop_dir / FINDINGS_JSON if findings else None
-    if findings_file:
-        write_findings(findings_file, findings)
-    given_base = base_resolution.given_if_moved() if base_resolution else None
-    run_notes_copy = copy_run_notes(options.run_notes, loop_dir) if options.run_notes else None
-    pairs = header_pairs(options, base, paths, findings_file, ruled_out, found.adopted, given_base, plan, repo,
-                         run_notes_copy)
-    prompt = render_prompt(pairs, handoff)
-    prompt_file, log_path = write_script_prompt(state_dir, agent_id, prompt)
-    handoff_file = loop_dir / HANDOFF_NAME
-    script_utils.write_text_atomically(handoff_file, handoff)
-    launch_file = loop_dir / reviewer_dispatch.LAUNCH_FILE
-    launch_record = {reviewer_dispatch.PACKET_ARGS_KEY: packet_args(options, launch_file),
-                     RELAUNCH_KEY: relaunch_args(options, repo, paths, handoff_file, ruled_out, plan,
-                                                 run_notes_copy),
-                     USER_RULED_RECORD_KEY: user_ruled,
-                     reviewer_dispatch.LAUNCH_BRANCH_KEY: script_utils.current_branch(repo),
-                     reviewer_dispatch.LAUNCH_TIME_KEY: time.time(),
-                     reviewer_dispatch.LAUNCH_DETACH_KEY: options.detach}
-    script_utils.write_text_atomically(launch_file, json.dumps(launch_record) + "\n")
-    consume_run_folder_inputs(repo, options)
-    record_resume_loop(repo, loop_dir)
-    print(f"The review loop runs as a script; its log is {log_path}")
-    sys.stdout.flush()
 
-    handback_hook.record_script_dispatch(session_id, repo, no_review=options.no_review)
-    command = loop_script_command(loop_script, repo, state_dir, session_id, agent_id, prompt_file,
-                                  gate_commands=options.tests, reviewers=REVIEWERS_MAIN,
-                                  gates_every_run=bool(options.tests))
-    with log_path.open("w") as log:
-        loop = subprocess.Popen(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                start_new_session=True)
-    script_utils.write_text_atomically(loop_dir / reviewer_dispatch.PID_FILE, f"{loop.pid}\n")
-    if options.detach:
-        wait_command = code_wait.launched_review_command(loop_dir)
-        print(f"The review loop started. Run `{wait_command}` now, again while it prints `Still working`.")
-        return 0
-
-    dispatch_lines = reviewer_dispatch.wait_for_step(loop_dir, lambda: loop.poll() is None)
-    if dispatch_lines is not None:
-        print("\n".join(dispatch_lines))
-        return 0
+    state_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = state_dir / LAUNCH_LOCK_NAME
     try:
-        packet_command = reviewer_dispatch.packet_command(loop_dir)
-    except reviewer_dispatch.ManifestError as error:
+        with file_lock.hold_exclusive(lock_path, LAUNCH_LOCK_TIMEOUT_SECONDS):
+            stop_earlier_loops(state_dir, repo, options.skill)
+            agent_id = f"{AGENT_PREFIX}{script_utils.sortable_unique_id()}"
+            loop_dir = script_run_dir(state_dir, agent_id)
+            loop_dir.mkdir(parents=True, exist_ok=True)
+            findings_file = loop_dir / FINDINGS_JSON if findings else None
+            if findings_file:
+                write_findings(findings_file, findings)
+            given_base = base_resolution.given_if_moved() if base_resolution else None
+            run_notes_copy = copy_run_notes(options.run_notes, loop_dir) if options.run_notes else None
+            pairs = header_pairs(options, base, paths, findings_file, ruled_out, found.adopted, given_base, plan, repo,
+                                 run_notes_copy)
+            prompt = render_prompt(pairs, handoff)
+            prompt_file, log_path = write_script_prompt(state_dir, agent_id, prompt)
+            handoff_file = loop_dir / HANDOFF_NAME
+            script_utils.write_text_atomically(handoff_file, handoff)
+            launch_file = loop_dir / reviewer_dispatch.LAUNCH_FILE
+            launch_record = {reviewer_dispatch.PACKET_ARGS_KEY: packet_args(options, launch_file),
+                             RELAUNCH_KEY: relaunch_args(options, repo, paths, handoff_file, ruled_out, plan,
+                                                         run_notes_copy),
+                             USER_RULED_RECORD_KEY: user_ruled,
+                             reviewer_dispatch.LAUNCH_BRANCH_KEY: script_utils.current_branch(repo),
+                             reviewer_dispatch.LAUNCH_TIME_KEY: time.time(),
+                             reviewer_dispatch.LAUNCH_DETACH_KEY: options.detach}
+            script_utils.write_text_atomically(launch_file, json.dumps(launch_record) + "\n")
+            consume_run_folder_inputs(repo, options)
+            record_resume_loop(repo, loop_dir)
+            print(f"The review loop runs as a script; its log is {log_path}")
+            sys.stdout.flush()
+
+            handback_hook.record_script_dispatch(session_id, repo, no_review=options.no_review)
+            command = loop_script_command(loop_script, repo, state_dir, session_id, agent_id, prompt_file,
+                                          gate_commands=options.tests, reviewers=REVIEWERS_MAIN,
+                                          gates_every_run=bool(options.tests))
+            with log_path.open("w") as log:
+                loop = subprocess.Popen(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=log,
+                                        stderr=subprocess.STDOUT, start_new_session=True)
+            script_utils.write_text_atomically(loop_dir / reviewer_dispatch.PID_FILE, f"{loop.pid}\n")
+    except file_lock.LockTimeoutError as error:
         raise LaunchError(str(error)) from error
-    print(f"The review loop script exited {loop.returncode}. Run `{packet_command}` now.")
-    return 0
+    return _wait_for_launch(options, loop_dir, loop)

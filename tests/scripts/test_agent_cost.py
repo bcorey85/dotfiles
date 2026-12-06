@@ -283,6 +283,20 @@ class AgentCostTest(unittest.TestCase):
 
         self.assertEqual(list(table_rows(spend_report.stdout)), ["agent-a"])
 
+    def test_missing_flag_value_exits_2_instead_of_looping(self):
+        for flag in ("--days", "--since", "--by", "--repo"):
+            with self.subTest(flag=flag):
+                finished = subprocess.run([str(SCRIPT), flag], capture_output=True, text=True, timeout=5)
+                self.assertEqual(finished.returncode, 2)
+
+    def test_spend_with_zero_cost_does_not_divide_by_zero(self):
+        self.plant(priced("run-1", agent="agent-a", cost="0"))
+
+        spend_report = self.run_script("--spend")
+
+        self.assertEqual(spend_report.returncode, 0, spend_report.stderr)
+        self.assertEqual(table_rows(spend_report.stdout)["agent-a"][6], "0.0%")
+
 
 if __name__ == "__main__":
     unittest.main()

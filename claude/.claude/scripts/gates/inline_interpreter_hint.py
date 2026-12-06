@@ -215,10 +215,18 @@ def emit_capped_rewrite(tool_input):
         "hookEventName": "PreToolUse", "permissionDecisionReason": reason, "updatedInput": updated_input}}))
 
 
+DISABLED_ENV_FALSE = {"", "0", "false", "no"}
+
+
+def background_tasks_disabled():
+    return os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "").strip().lower() not in DISABLED_ENV_FALSE
+
+
 def runs_in_foreground(payload):
     """True for a main session's Bash call without run_in_background. A subagent (agent_id set) waits on its own
-    tests, so it never gets the foreground full-suite deny."""
-    if payload.get("agent_id"):
+    tests, and a session with CLAUDE_CODE_DISABLE_BACKGROUND_TASKS set has no run_in_background parameter, so neither
+    gets the foreground full-suite deny."""
+    if payload.get("agent_id") or background_tasks_disabled():
         return False
     return not tool_call_flags.runs_in_background(payload.get("tool_input") or {})
 
@@ -261,8 +269,8 @@ def main():
             emit_capped_rewrite(payload["tool_input"])
         elif cap_available and memory_cap_scope.uncapped_test_run(command):
             hook_input.emit_decision("deny", memory_cap_scope.DENY_TEXT)
-    except Exception:
-        pass
+    except Exception as error:
+        print(f"inline-interpreter-hint: {type(error).__name__}: {error}", file=sys.stderr)
     sys.exit(0)
 
 

@@ -8,6 +8,7 @@ import sys
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
+import finding_paths
 import handback
 import plan_format
 import script_utils
@@ -474,7 +475,7 @@ def names_absent_file(repo, tree_paths, finding):
         return False
     if finding.bare:
         return False
-    return not any(script_utils.path_has_tail(known, path) for known in tree_paths)
+    return not any(finding_paths.path_has_tail(known, path) for known in tree_paths)
 
 
 def plan_change_items(items):

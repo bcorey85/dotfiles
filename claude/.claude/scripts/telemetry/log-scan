@@ -89,4 +89,4 @@ fi
 "$script_dir/telemetry_enabled.sh" 2>/dev/null || exit 0
 
 payload=$(jq -c 'del(.note) | with_entries(.key |= ({"branch": "branch_key"}[.] // .))' <<< "$json")
-printf '%s\n' "$payload" | bash "$script_dir/ledger-write" scan_run
+printf '%s\n' "$payload" | bash "$script_dir/ledger-write" --fallback scan_run

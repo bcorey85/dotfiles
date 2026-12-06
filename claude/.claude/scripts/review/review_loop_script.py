@@ -64,7 +64,6 @@ review_loop_packet.py writes the packet and the hand-back rows.
 Not covered: the second-order caller supplement and the critical-blocker judgment (a reviewer routes it as an ask).
 """
 
-import hashlib
 import pathlib
 import sys
 import typing
@@ -74,11 +73,11 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 STALE_PROSE_LOG = "stale-prose.log"
 sys.path[:0] = [str(SCRIPT_DIR.parent / folder) for folder in (".", "review", "code", "lib", "telemetry")]
 import coder_gate
+import finding_paths
 import format_files
 import full_check
 import full_check_gate
 import handback
-import loop_transcript
 import plan_format
 import review_loop_outside_writes
 import review_loop_ruled_out
@@ -110,7 +109,6 @@ from review_loop_final_read import FinalRead
 from review_loop_findings import (
     PLAN_CHANGE_YES,
     POINTER_ASK_REASON,
-    UNLOCATED,
     absent_file_split,
     finding_records,
     matches_any_finding,
@@ -121,7 +119,6 @@ from review_loop_findings import (
     report_says_no_findings,
     ruled_plan_split,
 )
-from review_loop_fix_induced import fix_induced_tag, previous_fix_ranges
 from review_loop_intake import ReviewIntake
 from review_loop_named_tests import NamedTestRuns
 from review_loop_nearest import nearest_functions_text
@@ -156,12 +153,27 @@ from review_loop_ruling_check import RulingCheck
 from review_loop_scoped_tests import ScopedTestRuns, test_commands_of
 from review_loop_signoffs import SignoffRuns, snapshot_signoffs
 from review_loop_stray_files import StrayFiles
+from review_loop_telemetry import (
+    LOG_TIMEOUT_SECONDS,
+    SKILLS,
+    TelemetryRun,
+    finding_log_command,
+    log_call,
+    log_finding,
+    log_metrics_row,
+    log_row_findings,
+    stable_finding_id,
+    write_telemetry,
+)
 from review_user_ruled import reasked_findings
 
-SKILLS = SCRIPT_DIR.parent.parent / "skills" / "review"
+__all__ = [
+    "LOG_TIMEOUT_SECONDS", "SKILLS", "TelemetryRun", "finding_log_command", "log_call",
+    "log_finding", "log_metrics_row", "log_row_findings", "stable_finding_id", "write_telemetry",
+]
+
 ROUND_BUDGET = 2
 FIRST_ROUND = 1  # the only round labeled against the whole change; a resumed loop starts past it, unlabeled
-LOG_TIMEOUT_SECONDS = 60
 DISPOSITION_TIMEOUT_SECONDS = 120
 
 
@@ -212,11 +224,10 @@ def own_guard_test(signoffs):
 
 
 class Sendable(typing.NamedTuple):
-    """kept: the items the coder may get. held: the ones in a file another session holds. ruled: the ones in a file the
-    user ruled out of scope. signoff: the ones that hit a recorded ruling, filed as asks."""
+    """kept: the items the coder may get. ruled: the ones in a file the user ruled out of scope. signoff: the ones
+    that hit a recorded ruling, filed as asks."""
 
     kept: list
-    held: list
     ruled: list
     signoff: list
 
@@ -237,151 +248,6 @@ def fixes_of_round(round_fix):
     for _agent, _owned, agent_fixes in round_fix:
         fixes += agent_fixes
     return fixes
-
-
-# ---------- telemetry ----------
-
-
-def log_call(repo, command):
-    """(exit code, output) of a skill logger; a logger that cannot run is (1, "")."""
-    try:
-        code, output = script_utils.run_command(command, repo, timeout=LOG_TIMEOUT_SECONDS)
-    except OSError as error:
-        key = f"{pathlib.Path(command[0]).name} {command[1]}"
-        print(f"review-loop-script: {key} could not run: {error}", file=sys.stderr)
-        return 1, ""
-
-    if code != 0:
-        key = f"{pathlib.Path(command[0]).name} {command[1]}"
-        print(f"review-loop-script: {key} exited {code}: {output}", file=sys.stderr)
-    return code, output
-
-
-def stable_finding_id(session, lane, scope_fields, gate, spot):
-    """The ledger id of one finding. The same reviewer filing the same finding again, in a later round or a rerun of
-    this review, gets the same id, so its row supersedes the earlier one instead of adding a second. The spot is the
-    file and the finding's title plus a `#n` ordinal among same-title findings in that file; the line is left out, so a
-    finding whose line moved keeps its id."""
-    key = "\0".join([session, lane, *scope_fields, gate, spot])
-    return hashlib.sha256(key.encode()).hexdigest()[: loop_transcript.FINDING_ID_HEX_LEN]
-
-
-class TelemetryRun(typing.NamedTuple):
-    """What the telemetry rows of one loop run carry. With `out`, a finding of round two or later gets `fix_induced`
-    from the fix diff that the round before it wrote there."""
-
-    session: str
-    lane: str
-    scope_fields: list
-    iter_count: int
-    tallies: dict
-    run_rows: list
-    out: pathlib.Path | None = None
-
-
-def log_metrics_row(repo, run):
-    """Writes the metrics row of the run."""
-    tallies = run.tallies
-    log_call(
-        repo,
-        [
-            str(SKILLS / "log-review-metrics"),
-            f"lane={run.lane}",
-            f"iter={run.iter_count}",
-            f"fix={tallies['fix']}",
-            f"ask={tallies['ask']}",
-            f"nit={tallies['nit']}",
-            f"blocker={tallies['blocker']}",
-            f"fixed={tallies['fixed']}",
-            f"skipped_fp={tallies['skipped_fp']}",
-            "test_intent_ran=0",
-            "culled=0",
-            "comment_noise=0",
-            f"smells={tallies['smells']}",
-            f"result={tallies['result']}",
-        ],
-    )
-
-
-def finding_log_command(run, row, finding, fix_ranges):
-    """The log-review-finding command of one finding of a run row."""
-    path, line = finding["finding"].path, finding["finding"].line
-    location = [f"file={path}", f"line={line}"] if path else [f"file={UNLOCATED}"]
-    finding_id = stable_finding_id(run.session, run.lane, run.scope_fields, row["gate"], finding["spot"])
-    command = [
-        str(SKILLS / "log-review-finding"),
-        "kind=finding",
-        f"finding_id={finding_id}",
-        f"lane={run.lane}",
-        *run.scope_fields,
-        f"iter={row['iter']}",
-        f"gate={row['gate']}",
-        f"disposition={finding['disposition']}",
-        f"class={finding['finding'].finding_class}",
-        *location,
-        f"actioned={finding['actioned']}",
-    ]
-    if finding["disposition"] == "fix":
-        command.append(f"source={finding['source']}")
-    fix_induced = fix_induced_tag(finding.get("fix_induced", ""), row["iter"], path, line, fix_ranges)
-    if fix_induced:
-        command.append(f"fix_induced={fix_induced}")
-    if finding.get("docs_kind"):
-        command.append(f"docs_kind={finding['docs_kind']}")
-    return command
-
-
-def log_finding(repo, run, row, finding, fix_ranges):
-    """Writes one finding row. Returns its {file, line, finding_id} stop-row entry when it is an ask and the logger
-    printed an id, else None."""
-    code, output = log_call(repo, finding_log_command(run, row, finding, fix_ranges))
-    printed_ids = loop_transcript.PRINTED_FINDING_ID.findall(output)
-    if finding["disposition"] != "ask" or code != 0 or not printed_ids:
-        return None
-    return {"file": finding["finding"].path or UNLOCATED, "line": finding["finding"].line, "finding_id": printed_ids[0]}
-
-
-def write_telemetry(repo, run):
-    """Writes the metrics row, and each run and finding row of one TelemetryRun. Returns ({ask text: finding_id},
-    ask_rows): the id that log-review-finding printed for each ask row, and the {file, line, finding_id} entries the
-    stop row carries. With `run.out`, a finding of round two or later gets `fix_induced` from the fix diff that the
-    round before it wrote there."""
-    log_metrics_row(repo, run)
-    logger = str(SKILLS / "log-review-finding")
-    ask_ids, ask_rows = {}, []
-    for row in run.run_rows:
-        log_call(
-            repo,
-            [
-                logger,
-                "kind=run",
-                f"lane={run.lane}",
-                *run.scope_fields,
-                f"iter={row['iter']}",
-                f"gate={row['gate']}",
-                f"n_findings={len(row['findings'])}",
-                f"diff_loc={row['loc']}",
-                f"result={row['result']}",
-                f"source={row['source']}",
-            ],
-        )
-        fix_ranges = previous_fix_ranges(run.out, row["iter"]) if run.out and row["iter"] > 1 else {}
-        row_ask_ids, row_ask_rows = log_row_findings(repo, run, row, fix_ranges)
-        for ask, finding_id in row_ask_ids.items():
-            ask_ids.setdefault(ask, finding_id)
-        ask_rows += row_ask_rows
-    return ask_ids, ask_rows
-
-
-def log_row_findings(repo, run, row, fix_ranges):
-    """Writes the finding rows of one run row. Returns ({ask text: finding_id}, ask_rows) of its asks."""
-    ask_ids, ask_rows = {}, []
-    for finding in row["findings"]:
-        ask_row = log_finding(repo, run, row, finding, fix_ranges)
-        if ask_row:
-            ask_ids.setdefault(finding["finding"], ask_row["finding_id"])
-            ask_rows.append(ask_row)
-    return ask_ids, ask_rows
 
 
 # ---------- the loop ----------
@@ -463,7 +329,7 @@ class LoopRun(
         # closure), which file no finding row
         self.check_fixed = 0
         # the items skipped with no finding row: the caller's fix-first findings the coder skipped, and every item on
-        # a held file
+        # a ruled-out file
         self.given_skipped = 0
         self.last_pass = ""
         # a change (a coder pass, or a whole expected-red not-run) that no passed full check ran after
@@ -598,7 +464,7 @@ class LoopRun(
         self.open_fixes = [item for item in self.open_fixes if not matches_any_finding(item, findings)]
 
     def sendable(self, items, check_signoffs=True):
-        """A Sendable (kept, held, ruled, signoff). One on a ruled-out file goes to skipped_fp with that reason. With
+        """A Sendable (kept, ruled, signoff). One on a ruled-out file goes to skipped_fp with that reason. With
         `check_signoffs`, one that hits a recorded ruling goes to the asks, or to the hand-back edits when it was
         user- or session-ruled, except a session-ruled one on a user's sign-off line, which stays an ask."""
         split = review_loop_ruled_out.skip_ruled_out(items, self.ruled_out, self.skipped_fp, self.repo)
@@ -607,14 +473,14 @@ class LoopRun(
         signoff = []
         if check_signoffs:
             kept, signoff = self.split_signoff_items(kept)
-        return Sendable(kept, [], split.ruled, signoff)
+        return Sendable(kept, split.ruled, signoff)
 
-    def without_held_findings(self, review):
+    def without_ruled_out_findings(self, review):
         """The review without its fixes, asks and nits on ruled-out files: fixes and asks go to skipped_fp, nits to
         nits."""
         kept_nits, ruled_nits = [], []
         for nit in review["nit"]:
-            if script_utils.matching_repo_path(nit.path, self.ruled_out, self.repo) is None:
+            if finding_paths.matching_repo_path(nit.path, self.ruled_out, self.repo) is None:
                 kept_nits.append(nit)
             else:
                 ruled_nits.append(nit)
@@ -687,11 +553,11 @@ class LoopRun(
         that the pass's gate does not show the fix needs, and OutsideWriteError when the pass's transcript shows a write
         outside the reviewed repo (the file is left as written). A pass that stops on a stray file or an outside write
         adds its changed files to files_touched before it raises; on return the caller adds them."""
-        finding_paths = [
-            script_utils.path_in_repo(finding.path, self.repo) for finding in findings if finding.path
+        cited_paths = [
+            finding_paths.path_in_repo(finding.path, self.repo) for finding in findings if finding.path
         ]
         diff_files = self.review_scope()
-        files_in_scope = list(dict.fromkeys([*diff_files, *finding_paths]))
+        files_in_scope = list(dict.fromkeys([*diff_files, *cited_paths]))
         issue_texts = [self.issue_text(finding) for finding in findings]
         self.note_briefed(findings)
         named = self.named_tests() if restore_named else []
@@ -757,11 +623,10 @@ class LoopRun(
         return self.restore_named_tests(call_name, named, result)
 
     def pass_scope(self, files_in_scope):
-        """The paths a coder pass may change: the files in its scope and the ones earlier passes touched. The held,
+        """The paths a coder pass may change: the files in its scope and the ones earlier passes touched. The
         ruled-out and later-phase files count too, as has_own_guard's paths do: the loop rules on those by its own
-        rules. A ruled-out file is put back, a held file a holder row proves is left and noted; one with no holder row
-        is the coder's to change. A later-phase edit stops the loop. A file the sign-off snapshot holds is guarded
-        only on its sign-off lines; its other lines stay as the pass left them."""
+        rules. A ruled-out file is put back. A later-phase edit stops the loop. A file the sign-off snapshot holds is
+        guarded only on its sign-off lines; its other lines stay as the pass left them."""
         return {*files_in_scope, *self.files_touched, *self.ruled_out, *self.later_phase_files}
 
     def coder_brief(self, call_name, findings, nits, files_in_scope, issue_texts, named):
@@ -775,7 +640,6 @@ class LoopRun(
             self.gate_env,
             self.later_phase_files,
             self.guidance,
-            (),
             no_code_numbers(findings),
             named,
             self.ruled_out,
@@ -824,7 +688,7 @@ class LoopRun(
         changed = [*result.changed, *(path for repair in lint_repairs for path in repair.changed)]
         fix_diff_file = self.out / f"round{self.iter_count}-fix.diff"
         fix_diff_text = "\n\n".join(diffs)
-        fix_diff_file.write_text(fix_diff_text)
+        script_utils.write_text_atomically(fix_diff_file, fix_diff_text)
         self.round_two_fix_diff_path = str(fix_diff_file)
         self.docs_added = added_ranges(fix_diff_text)
         self.dispatches = second_round_plan(round_fix, changed, skipped_findings, diffs)
@@ -834,7 +698,7 @@ class LoopRun(
         parsed_findings = [parse_finding(text) for text in texts]
         sendable = self.sendable(parsed_findings)
         findings = sendable.kept
-        withheld = withheld_adopted(parsed_findings, self.adopted, findings, sendable.held)
+        withheld = withheld_adopted(parsed_findings, self.adopted, findings, ())
         if withheld:
             self.unrecord_ruled_out(withheld)
             self.keep_open(findings)
@@ -920,14 +784,12 @@ class LoopRun(
             return
 
         parsed_open = [parse_finding(text) for text in closure["open"]]
-        # A member in a file a named session holds goes to held_unfixed, one in a ruled-out file to skipped_fp; neither
-        # gates clean status.
+        # A member in a ruled-out file goes to skipped_fp and does not gate clean status.
         sendable = self.sendable(parsed_open)
         open_findings = sendable.kept
-        held_texts = [item.text for item in sendable.held]
         ruled_texts = [item.text for item in sendable.ruled]
         if not open_findings:
-            self.closure.receipt = receipt_all_held(held_texts, ruled_texts)
+            self.closure.receipt = receipt_all_held((), ruled_texts)
             return
 
         _report, _diffs, class_changed, reverted = self.repair(CLASS_FIX_PASS, open_findings)
@@ -936,13 +798,13 @@ class LoopRun(
         if class_changed:
             sent = [item for item in self.not_put_back(open_findings) if item not in reverted_findings]
             sent_texts = [item.text for item in sent]
-            receipt = receipt_after_class_repair(sent_texts, held_texts, ruled_texts, reverted_texts)
+            receipt = receipt_after_class_repair(sent_texts, (), ruled_texts, reverted_texts)
             self.closure.open_classes = []
             self.closure.receipt = receipt
         else:
             self.closure.open_classes = [item.text for item in open_findings if item not in reverted_findings]
             self.closure.receipt = receipt_still_open(
-                self.closure.open_classes, held_texts, ruled_texts, reverted_texts
+                self.closure.open_classes, (), ruled_texts, reverted_texts
             )
 
         self.post_cap_round(CLASS_CLOSURE)
@@ -1090,6 +952,7 @@ def first_pass(loop, findings, no_review, structure_pass_skipped):
 
 # The entry (request, build, run, packet, exit code) is review_loop_main.py. It imports this module, so the script
 # imports it only when it runs.
+
 if __name__ == "__main__":
     import review_loop_main
 

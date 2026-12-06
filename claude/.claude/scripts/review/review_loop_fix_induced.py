@@ -6,7 +6,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
 import diff_ranges
-from script_utils import path_has_tail
+from finding_paths import path_has_tail
 
 FIRST_TAGGED_ITER = 2
 

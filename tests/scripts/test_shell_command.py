@@ -1,7 +1,6 @@
 """Checks for shell_command.py: reading a command line as steps joined by operators."""
 import os
 import pathlib
-import re
 import sys
 import unittest
 import unittest.mock
@@ -15,12 +14,10 @@ SCRIPTS_DIR = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE 
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from git_commit_calls import (
-    COMMITTING_CALL,
     UNPLACED_COMMIT,
     git_call_commits,
     git_commit_dirs,
     runs_commit_call,
-    stopping_flags,
 )
 from shell_command import (
     INTERPRETER_FAMILIES,
@@ -68,9 +65,6 @@ from shell_command import (
 )
 from shell_directory import cd_folder, path_word
 from shell_steps import group_depth_change, runs_only_after_success, step_surely_ran
-
-# The gate's text pattern for `git`, then a call that makes a commit.
-GIT_THEN_CALL = r"\bgit[ \t]+" + COMMITTING_CALL
 
 
 def plain_commit_call(words, _directory):
@@ -299,25 +293,6 @@ class GitCommitDirsTest(unittest.TestCase):
         for command, expected in cases:
             with self.subTest(command):
                 self.assertEqual(expected, plain_commit_dirs(command, "/a"))
-
-    def test_the_text_pattern_ends_the_sequence_only_right_after_the_subcommand_and_skips_option_values(self):
-        stays_a_commit = ("git merge -m --abort side", "git merge --no-ff -m --abort side",
-                          "git merge -m --squash side", "git am --exclude --abort mbox", "git merge side --abort")
-        for text in stays_a_commit:
-            with self.subTest(text):
-                self.assertIsNotNone(re.search(GIT_THEN_CALL, text))
-        stops = ("git merge --abort", "git merge -m msg --squash side", "git merge side --no-commit",
-                 "git merge origin main --ff-only")
-        for text in stops:
-            with self.subTest(text):
-                self.assertIsNone(re.search(GIT_THEN_CALL, text))
-
-    def test_stopping_flags_are_empty_for_commit_and_hold_the_stops_of_the_others(self):
-        self.assertEqual((), stopping_flags("commit"))
-        self.assertIn("--quit", stopping_flags("merge"))
-        self.assertIn("--no-commit", stopping_flags("merge"))
-        self.assertIn("--show-current-patch", stopping_flags("am"))
-        self.assertIn("--abort", stopping_flags("rebase"))
 
     def test_a_commit_call_given_to_git_commit_dirs_decides_which_calls_count(self):
         placed = git_commit_dirs("cd /b && git -C c ci -m x && git status && git -C d status", "/a",

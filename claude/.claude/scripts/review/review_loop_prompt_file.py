@@ -6,10 +6,6 @@ The prompt file is header lines (`key: value`), a blank line, then the handoff b
   given-base: <ref>         the base as given, written only when the base line holds something else: its merge
                             base with HEAD, or a commit built on the base with merges left out
   files: <path>, <path>     review only these files
-  held files: <path>, ...   files another session holds (dirty at the run's start, not the run's own): never
-                            reviewed, never edited
-  held-by: <json list>      the proof for held files: one {"path", "session", "claim"} object per file a named
-                            session holds. A held file with no row is held without proof: its findings go to the coder
   ruled-out files: <path>, ...  files the user ruled out of this review: never reviewed, no finding on one goes to a
                             coder, and a coder pass never leaves one changed
   findings: <json file>     fix-first: a JSON list of finding texts the fix coder applies before any review
@@ -216,7 +212,7 @@ def header_run_notes(header):
 
 
 def write_findings(path, findings):
-    pathlib.Path(path).write_text(json.dumps(findings, indent=2) + "\n")
+    script_utils.write_text_atomically(path, json.dumps(findings, indent=2) + "\n")
 
 
 def read_findings(header):
@@ -310,7 +306,7 @@ def write_script_prompt(state_dir, agent_id, prompt):
     script_dir = script_run_dir(state_dir, agent_id)
     script_dir.mkdir(parents=True, exist_ok=True)
     prompt_file = script_dir / PROMPT_FILE
-    prompt_file.write_text(prompt)
+    script_utils.write_text_atomically(prompt_file, prompt)
     return prompt_file, script_dir / "script.log"
 
 

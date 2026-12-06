@@ -76,8 +76,11 @@ fi
 # so a capture has to reuse an existing prefix wherever one fits. The headless
 # run can't list notes/ — its allowlist is write-only — so the live prefix list
 # is computed here and interpolated into the prompt.
-prefixes="$(ls "$VAULT/notes" 2>/dev/null | sed -n 's/^\(.*\) - .*/\1/p' \
-  | sort | uniq -c | sort -rn | awk '$1 >= 2 { $1 = ""; sub(/^ /, ""); print }' | paste -sd '|' -)"
+prefixes=""
+if [ -d "$VAULT/notes" ]; then
+  prefixes="$({ ls "$VAULT/notes" 2>/dev/null || true; } | sed -n 's/^\(.*\) - .*/\1/p' \
+    | sort | uniq -c | sort -rn | awk '$1 >= 2 { $1 = ""; sub(/^ /, ""); print }' | paste -sd '|' -)"
+fi
 
 prompt="Fetch this URL and distill it: $url
 

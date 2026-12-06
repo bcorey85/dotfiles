@@ -171,8 +171,7 @@ class Makefile:
         self.default_goal = None
         self.parse(text.replace("\r\n", "\n"))
 
-    def parse(self, text):
-        lines = without_define_blocks(LINE_CONTINUATION.sub(" ", text).split("\n"))
+    def _parse_assignments(self, lines):
         for line in lines:
             if line.startswith("\t"):
                 continue
@@ -180,6 +179,7 @@ class Makefile:
             if assignment:
                 self.assign(*assignment.groups())
 
+    def _parse_rules(self, lines):
         current_targets = []
         for line in lines:
             if line.startswith("\t"):
@@ -195,6 +195,11 @@ class Makefile:
                 current_targets = []
                 continue
             current_targets = self.add_rule(line)
+
+    def parse(self, text):
+        lines = without_define_blocks(LINE_CONTINUATION.sub(" ", text).split("\n"))
+        self._parse_assignments(lines)
+        self._parse_rules(lines)
 
         goal = self.expand(self.variables.get(".DEFAULT_GOAL", "")).strip()
         if goal:

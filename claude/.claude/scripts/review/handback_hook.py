@@ -22,6 +22,7 @@ from handback_store import (
     DISPATCH_RAN,
     DISPATCH_REPO_KIND,
     hand_back_dispatch_rows,
+    hand_back_standing,
     record,
     record_handback,
     session_rows,
@@ -196,7 +197,6 @@ def transcript_gates(transcript, event, session_id, agent_id, message, packet, c
     except Exception as error:
         print(f"handback hook: transcript gates skipped, {type(error).__name__}: {error}", file=sys.stderr)
         return None, False
-    rerecord_dispatch_repo(session_id, transcript, event.get("cwd"))
     open_work = open_work_reason(open_dispatches)
     if open_work:
         return open_work, False
@@ -245,6 +245,52 @@ def record_script_dispatch(session_id, repo_dir, no_review=False):
     record(session_id, "dispatch", no_review=no_review, repo=loop_transcript.reviewed_repo("", str(repo_dir)))
 
 
+def _handle_handback(event, session_id, tool_input):
+    message = str(tool_input.get("message", ""))
+    agent_id = event.get("agent_id") or "unknown"
+    if was_recorded(session_id, agent_id, "handback"):
+        return ALREADY_DELIVERED_REASON
+    try:
+        packet = load(message)
+        status, problems = packet["status"], []
+    except PacketError as error:
+        packet, status, problems = None, INVALID_STATUS, error.problems
+    if problems and not was_recorded(session_id, agent_id, "rejected"):
+        record(session_id, "rejected", agent_id=agent_id, problems=problems)
+        return ("The review-loop packet does not parse: " + "; ".join(problems) +
+                ". Hand back one JSON object alone (no fence, no prose around it) with the keys and rules of the "
+                "Return packet section in your instructions.")
+    transcript = read_loop_transcript(event)
+    if transcript is not None:
+        rerecord_dispatch_repo(session_id, transcript, event.get("cwd"))
+    clean_status = status
+    if packet is not None:
+        dispatch = hand_back_standing(session_id).get("dispatch") or {}
+        clean_status = effective_status(packet, dispatch.get("repo"))
+    steps = loop_steps(session_id, agent_id)
+    unreviewed = (clean_status in CLEAN_STATUSES and "reviewer" not in steps
+                  and not claim_no_review(session_id, agent_id, transcript))
+    if unreviewed and not was_recorded(session_id, agent_id, "unreviewed"):
+        record(session_id, "unreviewed", agent_id=agent_id)
+        return ("This review-loop hand-back is clean but no reviewer ran. Dispatch the code-reviewer on the diff, fix "
+                "what it finds, then hand back again.")
+    capped_on_a_fix = (clean_status == CAP_REACHED and steps[-1:] == ["coder"]
+                       and not claim_no_review(session_id, agent_id, transcript))
+    if capped_on_a_fix and not was_recorded(session_id, agent_id, "unreviewed-cap"):
+        record(session_id, "unreviewed-cap", agent_id=agent_id)
+        return CAPPED_ON_A_FIX_REASON
+    gate_reason, reviewer_dead = transcript_gates(transcript, event, session_id, agent_id, message, packet,
+                                                  clean_status)
+    if gate_reason:
+        return gate_reason
+
+    unreviewed_fix = (clean_status in CLEAN_STATUSES and "reviewer" in steps
+                      and steps[-1:] == ["coder"])
+    record_handback(session_id, agent_id=agent_id, status=status, problems=problems, message=message,
+                    no_reviewer=unreviewed or reviewer_dead, unreviewed_fix=unreviewed_fix)
+    return None
+
+
 def handle_hook(event, kind):
     """Record a review-loop dispatch or hand-back, or for kind `ran` the dispatch-ran row of a dispatch whose call ran.
     Returns a deny reason, else None: ALREADY_DELIVERED_REASON for an
@@ -268,48 +314,7 @@ def handle_hook(event, kind):
         return None
     if kind != "handback" or event.get("agent_type") != REVIEW_LOOP_AGENT_TYPE:
         return None
-    message = str(tool_input.get("message", ""))
-    agent_id = event.get("agent_id") or "unknown"
-    if was_recorded(session_id, agent_id, "handback"):
-        return ALREADY_DELIVERED_REASON
-    try:
-        packet = load(message)
-        status, problems = packet["status"], []
-    except PacketError as error:
-        packet, status, problems = None, INVALID_STATUS, error.problems
-    if problems and not was_recorded(session_id, agent_id, "rejected"):
-        record(session_id, "rejected", agent_id=agent_id, problems=problems)
-        return ("The review-loop packet does not parse: " + "; ".join(problems) +
-                ". Hand back one JSON object alone (no fence, no prose around it) with the keys and rules of the "
-                "Return packet section in your instructions.")
-    clean_status = status
-    if packet is not None:
-        dispatch_rows = hand_back_dispatch_rows(session_id)
-        dispatch = dispatch_rows[-1] if dispatch_rows else {}
-        clean_status = effective_status(packet, dispatch.get("repo"))
-    steps = loop_steps(session_id, agent_id)
-    transcript = read_loop_transcript(event)
-    unreviewed = (clean_status in CLEAN_STATUSES and "reviewer" not in steps
-                  and not claim_no_review(session_id, agent_id, transcript))
-    if unreviewed and not was_recorded(session_id, agent_id, "unreviewed"):
-        record(session_id, "unreviewed", agent_id=agent_id)
-        return ("This review-loop hand-back is clean but no reviewer ran. Dispatch the code-reviewer on the diff, fix "
-                "what it finds, then hand back again.")
-    capped_on_a_fix = (clean_status == CAP_REACHED and steps[-1:] == ["coder"]
-                       and not claim_no_review(session_id, agent_id, transcript))
-    if capped_on_a_fix and not was_recorded(session_id, agent_id, "unreviewed-cap"):
-        record(session_id, "unreviewed-cap", agent_id=agent_id)
-        return CAPPED_ON_A_FIX_REASON
-    gate_reason, reviewer_dead = transcript_gates(transcript, event, session_id, agent_id, message, packet,
-                                                  clean_status)
-    if gate_reason:
-        return gate_reason
-
-    unreviewed_fix = (clean_status in CLEAN_STATUSES and "reviewer" in steps
-                      and steps[-1:] == ["coder"])
-    record_handback(session_id, agent_id=agent_id, status=status, problems=problems, message=message,
-                    no_reviewer=unreviewed or reviewer_dead, unreviewed_fix=unreviewed_fix)
-    return None
+    return _handle_handback(event, session_id, tool_input)
 
 
 def command_hook(argv):

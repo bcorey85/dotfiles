@@ -30,8 +30,8 @@ import gate_refusal
 import tool_call_flags
 from agent_names import FORK_AGENT_TYPE, REVIEW_LOOP_AGENT_TYPE
 from harness_limits import BACKGROUND_AFTER_SECONDS
-from shell_command import resolved_command_words, wrapper_chain
-from shell_statements import clean, statements
+from shell_command import resolved_command_words, step_words, wrapper_chain
+from shell_statements import clean, shell_code, statements
 
 MAX_TOTAL_WAIT = 120
 MAX_STANDALONE_SLEEP = 30
@@ -77,6 +77,14 @@ KILL_VALUE_OPTIONS = {"-s", "-n", "--signal"}
 KILL_LIST_OPTIONS = {"-l", "-L", "--list", "--table"}
 LITERAL_PID = re.compile(r"^[1-9]\d*$")
 LAST_BACKGROUND_PID = "$!"
+PGREP_VALUE_OPTIONS = {"-d", "--delimiter", "-F", "--pidfile", "-g", "--pgroup", "-G", "--group",
+                       "-O", "--older", "-P", "--parent", "-s", "--session", "-t", "--terminal",
+                       "-u", "--euid", "-U", "--uid", "--ns", "--nslist"}
+PGREP_SELF_MATCH_REASON = (
+    "This wait loop's `pgrep -f` pattern matches its own shell command line, so it will wait forever. "
+    "Start the run itself as the background job, wait on a pid with `kill -0`, or bracket the first character "
+    "(e.g. `[r]un_round3.sh`) so the pattern cannot match itself."
+)
 
 
 def seconds_of(word):
@@ -194,11 +202,10 @@ def deny_reason(command):
         if reason:
             return reason
 
-    first_timeout, _ = strip_timeout(parsed[0])
-    call_bounded = first_timeout is not None and first_timeout <= MAX_TOTAL_WAIT
     for words in parsed:
-        _, wrapped = strip_timeout(words)
-        if is_follow(wrapped) and not call_bounded:
+        timeout_seconds, wrapped = strip_timeout(words)
+        step_bounded = timeout_seconds is not None and timeout_seconds <= MAX_TOTAL_WAIT
+        if is_follow(wrapped) and not step_bounded:
             return FOLLOW_REASON
 
     in_loop = set()
@@ -274,14 +281,64 @@ def subagent_reason(payload, tool_input, command):
     return deny_reason(command)
 
 
+def _pgrep_full_pattern(words):
+    """(pattern, flags) if `words` is a `pgrep -f PATTERN` command, else None."""
+    if not words or os.path.basename(words[0]) != "pgrep":
+        return None
+    full_match = False
+    ignore_case = False
+    pattern = None
+    index = 1
+    while index < len(words):
+        word = words[index]
+        if word == "--":
+            pattern = words[index + 1] if index + 1 < len(words) else None
+            break
+        if word in PGREP_VALUE_OPTIONS:
+            index += 2
+            continue
+        if word.startswith("--"):
+            full_match = full_match or word == "--full"
+            ignore_case = ignore_case or word == "--ignore-case"
+        elif word.startswith("-") and len(word) > 1:
+            full_match = full_match or "f" in word[1:]
+            ignore_case = ignore_case or "i" in word[1:]
+        elif pattern is None:
+            pattern = word
+        index += 1
+    if not full_match or not pattern:
+        return None
+    return pattern, (re.IGNORECASE if ignore_case else 0)
+
+
+def self_matching_pgrep_reason(command):
+    """Deny an `until`/`while` loop whose `pgrep -f` pattern matches the command line itself."""
+    parsed = statements(command)
+    if not any(parsed[start][0] in ("until", "while") for start, _end in loop_spans(parsed)):
+        return None
+    for words in step_words(shell_code(command)):
+        found = _pgrep_full_pattern(words)
+        if not found:
+            continue
+        pattern, flags = found
+        try:
+            if re.search(pattern, command, flags):
+                return PGREP_SELF_MATCH_REASON
+        except re.error:
+            continue
+    return None
+
+
 def main():
     try:
         payload = json.loads(sys.stdin.read())
         is_subagent = bool(payload.get("agent_type") or payload.get("agent_id"))
         tool_input = payload.get("tool_input") or {}
         command = tool_input.get("command")
-        if not os.environ.get("CLAUDE_SKIP_HOOKS") and is_subagent and isinstance(command, str):
-            reason = subagent_reason(payload, tool_input, command)
+        if not os.environ.get("CLAUDE_SKIP_HOOKS") and isinstance(command, str):
+            reason = self_matching_pgrep_reason(command)
+            if not reason and is_subagent:
+                reason = subagent_reason(payload, tool_input, command)
             if reason:
                 gate_refusal.emit_decision("deny", reason)
     except Exception as error:  # fail-open: a gate bug never blocks a Bash call

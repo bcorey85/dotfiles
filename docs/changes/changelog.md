@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1452 changes
+1456 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [review_core gives round-two reviewers round one's findings](notes/2026-12-06-review-core-gives-round-two-reviewers-round-one-s.md) [script/review-core] Round-two reviewers get round one's fixed and rejected findings as prior issues, rendered by live /review's review_scope_lines.
+* [review_core applies the plan's standing reword ruling to asks](notes/2026-12-06-review-core-applies-the-plan-s-standing-reword.md) [script/review-core] With a plan set, review_core records an ask that rewords an acceptance criterion as a fix when the plan's decision log holds a standing reword ruling, before any ruler sees it.
+* [review_core briefs reviewers on the plan as live /review does](notes/2026-12-06-review-core-briefs-reviewers-on-the-plan-as-live.md) [script/review-core] review_core and review_driver take --plan and --phase; each reviewer gets live /review's plan brief, with the caller notes as its handoff, and the test-reviewer gets the plan's test strategy.
 * [Add TS/JS dead-export and single-caller forwarding wrapper check to review loop and refactor branch-prep](notes/2026-12-04-add-ts-js-dead-export-and-single-caller-forwarding.md) [script/single-caller-census, script/review-loop-prompts, script/refactor-flow] Add lib/ts_dead_weight.py to flag TS/JS dead exports with no non-test importer and newly added single-caller forwarding wrappers, wired into smell-reviewer prompts and refactor_flow.py branch-prep.
 * [Auto-close open agent-evals queue items when a dotfiles lane lands](notes/2026-12-04-auto-close-open-agent-evals-queue-items-when-a.md) [script/merge-gate, script/land-lane] land_lane.py and merge_gate.py close open agent-evals queue items named by the landed lane's change notes or ticket.
 * [Shape clones covers Rust functions and SQL CTEs](notes/2026-12-04-shape-clones-covers-rust-functions-and-sql-ctes.md) [skill/refactor] shape_clones now extracts normalized Rust fn bodies and SQL WITH CTE blocks alongside Python and TypeScript.
@@ -64,6 +67,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [review_driver hands an ask the ruler cannot settle to the user](notes/2026-12-06-review-driver-hands-an-ask-the-ruler-cannot-settle.md) [script/review-core] Under --rule-asks the ruler may answer 'user'; that ask, and one it leaves unruled, stays open and the driver returns the ask action, where it used to record a reject.
 * [review_core stops after two fix passes on a check that keeps failing](notes/2026-12-06-review-core-stops-after-two-fix-passes-on-a-check.md) [script/review-core] review_core verify hands back done with reason check_still_failing and the failed check named once the check fails a third time in a row, in place of asking for another fix_checks pass until the run times out.
 * [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md) [skill/review, skill/code] plan_format.ruling_owner and review_fix_plan_impacts name the live session that ruled so a lane's own pick never reads as the orchestrating session's sign-off.
 * [gate_env: append installed pnpm bin directory when pnpm is off PATH](notes/2026-12-05-gate-env-append-installed-pnpm-bin-directory-when.md) [skill/code, shared/review-loop] gate_env.check_env appends the first standard directory holding an executable pnpm when a JS/TS repo runs checks with pnpm off PATH.

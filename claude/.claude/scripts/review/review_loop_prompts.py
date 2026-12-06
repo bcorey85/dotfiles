@@ -63,6 +63,9 @@ RULED_OUT_REVIEWER_RULE = "Out of scope by the user's ruling; file no finding on
 RUN_NOTES_HEADING = "Run notes from the user. They bind this run; the plan stays the spec:"
 GUIDANCE_RULE = "Guidance from the main session. Follow it within the issues and the plan; it changes neither: "
 
+TEST_STRATEGY_RULE = ("The plan's test strategy binds every phase. File a fix for each changed source the diff "
+                      "leaves without the tests it asks for:\n")
+
 CLASS_TAG_RULE = ("Tag each Fix, Ask and Nit item with its class in brackets, right after its file:line, or first when "
                   "it names none. One of: " + " ".join(f"[{name}]" for name in handback.CLASSES) + ".")
 
@@ -124,8 +127,7 @@ def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_ask
     if agent == "test-reviewer":
         lines.append("Source under test: the diff's non-test files.")
         if test_strategy:
-            lines.append("The plan's test strategy binds every phase. File a fix for each changed source the diff "
-                         "leaves without the tests it asks for:\n" + test_strategy)
+            lines.append(TEST_STRATEGY_RULE + test_strategy)
     if agent == "smell-reviewer":
         lines.append("Bound: the round-one fix diff." if fix_diff_path else "Bound: the diff under first review.")
         if nearest_functions:

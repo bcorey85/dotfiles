@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Deterministic, harness-agnostic review-loop state machine (Core of Core-plus-Shell).
 
-Zero LLM calls, zero Claude Code or agy dependencies. Round one's lens split reads its lens text and UI-path test from
-the live review loop's modules in this tree. Both harnesses call this plain CLI:
+Zero LLM calls, zero Claude Code or agy dependencies. Round one's lens text, the UI-path test and the plan's standing
+rulings come from the live review loop's modules in this tree. Both harnesses call this plain CLI:
 
   start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
+          [--plan PATH --phase N]
   record  --state FILE --in FINDINGS_JSON
   rule    --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT]
   verify  --state FILE
@@ -21,11 +22,12 @@ import pathlib
 import subprocess
 import sys
 
-TOOLKIT_SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "claude" / ".claude" / "scripts"
-sys.path[:0] = [str(TOOLKIT_SCRIPTS / "lib"), str(TOOLKIT_SCRIPTS / "review")]
+import review_toolkit_path  # noqa: F401  (puts the live toolkit folders on sys.path)
 
-import review_loop_plan  # noqa: E402
-import source_paths  # noqa: E402
+# isort: split
+import review_loop_plan
+import source_paths
+import standing_rulings
 
 SMELL_MIN_ADDED_LINES = 40
 DEFAULT_MAX_ROUNDS = 2
@@ -208,6 +210,9 @@ def next_action(state):
             "round": state["round"],
             "reviewers": state["reviewers"],
             "lenses": {role: LENSES[role] for role in state["reviewers"] if role in LENSES},
+            "prior_issues": state.get("prior_issues", []),
+            "plan": state.get("plan"),
+            "phase": state.get("phase_name"),
             "files": state["diff"]["files"],
             "base_commit": state["base_commit"],
             "notes": state.get("notes"),
@@ -241,6 +246,9 @@ def cmd_start(args):
         "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
         "check_cmd": args.check,
         "notes": args.notes,
+        "plan": args.plan,
+        "phase_name": args.phase,
+        "prior_issues": [],
         "protected_files": sorted(set(args.protected_files or ())),
         "max_rounds": args.max_rounds,
         "round": 1,
@@ -297,10 +305,30 @@ def resolve_finding_status(item, ruling, protected_files):
     return item["severity"]
 
 
+def standing_reword_ruling(state):
+    """The plan's first standing ruling that covers rewords, or None with no plan."""
+    if not state.get("plan"):
+        return None
+    plan_path = pathlib.Path(state["repo"]) / state["plan"]
+    return standing_rulings.reword_ruling(plan_path)
+
+
+def apply_standing_ruling(entry, ruling):
+    """Settles an ask that only rewords a criterion as a fix when a standing ruling covers rewords."""
+    if entry["status"] != "ask" or ruling is None:
+        return
+    if not standing_rulings.impact_rewords_criterion(f"{entry['title']}\n{entry['detail']}"):
+        return
+    entry["status"] = "fix"
+    label = standing_rulings.ruling_label(ruling)
+    entry["ruling_reason"] = f"covered by the standing ruling by {label}: {ruling['summary']}"
+
+
 def cmd_record(args):
     state = load_state(args.state)
     with open(args.input, encoding="utf-8") as handle:
         incoming = validate_finding_payload(json.load(handle))
+    standing = standing_reword_ruling(state)
     existing_ids = {item["id"] for item in state["findings"]}
     last_fix_files = set(state.get("last_fix_files", []))
     dropped_missing = []
@@ -317,6 +345,7 @@ def cmd_record(args):
         entry = {"id": fid, "round": state["round"], "status": status, **item}
         if state["round"] > 1 and item["file"] in last_fix_files:
             entry["fix_induced"] = True
+        apply_standing_ruling(entry, standing)
         state["findings"].append(entry)
         existing_ids.add(fid)
         added += 1
@@ -414,6 +443,21 @@ def record_check_failure(state, check_result):
     return next_action(state)
 
 
+def prior_issue_entries(findings, round_num):
+    """The round's findings as the next reviewers' prior issues, in live /review's form: fixed, or skipped with the
+    ruling's reason."""
+    entries = []
+    for item in findings:
+        if item["round"] != round_num or item["status"] not in ("fixed", "rejected"):
+            continue
+        entry = {"issue": f"{item['title']}: {item['detail']}", "status": "fixed", "file": item["file"]}
+        if item["status"] == "rejected":
+            entry["status"] = "skipped"
+            entry["reason"] = item.get("ruling_reason") or "ruled reject"
+        entries.append(entry)
+    return entries
+
+
 def cmd_verify(args):
     state = load_state(args.state)
     repo = state["repo"]
@@ -453,6 +497,7 @@ def cmd_verify(args):
         for item in state["findings"]:
             if item["status"] == "fix":
                 item["status"] = "fixed"
+        state["prior_issues"] = prior_issue_entries(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp
         state["last_digests"] = now_digests
         state["last_fix_files"] = changed_files
@@ -509,6 +554,8 @@ def main(argv=None):
         help="harness-supplied basenames or paths whose fix findings downgrade to ask",
     )
     p_start.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS)
+    p_start.add_argument("--plan", default=None, help="repo-relative plan path: reviewers get its brief and rulings")
+    p_start.add_argument("--phase", default=None, help="the plan phase under review")
     p_start.set_defaults(func=cmd_start)
 
     p_record = sub.add_parser("record", help="validate and record reviewer findings JSON")

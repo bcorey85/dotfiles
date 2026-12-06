@@ -14,6 +14,13 @@ import subprocess
 import sys
 import tempfile
 
+import review_toolkit_path  # noqa: F401  (puts the live toolkit folders on sys.path)
+
+# isort: split
+import plan_format
+import review_loop_prompt_file
+import review_loop_prompts
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
 DEFAULT_AGENTS_DIR = os.path.expanduser("~/.claude/agents")
@@ -54,7 +61,7 @@ RULINGS_SCHEMA = {
                 "additionalProperties": False,
                 "properties": {
                     "id": {"type": "string", "minLength": 1},
-                    "decision": {"type": "string", "enum": ["accept", "reject"]},
+                    "decision": {"type": "string", "enum": ["accept", "reject", "user"]},
                     "reason": {"type": "string", "minLength": 1},
                 },
             },
@@ -183,9 +190,41 @@ def load_reviewer_instructions(agents_dir, role):
         return strip_frontmatter(handle.read())
 
 
-def review_prompt(role, files, base_commit, notes=None, agents_dir=None, lens=None):
+def plan_lines(action, repo):
+    plan_path = os.path.join(repo, action["plan"])
+    with open(plan_path, encoding="utf-8") as handle:
+        return handle.read().splitlines()
+
+
+def context_block(role, action, repo):
+    """Live /review's reviewer context: prior issues, the plan brief with the notes as its handoff, and the plan's
+    test strategy for the test-reviewer."""
+    notes = action.get("notes")
+    parts = []
+    prior_issues = action.get("prior_issues") or []
+    if prior_issues:
+        scope_lines = review_loop_prompts.review_scope_lines(repo, action["files"], prior_issues, ())
+        parts.append("\n".join(scope_lines))
+    if not action.get("plan"):
+        if notes:
+            parts.append(f"Caller notes: {notes}")
+        return parts
+    header = {"plan": action["plan"], "phase": action.get("phase")}
+    parts.append(review_loop_prompt_file.reviewer_brief(header, notes or "", repo))
+    if base_role(role) == "test-reviewer":
+        strategy = plan_format.test_strategy_section(plan_lines(action, repo))
+        if strategy:
+            parts.append(review_loop_prompts.TEST_STRATEGY_RULE + strategy)
+    return parts
+
+
+def review_prompt(role, action, repo, agents_dir=None):
+    files = action["files"]
+    base_commit = action["base_commit"]
     file_list = ", ".join(files)
-    note_line = f"\nCaller notes: {notes}\n" if notes else ""
+    context = context_block(role, action, repo)
+    note_line = "".join(f"\n{part}\n" for part in context)
+    lens = action.get("lenses", {}).get(role)
     lens_line = f"\n{lens}\n" if lens else ""
     agent = base_role(role)
     instructions = load_reviewer_instructions(agents_dir, agent)
@@ -222,14 +261,7 @@ def model_for_role(role, opts):
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
     combined = []
     for role in action["reviewers"]:
-        prompt = review_prompt(
-            role,
-            action["files"],
-            action["base_commit"],
-            notes=action.get("notes"),
-            agents_dir=opts.get("agents_dir"),
-            lens=action.get("lenses", {}).get(role),
-        )
+        prompt = review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
         agent = base_role(role)
         reply = invoke_harness(
             harness,
@@ -258,8 +290,9 @@ def rule_asks_prompt(asks, notes=None):
     return (
         "Nobody is at the keyboard: decide each review ask on its own merits from the codebase and diff."
         f"{note_line}\nYou are read-only: do NOT edit files and do NOT spawn subagents.\n"
-        "Return ONLY JSON matching the schema with decision 'accept' (fix it) or 'reject' (leave as is) "
-        f"and a short reason for each id:\n{bullets}\n"
+        "Return ONLY JSON matching the schema with decision 'accept' (fix it), 'reject' (leave as is) or "
+        "'user' (only the user can settle it: a product, scope or acceptance-criteria choice the code and plan "
+        f"do not answer) and a short reason for each id:\n{bullets}\n"
     )
 
 
@@ -280,8 +313,10 @@ def run_rule_asks_step(harness, repo, action, opts, state_path):
     last_next = action
     for ask in action["asks"]:
         ruling = by_id.get(ask["id"])
-        decision = ruling["decision"] if ruling and ruling.get("decision") in ("accept", "reject") else "reject"
-        reason = ruling["reason"] if ruling and ruling.get("reason") else "no ruling returned"
+        if not ruling or ruling.get("decision") not in ("accept", "reject"):
+            continue
+        decision = ruling["decision"]
+        reason = ruling.get("reason") or "no reason given"
         _, res = run_core(
             "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason
         )
@@ -296,6 +331,8 @@ def run_loop(
     state_path,
     check_cmd=None,
     notes=None,
+    plan=None,
+    phase=None,
     max_rounds=2,
     model=None,
     review_model=None,
@@ -324,6 +361,10 @@ def run_loop(
             start_args += ["--check", check_cmd]
         if notes:
             start_args += ["--notes", notes]
+        if plan:
+            start_args += ["--plan", plan]
+        if phase:
+            start_args += ["--phase", phase]
         protected = HARNESS_PROTECTED_FILES.get(harness, ())
         if protected:
             start_args += ["--protected-files", *protected]
@@ -356,6 +397,8 @@ def run_loop(
                 if not rule_asks:
                     return action
                 action = run_rule_asks_step(harness, repo, action, opts, state_path)
+                if action["action"] == "ask":
+                    return action
             elif kind == "fix":
                 prompt = fix_prompt(action["fixes"], notes=action.get("notes"), agents_dir=agents_dir)
                 invoke_harness(harness, repo, prompt, **coder_opts)
@@ -380,6 +423,8 @@ def main(argv=None):
     parser.add_argument("--state", required=True)
     parser.add_argument("--check", default=None)
     parser.add_argument("--notes", default=None)
+    parser.add_argument("--plan", default=None, help="repo-relative plan path for the reviewer brief")
+    parser.add_argument("--phase", default=None, help="the plan phase under review")
     parser.add_argument("--max-rounds", type=int, default=2)
     parser.add_argument("--model", default=None, help="override model for all roles")
     parser.add_argument("--review-model", default=None, help="override model for reviewer roles")
@@ -394,7 +439,7 @@ def main(argv=None):
     parser.add_argument(
         "--rule-asks",
         action="store_true",
-        help="headless mode: rule each ask on its merits via the session model instead of pausing",
+        help="headless mode: a model rules each ask; an ask it hands to the user pauses the loop",
     )
     parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
     args = parser.parse_args(argv)
@@ -405,6 +450,8 @@ def main(argv=None):
         os.path.abspath(args.state),
         check_cmd=args.check,
         notes=args.notes,
+        plan=args.plan,
+        phase=args.phase,
         max_rounds=args.max_rounds,
         model=args.model,
         review_model=args.review_model,

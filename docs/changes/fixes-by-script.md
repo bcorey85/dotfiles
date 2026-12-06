@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-972 fix notes
+976 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -87,6 +87,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
 | script/merge-gate | 5 | 5 |
+| script/review-core | 5 | 5 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
@@ -256,7 +257,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/reply-json | 1 | 0 |
 | script/resume-review-gate | 1 | 0 |
 | script/review | 1 | 0 |
-| script/review-core | 1 | 1 |
 | script/review-fix-names | 1 | 0 |
 | script/review-loop-docs-kind | 1 | 0 |
 | script/review-loop-fix-induced | 1 | 0 |

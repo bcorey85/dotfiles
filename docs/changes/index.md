@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1452 changes, 25 with a measured gain, 288 behavior changes that no intake metric reads.
+1456 changes, 25 with a measured gain, 288 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [review_core stops after two fix passes on a check that keeps failing](notes/2026-12-06-review-core-stops-after-two-fix-passes-on-a-check.md).
+Latest change: 2026-12-06, [review_core gives round-two reviewers round one's findings](notes/2026-12-06-review-core-gives-round-two-reviewers-round-one-s.md).
 
 ## Top gains
 

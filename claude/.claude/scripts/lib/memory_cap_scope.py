@@ -94,10 +94,11 @@ def cap_available():
 def background_deny_text():
     """The deny text for a full suite run in the foreground: it names the memory cap only where cap_available."""
     cap_clause = f", inside the cap (`{CAPPED_PREFIX} <test command>`)" if cap_available() else ""
+    scoped_cap_clause = " (still inside the cap)" if cap_available() else ""
     return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "
             f"with the Bash tool's run_in_background set to true{cap_clause}, "
             f"then go on with other work or end the turn until the completion notice arrives. "
-            f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground.")
+            f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground{scoped_cap_clause}.")
 
 
 def capped_shell_argv(program, command):
@@ -211,6 +212,25 @@ def has_only_literal_assignments(command, assignment_count):
     return len(names) == assignment_count and not LOOKUP_PATH_NAMES.intersection(names)
 
 
+def _has_allowed_rewritable_paths(words):
+    """True when the program and any test script paths in `words` are permitted for an automatic cap rewrite."""
+    # A shell or program named by a path may not be the real one: only tests/run.sh itself may be a path.
+    if "/" in words[0] and not is_own_tests_path(words[0], RUN_SCRIPT_NAME):
+        return False
+    script_word = run_script_word(words)
+    names_other_run_script = (
+        script_word is not None
+        and RUN_SCRIPT.search(script_word)
+        and not is_own_tests_path(script_word, RUN_SCRIPT_NAME)
+    )
+    if names_other_run_script:
+        return False
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    runs_runner_script = check_scope.step_runs_test_runner_script(words)
+    return not (runs_runner_script and not is_own_tests_path(words[1], check_scope.TEST_RUNNER_SCRIPT))
+
+
 def is_rewritable_test_run(command):
     """True when the whole command is one plain simple command whose program word is a test runner, so the capped
     prefix in front of it changes nothing else: no wrapper word (`sudo`, `exec`, `time`, `env`), operator, newline,
@@ -242,24 +262,11 @@ def is_rewritable_test_run(command):
         return False
     if not words or HELP_FLAGS.intersection(words):
         return False
-    # A shell or program named by a path may not be the real one: only tests/run.sh itself may be a path.
-    if "/" in words[0] and not is_own_tests_path(words[0], RUN_SCRIPT_NAME):
-        return False
-    script_word = run_script_word(words)
-    names_other_run_script = (
-        script_word is not None
-        and RUN_SCRIPT.search(script_word)
-        and not is_own_tests_path(script_word, RUN_SCRIPT_NAME)
-    )
-    if names_other_run_script:
+    if not _has_allowed_rewritable_paths(words):
         return False
 
     import check_scope  # pylint: disable=import-outside-toplevel
     import shell_steps  # pylint: disable=import-outside-toplevel
-
-    runs_runner_script = check_scope.step_runs_test_runner_script(words)
-    if runs_runner_script and not is_own_tests_path(words[1], check_scope.TEST_RUNNER_SCRIPT):
-        return False
 
     step_text = steps[0][1]
     if shell_steps.group_closes(step_text)[0] or shell_steps.group_depth_change(step_text) != 0:

@@ -382,7 +382,7 @@ def detach(repo, argv, scope, lane="", phase=""):
     with review_output.open("w") as output:
         loop = subprocess.Popen(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
                                 start_new_session=True)
-    pid_file.write_text(str(loop.pid))
+    script_utils.write_text_atomically(pid_file, str(loop.pid))
     print(f"The review loop is running. Run {WAIT_COMMAND} with the Bash timeout set to 600000.")
     return 0
 
@@ -553,7 +553,7 @@ def main(argv):
         sys.exit(f"code_review_start: {repo} is not inside a git checkout")
     folder = phase_dir(repo)
     folder.mkdir(exist_ok=True)
-    (folder / PID_FILE).write_text(str(os.getpid()))
+    script_utils.write_text_atomically(folder / PID_FILE, str(os.getpid()))
 
     handback_hook.record_script_dispatch(session_id, repo)
     prompt = prompt_naming(copied_run_notes(run_notes, state_dir, agent_id))

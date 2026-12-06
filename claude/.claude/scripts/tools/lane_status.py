@@ -46,7 +46,6 @@ Environment: LANE_STATUS_MIN_MEMORY_GB (8), LANE_STATUS_MIN_SCRATCH_GB (1), LANE
 viewer cap is read from `hunk-review-pane --viewers`, which takes it from HUNK_REVIEW_MEMORY_MAX (1G).
 Exit, default and --changes modes: 0 with nothing printed, 1 when something is printed, 2 on a bad lane file, a bad
 threshold, or a failed herdr-api, df or du call (the message is on stderr)."""
-import datetime
 import functools
 import json
 import math
@@ -59,6 +58,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 import api_error_stop
 import herdr_agents
 import hook_input
+import iso_time
 import lane_entries
 import loop_transcript
 import process_group
@@ -308,7 +308,7 @@ def merge_state(lane):
         return f"{ahead} ahead / {behind} behind"
 
     tip_time = int(git_or_raise(lane["main_checkout"], "log", "-1", "--format=%ct", lane["branch"]))
-    started_at = datetime.datetime.fromisoformat(lane["started_at"]).timestamp()
+    started_at = iso_time.parse_iso_timestamp(lane["started_at"]).timestamp()
     if tip_time < started_at:
         return "no commits"
     return "merged"

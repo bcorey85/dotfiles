@@ -261,7 +261,7 @@ def record_fix_diff(out, role, path, difference):
     """Writes one path's diff file under `out` and adds its line counts to FIX_DIFF_STATS."""
     diff_file = fix_diff_file(out, role, path)
     diff_file.parent.mkdir(parents=True, exist_ok=True)
-    diff_file.write_text("\n".join(difference))
+    script_utils.write_text_atomically(diff_file, "\n".join(difference))
     added = sum(1 for line in difference if line.startswith("+") and not line.startswith("+++"))
     removed = sum(1 for line in difference if line.startswith("-") and not line.startswith("---"))
     FIX_DIFF_STATS.append({"path": path, "added": added, "removed": removed, "diff_file": str(diff_file)})

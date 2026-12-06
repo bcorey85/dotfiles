@@ -373,7 +373,7 @@ def append_deviation(plan_path, entry):
     else:
         references = next((i for i in sections if lines[i].strip() == "## References"), len(lines))
         lines[references:references] = ["## Plan Deviations", "", *entry, ""]
-    plan_path.write_text("\n".join(lines))
+    script_utils.write_text_atomically(plan_path, "\n".join(lines))
 
 
 def changes_acceptance_criteria(impact):

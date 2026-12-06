@@ -117,8 +117,8 @@ def main():
             sys.stdout.write(
                 json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}})
             )
-    except Exception:
-        pass
+    except Exception as error:
+        print(f"batch-reads-nudge: {type(error).__name__}: {error}", file=sys.stderr)
     sys.exit(0)
 
 

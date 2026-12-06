@@ -599,7 +599,7 @@ def write_command_outputs(output_file, command_outputs):
     section per command, making the file's folder."""
     sections = [f"$ {command}\n{outcome}\n{output}" for command, outcome, output in command_outputs]
     output_file.parent.mkdir(parents=True, exist_ok=True)
-    output_file.write_text("\n\n".join(sections))
+    write_text_atomically(output_file, "\n\n".join(sections))
 
 
 # What stands before and after a repo-relative path that a finding or note holds as a whole token: no longer path

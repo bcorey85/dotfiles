@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1455 changes
+1456 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -66,6 +66,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Keep whole scripts CLAUDE.md under standing ruling and allow paired test files in scope guard](notes/2026-12-06-keep-whole-scripts-claude-md-under-standing-ruling.md) [script/review-loop-ruled, shared/review-loop] Keep any edit to scripts/CLAUDE.md under the orchestrating session's standing ruling, and let a fix pass edit a test file paired with a source module named by a finding.
 * [Forward pre-commit ruff args, clarify test-cap deny text, and drop moment_price ledger fallback](notes/2026-12-06-forward-pre-commit-ruff-args-clarify-test-cap-deny.md) [script/format-changed, script/moment-price] Forward pre-commit ruff hook args (such as --preview) in format_files, clarify scoped-test cap in memory_cap_scope background deny text, and remove the unused ledger fallback from moment_price.
 * [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md) [skill/review, skill/code] plan_format.ruling_owner and review_fix_plan_impacts name the live session that ruled so a lane's own pick never reads as the orchestrating session's sign-off.
 * [gate_env: append installed pnpm bin directory when pnpm is off PATH](notes/2026-12-05-gate-env-append-installed-pnpm-bin-directory-when.md) [skill/code, shared/review-loop] gate_env.check_env appends the first standard directory holding an executable pnpm when a JS/TS repo runs checks with pnpm off PATH.

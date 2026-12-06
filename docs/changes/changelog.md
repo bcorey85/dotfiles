@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1478 changes
+1479 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -79,6 +79,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 * [Serialize concurrent land_lane runs and stop CI retry storms](notes/2026-12-06-serialize-concurrent-land-lane-runs-and-stop-ci.md) [script/land-lane] Serialize concurrent land_lane.py runs on <main_git_dir>/land-lane.lock via file_lock.py and stop duplicate/superseded script-tests CI runs.
 * [Global CLAUDE.md queues bugs through gh_queue.py](notes/2026-12-06-global-claude-md-queues-bugs-through-gh-queue-py.md) [rule/global-claude-md] The bug-queue rule in the global CLAUDE.md names gh_queue.py log, not the retired build_queue.py.
+* [Lane brief and docs name build_changes new --body -](notes/2026-12-06-lane-brief-and-docs-name-build-changes-new-body.md) [script/build-changes, shared/lane-brief] Lane brief, dotfiles docs, and METHOD.md now name build_changes.py new --body - so lanes write and rebuild a change note in one call instead of 7 to 9.
 * [hillclimb reads agy transcripts and takes moments without a heredoc](notes/2026-12-06-hillclimb-reads-agy-transcripts-and-takes-moments.md) [script/hillclimb-reads, script/hillclimb-waste, skill/hillclimb] hillclimb_reads.py moments takes --json lines, and transcript waste names agy run_command calls by CommandLine.
 * [Foreground full-suite hook allows runs when background tasks are disabled](notes/2026-12-06-foreground-full-suite-hook-allows-runs-when.md) [script/inline-interpreter-hint] Skip the foreground full-suite deny when CLAUDE_CODE_DISABLE_BACKGROUND_TASKS is enabled.
 * [Memory-cap rewrite covers cd-prefixed and output-redirected test steps](notes/2026-12-06-memory-cap-rewrite-covers-cd-prefixed-and-output.md) [script/memory-cap-scope] Auto-prefix uncapped test commands that open with a plain cd step or redirect output to a log file.

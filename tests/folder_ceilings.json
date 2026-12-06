@@ -6,13 +6,13 @@
   },
   "gates": {
     "max_files": 21,
-    "max_lines": 5491,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 5549,
+    "reason": "self-matching pgrep wait-loop deny in wait_loop_gate.py (#100054)"
   },
   "lib": {
     "max_files": 150,
     "max_lines": 30110,
-    "reason": "temporary +178 LOC for in-process tree-sitter-bash and bash_ast AST walkers in masked_commit_pipelines/check_scope while legacy shell_*.py remain for other gates"
+    "reason": "tree-sitter-bash AST walkers + all_step_words (#100031) and unittest discover pattern (#100050)"
   },
   "review": {
     "max_files": 72,

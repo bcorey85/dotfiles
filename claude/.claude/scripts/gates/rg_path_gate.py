@@ -22,10 +22,10 @@ _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 from shell_command import (
-    parse_simple_commands,
     split_command_steps,
     without_assignments,
 )
+from shell_options import parse_piped_commands
 from shell_statements import shell_code
 
 # rg options that take a value; `--opt=value` is one word and needs no entry.
@@ -129,6 +129,14 @@ def rg_without_path(words):
     return not paths
 
 
+def is_hanging_command(words, redirections, piped):
+    """True when one parsed simple command is a non-piped, non-redirected `rg` with no path."""
+    if piped:
+        return False
+    reads_input_file = any("<" in redirect_op for redirect_op, _target in redirections)
+    return not reads_input_file and rg_without_path(words)
+
+
 def hanging_rg(command):
     """The words of the first rg call in the command that would hang, or None."""
     joined = shell_code(command)
@@ -136,12 +144,11 @@ def hanging_rg(command):
         if operator == "|":
             continue
         try:
-            simple_commands = parse_simple_commands(step)
+            piped_commands = parse_piped_commands(step)
         except ValueError:
             continue
-        for words, redirections in simple_commands:
-            reads_input_file = any("<" in redirect_operator for redirect_operator, _target in redirections)
-            if not reads_input_file and rg_without_path(words):
+        for words, redirections, piped in piped_commands:
+            if is_hanging_command(words, redirections, piped):
                 return without_assignments(words)
     return None
 
@@ -161,16 +168,15 @@ def rewrite_hanging_rg(command):
         if operator not in REWRITABLE_OPERATORS or not stripped:
             return None
         try:
-            simple_commands = parse_simple_commands(stripped)
+            piped_commands = parse_piped_commands(stripped)
         except ValueError:
             return None
-        if len(simple_commands) != 1:
+        if len(piped_commands) != 1:
             return None
-        words, redirections = simple_commands[0]
+        words, redirections, piped = piped_commands[0]
         if any(target == "" for _op, target in redirections):
             return None
-        reads_input_file = any("<" in redirect_op for redirect_op, _target in redirections)
-        if operator != "|" and not reads_input_file and rg_without_path(words):
+        if is_hanging_command(words, redirections, piped or operator == "|"):
             stripped = stripped + " ."
             changed = True
         rebuilt.append((operator, stripped))

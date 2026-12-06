@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/fork-write-scope"]
 evidence: ["census"]
 watches: []
-test: "tests/scripts/test_fork_write_scope.py::ForkWriteScopeTest.test_non_fork_write_passes"
+test: "tests/scripts/test_fork_write_scope.py::ForkWriteScopeTest.test_other_agents_and_the_main_session_pass"
 queue: "land-fix-unread-overwrite-fork-and-audit-whether"
 ---
 

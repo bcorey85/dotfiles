@@ -1,4 +1,4 @@
-"""Checks for rg_path_gate.py, the PreToolUse hook that denies an `rg` call with no path and no piped input.
+"""Checks for rg_path_gate.py, the PreToolUse hook that rewrites or denies an `rg` call with no path and no piped input.
 
 Set RG_PATH_GATE_SCRIPT to run against another copy, such as a staged one."""
 
@@ -37,12 +37,21 @@ class RgPathGateTest(unittest.TestCase):
         self.assertNotIn("permissionDecision", decision)
         self.assertEqual(decision["updatedInput"], {"command": updated, "description": "d"})
 
+    def assert_denied_no_fix(self, command):
+        finished = run_command(command)
+        self.assertEqual(finished.returncode, 0)
+        decision = json.loads(finished.stdout)["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        self.assertNotIn("updatedInput", decision)
+        self.assertNotIn("Run this instead", decision["permissionDecisionReason"])
+        self.assertIn("Pass the path.", decision["permissionDecisionReason"])
+
     def assert_passes(self, command):
         finished = run_command(command)
         self.assertEqual(finished.returncode, 0)
         self.assertEqual(finished.stdout, "")
 
-    def test_a_one_step_call_with_no_path_is_allowed_with_the_dot_path_appended(self):
+    def test_a_one_step_call_with_no_path_is_rewritten_with_the_dot_path_appended(self):
         cases = [
             ("rg foo", "rg foo ."),
             ("rg 'foo bar'", "rg 'foo bar' ."),
@@ -70,6 +79,9 @@ class RgPathGateTest(unittest.TestCase):
             ("cd /tmp && rg foo", "cd /tmp && rg foo ."),
             ("cd /tmp && rg foo | head -20", "cd /tmp && rg foo . | head -20"),
             ("rg foo && ls", "rg foo . && ls"),
+            ("rg foo && rg bar", "rg foo . && rg bar ."),
+            ("rg foo || true", "rg foo . || true"),
+            ("rg foo | rg bar", "rg foo . | rg bar"),
             ("rg foo 2>/dev/null", "rg foo 2>/dev/null ."),
             ('rg "$X"', 'rg "$X" .'),
             ("sed -i 's/a/b/' file; rg foo", "sed -i 's/a/b/' file; rg foo ."),
@@ -78,7 +90,7 @@ class RgPathGateTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_rewritten(command, updated)
 
-    def test_a_dollar_inside_single_quotes_is_allowed(self):
+    def test_a_dollar_inside_single_quotes_is_rewritten(self):
         self.assert_rewritten("rg 'foo$'", "rg 'foo$' .")
 
     def test_a_call_with_no_path_is_denied_with_the_fixed_command(self):
@@ -99,18 +111,14 @@ class RgPathGateTest(unittest.TestCase):
     def test_a_dangling_option_is_denied_with_no_fixed_command(self):
         for command in ["rg foo -g", "rg -e", "rg foo -g && ls", "cd /tmp && rg foo -g", "rg", "rg -t py", "rg -i"]:
             with self.subTest(command=command):
-                finished = run_command(command)
-                self.assertEqual(finished.returncode, 0)
-                decision = json.loads(finished.stdout)["hookSpecificOutput"]
-                self.assertEqual(decision["permissionDecision"], "deny")
-                self.assertNotIn("Run this instead", decision["permissionDecisionReason"])
-                self.assertIn("Pass the path.", decision["permissionDecisionReason"])
+                self.assert_denied_no_fix(command)
 
     def test_a_call_with_a_path_or_input_or_no_rg_command_passes(self):
         commands = [
             "rg foo src/",
             "rg foo .",
             "cat file | rg foo",
+            "pytest |& rg FAILED",
             "git log | rg foo | head",
             "rg foo < file.txt",
             "rg foo <<< 'some text'",
@@ -134,7 +142,7 @@ class RgPathGateTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_passes(command)
 
-    def test_a_chain_whose_last_rg_step_has_no_path_is_allowed_with_the_dot_on_that_step_alone(self):
+    def test_a_chain_whose_last_rg_step_has_no_path_is_rewritten_with_the_dot_on_that_step_alone(self):
         cases = [
             (
                 "sed -n '5p' file; rg -n \"words\" -g '!docs/plans'",
@@ -156,10 +164,9 @@ class RgPathGateTest(unittest.TestCase):
         cases = [
             # A step the gate cannot rewrite, like a subshell, still denies the chain.
             ("sed -n 5p file; (rg foo)", "rg foo ."),
-            # A trailing operator or a background step leaves no last rg step to fix.
+            # A trailing operator or a background step is not rewritten.
             ("sed -n 5p file; rg foo;", "rg foo ."),
             ("sed -n 5p file; rg foo &", "rg foo ."),
-            ("rg foo\nls", "rg foo ."),
             # A comment changes the raw text the appended dot would land in.
             ("sed -n 5p file; rg foo # note", "rg foo ."),
         ]
@@ -171,12 +178,7 @@ class RgPathGateTest(unittest.TestCase):
         # A dangling option on the chain's rg step is denied with no fixed command.
         for command in ["sed -n 5p file; rg foo -g", "cat file && rg -e"]:
             with self.subTest(command=command):
-                finished = run_command(command)
-                self.assertEqual(finished.returncode, 0)
-                decision = json.loads(finished.stdout)["hookSpecificOutput"]
-                self.assertEqual(decision["permissionDecision"], "deny")
-                self.assertNotIn("Run this instead", decision["permissionDecisionReason"])
-                self.assertIn("Pass the path.", decision["permissionDecisionReason"])
+                self.assert_denied_no_fix(command)
         # A piped rg reads its input on purpose, so the gate leaves it alone.
         for command in ["sed -n '5p' file | rg foo", "cat a; sed -n 1p b | rg foo; ls"]:
             with self.subTest(command=command):

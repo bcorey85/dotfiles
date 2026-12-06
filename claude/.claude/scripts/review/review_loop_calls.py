@@ -87,15 +87,7 @@ def claude_call(role, prompt, repo, out, agent=None, model=None, tools=None, del
     return claude_call_reply(role, prompt, repo, out, agent, model, tools, deletable, guarded, timeout).text
 
 
-def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=None, deletable=(), guarded=True,
-                      timeout=None):
-    """One `claude -p` model step. Returns a CallReply. A call that fails or prints no JSON reply raises. The
-    prompt goes on stdin: a round-two prompt holds the fix diff and can pass the 128 KB limit of one argument.
-    `deletable` are the untracked files a finding of the pass asks to delete; the call may remove them.
-    `guarded=False` is for a call that runs inside a batch whose caller holds one untracked-file guard for all of
-    it: concurrent calls cannot tell whose deletion is whose."""
-    # The loop names the child's session, so a call that times out or prints no JSON still has a transcript to read.
-    session = str(uuid.uuid4())
+def _claude_command(role, session, agent, model, tools):
     command = ["claude", "-p", "--output-format", "json", "--permission-mode", "auto", "--session-id", session,
                "--name", f"child of {PARENT_SESSION['label']} ({role})"]
     if agent:
@@ -107,6 +99,19 @@ def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=Non
         command += ["--model", model]
     if tools:
         command += ["--tools", tools]
+    return command
+
+
+def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=None, deletable=(), guarded=True,
+                      timeout=None):
+    """One `claude -p` model step. Returns a CallReply. A call that fails or prints no JSON reply raises. The
+    prompt goes on stdin: a round-two prompt holds the fix diff and can pass the 128 KB limit of one argument.
+    `deletable` are the untracked files a finding of the pass asks to delete; the call may remove them.
+    `guarded=False` is for a call that runs inside a batch whose caller holds one untracked-file guard for all of
+    it: concurrent calls cannot tell whose deletion is whose."""
+    # The loop names the child's session, so a call that times out or prints no JSON still has a transcript to read.
+    session = str(uuid.uuid4())
+    command = _claude_command(role, session, agent, model, tools)
 
     effective_timeout = CALL_TIMEOUT_SECONDS if timeout is None else timeout
     started = now()
@@ -136,9 +141,9 @@ def claude_call_reply(role, prompt, repo, out, agent=None, model=None, tools=Non
     if guard:
         review_loop_untracked.note_removal(f"call-{sequence:02d}-{role}", guard.restore())
     raw = out / f"call-{sequence:02d}-{role}.json"
-    raw.write_text(stdout)
+    script_utils.write_text_atomically(raw, stdout)
     errors = out / f"call-{sequence:02d}-{role}.err"
-    errors.write_text(stderr)
+    script_utils.write_text_atomically(errors, stderr)
 
     try:
         payload = json.loads(stdout)

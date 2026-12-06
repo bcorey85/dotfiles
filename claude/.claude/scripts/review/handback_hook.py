@@ -245,29 +245,7 @@ def record_script_dispatch(session_id, repo_dir, no_review=False):
     record(session_id, "dispatch", no_review=no_review, repo=loop_transcript.reviewed_repo("", str(repo_dir)))
 
 
-def handle_hook(event, kind):
-    """Record a review-loop dispatch or hand-back, or for kind `ran` the dispatch-ran row of a dispatch whose call ran.
-    Returns a deny reason, else None: ALREADY_DELIVERED_REASON for an
-    agent whose report is stored, the parse problems for a bad packet seen the first time from its agent, the
-    unreviewed reason for a clean packet with no reviewer run, CAPPED_ON_A_FIX_REASON once for a cap-reached packet
-    whose last step is a coder no reviewer read, DEAD_REVIEWER_REASON (once per dead dispatch) for a clean packet
-    whose latest dispatch of one reviewer kind ended on an API error, loop_transcript.GATE_REASON when no valid
-    full-check receipt exists for the tree the loop reviewed, loop_transcript.PLAN_EDIT_REASON when the packet names
-    the plan file, or the ledger reason when the packet owes finding rows or a metrics line (once, until the loop
-    makes another logger call). A clean packet that passes while its latest reviewer dispatch is dead is stored with
-    no_reviewer set, so it earns no clean credit."""
-    session_id = event.get("session_id")
-    if not session_id:
-        return None
-    tool_input = event.get("tool_input") or {}
-    if kind == "dispatch":
-        handle_dispatch(event, session_id, tool_input)
-        return None
-    if kind == "ran":
-        handle_dispatch_ran(event, session_id)
-        return None
-    if kind != "handback" or event.get("agent_type") != REVIEW_LOOP_AGENT_TYPE:
-        return None
+def _handle_handback(event, session_id, tool_input):
     message = str(tool_input.get("message", ""))
     agent_id = event.get("agent_id") or "unknown"
     if was_recorded(session_id, agent_id, "handback"):
@@ -311,6 +289,32 @@ def handle_hook(event, kind):
     record_handback(session_id, agent_id=agent_id, status=status, problems=problems, message=message,
                     no_reviewer=unreviewed or reviewer_dead, unreviewed_fix=unreviewed_fix)
     return None
+
+
+def handle_hook(event, kind):
+    """Record a review-loop dispatch or hand-back, or for kind `ran` the dispatch-ran row of a dispatch whose call ran.
+    Returns a deny reason, else None: ALREADY_DELIVERED_REASON for an
+    agent whose report is stored, the parse problems for a bad packet seen the first time from its agent, the
+    unreviewed reason for a clean packet with no reviewer run, CAPPED_ON_A_FIX_REASON once for a cap-reached packet
+    whose last step is a coder no reviewer read, DEAD_REVIEWER_REASON (once per dead dispatch) for a clean packet
+    whose latest dispatch of one reviewer kind ended on an API error, loop_transcript.GATE_REASON when no valid
+    full-check receipt exists for the tree the loop reviewed, loop_transcript.PLAN_EDIT_REASON when the packet names
+    the plan file, or the ledger reason when the packet owes finding rows or a metrics line (once, until the loop
+    makes another logger call). A clean packet that passes while its latest reviewer dispatch is dead is stored with
+    no_reviewer set, so it earns no clean credit."""
+    session_id = event.get("session_id")
+    if not session_id:
+        return None
+    tool_input = event.get("tool_input") or {}
+    if kind == "dispatch":
+        handle_dispatch(event, session_id, tool_input)
+        return None
+    if kind == "ran":
+        handle_dispatch_ran(event, session_id)
+        return None
+    if kind != "handback" or event.get("agent_type") != REVIEW_LOOP_AGENT_TYPE:
+        return None
+    return _handle_handback(event, session_id, tool_input)
 
 
 def command_hook(argv):

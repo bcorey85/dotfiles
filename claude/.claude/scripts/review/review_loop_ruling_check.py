@@ -184,7 +184,7 @@ class RulingCheck:
         check_dir = self.out / CHECK_FOLDER / call_name
         diff_file = check_dir / DIFF_NAME
         check_dir.mkdir(parents=True, exist_ok=True)
-        diff_file.write_text("\n\n".join(result.diffs))
+        script_utils.write_text_atomically(diff_file, "\n\n".join(result.diffs))
         prompt = self.ruling_check_prompt(call_name, findings, diff_file)
         ruling_count = len(self.ruling_texts(findings))
         problem = functools.partial(verdict_problem, ruling_count=ruling_count)

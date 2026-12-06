@@ -22,6 +22,7 @@ import tempfile
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS_DIR / "lib")]
 import plan_format
+import script_utils
 
 MAX_WHOLE_LINES = 400
 SHARD_DIR_PREFIX = "plan-review-shards-"
@@ -86,7 +87,7 @@ def cut_shards(plan):
     for name, text_lines, omitted in zip(SHARD_NAMES, shards, omitted_by_shard, strict=True):
         text_lines = text_lines + other_extract_section(plan, lines, omitted)
         shard = shard_dir / name
-        shard.write_text("\n".join(text_lines) + "\n")
+        script_utils.write_text_atomically(shard, "\n".join(text_lines) + "\n")
         print(shard)
     return 0
 

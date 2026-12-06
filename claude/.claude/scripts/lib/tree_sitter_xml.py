@@ -59,7 +59,9 @@ def run_tree_sitter(command, grammar_file, language, absolute_paths):
     """(XML root element, note). Never raises: a failed run is a note."""
     with tempfile.TemporaryDirectory() as work_dir:
         list_file = Path(work_dir) / "paths.txt"
-        list_file.write_text("\n".join(absolute_paths) + "\n")
+        descriptor = os.open(list_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(absolute_paths) + "\n")
         try:
             done = subprocess.run([command, "parse", "--lib-path", str(grammar_file), "--lang-name", language,
                                    "--xml", "--paths", str(list_file)],

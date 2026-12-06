@@ -5982,7 +5982,6 @@ class FixRoundWiringTest(unittest.TestCase):
             with (
                 mock.patch.object(loop, "repair", side_effect=repair),
                 mock.patch.object(loop, "review_scope", return_value=["app.py"]),
-                mock.patch.object(loop, "plan_second_round"),
                 mock.patch.object(loop, "mark_repaired"),
                 mock.patch.object(
                     full_check_gate.format_files, "lint_problems", return_value=[("ruff", "app.py:1:1: E501")]
@@ -6008,7 +6007,6 @@ class FixRoundWiringTest(unittest.TestCase):
             with (
                 mock.patch.object(loop, "repair", side_effect=repair),
                 mock.patch.object(loop, "review_scope", return_value=["app.py"]),
-                mock.patch.object(loop, "plan_second_round"),
                 mock.patch.object(loop, "mark_repaired"),
                 mock.patch.object(
                     full_check_gate.format_files, "lint_problems", return_value=[("ruff", "app.py:1:1: E501")]
@@ -6069,7 +6067,6 @@ class FixRoundWiringTest(unittest.TestCase):
                 mock.patch.object(loop, "review_round", side_effect=review_round),
                 mock.patch.object(loop, "fix_round", side_effect=fix_round),
                 mock.patch.object(loop, "read_late_repairs"),
-                mock.patch.object(loop, "apply_pending_cap"),
             ):
                 loop_script.walk(loop, "", ())
 

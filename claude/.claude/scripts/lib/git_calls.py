@@ -484,6 +484,42 @@ def _ast_git_calls(command, directory, context):
     return calls, has_other_runner
 
 
+def _directory_at(code, offset, directory, follows_cds):
+    if not follows_cds:
+        return directory
+    return resolved_directory(code[:offset], directory)
+
+
+def _runner_text_calls(code, directory, follows_cds, context, quoted_only):
+    """GitCall list extracted from code-runner text in `code`."""
+    text_context = context._replace(from_code_text=True)
+    quoted = shell_quoting.quoted_positions(code) if quoted_only else set()
+    calls = []
+    for found in GIT_CALL_TEXT.finditer(code):
+        if quoted_only and not runner_text_at(code, found.start(), quoted):
+            continue
+        call = git_call(found.group().split(), _directory_at(code, found.start(), directory, follows_cds), text_context)
+        if call:
+            calls.append(call)
+    return calls
+
+
+def _statement_git_calls(outer_code, directory, follows_cds, context):
+    """GitCall list from the outer statements of `outer_code`, following `cd` when `follows_cds` is True."""
+    calls = []
+    statement_directory = directory
+    for pair in shell_statements.statement_word_pairs(outer_code):
+        words = pair.blanked
+        if words[0] == "cd":
+            if follows_cds:
+                statement_directory = cd_directory(words, statement_directory)
+            continue
+        call = git_call(words, statement_directory, context, resolved_words=pair.resolved)
+        if call:
+            calls.append(call)
+    return calls
+
+
 def git_calls(command, directory=".", context=NO_CONTEXT, quoted_only=False):
     """Every GitCall the command makes in command position, those inside `$(...)` and backticks included. A call
     runs in the directory an earlier `cd` of the command moved to, else in `directory`. In code that names a code
@@ -505,44 +541,20 @@ def git_calls(command, directory=".", context=NO_CONTEXT, quoted_only=False):
     context = command_context(code, follows_cds, context)
 
     ast_result = _ast_git_calls(command, directory, context)
-    if ast_result is not None:
-        ast_calls, has_other_runner = ast_result
-        if not has_other_runner:
-            return ast_calls
-
-    def directory_at(offset):
-        if not follows_cds:
-            return directory
-        return resolved_directory(code[:offset], directory)
+    if ast_result is not None and not ast_result[1]:
+        return ast_result[0]
 
     if shell_command.names_code_runner(code):
-        text_context = context._replace(from_code_text=True)
-        quoted = shell_quoting.quoted_positions(code) if quoted_only else set()
-        text_matches = [found for found in GIT_CALL_TEXT.finditer(code)
-                        if not quoted_only or runner_text_at(code, found.start(), quoted)]
-        text_calls = [git_call(found.group().split(), directory_at(found.start()), text_context)
-                      for found in text_matches]
-        return [call for call in text_calls if call]
+        return _runner_text_calls(code, directory, follows_cds, context, quoted_only)
 
     spans = shell_statements.code_spans(code)
     outer_code = code
     for span_start, span_end, _span in reversed(spans):
         outer_code = outer_code[:span_start] + outer_code[span_end:]
 
-    calls = []
-    statement_directory = directory
-    for pair in shell_statements.statement_word_pairs(outer_code):
-        words = pair.blanked
-        if words[0] == "cd":
-            if follows_cds:
-                statement_directory = cd_directory(words, statement_directory)
-            continue
-        call = git_call(words, statement_directory, context, resolved_words=pair.resolved)
-        if call:
-            calls.append(call)
-
+    calls = _statement_git_calls(outer_code, directory, follows_cds, context)
     for span_start, _span_end, span in spans:
-        calls += git_calls(span, directory_at(span_start), context)
+        calls += git_calls(span, _directory_at(code, span_start, directory, follows_cds), context)
     return calls
 
 

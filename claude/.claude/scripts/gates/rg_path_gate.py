@@ -227,6 +227,35 @@ def read_only_sibling(raw_words):
     return True
 
 
+def plain_redirect_free_step(step_text):
+    """(parsed_words, raw_words) when `step_text` is one redirect-free plain simple command, or None."""
+    try:
+        simple_commands = parse_simple_commands(step_text)
+    except ValueError:
+        return None
+    if len(simple_commands) != 1:
+        return None
+    words, redirections = simple_commands[0]
+    if any("<" in redirect_operator or ">" in redirect_operator for redirect_operator, _target in redirections):
+        return None
+    raw_words = plain_step_words(step_text)
+    if raw_words is None:
+        return None
+    return words, raw_words
+
+
+def chain_step_qualifies(operator, step_text, is_last):
+    if operator not in ("", ";", "&&"):
+        return False
+    parsed = plain_redirect_free_step(step_text)
+    if parsed is None:
+        return False
+    words, raw_words = parsed
+    if is_last:
+        return raw_words[0] == "rg" and rg_without_path(words)
+    return read_only_sibling(raw_words)
+
+
 def chain_rewrite(command):
     """The command with the dot path appended to its last step alone, when every step of the chain is one plain,
     redirect-free call, the operators are only `;` or `&&`, the last step a plain `rg` with no path and the rest
@@ -241,24 +270,7 @@ def chain_rewrite(command):
     if last_operator not in (";", "&&") or not last_text.strip():
         return None
     for index, (operator, step_text) in enumerate(steps):
-        if operator not in ("", ";", "&&"):
-            return None
-        try:
-            simple_commands = parse_simple_commands(step_text)
-        except ValueError:
-            return None
-        if len(simple_commands) != 1:
-            return None
-        _words, redirections = simple_commands[0]
-        if any("<" in redirect_operator or ">" in redirect_operator for redirect_operator, _target in redirections):
-            return None
-        raw_words = plain_step_words(step_text)
-        if raw_words is None:
-            return None
-        if index == len(steps) - 1:
-            if raw_words[0] != "rg" or not rg_without_path(_words):
-                return None
-        elif not read_only_sibling(raw_words):
+        if not chain_step_qualifies(operator, step_text, index == len(steps) - 1):
             return None
     updated = command.rstrip() + " ."
     if hanging_rg(updated) is not None:

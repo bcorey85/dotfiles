@@ -1,0 +1,32 @@
+{
+  "code": {
+    "max_files": 17,
+    "max_lines": 6015,
+    "reason": "initial ratchet ceiling"
+  },
+  "gates": {
+    "max_files": 21,
+    "max_lines": 5491,
+    "reason": "initial ratchet ceiling"
+  },
+  "lib": {
+    "max_files": 150,
+    "max_lines": 30060,
+    "reason": "master baseline (30006) + merge_gate_state/reviewed_tree integrity fixes"
+  },
+  "review": {
+    "max_files": 72,
+    "max_lines": 19823,
+    "reason": "verify_common/review_fix/approval_asks integrity fixes and C901 split"
+  },
+  "telemetry": {
+    "max_files": 10,
+    "max_lines": 1072,
+    "reason": "initial ratchet ceiling"
+  },
+  "tools": {
+    "max_files": 31,
+    "max_lines": 7024,
+    "reason": "initial ratchet ceiling"
+  }
+}

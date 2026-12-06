@@ -252,6 +252,26 @@ def _github_run_result(run_row, passed):
             "reason": f"GitHub run {run_id_str} is {state_label} on {run_sha[:10]}"}
 
 
+def _matching_workflow_runs(top, runs):
+    sha_matches = {}
+    newest_by_workflow = {}
+    for run_row in runs:
+        if not isinstance(run_row, dict):
+            continue
+        run_sha = run_row.get("headSha")
+        run_id = run_row.get("databaseId")
+        if not isinstance(run_sha, str) or not run_sha or run_id is None:
+            continue
+        if run_sha not in sha_matches:
+            tree = full_check_receipt.notes_free_tree(top, run_sha)
+            sha_matches[run_sha] = tree == reviewed_tree.NO_CHANGE_FINGERPRINT
+        if not sha_matches[run_sha] or str(run_row.get("conclusion") or "") == branch_ci.SKIPPED:
+            continue
+        workflow = run_row.get("workflowName") or run_row.get("name") or str(run_id)
+        newest_by_workflow.setdefault(workflow, run_row)
+    return list(newest_by_workflow.values())
+
+
 def _github_full_check_state(top):
     """GitHub Actions full-check state for `top` when `gh` reports runs on HEAD or on a commit that differs from the
     current work tree only in notes paths; None when `gh` is absent, fails, or reports no matching run. Passes only
@@ -269,27 +289,9 @@ def _github_full_check_state(top):
     )
     if why or not isinstance(runs, list):
         return None
-    sha_matches = {}
-    newest_by_workflow = {}
-    for run_row in runs:
-        if not isinstance(run_row, dict):
-            continue
-        run_sha = run_row.get("headSha")
-        run_id = run_row.get("databaseId")
-        if not isinstance(run_sha, str) or not run_sha or run_id is None:
-            continue
-        if run_sha not in sha_matches:
-            tree = full_check_receipt.notes_free_tree(top, run_sha)
-            sha_matches[run_sha] = tree == reviewed_tree.NO_CHANGE_FINGERPRINT
-        if not sha_matches[run_sha]:
-            continue
-        if str(run_row.get("conclusion") or "") == branch_ci.SKIPPED:
-            continue
-        workflow = run_row.get("workflowName") or run_row.get("name") or str(run_id)
-        newest_by_workflow.setdefault(workflow, run_row)
-    if not newest_by_workflow:
+    workflows = _matching_workflow_runs(top, runs)
+    if not workflows:
         return None
-    workflows = list(newest_by_workflow.values())
     failed = [row for row in workflows
               if row.get("status") == branch_ci.COMPLETED and row.get("conclusion") not in ("", branch_ci.SUCCESS)
               and row.get("conclusion") not in branch_ci.NO_VERDICT_CONCLUSIONS]
@@ -324,7 +326,7 @@ def context_path(repo, branch):
 
 def save_context(path, context):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(context, indent=1))
+    script_utils.write_text_atomically(path, json.dumps(context, indent=1))
 
 
 def load_context(path):

@@ -130,6 +130,35 @@ class PrePushHookTests(unittest.TestCase):
         self.assertEqual(passed.returncode, 0, passed.stderr)
         self.assertFalse(log_path.exists())
 
+    def test_master_push_strips_git_env_before_running_tests(self):
+        self.install_build_changes(0)
+        env_log = self.evals / "git_env.log"
+        self.write(
+            "tests/parallel_tests.py",
+            f"import os, pathlib, sys\n"
+            f"leaked = sorted(k for k in os.environ if k.startswith('GIT_'))\n"
+            f"pathlib.Path({str(env_log)!r}).write_text('\\n'.join(leaked))\n"
+            f"sys.exit(1 if leaked else 0)\n",
+        )
+        self.write("claude/.claude/scripts/gates/demo_gate.py", "x = 1\n")
+        self.write("tests/scripts/test_demo_gate.py", "import demo_gate\n")
+        base_sha = self.commit_all("base")
+
+        self.write("claude/.claude/scripts/gates/demo_gate.py", "x = 2\n")
+        head_sha = self.commit_all("edit")
+
+        env = {**os.environ, "AGENT_EVALS_DIR": str(self.evals), "GIT_DIR": str(self.repo / ".git")}
+        passed = subprocess.run(
+            [HOOK, "origin", "git@example.com:repo.git"],
+            cwd=self.repo,
+            env=env,
+            input=f"refs/heads/master {head_sha} refs/heads/master {base_sha}\n",
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertEqual(env_log.read_text(encoding="utf-8"), "")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -80,6 +80,14 @@ def script_stem_tokens(rel_path):
     return (stem,) if underscore == stem else (stem, underscore)
 
 
+def clean_child_env():
+    """Return os.environ stripped of git hook variables (GIT_DIR, etc.) and Claude session overrides."""
+    return {
+        k: v for k, v in os.environ.items()
+        if k not in CLEAN_ENV_KEYS and not k.startswith("GIT_")
+    }
+
+
 def check_change_ledger(repo, local_sha):
     listed = git(repo, "ls-tree", "-r", "--name-only", "-z", local_sha, "--", "docs/changes", check=False)
     if listed.returncode != 0 or not listed.stdout:
@@ -95,7 +103,7 @@ def check_change_ledger(repo, local_sha):
         scratch_path = pathlib.Path(scratch)
         export_dir = scratch_path / "tree"
         export_dir.mkdir()
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env = clean_child_env()
         env["GIT_INDEX_FILE"] = str(scratch_path / "index")
         git(repo, "read-tree", local_sha, env=env)
         files_z = git(repo, "ls-files", "-z", "--", "docs/changes", env=env).stdout
@@ -103,6 +111,7 @@ def check_change_ledger(repo, local_sha):
         finished = subprocess.run(
             [sys.executable, str(build_changes), "--check", "--root", str(export_dir / "docs" / "changes")],
             cwd=repo,
+            env=clean_child_env(),
             capture_output=True,
             text=True,
             check=False,
@@ -128,6 +137,7 @@ def suite_receipt_covers(repo, local_sha, remote_sha):
     finished = subprocess.run(
         [sys.executable, str(receipt_script), "check", str(repo), local_sha, "--base", remote_sha],
         cwd=repo,
+        env=clean_child_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -221,7 +231,7 @@ def check_touched_tests(repo, local_sha, remote_sha):
         if not runner.is_file():
             print(f"pre-push: {runner} not found; cannot run {len(test_files)} test file(s)", file=sys.stderr)
             return False
-        env = {k: v for k, v in os.environ.items() if k not in CLEAN_ENV_KEYS}
+        env = clean_child_env()
         finished = subprocess.run(
             [sys.executable, str(runner), *test_files],
             cwd=run_dir,

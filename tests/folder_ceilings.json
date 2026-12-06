@@ -11,8 +11,8 @@
   },
   "lib": {
     "max_files": 150,
-    "max_lines": 30006,
-    "reason": "sync with 73927b0da merged before ratchet landed"
+    "max_lines": 30110,
+    "reason": "temporary +178 LOC for in-process tree-sitter-bash and bash_ast AST walkers in masked_commit_pipelines/check_scope while legacy shell_*.py remain for other gates"
   },
   "review": {
     "max_files": 72,

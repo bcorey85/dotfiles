@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1464 changes, 25 with a measured gain, 288 behavior changes that no intake metric reads.
+1465 changes, 25 with a measured gain, 288 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [review_driver finds the plan as live /review does](notes/2026-12-06-review-driver-finds-the-plan-as-live-review-does.md).
+Latest change: 2026-12-06, [review_driver's fixer edits a wrong comment, never the code](notes/2026-12-06-review-driver-s-fixer-edits-a-wrong-comment-never.md).
 
 ## Top gains
 

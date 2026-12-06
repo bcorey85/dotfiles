@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1464 changes
+1465 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -69,6 +69,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [review_driver's fixer edits a wrong comment, never the code](notes/2026-12-06-review-driver-s-fixer-edits-a-wrong-comment-never.md) [script/review-core] The review_driver fix brief tells the coder to fix a wrong, stale or misleading comment by editing or deleting it, never by changing code behavior to make the comment true.
 * [review_driver loads the coder's preloaded skills](notes/2026-12-06-review-driver-loads-the-coder-s-preloaded-skills.md) [script/review-core] Each harness call appends the agent's preloaded skills from script_utils.preloaded_skills_prompt: a system-prompt append for claude, a prompt prefix for agy.
 * [review_core stops when a fix pass guts the change](notes/2026-12-06-review-core-stops-when-a-fix-pass-guts-the-change.md) [script/review-core] A fix pass that removes half or more of the change's added lines stops the loop with fix_gutted_change, through live change_removal.is_gutted.
 * [review_core keeps new files a fix pass creates](notes/2026-12-06-review-core-keeps-new-files-a-fix-pass-creates.md) [script/review-core] The stray-file gate now matches live keep_needed_files: files the pass created stay; a changed out-of-scope file is kept only when the check needs it, else it stops the loop.

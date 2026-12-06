@@ -53,6 +53,12 @@ HARNESS_REVIEW_FLAGS = {
     "agy": ("--mode", "plan"),
 }
 
+COMMENT_FINDING_RULE = (
+    "When an issue says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. "
+    "Never change code behavior to make a comment true. When an issue says the code is wrong and the comment is "
+    "right, it is a code issue: fix the code."
+)
+
 RULINGS_SCHEMA = {
     "type": "object",
     "required": ["rulings"],
@@ -270,7 +276,7 @@ def fix_prompt(repo, action, list_dir, agents_dir=None):
     )
     instructions = load_role_instructions(agents_dir, "coder")
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
-    return f"{prefix}{brief}\n"
+    return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"
 
 
 def skipped_fixes(report, fixes):

@@ -3,6 +3,7 @@
 Each test reproduces a failure class that lowers planted-bug recall against live /review.
 """
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -18,6 +19,29 @@ CORE = Path(SCRIPT).with_name("review_core.py")
 PROSE_CLAUDE = """#!/bin/sh
 printf '%s' '{"result": "I looked at the diff and it seems fine overall."}'
 """
+
+COMMENT_FINDING_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+prompt = args[args.index("-p") + 1]
+if "--json-schema" in args:
+    finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Stale comment",
+               "detail": "The comment says add subtracts b; that claim does not hold."}
+    print(json.dumps({"structured_output": {"findings": [finding]}}))
+else:
+    with open(os.environ["CODER_PROMPT_FILE"], "w", encoding="utf-8") as handle:
+        handle.write(prompt)
+    print(json.dumps({"result": "Edited the comment."}))
+"""
+
+
+def driver_module():
+    sys.path.insert(0, str(Path(SCRIPT).parent))
+    spec = importlib.util.spec_from_file_location("review_driver_under_test", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def write_text(path, text):
@@ -73,6 +97,27 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
             [sys.executable, str(CORE), "status", "--state", state], capture_output=True, text=True
         )
         self.assertEqual(json.loads(status.stdout)["next"]["action"], "review")
+
+    def test_comment_finding_gives_the_fixer_the_comment_rule(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    # subtracts b\n    return a + b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, COMMENT_FINDING_CLAUDE)
+        os.chmod(fake, 0o755)
+        prompt_file = os.path.join(root, "coder-prompt.txt")
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "CODER_PROMPT_FILE": prompt_file}
+
+        subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
+             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        with open(prompt_file, encoding="utf-8") as handle:
+            self.assertIn(driver_module().COMMENT_FINDING_RULE, handle.read())
 
 
 if __name__ == "__main__":

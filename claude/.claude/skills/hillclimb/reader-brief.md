@@ -14,13 +14,13 @@ When it refuses the quote, run `next` without `--quote` for the page again.
 
 Read every page in order, in this conversation, until it prints that every page of the group was read. Never loop over pages in a script, pipe the output, or write it to a file.
 
-Save a moment with one JSON object per line, with these eight keys:
+Save a moment as one JSON object with these eight keys:
 
 ```bash
-python3 ~/.claude/scripts/tools/hillclimb_reads.py moments <run> <group> <<'MOMENTS_END'
-{"kind": "repeat", "file": "<transcript file>", "page": 3, "row": 41, "times": "<time of the row>..<time of the last row>", "target": "<function, file, test or command>", "what": "<what went wrong, and what it cost>", "quote": "<short exact quote from the page>"}
-MOMENTS_END
+python3 ~/.claude/scripts/tools/hillclimb_reads.py moments <run> <group> --json '{"kind": "repeat", "file": "<transcript file>", "page": 3, "row": 41, "times": "<time of the row>..<time of the last row>", "target": "<function, file, test or command>", "what": "<what went wrong, and what it cost>", "quote": "<short exact quote from the page>"}'
 ```
+
+Give one `--json` per moment. Write an apostrophe inside a value as `\u0027`.
 
 After each page with a moment, save it before the next page. When the last page is quoted, run `hillclimb_reads.py moments <run> <group> --done`, also when you found none. A reader that takes over a group whose pages were all quoted reads each listed page with `show` before `--done`.
 

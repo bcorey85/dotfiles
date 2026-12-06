@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1466 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1467 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Split ledger_cli and finding_paths out of script_utils and drop dead git helpers](notes/2026-12-06-split-ledger-cli-and-finding-paths-out-of-script.md).
+Latest change: 2026-12-06, [Decouple code/review/fix fork-runner plumbing into _shared/fork-runner.md](notes/2026-12-06-decouple-code-review-fix-fork-runner-plumbing-into.md).
 
 ## Top gains
 

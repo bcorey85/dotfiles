@@ -1,30 +1,28 @@
 # The /review and /fix fork run
 
+Read `~/.claude/skills/_shared/fork-runner.md` for `<run folder>`, `code_wait.py` waits, reviewer dispatch, and stop hand-back mechanics.
+
 ## The run folder
 
-`git rev-parse --path-format=absolute --git-path code-phase`, run in your starting directory, prints it; `<run folder>` below means that path. Create it with `mkdir -p` before the first write. You write only `<run folder>/review-handoff.txt`, `<run folder>/fix-findings.md` and `<run folder>/review-stop.md`, each with the Write tool. A coder makes every other edit.
+Write only `<run folder>/review-handoff.txt`, `<run folder>/fix-findings.md`, and `<run folder>/review-stop.md`.
 
-## Launch
+## Launch & reviewers
 
-Run the skill's launch line with `--detach`, in the foreground. Then run the `code_wait.py review --loop <loop dir>` command it prints, again while it prints `Still working`. On exit 1 of this call or of any later `code_wait.py review` call, do the step its last line names.
-
-## Reviewers
-
-On `ACTION: dispatch-reviewer`: in one message, dispatch one `Agent` per listed line, `subagent_type` its agent, `model` only when the line names one, prompt the line's quoted prompt word for word. Each line reads `- round <n>: <role>; agent ...` under a `round <n>:` heading; a later round prints its own lines from the same wait call, to dispatch as new agents under those roles. The reviewers write no file. Then run `python3 ~/.claude/scripts/code/code_wait.py review --loop <loop dir> <agentId> <report file> ...`, one pair per agent, each id and path written out as its own word (no shell variable, loop or function), again while it prints `Still working`; it writes each report as its agent finishes. Handle its output the same way. When it says the loop finished, run the packet command it printed.
+Run the skill's launch line with `--detach` in the foreground, wait on the `code_wait.py review --loop <loop dir>` command it prints, and handle `ACTION: dispatch-reviewer` per `fork-runner.md`. When it says the loop finished, run the packet command it printed.
 
 ## The packet's ACTION lines
 
 Do what they say, with these readings:
 
 - An instruction to present something and wait for the user, for direction or for a reply, or to end the turn, is a STOP.
-- A launch line the packet prints runs with `--detach`, in the foreground, then waits as above.
-- On `show-plan-impacts`, or an ACTION that says to add lines under `## Plan Deviations`: dispatch one `coder` to add them under `## Plan Deviations` in the plan, then run `python3 ~/.claude/scripts/code/code_wait.py agent <agentId>`, again while it prints `Still working`. When it also says an earlier wait printed the agent's last report and you sent that agent no SendMessage since, read the transcript it names instead of waiting again.
+- A launch line the packet prints runs with `--detach`, in the foreground, then waits per `fork-runner.md`.
+- On `show-plan-impacts`, or an ACTION that says to add lines under `## Plan Deviations`: dispatch one `coder` to add them under `## Plan Deviations` in the plan, then wait on it per `fork-runner.md`.
 - On `redispatch` or `launch-fix-run`: run its launch line and wait as above. When the same output also prints deviation lines, add them first and wait for that coder before you run the launch line.
 - An ask you may decide yourself: decide it and run asks-done with `--by session`.
 
 ## Ending the run hands back
 
-Write the final text to `<run folder>/review-stop.md`, then make it your final reply. It holds the packet's USER TEXT block word for word, every line an ACTION says to present (each ask with its question and proposed change, each plan-impact question, each blocker), and your closing line. The run's stop also carries each held line asks-done printed: the packet id and the user's `--by user --packet <id>` command. A STOP's next-to-last line is `A session that answers adds the line ruled by: <its session name>, or ruled by: user, relayed by <its session name, or its session id when another live session shares that name> to pass on the user's ruling.` and its last line is `To go on: /<skill> resume <your feedback>`; a run that waits on nobody has neither line. A stop never ends on a question. Never call AskUserQuestion. Never end the run while an agent you dispatched works.
+Per `fork-runner.md`, write `<run folder>/review-stop.md` and make it your final reply. It holds the packet's USER TEXT block word for word, every line an ACTION says to present (each ask with its question and proposed change, each plan-impact question, each blocker), and your closing line. The run's stop also carries each held line asks-done printed: the packet id and the user's `--by user --packet <id>` command. A STOP's next-to-last line is `A session that answers adds the line ruled by: <its session name>, or ruled by: user, relayed by <its session name, or its session id when another live session shares that name> to pass on the user's ruling.` and its last line is `To go on: /<skill> resume <your feedback>`; a run that waits on nobody has neither line.
 
 ## Resume
 

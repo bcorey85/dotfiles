@@ -3,16 +3,24 @@
 
 parse_location_args() {
     files=(); lines=(); notes=()
-    local pending_note=
+    local pending_note= end_of_opts=0
     push=v:false
     while [ $# -gt 0 ]; do
-        if [ "${allow_push:-}" = 1 ] && [ "$1" = --push ]; then
-            # shellcheck disable=SC2034
-            push=v:true; shift; continue
-        fi
-        if [ "$1" = --note ]; then
-            [ $# -ge 2 ] || usage
-            pending_note=$2; shift 2; continue
+        if [ "$end_of_opts" -eq 0 ]; then
+            if [ "$1" = -- ]; then
+                end_of_opts=1; shift; continue
+            fi
+            if [ "${allow_push:-}" = 1 ] && [ "$1" = --push ]; then
+                # shellcheck disable=SC2034
+                push=v:true; shift; continue
+            fi
+            if [ "$1" = --note ]; then
+                [ $# -ge 2 ] || usage
+                pending_note=$2; shift 2; continue
+            fi
+            case "$1" in
+                -*) usage ;;
+            esac
         fi
         if [[ $1 =~ ^[0-9]+(-[0-9]+)?$ && ${#files[@]} -gt 0 ]]; then
             lines[${#lines[@]}-1]=$1
@@ -39,8 +47,8 @@ resolve_location_files() {
         first=${lines[$i]%-*}; last=${lines[$i]#*-}
         [[ $first =~ ^[0-9]+$ && $last =~ ^[0-9]+$ ]] || { echo "bad line: ${lines[$i]}" >&2; exit 2; }
         firsts+=("$first"); lasts+=("$last")
-        file_dir=$(cd "$(dirname "${files[$i]}")" 2>/dev/null && pwd -P) || { echo "no such directory: ${files[$i]}" >&2; exit 1; }
-        files[i]=$file_dir/$(basename "${files[$i]}")
+        file_dir=$(cd "$(dirname -- "${files[$i]}")" 2>/dev/null && pwd -P) || { echo "no such directory: ${files[$i]}" >&2; exit 1; }
+        files[i]=$file_dir/$(basename -- "${files[$i]}")
     done
     file=${files[0]}; line=${lines[0]}
 }

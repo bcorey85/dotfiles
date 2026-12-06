@@ -32,7 +32,7 @@ Queue item `queue/fix-review-credit-verify-common-ruling-check-asks.md`.
 
 ## Result
 
-All 16 relevant `tests/scripts/test_*.py` suites (1,390 tests) and `bash tests/lint.sh` pass.
+All 17 relevant `tests/scripts/test_*.py` suites (including `test_telemetry_switch.py` with `file_lock.py` in `CODER_GATE_LIB_MODULES`) and `bash tests/lint.sh` pass.
 
 ## Watch
 

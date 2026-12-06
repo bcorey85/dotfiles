@@ -105,7 +105,7 @@ def resume_gate(now=None):
     if not target.exists():
         return False
     target.unlink()
-    record_resume(now=now)
+    record_gate_resume(now=now)
     return True
 
 
@@ -137,7 +137,7 @@ def record_revert(reverted_commit, revert_commit, now=None):
     })
 
 
-def record_resume(now=None):
+def record_gate_resume(now=None):
     """Record a manual resume of the merge gate."""
     append_history_row({
         "at": iso_time.utc_millisecond_text(utc_now(now)),

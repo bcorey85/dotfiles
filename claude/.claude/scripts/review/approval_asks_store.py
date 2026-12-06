@@ -248,30 +248,28 @@ def read_held_changes(repo):
     return set(changes)
 
 
-def write_held_changes(repo, changes):
-    """Adds `changes` to the approval changes that kept packets of `repo` hold for the user."""
-    saved = held_changes_file(repo)
-    if saved is None or not changes:
-        return
-    saved.parent.mkdir(parents=True, exist_ok=True)
-    with file_lock.hold_exclusive(saved.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
-        held = read_held_changes(repo) | set(changes)
-        script_utils.write_text_atomically(saved, json.dumps(sorted(held)))
-
-
-def forget_held_changes(repo, changes):
-    """Drops `changes` from the held approval changes of `repo`, as the user ruled the kept packet that held them.
-    Leaves the file alone when none of them is held."""
+def _update_held_changes(repo, changes, transform):
     saved = held_changes_file(repo)
     if saved is None or not changes:
         return
     saved.parent.mkdir(parents=True, exist_ok=True)
     with file_lock.hold_exclusive(saved.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
         held = read_held_changes(repo)
-        kept = held - set(changes)
-        if kept == held:
+        updated = transform(held, set(changes))
+        if updated is None:
             return
-        script_utils.write_text_atomically(saved, json.dumps(sorted(kept)))
+        script_utils.write_text_atomically(saved, json.dumps(sorted(updated)))
+
+
+def write_held_changes(repo, changes):
+    """Adds `changes` to the approval changes that kept packets of `repo` hold for the user."""
+    _update_held_changes(repo, changes, lambda held, items: held | items)
+
+
+def forget_held_changes(repo, changes):
+    """Drops `changes` from the held approval changes of `repo`, as the user ruled the kept packet that held them.
+    Leaves the file alone when none of them is held."""
+    _update_held_changes(repo, changes, lambda held, items: None if (held - items) == held else held - items)
 
 
 def check_approval_paths_readable(repo, asks):

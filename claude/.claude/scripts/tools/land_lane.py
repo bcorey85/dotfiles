@@ -29,6 +29,7 @@ Exit 0 prints one summary line, then the output of the pull. Bad arguments print
 exit 2."""
 import argparse
 import contextlib
+import math
 import os
 import pathlib
 import shlex
@@ -39,6 +40,7 @@ from typing import NamedTuple
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib")]
+import file_lock
 import github_run
 import land_queue_close
 import memory_cap_scope
@@ -47,6 +49,9 @@ import suite_receipt
 import worktree_snapshot
 
 MAX_ATTEMPTS = 3
+LAND_LOCK_FILE_NAME = "land-lane.lock"
+LAND_LOCK_TIMEOUT_SECONDS = 3600
+LAND_LOCK_TIMEOUT_ENV = "LAND_LANE_LOCK_TIMEOUT"
 SUITE_COMMAND = "bash tests/run.sh"
 DEFAULT_MAIN = "~/dotfiles"
 DEFAULT_BASE = "master"
@@ -317,13 +322,49 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     return LandedPass(outcome=outcome, commit=vouched.head, base_sha=base_sha)
 
 
+def read_lock_timeout():
+    """Seconds to wait for the per-repo landing lock; LAND_LANE_LOCK_TIMEOUT overrides the default."""
+    text = os.environ.get(LAND_LOCK_TIMEOUT_ENV, "")
+    if not text:
+        return LAND_LOCK_TIMEOUT_SECONDS
+    try:
+        limit = float(text)
+    except ValueError:
+        limit = -1.0
+    if not math.isfinite(limit) or limit < 0:
+        raise LandError(f"{LAND_LOCK_TIMEOUT_ENV} is {text!r}; expected a finite number of seconds, 0 or more")
+    return limit
+
+
+def land_lock_path(main):
+    """Path of the per-repo lock file serializing merge -> CI -> push across lanes."""
+    common_dir = land_git_text(main, "rev-parse", "--git-common-dir")
+    return pathlib.Path(main) / common_dir / LAND_LOCK_FILE_NAME
+
+
+@contextlib.contextmanager
+def hold_land_lock(main):
+    """Hold the per-repo landing lock so only one lane merges, waits on CI, and pushes at a time."""
+    target = land_lock_path(main)
+    timeout = read_lock_timeout()
+    try:
+        with file_lock.hold_exclusive(target, timeout):
+            yield
+    except file_lock.LockTimeoutError as error:
+        raise LandError(str(error)) from error
+
+
 def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None):
-    """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
-    for _attempt in range(MAX_ATTEMPTS):
-        try:
-            return land_once(lane, main, remote, base, check_pass, before_push=before_push, push_guard=push_guard)
-        except PushRejectedError as rejected:
-            last_cause = str(rejected)
+    """Steps 0 to 6, up to MAX_ATTEMPTS passes, serialized per repo; the LandedPass of the pass that pushed."""
+    stop_on_dirty_lane(lane)
+    stop_unless_main_has_base(main, base)
+    with hold_land_lock(main):
+        for _attempt in range(MAX_ATTEMPTS):
+            try:
+                return land_once(lane, main, remote, base, check_pass, before_push=before_push,
+                                 push_guard=push_guard)
+            except PushRejectedError as rejected:
+                last_cause = str(rejected)
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
 
 

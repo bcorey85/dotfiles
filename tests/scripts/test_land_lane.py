@@ -17,6 +17,7 @@ if str(LIB_DIR) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
+import file_lock
 import full_check_receipt
 import land_lane
 import suite_receipt
@@ -725,6 +726,18 @@ class HookAndSourceTest(LandLaneFixture):
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         self.assertIn("docs/plans", finished.stdout)
         self.assertIn("rm -r --cached docs/plans", finished.stdout)
+        self.assertEqual(self.gh.calls(), [])
+        self.assertEqual(self.origin_master(), before)
+
+    def test_second_lane_waits_on_per_repo_landing_lock_before_calling_gh(self):
+        self.lane_commit("lane.txt", "lane\n")
+        before = self.origin_master()
+        lock_path = self.main / ".git" / land_lane.LAND_LOCK_FILE_NAME
+        with file_lock.hold_exclusive(lock_path, 5):
+            finished = self.land(extra_env={land_lane.LAND_LOCK_TIMEOUT_ENV: "0.05"})
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("locked by another process", finished.stdout)
+        self.assertIn("rerun: ", finished.stdout)
         self.assertEqual(self.gh.calls(), [])
         self.assertEqual(self.origin_master(), before)
 

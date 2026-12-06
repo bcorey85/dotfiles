@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""PreToolUse hook on Bash: stop an `rg` call that has no path and no piped input.
+"""PreToolUse hook on Bash: rewrite or deny an `rg` call that has no path and no piped input.
 
-A command that is one step of one simple command is allowed with the path `.` appended (updatedInput) when the `.`
-becomes rg's path, the command has no output redirection, its first word is exactly `rg`, and nothing in it expands.
-A chain of plain, redirect-free steps whose last step is the hanging `rg` is allowed the same way, when every other
-step is one of the read-only words below, so the dot lands on the rg step alone.
-Any other hanging command is denied, with the command to run instead when that command would not hang: an allow
-must never cover a step the permission flow has not seen.
+When the command has no comments or heredocs and every step parses cleanly, each hanging `rg` step gets `.` appended
+through `updatedInput` with no `permissionDecision`, so Claude Code's normal permission flow still judges the rewritten
+command. Any hanging command that cannot be rewritten safely (subshells, comments, heredocs, dangling options) is
+denied, with the command to run instead when that command would not hang.
 
 The Bash tool gives a command a stdin that is not a terminal. ripgrep then searches stdin and waits until the
 timeout. A step that is fed by a pipe (`cmd | rg foo`) or by a `<` redirection reads that input on purpose and passes.
@@ -24,13 +22,10 @@ _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 from shell_command import (
-    parse_raw_simple_commands,
     parse_simple_commands,
     split_command_steps,
     without_assignments,
 )
-from shell_command_words import joined_raw_words
-from shell_expansion import has_substitution_or_tilde, unquoted_expanding_word
 from shell_statements import shell_code
 
 # rg options that take a value; `--opt=value` is one word and needs no entry.
@@ -76,21 +71,7 @@ PATTERN_SHORT_OPTIONS = set("ef")
 PATTERN_LONG_OPTIONS = {"--regexp", "--file"}
 # Options after which rg searches no input at all, or the working directory.
 NO_SEARCH_OPTIONS = {"--files", "--type-list", "--help", "-h", "--version", "-V", "--generate", "--pcre2-version"}
-# The words whose plain, expansion-free, redirect-free form the read-only permission rules cover: a sibling step of a
-# chain the gate rewrites may be one of these only. A `sed` sibling may carry no flag outside its reading flags, so an
-# in-place edit is never covered by the allow.
-READ_ONLY_SIBLINGS = {"cat", "grep", "head", "ls", "rg", "sed", "tail", "wc"}
-SED_READING_FLAGS = {
-    "-n",
-    "--quiet",
-    "--silent",
-    "-E",
-    "--regexp-extended",
-    "-z",
-    "--null-data",
-    "-s",
-    "--separate",
-}
+REWRITABLE_OPERATORS = {"", ";", "&&", "||", "|"}
 
 REASON_NO_FIX = (
     "`rg` with no path searches stdin, and the Bash tool's stdin never closes, so it hangs until the "
@@ -165,129 +146,66 @@ def hanging_rg(command):
     return None
 
 
-def is_one_simple_step(command):
-    """True when the command, after comments and heredoc bodies are cut, is one step of one simple command that is
-    the whole command with no output redirection, so an appended path cannot land on a different step."""
+def rewrite_hanging_rg(command):
+    """Rewrite each hanging `rg` step in a plain chain/pipeline by appending `.`, or None if unsafe to rewrite."""
     joined = shell_code(command)
-    if joined.strip() != command.strip():
-        return False
-    steps = split_command_steps(joined.strip())
-    if len(steps) != 1:
-        return False
-    simple_commands = parse_simple_commands(steps[0][1])
-    if len(simple_commands) != 1:
-        return False
-    _words, redirections = simple_commands[0]
-    # An output redirection is a write the permission flow must see, so the call is denied, not rewritten.
-    writes_output = any(">" in redirect_operator for redirect_operator, _target in redirections)
-    return not writes_output
-
-
-def plain_step_words(step_text, report_unreadable=False):
-    """The raw words of one step, or None when the step is not one simple command of plain words: it does not parse
-    as one, a quoted part is glued to more text, or a word expands, substitutes or names a home path."""
-    try:
-        raw_commands = parse_raw_simple_commands(step_text)
-        parsed_commands = parse_simple_commands(step_text)
-    except ValueError as error:
-        if report_unreadable:
-            sys.stderr.write(f"rg_path_gate: raw words of {step_text!r} unreadable ({error}); call not rewritten\n")
-        return None
-    if len(raw_commands) != 1 or len(parsed_commands) != 1:
-        return None
-    # A word that glues a quoted part to more text is cut differently by the raw parser; join the parts back.
-    raw_words = joined_raw_words(raw_commands[0], parsed_commands[0][0], step_text)
-    if raw_words is None:
-        return None
-    if any(has_substitution_or_tilde(word) for word in raw_words):
-        return None
-    if any(unquoted_expanding_word(word) for word in raw_words):
-        return None
-    return raw_words
-
-
-def is_plain_rg_call(command):
-    """True when the command's first word is exactly `rg` and nothing in it expands or substitutes (no `$` or backtick
-    outside single quotes that a backslash does not escape, no `~` word, glob, brace list or `=command` word), so the
-    call is the one a `Bash(rg *)` permission rule covers. False when the raw words cannot be read or paired with the
-    parsed words: the call is then denied, never allowed unchecked."""
-    raw_words = plain_step_words(command, report_unreadable=True)
-    return raw_words is not None and raw_words[0] == "rg"
-
-
-def read_only_sibling(raw_words):
-    """True when a chain step's plain words are a call the read-only permission rules cover: one of the read-only
-    words, with `sed` carrying reading flags only."""
-    if not raw_words or raw_words[0] not in READ_ONLY_SIBLINGS:
-        return False
-    if raw_words[0] == "sed":
-        return not any(
-            word != "--" and word.startswith("-") and word not in SED_READING_FLAGS for word in raw_words[1:]
-        )
-    return True
-
-
-def chain_rewrite(command):
-    """The command with the dot path appended to its last step alone, when every step of the chain is one plain,
-    redirect-free call, the operators are only `;` or `&&`, the last step a plain `rg` with no path and the rest
-    read-only. None when the chain does not qualify, so the call is denied."""
-    joined = shell_code(command)
-    if joined.strip() != command.strip():
+    if joined.strip() != command.strip() or "\n" in command.strip():
         return None
     steps = split_command_steps(joined.strip())
-    if len(steps) < 2:
+    if not steps:
         return None
-    last_operator, last_text = steps[-1]
-    if last_operator not in (";", "&&") or not last_text.strip():
-        return None
-    for index, (operator, step_text) in enumerate(steps):
-        if operator not in ("", ";", "&&"):
+    rebuilt = []
+    changed = False
+    for operator, step_text in steps:
+        stripped = step_text.strip()
+        if operator not in REWRITABLE_OPERATORS or not stripped:
             return None
         try:
-            simple_commands = parse_simple_commands(step_text)
+            simple_commands = parse_simple_commands(stripped)
         except ValueError:
             return None
         if len(simple_commands) != 1:
             return None
-        _words, redirections = simple_commands[0]
-        if any("<" in redirect_operator or ">" in redirect_operator for redirect_operator, _target in redirections):
+        words, redirections = simple_commands[0]
+        if any(target == "" for _op, target in redirections):
             return None
-        raw_words = plain_step_words(step_text)
-        if raw_words is None:
-            return None
-        if index == len(steps) - 1:
-            if raw_words[0] != "rg" or not rg_without_path(_words):
-                return None
-        elif not read_only_sibling(raw_words):
-            return None
-    updated = command.rstrip() + " ."
+        reads_input_file = any("<" in redirect_op for redirect_op, _target in redirections)
+        if operator != "|" and not reads_input_file and rg_without_path(words):
+            stripped = stripped + " ."
+            changed = True
+        rebuilt.append((operator, stripped))
+    if not changed:
+        return None
+    if len(rebuilt) == 1:
+        updated = command.rstrip() + " ."
+    else:
+        parts = []
+        for operator, step_text in rebuilt:
+            if not parts:
+                parts.append(step_text)
+            elif operator == ";":
+                parts[-1] = parts[-1] + ";"
+                parts.append(step_text)
+            else:
+                parts.append(f"{operator} {step_text}")
+        updated = " ".join(parts)
     if hanging_rg(updated) is not None:
         return None
     return updated
 
 
 def decision(tool_input, command, words):
-    """The hook output for a hanging rg call: an allow with the path appended, or a deny that names the fixed command
-    when that command would not hang."""
-    updated = command.rstrip() + " ."
-    # The appended path must make rg's path; a dangling option would take it as its value.
-    appended_fixes = is_one_simple_step(command) and hanging_rg(updated) is None
-    chained = None if appended_fixes else chain_rewrite(command)
-    if (appended_fixes and is_plain_rg_call(command.strip())) or chained is not None:
-        allow_command = updated if appended_fixes else chained
+    """The hook output for a hanging rg call: an updatedInput rewrite with no permissionDecision, or a deny naming the
+    fixed command when that command would not hang."""
+    rewritten = rewrite_hanging_rg(command)
+    if rewritten is not None:
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
-                "permissionDecision": "allow",
-                "updatedInput": {**tool_input, "command": allow_command},
+                "updatedInput": {**tool_input, "command": rewritten},
             }
         }
-    # One step: the raw text keeps its quoting and expansions. Re-quoting the parsed words would change the meaning
-    # (`"$X"` would turn into the literal `'$X'`). A raw text that the appended path does not fix (`(rg foo)`) is
-    # re-joined from the parsed words.
     fixed = shlex.join([*words, "."])
-    if appended_fixes:
-        fixed = updated
     reason = REASON_NO_FIX if hanging_rg(fixed) is not None else REASON.format(fixed=fixed)
     return {
         "hookSpecificOutput": {

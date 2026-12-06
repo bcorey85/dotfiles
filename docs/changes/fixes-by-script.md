@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-973 fix notes
+975 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -55,11 +55,11 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
 | script/phase-start | 9 | 1 |
+| script/rg-path-gate | 9 | 3 |
 | script/check-scope | 8 | 0 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
-| script/rg-path-gate | 8 | 2 |
 | script/wait-loop-gate | 8 | 1 |
 | skill/refactor | 8 | 1 |
 | script/format-changed | 7 | 2 |
@@ -100,6 +100,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/moment-price | 4 | 2 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
+| skill/hillclimb | 4 | 4 |
 | agent/goal-blind-researcher | 3 | 0 |
 | rule/orchestration | 3 | 0 |
 | script/announced-step | 3 | 0 |
@@ -124,7 +125,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/tests-run | 3 | 1 |
 | script/transcript-pages | 3 | 3 |
 | script/worktree-snapshot | 3 | 0 |
-| skill/hillclimb | 3 | 3 |
 | skill/stage | 3 | 0 |
 | agent/code-fork | 2 | 0 |
 | agent/code-reviewer | 2 | 0 |

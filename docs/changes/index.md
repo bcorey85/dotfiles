@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1490 changes, 25 with a measured gain, 289 behavior changes that no intake metric reads.
+1493 changes, 25 with a measured gain, 289 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-06, [review_driver hands every protected-file ask to the user](notes/2026-12-06-review-driver-hands-every-protected-file-ask-to.md).
 

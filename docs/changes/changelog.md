@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1490 changes
+1493 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -39,6 +39,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 * [review_driver picks and resolves the base as live /review](notes/2026-12-06-review-driver-picks-and-resolves-the-base-as-live.md) [script/review-core] With no --base, review_driver reviews against HEAD, or with no change in scope against the last reviewed base, and resolves any base to its merge-free form, through live review_launch; it also takes --notes-file.
 * [/review runs review_core's driver in place of the live loop](notes/2026-12-06-review-runs-review-core-s-driver-in-place-of-the.md) [skill/review, script/review-core] /review runs review_driver.py inline from the main session, with --rule-asks and the full check, and puts the asks the ruler hands back to the user; /code and /fix stay on the live loop.
+* [Run hillclimb skill in a forked context](notes/2026-12-06-run-hillclimb-skill-in-a-forked-context.md) [skill/hillclimb] Run hillclimb in a forked context so session-read and pricing calls stay out of the main session context.
+* [Load toolkit-script-rules on trigger instead of @-including in every session](notes/2026-12-06-load-toolkit-script-rules-on-trigger-instead-of.md) [rule/global-claude-md] Replace the @docs/toolkit-script-rules.md include in root CLAUDE.md with a trigger pointer so non-script sessions stop re-sending ~6.1K tokens on every model call.
+* [One architect agent designs any stack, replacing backend and frontend pair](notes/2026-12-06-one-architect-agent-designs-any-stack-replacing.md) [agent/architect, agent/backend-architect, agent/frontend-architect, skill/architect-core, skill/eng-spec] Merge backend-architect and frontend-architect into a single architect agent holding both plan templates and update eng-spec phases 3, 4, and 6 and architect-core.
 * [Split ledger_cli and finding_paths out of script_utils and drop dead git helpers](notes/2026-12-06-split-ledger-cli-and-finding-paths-out-of-script.md) [script/script-utils] Extract lib/ledger_cli.py and lib/finding_paths.py out of lib/script_utils.py (-227 LOC from script_utils), remove two dead git helpers, and update all 19 callers.
 * [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) [skill/coder-core] Tighten coder-core/SKILL.md from 1,847 to 1,298 words (-29.7%) while preserving all five shipped rule_meter lines verbatim and tightening MAX_CODER_CORE_WORDS to 1,310.
 * [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md) [script/lint, script/test-quality] Fix all owner-rule, hook-safety, atomic-write, 4-patch, and C901 > 10 violations and enforce them with zero allowlists plus a per-folder line ratchet and eval-provenance test.

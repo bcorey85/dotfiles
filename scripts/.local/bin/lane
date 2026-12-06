@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""lane: harness-agnostic git worktree and lane lifecycle CLI.
+
+Usage:
+  lane start <branch> [--repo DIR] [--base REF] [--brief TEXT | --brief-file PATH] [--push] [--json]
+  lane status [NAME] [--fetch] [--json]
+  lane close <NAME|PATH> [--check] [--wait SECONDS] [--json]
+  lane prune [--apply] [--deadline SECONDS] [--json]
+  lane list [--json]
+  lane get <NAME> [--json]
+  lane set-session <NAME> <SESSION_ID>
+  lane remove <NAME>
+
+Zero herdr, tuios, or Claude dependencies. Usable from Claude Code, agy, or a plain shell.
+"""
+
+import argparse
+import json
+import pathlib
+import sys
+
+LIB_DIR = pathlib.Path(__file__).resolve().parent.parent / "lib"
+sys.path.insert(0, str(LIB_DIR))
+
+import lane_core  # noqa: E402
+
+
+def _print_json(data):
+    print(json.dumps(data, indent=2))
+
+
+def cmd_start(args):
+    brief = args.brief or ""
+    if args.brief_file:
+        brief = pathlib.Path(args.brief_file).read_text(encoding="utf-8")
+    entry = lane_core.start_lane(
+        args.repo,
+        args.branch,
+        base=args.base,
+        brief=brief,
+        reports_to=args.reports_to,
+        orchestrator=args.orchestrator,
+        push=args.push,
+    )
+    if args.json:
+        _print_json(entry)
+    else:
+        print(f"started {entry['name']} ({entry['branch']}) at {entry['worktree']}")
+    return 0
+
+
+def cmd_status(args):
+    lane_entries = lane_core.load_lane_entries()
+    entries = [lane_core.resolve_lane_entry(args.name)] if args.name else lane_entries.all_entries()
+    compare_refs = lane_core.CompareRefs() if args.fetch else None
+    rows = []
+    for entry in entries:
+        try:
+            info = lane_core.inspect_lane(entry, compare_refs=compare_refs, check_merge=args.fetch)
+            row = info._asdict()
+        except lane_core.LaneCoreError as error:
+            row = {
+                "name": entry["name"],
+                "worktree": entry["worktree"],
+                "branch": entry["branch"],
+                "main_checkout": entry["main_checkout"],
+                "can_close": False,
+                "keep_reason": str(error),
+            }
+        rows.append(row)
+
+    if args.json:
+        _print_json({"lanes": rows})
+        return 0
+
+    for row in rows:
+        state = "ready to close" if row.get("can_close") else (row.get("keep_reason") or "open")
+        print(f"{row['name']}: {row['branch']} — {state}")
+    return 0
+
+
+def cmd_close(args):
+    result = lane_core.close_lane(args.target, wait=args.wait, check_only=args.check)
+    if args.json:
+        _print_json(result)
+        return 0
+    if args.check:
+        verdict = result["verdict"]
+        reason = f" ({result['reason']})" if result.get("reason") else ""
+        print(f"{result['name']}: {verdict}{reason}")
+        return 0 if verdict == "remove" else 1
+    print(f"closed {result['name']}")
+    return 0
+
+
+def cmd_prune(args):
+    lane_entries = lane_core.load_lane_entries()
+    entries = lane_entries.all_entries()
+    if not args.apply:
+        compare_refs = lane_core.CompareRefs()
+        rows = []
+        for entry in entries:
+            try:
+                info = lane_core.inspect_lane(entry, compare_refs=compare_refs)
+                rows.append({"name": entry["name"], "action": "close" if info.can_close else "keep", "reason": info.keep_reason})
+            except lane_core.LaneCoreError as error:
+                rows.append({"name": entry["name"], "action": "keep", "reason": str(error)})
+        if args.json:
+            _print_json({"lanes": rows})
+        else:
+            for row in rows:
+                suffix = f": {row['reason']}" if row["reason"] else ""
+                print(f"{row['action']} {row['name']}{suffix}")
+        return 0
+
+    results = lane_core.sweep_lanes(entries, deadline_seconds=args.deadline)
+    if args.json:
+        _print_json({"results": [{"name": n, "outcome": o, "detail": d} for n, o, d in results]})
+        return 0
+    for name, outcome, detail in results:
+        if outcome == "closed" and detail is None:
+            print(f"closed {name}")
+        elif outcome == "closed":
+            print(f"closed {name} ({detail})")
+        else:
+            print(f"kept {name}: {detail}")
+    return 0
+
+
+def cmd_list(args):
+    entries = lane_core.load_lane_entries().all_entries()
+    if args.json:
+        _print_json({"lanes": entries})
+    else:
+        for entry in entries:
+            print(f"{entry['name']}\t{entry['branch']}\t{entry['worktree']}")
+    return 0
+
+
+def cmd_get(args):
+    entry = lane_core.resolve_lane_entry(args.name)
+    if args.json:
+        _print_json({"entry": entry})
+    else:
+        print(f"{entry['name']}\t{entry['branch']}\t{entry['worktree']}")
+    return 0
+
+
+def cmd_set_session(args):
+    entry = lane_core.load_lane_entries().set_session(args.name, args.session_id)
+    _print_json({"entry": entry})
+    return 0
+
+
+def cmd_remove(args):
+    entry = lane_core.load_lane_entries().remove_entry(args.name)
+    _print_json({"removed": entry})
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="lane", description="Harness-agnostic git worktree and lane lifecycle CLI")
+    sub = parser.add_subparsers(dest="verb", required=True)
+
+    p_start = sub.add_parser("start", help="create a sibling worktree and record a lane entry")
+    p_start.add_argument("branch")
+    p_start.add_argument("--repo", default=".")
+    p_start.add_argument("--base", default=None)
+    p_start.add_argument("--brief", default="")
+    p_start.add_argument("--brief-file", default=None)
+    p_start.add_argument("--reports-to", default="")
+    p_start.add_argument("--orchestrator", default=None)
+    p_start.add_argument("--push", action="store_true")
+    p_start.add_argument("--json", action="store_true")
+    p_start.set_defaults(func=cmd_start)
+
+    p_status = sub.add_parser("status", help="inspect one or all lanes")
+    p_status.add_argument("name", nargs="?", default=None)
+    p_status.add_argument("--fetch", action="store_true")
+    p_status.add_argument("--json", action="store_true")
+    p_status.set_defaults(func=cmd_status)
+
+    p_close = sub.add_parser("close", help="safely remove a finished lane")
+    p_close.add_argument("target")
+    p_close.add_argument("--check", action="store_true")
+    p_close.add_argument("--wait", type=int, default=0)
+    p_close.add_argument("--json", action="store_true")
+    p_close.set_defaults(func=cmd_close)
+
+    p_prune = sub.add_parser("prune", help="list or close finished lanes")
+    p_prune.add_argument("--apply", action="store_true")
+    p_prune.add_argument("--deadline", type=float, default=lane_core.DEFAULT_DEADLINE_SECONDS)
+    p_prune.add_argument("--json", action="store_true")
+    p_prune.set_defaults(func=cmd_prune)
+
+    p_list = sub.add_parser("list", help="list recorded lane entries")
+    p_list.add_argument("--json", action="store_true")
+    p_list.set_defaults(func=cmd_list)
+
+    p_get = sub.add_parser("get", help="show one lane entry")
+    p_get.add_argument("name")
+    p_get.add_argument("--json", action="store_true")
+    p_get.set_defaults(func=cmd_get)
+
+    p_session = sub.add_parser("set-session", help="record a session id on a lane entry")
+    p_session.add_argument("name")
+    p_session.add_argument("session_id")
+    p_session.set_defaults(func=cmd_set_session)
+
+    p_remove = sub.add_parser("remove", help="remove a lane entry without touching git")
+    p_remove.add_argument("name")
+    p_remove.set_defaults(func=cmd_remove)
+
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except (lane_core.LaneCoreError, Exception) as error:
+        if isinstance(error, SystemExit):
+            raise
+        print(f"lane: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

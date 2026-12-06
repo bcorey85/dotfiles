@@ -156,9 +156,9 @@ RUN_WITH_SCOPE = ("import sys, runpy; sys.path.insert(0, sys.argv[1]); import me
 
 
 NOT_REWRITABLE = {
-    "after_cd": "cd x && python3 -m unittest t.py",
+    "cd_with_variable": "cd $DIR && python3 -m unittest t.py",
     "piped": "python3 -m unittest t.py | tail -5",
-    "redirected": "python3 -m unittest t.py > log",
+    "input_redirect": "python3 -m unittest t.py < input.txt",
     "assignment_substitution": "FOO=$(id) python3 -m unittest t.py",
     "assignment_then_bare_variable": "FOO=1 BAR=$X python3 -m unittest t.py",
     "assignment_backslash_space": "FOO=a\\ b python3 -m unittest t.py",
@@ -245,6 +245,11 @@ REWRITABLE = {
     "assignment_single_quoted_value": "FOO='a b' python3 -m unittest t.py",
     "assignment_empty_value": "FOO= python3 -m unittest t.py",
     "assignment_value_with_equals": "OPTS=a=b python3 -m unittest t.py",
+    "after_cd": "cd x && python3 -m unittest t.py",
+    "after_cd_semicolon": "cd x; python3 -m unittest t.py",
+    "redirected": "python3 -m unittest t.py > log",
+    "cd_and_redirected_parallel_tests":
+        "cd /tmp/repo && python3 tests/parallel_tests.py test_land_lane.py > /tmp/land_lane.log 2>&1",
 }
 
 
@@ -306,8 +311,20 @@ class HookTest(unittest.TestCase):
         result = run_hook_with_scope({"tool_name": "Bash", "tool_input": {"command": command}})
         self.assertEqual((result.returncode, result.stdout), (0, ""))
 
+    def test_a_cd_and_redirected_test_step_gets_the_prefix_after_cd(self):
+        command = "cd /tmp/repo && PYTHONPATH=tests/scripts python3 tests/parallel_tests.py x.py > /tmp/t.log 2>&1"
+        result = run_hook_with_scope({"tool_name": "Bash", "tool_input": {"command": command}})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        decision = json.loads(result.stdout)["hookSpecificOutput"]
+        self.assertNotIn("permissionDecision", decision)
+        self.assertEqual(
+            decision["updatedInput"]["command"],
+            f"cd /tmp/repo && PYTHONPATH=tests/scripts {memory_cap_scope.CAPPED_PREFIX} "
+            "python3 tests/parallel_tests.py x.py > /tmp/t.log 2>&1",
+        )
+
     def test_denies_with_the_capped_form_where_a_scope_runs(self):
-        payload = {"tool_name": "Bash", "tool_input": {"command": "cd x && pytest -x", "run_in_background": True}}
+        payload = {"tool_name": "Bash", "tool_input": {"command": "echo a && pytest -x", "run_in_background": True}}
         result = run_hook_with_scope(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
         decision = json.loads(result.stdout)["hookSpecificOutput"]
@@ -597,6 +614,11 @@ class ForegroundFullSuiteTest(unittest.TestCase):
 
     def test_a_subagent_foreground_full_suite_is_allowed(self):
         result = run_hook_payload(hook_input(CAPPED_SUITE, None, agent_id="coder-1"))
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_a_foreground_full_suite_is_allowed_when_background_tasks_are_disabled(self):
+        env = {**os.environ, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
+        result = run_hook_with_scope({"tool_name": "Bash", "tool_input": {"command": CAPPED_SUITE}}, env=env)
         self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_a_command_that_runs_no_tests_is_allowed(self):

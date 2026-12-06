@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1466 changes
+1468 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -70,6 +70,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Foreground full-suite hook allows runs when background tasks are disabled](notes/2026-12-06-foreground-full-suite-hook-allows-runs-when.md) [script/inline-interpreter-hint] Skip the foreground full-suite deny when CLAUDE_CODE_DISABLE_BACKGROUND_TASKS is enabled.
+* [Memory-cap rewrite covers cd-prefixed and output-redirected test steps](notes/2026-12-06-memory-cap-rewrite-covers-cd-prefixed-and-output.md) [script/memory-cap-scope] Auto-prefix uncapped test commands that open with a plain cd step or redirect output to a log file.
 * [Match multi-file deletion lists and skip re-judging met rulings on unrelated fix passes](notes/2026-12-06-match-multi-file-deletion-lists-and-skip-re.md) [script/review-loop, script/review-loop-script] Match all paths in multi-file deletion findings (e.g. 'delete A and B', 'delete A, B and C'), and skip re-judging already-met rulings on later passes that touch none of their files.
 * [Gate quoted/process substitutions, one-file unittest discover, and self-matching pgrep loops](notes/2026-12-06-gate-quoted-process-substitutions-one-file.md) [script/git-discipline-gate, script/memory-cap-scope, script/wait-loop-gate] Scan quoted and process substitutions in land_lane/merge_gate checks, allow one-file unittest discover patterns in foreground, and deny self-matching pgrep -f wait loops in main and subagent sessions.
 * [Keep whole scripts CLAUDE.md under standing ruling and allow paired test files in scope guard](notes/2026-12-06-keep-whole-scripts-claude-md-under-standing-ruling.md) [script/review-loop-ruled, shared/review-loop] Keep any edit to scripts/CLAUDE.md under the orchestrating session's standing ruling, and let a fix pass edit a test file paired with a source module named by a finding.

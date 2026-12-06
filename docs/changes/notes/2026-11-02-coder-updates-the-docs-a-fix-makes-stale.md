@@ -40,6 +40,12 @@ Kept; `coder-updates-stale-docs` closed as unreadable (ruled by agent-evals-5e).
 1.75 → 2.00 (NO CHANGE), but the before window spans the 2026-10-27 change that made the scripted review loop write
 one row per finding. Docs findings labelled stale, from 2026-11-15 on, are read by the intake's `docs-kind.txt`.
 
+### Ruling 2026-12-06
+
+Kept. Over 19 days and 798 labeled later-round code-reviewer runs (2026-11-16 to 2026-12-04, toolkit repos dropped),
+stale docs findings stood at 0.43/run overall and 0.21/run in the cleanest week (2026-11-30, 222 runs; max 0.27/run
+even counting all 0.06/run unlabeled as stale), well under the 0.73 keep bar.
+
 ## Back-out
 
 Delete the stale-docs sentence from `## Fixing a review finding` in `claude/.claude/skills/coder-core/SKILL.md`.

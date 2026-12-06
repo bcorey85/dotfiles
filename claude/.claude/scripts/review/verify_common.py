@@ -293,7 +293,7 @@ def context_path(repo, branch):
 
 def save_context(path, context):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(context, indent=1))
+    script_utils.write_text_atomically(path, json.dumps(context, indent=1))
 
 
 def load_context(path):

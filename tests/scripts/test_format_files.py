@@ -121,6 +121,17 @@ class RunFormattersTest(unittest.TestCase):
         ruff.chmod(0o755)
         return calls
 
+    def test_pre_commit_ruff_hook_args_are_forwarded(self):
+        calls = self.install_fake_ruff()
+        (self.repo / ".pre-commit-config.yaml").write_text(TOP_LEVEL_EXCLUDE_CONFIG)
+        (self.repo / "a.py").write_text("x = 1\n")
+
+        format_files.run_formatters(str(self.repo), ["a.py"], include_python=True, configured_only=True)
+
+        lines = calls.read_text().splitlines()
+        self.assertEqual(lines, ["format --force-exclude --preview a.py",
+                                 "check --fix --force-exclude --preview a.py"])
+
     def test_the_repos_local_oxfmt_runs_in_the_repo_whatever_the_callers_working_directory(self):
         local_bin = self.repo / "node_modules" / ".bin"
         local_bin.mkdir(parents=True)

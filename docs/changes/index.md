@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1452 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1455 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Migrate git_calls, git_commit_calls, masked_commit_pipelines, and check_scope onto bash_ast and add tree-sitter-bash to CI](notes/2026-12-06-migrate-git-calls-git-commit-calls-masked-commit.md).
+Latest change: 2026-12-06, [Forward pre-commit ruff args, clarify test-cap deny text, and drop moment_price ledger fallback](notes/2026-12-06-forward-pre-commit-ruff-args-clarify-test-cap-deny.md).
 
 ## Top gains
 

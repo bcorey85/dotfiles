@@ -308,6 +308,18 @@ def read_source(path, what):
         raise vc.VerifyError(f"{what} {path} cannot be read now: {error}") from error
 
 
+def _plan_checklist_lines(context):
+    if not context["plan"]:
+        return [], []
+    plan_text = read_source(context["plan"], "plan")
+    manual_lines = [
+        f"- [ ] (human-only) {item['text']}\n      steps: <model>"
+        for item in vc.manual_items(plan_text, context["plan"])
+        if item["humanOnly"]
+    ]
+    return manual_lines, vc.moved_phase_notes(plan_text, context["plan"])
+
+
 def checklist(context, rows):
     """The review-packet skeleton. The ticket, the criteria file and the plan are read again here, so an edit since
     verify-prep reaches the checklist."""
@@ -325,13 +337,8 @@ def checklist(context, rows):
         lines.append(f"- [ ] {entry['label']}: {entry['text']}\n      steps: <model>")
     for entry in manual_entries:
         lines.append(f"- [ ] (manual-only) {entry['id']}: {entry['text']}\n      steps: <model>")
-    moved_notes = []
-    if context["plan"]:
-        plan_text = read_source(context["plan"], "plan")
-        for item in vc.manual_items(plan_text, context["plan"]):
-            if item["humanOnly"]:
-                lines.append(f"- [ ] (human-only) {item['text']}\n      steps: <model>")
-        moved_notes = vc.moved_phase_notes(plan_text, context["plan"])
+    plan_manual_lines, moved_notes = _plan_checklist_lines(context)
+    lines.extend(plan_manual_lines)
     for row in rows:
         if row["verdict"] == "needs-manual":
             lines.append(f"- [ ] (needs-manual) {log_text(row['item'], 300)}\n      steps: <model>")
@@ -446,7 +453,7 @@ def refuse_open_close_pass_rows(rows, context):
             "pass and tick the boxes, or send the row as `partial`.\n  Nothing was written")
 
 
-def log_rows(args, context, top):
+def _parse_log_rows_options(args, context):
     options, flags = parse_options(args, ("--rows", "--result", "--asks-ruled"), ("--escapes-only",))
     if "--rows" not in options:
         raise vc.VerifyError("--rows is required (use `--rows -` for stdin)")
@@ -457,15 +464,16 @@ def log_rows(args, context, top):
         raise vc.VerifyError(f"--result {options['--result']!r}: only NA is accepted (the verdict comes from the rows)")
     not_applicable = "--result" in options
     escapes_only = "--escapes-only" in flags
-
     if escapes_only and not context.get("logged"):
         raise vc.VerifyError("--escapes-only follows a full run of this prep context, and none was logged: "
-                      "run verify-log --rows without it")
+                             "run verify-log --rows without it")
     if not escapes_only and context.get("logged"):
         raise vc.VerifyError("this prep context was already logged; rerun verify-prep first, or pass --escapes-only")
-    require_current_review(context, top)
+    return options["--rows"], asks_ruled, not_applicable, escapes_only
 
-    rows = load_rows(options["--rows"])
+
+def _load_and_check_rows(rows_arg, context, not_applicable):
+    rows = load_rows(rows_arg)
     refuse_open_close_pass_rows(rows, context)
     if not_applicable and rows:
         raise vc.VerifyError("--result NA takes empty rows: the gate had nothing to check")
@@ -480,18 +488,58 @@ def log_rows(args, context, top):
             "criterion (named by its label as the dispatch lists it, at the start of `item`), `missing` included. "
             "Nothing was written"
         )
+    return rows
+
+
+def _print_open_asks_block(open_asks):
+    print(f"ASKS OPEN: {len(open_asks)} review ask(s) on this tree need the user's ruling. Not clean: the "
+          "review left a question only the user can answer. Nothing was logged.")
+    for ask in open_asks:
+        print(f"  ASK: {ask}")
+    print("  Put each ask to the user, record the ruling in the plan's decision log (03-decisions.md or "
+          "## Plan Deviations), then rerun verify-prep and verify-log with\n"
+          "  --asks-ruled \"<who, what, when>\" (or fix the code and review again).")
+
+
+def _print_need_guard(need_guard):
+    for row in need_guard:
+        print(f"  NEEDS GUARD (ratchet, escape-ratchet.md): {log_text(row['item'], 120)}")
+
+
+def _print_full_log_summary(rows, gaps, need_guard, already_recorded, not_applicable, asks_ruled, open_asks, packet):
+    counts = {verdict: sum(1 for row in rows if row["verdict"] == verdict) for verdict in VERDICTS}
+    print(f"verdicts: {len(rows)} items " + ", ".join(f"{k}={v}" for k, v in counts.items()))
+    if already_recorded:
+        print(f"escapes already recorded, not logged again: {already_recorded}")
+    if not_applicable:
+        print(
+            "N/A: no criteria in scope. This is NOT a pass: the gate did not run. Tell the user; do not report "
+            "completeness."
+        )
+        return 3
+    if gaps:
+        print(f"GAPS: {len(gaps)} (logged as plan-drift findings). List them for the user, then offer /fix or /code.")
+        _print_need_guard(need_guard)
+        if need_guard:
+            print("  Rerun with the guards added to those rows and --escapes-only to log the escapes.")
+        return 0
+    if asks_ruled is not None and open_asks:
+        print(f"asks ruled: {log_text(asks_ruled, None)}")
+    print("CLEAN. The packet needs the bare /refactor check, then:")
+    print(packet)
+    return 0
+
+
+def log_rows(args, context, top):
+    rows_arg, asks_ruled, not_applicable, escapes_only = _parse_log_rows_options(args, context)
+    require_current_review(context, top)
+    rows = _load_and_check_rows(rows_arg, context, not_applicable)
 
     writes, gaps, need_guard, already_recorded = plan_row_writes(rows, context, not_applicable, escapes_only)
     packet = checklist(context, rows) if not gaps and not not_applicable and not escapes_only else None
     open_asks = open_review_asks(context) if packet is not None else []
     if open_asks and asks_ruled is None:
-        print(f"ASKS OPEN: {len(open_asks)} review ask(s) on this tree need the user's ruling. Not clean: the "
-              "review left a question only the user can answer. Nothing was logged.")
-        for ask in open_asks:
-            print(f"  ASK: {ask}")
-        print("  Put each ask to the user, record the ruling in the plan's decision log (03-decisions.md or "
-              "## Plan Deviations), then rerun verify-prep and verify-log with\n"
-              "  --asks-ruled \"<who, what, when>\" (or fix the code and review again).")
+        _print_open_asks_block(open_asks)
         return 0
     check_all(writes, top)
 
@@ -520,32 +568,10 @@ def log_rows(args, context, top):
         print(f"escapes logged: {len(writes)}")
         if already_recorded:
             print(f"escapes already recorded, not logged again: {already_recorded}")
-        for row in need_guard:
-            print(f"  NEEDS GUARD (ratchet, escape-ratchet.md): {log_text(row['item'], 120)}")
+        _print_need_guard(need_guard)
         return 0
-
-    counts = {verdict: sum(1 for row in rows if row["verdict"] == verdict) for verdict in VERDICTS}
-    print(f"verdicts: {len(rows)} items " + ", ".join(f"{k}={v}" for k, v in counts.items()))
-    if already_recorded:
-        print(f"escapes already recorded, not logged again: {already_recorded}")
-    if not_applicable:
-        print(
-            "N/A: no criteria in scope. This is NOT a pass: the gate did not run. Tell the user; do not report "
-            "completeness."
-        )
-        return 3
-    if gaps:
-        print(f"GAPS: {len(gaps)} (logged as plan-drift findings). List them for the user, then offer /fix or /code.")
-        for row in need_guard:
-            print(f"  NEEDS GUARD (ratchet, escape-ratchet.md): {log_text(row['item'], 120)}")
-        if need_guard:
-            print("  Rerun with the guards added to those rows and --escapes-only to log the escapes.")
-        return 0
-    if asks_ruled is not None and open_asks:
-        print(f"asks ruled: {log_text(asks_ruled, None)}")
-    print("CLEAN. The packet needs the bare /refactor check, then:")
-    print(packet)
-    return 0
+    return _print_full_log_summary(rows, gaps, need_guard, already_recorded, not_applicable, asks_ruled, open_asks,
+                                   packet)
 
 
 def main(argv):

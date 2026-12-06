@@ -145,10 +145,19 @@ def check_test_function(fn_node, file_reads_toolkit_md, rel_path):
                                 )
                             )
 
-    # 4. Self-mocking: 2+ patch.object on the same target with mock-only assertions
+    # 4. Self-mocking: 2+ patch.object on the same target with mock-only assertions, or 4+ patches on the same target
     if patch_targets:
         top_target, top_count = patch_targets.most_common(1)[0]
-        if top_count >= 2 and mock_asserts > 0 and mock_asserts >= total_asserts:
+        if top_count >= 4:
+            violations.append(
+                (
+                    fn_node.lineno,
+                    "TQ002",
+                    f"{rel_path}:{fn_node.lineno}: self-mocking test ({top_count} patches on "
+                    f"`{top_target}`, max 3) in {fn_node.name}",
+                )
+            )
+        elif top_count >= 2 and mock_asserts > 0 and mock_asserts >= total_asserts:
             violations.append(
                 (
                     fn_node.lineno,

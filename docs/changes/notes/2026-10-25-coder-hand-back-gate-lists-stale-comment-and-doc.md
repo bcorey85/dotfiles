@@ -54,6 +54,13 @@ every before window spans the 2026-10-27 change that made the scripted review lo
 restart gives a clean before. The open quality reading is review escapes per code-reviewer run (0.13 → 0.24), and docs
 findings by stale or new label from 2026-11-15 on (intake `docs-kind.txt`).
 
+### Ruling 2026-12-06
+
+Inconclusive (kept). Over 19 days and 623 labeled round-one code-reviewer runs (2026-11-16 to 2026-12-04, toolkit repos
+dropped), stale docs findings stood at 0.70/run plus 0.23/run unlabeled (0.48/run labeled, 0.60/run max in week
+2026-11-30) — between the 0.49 keep bar and the 1.75 revert bar. Kept unless a future 1-week backout with labels on is
+run.
+
 ## Back-out
 
 Remove the stale-prose append from `start_phase_coder` in `code_step.py`; the script can stay unused.

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1452 changes
+1455 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,6 +31,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md) [script/lint, script/test-quality] Fix all owner-rule, hook-safety, atomic-write, 4-patch, and C901 > 10 violations and enforce them with zero allowlists plus a per-folder line ratchet and eval-provenance test.
 * [Migrate git_calls, git_commit_calls, masked_commit_pipelines, and check_scope onto bash_ast and add tree-sitter-bash to CI](notes/2026-12-06-migrate-git-calls-git-commit-calls-masked-commit.md) [script/shell-command, script/git-discipline-gate] Add in-process tree-sitter-bash support to lib/bash_ast.py and GitHub CI, migrate git_calls, git_commit_calls, masked_commit_pipelines, and check_scope onto bash_ast, and delete GIT_CALL_TEXT and COMMITTING_CALL regex fallbacks.
 * [Add tree-sitter bash AST layer, split six over-1000-LOC scripts, and enforce size caps in lint.sh](notes/2026-12-06-add-tree-sitter-bash-ast-layer-split-six-over-1000.md) [script/shell-command, script/git-discipline-gate, script/lint, script/script-utils, script/plan-format, rule/global, skill/coder-core] Add lib/bash_ast.py backed by tree-sitter CLI + bash.so to close six git-gate bypasses, split all six >1000-LOC scripts under 1000 LOC, and enforce hard <=1000 LOC and startup-context size caps in tests/lint.sh.
 * [Add plan_edit.py, relay findings counts in code_relay, and guard git index in review loop](notes/2026-12-05-add-plan-edit-py-relay-findings-counts-in-code.md) [script/plan-edit, skill/code, script/review-loop-closure] Add plan_edit.py for one-line plan edits, print applied/skipped/open counts from review.out in code_relay.py, and fail review-loop runs if the git index changed.
@@ -57,6 +58,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Remove claudemd_linecount PostToolUse hook and record 2026-12-06 docs-kind rulings](notes/2026-12-06-remove-claudemd-linecount-posttooluse-hook-and.md) [script/claudemd-linecount] Remove the claudemd_linecount.py PostToolUse Write|Edit hook after the work hook census showed 93,565 fires, 34 spoke, and only 2 of 29 warnings followed by an edit to the same file.
 * [Delete verify-branch and consolidate branch closing into close-branch](notes/2026-12-04-delete-verify-branch-and-consolidate-branch.md) [skill/verify-branch, skill/close-branch, rule/orchestration, shared/lane-brief, agent/plan-verifier] Deletes the duplicate verify-branch skill and folds its referenced exit-code, logging, and Jira-refetch blocks into close-branch so every branch exit runs one canonical skill.
 * [Second cull-all run removes 86 review loop tests](notes/2026-11-30-second-cull-all-run-removes-86-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 514 to 428 tests after the second cull-all run, on the user's yes to a shown list.
 * [First cull-all run removes 65 review loop tests](notes/2026-11-30-first-cull-all-run-removes-65-review-loop-tests.md) [script/review-loop-script] The review loop script test file drops from 579 to 514 tests after the first cull-all run, on the user's yes to a shown list.
@@ -64,6 +66,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Forward pre-commit ruff args, clarify test-cap deny text, and drop moment_price ledger fallback](notes/2026-12-06-forward-pre-commit-ruff-args-clarify-test-cap-deny.md) [script/format-changed, script/moment-price] Forward pre-commit ruff hook args (such as --preview) in format_files, clarify scoped-test cap in memory_cap_scope background deny text, and remove the unused ledger fallback from moment_price.
 * [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md) [skill/review, skill/code] plan_format.ruling_owner and review_fix_plan_impacts name the live session that ruled so a lane's own pick never reads as the orchestrating session's sign-off.
 * [gate_env: append installed pnpm bin directory when pnpm is off PATH](notes/2026-12-05-gate-env-append-installed-pnpm-bin-directory-when.md) [skill/code, shared/review-loop] gate_env.check_env appends the first standard directory holding an executable pnpm when a JS/TS repo runs checks with pnpm off PATH.
 * [coder_packet: resolve repo root for plans under git dir claude-plans](notes/2026-12-05-coder-packet-resolve-repo-root-for-plans-under-git.md) [skill/code] coder_packet.py resolves the work-tree root and plan display paths for plans stored under <git dir>/claude-plans/ in plain repos and linked worktrees.

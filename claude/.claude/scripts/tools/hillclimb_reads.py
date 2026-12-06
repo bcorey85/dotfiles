@@ -8,7 +8,8 @@ and quoted, and refuse a run with an unread transcript.
   hillclimb_reads.py next <run> <group> [--quote TEXT]                 first unread page of a group (--quote -: stdin)
   hillclimb_reads.py show <run> <transcript> <page>                      one page; <run> <ref> [<part>]: a repeat
   hillclimb_reads.py quote <run> <transcript> <page> --quote TEXT        quote a page that `show` printed
-  hillclimb_reads.py moments <run> <group> [--done]                      save the moment lines on stdin (JSON, one each)
+  hillclimb_reads.py moments <run> <group> [--done] [--json LINE]...     save the moment lines on stdin or in --json
+                                                                         (JSON, one each)
   hillclimb_reads.py check <run>                                         exit 0 only when every page was read and
                                                                          each group has a moments list
   hillclimb_reads.py steering <run>                                      save one answer per marked steering file
@@ -704,9 +705,10 @@ def cmd_moments(args):
     if group != reader_moments.RUN_GROUP and group not in run["groups"]:
         names = ", ".join([*run["groups"], reader_moments.RUN_GROUP])
         raise StopError(f"run {args.run} has no group {group}; groups: {names}")
-    moments = reader_moments.parse_moment_lines(script_utils.piped_stdin_text())
+    moment_text = "\n".join(args.json) if args.json else script_utils.piped_stdin_text()
+    moments = reader_moments.parse_moment_lines(moment_text)
     if not moments and not args.done:
-        raise StopError("no moment lines on stdin and no --done; give one JSON object per line, or --done")
+        raise StopError("no moment lines on stdin or in --json and no --done; give one JSON object per line, or --done")
     if group == reader_moments.RUN_GROUP:
         checked = run_group_moments(args.run, run, moments, args.done)
     else:

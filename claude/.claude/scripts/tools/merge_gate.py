@@ -10,14 +10,14 @@ repo that holds this script. Steps, in order:
   2. The lane must be inside a git work tree other than the main checkout, and clean.
   3. `git pull --rebase=merges --autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read by the
      checks below.
-  4. The saved /close-branch credit of the lane is read once, before any merge.
+  4. The saved branch-review credit of the lane (/close-branch or standalone review CLI) is read once, before any merge.
   5. land_lane's steps run (see land_lane.py), with these checks between the merge and the test result, on every pass
      (the path list and the diff are read again after a rejected push). When <remote>/<base> already holds the lane
      HEAD, nothing is landed. Every check runs and prints, unless a git or tool call cannot run, which stops the run:
        paths          every changed path is in `.claude/merge-gate-paths` as committed at <remote>/<base>
        excluded       no changed path is an excluded file or name (merge_gate_paths.py)
-       verify-branch  a /close-branch review is logged for this tree with no open ask, measured from a commit
-                      <remote>/<base> holds
+       verify-branch  a branch review (/close-branch or standalone review CLI) is logged for this tree with no open ask,
+                      measured from a commit <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
        rule-meter     any rule-prose diff carries rule-meter on/off counts in its change note's Result (or is a
@@ -50,6 +50,7 @@ import land_lane
 import land_queue_close
 import merge_gate_paths
 import merge_gate_state
+import reviewed_tree
 import script_utils
 import verify_common
 
@@ -73,8 +74,8 @@ OUTPUT_TAIL_LINES = 20
 CHANGE_FILE_CHECK = ".githooks/change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
-RUN_CLOSE_BRANCH = "run /close-branch"
-NO_CREDIT_DETAIL = f"no /close-branch review is logged for this tree with no open ask; {RUN_CLOSE_BRANCH}"
+RUN_CLOSE_BRANCH = "run /close-branch or review_driver.py --base <base>"
+NO_CREDIT_DETAIL = f"no branch review is logged for this tree with no open ask; {RUN_CLOSE_BRANCH}"
 RULE_METER_DETAIL = "a rule edit needs meter evidence in its change note's Result section (on/off counts)"
 CHANGE_NOTE_PATTERN = re.compile(r"^docs/changes/notes/20[^/]*\.md$")
 RATIO_PATTERN = re.compile(r"\b(\d+)\s*(?:of|/)\s*(\d+)\b", re.IGNORECASE)
@@ -165,6 +166,19 @@ def commits_after_credit(lane, base_ref, credited_head, head):
         return True
     later = land_lane.land_git_text(lane, "rev-list", "--no-merges", f"{credited_head}..{head}", f"^{base_ref}")
     return bool(later)
+
+
+def read_branch_credit(lane):
+    """Branch-review credit from /close-branch (verify_common) or standalone review CLI (reviewed_tree)."""
+    verify_credit = verify_common.branch_review_covers(lane)
+    if verify_credit.covers:
+        return verify_credit
+    standalone_credit = reviewed_tree.branch_review_credit(lane)
+    if standalone_credit.covers:
+        return standalone_credit
+    if verify_credit.problem:
+        return verify_credit
+    return standalone_credit
 
 
 def check_verify_branch(credit, credited_head, lane, base_ref, head):
@@ -499,7 +513,7 @@ def land_with_checks(lane, args):
         land_lane.stop_on_dirty_lane(lane)
         pull_lane(lane)
         credited_head = land_lane.land_git_text(lane, "rev-parse", "HEAD")
-        credit = verify_common.branch_review_covers(lane)
+        credit = read_branch_credit(lane)
         checks = static_checks(credit, credited_head, main)
         landed = land_lane.land(lane, str(main), args.remote, args.base, check_pass=checks,
                                 before_push=stop_if_paused, push_guard=hold_gate_lock)

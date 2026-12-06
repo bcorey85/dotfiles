@@ -172,14 +172,22 @@ class LoopTranscript:
         self.scope_root = None  # the ROOT= that the last review-scope call printed
         self.finding_calls = {}  # Bash tool_use_id -> the key=value fields of each `kind=finding` call, in order
         self.ask_rows = []  # {file, line, finding_id} of each `actioned=ask` row whose id the log helper printed
+        non_empty = 0
+        valid_records = 0
         with open(path, encoding="utf-8", errors="replace") as fh:
             for n, line in enumerate(fh):
+                if not line.strip():
+                    continue
+                non_empty += 1
                 try:
                     record = json.loads(line)
                 except ValueError:
                     continue
                 if isinstance(record, dict):
+                    valid_records += 1
                     self.read_record(n, record)
+        if non_empty and not valid_records:
+            raise ValueError(f"{path} has no valid JSONL records")
 
     def read_record(self, n, rec):
         content = (rec.get("message") or {}).get("content")

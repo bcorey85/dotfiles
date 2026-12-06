@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1497 changes
+1499 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -40,6 +40,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [review_core picks round-one reviewers and models as live /review does](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md) [script/review-core] review_core's first round picks reviewers through review_loop_plan.first_round_plan, and reads each role's model from its agent file.
 * [review_driver picks and resolves the base as live /review](notes/2026-12-06-review-driver-picks-and-resolves-the-base-as-live.md) [script/review-core] With no --base, review_driver reviews against HEAD, or with no change in scope against the last reviewed base, and resolves any base to its merge-free form, through live review_launch; it also takes --notes-file.
 * [/review runs review_core's driver in place of the live loop](notes/2026-12-06-review-runs-review-core-s-driver-in-place-of-the.md) [skill/review, script/review-core] /review runs review_driver.py inline from the main session, with --rule-asks and the full check, and puts the asks the ruler hands back to the user; /code and /fix stay on the live loop.
+* [Decouple merge_gate verify-branch from Claude-only close-branch receipts](notes/2026-12-06-decouple-merge-gate-verify-branch-from-claude-only.md) [script/merge-gate, script/reviewed-tree] Accept harness-agnostic branch-review credit from lib/reviewed_tree.py in merge_gate.py check_verify_branch, preserving credit across post-review doc, change-note, and rule-anchors commits.
 * [Run hillclimb skill in a forked context](notes/2026-12-06-run-hillclimb-skill-in-a-forked-context.md) [skill/hillclimb] Run hillclimb in a forked context so session-read and pricing calls stay out of the main session context.
 * [Load toolkit-script-rules on trigger instead of @-including in every session](notes/2026-12-06-load-toolkit-script-rules-on-trigger-instead-of.md) [rule/global-claude-md] Replace the @docs/toolkit-script-rules.md include in root CLAUDE.md with a trigger pointer so non-script sessions stop re-sending ~6.1K tokens on every model call.
 * [One architect agent designs any stack, replacing backend and frontend pair](notes/2026-12-06-one-architect-agent-designs-any-stack-replacing.md) [agent/architect, agent/backend-architect, agent/frontend-architect, skill/architect-core, skill/eng-spec] Merge backend-architect and frontend-architect into a single architect agent holding both plan templates and update eng-spec phases 3, 4, and 6 and architect-core.
@@ -74,6 +75,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md) [skill/orient] Remove the unused orient skill (0 work uses in 104 days) and drop its reference in _shared/nvim-jump.md.
 * [Remove redundant unread_overwrite check from fork_write_scope](notes/2026-12-06-remove-redundant-unread-overwrite-check-from-fork.md) [script/fork-write-scope] Delete lib/unread_overwrite.py (269 LOC) and its call in fork_write_scope.py; Claude Code's built-in Write guard already blocks unread and modified-since-read overwrites.
 * [Delete facade_module.py and patch script_core directly in tests](notes/2026-12-06-delete-facade-module-py-and-patch-script-core.md) [script/script-utils] Delete lib/facade_module.py runtime module-subclassing glue and update tests to patch script_core directly.
 * [Remove claudemd_linecount PostToolUse hook and record 2026-12-06 docs-kind rulings](notes/2026-12-06-remove-claudemd-linecount-posttooluse-hook-and.md) [script/claudemd-linecount] Remove the claudemd_linecount.py PostToolUse Write|Edit hook after the work hook census showed 93,565 fires, 34 spoke, and only 2 of 29 warnings followed by an edit to the same file.

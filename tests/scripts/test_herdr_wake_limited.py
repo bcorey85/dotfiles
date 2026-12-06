@@ -15,6 +15,7 @@ Also covers login-expired notices and the noticed-state file:
 - the lane sweep: started at most once per ten minutes, and in the same run as a resume prompt.
 """
 import datetime
+import fcntl
 import importlib.machinery
 import importlib.util
 import json
@@ -1225,6 +1226,20 @@ class HerdrWakeLimitedTest(unittest.TestCase):
 
         self.assertIsNone(answer)
         self.assertLess(elapsed, 10)
+
+    def test_a_held_lock_skips_prompting(self):
+        self.write_transcript("s-1", self.api_error("e-1", "server_error"))
+        self.set_panes(self.stopped_pane())
+        state_home = self.root / "xdg-state"
+        state_home.mkdir(parents=True, exist_ok=True)
+        with open(state_home / "herdr-wake-limited.lock", "a", encoding="utf-8") as lock_file:
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
+            with mock.patch.dict(os.environ, {"HERDR_WAKE_LIMITED_LOCK_TIMEOUT": "0"}):
+                finished = self.run_wake()
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.prompts(), [])
+        self.assertIn("herdr-wake-limited.lock", finished.stderr)
 
     def test_help_prints_usage_and_sends_nothing(self):
         self.set_panes({"wS:p1": {"cwd": "/work/a", "text": RESET_PROMPT}})

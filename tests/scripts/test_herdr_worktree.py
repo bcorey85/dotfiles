@@ -635,6 +635,24 @@ esac""")
                     git(self.main_checkout, "worktree", "remove", "--force", str(self.root / "repo-new-thing"))
                     git(self.main_checkout, "branch", "-D", "fix/new-thing")
 
+    def test_a_lane_does_not_remove_a_live_lane_entry_for_another_worktree(self):
+        self.stub_fork(CLAUDE_PANE)
+        other_wt = self.root / "other-live-wt"
+        other_wt.mkdir()
+        env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
+        subprocess.run(["python3", str(LANES_CLI), "add", "--name", "repo-new-thing", "--worktree",
+                        str(other_wt), "--main-checkout", str(self.main_checkout), "--branch", "old",
+                        "--reports-to", "someone"],
+                       input="old brief", env=env, capture_output=True, text=True, check=True)
+
+        finished = self.run_herdr_worktree(self.linked_worktree, "--prompt", "new brief", "fix/new-thing")
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        entry = self.lane_entry("repo-new-thing")
+        self.assertEqual(entry["worktree"], str(other_wt))
+        self.assertEqual(entry["brief"], "old brief")
+        self.assertIn("lane entry not written:", finished.stderr)
+
     def test_a_run_without_fork_writes_no_lane_entry(self):
         finished = self.run_herdr_worktree(self.linked_worktree, "fix/new-thing")
 

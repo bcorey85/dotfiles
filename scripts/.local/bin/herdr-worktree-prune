@@ -645,7 +645,10 @@ def check_tree_state(repo, world, tree):
             if not is_empty_gitlink(tree.path, rel_path, has_modules):
                 return Keep(SUBMODULE, f"holds a submodule: {rel_path}")
     for entry in entries:
-        nested = find_nested_repo(tree.path, entry[3:])
+        try:
+            nested = find_nested_repo(tree.path, entry[3:])
+        except OSError as error:
+            return Keep(CANNOT_CHECK, f"cannot scan {entry[3:]} for nested repositories: {error}")
         if nested is not None:
             return Keep(NESTED_REPO, f"holds an ignored nested repository: {nested}")
     return None
@@ -760,7 +763,9 @@ def start_up():
     if head.returncode != 0 or not target.startswith(REMOTE_HEAD_PREFIX):
         raise PruneError("origin/HEAD is not set: run `git remote set-head origin --auto`")
     default_branch = target[len(REMOTE_HEAD_PREFIX):]
-    fetched = git(None, "fetch", "--quiet", "origin", default_branch, timeout=FETCH_TIMEOUT_SECONDS)
+    fetched = git(None, "fetch", "--quiet", "origin",
+                  f"+refs/heads/{default_branch}:refs/remotes/origin/{default_branch}",
+                  timeout=FETCH_TIMEOUT_SECONDS)
     if fetched.returncode != 0:
         raise PruneError(f"git fetch origin {default_branch} failed: {fetched.stderr.strip()}")
     resolved = git(None, "rev-parse", "--verify", "--quiet", f"{REMOTE_HEAD_PREFIX}{default_branch}^{{commit}}")

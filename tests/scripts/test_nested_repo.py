@@ -46,6 +46,17 @@ class FindNestedRepoTest(unittest.TestCase):
 
         self.assertIsNone(nested_repo.find_nested_repo(str(self.tree), "vendor/"))
 
+    def test_an_unreadable_subdir_raises_os_error(self):
+        if os.geteuid() == 0:
+            self.skipTest("root bypasses directory mode 000")
+        locked = self.tree / "vendor" / "secret"
+        locked.mkdir(parents=True)
+        locked.chmod(0o000)
+        self.addCleanup(locked.chmod, 0o700)
+
+        with self.assertRaises(OSError):
+            nested_repo.find_nested_repo(str(self.tree), "vendor/")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -77,6 +77,26 @@ class ScopeGuardTest(unittest.TestCase):
                                 capture_output=True, text=True, check=True)
         return status.stdout
 
+    def test_a_paired_test_file_for_a_module_named_by_a_finding_stays(self):
+        (self.repo / "lib").mkdir()
+        (self.repo / "tests").mkdir()
+        (self.repo / "lib/helper.py").write_text("h = 1\n")
+        (self.repo / "tests/test_helper.py").write_text("t = 1\n")
+        (self.repo / "tests/test_other.py").write_text("o = 1\n")
+        git(self.repo, "add", "lib/helper.py", "tests/test_helper.py", "tests/test_other.py")
+        git(self.repo, "commit", "-qm", "add helper and tests")
+        guard = self.guard(finding_texts=("Move the helper into `lib/helper.py`.",))
+        (self.repo / "lib/helper.py").write_text("h = 2\n")
+        (self.repo / "tests/test_helper.py").write_text("t = 2\n")
+        (self.repo / "tests/test_other.py").write_text("o = 2\n")
+
+        guard.undo()
+
+        self.assertEqual(self.text("lib/helper.py"), "h = 2\n")
+        self.assertEqual(self.text("tests/test_helper.py"), "t = 2\n")
+        self.assertEqual(self.text("tests/test_other.py"), "o = 1\n")
+        self.assertEqual(guard.put_back_paths, {"tests/test_other.py"})
+
     def test_a_clean_file_outside_the_scope_is_put_back_and_named(self):
         guard = self.guard()
         (self.repo / "app.py").write_text("x = 3\n")

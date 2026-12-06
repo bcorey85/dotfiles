@@ -9,6 +9,7 @@ import typing
 
 import file_backup
 import script_utils
+import source_paths
 import worktree_snapshot
 from review_loop_ruled_out import BACKUP_FOLDER
 
@@ -22,10 +23,22 @@ CLEAN_FILES_STEP = "clean files"
 KEEP_NEEDED_STEP = "kept files"
 
 
+def paired_source_name(path):
+    """The source basename paired with a test file (`test_m.py`, `m_test.py`, `m.test.ts`, `m.spec.ts`), or None."""
+    if not source_paths.is_test_path(path):
+        return None
+    name = path.rsplit("/", 1)[-1]
+    if name.startswith("test_") and "." in name:
+        return name[5:]
+    for marker in ("_test.", ".test.", ".spec."):
+        if marker in name:
+            stem, ext = name.split(marker, 1)
+            return f"{stem}.{ext}" if stem else None
+    return None
+
+
 class PassScope(typing.NamedTuple):
-    """What one coder pass may change: the `allowed` paths, the paths `has_own_guard` is true for (another guard of
-    the loop rules on those) and the paths its findings name. `repo_files` is the repo's files before the pass, as
-    a frozenset, for the trailing-part rule."""
+    """What one coder pass may change: `allowed`, `has_own_guard`, paths named by findings, or their paired tests."""
 
     root: pathlib.Path
     allowed: frozenset
@@ -34,11 +47,19 @@ class PassScope(typing.NamedTuple):
     repo_files: frozenset
 
     def holds(self, path):
-        """Whether the pass may change `path`: a finding names it in full, with a `./` prefix, or by a trailing part
-        of its path, with a `/` or a `.` in it, that no other repo file ends with."""
+        """Whether the pass may change `path` (allowed, own-guarded, named by a finding, or paired test of one)."""
         if path in self.allowed or self.has_own_guard(path):
             return True
-        return script_utils.texts_name_repo_file(self.finding_texts, path, self.root, self.repo_files)
+        if script_utils.texts_name_repo_file(self.finding_texts, path, self.root, self.repo_files):
+            return True
+        source_name = paired_source_name(path)
+        if not source_name or not self.finding_texts:
+            return False
+        return any(
+            not source_paths.is_test_path(f) and f.rsplit("/", 1)[-1] == source_name
+            and script_utils.texts_name_repo_file(self.finding_texts, f, self.root, self.repo_files)
+            for f in self.repo_files
+        )
 
 
 def paths_differing_from_head(repo, head, *diff_options):

@@ -18,21 +18,29 @@ import land_lane_calls  # noqa: E402
 
 
 class BashAstBypassTest(unittest.TestCase):
+    def _require_tree_sitter(self):
+        if bash_ast.parse_bash("true") is None:
+            self.skipTest("tree-sitter CLI or bash.so not installed")
+
     def test_commit_message_naming_bash_keeps_no_verify(self):
+        self._require_tree_sitter()
         calls = git_calls.git_calls('git commit -m "fix bash script" --no-verify', "/repo")
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].subcommand, "commit")
         self.assertIn("--no-verify", calls[0].arguments)
 
     def test_escaped_quote_does_not_hide_reset_hard(self):
+        self._require_tree_sitter()
         calls = git_calls.git_calls(r"echo \' && git reset --hard && echo \'", "/repo")
         self.assertTrue(any(c.subcommand == "reset" and "--hard" in c.arguments for c in calls))
 
     def test_quoted_paren_in_command_sub_does_not_hide_reset_hard(self):
+        self._require_tree_sitter()
         calls = git_calls.git_calls("echo $(echo ')' && git reset --hard) && echo 'ok'", "/repo")
         self.assertTrue(any(c.subcommand == "reset" and "--hard" in c.arguments for c in calls))
 
     def test_cd_inside_command_sub_does_not_leak_to_outer_commit(self):
+        self._require_tree_sitter()
         calls = git_calls.git_calls("echo $(cd /other && pwd) && git commit -m x", "/repo")
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].directory, "/repo")

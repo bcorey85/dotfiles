@@ -11,13 +11,13 @@
   },
   "lib": {
     "max_files": 150,
-    "max_lines": 29932,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 30006,
+    "reason": "sync with 73927b0da merged before ratchet landed"
   },
   "review": {
     "max_files": 72,
-    "max_lines": 19736,
-    "reason": "initial ratchet ceiling"
+    "max_lines": 19742,
+    "reason": "paired test-file scope guard check (#99011)"
   },
   "telemetry": {
     "max_files": 10,

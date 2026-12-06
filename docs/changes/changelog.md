@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1449 changes
+1452 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,6 +31,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [review_driver keeps the reviewer defect bar in reviewer prompts](notes/2026-12-06-review-driver-keeps-the-reviewer-defect-bar-in.md) [script/review-core] Reviewer prompts now carry the whole role file but its frontmatter, so code-reviewer.md's Output Format section and its defect bar reach the reviewer again. The coder's fix prompt still drops it.
+* [review_core splits round one into two lensed code-reviewers](notes/2026-12-06-review-core-splits-round-one-into-two-lensed-code.md) [script/review-core] On a diff of more than one file and at least 10 added lines, review_core's round one sends two code-reviewer calls, each with one of live /review's lens texts (UI or backend set by path), in place of one unlensed call.
 * [Add plan_edit.py, relay findings counts in code_relay, and guard git index in review loop](notes/2026-12-05-add-plan-edit-py-relay-findings-counts-in-code.md) [script/plan-edit, skill/code, script/review-loop-closure] Add plan_edit.py for one-line plan edits, print applied/skipped/open counts from review.out in code_relay.py, and fail review-loop runs if the git index changed.
 * [Refactor and close-branch load arguments once](notes/2026-12-04-refactor-and-close-branch-load-arguments-once.md) [skill/refactor, skill/close-branch] Refactor keeps $ARGUMENTS only in its final section and close-branch names the verify-prep operand by word instead of pasting $ARGUMENTS into a shell code block.
 * [Refactor log template defaults to non-escape](notes/2026-12-04-refactor-log-template-defaults-to-non-escape.md) [skill/refactor, script/refactor-log-input] LOG_TEMPLATE in refactor_log_input.py defaults to escape: false with no miss_reason or guard so an accepted low nit with no change is not logged as a review escape.
@@ -62,6 +64,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [review_core stops after two fix passes on a check that keeps failing](notes/2026-12-06-review-core-stops-after-two-fix-passes-on-a-check.md) [script/review-core] review_core verify hands back done with reason check_still_failing and the failed check named once the check fails a third time in a row, in place of asking for another fix_checks pass until the run times out.
 * [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md) [skill/review, skill/code] plan_format.ruling_owner and review_fix_plan_impacts name the live session that ruled so a lane's own pick never reads as the orchestrating session's sign-off.
 * [gate_env: append installed pnpm bin directory when pnpm is off PATH](notes/2026-12-05-gate-env-append-installed-pnpm-bin-directory-when.md) [skill/code, shared/review-loop] gate_env.check_env appends the first standard directory holding an executable pnpm when a JS/TS repo runs checks with pnpm off PATH.
 * [coder_packet: resolve repo root for plans under git dir claude-plans](notes/2026-12-05-coder-packet-resolve-repo-root-for-plans-under-git.md) [skill/code] coder_packet.py resolves the work-tree root and plan display paths for plans stored under <git dir>/claude-plans/ in plain repos and linked worktrees.
@@ -1662,6 +1665,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ## Unmeasured behavior changes
 
+* [review_driver keeps the reviewer defect bar in reviewer prompts](notes/2026-12-06-review-driver-keeps-the-reviewer-defect-bar-in.md) - feat/review-core runs in no live session until a swap, so no intake metric reads it.
+* [review_core splits round one into two lensed code-reviewers](notes/2026-12-06-review-core-splits-round-one-into-two-lensed-code.md) - feat/review-core runs in no live session until a swap, so no intake metric reads it.
 * [A lane takes the CI run on its pushed hash when the suite runs on GitHub](notes/2026-11-29-a-lane-takes-the-ci-run-on-its-pushed-hash-when.md) - No intake number reads which CI run a lane reports, since lanes run on this machine only. The cancelled-run and other-hash cases of the first bullet did not fail without it, so only the run that is still going is measured.
 * [A lane builds its own in-scope picks and asks only where a ruling is needed](notes/2026-11-29-a-lane-builds-its-own-in-scope-picks-and-asks-only.md) - Two trims that keep the line count flat, the opening paragraph and the run-every-phase bullet, sat in both arms and were not metered. No intake number reads lane asks, since lanes run on this machine only.
 * [eng-spec writes a ticket from queue items with the queue_ticket script](notes/2026-11-28-eng-spec-writes-a-ticket-from-queue-items-with-the.md) - No intake number reads how a lane writes its ticket; the meter grades the reply, 9 runs per arm.

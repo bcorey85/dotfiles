@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Deterministic, harness-agnostic review-loop state machine (Core of Core-plus-Shell).
 
-Zero LLM calls, zero Claude Code or agy dependencies. Both harnesses call this plain CLI:
+Zero LLM calls, zero Claude Code or agy dependencies. Round one's lens split reads its lens text and UI-path test from
+the live review loop's modules in this tree. Both harnesses call this plain CLI:
 
   start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
   record  --state FILE --in FINDINGS_JSON
@@ -16,11 +17,26 @@ import base64
 import hashlib
 import json
 import os
+import pathlib
 import subprocess
 import sys
 
+TOOLKIT_SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "claude" / ".claude" / "scripts"
+sys.path[:0] = [str(TOOLKIT_SCRIPTS / "lib"), str(TOOLKIT_SCRIPTS / "review")]
+
+import review_loop_plan  # noqa: E402
+import source_paths  # noqa: E402
+
 SMELL_MIN_ADDED_LINES = 40
 DEFAULT_MAX_ROUNDS = 2
+MAX_CHECK_FIX_PASSES = 2
+CHECK_STILL_FAILING = "check_still_failing"
+LENSES = {
+    "code-reviewer@ui-state": review_loop_plan.LENS_A,
+    "code-reviewer@ui-inputs": review_loop_plan.LENS_B,
+    "code-reviewer@backend-state": review_loop_plan.BACKEND_LENS_A,
+    "code-reviewer@backend-inputs": review_loop_plan.BACKEND_LENS_B,
+}
 MAX_SNAPSHOT_BYTES = 256 * 1024
 VALID_SEVERITIES = ("fix", "ask", "advisory")
 VALID_DECISIONS = ("accept", "reject")
@@ -132,8 +148,17 @@ def diff_fingerprint(repo, base_commit):
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
+def code_reviewers(summary, round_num):
+    """Round one splits code review into two lensed code-reviewers on a multi-file diff, as live /review does."""
+    files = summary["files"]
+    if round_num != 1 or len(files) <= 1 or summary["added_lines"] < review_loop_plan.LENS_SPLIT_MIN_LINES:
+        return ["code-reviewer"]
+    kind = "ui" if any(source_paths.is_ui_path(rel_path) for rel_path in files) else "backend"
+    return [f"code-reviewer@{kind}-state", f"code-reviewer@{kind}-inputs"]
+
+
 def select_reviewers(summary, round_num=1):
-    reviewers = ["code-reviewer"]
+    reviewers = code_reviewers(summary, round_num)
     has_test = any("test" in os.path.basename(p).lower() or "/tests/" in f"/{p}" for p in summary["files"])
     if has_test:
         reviewers.append("test-reviewer")
@@ -182,14 +207,17 @@ def next_action(state):
             "action": "review",
             "round": state["round"],
             "reviewers": state["reviewers"],
+            "lenses": {role: LENSES[role] for role in state["reviewers"] if role in LENSES},
             "files": state["diff"]["files"],
             "base_commit": state["base_commit"],
             "notes": state.get("notes"),
         }
+    reason = state.get("done_reason", "clean")
     return {
         "action": "done",
         "round": state["round"],
-        "reason": state.get("done_reason", "clean"),
+        "reason": reason,
+        "failed_check": state["checks"][-1] if reason == CHECK_STILL_FAILING else None,
         "fixed": [f for f in state["findings"] if f["status"] == "fixed"],
         "open": [f for f in state["findings"] if f["status"] == "fix"],
         "advisory": [f for f in state["findings"] if f["status"] == "advisory"],
@@ -223,6 +251,7 @@ def cmd_start(args):
         "findings": [],
         "rulings": {},
         "checks": [],
+        "failed_check_passes": 0,
     }
     save_state(args.state, state)
     out = {"state": os.path.abspath(args.state), "diff": summary, "next": next_action(state)}
@@ -375,6 +404,16 @@ def changed_files_since(repo, summary_files, prev_digests):
     return sorted(changed), now
 
 
+def record_check_failure(state, check_result):
+    """A fix pass for the failing check, or past MAX_CHECK_FIX_PASSES in a row, done with the check named."""
+    state["failed_check_passes"] = state.get("failed_check_passes", 0) + 1
+    if state["failed_check_passes"] <= MAX_CHECK_FIX_PASSES:
+        return {"action": "fix_checks", "round": state["round"], "check": check_result}
+    state["phase"] = "done"
+    state["done_reason"] = CHECK_STILL_FAILING
+    return next_action(state)
+
+
 def cmd_verify(args):
     state = load_state(args.state)
     repo = state["repo"]
@@ -393,16 +432,18 @@ def cmd_verify(args):
     if check_result is not None:
         state["checks"].append(check_result)
         if check_result["exit_code"] != 0:
+            next_step = record_check_failure(state, check_result)
             save_state(args.state, state)
             out = {
                 "changed_since_review": changed_since_review,
                 "reverted_outside_scope": reverted,
                 "restored_untracked": restored,
                 "check": check_result,
-                "next": {"action": "fix_checks", "round": state["round"], "check": check_result},
+                "next": next_step,
             }
             print(json.dumps(out, indent=2))
             return 1
+        state["failed_check_passes"] = 0
 
     if changed_since_review and not summary["files"]:
         state["phase"] = "done"

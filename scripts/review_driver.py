@@ -168,13 +168,31 @@ def load_role_instructions(agents_dir, role):
     return strip_output_format(strip_frontmatter(raw))
 
 
-def review_prompt(role, files, base_commit, notes=None, agents_dir=None):
+def base_role(role):
+    return role.split("@", 1)[0]
+
+
+def load_reviewer_instructions(agents_dir, role):
+    """The whole role file but its frontmatter: its Output Format section holds the defect bar."""
+    if not agents_dir:
+        return ""
+    path = os.path.join(agents_dir, f"{role}.md")
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8") as handle:
+        return strip_frontmatter(handle.read())
+
+
+def review_prompt(role, files, base_commit, notes=None, agents_dir=None, lens=None):
     file_list = ", ".join(files)
     note_line = f"\nCaller notes: {notes}\n" if notes else ""
-    instructions = load_role_instructions(agents_dir, role)
-    prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {role}. "
+    lens_line = f"\n{lens}\n" if lens else ""
+    agent = base_role(role)
+    instructions = load_reviewer_instructions(agents_dir, agent)
+    prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {agent}. "
     return (
-        f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}.{note_line}"
+        f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}."
+        f"{note_line}{lens_line}"
         "\nYou are read-only: do NOT edit any files and do NOT spawn subagents."
         "\nReturn ONLY JSON matching the enforced schema (ignore any prose report format). "
         "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
@@ -210,15 +228,17 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
             action["base_commit"],
             notes=action.get("notes"),
             agents_dir=opts.get("agents_dir"),
+            lens=action.get("lenses", {}).get(role),
         )
+        agent = base_role(role)
         reply = invoke_harness(
             harness,
             repo,
             prompt,
             schema_json=schema_json,
-            model=model_for_role(role, opts),
+            model=model_for_role(agent, opts),
             effort=opts["effort"],
-            tools=load_role_tools(opts.get("agents_dir"), role),
+            tools=load_role_tools(opts.get("agents_dir"), agent),
             skip_permissions=opts["skip_permissions"],
             read_only=True,
         )
@@ -368,7 +388,7 @@ def main(argv=None):
     parser.add_argument(
         "--agents-dir",
         default=DEFAULT_AGENTS_DIR,
-        help="directory of <role>.md prompt files (frontmatter and Output Format stripped)",
+        help="directory of <role>.md prompt files (frontmatter stripped; Output Format also stripped for the coder)",
     )
     parser.add_argument("--skip-permissions", action="store_true")
     parser.add_argument(

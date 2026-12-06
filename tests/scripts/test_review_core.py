@@ -218,6 +218,28 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(rec2["next"]["action"], "fix")
         self.assertTrue(rec2["next"]["fixes"][0].get("fix_induced"))
 
+    def test_check_the_fixer_cannot_pass_stops_with_the_check_named(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "exit 3")
+        f1 = os.path.join(root, "f1.json")
+        write_findings(f1, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", f1)
+
+        actions = []
+        for attempt in range(6):
+            write_text(os.path.join(repo, "app.py"), f"def add(a, b):\n    return a + b  # try {attempt}\n")
+            _, ver, _ = run_core("verify", "--state", state)
+            actions.append(ver["next"]["action"])
+            if ver["next"]["action"] == "done":
+                break
+
+        self.assertEqual(actions[-1], "done")
+        self.assertLess(len(actions), 6)
+        self.assertEqual(ver["next"]["reason"], "check_still_failing")
+        self.assertEqual(ver["next"]["failed_check"]["cmd"], "exit 3")
+
     def test_untracked_new_file_edit_detected_and_stray_untracked_removed(self):
         root, repo = self.make_repo()
         new_file = os.path.join(repo, "feature.py")

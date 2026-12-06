@@ -24,6 +24,7 @@ import subprocess
 import sys
 from typing import NamedTuple
 
+import bash_ast
 import shell_command
 import shell_command_words
 import shell_directory
@@ -456,6 +457,33 @@ def quoted_text_runs_as_code(code, offset, quoted):
     return "commit" not in pair.resolved[git_index + 1:]
 
 
+def _ast_git_calls(command, directory, context):
+    """Extract git calls via `bash_ast` (tree-sitter-bash), returning (calls, has_non_shell_runner) or None."""
+    placed = bash_ast.placed_commands(command, directory)
+    if placed is None:
+        return None
+    calls = []
+    cmd_names = []
+    for item in placed:
+        words = list(item.words)
+        if not words:
+            continue
+        cmd_name = os.path.basename(words[0])
+        cmd_names.append(cmd_name)
+        if cmd_name in shell_command.SHELL_INTERPRETERS and len(words) >= 3:
+            text_context = context._replace(from_code_text=True)
+            for idx, word in enumerate(words[1:], start=1):
+                if word == "-c" and idx + 1 < len(words):
+                    calls += git_calls(words[idx + 1], item.directory, text_context, quoted_only=False)
+                    break
+        call = git_call(words, item.directory, context, resolved_words=words)
+        if call:
+            calls.append(call)
+    non_shell = [name for name in cmd_names if name not in shell_command.SHELL_INTERPRETERS]
+    has_other_runner = shell_command.names_code_runner(" ".join(non_shell))
+    return calls, has_other_runner
+
+
 def git_calls(command, directory=".", context=NO_CONTEXT, quoted_only=False):
     """Every GitCall the command makes in command position, those inside `$(...)` and backticks included. A call
     runs in the directory an earlier `cd` of the command moved to, else in `directory`. In code that names a code
@@ -475,6 +503,12 @@ def git_calls(command, directory=".", context=NO_CONTEXT, quoted_only=False):
     # A `cd` after a `(` may run in a subshell, whose directory does not carry on, so none is followed.
     follows_cds = SUBSHELL_CD.search(code) is None
     context = command_context(code, follows_cds, context)
+
+    ast_result = _ast_git_calls(command, directory, context)
+    if ast_result is not None:
+        ast_calls, has_other_runner = ast_result
+        if not has_other_runner:
+            return ast_calls
 
     def directory_at(offset):
         if not follows_cds:

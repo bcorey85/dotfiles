@@ -141,8 +141,16 @@ def words_before_argument_source(words):
     return words
 
 
-def flock_command(words):
-    """flock's lock word is skipped; `-c` or `--command` then gives shell text, else the words are exec'd."""
+def flock_command(words, program=None):
+    """flock's lock word is skipped; `-c` or `--command` (before or after the lock word) gives shell text."""
+    if program:
+        for idx, word in enumerate(program[1:], start=1):
+            if word == "--":
+                break
+            if word in SHELL_TEXT_FLOCK_OPTIONS and idx + 1 < len(program):
+                return LaunchedCommand([], program[idx + 1])
+            if word.startswith("--command="):
+                return LaunchedCommand([], word.split("=", 1)[1])
     rest = words[1:]
     if rest and rest[0] in SHELL_TEXT_FLOCK_OPTIONS:
         text = rest[1] if len(rest) > 1 else ""
@@ -161,7 +169,7 @@ def launched_commands(program):
     launcher_read = read_launcher_options(program, options)
     words = program[launcher_read.start:]
     if options.takes_leading_word:
-        return [flock_command(words)]
+        return [flock_command(words, program)]
     if options.ends_at_argument_source:
         words = words_before_argument_source(words)
     if options.runs_joined_text and not launcher_read.flags & options.exec_options:

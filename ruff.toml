@@ -60,7 +60,9 @@ max-complexity = 10
 "claude/.claude/scripts/telemetry/log_agent_usage.py" = ["SIM115"]
 # The en dash (U+2013) is the character the plan and heading parsers must accept, so the strings keep it.
 "claude/.claude/scripts/code/coder_report.py" = ["RUF001"]
+"claude/.claude/scripts/lib/plan_criteria.py" = ["RUF001"]
 "claude/.claude/scripts/lib/plan_format.py" = ["RUF001"]
+"claude/.claude/scripts/lib/plan_sections.py" = ["RUF001"]
 "claude/.claude/scripts/review/verify_common.py" = ["RUF001"]
 "tests/scripts/test_adr_flow.py" = ["RUF001"]
 # test_plan_format.py has two ignores, each with its own reason:

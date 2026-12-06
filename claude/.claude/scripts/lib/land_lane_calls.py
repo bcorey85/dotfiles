@@ -41,7 +41,7 @@ def shell_runs_launched_script(program, script_name):
     launcher runs the script."""
     if os.path.basename(program[0]) not in shell_command.SHELL_INTERPRETERS:
         return False
-    file_index = shell_command.skip_options(program, 1, set())
+    file_index = shell_command.skip_options(program, 1, {"-o", "+o"})
     if file_index >= len(program):
         return False
     if not is_python_launcher(program[file_index]):

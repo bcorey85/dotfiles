@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1450 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1451 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-05, [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md).
+Latest change: 2026-12-06, [Add tree-sitter bash AST layer, split six over-1000-LOC scripts, and enforce size caps in lint.sh](notes/2026-12-06-add-tree-sitter-bash-ast-layer-split-six-over-1000.md).
 
 ## Top gains
 

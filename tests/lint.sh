@@ -102,6 +102,41 @@ reportComplexity() {
     echo "complexity report only ($siteCount $siteWord over the limit): not a failure"
 }
 
+# Enforce hard <= 1000 LOC cap on toolkit scripts (zero allowlists) and startup-context/coder-core ceilings.
+checkSizeCaps() {
+    local capErrors=0
+    local scriptFile
+    while IFS= read -r -d '' scriptFile; do
+        local lines
+        lines="$(wc -l < "$scriptFile")"
+        if [ "$lines" -gt 1000 ]; then
+            echo "size cap: $scriptFile has $lines lines (max 1000)"
+            capErrors=$((capErrors + 1))
+        fi
+    done < <(find claude/.claude/scripts claude/.claude/skills -type f -name '*.py' -not -path '*/__pycache__/*' -not -path '*/synced/*' -print0)
+
+    if [ -f claude/.claude/CLAUDE.md ]; then
+        local claudeLines
+        claudeLines="$(wc -l < claude/.claude/CLAUDE.md)"
+        if [ "$claudeLines" -gt 60 ]; then
+            echo "size cap: claude/.claude/CLAUDE.md has $claudeLines lines (max 60)"
+            capErrors=$((capErrors + 1))
+        fi
+    fi
+    if [ -f claude/.claude/skills/coder-core/SKILL.md ]; then
+        local coderWords
+        coderWords="$(wc -w < claude/.claude/skills/coder-core/SKILL.md)"
+        if [ "$coderWords" -gt 1850 ]; then
+            echo "size cap: claude/.claude/skills/coder-core/SKILL.md has $coderWords words (max 1850)"
+            capErrors=$((capErrors + 1))
+        fi
+    fi
+    if [ "$capErrors" -gt 0 ]; then
+        lintStatus=1
+        failedSteps+=("size caps ($capErrors errors)")
+    fi
+}
+
 # The last line a session reads: which steps failed, so a failure never scrolls past as a pass.
 finish() {
     if [ "$lintStatus" -ne 0 ]; then
@@ -121,6 +156,7 @@ if [ "$#" -eq 0 ]; then
     reportComplexity
     runStep "complexity gate" --select C901 "${gatedFiles[@]}"
     runTestQuality
+    checkSizeCaps
     finish
 fi
 

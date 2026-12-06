@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1457 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1458 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-06, [Remove redundant unread_overwrite check from fork_write_scope](notes/2026-12-06-remove-redundant-unread-overwrite-check-from-fork.md).
 

@@ -1,8 +1,8 @@
 # Phase 3: Scope
 
 7. **Determine scope** (frontend / backend / fullstack) from the ticket, the
-   research, and the codebase. If genuinely ambiguous, ask. State the scope and
-   which architects will run.
+   research, and the codebase. If genuinely ambiguous, ask. State the scope for
+   the `architect` dispatch.
 
 8. **Pick the depth.** Default is STANDARD. State it in one line; confirm with
    the user when not obvious.
@@ -15,7 +15,7 @@
      - The whole change is under 5 lines of diff; err downward when the diff is near it
    - STANDARD: real decisions but bounded — single-layer OR ≤3 phases, no
      migration/endpoint/dependency the ticket did not imply, nothing destructive
-     (reclaim/expire/evict/revoke/invalidate). Architects run; step 16b full,
+     (reclaim/expire/evict/revoke/invalidate). The `architect` runs; step 16b full,
      step 16c counts + names only; max 1 review round.
    - DEEP: anything else. Full Phases 4–6b.
 

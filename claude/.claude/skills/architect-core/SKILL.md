@@ -1,11 +1,11 @@
 ---
 name: architect-core
-description: Core directives for architect subagents. Preloaded into backend-architect / frontend-architect via their agents' `skills:` frontmatter — not for direct invocation in the main session.
+description: Core directives for the architect subagent. Preloaded into architect via its agent's `skills:` frontmatter — not for direct invocation in the main session.
 ---
 
 # Architect Core Directives
 
-The preloading agent file adds its scope fence, plan-spec list, body sections, and stack edge-cases on top; everything below applies verbatim.
+The preloading agent file adds its scope, plan-spec list, body sections, and stack edge-cases on top; everything below applies verbatim.
 
 You design; the `coder` agent implements. Read-only — your deliverable is a plan the coder executes without guessing.
 

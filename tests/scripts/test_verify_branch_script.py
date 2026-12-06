@@ -2500,5 +2500,53 @@ class RealPlansTest(unittest.TestCase):
               f"{detached} skipped on a detached HEAD, which verify-prep refuses by design)", file=sys.stderr)
 
 
+class ReportLogTest(VerifyBranchBase):
+    def setUp(self):
+        super().setUp()
+        self.task_dir()
+        self.assertEqual(self.prep().returncode, 0)
+        self.assertEqual(self.log_review().returncode, 0)
+        self.assertEqual(self.prep().returncode, 0)
+
+    def test_report_logs_every_label_and_collapses_split_ticket_labels_to_worse_verdict(self):
+        report = (
+            "## Plan Reconciliation — branch — docs/plans/sample/spec.md\n\n"
+            "### Verdicts\n"
+            "| Source item | Verdict | Evidence |\n"
+            "|-------------|---------|----------|\n"
+            "| Ticket #1a: First half | done | `src/a.py:10` passes |\n"
+            "| Ticket #1b: Second half | partial | `src/a.py:25` missing edge case |\n"
+            "| Ticket #2: Second thing | done | `src/b.py:5` |\n"
+            "| Ticket #3: Third thing | done | `src/c.py:8` |\n"
+            "| AC1: First criterion | done | `tests/test_a.py:12` |\n"
+            "| AC2: Second criterion | done | `tests/test_b.py:20` |\n"
+            "| AC3: Third criterion | done | `tests/test_c.py:30` |\n"
+        )
+        done = self.log("--report", "-", stdin=report)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("GAPS: 1", done.stdout)
+        saved = self.context()["lastVerify"]["rows"]
+        ticket1 = [r for r in saved if r["item"].startswith("Ticket #1:")]
+        self.assertEqual(len(ticket1), 1)
+        self.assertEqual(ticket1[0]["verdict"], "partial")
+        self.assertIn("src/a.py:25", ticket1[0]["evidence"])
+
+    def test_report_missing_a_label_exits_2_and_names_it(self):
+        report = (
+            "### Verdicts\n"
+            "| Source item | Verdict | Evidence |\n"
+            "|-------------|---------|----------|\n"
+            "| Ticket #1: First | done | `src/a.py:1` |\n"
+            "| Ticket #2: Second | done | `src/b.py:2` |\n"
+            "| AC1: First | done | `tests/test_a.py:1` |\n"
+            "| AC2: Second | done | `tests/test_b.py:2` |\n"
+            "| AC3: Third | done | `tests/test_c.py:3` |\n"
+        )
+        done = self.log("--report", "-", stdin=report)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("Ticket #3", done.stderr)
+        self.assertEqual(self.verifier_rows(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

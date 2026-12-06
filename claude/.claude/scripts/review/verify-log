@@ -55,6 +55,7 @@ import close_pass_boxes
 import plan_format
 import reviewed_tree
 import script_utils
+import verifier_report
 import verify_common as vc
 from review_scope_names import SCOPE_BRANCH_EXIT
 
@@ -154,8 +155,7 @@ def read_json_list(source, what):
     return items
 
 
-def load_rows(source):
-    rows = read_json_list(source, "rows")
+def _validate_rows(rows):
     for index, row in enumerate(rows):
         if not isinstance(row, dict) or row.get("verdict") not in VERDICTS or not row.get("item"):
             raise vc.VerifyError(f"row {index} needs `item` and a verdict in {', '.join(VERDICTS)}")
@@ -168,6 +168,19 @@ def load_rows(source):
                                  "no command output in `evidence`; run it and paste its output, or use another verdict")
         row["line"] = normalize_line(row.get("line"), f"row {index}")
     return rows
+
+
+def load_rows(source):
+    return _validate_rows(read_json_list(source, "rows"))
+
+
+def load_report_rows(source):
+    text = sys.stdin.read() if source == "-" else read_source(source, "report")
+    try:
+        rows = verifier_report.parse_report_rows(text)
+    except ValueError as error:
+        raise vc.VerifyError(str(error)) from error
+    return _validate_rows(rows)
 
 
 def load_review_findings(source):
@@ -458,9 +471,9 @@ def refuse_open_close_pass_rows(rows, context):
 
 
 def _parse_log_rows_options(args, context):
-    options, flags = parse_options(args, ("--rows", "--result", "--asks-ruled"), ("--escapes-only",))
-    if "--rows" not in options:
-        raise vc.VerifyError("--rows is required (use `--rows -` for stdin)")
+    options, flags = parse_options(args, ("--rows", "--report", "--result", "--asks-ruled"), ("--escapes-only",))
+    if ("--rows" in options) == ("--report" in options):
+        raise vc.VerifyError("pass either --rows <file|-> or --report <file|-> (not both)")
     asks_ruled = options.get("--asks-ruled")
     if asks_ruled is not None and not asks_ruled.strip():
         raise vc.VerifyError("--asks-ruled needs who ruled on the open asks, what they ruled, and when")
@@ -473,11 +486,11 @@ def _parse_log_rows_options(args, context):
                              "run verify-log --rows without it")
     if not escapes_only and context.get("logged"):
         raise vc.VerifyError("this prep context was already logged; rerun verify-prep first, or pass --escapes-only")
-    return options["--rows"], asks_ruled, not_applicable, escapes_only
+    return options.get("--rows"), options.get("--report"), asks_ruled, not_applicable, escapes_only
 
 
-def _load_and_check_rows(rows_arg, context, not_applicable):
-    rows = load_rows(rows_arg)
+def _load_and_check_rows(rows_arg, report_arg, context, not_applicable):
+    rows = load_report_rows(report_arg) if report_arg is not None else load_rows(rows_arg)
     refuse_open_close_pass_rows(rows, context)
     if not_applicable and rows:
         raise vc.VerifyError("--result NA takes empty rows: the gate had nothing to check")
@@ -537,9 +550,9 @@ def _print_full_log_summary(rows, gaps, need_guard, already_recorded, not_applic
 
 
 def log_rows(args, context, top):
-    rows_arg, asks_ruled, not_applicable, escapes_only = _parse_log_rows_options(args, context)
+    rows_arg, report_arg, asks_ruled, not_applicable, escapes_only = _parse_log_rows_options(args, context)
     require_current_review(context, top)
-    rows = _load_and_check_rows(rows_arg, context, not_applicable)
+    rows = _load_and_check_rows(rows_arg, report_arg, context, not_applicable)
 
     writes, gaps, need_guard, already_recorded = plan_row_writes(rows, context, not_applicable, escapes_only)
     packet = checklist(context, rows) if not gaps and not not_applicable and not escapes_only else None

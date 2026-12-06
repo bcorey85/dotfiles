@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-985 fix notes
+986 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -34,8 +34,8 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | agent/review-loop | 21 | 1 |
 | script/shell-command | 21 | 2 |
 | script/code-review-start | 19 | 2 |
+| script/verify-log | 19 | 4 |
 | skill/review | 19 | 1 |
-| script/verify-log | 18 | 3 |
 | script/code-wait | 17 | 1 |
 | script/review-launch | 17 | 0 |
 | script/inline-interpreter-hint | 16 | 0 |

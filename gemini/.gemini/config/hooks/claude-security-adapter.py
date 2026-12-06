@@ -32,7 +32,7 @@ GEMINI_CONFIG_PATH_RE = re.compile(r"(?i)\.gemini/config(?:/|\b)")
 SHELL_MUTATION_RE = re.compile(
     r"(?i)(?:"
     r"\bsed\s+-[a-zA-Z]*i|\bsed\s+--in-place"
-    r"|\btee\b|>>?"
+    r"|\btee\b|(?:>>|>(?!&\d|&-))"
     r"|\b(?:rm|mv|cp|chmod|chown|ln|truncate|dd)\b"
     r"|\bcurl\b.*(?:-o\b|--output\b)"
     r"|\bwget\b.*(?:-O\b|--output-document\b)"
@@ -163,7 +163,8 @@ def handle_bash(args: dict, agent_cwd: str | None) -> None:
 
     if GEMINI_CONFIG_PATH_RE.search(cmd) and SHELL_MUTATION_RE.search(cmd):
         emit_deny(
-            "[gemini_config_protect] Modifying ~/.gemini/config/ via shell is not allowed — prevents disabling security hooks",
+            "[gemini_config_protect] Modifying ~/.gemini/config/ via shell is not allowed"
+            " — prevents disabling security hooks",
             log_hook="claude-security-adapter",
             log_value=cmd,
         )
@@ -237,7 +238,8 @@ def handle_write(args: dict, agent_cwd: str | None) -> None:
     for candidate in (raw_p, resolved_p):
         if candidate in protected_exact or any(is_under(candidate, d) for d in protected_dirs):
             emit_deny(
-                "[antigravity_hooks] Writing to Antigravity hook/config files is not allowed — prevents disabling security hooks",
+                "[antigravity_hooks] Writing to Antigravity hook/config files is not allowed"
+                " — prevents disabling security hooks",
                 log_hook="claude-security-adapter",
                 log_value=str(resolved_p),
             )
@@ -251,7 +253,8 @@ def handle_write(args: dict, agent_cwd: str | None) -> None:
             is_under(candidate, d) for d in claude_protected_dirs
         ):
             emit_deny(
-                "[claude_hooks_target] Writing to Claude settings/hook scripts (including symlink targets) is not allowed",
+                "[claude_hooks_target] Writing to Claude settings/hook scripts"
+                " (including symlink targets) is not allowed",
                 log_hook="claude-security-adapter",
                 log_value=str(resolved_p),
             )

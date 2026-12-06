@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1469 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1470 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [One architect agent designs any stack, replacing backend and frontend pair](notes/2026-12-06-one-architect-agent-designs-any-stack-replacing.md).
+Latest change: 2026-12-06, [Load toolkit-script-rules on trigger instead of @-including in every session](notes/2026-12-06-load-toolkit-script-rules-on-trigger-instead-of.md).
 
 ## Top gains
 

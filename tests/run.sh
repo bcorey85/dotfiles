@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Lints first (tests/lint.sh; a missing ruff stops the run), then checks for duplicate code, then runs every unit test
+# Lints first (tests/lint.sh, including duplicate_code.py; a missing ruff stops the run), then runs every unit test
 # under tests/, one process per test file, nproc at a time, then checks the real review-gate folder for new keys under
 # the run's temp folder. The tests run even when the lint fails.
-# A failed step (lint, duplicate-check, tests, review-gate-state) is named on the last line, and the exit is non-zero.
+# A failed step (lint, tests, review-gate-state) is named on the last line, and the exit is non-zero.
 # `REAL_PLANS=1 bash tests/run.sh` also parses every real plan under ~/dev.
 # When every change against the merge base with origin/master is a .md file under claude/.claude/skills/ or
 # claude/.claude/agents/ (tests/changed_scope.py), only the test files that read such a file run; the run says so.
@@ -46,9 +46,6 @@ if [ -z "$partSpec" ]; then
     startTree="$(python3 "$receiptScript" tree "$repoRoot")" || startTree=""
 fi
 
-duplicateStatus=0
-python3 "$repoRoot/tests/duplicate_code.py" || duplicateStatus=1
-
 gateStatus=0
 gateKeys="$(python3 "$repoRoot/tests/review_gate_unchanged.py" snapshot)" || gateStatus=1
 
@@ -83,7 +80,6 @@ fi
 
 failedSteps=()
 [ "$lintStatus" -eq 0 ] || failedSteps+=(lint)
-[ "$duplicateStatus" -eq 0 ] || failedSteps+=(duplicate-check)
 [ "$testStatus" -eq 0 ] || failedSteps+=(tests)
 [ "$gateStatus" -eq 0 ] || failedSteps+=(review-gate-state)
 

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1473 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1474 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Decouple merge_gate verify-branch from Claude-only close-branch receipts](notes/2026-12-06-decouple-merge-gate-verify-branch-from-claude-only.md).
+Latest change: 2026-12-06, [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md).
 
 ## Top gains
 

@@ -36,6 +36,8 @@ def make_reads_parser(reads):
     saving.add_argument("run")
     saving.add_argument("group")
     saving.add_argument("--done", action="store_true")
+    saving.add_argument("--json", action="append", metavar="JSON_LINE",
+                        help="one moment line; repeat it for each moment, in place of stdin")
     checking = commands.add_parser("check", help="exit 0 only when every page was read and each group has a list")
     checking.add_argument("run")
     answering = commands.add_parser("steering", help="save an answer for each marked steering file")

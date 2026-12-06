@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/review-core"]
 evidence: ["none"]
 watches: []
-test: ""
+test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest::test_rule_asks_hands_a_protected_file_ask_to_the_user_and_never_to_the_ruler"
 asked: ""
 proof: []
 unmeasured: "found by the dogfood /review of this branch; no intake metric counts protected-file asks."

@@ -27,7 +27,7 @@ allowed-tools: [Bash, Read, Write]
    Make no edit in the repo until it exits.
 
 2. **Read `<run folder>/review-result.json`** when it exits. On a non-zero exit, report the last lines of `review-driver.log` and stop.
-   - `action: done`: report `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, any `blocker` and `failed_check`, and `credit`. When `credit` is not `recorded`, say that the push check will refuse this tree and why.
+   - `action: done`: report `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit`. When `credit` is not `recorded`, say that the push check will refuse this tree and why.
    - `action: ask`: put each ask to the user (id, file:line, title, detail) and stop. Never rule an ask yourself.
 
 3. **Resume** (`$ARGUMENTS` starts with `resume`; the rest is the user's ruling): for each ask, run `python3 ~/.claude/scripts/review/review_core.py rule --state <run folder>/review-core-state.json --id <id> --decision <accept|reject> --reason '<the user's reason>'`. Then rerun step 1's command with `--resume` and the same flags, and go on at step 2.

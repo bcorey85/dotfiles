@@ -43,14 +43,6 @@ HARNESS_PROTECTED_FILES = {
     "agy": ("AGENTS.md", "GEMINI.md"),
 }
 
-# Match the live toolkit's per-role model split (code/smell reviewers on opus, test-reviewer/coder on sonnet).
-DEFAULT_ROLE_MODELS = {
-    "code-reviewer": "opus",
-    "smell-reviewer": "opus",
-    "test-reviewer": "sonnet",
-    "coder": "sonnet",
-}
-
 
 HARNESS_REVIEW_FLAGS = {
     "agy": ("--mode", "plan"),
@@ -75,7 +67,7 @@ RULINGS_SCHEMA = {
                 "additionalProperties": False,
                 "properties": {
                     "id": {"type": "string", "minLength": 1},
-                    "decision": {"type": "string", "enum": ["accept", "reject", "user"]},
+                    "decision": {"type": "string", "enum": [*review_core.VALID_DECISIONS, "user"]},
                     "reason": {"type": "string", "minLength": 1},
                 },
             },
@@ -170,16 +162,6 @@ def harness_reply(raw, schema_json):
         return {"text": result}
 
 
-def strip_frontmatter(text):
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return text
-    for idx in range(1, len(lines)):
-        if lines[idx].strip() == "---":
-            return "\n".join(lines[idx + 1 :]).lstrip("\n")
-    return text
-
-
 def strip_output_format(text):
     kept = []
     skipping = False
@@ -199,17 +181,8 @@ def strip_output_format(text):
     return "\n".join(kept).strip()
 
 
-def load_role_instructions(agents_dir, role):
-    return strip_output_format(strip_frontmatter(read_role_file(agents_dir, role)))
-
-
 def base_role(role):
     return role.split("@", 1)[0]
-
-
-def load_reviewer_instructions(agents_dir, role):
-    """The whole role file but its frontmatter: its Output Format section holds the defect bar."""
-    return strip_frontmatter(read_role_file(agents_dir, role))
 
 
 def preloaded_skills(agents_dir, role):
@@ -236,7 +209,7 @@ def context_block(role, action, repo):
         scope_lines = review_loop_prompts.review_scope_lines(repo, action["files"], prior_issues, ())
         parts.append("\n".join(scope_lines))
     if action.get("fix_diff"):
-        parts.append(review_core.FIX_DIFF_LINE + action["fix_diff"])
+        parts.append(review_loop_prompts.FIX_DIFF_LINE + action["fix_diff"])
     if not action.get("plan"):
         if notes:
             parts.append(f"Caller notes: {notes}")
@@ -259,7 +232,8 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     lens = action.get("lenses", {}).get(role)
     lens_line = f"\n{lens}\n" if lens else ""
     agent = base_role(role)
-    instructions = load_reviewer_instructions(agents_dir, agent)
+    role_text = read_role_file(agents_dir, agent)
+    instructions = script_utils.FRONTMATTER.sub("", role_text, count=1)
     prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {agent}. "
     return (
         f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}."
@@ -278,7 +252,9 @@ def fix_prompt(repo, action, list_dir, agents_dir=None):
     brief = review_loop_prompts.coder_prompt(
         repo, issues, [], action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
     )
-    instructions = load_role_instructions(agents_dir, "coder")
+    coder_text = read_role_file(agents_dir, "coder")
+    coder_body = script_utils.FRONTMATTER.sub("", coder_text, count=1)
+    instructions = strip_output_format(coder_body)
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
     return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"
 
@@ -308,7 +284,8 @@ def model_for_role(role, opts):
         return opts["fix_model"]
     if role != "coder" and opts.get("review_model"):
         return opts["review_model"]
-    return DEFAULT_ROLE_MODELS.get(role)
+    role_text = read_role_file(opts.get("agents_dir"), role)
+    return script_utils.frontmatter_value(role_text, "model")
 
 
 def reviewer_findings(harness, repo, role, action, schema_json, opts):
@@ -385,7 +362,7 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     last_next = action
     for ask in asks:
         ruling = by_id.get(ask["id"])
-        if not ruling or ruling.get("decision") not in ("accept", "reject"):
+        if not ruling or ruling.get("decision") not in review_core.VALID_DECISIONS:
             user_asks.add(ask["id"])
             continue
         decision = ruling["decision"]
@@ -440,8 +417,6 @@ def drive_review(
     rule_asks=False,
     resume=False,
 ):
-    if plan is None:
-        plan = review_launch.launch_plan(pathlib.Path(repo), None) or None
     action = start_action(harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume)
     opts = {
         "model": model,
@@ -576,17 +551,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     repo = os.path.abspath(args.repo)
     state_path = os.path.abspath(args.state)
-    plan = args.plan or review_launch.launch_plan(pathlib.Path(repo), None) or None
     notes = args.notes
     if args.notes_file:
         notes = pathlib.Path(args.notes_file).read_text(encoding="utf-8")
     base = args.base
-    if not (args.resume and os.path.isfile(state_path)):
-        try:
+    try:
+        plan = review_launch.launch_plan(pathlib.Path(repo), args.plan) or None
+        if not (args.resume and os.path.isfile(state_path)):
             base = start_base(repo, args.base, plan)
-        except review_launch.LaunchError as error:
-            print(f"review_driver: {error}", file=sys.stderr)
-            return 2
+    except review_launch.LaunchError as error:
+        print(f"review_driver: {error}", file=sys.stderr)
+        return 2
     result = drive_review(
         args.harness,
         repo,

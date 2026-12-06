@@ -49,6 +49,23 @@ if "--json-schema" not in args:
 print(json.dumps({"structured_output": {"findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]"))}}))
 """
 
+RULING_CLAUDE = """#!/usr/bin/env python3
+import json, os, re, sys
+args = sys.argv[1:]
+if "--json-schema" not in args:
+    print(json.dumps({"result": "done"}))
+    sys.exit(0)
+if "rulings" in args[args.index("--json-schema") + 1]:
+    prompt = args[args.index("-p") + 1]
+    with open(os.environ["RULER_MARKER"], "w", encoding="utf-8") as handle:
+        handle.write("ruler ran")
+    ask_ids = re.findall(r"\\[([^\\]]+)\\]", prompt)
+    rulings = [{"id": ask_id, "decision": "reject", "reason": "fine"} for ask_id in ask_ids]
+    print(json.dumps({"structured_output": {"rulings": rulings}}))
+    sys.exit(0)
+print(json.dumps({"structured_output": {"findings": json.loads(os.environ["FAKE_FINDINGS"])}}))
+"""
+
 
 def driver_module():
     sys.path.insert(0, str(Path(SCRIPT).parent))
@@ -194,6 +211,83 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
             self.assertTrue(reviewed_tree.is_reviewed("driver-test", repo))
+
+    def test_base_flag_reviews_the_commits_since_that_ref(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "second.py"), "VALUE = 2\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "second"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        self.run_driver(root, repo, env, "--base", "HEAD~1")
+
+        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+        rev_parse = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD~1"], capture_output=True, text=True)
+        parent = rev_parse.stdout.strip()
+        self.assertEqual(state["base_commit"], parent)
+        self.assertIn("second.py", state["diff"]["files"])
+
+    def test_plan_outside_the_repo_exits_2(self):
+        root, repo = self.make_repo()
+        outside = os.path.join(root, "plan.md")
+        write_text(outside, "# Plan\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        proc = self.run_driver(root, repo, env, "--plan", outside)
+
+        self.assertEqual(proc.returncode, 2)
+
+    def test_model_comes_from_the_agent_file_and_review_model_overrides_it(self):
+        root, _ = self.make_repo()
+        agents_dir = os.path.join(root, "agents")
+        write_text(os.path.join(agents_dir, "code-reviewer.md"), "---\nname: code-reviewer\nmodel: sonnet\n---\nBody\n")
+        driver = driver_module()
+        opts = {"agents_dir": agents_dir}
+        self.assertEqual(driver.model_for_role("code-reviewer", opts), "sonnet")
+        self.assertEqual(driver.model_for_role("code-reviewer", {**opts, "review_model": "opus"}), "opus")
+
+    def test_ask_pauses_the_driver_and_a_rejected_ask_resumes_to_done(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
+
+        paused = json.loads(self.run_driver(root, repo, env).stdout)
+
+        self.assertEqual(paused["action"], "ask")
+        self.assertEqual(len(paused["asks"]), 1)
+        self.assertNotEqual(paused.get("credit"), "recorded")
+        ask_id = paused["asks"][0]["id"]
+        state_path = os.path.join(root, "state.json")
+        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", ask_id,
+                        "--decision", "reject"], check=True, capture_output=True)
+
+        resumed = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
+
+        self.assertEqual(resumed["action"], "done")
+        self.assertEqual([item["id"] for item in resumed["rejected"]], [ask_id])
+        with open(state_path, encoding="utf-8") as handle:
+            findings = json.load(handle)["findings"]
+        self.assertEqual([(item["id"], item["round"]) for item in findings], [(ask_id, 1)])
+
+    def test_rule_asks_hands_a_protected_file_ask_to_the_user_and_never_to_the_ruler(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "CLAUDE.md"), "# Rules\n")
+        ask = {"file": "CLAUDE.md", "line": 1, "severity": "ask", "title": "Reword rule?", "detail": "?"}
+        marker = os.path.join(root, "ruler-marker")
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]), RULER_MARKER=marker)
+        fake = os.path.join(root, "bin", "claude")
+        write_text(fake, RULING_CLAUDE)
+        os.chmod(fake, 0o755)
+
+        paused = json.loads(self.run_driver(root, repo, env, "--rule-asks").stdout)
+
+        self.assertEqual(paused["action"], "ask")
+        self.assertEqual([item["file"] for item in paused["asks"]], ["CLAUDE.md"])
+        self.assertFalse(os.path.exists(marker))
+
 
 if __name__ == "__main__":
     unittest.main()

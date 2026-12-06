@@ -24,16 +24,15 @@ import sys
 from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
-import change_added_ranges
 import change_removal
 import review_loop_plan
+import review_loop_scope_guard
 import reviewed_tree
 import script_utils
 import source_paths
 import standing_rulings
 import worktree_snapshot
 
-SMELL_MIN_ADDED_LINES = 40
 DEFAULT_MAX_ROUNDS = 2
 MAX_CHECK_FIX_PASSES = 2
 CHECK_STILL_FAILING = "check_still_failing"
@@ -43,23 +42,27 @@ MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
 STRAY_FILES = "stray_files"
 SKIPPED = "skipped"
+FIX = "fix"
+FIXED = "fixed"
+ASK = "ask"
+REJECTED = "rejected"
+ADVISORY = "advisory"
 EMPTY_DIFF = "empty_diff"
 CLEAN = "clean"
 FIX_REMOVED_CHANGE = "fix_removed_change"
 NO_CODE_CHANGE = "no_code_change"
-FIX_DIFF_LINE = (
-    "Round-one fix diff (what the coder changed since the first review; read it, and review only "
-    "the owned files under Review scope (this round)): "
-)
 LENSES = {
     "code-reviewer@ui-state": review_loop_plan.LENS_A,
     "code-reviewer@ui-inputs": review_loop_plan.LENS_B,
     "code-reviewer@backend-state": review_loop_plan.BACKEND_LENS_A,
     "code-reviewer@backend-inputs": review_loop_plan.BACKEND_LENS_B,
 }
+ROLE_FOR_LENS = {lens: role for role, lens in LENSES.items()}
 MAX_SNAPSHOT_BYTES = 256 * 1024
-VALID_SEVERITIES = ("fix", "ask", "advisory")
-VALID_DECISIONS = ("accept", "reject")
+VALID_SEVERITIES = (FIX, ASK, ADVISORY)
+ACCEPT = "accept"
+REJECT = "reject"
+VALID_DECISIONS = (ACCEPT, REJECT)
 
 FINDINGS_SCHEMA = {
     "type": "object",
@@ -87,51 +90,21 @@ FINDINGS_SCHEMA = {
 
 
 def core_git(repo, *args):
-    proc = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
-    if proc.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
-    return proc.stdout
+    output = script_utils.git_output(repo, *args)
+    if output is None:
+        raise script_utils.GitCallError(f"git {' '.join(args)} failed in {repo}")
+    return output
 
 
 def resolve_commit(repo, ref):
     return core_git(repo, "rev-parse", ref).strip()
 
 
-def added_line_count(repo, base_commit, untracked):
-    """Lines the work tree adds against the base; an untracked file counts whole."""
-    added_ranges = change_added_ranges.change_added_ranges(repo, base_commit)
-    if added_ranges is None:
-        raise RuntimeError(f"git could not read the lines added against {base_commit}")
-    total = 0
-    for rel_path, spans in added_ranges.items():
-        if rel_path in untracked:
-            total += len(change_added_ranges.read_untracked(repo, rel_path).lines)
-            continue
-        total += sum(last - first + 1 for first, last in spans)
-    return total
-
-
-def diff_summary(repo, base_commit):
-    numstat = core_git(repo, "diff", "--numstat", base_commit)
-    files = []
-    for line in numstat.splitlines():
-        parts = line.split("\t")
-        if len(parts) < 3:
-            continue
-        files.append(parts[2])
-    untracked = script_utils.untracked_paths(repo)
-    if untracked is None:
-        raise RuntimeError("git could not list the untracked files")
-    added_tracked = [
-        line.split("\t", 1)[1]
-        for line in core_git(repo, "diff", "--name-status", "--diff-filter=A", base_commit).splitlines()
-        if "\t" in line
-    ]
+def diff_summary(scope):
+    """The files of a `base_scope` result and the untracked ones."""
     return {
-        "files": sorted(set(files) | set(untracked)),
-        "new_files": sorted(set(added_tracked) | set(untracked)),
-        "untracked": untracked,
-        "added_lines": added_line_count(repo, base_commit, set(untracked)),
+        "files": sorted(scope),
+        "untracked": sorted(path for path, entry in scope.items() if entry[1] == "??"),
     }
 
 
@@ -158,22 +131,21 @@ def file_digests(repo, rel_paths):
     return digests
 
 
-def code_reviewers(summary, round_num):
-    """Round one splits code review into two lensed code-reviewers on a multi-file diff, as live /review does."""
-    files = summary["files"]
-    if round_num != 1 or len(files) <= 1 or summary["added_lines"] < review_loop_plan.LENS_SPLIT_MIN_LINES:
-        return ["code-reviewer"]
-    kind = "ui" if any(source_paths.is_ui_path(rel_path) for rel_path in files) else "backend"
-    return [f"code-reviewer@{kind}-state", f"code-reviewer@{kind}-inputs"]
+def role_tag(agent, owned):
+    """The role a first-round dispatch runs as: a lensed code-reviewer is named by its lens."""
+    lens = getattr(owned, "lens", None)
+    if lens is None:
+        return agent
+    return ROLE_FOR_LENS[lens]
 
 
-def select_reviewers(summary, round_num=1):
-    reviewers = code_reviewers(summary, round_num)
-    if any(source_paths.is_test_path(rel_path) for rel_path in summary["files"]):
-        reviewers.append("test-reviewer")
-    if round_num == 1 and (summary["added_lines"] >= SMELL_MIN_ADDED_LINES or summary["new_files"]):
-        reviewers.append("smell-reviewer")
-    return reviewers
+def select_reviewers(scope, round_num=1):
+    """Round one sends the reviewers live /review's first_round_plan picks for the `base_scope` result; later rounds
+    send the code-reviewer, and the test-reviewer when a test file changed."""
+    if round_num == 1:
+        return [role_tag(agent, owned) for agent, owned in review_loop_plan.first_round_plan(scope)]
+    has_tests = any(source_paths.is_test_path(path) for path in scope)
+    return ["code-reviewer"] + (["test-reviewer"] if has_tests else [])
 
 
 def finding_id(item):
@@ -182,8 +154,6 @@ def finding_id(item):
 
 
 def is_protected_file(rel_path, protected_files):
-    if not protected_files:
-        return False
     base = os.path.basename(rel_path)
     return rel_path in protected_files or base in protected_files
 
@@ -195,14 +165,13 @@ def load_state(state_path):
 
 def save_state(state_path, state):
     parent = os.path.dirname(os.path.abspath(state_path))
-    if parent:
-        os.makedirs(parent, exist_ok=True)
+    os.makedirs(parent, exist_ok=True)
     script_utils.write_text_atomically(state_path, json.dumps(state, indent=2) + "\n")
 
 
 def next_action(state):
     """Fixes, then the next review round, then the asks: an ask waits for the end of the loop, as in live /review."""
-    pending_fixes = [f for f in state["findings"] if f["status"] == "fix"]
+    pending_fixes = [f for f in state["findings"] if f["status"] == FIX]
     if pending_fixes and state["phase"] != "done":
         scope = set(state.get("scope_files", [])) | {f["file"] for f in pending_fixes}
         return {
@@ -226,7 +195,7 @@ def next_action(state):
             "base_commit": state["base_commit"],
             "notes": state.get("notes"),
         }
-    pending_asks = [f for f in state["findings"] if f["status"] == "ask"]
+    pending_asks = [f for f in state["findings"] if f["status"] == ASK]
     if pending_asks:
         return {"action": "ask", "round": state["round"], "asks": pending_asks, "notes": state.get("notes")}
     reason = state.get("done_reason", CLEAN)
@@ -236,11 +205,11 @@ def next_action(state):
         "reason": reason,
         "failed_check": state["checks"][-1] if reason == CHECK_STILL_FAILING else None,
         "blocker": state.get("blocker"),
-        "fixed": [f for f in state["findings"] if f["status"] == "fixed"],
+        "fixed": [f for f in state["findings"] if f["status"] == FIXED],
         "skipped": [f for f in state["findings"] if f["status"] == SKIPPED],
-        "open": [f for f in state["findings"] if f["status"] == "fix"],
-        "advisory": [f for f in state["findings"] if f["status"] == "advisory"],
-        "rejected": [f for f in state["findings"] if f["status"] == "rejected"],
+        "open": [f for f in state["findings"] if f["status"] == FIX],
+        "advisory": [f for f in state["findings"] if f["status"] == ADVISORY],
+        "rejected": [f for f in state["findings"] if f["status"] == REJECTED],
     }
 
 
@@ -276,7 +245,8 @@ def gutted_blocker(state):
 def command_start(args):
     repo = os.path.abspath(args.repo)
     base_commit = resolve_commit(repo, args.base)
-    summary = diff_summary(repo, base_commit)
+    scope = review_loop_plan.base_scope(repo, base_commit)
+    summary = diff_summary(scope)
     state = {
         "repo": repo,
         "base": args.base,
@@ -299,7 +269,7 @@ def command_start(args):
         "phase": "review" if summary["files"] else "done",
         "done_reason": None if summary["files"] else EMPTY_DIFF,
         "diff": summary,
-        "reviewers": select_reviewers(summary, round_num=1),
+        "reviewers": select_reviewers(scope, round_num=1),
         "findings": [],
         "rulings": {},
         "checks": [],
@@ -340,12 +310,12 @@ def validate_finding_payload(payload):
 
 
 def resolve_finding_status(item, ruling, protected_files):
-    if ruling == "reject":
-        return "rejected"
-    if ruling == "accept":
-        return "fix"
-    if item["severity"] == "fix" and is_protected_file(item["file"], protected_files):
-        return "ask"
+    if ruling == REJECT:
+        return REJECTED
+    if ruling == ACCEPT:
+        return FIX
+    if item["severity"] == FIX and is_protected_file(item["file"], protected_files):
+        return ASK
     return item["severity"]
 
 
@@ -359,11 +329,11 @@ def standing_reword_ruling(state):
 
 def apply_standing_ruling(entry, ruling):
     """Settles an ask that only rewords a criterion as a fix when a standing ruling covers rewords."""
-    if entry["status"] != "ask" or ruling is None:
+    if entry["status"] != ASK or ruling is None:
         return
     if not standing_rulings.impact_rewords_criterion(f"{entry['title']}\n{entry['detail']}"):
         return
-    entry["status"] = "fix"
+    entry["status"] = FIX
     label = standing_rulings.ruling_label(ruling)
     entry["ruling_reason"] = f"covered by the standing ruling by {label}: {ruling['summary']}"
 
@@ -394,7 +364,7 @@ def command_record(args):
         existing_ids.add(fid)
         added += 1
 
-    has_actionable = any(f["status"] in ("fix", "ask") for f in state["findings"])
+    has_actionable = any(f["status"] in (FIX, ASK) for f in state["findings"])
     if has_actionable:
         state["phase"] = "fix"
     else:
@@ -413,12 +383,15 @@ def command_rule(args):
         print(f"unknown finding id: {args.id}", file=sys.stderr)
         return 1
     state["rulings"][args.id] = args.decision
-    matched["status"] = "fix" if args.decision == "accept" else "rejected"
+    matched["status"] = FIX if args.decision == ACCEPT else REJECTED
     if args.reason:
         matched["ruling_reason"] = args.reason
     loop_stopped = state["phase"] == "done" and state.get("done_reason") != ALL_ASKS_REJECTED
-    has_actionable = any(f["status"] in ("fix", "ask") for f in state["findings"])
-    if not loop_stopped and has_actionable:
+    has_actionable = any(f["status"] in (FIX, ASK) for f in state["findings"])
+    if loop_stopped and args.decision == ACCEPT and state["done_reason"] == MAX_ROUNDS_REACHED:
+        state["resume_reason"] = MAX_ROUNDS_REACHED
+        state["phase"] = "fix"
+    elif not loop_stopped and has_actionable:
         state["phase"] = "fix"
         state["done_reason"] = None
     elif not loop_stopped:
@@ -430,7 +403,7 @@ def command_rule(args):
 
 def put_back(repo, base_commit, rel_paths):
     for rel_path in rel_paths:
-        subprocess.run(["git", "-C", repo, "checkout", base_commit, "--", rel_path], check=True, capture_output=True)
+        core_git(repo, "checkout", base_commit, "--", rel_path)
 
 
 def read_pass_bytes(repo, rel_paths):
@@ -474,8 +447,8 @@ def guard_outside_writes(repo, base_commit, allowed_files, check_cmd):
     pass changed is put back, then judged by the check: one the fix needs (the check fails with it put back alone and
     passes with every stray restored) is kept; any other sets the blocker that stops the loop. Returns (put back,
     kept, blocker)."""
-    changed = core_git(repo, "diff", "--name-only", "--diff-filter=MDT", base_commit).splitlines()
-    strays = sorted(rel_path for rel_path in changed if rel_path.strip() and rel_path not in allowed_files)
+    changed = review_loop_scope_guard.paths_differing_from_head(repo, base_commit, "--diff-filter=MDT")
+    strays = sorted(changed - allowed_files)
     if not strays:
         return [], [], None
     saved = read_pass_bytes(repo, strays)
@@ -515,9 +488,7 @@ def restore_deleted_untracked(repo, snapshot, fix_targets):
         abs_path = os.path.join(repo, rel_path)
         if os.path.exists(abs_path):
             continue
-        parent = os.path.dirname(abs_path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
+        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
         script_utils.write_text_atomically(abs_path, base64.b64decode(encoded))
         restored.append(rel_path)
     return sorted(restored)
@@ -555,10 +526,10 @@ def round_prior_issues(findings, round_num):
     ruling's reason."""
     entries = []
     for item in findings:
-        if item["round"] != round_num or item["status"] not in ("fixed", "rejected", SKIPPED):
+        if item["round"] != round_num or item["status"] not in (FIXED, REJECTED, SKIPPED):
             continue
-        entry = {"issue": f"{item['title']}: {item['detail']}", "status": "fixed", "file": item["file"]}
-        if item["status"] == "rejected":
+        entry = {"issue": f"{item['title']}: {item['detail']}", "status": FIXED, "file": item["file"]}
+        if item["status"] == REJECTED:
             entry["status"] = SKIPPED
             entry["reason"] = item.get("ruling_reason") or "ruled reject"
         if item["status"] == SKIPPED:
@@ -593,7 +564,7 @@ def write_fix_diff(state, state_path):
 def apply_skips(state, skips):
     """Marks each open fix finding the coder skipped as SKIPPED with its reason."""
     for item in state["findings"]:
-        if item["status"] == "fix" and item["id"] in skips:
+        if item["status"] == FIX and item["id"] in skips:
             item["status"] = SKIPPED
             item["skip_reason"] = skips[item["id"]]
 
@@ -601,8 +572,8 @@ def apply_skips(state, skips):
 def settle_fixes(state, skips):
     apply_skips(state, skips)
     for item in state["findings"]:
-        if item["status"] == "fix":
-            item["status"] = "fixed"
+        if item["status"] == FIX:
+            item["status"] = FIXED
 
 
 def stop(state, reason, blocker):
@@ -617,7 +588,7 @@ def command_verify(args):
     pending_skips.update(read_skips(args.skipped))
     repo = state["repo"]
     base_commit = state["base_commit"]
-    fix_targets = {f["file"] for f in state["findings"] if f["status"] == "fix"}
+    fix_targets = {f["file"] for f in state["findings"] if f["status"] == FIX}
     allowed_files = set(state.get("scope_files", [])) | fix_targets
 
     reverted, kept, stray_blocker = guard_outside_writes(repo, base_commit, allowed_files, state.get("check_cmd"))
@@ -627,7 +598,8 @@ def command_verify(args):
     new_fp = reviewed_tree.work_tree_fingerprint(repo, base=base_commit)
     changed_since_review = new_fp != state["last_fingerprint"]
     out["changed_since_review"] = changed_since_review
-    summary = diff_summary(repo, base_commit)
+    scope = review_loop_plan.base_scope(repo, base_commit)
+    summary = diff_summary(scope)
 
     blocker = stray_blocker
     reason = STRAY_FILES
@@ -661,18 +633,22 @@ def command_verify(args):
         state["last_digests"] = now_digests
         state["last_fix_files"] = changed_files
         state["diff"] = summary
-        if state["round"] < state["max_rounds"]:
+        resume_reason = state.pop("resume_reason", None)
+        if resume_reason:
+            stop(state, resume_reason, None)
+        elif state["round"] < state["max_rounds"]:
             if state.get("review_tree"):
                 state["fix_diff_path"] = write_fix_diff(state, args.state)
             state["round"] += 1
-            state["reviewers"] = select_reviewers(summary, round_num=state["round"])
+            state["reviewers"] = select_reviewers(scope, round_num=state["round"])
             state["phase"] = "review"
         else:
-            state["reviewers"] = select_reviewers(summary, round_num=state["round"])
+            state["reviewers"] = select_reviewers(scope, round_num=state["round"])
             stop(state, MAX_ROUNDS_REACHED, None)
     else:
         apply_skips(state, pending_skips)
-        stop(state, NO_CODE_CHANGE, None)
+        resume_reason = state.pop("resume_reason", None)
+        stop(state, resume_reason or NO_CODE_CHANGE, None)
     state["pending_skips"] = {}
 
     save_state(args.state, state)

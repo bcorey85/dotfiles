@@ -22,6 +22,25 @@ records each ruling with `review_core.py rule` and reruns the driver with `--res
 `review_driver.py` moved from `scripts/` into `claude/.claude/scripts/review/`, and `scripts/review_toolkit_path.py` is
 deleted. `/code`, `/fix` and the live loop are unchanged.
 
+Callers of the review loop after the swap:
+
+- `/review` runs `review_driver.py`.
+- `/refactor` hands its findings to `/review` as a notes file, so it runs `review_driver.py` too.
+- `/code` stays on the live loop through `code_review_start.py`: it needs the handoff block, plan impacts, held asks,
+  `--ci-gate`, run notes and `--ruled-out`, which review_core lacks.
+- `/fix` stays on the live loop through `review_fix.py launch --fix`: review_core has no mode that seeds findings.
+- `/close-branch` runs `verify-prep` and `full_check.py`, not the loop.
+- The hand-back hooks, `gates/fork_write_scope.py`, `code_relay.py` and `_shared/review-fork-run.md` stay for `/code`
+  and `/fix`.
+
+No live-loop file lost its last caller: every `review_fix.py launch` flag the old /review text passed (`--handoff`,
+`--lane`, `--file`, `--ruled-out`, `--ci-gate`, `--fast`, `--deep`, `--iter`) still has a caller in `/code` or `/fix`,
+or is set by `review_launch.py` itself (`--file`). No live-loop file is deleted.
+
+/review no longer takes `+fast`, `+deep`, `--ruled-out`, `ci-gate=` or a file as a scope limit (a named file becomes a
+`Review these files closely:` line). /review runs no longer write `log-review-metrics` or `log-review-finding` rows,
+so the review audit counts only /code and /fix runs. /refactor's handoff no longer passes a modifier to /review, and `refactor_log_input` accepts the `modifier` field and ignores it.
+
 ## Evidence
 
 REVIEWCORE3: review_core fixed 4 of 14 planted bugs against live /review's 5, made none worse, at 72% of the cost and

@@ -60,7 +60,7 @@ FIELD_NOTES = f"""Input file: one JSON object. `log` reads all of it; `handoff` 
                path keeps its `change`, any other gets a stock line), tests_run (one line: the exact
                command and exit code, or `none`), flagged (one line, `none` when nothing is flagged),
                plan_impact (optional string, may span lines).
-  modifier     optional string, passed on to /review.
+  modifier     optional string, accepted and ignored.
 """
 
 

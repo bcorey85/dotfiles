@@ -119,7 +119,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(st["next"]["action"], "ask")
         self.assertEqual(st["next"]["notes"], "keep ints only")
 
-    def test_rulings_persist_across_rounds_and_can_be_overturned(self):
+    def test_a_rejected_ask_can_be_overturned_by_accepting_it(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         state = os.path.join(root, "state.json")
@@ -317,6 +317,52 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(ruled["next"]["action"], "done")
         self.assertEqual(ruled["next"]["reason"], "max_rounds_reached")
 
+    def test_accept_after_round_cap_applies_the_fix_and_keeps_the_cap_reason(self):
+        state, ask_id = self.capped_loop_with_open_ask()
+        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "accept", "--reason", "yes")
+        self.assertEqual(ruled["next"]["action"], "fix")
+        self.assertEqual(ruled["next"]["fixes"][0]["id"], ask_id)
+        with open(state, encoding="utf-8") as handle:
+            repo = json.load(handle)["repo"]
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # floats ok\n")
+        _, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(ver["next"]["action"], "done")
+        self.assertEqual(ver["next"]["reason"], "max_rounds_reached")
+
+    def test_accept_after_a_non_cap_stop_does_not_reopen_a_fix_pass(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "false")
+        fpath = os.path.join(root, "f.json")
+        write_findings(
+            fpath,
+            [
+                {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"},
+                {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"},
+            ],
+        )
+        run_core("record", "--state", state, "--in", fpath)
+        for attempt in range(3):
+            write_text(os.path.join(repo, "app.py"), f"def add(a, b):\n    return a - b  # try {attempt}\n")
+            _, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(ver["next"]["action"], "ask")
+        with open(state, encoding="utf-8") as handle:
+            findings = json.load(handle)["findings"]
+        ask_id = next(item["id"] for item in findings if item["title"] == "Floats?")
+        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "accept", "--reason", "yes")
+        self.assertEqual(ruled["next"]["action"], "done")
+        self.assertEqual(ruled["next"]["reason"], "check_still_failing")
+
+    def test_skipped_accepted_ask_after_the_cap_still_ends_max_rounds_reached(self):
+        state, ask_id = self.capped_loop_with_open_ask()
+        run_core("rule", "--state", state, "--id", ask_id, "--decision", "accept", "--reason", "yes")
+        skips = os.path.join(os.path.dirname(state), "skips.json")
+        write_text(skips, json.dumps({"skipped": {ask_id: "SKIPPED: not needed"}}))
+        _, ver, _ = run_core("verify", "--state", state, "--skipped", skips)
+        self.assertEqual(ver["next"]["action"], "done")
+        self.assertEqual(ver["next"]["reason"], "max_rounds_reached")
+
     def record_two_fixes(self, check=None):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
@@ -367,6 +413,38 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(skipped["status"], "skipped")
         self.assertEqual(skipped["skip_reason"], "SKIPPED: keep name")
         self.assertEqual(self.finding_by_title(state, "Wrong op")["status"], "fix")
+
+    def start_reviewers(self, root, repo):
+        state = os.path.join(root, "state.json")
+        _, out, _ = run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        return out["next"]["reviewers"]
+
+    def test_small_change_goes_to_the_code_reviewer_alone(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer"])
+
+    def test_large_change_with_tests_adds_the_test_and_smell_reviewers(self):
+        root, repo = self.make_repo()
+        body = "".join(f"def f{n}():\n    return {n}\n" for n in range(25))
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n" + body)
+        write_text(os.path.join(repo, "tests", "test_app.py"), "def test_add():\n    pass\n")
+        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer", "test-reviewer", "smell-reviewer"])
+
+    def test_docs_only_change_is_not_split_across_lens_reviewers(self):
+        root, repo = self.make_repo({"docs/a.md": "a\n", "docs/b.md": "b\n"})
+        write_text(os.path.join(repo, "docs", "a.md"), "a\n" * 12)
+        write_text(os.path.join(repo, "docs", "b.md"), "b\n" * 12)
+        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer"])
+
+    def test_renamed_file_reads_as_the_plain_new_path_in_the_diff_summary(self):
+        root, repo = self.make_repo()
+        subprocess.run(["git", "-C", repo, "mv", "other.py", "renamed.py"], check=True)
+        state = os.path.join(root, "state.json")
+        _, out, _ = run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        self.assertIn("renamed.py", out["diff"]["files"])
+        self.assertIn("other.py", out["diff"]["files"])
+        self.assertNotIn("other.py => renamed.py", out["diff"]["files"])
 
 
 if __name__ == "__main__":

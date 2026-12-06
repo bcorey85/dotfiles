@@ -12,6 +12,10 @@ from coder_report import ALREADY_APPLIED_MARKER, SKIPPED_MARKER
 ISSUE_CHARS = 240
 MAX_LISTED_ISSUES = 50
 MAX_LISTED_PATHS = 40
+FIX_DIFF_LINE = (
+    "Round-one fix diff (what the coder changed since the first review; read it, and review only "
+    "the owned files under Review scope (this round)): "
+)
 
 FENCE = (
     'Fix only the issues listed below. Do not refactor surrounding code. Do not "improve" things you '
@@ -133,8 +137,7 @@ def reviewer_prompt(repo, agent, owned, prior_issues, fix_diff_path="", open_ask
         lines.append(RULED_OUT_REVIEWER_RULE + ", ".join(sorted(ruled_out)))
     lines.append(CLASS_TAG_RULE)
     if fix_diff_path:
-        lines.append("Round-one fix diff (what the coder changed since the first review; read it, and review only "
-                     "the owned files under Review scope (this round)): " + fix_diff_path)
+        lines.append(FIX_DIFF_LINE + fix_diff_path)
     lines += _agent_reviewer_lines(repo, agent, owned, fix_diff_path, test_strategy, nearest_functions, census_base)
     if no_code_rulings:
         lines.append(NO_CODE_REVIEW_RULE)

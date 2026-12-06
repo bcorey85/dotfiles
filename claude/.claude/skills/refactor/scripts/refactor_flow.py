@@ -421,13 +421,11 @@ def render_handoff(root, handoff, modifier):
         lines.append("  plan_impact: |")
         lines += ["    " + line for line in plan_impact.splitlines()]
     lines.append("  iter: 0")
-    if modifier:
-        lines.append(f"(pass modifier `{modifier}` to /review)")
     return "\n".join(lines)
 
 
 REVIEW_DISPATCH_STEP = ("tell the user you are auto-dispatching /review, then Skill-invoke /review with the "
-                        "handoff block above (plus any modifier).")
+                        "handoff block above.")
 
 
 def build_writes(mode, base, validated_log):

@@ -30,7 +30,7 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 - Whether the uncommitted change is one toolkit script plus its test, and the scoped-run deny text: `lib/one_script_change.py` (`script_and_test`, `one_script_deny_text`); a command's full-suite steps with the place of each: `lib/memory_cap_scope.py` (`full_suite_places`).
 - The memory cap of an agent's Bash call: `scripts/.local/lib/agent-script-cap.zsh`, sourced by `zsh/.zshenv`. A test run's cap: `lib/memory_cap_scope.py`.
 - The last stage of a pipeline (`last_stage_words`), the steps of a command with each group closer joined to the step before it (`command_steps`), and whether pipefail is on at a step (`pipefail_states`, `pipefail_option`): `lib/shell_pipelines.py`. Whether a git commit runs only after the success of a pipeline into tail or head, with pipefail off: `lib/masked_commit_pipelines.py` (`has_masked_commit`).
-- Ask outcome words (`accepted`, `rejected`) and the `phase_asks.py` ruling command: `lib/ask_outcome_words.py`, which imports nothing.
+- Ask outcome words (`accepted`, `rejected`) and the `phase_asks.py` ruling command: `lib/ask_outcome_words.py`, standard library only.
 - A lock held across processes: `lib/file_lock.py`. Never write a second flock helper.
 - Whether a process id is alive: `lib/process_group.py` `pid_is_alive`. Never call `os.kill(pid, 0)` elsewhere.
 - Claude session folders, a session's transcripts, live session rows and checkout-holder refusal (sessions, projects, the config dir override): `lib/session_registry.py` (`sessions_dir`, `projects_dir`, `session_transcripts`, `live_session_rows`, `checkout_holder_refusal`).

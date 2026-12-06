@@ -502,6 +502,27 @@ def is_retry_of_done_packet(state, waiting, options):
     return all(packet["packet_id"] == held_id for packet in waiting)
 
 
+def _resolve_finding_outcomes(state, target, asks, outcomes, repo):
+    refuse_damaged_approval_paths(repo, asks)
+    restorable = set(approval_restore.saved_restored_indexes(target))
+    if repo:
+        restorable |= {index for index, _, _ in approval_restore.restorable_paths(repo, asks, outcomes)}
+    planned_outcomes = approval_restore.outcomes_without_restored(outcomes, restorable)
+    refuse_pending_run_conflict(state, target, bool(finding_ask_indexes(asks, planned_outcomes)))
+    return approval_restore.restore_for_asks_done(target, repo, outcomes)
+
+
+def _print_asks_done_result(target, findings_file, run_replaced, summary_lines):
+    if findings_file:
+        print_fix_run(target, findings_file, summary_lines)
+    elif run_replaced:
+        print_action("done", *summary_lines, REPLACED_RUN_LINE)
+    elif target.get("asks_launch_line"):
+        print_action("done", *summary_lines, PRINTED_RUN_LINE, target["asks_launch_line"])
+    else:
+        print_action("done", *summary_lines)
+
+
 def command_asks_done(argv):
     options = asks_done_options(argv)
     if options.correct:
@@ -516,13 +537,7 @@ def command_asks_done(argv):
     asks = target["asks"]
     relayed = verified_fix_relay(options, asks)
     repo = repo_for_outcomes(target.get("relaunch_args") or [], asks, outcomes)
-    refuse_damaged_approval_paths(repo, asks)
-    restorable = set(approval_restore.saved_restored_indexes(target))
-    if repo:
-        restorable |= {index for index, _, _ in approval_restore.restorable_paths(repo, asks, outcomes)}
-    planned_outcomes = approval_restore.outcomes_without_restored(outcomes, restorable)
-    refuse_pending_run_conflict(state, target, bool(finding_ask_indexes(asks, planned_outcomes)))
-    finding_outcomes = approval_restore.restore_for_asks_done(target, repo, outcomes)
+    finding_outcomes = _resolve_finding_outcomes(state, target, asks, outcomes, repo)
     deciders = uniform_deciders(asks, decided_by)
     finding_lines = ask_finding_lines(asks, finding_outcomes, notes, deciders)
     target.setdefault(ASKS_DECIDED_BY_KEY, deciders)
@@ -567,15 +582,7 @@ def command_asks_done(argv):
     if held_changes is not None:
         write_held_changes(held_changes.repo, held_changes.changes)
 
-    if findings_file:
-        print_fix_run(target, findings_file, summary_lines)
-    elif run_replaced:
-        print_action("done", *summary_lines, REPLACED_RUN_LINE)
-    elif target.get("asks_launch_line"):
-        print_action("done", *summary_lines,
-                     PRINTED_RUN_LINE, target["asks_launch_line"])
-    else:
-        print_action("done", *summary_lines)
+    _print_asks_done_result(target, findings_file, run_replaced, summary_lines)
     if not failures:
         record_packet_asks_logged(target["packet_id"])
     return 0

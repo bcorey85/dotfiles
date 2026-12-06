@@ -7,7 +7,6 @@ import os
 import pathlib
 import re
 import select
-import shlex
 import signal
 import stat
 import subprocess
@@ -78,12 +77,11 @@ ENV_PREFIX = re.compile(rf"(?:{ENV_NAME}={ENV_PREFIX_VALUE}\s+)+{COMMAND_WORD_AH
 def environment_from_assignments(assignments):
     """{name: value} for NAME=value shell words such as `A=1` or `B="two words"`. Raises ValueError on a word that is
     not one."""
+    import shell_command
+
     environment = {}
     for assignment in assignments:
-        try:
-            words = shlex.split(assignment)
-        except ValueError:
-            words = []
+        words = shell_command.closed_segment_words(assignment) or []
         is_one_assignment = len(words) == 1 and ENV_ASSIGNMENT_NAME.match(words[0])
         if not is_one_assignment:
             raise ValueError(f"needs NAME=value, got {assignment!r}")

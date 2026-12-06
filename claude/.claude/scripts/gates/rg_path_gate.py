@@ -153,6 +153,38 @@ def hanging_rg(command):
     return None
 
 
+def _rewrite_step(operator, step_text):
+    """Return (rewritten_text, changed) for one step, or None if the step cannot be rewritten safely."""
+    stripped = step_text.strip()
+    if operator not in REWRITABLE_OPERATORS or not stripped:
+        return None
+    try:
+        piped_commands = parse_piped_commands(stripped)
+    except ValueError:
+        return None
+    if len(piped_commands) != 1:
+        return None
+    words, redirections, piped = piped_commands[0]
+    if any(target == "" for _op, target in redirections):
+        return None
+    if is_hanging_command(words, redirections, piped or operator == "|"):
+        return stripped + " .", True
+    return stripped, False
+
+
+def _join_steps(rebuilt):
+    parts = []
+    for operator, step_text in rebuilt:
+        if not parts:
+            parts.append(step_text)
+        elif operator == ";":
+            parts[-1] = parts[-1] + ";"
+            parts.append(step_text)
+        else:
+            parts.append(f"{operator} {step_text}")
+    return " ".join(parts)
+
+
 def rewrite_hanging_rg(command):
     """Rewrite each hanging `rg` step in a plain chain/pipeline by appending `.`, or None if unsafe to rewrite."""
     joined = shell_code(command)
@@ -164,40 +196,16 @@ def rewrite_hanging_rg(command):
     rebuilt = []
     changed = False
     for operator, step_text in steps:
-        stripped = step_text.strip()
-        if operator not in REWRITABLE_OPERATORS or not stripped:
+        step_result = _rewrite_step(operator, step_text)
+        if step_result is None:
             return None
-        try:
-            piped_commands = parse_piped_commands(stripped)
-        except ValueError:
-            return None
-        if len(piped_commands) != 1:
-            return None
-        words, redirections, piped = piped_commands[0]
-        if any(target == "" for _op, target in redirections):
-            return None
-        if is_hanging_command(words, redirections, piped or operator == "|"):
-            stripped = stripped + " ."
-            changed = True
-        rebuilt.append((operator, stripped))
+        rewritten_text, step_changed = step_result
+        changed = changed or step_changed
+        rebuilt.append((operator, rewritten_text))
     if not changed:
         return None
-    if len(rebuilt) == 1:
-        updated = command.rstrip() + " ."
-    else:
-        parts = []
-        for operator, step_text in rebuilt:
-            if not parts:
-                parts.append(step_text)
-            elif operator == ";":
-                parts[-1] = parts[-1] + ";"
-                parts.append(step_text)
-            else:
-                parts.append(f"{operator} {step_text}")
-        updated = " ".join(parts)
-    if hanging_rg(updated) is not None:
-        return None
-    return updated
+    updated = command.rstrip() + " ." if len(rebuilt) == 1 else _join_steps(rebuilt)
+    return None if hanging_rg(updated) is not None else updated
 
 
 def decision(tool_input, command, words):

@@ -261,7 +261,7 @@ class FullCheckSteps:
                 self.scoped_base_runs[command] = run_full_check(self.repo, self.out, command, self.gate_env,
                                                                 runner=base_runner, log_name=base_log)
             head_log = self.out / f"{SCOPED_HEAD_LOG_STEM}-{index}.log"
-            head_log.write_text(output)
+            script_utils.write_text_atomically(head_log, output)
             head_result = f"failed ({outcome})"
             base = self.scoped_base_runs[command]
             if not full_check.is_pre_existing(head_log, head_result, base, accepted):

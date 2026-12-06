@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-976 fix notes
+978 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -57,12 +57,12 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/phase-start | 9 | 1 |
 | script/rg-path-gate | 9 | 3 |
 | script/check-scope | 8 | 0 |
+| script/format-changed | 8 | 3 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
 | script/wait-loop-gate | 8 | 1 |
 | skill/refactor | 8 | 1 |
-| script/format-changed | 7 | 2 |
 | script/herdr-phase-change | 7 | 0 |
 | script/hillclimb-reads | 7 | 7 |
 | script/log-review-metrics | 7 | 0 |
@@ -88,6 +88,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
 | script/merge-gate | 5 | 5 |
+| script/moment-price | 5 | 3 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
@@ -97,7 +98,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/land-lane | 4 | 2 |
 | script/lanes | 4 | 0 |
 | script/log-scan | 4 | 0 |
-| script/moment-price | 4 | 2 |
 | script/review-loop-packet | 4 | 0 |
 | script/source-paths | 4 | 0 |
 | skill/hillclimb | 4 | 4 |
@@ -111,6 +111,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-lane-continue | 3 | 0 |
 | script/herdr-wake-limited | 3 | 0 |
 | script/hunk-review-pane | 3 | 0 |
+| script/lint | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
 | script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
@@ -144,7 +145,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/hook-python | 2 | 0 |
 | script/human-turn-lookup | 2 | 0 |
 | script/ledger-deferred | 2 | 0 |
-| script/lint | 2 | 1 |
 | script/log-escape-check | 2 | 0 |
 | script/log-review-check | 2 | 0 |
 | script/mcp-ledger | 2 | 0 |
@@ -282,6 +282,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/telemetry-enabled | 1 | 0 |
 | script/test-edit-telemetry | 1 | 0 |
 | script/test-ownership-gate | 1 | 0 |
+| script/test-quality | 1 | 1 |
 | script/test-suite | 1 | 0 |
 | script/tests | 1 | 0 |
 | script/toml-file | 1 | 0 |

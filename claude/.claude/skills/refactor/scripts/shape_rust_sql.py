@@ -288,6 +288,20 @@ def _normalize_rust_params(tokens, start_idx, end_idx):
     return out
 
 
+def _rust_attr_end(tokens, idx, end_idx):
+    if tokens[idx].text != "#" or idx + 1 > end_idx:
+        return None
+    next_idx = idx + 1
+    if tokens[next_idx].text == "!" and next_idx + 1 <= end_idx:
+        next_idx += 1
+    if tokens[next_idx].text != "[":
+        return None
+    close_bracket = _find_matching(tokens, next_idx, "[", "]")
+    if close_bracket is not None and close_bracket <= end_idx:
+        return close_bracket + 1
+    return None
+
+
 def _normalize_rust_body(tokens, start_idx, end_idx):
     """Normalized body tokens: keywords/operators kept, `.field` -> `. ATTR`, other idents -> `ID`, literals -> `LIT`,
     lifetimes and `#[...]` attributes dropped."""
@@ -299,15 +313,10 @@ def _normalize_rust_body(tokens, start_idx, end_idx):
         if tok.kind == "lifetime":
             idx += 1
             continue
-        if tok.text == "#" and idx + 1 <= end_idx:
-            next_idx = idx + 1
-            if tokens[next_idx].text == "!" and next_idx + 1 <= end_idx:
-                next_idx += 1
-            if tokens[next_idx].text == "[":
-                close_bracket = _find_matching(tokens, next_idx, "[", "]")
-                if close_bracket is not None and close_bracket <= end_idx:
-                    idx = close_bracket + 1
-                    continue
+        attr_end = _rust_attr_end(tokens, idx, end_idx)
+        if attr_end is not None:
+            idx = attr_end
+            continue
         if tok.kind == "lit":
             out.append(LITERAL_TOKEN)
             prev_dot = False

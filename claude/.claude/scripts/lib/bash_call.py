@@ -4,7 +4,6 @@ identity, while parallel subagents, sequential Bash calls sharing a POSIX sessio
 not collide. Owner of the Bash call identity. Import it; never name a call another way. Standard library and
 `process_group`."""
 import os
-import shlex
 from typing import NamedTuple
 
 import process_group
@@ -22,12 +21,7 @@ def _is_dash_c_shell(pid):
     """True when `pid` is a non-login shell invoked with `-c`."""
     if process_group.program_name(pid) not in SHELL_NAMES:
         return False
-    cmdline = process_group.command_line(pid)
-    try:
-        argv = shlex.split(cmdline)
-    except ValueError:
-        argv = cmdline.split()
-    return "-c" in argv[1:]
+    return "-c" in process_group.command_line(pid).split()[1:]
 
 
 def current_call():

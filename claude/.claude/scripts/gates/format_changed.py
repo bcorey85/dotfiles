@@ -86,19 +86,60 @@ def snapshot_difference(snapshot_lines):
     return paths
 
 
-def main():
-    if os.environ.get("CLAUDE_SKIP_HOOKS") or os.environ.get("CLAUDE_FORMAT_HOOK_OFF"):
-        return 0
+def parse_hook_event():
     try:
         text = sys.stdin.buffer.read().decode("utf-8", "replace").rstrip("\n")
         documents = hook_input.parse_documents(text)
-        event = event_field(documents, "hook_event_name")
-        session = event_field(documents, "session_id")
-        cwd = event_field(documents, "cwd")
-        prompt = event_field(documents, "prompt")
-        transcript_path = event_field(documents, "transcript_path")
+        return (
+            event_field(documents, "hook_event_name"),
+            event_field(documents, "session_id"),
+            event_field(documents, "cwd"),
+            event_field(documents, "prompt"),
+            event_field(documents, "transcript_path"),
+        )
     except (ValueError, hook_input.JqError):
+        return None
+
+
+def enter_repo_and_state_dir(cwd):
+    repo_dirs = script_utils.git_output(".", "-C", cwd, "rev-parse", "--show-toplevel", "--absolute-git-dir")
+    if repo_dirs is None:
+        return None
+    root, _, git_dir = repo_dirs.rpartition("\n")
+    try:
+        os.chdir(root)
+    except OSError:
+        return None
+
+    state_dir = os.path.join(os.environ.get("HOME", ""), ".claude", "state", "format-changed")
+    try:
+        os.makedirs(state_dir, exist_ok=True)
+    except OSError:
+        return None
+    hook_input.prune_old_state_files(state_dir)
+    return root, git_dir, state_dir
+
+
+def format_changed_files(git_dir, snapshot):
+    if operation_in_progress(git_dir) or not os.path.isfile(snapshot):
+        return
+    try:
+        with open(snapshot, encoding="utf-8", errors="surrogateescape") as handle:
+            snapshot_lines = handle.read().split("\n")
+    except OSError:
+        return
+    if snapshot_lines and snapshot_lines[-1] == "":
+        snapshot_lines.pop()
+    format_files.run_formatters(".", snapshot_difference(snapshot_lines))
+
+
+def main():
+    if os.environ.get("CLAUDE_SKIP_HOOKS") or os.environ.get("CLAUDE_FORMAT_HOOK_OFF"):
         return 0
+    parsed = parse_hook_event()
+    if parsed is None:
+        return 0
+    event, session, cwd, prompt, transcript_path = parsed
     if event == "UserPromptSubmit":
         warning = code_context.code_start_warning(prompt, transcript_path)
         if warning is not None:
@@ -111,49 +152,22 @@ def main():
     with contextlib.suppress(locale.Error):
         locale.setlocale(locale.LC_COLLATE, "")
 
-    repo_dirs = script_utils.git_output(".", "-C", cwd, "rev-parse", "--show-toplevel", "--absolute-git-dir")
-    if repo_dirs is None:
+    entered = enter_repo_and_state_dir(cwd)
+    if entered is None:
         return 0
-    root, _, git_dir = repo_dirs.rpartition("\n")
-    try:
-        os.chdir(root)
-    except OSError:
-        return 0
-
-    state_dir = os.path.join(os.environ.get("HOME", ""), ".claude", "state", "format-changed")
-    try:
-        os.makedirs(state_dir, exist_ok=True)
-    except OSError:
-        return 0
-    hook_input.prune_old_state_files(state_dir)
+    root, git_dir, state_dir = entered
     root_checksum = hook_input.cksum(os.fsencode(root))
     snapshot = f"{state_dir}/{session}-{root_checksum}"
 
     if event == "UserPromptSubmit":
         lines = dirty_hashes()
-        try:
-            with open(snapshot, "w", encoding="utf-8", errors="surrogateescape") as handle:
-                handle.write("".join(line + "\n" for line in lines))
-        except OSError:
-            pass
+        with contextlib.suppress(OSError):
+            script_utils.write_text_atomically(
+                snapshot, "".join(line + "\n" for line in lines).encode("utf-8", "surrogateescape")
+            )
         return 0
-    if event != "Stop":
-        return 0
-
-    if operation_in_progress(git_dir):
-        return 0
-
-    if not os.path.isfile(snapshot):
-        return 0
-    try:
-        with open(snapshot, encoding="utf-8", errors="surrogateescape") as handle:
-            snapshot_lines = handle.read().split("\n")
-    except OSError:
-        return 0
-    if snapshot_lines and snapshot_lines[-1] == "":
-        snapshot_lines.pop()
-
-    format_files.run_formatters(".", snapshot_difference(snapshot_lines))
+    if event == "Stop":
+        format_changed_files(git_dir, snapshot)
     return 0
 
 

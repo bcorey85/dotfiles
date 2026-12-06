@@ -41,7 +41,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import sys
 import time
 
@@ -352,8 +351,7 @@ def record_runs(checks, steps, succeeded, state_dir, has_formatter, failure_text
             record.append(START_PREFIX + str(start_ns))
 
         try:
-            with open(check.run_file, "w") as handle:
-                handle.write("\n".join(record))
+            script_utils.write_text_atomically(check.run_file, "\n".join(record))
             touch_after(check.run_file, state_dir + "/edits")
         except OSError:
             raise ExitError(0) from None
@@ -422,10 +420,7 @@ def writes_files(segment):
 def is_help_probe(segment):
     """True when the check step asks for usage or the version (`--help`, `-h`, `--version`, `-V` as a whole word of
     this step) and so runs nothing."""
-    try:
-        words = shlex.split(segment)
-    except ValueError:
-        words = segment.split()
+    words = segment_words(segment)
     return any(word in HELP_FLAGS for word in words)
 
 
@@ -468,15 +463,128 @@ def run_file_for(state_dir, key, agent_id):
     return state_dir + "/run-" + key + "-" + agent_digest[:16]
 
 
-def run(raw, state):
+def parse_run_payload(raw, state):
     if raw.strip() == "":
-        root_json = EMPTY_INPUT
-    else:
-        try:
-            root_json = json.loads(raw)
-            state["tool"] = jq_field(root_json, "tool_name")
-        except (ValueError, JqError):
-            raise ExitError(0) from None
+        return EMPTY_INPUT
+    try:
+        root_json = json.loads(raw)
+        state["tool"] = jq_field(root_json, "tool_name")
+        return root_json
+    except (ValueError, JqError):
+        raise ExitError(0) from None
+
+
+def should_skip_failure(root_json):
+    if truthy(jq_get(root_json, "is_interrupt")):
+        return True
+    error_text = jq_field(root_json, "error")
+    exit_code = exit_code_in_error_text(error_text)
+    if exit_code in SIGNAL_EXIT_CODES or exit_code in NOT_STARTED_EXIT_CODES:
+        return True
+    return bool(check_output.stopped_on_missing_path(error_text) or check_output.shell_parse_error_line(error_text))
+
+
+def resolve_cd_target(target, cwd, home):
+    if target.startswith("~"):
+        target = home + target[1:]
+    return target if target.startswith("/") else cwd + "/" + target
+
+
+def unwrap_segment(segment):
+    segment = re.sub(r"^[({ \t]+", "", segment)
+    env_prefix = ""
+    while True:
+        unwrapped = without_systemd_run(WRAPPER.sub("", segment, count=1))
+        assignment = ASSIGNMENT.match(unwrapped)
+        stripped = unwrapped[assignment.end():] if assignment else unwrapped
+        if stripped == segment:
+            return env_prefix, segment
+        if assignment:
+            env_prefix += assignment.group(0)
+        segment = stripped
+
+
+def is_capped_check(segment):
+    return (
+        check_scope.is_check(segment)
+        and not is_help_probe(segment)
+        and not check_scope.names_cargo_test_target(normalize(segment))
+    )
+
+
+def collect_command_steps(steps, cwd, home, state_dir, agent_id):
+    checks = []
+    format_indexes = []
+    loop_kinds = []
+    for index, (_, segment) in enumerate(steps):
+        segment = re.sub("^" + WS + "+", "", segment)
+        segment = re.sub(WS + "+$", "", segment)
+        moved = CD_SEGMENT.match(segment)
+        if moved:
+            cwd = resolve_cd_target(moved.group(1), cwd, home)
+            continue
+        segment = LOOP_BODY_START.sub("", segment)
+        if LOOP_HEADER.match(segment):
+            loop_kinds.append("repeat" if for_loop_repeats(segment) else segment.split()[0])
+        elif LOOP_END.match(segment):
+            if loop_kinds:
+                loop_kinds.pop()
+            continue
+        env_prefix, segment = unwrap_segment(segment)
+        if writes_files(segment):
+            format_indexes.append(index)
+            continue
+        if not is_capped_check(segment):
+            continue
+
+        # The key keeps the leading NAME=value words: a rerun under another environment is not unchanged.
+        norm = normalize(env_prefix + segment)
+        key = str(cksum((norm + "\n" + cwd).encode("utf-8", "surrogateescape")))
+        run_file = run_file_for(state_dir, key, agent_id)
+        in_repeat_loop = bool(loop_kinds) and loop_kinds[-1] == "repeat"
+        output_saved = saves_output(steps, index, segment)
+        output_cut = not output_saved and cuts_output(steps, index)
+        checks.append(CheckStep(index, norm, run_file, cwd, in_repeat_loop, output_saved, output_cut,
+                                redirect_files(segment, cwd)))
+    return checks, format_indexes
+
+
+def deny_if_cached(checks, state_dir, chain_text):
+    for check in checks:
+        if check.in_repeat_loop:
+            continue
+        ran_after_last_edit = ran_since_last_edit(check.run_file, state_dir + "/edits")
+        if (not ran_after_last_edit or changed_since_run(check.cwd, check.run_file)
+                or tree_changed_since_run(check.cwd, check.run_file)):
+            continue
+
+        if not recorded_output_was_cut(check.run_file):
+            raise DenyError("[quality-check-cap] '" + check.norm + DENY_TEXT + chain_text)
+        if check.output_saved:
+            continue
+        raise DenyError("[quality-check-cap] '" + check.norm + CUT_DENY_TEXT + chain_text)
+
+
+def check_pre_tool_use(checks, steps, format_indexes, state_dir, skipped):
+    if skipped:
+        clear_run_starts(checks)
+        return
+
+    if format_indexes:
+        every_check_follows_a_formatter = all(follows_a_formatter(steps, format_indexes, check.index)
+                                              for check in checks)
+        if every_check_follows_a_formatter:
+            clear_run_starts(checks)
+            return
+
+    is_real_chain = any(op in ("&&", "||", ";", "&") and step.strip() for op, step in steps[1:])
+    chain_text = CHAIN_DENY_TEXT if is_real_chain else ""
+    deny_if_cached(checks, state_dir, chain_text)
+    mark_run_starts(checks)
+
+
+def run(raw, state):
+    root_json = parse_run_payload(raw, state)
     tool = state["tool"]
     event = jq_field(root_json, "hook_event_name")
     state["event"] = event
@@ -500,17 +608,8 @@ def run(raw, state):
     if tool != "Bash":
         return
 
-    if event == "PostToolUseFailure":
-        if truthy(jq_get(root_json, "is_interrupt")):
-            return
-        error_text = jq_field(root_json, "error")
-        exit_code = exit_code_in_error_text(error_text)
-        if exit_code in SIGNAL_EXIT_CODES or exit_code in NOT_STARTED_EXIT_CODES:
-            return
-        if check_output.stopped_on_missing_path(error_text):
-            return
-        if check_output.shell_parse_error_line(error_text):
-            return
+    if event == "PostToolUseFailure" and should_skip_failure(root_json):
+        return
 
     command = jq_field(root_json, "tool_input", "command")
     if not command:
@@ -519,61 +618,10 @@ def run(raw, state):
     command = command.replace("#skip-quality-cap", "")
 
     steps = split_command_steps(shell_code(command))
-    succeeded = event == "PostToolUse"
-    checks = []
-    format_indexes = []
-    loop_kinds = []
-    for index, (_, segment) in enumerate(steps):
-        segment = re.sub("^" + WS + "+", "", segment)
-        segment = re.sub(WS + "+$", "", segment)
-        moved = CD_SEGMENT.match(segment)
-        if moved:
-            target = moved.group(1)
-            if target.startswith("~"):
-                target = home + target[1:]
-            cwd = target if target.startswith("/") else cwd + "/" + target
-            continue
-        segment = LOOP_BODY_START.sub("", segment)
-        if LOOP_HEADER.match(segment):
-            loop_kinds.append("repeat" if for_loop_repeats(segment) else segment.split()[0])
-        elif LOOP_END.match(segment):
-            if loop_kinds:
-                loop_kinds.pop()
-            continue
-        segment = re.sub(r"^[({ \t]+", "", segment)
-        env_prefix = ""
-        while True:
-            unwrapped = without_systemd_run(WRAPPER.sub("", segment, count=1))
-            assignment = ASSIGNMENT.match(unwrapped)
-            stripped = unwrapped[assignment.end():] if assignment else unwrapped
-            if stripped == segment:
-                break
-            if assignment:
-                env_prefix += assignment.group(0)
-            segment = stripped
-        if writes_files(segment):
-            format_indexes.append(index)
-            continue
-        if not check_scope.is_check(segment):
-            continue
-
-        if is_help_probe(segment):
-            continue
-
-        if check_scope.names_cargo_test_target(normalize(segment)):
-            continue
-
-        # The key keeps the leading NAME=value words: a rerun under another environment is not unchanged.
-        norm = normalize(env_prefix + segment)
-        key = str(cksum((norm + "\n" + cwd).encode("utf-8", "surrogateescape")))
-        run_file = run_file_for(state_dir, key, agent_id)
-        in_repeat_loop = bool(loop_kinds) and loop_kinds[-1] == "repeat"
-        output_saved = saves_output(steps, index, segment)
-        output_cut = not output_saved and cuts_output(steps, index)
-        checks.append(CheckStep(index, norm, run_file, cwd, in_repeat_loop, output_saved, output_cut,
-                                redirect_files(segment, cwd)))
+    checks, format_indexes = collect_command_steps(steps, cwd, home, state_dir, agent_id)
 
     if event in ("PostToolUse", "PostToolUseFailure"):
+        succeeded = event == "PostToolUse"
         if format_indexes:
             with contextlib.suppress(OSError):
                 touch(state_dir + "/edits")
@@ -581,34 +629,7 @@ def run(raw, state):
         record_runs(checks, steps, succeeded, state_dir, bool(format_indexes), failure_text)
         return
 
-    if skipped:
-        clear_run_starts(checks)
-        return
-
-    if format_indexes:
-        every_check_follows_a_formatter = all(follows_a_formatter(steps, format_indexes, check.index)
-                                              for check in checks)
-        if every_check_follows_a_formatter:
-            clear_run_starts(checks)
-            return
-
-    is_real_chain = any(op in ("&&", "||", ";", "&") and step.strip() for op, step in steps[1:])
-    chain_text = CHAIN_DENY_TEXT if is_real_chain else ""
-    for check in checks:
-        if check.in_repeat_loop:
-            continue
-        ran_after_last_edit = ran_since_last_edit(check.run_file, state_dir + "/edits")
-        if (not ran_after_last_edit or changed_since_run(check.cwd, check.run_file)
-                or tree_changed_since_run(check.cwd, check.run_file)):
-            continue
-
-        if not recorded_output_was_cut(check.run_file):
-            raise DenyError("[quality-check-cap] '" + check.norm + DENY_TEXT + chain_text)
-        if check.output_saved:
-            continue
-        raise DenyError("[quality-check-cap] '" + check.norm + CUT_DENY_TEXT + chain_text)
-
-    mark_run_starts(checks)
+    check_pre_tool_use(checks, steps, format_indexes, state_dir, skipped)
 
 
 def main():
@@ -624,7 +645,8 @@ def main():
         return done.rc
     except JqError as error:
         internal = error.rc
-    except Exception:
+    except Exception as error:
+        print(f"[quality-check-cap] internal error: {type(error).__name__}: {error}", file=sys.stderr)
         internal = 1
     if internal is None:
         return 0

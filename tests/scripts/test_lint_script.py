@@ -1,7 +1,6 @@
 """Checks for tests/lint.sh, the one lint entry point: a file named on its command line gets the same complexity gate
 that the full suite applies."""
 import pathlib
-import re
 import shutil
 import subprocess
 import tempfile
@@ -14,7 +13,7 @@ LINT_SH = REPO_ROOT / "tests" / "lint.sh"
 RUFF_TOML = REPO_ROOT / "ruff.toml"
 GATED_PATH = "claude/.claude/scripts/code/plan_check.py"
 SUFFIXLESS_PATHS = ("claude/.claude/scripts/review/verify-log", "claude/.claude/scripts/review/verify-prep")
-UNGATED_PATH = "claude/.claude/scripts/tools/some_tool.py"
+UNGATED_PATH = "scripts/.local/lib/some_helper.py"
 # Eleven branches: complexity 12, past the limit of 10 in ruff.toml, and clean under every other rule.
 COMPLEX_FUNCTION = "def classify(value):\n" + "".join(
     f"    if value == {number}:\n        return {number}\n" for number in range(11)) + "    return -1\n"
@@ -106,13 +105,10 @@ class LintScriptTest(unittest.TestCase):
                 self.assertIn("F401", finished.stdout)
 
     def prepare_full_lint_tree(self):
-        for gated_path in re.findall(r"claude/\.claude/scripts/\S+?\.py", LINT_SH.read_text()):
-            gated_file = self.tree / gated_path
-            gated_file.parent.mkdir(parents=True, exist_ok=True)
-            gated_file.write_text("")
-        (self.tree / "claude" / ".claude" / "skills").mkdir(parents=True)
-        (self.tree / "scripts" / ".local" / "lib").mkdir(parents=True)
-        (self.tree / "tests" / "scripts").mkdir()
+        (self.tree / "claude" / ".claude" / "scripts").mkdir(parents=True, exist_ok=True)
+        (self.tree / "claude" / ".claude" / "skills").mkdir(parents=True, exist_ok=True)
+        (self.tree / "scripts" / ".local" / "lib").mkdir(parents=True, exist_ok=True)
+        (self.tree / "tests" / "scripts").mkdir(parents=True, exist_ok=True)
         (self.tree / "tests" / "duplicate_code.py").write_text("")
 
     def test_no_argument_runs_the_whole_lint_with_the_complexity_gate(self):
@@ -195,27 +191,22 @@ class LintScriptTest(unittest.TestCase):
         self.assertEqual(last_line(finished.stdout), "lint failed: ruff rules (failed, no error count)",
                          finished.stdout)
 
-    def test_a_complexity_report_that_cannot_run_claims_no_count(self):
+    def test_a_complexity_gate_that_cannot_run_reports_no_error_count(self):
         self.prepare_full_lint_tree()
         (self.tree / "ruff.toml").write_text("this is [not valid toml\n")
 
         finished = self.lint(merged_output=True)
 
-        self.assertIn("complexity report could not run (ruff exit 2): not a failure", finished.stdout)
-        self.assertNotIn("over the limit", finished.stdout)
+        self.assertEqual(finished.returncode, 1, finished.stdout)
+        self.assertIn("complexity gate (failed, no error count)", last_line(finished.stdout))
 
     def test_a_failing_full_run_ends_with_a_line_naming_the_failed_step(self):
         self.prepare_full_lint_tree()
         (self.tree / "tests" / "scripts" / "unused_import.py").write_text("import os\n")
-        self.write_complex_function(UNGATED_PATH)
 
         finished = self.lint(merged_output=True)
 
         self.assert_last_line_names_one_ruff_error(finished)
-        # The only summary line is the ruff rules step's own; the complexity report adds none.
-        summary_lines = re.findall(r"^Found \d+ errors?", finished.stdout, re.MULTILINE)
-        self.assertEqual(len(summary_lines), 1, finished.stdout)
-        self.assertIn("complexity report only (1 function over the limit): not a failure", finished.stdout)
 
     def test_a_failing_run_names_every_failed_step_with_its_error_count(self):
         self.prepare_full_lint_tree()

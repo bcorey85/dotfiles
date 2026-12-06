@@ -68,29 +68,8 @@ def self_matching_pgrep(command):
     return " ".join(patterns)
 
 
-def search_count_pattern(command):
-    """(pattern, ignore_case, fixed) of the first rg or grep in the command when it counts matching lines (`-c`,
-    `--count`, or a pipe into `wc -l`), else None. None too for a form the plan's code cannot be matched against."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    try:
-        words = list(lexer)
-    except ValueError:
-        return None
-    program_index = next((index for index, word in enumerate(words) if word in SEARCH_PROGRAMS), None)
-    if program_index is None:
-        return None
-
-    segment = []
-    for word in words[program_index + 1:]:
-        if word in COMMAND_BREAKS:
-            break
-        segment.append(word)
-    counts = any(word == "--count" or re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", word) for word in segment)
-    counts = counts or any(words[index] == "wc" and "-l" in words[index + 1:index + 2] for index in range(len(words)))
-    if not counts:
-        return None
-
+def _parse_search_segment(segment):
+    """(pattern, ignore_case, fixed) from the arguments of an rg/grep command segment, or None when unsupported."""
     ignore_case = fixed = False
     pattern = None
     index = 0
@@ -113,6 +92,31 @@ def search_count_pattern(command):
             pattern = word
         index += 1
     return (pattern, ignore_case, fixed) if pattern else None
+
+
+def search_count_pattern(command):
+    """(pattern, ignore_case, fixed) of the first rg or grep in the command when it counts matching lines (`-c`,
+    `--count`, or a pipe into `wc -l`), else None. None too for a form the plan's code cannot be matched against."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return None
+    program_index = next((index for index, word in enumerate(words) if word in SEARCH_PROGRAMS), None)
+    if program_index is None:
+        return None
+
+    segment = []
+    for word in words[program_index + 1:]:
+        if word in COMMAND_BREAKS:
+            break
+        segment.append(word)
+    counts = any(word == "--count" or re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", word) for word in segment)
+    counts = counts or any(words[index] == "wc" and "-l" in words[index + 1:index + 2] for index in range(len(words)))
+    if not counts:
+        return None
+    return _parse_search_segment(segment)
 
 
 def stated_count(command, item_text):

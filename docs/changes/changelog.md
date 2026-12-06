@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1455 changes
+1457 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -31,6 +31,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md) [script/lint, script/test-quality] Fix all owner-rule, hook-safety, atomic-write, 4-patch, and C901 > 10 violations and enforce them with zero allowlists plus a per-folder line ratchet and eval-provenance test.
 * [Add tree-sitter bash AST layer, split six over-1000-LOC scripts, and enforce size caps in lint.sh](notes/2026-12-06-add-tree-sitter-bash-ast-layer-split-six-over-1000.md) [script/shell-command, script/git-discipline-gate, script/lint, script/script-utils, script/plan-format, rule/global, skill/coder-core] Add lib/bash_ast.py backed by tree-sitter CLI + bash.so to close six git-gate bypasses, split all six >1000-LOC scripts under 1000 LOC, and enforce hard <=1000 LOC and startup-context size caps in tests/lint.sh.
 * [Add plan_edit.py, relay findings counts in code_relay, and guard git index in review loop](notes/2026-12-05-add-plan-edit-py-relay-findings-counts-in-code.md) [script/plan-edit, skill/code, script/review-loop-closure] Add plan_edit.py for one-line plan edits, print applied/skipped/open counts from review.out in code_relay.py, and fail review-loop runs if the git index changed.
 * [Refactor and close-branch load arguments once](notes/2026-12-04-refactor-and-close-branch-load-arguments-once.md) [skill/refactor, skill/close-branch] Refactor keeps $ARGUMENTS only in its final section and close-branch names the verify-prep operand by word instead of pasting $ARGUMENTS into a shell code block.
@@ -67,6 +68,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 * [bash_call keys on enclosing shell pid instead of session leader](notes/2026-12-06-bash-call-keys-on-enclosing-shell-pid-instead-of.md) [skill/hillclimb] bash_call.current_call uses the enclosing shell pid (or own pid) instead of os.getsid(0) so parallel subagents and sequential Bash calls no longer collide on CallAlreadyPrintedError.
 * [rg_path_gate rewrites chains and pipelines without allow](notes/2026-12-06-rg-path-gate-rewrites-chains-and-pipelines-without.md) [script/rg-path-gate] rg_path_gate drops permissionDecision allow and its sibling whitelist (-82 LOC) and rewrites hanging rg inside chains and pipelines via updatedInput.
+* [Forward pre-commit ruff args, clarify test-cap deny text, and drop moment_price ledger fallback](notes/2026-12-06-forward-pre-commit-ruff-args-clarify-test-cap-deny.md) [script/format-changed, script/moment-price] Forward pre-commit ruff hook args (such as --preview) in format_files, clarify scoped-test cap in memory_cap_scope background deny text, and remove the unused ledger fallback from moment_price.
 * [plan_format: name the ruling session in session-owned Plan Deviations entries](notes/2026-12-05-plan-format-name-the-ruling-session-in-session.md) [skill/review, skill/code] plan_format.ruling_owner and review_fix_plan_impacts name the live session that ruled so a lane's own pick never reads as the orchestrating session's sign-off.
 * [gate_env: append installed pnpm bin directory when pnpm is off PATH](notes/2026-12-05-gate-env-append-installed-pnpm-bin-directory-when.md) [skill/code, shared/review-loop] gate_env.check_env appends the first standard directory holding an executable pnpm when a JS/TS repo runs checks with pnpm off PATH.
 * [coder_packet: resolve repo root for plans under git dir claude-plans](notes/2026-12-05-coder-packet-resolve-repo-root-for-plans-under-git.md) [skill/code] coder_packet.py resolves the work-tree root and plan display paths for plans stored under <git dir>/claude-plans/ in plain repos and linked worktrees.

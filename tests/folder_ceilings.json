@@ -1,0 +1,32 @@
+{
+  "code": {
+    "max_files": 17,
+    "max_lines": 6015,
+    "reason": "initial ratchet ceiling"
+  },
+  "gates": {
+    "max_files": 21,
+    "max_lines": 5491,
+    "reason": "initial ratchet ceiling"
+  },
+  "lib": {
+    "max_files": 150,
+    "max_lines": 29932,
+    "reason": "initial ratchet ceiling"
+  },
+  "review": {
+    "max_files": 72,
+    "max_lines": 19736,
+    "reason": "initial ratchet ceiling"
+  },
+  "telemetry": {
+    "max_files": 10,
+    "max_lines": 1072,
+    "reason": "initial ratchet ceiling"
+  },
+  "tools": {
+    "max_files": 31,
+    "max_lines": 7024,
+    "reason": "initial ratchet ceiling"
+  }
+}

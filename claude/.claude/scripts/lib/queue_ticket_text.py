@@ -156,7 +156,7 @@ def checked_owner(ticket_path, text, items):
     check_sources(ticket_path, text, items)
     with tempfile.TemporaryDirectory() as folder:
         written = pathlib.Path(folder) / plan_format.TICKET_FILE_NAME
-        written.write_text(text)
+        script_utils.write_text_atomically(written, text)
         owner = plan_format.criteria_owner(written)
     return {**owner, "ticket": str(pathlib.Path(ticket_path).resolve())}
 

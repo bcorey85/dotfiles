@@ -129,7 +129,8 @@ def fetch_compare_refs(main_checkout):
                          "current branch")
     refs = []
     for name in names:
-        fetched = run_git(main_checkout, "fetch", "--quiet", "origin", name)
+        fetched = run_git(main_checkout, "fetch", "--quiet", "origin",
+                          f"+refs/heads/{name}:refs/remotes/origin/{name}")
         if fetched.returncode != 0:
             raise SweepError(f"fetch of origin/{name} failed: {first_output_line(fetched.stderr)}")
         refs.append(f"refs/remotes/origin/{name}")

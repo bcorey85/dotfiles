@@ -70,7 +70,7 @@ meta=$(printf '%s' "$agents" | jq -r '
   | [ .value.pane_id
     , (.key + 1 | tostring)
     , (if .value.focused then "●" else " " end)
-    , .value.agent_status
+    , (.value.agent_status // "")
     , ((.value.cwd // "") | split("/") | map(select(. != ""))
         | if   length == 0 then "-"
           elif length >= 3 and .[-2] == "worktrees"  then .[-3] + "/" + .[-1]
@@ -78,15 +78,18 @@ meta=$(printf '%s' "$agents" | jq -r '
     , (.value.cwd // "")
     , (.value.agent_session.value // "")
     , (.value.terminal_title_stripped // .value.agent // "-")
-    ] | @tsv
+    ] | map(tostring | gsub("[\u001f\r\n]"; " ")) | join("\u001f")
 ')
 
 # Field 1 is the jump target and stays hidden in fzf (--with-nth=2).
 rows=()
-while IFS=$'\t' read -r pane num mark status repo cwd session title; do
+while IFS=$'\x1f' read -r pane num mark status repo cwd session title; do
     [ -z "$pane" ] && continue
-    branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
-    [ -z "$branch" ] && branch=$(git -C "$cwd" rev-parse --short HEAD 2>/dev/null)
+    branch=""
+    if [ -n "$cwd" ]; then
+        branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
+        [ -z "$branch" ] && branch=$(git -C "$cwd" rev-parse --short HEAD 2>/dev/null)
+    fi
     [ -z "$branch" ] && branch="-"
     rows+=("$(printf '%s\t%s %s %-7.7s %-16.16s %-16.16s %4s  %s' \
         "$pane" "$num" "$mark" "$status" "$repo" "$branch" "$(session_age "$session")" "$title")")

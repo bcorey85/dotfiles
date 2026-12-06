@@ -78,11 +78,13 @@ import time
 toolkit_lib = pathlib.Path(__file__).resolve().parents[3] / "claude" / ".claude" / "scripts" / "lib"
 sys.path.insert(0, str(toolkit_lib))
 import api_error_stop
+import file_lock
 import herdr_agents
 import script_utils
 from claude_pane_screen import holds_limit_reset_prompt, input_may_hold_text, login_expired_line, read_visible
 from herdr_agents import herdr_api
 
+LOCK_TIMEOUT_SECONDS = float(os.environ.get("HERDR_WAKE_LIMITED_LOCK_TIMEOUT", "10"))
 SWEEP_INTERVAL_SECONDS = 600
 SWEEP_TIMEOUT_SECONDS = 300
 RESUME_PROMPT = ("Your last turn stopped on an API error that has now cleared. "
@@ -313,18 +315,7 @@ def resume_stopped_pane(agent, resumed, legacy_uuids, now, may_prompt):
     return {"uuid": error_id, "count": count + 1}
 
 
-def main():
-    if len(sys.argv) > 1:
-        if sys.argv[1] in ("-h", "--help"):
-            print(__doc__.strip())
-            return 0
-        print(f"herdr-wake-limited: unknown argument: {sys.argv[1]}", file=sys.stderr)
-        return 1
-
-    # Timer units start with a short PATH that lacks herdr-api; every herdr-api call below inherits this one.
-    local_bin = pathlib.Path.home() / ".local" / "bin"
-    os.environ["PATH"] = f"{local_bin}:{os.environ.get('PATH', '')}"
-
+def run_locked():
     all_agents = claude_agents_with_panes()
     if all_agents is None:
         return 0
@@ -344,6 +335,8 @@ def main():
 
     resumed_file = script_utils.xdg_state_home() / "herdr-wake-limited.resumed"
     resumed, legacy_uuids = read_resumed_state(resumed_file)
+    persisted = dict(resumed)
+    wrote_resumed = False
     now = time.time()
     still_resumed = {}
     keep_all_entries = False
@@ -355,14 +348,45 @@ def main():
         if entry == script_utils.TRANSCRIPT_UNREADABLE:
             keep_all_entries = True
         elif entry is not None:
-            still_resumed[herdr_agents.herdr_agent_session_id(agent)] = entry
+            session_id = herdr_agents.herdr_agent_session_id(agent)
+            still_resumed[session_id] = entry
+            if persisted.get(session_id) != entry:
+                persisted[session_id] = entry
+                write_json_state(resumed_file, persisted)
+                wrote_resumed = True
     if keep_all_entries:
         for session_id, entry in resumed.items():
             still_resumed.setdefault(session_id, entry)
-    if still_resumed != resumed or legacy_uuids:
+    if still_resumed != persisted or (legacy_uuids and not wrote_resumed):
         write_json_state(resumed_file, still_resumed)
     run_lane_sweep()
     return 0
+
+
+def main():
+    if len(sys.argv) > 1:
+        if sys.argv[1] in ("-h", "--help"):
+            print(__doc__.strip())
+            return 0
+        print(f"herdr-wake-limited: unknown argument: {sys.argv[1]}", file=sys.stderr)
+        return 1
+
+    # Timer units start with a short PATH that lacks herdr-api; every herdr-api call below inherits this one.
+    local_bin = pathlib.Path.home() / ".local" / "bin"
+    os.environ["PATH"] = f"{local_bin}:{os.environ.get('PATH', '')}"
+
+    state_dir = script_utils.xdg_state_home()
+    lock_file = state_dir / "herdr-wake-limited.lock"
+    with contextlib.ExitStack() as stack:
+        try:
+            state_dir.mkdir(parents=True, exist_ok=True)
+            stack.enter_context(file_lock.hold_exclusive(lock_file, LOCK_TIMEOUT_SECONDS))
+        except file_lock.LockTimeoutError as error:
+            print(f"herdr-wake-limited: {error}", file=sys.stderr)
+            return 0
+        except OSError as error:
+            print(f"herdr-wake-limited: could not lock {lock_file}: {error}", file=sys.stderr)
+        return run_locked()
 
 
 if __name__ == "__main__":

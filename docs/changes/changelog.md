@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1544 changes
+1546 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -41,6 +41,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Changed
 
 * [The Stop gate is renamed turn_end_gate.py](notes/2026-12-06-the-stop-gate-is-renamed-turn-end-gate-py.md) [script/turn-end-gate] The Stop and SubagentStop gate moves from gates/staged_claim_gate.py to gates/turn_end_gate.py; the old path is a shim.
+* [Built change pages are untracked and land_lane lands agent-evals](notes/2026-12-06-built-change-pages-are-untracked-and-land-lane.md) [script/land-lane, script/merge-built-page] The six docs/changes pages are untracked local output, and land_lane picks the lane repo's CI workflow.
 * [Merge gate's user stop names the check, not an approval](notes/2026-12-06-merge-gate-s-user-stop-names-the-check-not-an.md) [script/merge-gate] When the merge gate stops at a check only the user clears, its user line names that check and gives the land_lane.py line, with no claim that the lane needs the user's approval.
 * [merge_gate names the land command the session runs after approval](notes/2026-12-06-merge-gate-names-the-land-command-the-session-runs.md) [script/merge-gate] merge_gate's user line names the land_lane.py command the session runs once the user approves, not a line to hand over.
 * [Fork checks read the fork transcript once](notes/2026-12-06-fork-checks-read-the-fork-transcript-once.md) [script/fork-review, script/fork-close-pass] The missing-review and close-pass fork checks share one `read_fork_review` parse of the fork transcript.
@@ -66,6 +67,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [Load toolkit-script-rules on trigger instead of @-including in every session](notes/2026-12-06-load-toolkit-script-rules-on-trigger-instead-of.md) [rule/global-claude-md] Replace the @docs/toolkit-script-rules.md include in root CLAUDE.md with a trigger pointer so non-script sessions stop re-sending ~6.1K tokens on every model call.
 * [One architect agent designs any stack, replacing backend and frontend pair](notes/2026-12-06-one-architect-agent-designs-any-stack-replacing.md) [agent/architect, agent/backend-architect, agent/frontend-architect, skill/architect-core, skill/eng-spec] Merge backend-architect and frontend-architect into a single architect agent holding both plan templates and update eng-spec phases 3, 4, and 6 and architect-core.
 * [Align test-intent, criteria, mutation-tester, cull-all and test-reviewer handback rules](notes/2026-12-06-align-test-intent-criteria-mutation-tester-cull.md) [agent/test-intent-reviewer, agent/mutation-tester, skill/test-audit, agent/test-reviewer, agent/spec-criteria, agent/plan-verifier, skill/coder-core, shared/plan-format] Applies the likely-and-costly test bar to test-intent-reviewer Step 5 and non-ticket criteria, adds assertion-vs-crash failure kind to mutation-tester, refuses shared-helper survivors in cull-all Step 3, and adds the SubagentHandback send step to test-reviewer.
+* [Decouple code/fix fork-runner plumbing into _shared/fork-runner.md](notes/2026-12-06-decouple-code-review-fix-fork-runner-plumbing-into.md) [skill/code, skill/fix] Share the run-folder and stop hand-back rules of /code and /fix, and move /code's code_wait.py agent wait, into _shared/fork-runner.md.
 * [Split ledger_cli and finding_paths out of script_utils and drop dead git helpers](notes/2026-12-06-split-ledger-cli-and-finding-paths-out-of-script.md) [script/script-utils] Extract lib/ledger_cli.py and lib/finding_paths.py out of lib/script_utils.py (-227 LOC from script_utils), remove two dead git helpers, and update all 19 callers.
 * [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) [skill/coder-core] Tighten coder-core/SKILL.md from 1,847 to 1,298 words (-29.7%) while preserving all five shipped rule_meter lines verbatim and tightening MAX_CODER_CORE_WORDS to 1,310.
 * [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md) [script/lint, script/test-quality] Fix all owner-rule, hook-safety, atomic-write, 4-patch, and C901 > 10 violations and enforce them with zero allowlists plus a per-folder line ratchet and eval-provenance test.

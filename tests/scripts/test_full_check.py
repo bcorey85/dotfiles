@@ -25,6 +25,7 @@ sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.CODE_DIR))
 import check_parts  # noqa: E402
 import expected_red  # noqa: E402
+import full_check_base  # noqa: E402
 import full_check_receipt  # noqa: E402
 import github_run  # noqa: E402
 import linked_installs  # noqa: E402
@@ -600,7 +601,7 @@ class FullCheckTest(unittest.TestCase):
                                                  ci_run=text)
 
         self.assertEqual(result, full_check.caller_ci_result(text))
-        self.assertTrue(result.startswith(full_check.NOT_RUN_CALLER_CI_PREFIX))
+        self.assertTrue(result.startswith(full_check_base.NOT_RUN_CALLER_CI_PREFIX))
         self.assertIn(text, result)
         self.assertFalse((self.repo / "ran").exists())
         self.assertFalse(full_check.is_failure(result))
@@ -903,7 +904,7 @@ class FullCheckTest(unittest.TestCase):
     def test_a_repo_with_no_check_says_how_to_name_one(self):
         completed = self.check(None, claude_md="# Repo\n", env=self.env_with_home())
 
-        self.assertIn(f"note: {full_check.NO_CHECK_NOTE}", completed.stdout.splitlines())
+        self.assertIn(f"note: {full_check_base.NO_CHECK_NOTE}", completed.stdout.splitlines())
 
     def env_with_home(self, local_text=None):
         """The environment with HOME in a scratch folder that holds a CLAUDE.local.md of `local_text`, when given."""
@@ -1164,7 +1165,7 @@ class FullCheckSideEffectsTest(unittest.TestCase):
         completed = self.check("echo generated v2 > generated.ts; sleep 30", timeout=1)
 
         self.assertEqual(self.result_lines(completed),
-                         ["full check: not run (timeout)", f"note: {full_check.TIMEOUT_NOTE}",
+                         ["full check: not run (timeout)", f"note: {full_check_base.TIMEOUT_NOTE}",
                           "changed by the check: generated.ts"])
         self.assertEqual("generated v2\n", (self.repo / "generated.ts").read_text())
 

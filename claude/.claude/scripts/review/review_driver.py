@@ -69,12 +69,6 @@ HARNESS_LEAN_FLAGS = {
     "claude": ("--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands"),
 }
 
-COMMENT_FINDING_RULE = (
-    "When an issue says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. "
-    "Never change code behavior to make a comment true. When an issue says the code is wrong and the comment is "
-    "right, it is a code issue: fix the code."
-)
-
 RULINGS_SCHEMA = {
     "type": "object",
     "required": ["rulings"],
@@ -97,19 +91,8 @@ RULINGS_SCHEMA = {
 }
 
 
-def read_role_file(agents_dir, role):
-    """The raw text of the role's agent file, or "" with no agents dir or no such file."""
-    if not agents_dir:
-        return ""
-    role_path = os.path.join(agents_dir, f"{role}.md")
-    if not os.path.isfile(role_path):
-        return ""
-    with open(role_path, encoding="utf-8") as handle:
-        return handle.read()
-
-
 def load_role_tools(agents_dir, role):
-    tools_value = script_utils.frontmatter_value(read_role_file(agents_dir, role), "tools")
+    tools_value = script_utils.frontmatter_value(review_loop_plan.read_role_file(agents_dir, role), "tools")
     if not tools_value:
         return None
     names = [part.strip() for part in tools_value.split(",") if part.strip()]
@@ -198,151 +181,12 @@ def harness_reply(raw, schema_json):
         return {"text": result}
 
 
-def strip_output_format(text):
-    kept = []
-    skipping = False
-    in_fence = False
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            in_fence = not in_fence
-            if not skipping:
-                kept.append(line)
-            continue
-        if not in_fence and line.startswith("## "):
-            heading = line[3:].strip().lower()
-            skipping = heading.startswith(("output format", "report format", "hand-back", "handoff"))
-        if not skipping:
-            kept.append(line)
-    return "\n".join(kept).strip()
-
-
-def base_role(role):
-    return role.split("@", 1)[0]
-
-
 def preloaded_skills(agents_dir, role):
     """The skills the agent's frontmatter preloads, as live hands them to `claude -p --agent`."""
     if not agents_dir:
         return ""
     claude_home = pathlib.Path(agents_dir).resolve().parent
     return script_utils.preloaded_skills_prompt(role, claude_home=claude_home)
-
-
-def plan_lines(action, repo):
-    plan_path = os.path.join(repo, action["plan"])
-    with open(plan_path, encoding="utf-8") as handle:
-        return handle.read().splitlines()
-
-
-def plan_read_line(repo, plan, phase):
-    """The brief line naming the phase's section in the plan on disk, or None."""
-    if not phase:
-        return None
-    plan_file = pathlib.Path(repo) / plan
-    if not plan_file.is_file():
-        return None
-    lines = plan_file.read_text(errors="replace").splitlines()
-    line_range = plan_format.phase_line_range(lines, phase)
-    if line_range is None:
-        return None
-    first, last = line_range
-    heading = lines[first - 1].strip()
-    return (
-        f"Phase {phase} is the `{heading}` section of the plan, lines {first}-{last} at the run's start. "
-        "Read only that section of it."
-    )
-
-
-def reviewer_brief(header, handoff, repo):
-    """The plan brief every reviewer of the run gets, keeping plan documents out of review scope."""
-    plan = header.get("plan", "")
-    lines = [f"{key}: {header[key]}" for key in ("plan", "phase") if header.get(key)]
-    plan_folder = plan_format.plan_folder(plan)
-    read_line = plan_read_line(repo, plan, header.get("phase"))
-    if read_line:
-        lines.append(read_line)
-    if plan_folder:
-        plan_part = "the plan section named here" if read_line else f"`{plan}`"
-        has_decisions = (pathlib.Path(repo) / plan_folder / plan_format.DECISION_LOG_NAME).is_file()
-        names = [plan_part, f"`{plan_format.CRITERIA_FILE_NAME}`", f"`{plan_format.TICKET_FILE_NAME}`"]
-        if has_decisions:
-            names.append(f"`{plan_format.DECISION_LOG_NAME}`")
-        openable = ", ".join(names[:-1]) + " and " + names[-1]
-        lines.append(
-            f"The files under {plan_folder} are plan documents, not the change: do not review them, and "
-            f"open none of them but {openable}."
-        )
-        if has_decisions:
-            lines.append(
-                f"A question that a ruling recorded in `{plan_format.DECISION_LOG_NAME}` or in the plan "
-                "answers is not an ask: do not file it."
-            )
-    lines += ["Handoff:", handoff]
-    return "\n".join(lines)
-
-
-def context_block(role, action, repo):
-    """Live /review's reviewer context: prior issues, the plan brief with the notes as its handoff, and the plan's
-    test strategy for the test-reviewer."""
-    notes = action.get("notes")
-    parts = []
-    prior_issues = action.get("prior_issues") or []
-    if prior_issues:
-        scope_lines = review_loop_plan.review_scope_lines(repo, action["files"], prior_issues)
-        parts.append("\n".join(scope_lines))
-    if action.get("fix_diff"):
-        parts.append(review_loop_plan.FIX_DIFF_LINE + action["fix_diff"])
-    if not action.get("plan"):
-        if notes:
-            parts.append(f"Caller notes: {notes}")
-        return parts
-    header = {"plan": action["plan"], "phase": action.get("phase")}
-    parts.append(reviewer_brief(header, notes or "", repo))
-    if base_role(role) == "test-reviewer":
-        strategy = plan_format.test_strategy_section(plan_lines(action, repo))
-        if strategy:
-            parts.append(review_loop_plan.TEST_STRATEGY_RULE + strategy)
-    return parts
-
-
-def role_review_prompt(role, action, repo, agents_dir=None):
-    files = action["files"]
-    base_commit = action["base_commit"]
-    file_list = ", ".join(files)
-    context = context_block(role, action, repo)
-    churn = review_loop_plan.churn_block(repo, files) if base_role(role) == "code-reviewer" else ""
-    if churn:
-        context.insert(0, churn)
-    note_line = "".join(f"\n{part}\n" for part in context)
-    lens = action.get("lenses", {}).get(role)
-    lens_line = f"\n{lens}\n" if lens else ""
-    agent = base_role(role)
-    role_text = read_role_file(agents_dir, agent)
-    instructions = script_utils.FRONTMATTER.sub("", role_text, count=1)
-    prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {agent}. "
-    return (
-        f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}."
-        f"{note_line}{lens_line}"
-        "\nYou are read-only: do NOT edit any files and do NOT spawn subagents."
-        "\nReturn ONLY JSON matching the enforced schema (ignore any prose report format). "
-        "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
-        "or multiple corrections are defensible, 'advisory' for minor nits. "
-        "Return an empty findings list if there are no issues."
-    )
-
-
-def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
-    """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
-    out-of-scope rule), with the coder role text and the comment rule."""
-    brief = review_loop_plan.coder_prompt(
-        repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
-    )
-    coder_text = read_role_file(agents_dir, "coder")
-    coder_body = script_utils.FRONTMATTER.sub("", coder_text, count=1)
-    instructions = strip_output_format(coder_body)
-    prefix = f"{instructions}\n\n---\n\n" if instructions else ""
-    return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"
 
 
 def skipped_fixes(report, fixes):
@@ -371,18 +215,27 @@ def exit_if_checkout_held(repo):
         sys.exit(holder_refusal)
 
 
-def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
+def run_fix_step(harness, repo, action, opts, tmpdir, state_path, agents_dir):
     """One fix pass: on the round's fix findings, or on a fix_checks action on the failing check's output."""
     fixes = action.get("fixes", [])
     check = action.get("check") or {}
-    issues = [review_core.finding_text(finding) for finding in fixes] or [
+    issues = [review_loop_plan.finding_text(finding) for finding in fixes] or [
         f"The check command fails. Fix the cause. Its whole output, with the failing files, is in "
         f"{check.get('log')}.\nThe end of its output:\n{check.get('tail')}"]
     list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
-    prompt = fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)
+    prompt = review_loop_plan.fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)
     exit_if_checkout_held(repo)
-    report = invoke_harness(harness, repo, prompt, **coder_opts)
+    report = invoke_harness(
+        harness,
+        repo,
+        prompt,
+        model=model_for_role("coder", opts),
+        effort=opts.get("effort"),
+        tools=load_role_tools(agents_dir, "coder"),
+        skip_permissions=opts.get("skip_permissions", False),
+        system_append=preloaded_skills(agents_dir, "coder"),
+    )
     exit_if_checkout_held(repo)
     report_text = report if isinstance(report, str) else json.dumps(report)
     skips_file = os.path.join(list_dir, "skipped.json")
@@ -399,15 +252,15 @@ def model_for_role(role, opts):
         return opts["fix_model"]
     if role != "coder" and opts.get("review_model"):
         return opts["review_model"]
-    role_text = read_role_file(opts.get("agents_dir"), role)
+    role_text = review_loop_plan.read_role_file(opts.get("agents_dir"), role)
     return script_utils.frontmatter_value(role_text, "model")
 
 
 def reviewer_findings(harness, repo, role, action, schema_json, opts):
     """The reviewer's findings list. A reply with no findings list is retried once, then fails the step: a prose
     reply never counts as a clean review."""
-    prompt = role_review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
-    agent = base_role(role)
+    prompt = review_loop_plan.role_review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
+    agent = review_loop_plan.base_role(role)
     for _attempt in range(2):
         reply = invoke_harness(
             harness,
@@ -444,18 +297,6 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
     return rec["next"]
 
 
-def rule_asks_prompt(asks, notes=None):
-    bullets = "\n".join(f"- [{ask['id']}] {review_core.finding_text(ask)}" for ask in asks)
-    note_line = f"\nCaller notes: {notes}\n" if notes else ""
-    return (
-        "Nobody is at the keyboard: decide each review ask on its own merits from the codebase and diff."
-        f"{note_line}\nYou are read-only: do NOT edit files and do NOT spawn subagents.\n"
-        "Return ONLY JSON matching the schema with decision 'accept' (fix it), 'reject' (leave as is) or "
-        "'user' (only the user can settle it: a product, scope or acceptance-criteria choice the code and plan "
-        f"do not answer) and a short reason for each id:\n{bullets}\n"
-    )
-
-
 def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     """Rules each ask not yet handed to the user; an ask on a protected file and each id the ruler hands to the user go
     to `user_asks`."""
@@ -470,7 +311,7 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     reply = invoke_harness(
         harness,
         repo,
-        rule_asks_prompt(asks, notes=action.get("notes")),
+        review_loop_plan.rule_asks_prompt(asks, notes=action.get("notes")),
         schema_json=schema_json,
         model=model_for_role("coder", opts),
         effort=opts["effort"],
@@ -531,17 +372,12 @@ def drive_review(
     repo,
     base_ref,
     state_path,
+    opts,
     check_cmd=None,
     notes=None,
     plan=None,
     phase=None,
     max_rounds=review_core.DEFAULT_MAX_ROUNDS,
-    model=None,
-    review_model=None,
-    fix_model=None,
-    effort=None,
-    agents_dir=DEFAULT_AGENTS_DIR,
-    skip_permissions=False,
     rule_asks=False,
     resume=False,
     findings_path=None,
@@ -551,21 +387,6 @@ def drive_review(
     action = start_action(
         harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path
     )
-    opts = {
-        "model": model,
-        "review_model": review_model,
-        "fix_model": fix_model,
-        "effort": effort,
-        "agents_dir": agents_dir,
-        "skip_permissions": skip_permissions,
-    }
-    coder_opts = {
-        "model": model_for_role("coder", opts),
-        "effort": effort,
-        "tools": load_role_tools(agents_dir, "coder"),
-        "skip_permissions": skip_permissions,
-        "system_append": preloaded_skills(agents_dir, "coder"),
-    }
     user_asks = set()
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -583,7 +404,7 @@ def drive_review(
                 if action["action"] == "ask" and all(ask["id"] in user_asks for ask in action["asks"]):
                     return action
             elif kind in ("fix", "fix_checks"):
-                action = run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir)
+                action = run_fix_step(harness, repo, action, opts, tmpdir, state_path, opts["agents_dir"])
             else:
                 raise RuntimeError(f"unexpected action: {kind}")
 
@@ -657,7 +478,7 @@ def criteria_inputs(repo, target):
 
 def verifier_harness_reply(harness, repo, prompt, opts):
     """The plan-verifier's reply object: a harness run of its role file with the verdict schema, not read-only."""
-    role_text = read_role_file(opts.get("agents_dir"), "plan-verifier")
+    role_text = review_loop_plan.read_role_file(opts.get("agents_dir"), "plan-verifier")
     return invoke_harness(
         harness,
         repo,
@@ -693,13 +514,12 @@ def verified_criteria(harness, repo, base, inputs, opts, entry):
                  deferred=deferred, logged=True)
 
 
-def run_criteria_stage(harness, repo, base, inputs, opts):
-    """The result's `criteria` entry. The plan-verifier runs only when the loop ended `done` with no blocker (opts
-    carries that `action`). A failed run sets `error` and prints it to stderr. A failure before the ledger writes
+def run_criteria_stage(harness, repo, base, inputs, opts, action):
+    """The result's `criteria` entry. The plan-verifier runs only when the loop ended `done` with no blocker (`action`
+    is the loop's last action). A failed run sets `error` and prints it to stderr. A failure before the ledger writes
     start logs nothing; a logger failure during them names the rows not logged."""
     entry = {"result": None, "rows": [], "gaps": [], "deferred": [], "checklist": [], "logged": False,
              "skipped": None, "error": None}
-    action = opts["action"]
     blocker = action.get("blocker")
     if action["action"] != "done" or blocker:
         entry["skipped"] = f"the loop ended {action['action']}" + (" on a blocker" if blocker else "")
@@ -886,22 +706,25 @@ def main(argv=None):
     if args.full_check:
         folded_base = base if args.base else None
         check_cmd = full_check_command(repo, state_path, folded_base, plan, args.phase, args.ci_gate)
+    opts = {
+        "model": args.model,
+        "review_model": args.review_model,
+        "fix_model": args.fix_model,
+        "effort": args.effort,
+        "agents_dir": args.agents_dir,
+        "skip_permissions": args.skip_permissions,
+    }
     result = drive_review(
         args.harness,
         repo,
         base,
         state_path,
+        opts,
         check_cmd=check_cmd,
         notes=notes,
         plan=plan,
         phase=args.phase,
         max_rounds=args.max_rounds,
-        model=args.model,
-        review_model=args.review_model,
-        fix_model=args.fix_model,
-        effort=args.effort,
-        agents_dir=args.agents_dir,
-        skip_permissions=args.skip_permissions,
         rule_asks=args.rule_asks,
         resume=args.resume,
         findings_path=args.findings,
@@ -909,9 +732,7 @@ def main(argv=None):
     reviewed_base = state_base_commit(state_path)
     payload = dict(result)
     if criteria is not None:
-        stage_opts = {"action": result, "review_model": args.review_model, "effort": args.effort,
-                      "agents_dir": args.agents_dir, "skip_permissions": args.skip_permissions}
-        payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, stage_opts)
+        payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, opts, result)
     payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None)
     print(json.dumps(payload, indent=2))
     return 0

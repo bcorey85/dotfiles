@@ -88,9 +88,7 @@ def removed_guards(repo, from_tree, to_tree):
 def put_back_removed_guards(state, state_path, now_tree):
     """(the paths put back, the stop text) when the pass since the last accepted tree removed a transaction or a
     lock; ([], None) otherwise."""
-    if not state.get("accepted_tree") and not state.get("review_tree"):
-        return [], None
-    accepted = stray_guard.accepted_tree(state)
+    accepted = state["accepted_tree"]
     guards = removed_guards(state["repo"], accepted, now_tree)
     if not guards:
         return [], None

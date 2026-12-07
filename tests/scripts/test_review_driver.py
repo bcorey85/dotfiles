@@ -239,7 +239,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         )
 
         with open(prompt_file, encoding="utf-8") as handle:
-            self.assertIn(driver_module().COMMENT_FINDING_RULE, handle.read())
+            self.assertIn(driver_module().review_loop_plan.COMMENT_FINDING_RULE, handle.read())
 
     def test_the_check_fix_brief_names_the_whole_check_log_after_a_long_tail(self):
         driver = driver_module()

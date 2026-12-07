@@ -1,5 +1,5 @@
-"""review_loop_plan.py: the files a scripted review loop reviews, the lines its change adds, and which reviewers go
-out in each round."""
+"""review_loop_plan.py: the files a scripted review loop reviews, the lines its change adds, the lenses of its
+reviewers, and the reviewer, fixer and ask-ruler prompt text."""
 import json
 import pathlib
 from collections import Counter
@@ -9,12 +9,12 @@ import fix_churn
 import numstat
 import path_summary
 import plan_format
+import plan_impact
 import script_utils
 import source_paths
 import worktree_snapshot
 from coder_report import SKIPPED_MARKER
 
-LARGE_ADDED_LINES = source_paths.LARGE_ADDED_LINES
 LENS_SPLIT_MIN_LINES = 10
 LENS_A = ("Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open; "
           "stale async results arriving late; cache invalidation after writes. Trace each changed handler through "
@@ -28,8 +28,6 @@ BACKEND_LENS_A = ("Own callers, state and failure paths: state transitions acros
 BACKEND_LENS_B = ("Own inputs, data and contracts: edge inputs (empty, zero, huge, malformed, duplicate); "
                   "data-shape, schema and boundary assumptions; contracts with unchanged code the change reuses "
                   "or sits next to. Read the whole enclosing function and every unchanged helper the change calls.")
-# The [added, status] of a named file that has no change in the review's range.
-UNCHANGED_ENTRY = (0, "M")
 
 
 def scope(repo):
@@ -161,33 +159,6 @@ class ChangeUnderReview:
         return removed, change_removal.rewritten_count(lost_lines, written)
 
 
-def review_files(repo, base="", only=()):
-    """The files under review: the working tree against HEAD, or against `base` when one is given. With `only`, just
-    those paths, each with its entry in that range or UNCHANGED_ENTRY."""
-    files = base_scope(repo, base) if base else scope(repo)
-    if not only:
-        return files
-    return {path: files.get(path, list(UNCHANGED_ENTRY)) for path in only}
-
-
-class LensOwned(list):
-    """The files a reviewer owns, plus the one lens line its dispatch prompt carries."""
-
-    def __init__(self, paths, lens):
-        super().__init__(paths)
-        self.lens = lens
-
-
-def should_split_lenses(files, code_owned, added):
-    """Whether round one splits code review across two lensed reviewers: multiple files, at least
-    LENS_SPLIT_MIN_LINES added counted source lines, and not a docs-only diff."""
-    if len(files) <= 1 or len(code_owned) <= 1:
-        return False
-    if added < LENS_SPLIT_MIN_LINES:
-        return False
-    return not all(source_paths.is_doc_path(path) for path in code_owned)
-
-
 def lens_kind(paths):
     """`ui`, `backend` or `mixed`, read from the counted non-doc paths; with none, from every path."""
     deciding = [path for path in paths if source_paths.counts_toward_size(path) and not source_paths.is_doc_path(path)]
@@ -199,79 +170,23 @@ def lens_kind(paths):
 
 
 def lenses_for_paths(paths):
-    """The two code-reviewer lenses for `paths`, by their `lens_kind`. On a mixed diff each lens names the UI files,
-    so every file gets its own kind's lens."""
+    """The two code-reviewer lenses for `paths`, by their `lens_kind`. On a mixed diff each lens names the files of
+    the smaller kind once, so every file gets its own kind's lens."""
     kind = lens_kind(paths)
     if kind == "backend":
         return BACKEND_LENS_A, BACKEND_LENS_B
     if kind == "ui":
         return LENS_A, LENS_B
-    ui_list = ", ".join(path for path in paths if source_paths.is_ui_path(path))
+    ui_paths = [path for path in paths if source_paths.is_ui_path(path)]
+    other_paths = [path for path in paths if not source_paths.is_ui_path(path)]
     pairs = ((LENS_A, BACKEND_LENS_A), (LENS_B, BACKEND_LENS_B))
-    return tuple(f"On {ui_list}: {ui_lens}\nOn every other file: {backend_lens}" for ui_lens, backend_lens in pairs)
-
-
-def first_round_plan(files, structure_pass_skipped=False):
-    """Which reviewers go out in the first round, and who owns which files."""
-    source = [path for path in files if not source_paths.is_test_path(path)]
-    tests = [path for path in files if source_paths.is_test_path(path)]
-    added = sum(files[path][0] for path in files if source_paths.counts_toward_size(path))
-    new_paths = [path for path in source if files[path][1] in ("??", "A")]
-    large = source_paths.is_large_change(added, new_paths)
-
-    dispatches = []
-    if large and tests:
-        dispatches.append(("code-reviewer", source))
-        dispatches.append(("test-reviewer", tests))
+    if len(other_paths) < len(ui_paths):
+        named, pairs = other_paths, tuple((backend, ui) for ui, backend in pairs)
     else:
-        dispatches.append(("code-reviewer", list(files)))
-    if large and not structure_pass_skipped:
-        dispatches.append(("smell-reviewer", list(files)))
-    code_owned = dispatches[0][1]
-    if should_split_lenses(files, code_owned, added):
-        lens_a, lens_b = lenses_for_paths(code_owned)
-        dispatches[0] = ("code-reviewer", LensOwned(code_owned, lens_a))
-        dispatches.insert(1, ("code-reviewer", LensOwned(code_owned, lens_b)))
-    return dispatches
-
-
-def owns_in_round_two(agent, path, round_one_owned, test_reviewed):
-    """A reviewer re-reads the files of its kind, and a test file it owned in round one that no test reviewer read."""
-    if source_paths.is_test_path(path) == (agent == "test-reviewer"):
-        return True
-    return path in round_one_owned and path not in test_reviewed
-
-
-def second_round_plan(round_fix, changed, skipped_findings, coder_diffs):
-    """Which reviewers go out in round two, and who owns which files. round_fix holds (agent, owned, fixes) per
-    round-one dispatch."""
-    smell_runs = added_source_lines(coder_diffs) >= LARGE_ADDED_LINES
-    test_reviewed = {path for agent, owned, _fixes in round_fix if agent == "test-reviewer" for path in owned}
-    dispatches = []
-    for agent, round_one_owned, fixes in round_fix:
-        if not fixes:
-            continue
-        skipped_paths = [fix.path for fix in fixes if any(fix.text in item.text for item in skipped_findings)]
-        owned = [path for path in dict.fromkeys(changed + skipped_paths)
-                 if path and owns_in_round_two(agent, path, round_one_owned, test_reviewed)]
-        if agent == "smell-reviewer" and not smell_runs:
-            continue
-        if not owned:
-            continue
-        dispatches.append((agent, owned))
-    return dispatches
-
-
-def added_source_lines(diffs):
-    """Lines the given unified diffs add to files that count toward the size bar (`source_paths.counts_toward_size`)."""
-    total, source = 0, False
-    for diff in diffs:
-        for line in diff.splitlines():
-            if line.startswith("+++ b/"):
-                source = source_paths.counts_toward_size(line[6:])
-            elif line.startswith("+") and source:
-                total += 1
-    return total
+        named = ui_paths
+    named_list = ", ".join(named)
+    return tuple(f"On {named_list}: {named_lens}\nOn every other file: {other_lens}" for named_lens, other_lens
+                 in pairs)
 
 
 ISSUE_CHARS = 240
@@ -395,3 +310,177 @@ def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes=""):
     if run_notes:
         body += ["", run_notes_block(run_notes)]
     return "\n".join(body)
+
+
+COMMENT_FINDING_RULE = (
+    "When an issue says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. "
+    "Never change code behavior to make a comment true. When an issue says the code is wrong and the comment is "
+    "right, it is a code issue: fix the code."
+)
+
+
+def finding_text(item):
+    """A finding as the fixer and the ask ruler read it: `file:line title: detail`, then its plan_impact record."""
+    text = f"{item['file']}:{item['line']} {item['title']}: {item['detail']}"
+    if not item.get("plan_impact"):
+        return text
+    record = plan_impact.record_from_fields(item["plan_impact"])
+    return f"{text}\n{plan_impact.records_line([record])}"
+
+
+def read_role_file(agents_dir, role):
+    """The raw text of the role's agent file, or "" with no agents dir or no such file."""
+    if not agents_dir:
+        return ""
+    role_path = pathlib.Path(agents_dir) / f"{role}.md"
+    if not role_path.is_file():
+        return ""
+    return role_path.read_text(encoding="utf-8")
+
+
+def role_body(agents_dir, role):
+    """The role file's text without its frontmatter."""
+    return script_utils.FRONTMATTER.sub("", read_role_file(agents_dir, role), count=1)
+
+
+def base_role(role):
+    return role.split("@", 1)[0]
+
+
+def strip_output_format(text):
+    kept = []
+    skipping = False
+    in_fence = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            if not skipping:
+                kept.append(line)
+            continue
+        if not in_fence and line.startswith("## "):
+            heading = line[3:].strip().lower()
+            skipping = heading.startswith(("output format", "report format", "hand-back", "handoff"))
+        if not skipping:
+            kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def plan_lines(repo, plan):
+    return (pathlib.Path(repo) / plan).read_text(errors="replace").splitlines()
+
+
+def plan_read_line(repo, plan, phase):
+    """The brief line naming the phase's section in the plan on disk, or None."""
+    if not phase:
+        return None
+    if not (pathlib.Path(repo) / plan).is_file():
+        return None
+    lines = plan_lines(repo, plan)
+    line_range = plan_format.phase_line_range(lines, phase)
+    if line_range is None:
+        return None
+    first, last = line_range
+    heading = lines[first - 1].strip()
+    return (
+        f"Phase {phase} is the `{heading}` section of the plan, lines {first}-{last} at the run's start. "
+        "Read only that section of it."
+    )
+
+
+def reviewer_brief(header, handoff, repo):
+    """The plan brief every reviewer of the run gets, keeping plan documents out of review scope."""
+    plan = header.get("plan", "")
+    lines = [f"{key}: {header[key]}" for key in ("plan", "phase") if header.get(key)]
+    plan_folder = plan_format.plan_folder(plan)
+    read_line = plan_read_line(repo, plan, header.get("phase"))
+    if read_line:
+        lines.append(read_line)
+    if plan_folder:
+        plan_part = "the plan section named here" if read_line else f"`{plan}`"
+        has_decisions = (pathlib.Path(repo) / plan_folder / plan_format.DECISION_LOG_NAME).is_file()
+        names = [plan_part, f"`{plan_format.CRITERIA_FILE_NAME}`", f"`{plan_format.TICKET_FILE_NAME}`"]
+        if has_decisions:
+            names.append(f"`{plan_format.DECISION_LOG_NAME}`")
+        openable = ", ".join(names[:-1]) + " and " + names[-1]
+        lines.append(
+            f"The files under {plan_folder} are plan documents, not the change: do not review them, and "
+            f"open none of them but {openable}."
+        )
+        if has_decisions:
+            lines.append(
+                f"A question that a ruling recorded in `{plan_format.DECISION_LOG_NAME}` or in the plan "
+                "answers is not an ask: do not file it."
+            )
+    lines += ["Handoff:", handoff]
+    return "\n".join(lines)
+
+
+def context_block(role, action, repo):
+    """Live /review's reviewer context: prior issues, the plan brief with the notes as its handoff, and the plan's
+    test strategy for the test-reviewer."""
+    notes = action.get("notes")
+    parts = []
+    prior_issues = action.get("prior_issues") or []
+    if prior_issues:
+        scope_lines = review_scope_lines(repo, action["files"], prior_issues)
+        parts.append("\n".join(scope_lines))
+    if action.get("fix_diff"):
+        parts.append(FIX_DIFF_LINE + action["fix_diff"])
+    if not action.get("plan"):
+        if notes:
+            parts.append(f"Caller notes: {notes}")
+        return parts
+    header = {"plan": action["plan"], "phase": action.get("phase")}
+    parts.append(reviewer_brief(header, notes or "", repo))
+    if base_role(role) == "test-reviewer":
+        strategy = plan_format.test_strategy_section(plan_lines(repo, action["plan"]))
+        if strategy:
+            parts.append(TEST_STRATEGY_RULE + strategy)
+    return parts
+
+
+def role_review_prompt(role, action, repo, agents_dir=None):
+    files = action["files"]
+    base_commit = action["base_commit"]
+    file_list = ", ".join(files)
+    context = context_block(role, action, repo)
+    churn = churn_block(repo, files) if base_role(role) == "code-reviewer" else ""
+    if churn:
+        context.insert(0, churn)
+    note_line = "".join(f"\n{part}\n" for part in context)
+    lens = action.get("lenses", {}).get(role)
+    lens_line = f"\n{lens}\n" if lens else ""
+    agent = base_role(role)
+    instructions = role_body(agents_dir, agent)
+    prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {agent}. "
+    return (
+        f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}."
+        f"{note_line}{lens_line}"
+        "\nYou are read-only: do NOT edit any files and do NOT spawn subagents."
+        "\nReturn ONLY JSON matching the enforced schema (ignore any prose report format). "
+        "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
+        "or multiple corrections are defensible, 'advisory' for minor nits. "
+        "Return an empty findings list if there are no issues."
+    )
+
+
+def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
+    """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
+    out-of-scope rule), with the coder role text and the comment rule."""
+    brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "")
+    instructions = strip_output_format(role_body(agents_dir, "coder"))
+    prefix = f"{instructions}\n\n---\n\n" if instructions else ""
+    return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"
+
+
+def rule_asks_prompt(asks, notes=None):
+    bullets = "\n".join(f"- [{ask['id']}] {finding_text(ask)}" for ask in asks)
+    note_line = f"\nCaller notes: {notes}\n" if notes else ""
+    return (
+        "Nobody is at the keyboard: decide each review ask on its own merits from the codebase and diff."
+        f"{note_line}\nYou are read-only: do NOT edit files and do NOT spawn subagents.\n"
+        "Return ONLY JSON matching the schema with decision 'accept' (fix it), 'reject' (leave as is) or "
+        "'user' (only the user can settle it: a product, scope or acceptance-criteria choice the code and plan "
+        f"do not answer) and a short reason for each id:\n{bullets}\n"
+    )

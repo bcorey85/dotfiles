@@ -135,10 +135,6 @@ def stray_put_back_reason(repo, base_commit, strays, check_cmd):
     return None
 
 
-def accepted_tree(state):
-    return state.get("accepted_tree") or state["review_tree"]
-
-
 def changed_paths(repo, from_tree, to_tree):
     paths = script_utils.diff_paths(repo, from_tree, to_tree)
     if paths is None:
@@ -150,7 +146,7 @@ def put_back_pass(state, state_path):
     """Puts the work tree back to the last tree a verify accepted: every file changed since then, new files removed.
     Saves the diff it undoes beside the state. Returns (the paths put back, the diff path)."""
     repo = state["repo"]
-    accepted = accepted_tree(state)
+    accepted = state["accepted_tree"]
     now_tree = worktree_snapshot.work_tree_tree(repo)
     diff_path = save_tree_diff(state, state_path, accepted, now_tree, "put-back")
     touched = changed_paths(repo, accepted, now_tree)

@@ -152,7 +152,7 @@ One numbered step of a plan, built by one coder pass and checked by one review.
 
 ### plan impact
 
-_noun_ · `has_plan_impact_block` in `claude/.claude/scripts/code/coder_report.py`
+_noun_ · `PlanImpact` in `claude/.claude/scripts/lib/plan_impact.py`
 
 A coder finding whose fix changes the plan.
 

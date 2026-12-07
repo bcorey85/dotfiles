@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1516 changes
+1517 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -53,6 +53,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [Replace goal-blind-researcher LLM wrapper with deterministic research script](notes/2026-12-06-replace-goal-blind-researcher-llm-wrapper-with.md) [agent/goal-blind-researcher, skill/eng-spec, agent/spec-research] Replaces agents/goal-blind-researcher.md (which busy-waited 186-261 Glob calls per dispatch, burning 68.8M cache read in wks 45-48) with a deterministic CLI script goal_blind_research.py driving spec-questions -> spec-leak-check -> spec-research.
 * [Load toolkit-script-rules on trigger instead of @-including in every session](notes/2026-12-06-load-toolkit-script-rules-on-trigger-instead-of.md) [rule/global-claude-md] Replace the @docs/toolkit-script-rules.md include in root CLAUDE.md with a trigger pointer so non-script sessions stop re-sending ~6.1K tokens on every model call.
 * [One architect agent designs any stack, replacing backend and frontend pair](notes/2026-12-06-one-architect-agent-designs-any-stack-replacing.md) [agent/architect, agent/backend-architect, agent/frontend-architect, skill/architect-core, skill/eng-spec] Merge backend-architect and frontend-architect into a single architect agent holding both plan templates and update eng-spec phases 3, 4, and 6 and architect-core.
+* [Align test-intent, criteria, mutation-tester, cull-all and test-reviewer handback rules](notes/2026-12-06-align-test-intent-criteria-mutation-tester-cull.md) [agent/test-intent-reviewer, agent/mutation-tester, skill/test-audit, agent/test-reviewer, agent/spec-criteria, agent/plan-verifier, skill/coder-core, shared/plan-format] Applies the likely-and-costly test bar to test-intent-reviewer Step 5 and non-ticket criteria, adds assertion-vs-crash failure kind to mutation-tester, refuses shared-helper survivors in cull-all Step 3, and adds the SubagentHandback send step to test-reviewer.
 * [Split ledger_cli and finding_paths out of script_utils and drop dead git helpers](notes/2026-12-06-split-ledger-cli-and-finding-paths-out-of-script.md) [script/script-utils] Extract lib/ledger_cli.py and lib/finding_paths.py out of lib/script_utils.py (-227 LOC from script_utils), remove two dead git helpers, and update all 19 callers.
 * [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) [skill/coder-core] Tighten coder-core/SKILL.md from 1,847 to 1,298 words (-29.7%) while preserving all five shipped rule_meter lines verbatim and tightening MAX_CODER_CORE_WORDS to 1,310.
 * [Enforce mechanical lint, repo-wide C901, folder ratchet, and eval-provenance checks](notes/2026-12-06-enforce-mechanical-lint-repo-wide-c901-folder.md) [script/lint, script/test-quality] Fix all owner-rule, hook-safety, atomic-write, 4-patch, and C901 > 10 violations and enforce them with zero allowlists plus a per-folder line ratchet and eval-provenance test.
@@ -1730,6 +1731,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ## Unmeasured behavior changes
 
 * [Close-branch fix pass takes blocking findings only and drops the medium/low gate rerun loop](notes/2026-12-06-close-branch-fix-pass-takes-blocking-findings-only.md) - End-to-end multi-agent /close-branch run duration and post-land escape rate on real feature branches.
+* [Align test-intent, criteria, mutation-tester, cull-all and test-reviewer handback rules](notes/2026-12-06-align-test-intent-criteria-mutation-tester-cull.md) - The test-reviewer SubagentHandback send line cannot be graded in headless rule_meter runs because SubagentHandback is only provided to subagents.
 * [Prune coder-core SKILL.md prose and tighten word cap to 1310](notes/2026-12-06-prune-coder-core-skill-md-prose-and-tighten-word.md) - No intake metric reads coder-core word count directly; compliance verified via rule_meter.py regress (85/88 COMPLIED) and enforced via MAX_CODER_CORE_WORDS=1310.
 * [review_driver keeps the reviewer defect bar in reviewer prompts](notes/2026-12-06-review-driver-keeps-the-reviewer-defect-bar-in.md) - feat/review-core runs in no live session until a swap, so no intake metric reads it.
 * [review_core splits round one into two lensed code-reviewers](notes/2026-12-06-review-core-splits-round-one-into-two-lensed-code.md) - feat/review-core runs in no live session until a swap, so no intake metric reads it.

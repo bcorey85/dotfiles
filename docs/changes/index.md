@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1516 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1517 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-06, [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md).
 

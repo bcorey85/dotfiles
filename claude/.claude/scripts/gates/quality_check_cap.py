@@ -14,8 +14,11 @@ never started, so it is not recorded. Nor is a failed run whose output says it s
 exist (check_output.stopped_on_missing_path: a file list passed as one word), nor a failed run that a shell parse
 error stopped before any step ran (check_output.shell_parse_error_line), nor a failed run with no runner
 summary whose output shows the tool could not start or an environment fault
-(check_output.failed_without_a_result). The key keeps leading `NAME=value` words, so a rerun that
-changes them is allowed.
+(check_output.failed_without_a_result). The key is the check's words after the wrappers are peeled. Leading
+`NAME=value` words stay in the key, so a rerun that changes them is allowed. `env`, `time`, `timeout`, `nice` and
+the other `command_after_wrappers` option wrappers, `uv run`, `poetry run`, `pipenv run`, `npx`, `bunx`,
+`pnpm exec`, `yarn dlx` and `systemd-run` are peeled, so a run under one of them shares the plain run's key;
+`docker exec` and `docker run` stay in the key.
 A run record keeps the run's start in a line, so an edit made while the
 check ran allows the rerun; the record's own time is the run's end. A command with a formatter that rewrites files
 (`cargo fmt`, `prettier --write`, `ruff format`...) or a git call that rewrites the tree (`git merge`, `checkout`,
@@ -64,6 +67,7 @@ from shell_command import (
     redirection_writes_file,
     segment_words,
     split_command_steps,
+    words_without_redirections,
 )
 from shell_directory import path_word
 from shell_statements import shell_code
@@ -90,6 +94,7 @@ LOOP_END = re.compile("^done(" + WS + "|$)")
 FOR_VALUES = re.compile("^for" + WS + r"+\w+" + WS + "+in" + WS + "+(.*)$", re.S)
 SEQ_COUNT = re.compile(r"^\$\(seq" + WS + r"+(\d+)(?:" + WS + r"+(\d+))?" + WS + r"*\)$")
 BRACE_RANGE = re.compile(r"^\{(\d+)\.\.(\d+)\}$")
+LEADING_OPENERS = re.compile(r"^(?:[({!" + SP + "]|(?:if|elif|while|until)(?=" + WS + "))+")
 CD_SEGMENT = re.compile("^cd" + WS + "+([^" + SP + "]+)$")
 LOCAL_WRAPPERS = ("time", "npx", "bunx")
 LOCAL_WRAPPER_PAIRS = (("pnpm", "exec"), ("yarn", "dlx"))
@@ -378,15 +383,19 @@ def tree_changed_since_run(cwd, run_file):
 
 
 def first_command_words(segment):
-    """The words of the step's first command, from the shell syntax tree, else from the word splitter. A leading
-    group opener and an unbalanced trailing `)` are dropped first, as a subshell step carries them."""
-    segment = re.sub(r"^[({ \t]+", "", segment)
+    """The words of the step's first command, from the shell syntax tree, else from the word splitter with its
+    redirections left out. A leading group opener, `if`/`elif`/`while`/`until`/`!` keyword and an unbalanced
+    trailing `)` are dropped first, as a loop header or subshell step carries them."""
+    segment = LEADING_OPENERS.sub("", segment)
     while segment.endswith(")") and segment.count(")") > segment.count("("):
         segment = segment[:-1].rstrip(" ")
     commands = bash_ast.ast_simple_commands(segment)
     if commands:
         return list(commands[0])
-    return list(segment_words(segment))
+    words = words_without_redirections(segment)
+    if words is None:
+        words = segment_words(segment)
+    return list(words)
 
 
 def peel_wrappers(words):
@@ -409,12 +418,6 @@ def peel_wrappers(words):
             return assignments, words
         assignments.extend(word for word in wrapper_words if script_utils.ENV_ASSIGNMENT_NAME.match(word))
         words = peeled
-
-
-def check_key_text(assignments, words):
-    """The words that name a check: the NAME=value words before the program, then the program and its arguments.
-    Every wrapper, redirection and run of blanks is gone, so a memory-capped run and the plain run share one key."""
-    return shlex.join(assignments + words)
 
 
 def writes_files(segment):
@@ -536,7 +539,7 @@ def collect_command_steps(steps, cwd, home, state_dir, agent_id):
         if not is_capped_check(peeled_command):
             continue
 
-        norm = check_key_text(assignments, words)
+        norm = shlex.join(assignments + words)
         key = str(cksum((norm + "\n" + cwd).encode("utf-8", "surrogateescape")))
         run_file = run_file_for(state_dir, key, agent_id)
         in_repeat_loop = bool(loop_kinds) and loop_kinds[-1] == "repeat"

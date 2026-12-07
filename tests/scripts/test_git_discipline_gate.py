@@ -953,7 +953,9 @@ PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last rev
 
 class PushReviewedTreeTest(GateCaseBase):
     """Rule 8: a push or a new pull request passes only when the repo's HEAD code matches a recorded review credit,
-    notes paths left out; a repo with no credit passes."""
+    notes paths left out. In a repo with no credit row, the gate refuses a push or pull request that adds code,
+    through review_credit.unreviewed_push (the decision push_branch uses); an unreadable base passes, and so does a
+    push that does not send the checked-out branch."""
 
     def setUp(self):
         super().setUp()
@@ -994,6 +996,10 @@ class PushReviewedTreeTest(GateCaseBase):
         self.write("scratch.txt", "not pushed\n")
         self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
         self.assert_allowed("gh pr create --fill", cwd=self.repo)
+
+    def test_push_by_git_dir_reads_the_review_record_of_that_repo(self):
+        self.review_then_commit()
+        self.assert_allowed(f"git --git-dir={self.repo / '.git'} push origin HEAD", cwd=self.tmp)
 
     def test_push_passes_after_a_review_of_a_committed_branch(self):
         self.write("app.py", "print('c')\n")
@@ -1049,11 +1055,54 @@ class PushReviewedTreeTest(GateCaseBase):
         self.commit("notes")
         self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
 
-    def test_push_passes_in_a_repo_with_no_review_record(self):
+    def test_push_is_denied_in_a_repo_with_no_review_record_when_it_changes_code(self):
         self.write("app.py", "print('never reviewed')\n")
         self.commit("work")
-        self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
-        self.assert_allowed("gh pr create --fill", cwd=self.repo)
+        denied = "[git-discipline-gate] no review is recorded for this branch and it changes code"
+        self.assert_denied("git push -u origin HEAD", denied, cwd=self.repo)
+        self.assert_denied("gh pr create --fill", denied, cwd=self.repo)
+
+    def test_a_deletion_passes_in_a_repo_with_no_review_record_that_changes_code(self):
+        self.write("app.py", "print('never reviewed')\n")
+        self.commit("work")
+        self.assert_allowed("git push origin --delete stale-branch", cwd=self.repo)
+
+    def test_docs_only_push_over_the_tracking_ref_passes_with_no_review_record(self):
+        self.write("app.py", "print('already pushed')\n")
+        self.commit("work")
+        self.git("update-ref", "refs/remotes/origin/feature", "HEAD")
+        self.write("docs/plan.md", "# plan\n")
+        self.commit("notes")
+        self.assert_allowed("git push", cwd=self.repo)
+
+    def test_pull_request_for_a_pushed_branch_with_code_is_refused_with_no_review_record(self):
+        self.write("app.py", "print('already pushed')\n")
+        self.commit("work")
+        self.git("update-ref", "refs/remotes/origin/feature", "HEAD")
+        self.assert_denied("gh pr create --fill", "[git-discipline-gate] no review is recorded", cwd=self.repo)
+
+    def test_direct_edit_default_branch_push_passes_with_no_review_record(self):
+        self.repo = self.repo_on("master", claude_md=DIRECT_EDIT)
+        self.commit("base")
+        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        self.write("app.py", "print('direct')\n")
+        self.commit("work")
+        self.assert_allowed("git push", cwd=self.repo)
+
+    def test_chained_commit_and_push_judges_the_work_tree_with_no_review_record(self):
+        self.write("app.py", "print('uncommitted')\n")
+        git_dir = f"git --git-dir={self.repo / '.git'}"
+        rows = [
+            ("git commit -m x -- app.py && git push origin HEAD", self.repo),
+            (f"{git_dir} commit -am x && {git_dir} push origin HEAD", self.tmp),
+        ]
+        for command, cwd in rows:
+            with self.subTest(command=command):
+                self.assert_denied(command, "[git-discipline-gate] no review is recorded", cwd=cwd)
+
+    def test_chained_ref_mover_before_push_is_refused_with_no_review_record(self):
+        self.assert_denied("git merge origin/main && git push origin HEAD",
+                           "[git-discipline-gate] git push chained after git ", cwd=self.repo)
 
 
 class DirectoryEmptyingGateTest(GateCaseBase):

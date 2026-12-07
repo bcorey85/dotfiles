@@ -28,11 +28,12 @@
      Rule 7 passes a linked worktree; bash-safety-gate.sh still denies the
      plain spellings (`git push --force`, `git reset --hard`, ...) everywhere, linked worktrees included
   8. git push, and gh pr create in the hook's cwd, when review_credit.check_credit reports the repo's code changed
-     since the last credited review; a repo with no credit passes. Order: no credit passes; a `commit` earlier in
-     the same folder judges `check_credit(dir, target=None)` and denies unless matched; an earlier merge, rebase,
-     pull or cherry-pick denies; else `check_credit(dir)` denies when changed. Suites-on-GitHub lane pushes go
-     through `tools/push_branch.py` instead of raw `git push`. A denied push the gate could not place says which
-     folder it judged.
+     since the last credited review, or, in a repo with no credit row, when review_credit.unreviewed_push
+     refuses it (push_branch's decision; an unreadable base passes, and so does a push that does not send the
+     checked-out branch; a pull request is judged against the base, not the tracking ref). Order: an earlier merge,
+     rebase, pull or cherry-pick in the same folder denies; a `commit` earlier there judges the work tree; else
+     HEAD. Suites-on-GitHub lane pushes go through `tools/push_branch.py` instead of raw `git push`. A denied push
+     the gate could not place says which folder it judged.
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -526,10 +527,10 @@ def check_directory_emptying(command, payload_cwd):
                     f"can run `rm -r {shlex.quote(folder)}` themselves.")
 
 
-def push_denial(directory, call):
-    """The rule 8 denial text for the folder judged. A push the gate could not place also says why, which folder it
-    judged, and the form the gate can place."""
-    text = PUSH_UNREVIEWED_DENIED
+def push_denial(directory, call, problem=None):
+    """The rule 8 denial text for the folder judged, with review_credit's `problem` when it gave one. A push the gate
+    could not place also says why, which folder it judged, and the form the gate can place."""
+    text = PUSH_UNREVIEWED_DENIED if problem is None else f"[git-discipline-gate] {problem}"
     if suites_on_github.read_setting().on:
         command = suites_on_github.push_branch_command(directory)
         text = f"{text}. {PUSH_BRANCH_HINT.format(command=command)}"
@@ -614,29 +615,55 @@ def earlier_ref_mover_in_repo(call, calls, folder):
 
 
 def check_push_reviewed(calls, judged_pushes):
-    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last credited review.
-    A repo with no credit passes. `gh pr create` is judged at the hook's cwd, with no call. A push chained
-    after `merge`/`rebase`/`cherry-pick`/`pull` in a repo with credit is refused so the push runs as its own command;
-    a push chained after `commit` is judged on the working tree it will commit."""
+    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last credited review,
+    or, in a repo with no credit row, code that review_credit.unreviewed_push refuses on a push that sends the
+    checked-out branch. `gh pr create` is judged at the hook's cwd, with no call, against the base rather than the
+    tracking ref. A push chained after `merge`/`rebase`/`cherry-pick`/`pull` is refused so the push runs as its
+    own command; a push chained after `commit` is judged on the working tree it will commit."""
     for directory, call in judged_pushes:
-        credit = review_credit.check_credit(directory)
-        if credit.status == review_credit.CREDIT_NO_RECORD:
-            continue
+        folder = directory
         if call is not None:
             folder = repo_folder_of_call(call, directory)
-            mover = earlier_ref_mover_in_repo(call, calls, folder)
-            if mover in REF_MOVING_COMMANDS:
-                raise DenyError(f"[git-discipline-gate] git push chained after git {mover} in the same command is "
-                                f"blocked: the gate reads HEAD before {mover} runs, so it cannot verify the updated "
-                                f"tree. Run `git push` as its own command after git {mover} finishes.")
-            if mover == "commit":
-                work_tree_credit = review_credit.check_credit(folder, target=None)
-                if work_tree_credit.status == review_credit.CREDIT_MATCHED:
-                    continue
-                raise DenyError(push_denial(directory, call))
-        if credit.status != review_credit.CREDIT_CHANGED:
-            continue
-        raise DenyError(push_denial(directory, call))
+        credit = review_credit.check_credit(folder)
+        target = judged_target(calls, call, folder)
+        if credit.status == review_credit.CREDIT_NO_RECORD:
+            check_unrecorded_push(folder, call, target)
+        else:
+            check_recorded_push(folder, call, target, credit)
+
+
+def judged_target(calls, call, folder):
+    """The tree rule 8 judges: "HEAD", or None (the work tree) when a `commit` runs earlier in the same folder."""
+    if call is None:
+        return "HEAD"
+    mover = earlier_ref_mover_in_repo(call, calls, folder)
+    if mover in REF_MOVING_COMMANDS:
+        raise DenyError(f"[git-discipline-gate] git push chained after git {mover} in the same command is "
+                        f"blocked: the gate reads HEAD before {mover} runs, so it cannot verify the updated "
+                        f"tree. Run `git push` as its own command after git {mover} finishes.")
+    if mover == "commit":
+        return None
+    return "HEAD"
+
+
+def check_unrecorded_push(folder, call, target):
+    if call is not None and not push_sends_checked_out_branch(call, folder):
+        return
+    is_push = call is not None
+    unreviewed = review_credit.unreviewed_push(folder, target=target, over_upstream=is_push)
+    # Fail-open on an unreadable base: a repo with no base ref still pushes raw; push_branch refuses it.
+    if unreviewed.problem and unreviewed.readable:
+        raise DenyError(push_denial(folder, call, unreviewed.problem))
+
+
+def check_recorded_push(folder, call, target, credit):
+    if target is None:
+        work_tree_credit = review_credit.check_credit(folder, target=None)
+        if work_tree_credit.status != review_credit.CREDIT_MATCHED:
+            raise DenyError(push_denial(folder, call))
+        return
+    if credit.status == review_credit.CREDIT_CHANGED:
+        raise DenyError(push_denial(folder, call))
 
 
 def moved_head_before(call, calls, folder):

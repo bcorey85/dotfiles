@@ -20,7 +20,6 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import plan_format
 import review_credit
-import reviewed_tree
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 REAL_CLAUDE = REPO_ROOT / "claude" / ".claude"
@@ -656,7 +655,7 @@ class PrepTest(VerifyBranchBase):
         self.assertIn("NOT run", self.prep().stdout)
 
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
-            self.assertTrue(reviewed_tree.record_reviewed("fix-session", self.repo))
+            self.assertTrue(review_credit.write_credit(self.repo, by="fix-session", target=None))
         done = self.prep()
 
         self.assertIn("REVIEW: ran. branch review logged on an earlier tree; a converged /review covers this tree",
@@ -665,7 +664,7 @@ class PrepTest(VerifyBranchBase):
     def test_a_converged_review_alone_does_not_count_before_any_branch_review_was_logged(self):
         self.task_dir()
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
-            self.assertTrue(reviewed_tree.record_reviewed("fix-session", self.repo))
+            self.assertTrue(review_credit.write_credit(self.repo, by="fix-session", target=None))
 
         self.assertIn("NOT run", self.prep().stdout)
 
@@ -1379,7 +1378,7 @@ class OpenAskTest(VerifyBranchBase):
         self.write("src/a.py", "print(2)\n")
         self.assertEqual(self.prep().returncode, 0)
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
-            self.assertTrue(reviewed_tree.record_reviewed("fix-session", self.repo))
+            self.assertTrue(review_credit.write_credit(self.repo, by="fix-session", target=None))
         done = self.prep()
         self.assertIn("REVIEW: ran. branch review logged on an earlier tree", done.stdout)
 

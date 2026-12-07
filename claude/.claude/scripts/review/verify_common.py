@@ -13,6 +13,7 @@ import ci_run
 import full_check_base
 import full_check_receipt
 import plan_format
+import review_credit
 import reviewed_tree
 import script_utils
 
@@ -118,26 +119,17 @@ def repo_top(cwd, timeout=None):
     return top.resolve()
 
 
-DEFAULT_BASE_REFS = ("origin/master", "origin/main", "master", "main")
-
-
 def find_base(top, override=None):
-    """(ref, mergeBaseSha). An explicit override wins; otherwise origin/master, origin/main, master, main, then the
-    remote's default branch (origin/HEAD)."""
-    if override:
-        refs = [override]
-    else:
-        refs = list(DEFAULT_BASE_REFS)
-        remote_default = script_utils.remote_default_branch(top, VerifyError)
-        if remote_default and remote_default not in refs:
-            refs.append(remote_default)
-    for ref in refs:
-        done = run(["git", "merge-base", "HEAD", ref], cwd=top)
-        if done.returncode == 0 and done.stdout.strip():
-            return ref, done.stdout.strip()
-    tried = list(refs)
-    if not override and len(refs) == len(DEFAULT_BASE_REFS):
-        tried.append("origin/HEAD (not set)")
+    """(ref, mergeBaseSha). An explicit override wins; otherwise review_credit's default base ref: the remote's
+    default branch, else the first of origin/master, origin/main, master, main that exists and is not the checked-out
+    branch."""
+    ref = override or review_credit.default_base_ref(top)
+    merge_base = None
+    if ref:
+        merge_base = review_credit.compute_merge_base(top, ref)
+    if ref and merge_base:
+        return ref, merge_base
+    tried = [override] if override else [*review_credit.FALLBACK_BASE_REFS, "origin/HEAD"]
     raise VerifyError(f"no base found (tried {', '.join(tried)}); pass --base <ref>")
 
 
@@ -179,20 +171,27 @@ def review_records_read(review):
     return "this checkout's record"
 
 
+def credit_matches(top):
+    """True when the work tree at `top` matches a recorded review credit."""
+    checked = review_credit.check_credit(top, target=None)
+    return checked.status == review_credit.CREDIT_MATCHED
+
+
 def review_state(repo, branch, fingerprint, logged_tree, top):
     """{"read", "ran", "reason"} for the context's `review`. Reads review-findings.jsonl when present; falls back to
-    the checkout's saved `logged_tree` and `reviewed_tree.shared_record_covers(top)` when the file is absent."""
+    the checkout's saved `logged_tree` and a matched `review_credit.check_credit(top, target=None)` when the file is
+    absent."""
     if _findings_path().is_file():
         ran, reason = review_ran(repo, branch, fingerprint)
         if ran:
             return {"read": True, "ran": True, "reason": reason}
-        if reason == TREE_DIFFERS_REASON and reviewed_tree.shared_record_covers(top):
+        if reason == TREE_DIFFERS_REASON and credit_matches(top):
             return {"read": True, "ran": True, "reason": COVERED_BY_COMMIT_REVIEW_REASON,
                     "coveredByCommitReview": True}
         return {"read": True, "ran": False, "reason": reason}
     if logged_tree == fingerprint:
         return {"read": False, "ran": True, "reason": "verify-log logged a review of this tree from this checkout"}
-    if logged_tree and reviewed_tree.shared_record_covers(top):
+    if logged_tree and credit_matches(top):
         return {"read": False, "ran": True, "reason": COVERED_BY_COMMIT_REVIEW_REASON,
                 "coveredByCommitReview": True}
     if logged_tree:

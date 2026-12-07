@@ -71,8 +71,15 @@ class ReviewState(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def credit_check(self, status):
+        return verify_common.review_credit.CreditCheck(status, None, None)
+
+    def patch_credit(self, status):
+        return mock.patch.object(verify_common.review_credit, "check_credit",
+                                 return_value=self.credit_check(status))
+
     def test_the_review_logged_here_counts(self):
-        with mock.patch.object(verify_common.reviewed_tree, "shared_record_covers", return_value=True):
+        with self.patch_credit(verify_common.review_credit.CREDIT_CHANGED):
             review = verify_common.review_state("some-repo", "some-branch", PLANTED_TREE, PLANTED_TREE, "/no/repo")
 
         self.assertEqual((review["read"], review["ran"]), (False, True))
@@ -84,24 +91,24 @@ class ReviewState(unittest.TestCase):
         self.assertEqual((review["read"], review["ran"]), (True, False))
 
     def test_a_review_logged_on_an_earlier_tree_counts_when_a_converged_review_covers_this_one(self):
-        with mock.patch.object(verify_common.reviewed_tree, "shared_record_covers", return_value=True) as covers:
+        with self.patch_credit(verify_common.review_credit.CREDIT_MATCHED) as covers:
             review = verify_common.review_state("some-repo", "some-branch", PLANTED_TREE, OTHER_TREE, "/the/top")
 
-        covers.assert_called_once_with("/the/top")
+        covers.assert_called_once_with("/the/top", target=None)
         self.assertEqual((review["read"], review["ran"]), (False, True))
         self.assertIn(verify_common.COVERED_BY_COMMIT_REVIEW_REASON, review["reason"])
         self.assertTrue(review["coveredByCommitReview"])
 
-    def test_a_review_logged_in_findings_on_an_earlier_tree_counts_when_shared_record_covers(self):
+    def test_a_review_logged_in_findings_on_an_earlier_tree_counts_when_credit_matches(self):
         self.findings.write_text(json.dumps(run_row(tree=OTHER_TREE)) + "\n")
-        with mock.patch.object(verify_common.reviewed_tree, "shared_record_covers", return_value=True):
+        with self.patch_credit(verify_common.review_credit.CREDIT_MATCHED):
             review = verify_common.review_state("some-repo", "some-branch", PLANTED_TREE, None, "/the/top")
 
         self.assertEqual((review["read"], review["ran"]), (True, True))
         self.assertTrue(review["coveredByCommitReview"])
 
     def test_a_converged_review_alone_does_not_count_with_no_branch_review_saved(self):
-        with mock.patch.object(verify_common.reviewed_tree, "shared_record_covers", return_value=True):
+        with self.patch_credit(verify_common.review_credit.CREDIT_MATCHED):
             review = verify_common.review_state("some-repo", "some-branch", PLANTED_TREE, None, "/the/top")
 
         self.assertEqual((review["read"], review["ran"]), (True, False))

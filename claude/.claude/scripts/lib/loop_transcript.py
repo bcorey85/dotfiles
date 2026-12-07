@@ -1,13 +1,12 @@
 """loop_transcript.py: one read of a transcript for its open background work (dispatches, resumes, shell calls and
 forked Skill runs that have not reported back), its SubagentHandback calls and its last text; the subagent meta files
-beside a transcript; the file paths its Write and Edit calls name; the text of a record, the tool calls a hook
-refused, the background fork a Skill result started, and whether a subagent was interrupted. Not a hook itself."""
+beside a transcript; the text of a record, the background fork a Skill result started, and whether a subagent was
+interrupted. Not a hook itself."""
 import json
 import pathlib
 import re
 
 import script_utils
-import transcript_time
 
 AGENT_ID = re.compile(r"agentId:\s*([A-Za-z0-9-]+)")
 ASYNC_LAUNCH = "Async agent launched"
@@ -46,7 +45,7 @@ class LoopTranscript:
     def __init__(self, path):
         self.path = str(path)
         self.died = {}  # agent id -> whether its own transcript ends on an API error
-        self.prompt, self.last_text = None, ""
+        self.last_text = ""
         self.last_text_line = None  # the transcript line of last_text, None before any text
         self.dispatch_ids = set()  # tool_use_ids of the Agent dispatches
         self.results = {}  # dispatch tool_use_id -> the text of its tool_result
@@ -84,9 +83,6 @@ class LoopTranscript:
 
     def read_record(self, n, rec):
         content = (rec.get("message") or {}).get("content")
-        if self.prompt is None and rec.get("type") == "user":
-            self.prompt = text_of(content)
-
         carrier = text_of(content) if rec.get("type") == "user" else ""
         carrier += " " + str((rec.get("attachment") or {}).get("prompt") or "")
         self.read_reports(n, carrier)
@@ -298,66 +294,6 @@ def agent_finished(transcript_path):
 
 
 WRITE_TOOL_NAMES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
-
-
-def written_paths(transcript_path, since=None, succeeded_only=False):
-    """The file paths a transcript's Write, Edit, MultiEdit and NotebookEdit calls name, as written in the calls.
-    With `since` (epoch seconds), only calls whose record `timestamp` is later count; a record with no parsable
-    timestamp counts for none. With `succeeded_only`, a call whose tool_result has `is_error` true is left out; a
-    call with no result counts, since one cut off mid-write may have written."""
-    paths_by_call = {}
-    refused_ids = set()
-    with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
-        for line in transcript:
-            refused_ids.update(refused_call_ids(line))
-            if since is not None and not recorded_after(line, since):
-                continue
-            for call_id, found in call_paths_by_id(line):
-                paths_by_call.setdefault(call_id, set()).update(found)
-    paths = set()
-    for call_id, found in paths_by_call.items():
-        if succeeded_only and call_id in refused_ids:
-            continue
-        paths.update(found)
-    return paths
-
-
-def refused_call_ids(line):
-    """The tool_use ids whose tool_result blocks on this transcript line have `is_error` true."""
-    record = script_utils.transcript_record(line) if '"tool_result"' in line else None
-    if not record or not script_utils.makes_own_calls(record):
-        return []
-    results = script_utils.record_blocks(record, "tool_result")
-    return [block.get("tool_use_id") for block in results if block.get("is_error")]
-
-
-def call_paths_by_id(line):
-    """The (tool_use id, file paths) of each Write, Edit, MultiEdit and NotebookEdit call on one transcript line
-    that names a path. A call with no id gets a key of its own."""
-    record = script_utils.transcript_record(line) if '"tool_use"' in line else None
-    if not record or not script_utils.makes_own_calls(record):
-        return []
-    calls = []
-    for block in script_utils.record_blocks(record, "tool_use"):
-        if block.get("name") not in WRITE_TOOL_NAMES:
-            continue
-        found = input_paths(script_utils.block_input(block))
-        if found:
-            calls.append((block.get("id") or object(), found))
-    return calls
-
-
-def recorded_after(line, since):
-    """Whether the transcript record on this line has an ISO 8601 `timestamp` later than `since` (epoch seconds)."""
-    record = script_utils.transcript_record(line)
-    timestamp = record.get("timestamp") if record else None
-    if not isinstance(timestamp, str):
-        return False
-    try:
-        epoch = transcript_time.epoch_of_timestamp(timestamp)
-    except ValueError:
-        return False
-    return epoch > since
 
 
 def input_paths(tool_input):

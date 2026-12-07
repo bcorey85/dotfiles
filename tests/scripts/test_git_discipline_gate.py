@@ -1081,6 +1081,15 @@ class PushReviewedTreeTest(GateCaseBase):
         self.git("update-ref", "refs/remotes/origin/feature", "HEAD")
         self.assert_denied("gh pr create --fill", "[git-discipline-gate] no review is recorded", cwd=self.repo)
 
+    def test_a_listed_branch_pushes_but_opens_no_pull_request_with_no_review_record(self):
+        self.write("app.py", "print('never reviewed')\n")
+        self.commit("work")
+        local_file = self.tmp / ".claude" / "CLAUDE.local.md"
+        local_file.parent.mkdir(exist_ok=True)
+        local_file.write_text(f"Push without review ({self.repo.name}): feature\n")
+        self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
+        self.assert_denied("gh pr create --fill", "[git-discipline-gate] no review is recorded", cwd=self.repo)
+
     def test_direct_edit_default_branch_push_passes_with_no_review_record(self):
         self.repo = self.repo_on("master", claude_md=DIRECT_EDIT)
         self.commit("base")

@@ -1,5 +1,5 @@
-"""A repo's quality check, and whether CI runs its full suite, named in the machine-local `CLAUDE.local.md`, never in
-the repo.
+"""A repo's quality check, whether CI runs its full suite, and the branches that push without review, named in the
+machine-local `CLAUDE.local.md`, never in the repo.
 
 One entry per line: ``Quality check (<repo name>): `<command>` ``, `Full suite (<repo name>): CI` or
 `Push without review (<repo name>): <branch>[, <branch>]`, as a bare line or a list item. The repo name is the folder

@@ -14,7 +14,7 @@ asked: "2026-12-07: named branches of a personal repo may push with no review cr
 
 ## Change
 
-`lib/local_check.py` reads a new entry, `Push without review (<repo name>): <branch>[, <branch>]`, keyed on the main checkout's folder name like the other entries. `review_credit.unreviewed_push` (shared by push_branch and git_discipline_gate rule 8) lets a listed branch go with `allowed_by` `listed-unreviewed-branch`; push_branch reports that as its reason. A repo with credit rows, a changed credit, and the protected or default-branch refusal are untouched.
+`lib/local_check.py` reads a new entry, `Push without review (<repo name>): <branch>[, <branch>]`, keyed on the main checkout's folder name like the other entries. `review_credit.unreviewed_push` (shared by push_branch and git_discipline_gate rule 8) lets a listed branch push with `allowed_by` `listed-unreviewed-branch`; push_branch reports that as its reason. `gh pr create` from a listed branch is still judged against the base. A repo with credit rows, a changed credit, and the protected or default-branch refusal are untouched.
 
 ## Evidence
 

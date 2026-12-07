@@ -164,7 +164,7 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
     `base_ref`, and a push that adds no code, may go. A branch with a `<remote>/<branch>` tracking ref is judged on
     what the push adds over it; one without, or any branch with `over_upstream` False (a pull request), is judged
     against `base_ref` (None: the default base ref). A branch the repo's `Push without review` entry in the
-    machine-local CLAUDE.local.md lists (lib/local_check.py) may go too."""
+    machine-local CLAUDE.local.md lists (lib/local_check.py) may push too, but not with `over_upstream` False."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return UnreviewedPush("no review is recorded and the folder is not a git repository", False)
@@ -173,7 +173,7 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
     if branch and not base_ref and pushes_default_branch(top, remote, branch, timeout=timeout):
         return UnreviewedPush(None, True)
     listed_branches = local_check.local_unreviewed_push_branches(top)
-    if branch and branch in listed_branches:
+    if over_upstream and branch and branch in listed_branches:
         return UnreviewedPush(None, True, LISTED_UNREVIEWED_BRANCH)
     tracking_ref = f"refs/remotes/{remote}/{branch}"
     has_upstream = over_upstream and bool(branch) and _ref_exists(top, tracking_ref, timeout=timeout)

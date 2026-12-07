@@ -161,6 +161,11 @@ class PushBranchCli(PushBranchBase):
         self.assertEqual(code, 1, res)
         self.assertFalse(res["allowed"])
 
+        local_file.write_text(f"Push without review ({self.repo.name}): sprint/other\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 1, res)
+        self.assertFalse(res["allowed"])
+
         local_file.write_text(f"Push without review ({self.repo.name}): sprint/listed\n", encoding="utf-8")
         code, res = self.run_push(str(self.repo), "--dry-run")
         self.assertEqual(code, 0, res)

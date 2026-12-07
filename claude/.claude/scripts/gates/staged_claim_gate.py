@@ -55,6 +55,7 @@ import overload_retry
 import permission_question
 import script_utils
 import stop_block
+import turn_end_state
 from git_calls import git_calls, joined_directory
 from message_text import without_quoted_spans
 
@@ -266,6 +267,7 @@ def main():
     hook = json.load(sys.stdin)
     if hook.get("stop_hook_active"):
         return
+    state = turn_end_state.read_state(hook.get("transcript_path"))
     message = hook.get("last_assistant_message") or ""
 
     reasons = [guarded("staged_claim_reason", staged_claim_reason, hook, message)]
@@ -275,7 +277,7 @@ def main():
         announced = guarded("announced_step", announced_step.announced_step, message, hook.get("transcript_path"))
         if announced:
             reasons.append(f'{announced_step.REASON} Flagged line: "{announced}"')
-        retry = guarded("overload_retry", overload_retry.retry_reason, hook.get("transcript_path"))
+        retry = guarded("overload_retry", overload_retry.retry_reason, state)
         reasons.append(retry)
     if hook.get("hook_event_name") == "SubagentStop":
         reasons.append(guarded("fork_review", fork_review.missing_review_reason, hook))

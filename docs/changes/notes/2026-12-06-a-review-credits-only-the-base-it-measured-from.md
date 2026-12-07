@@ -20,6 +20,7 @@ asked: "2026-12-06 close-branch review of #99: a review measured from HEAD gave 
 - The round-cap refusal and, under the suites-on-GitHub setting, the gate's push denial name push_branch.py.
 - suites_on_github.push_branch_command owns that printed command.
 - A credit row whose stored merge base is not in HEAD's history is skipped when no base is given.
+- A narrow base folded with a later master merge has several merge bases with HEAD; every one must predate the branch start for whole-branch credit.
 
 ## Evidence
 

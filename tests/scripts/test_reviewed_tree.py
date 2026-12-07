@@ -26,6 +26,11 @@ def git(top, *args):
                    capture_output=True)
 
 
+def git_text(top, *args):
+    finished = subprocess.run(["git", *args], cwd=top, check=True, capture_output=True, text=True)
+    return finished.stdout.strip()
+
+
 def write(top, name, content):
     (pathlib.Path(top) / name).write_text(content)
 
@@ -245,6 +250,21 @@ class WholeBranchBaseRefTest(RepoCase):
     def test_no_base_gives_the_default_ref(self):
         found = self.review_credit.whole_branch_base_ref(self.repo, None)
         self.assertEqual(found, "master")
+
+    def test_a_narrow_base_folded_with_a_later_master_merge_gives_itself(self):
+        git(self.repo, "checkout", "-q", "master")
+        write(self.repo, "m.txt", "master\n")
+        git(self.repo, "add", "m.txt")
+        git(self.repo, "commit", "-q", "-m", "master moves")
+        git(self.repo, "checkout", "-q", "feature")
+        git(self.repo, "merge", "-q", "--no-edit", "master")
+        narrow_tree = git_text(self.repo, "rev-parse", "HEAD~1^{tree}")
+        folded = git_text(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit-tree",
+                          narrow_tree, "-p", "HEAD~2", "-p", "master", "-m", "folded")
+
+        found = self.review_credit.whole_branch_base_ref(self.repo, folded)
+
+        self.assertEqual(found, folded)
 
 
 class PushCreditStateTest(unittest.TestCase):

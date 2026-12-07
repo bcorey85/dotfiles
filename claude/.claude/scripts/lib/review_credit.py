@@ -147,13 +147,16 @@ def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS):
     default_ref = default_base_ref(top, timeout=timeout)
     if not base_ref or not default_ref:
         return base_ref or default_ref
-    reviewed_from = compute_merge_base(top, base_ref, timeout=timeout)
+    # A folded base with a later merge of the default ref has several best merge bases; every one must predate
+    # the branch start, or the review is narrower than the branch.
+    reviewed_from = script_utils.git_output(top, "merge-base", "--all", base_ref, "HEAD", timeout=timeout)
     branch_start = compute_merge_base(top, default_ref, timeout=timeout)
-    if reviewed_from is None or branch_start is None:
+    if not reviewed_from or branch_start is None:
         return base_ref
-    if script_utils.is_ancestor(top, reviewed_from, branch_start, timeout=timeout):
-        return default_ref
-    return base_ref
+    for commit in reviewed_from.split():
+        if not script_utils.is_ancestor(top, commit, branch_start, timeout=timeout):
+            return base_ref
+    return default_ref
 
 
 def write_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=None,

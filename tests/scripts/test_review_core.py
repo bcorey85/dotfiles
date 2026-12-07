@@ -286,6 +286,23 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
             scope = json.load(handle)["scope_files"]
         self.assertNotIn("tests/test_app.py", scope)
 
+    def test_fix_pass_that_deletes_an_empty_test_file_has_it_put_back(self):
+        root, repo = self.make_repo({"tests/__init__.py": ""})
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        os.remove(os.path.join(repo, "tests/__init__.py"))
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["reverted_outside_scope"], ["tests/__init__.py"])
+        self.assertTrue(os.path.exists(os.path.join(repo, "tests/__init__.py")))
+
     def test_round_one_fix_outside_the_diff_survives_round_two(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

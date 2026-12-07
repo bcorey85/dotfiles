@@ -6,7 +6,7 @@ description: "The review loop keeps a test file a fix pass adds or grows, and re
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-06T19:39:47-06:00"}
 seq: 32
 kind: "fix"
-components: ["shared/review-loop"]
+components: ["script/review-core"]
 evidence: ["session"]
 watches: []
 test: "tests/scripts/test_review_core.py::ReviewCoreFailureClassesTest.test_fix_pass_test_file_for_its_finding_is_kept_and_joins_the_scope"

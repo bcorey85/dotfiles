@@ -26,8 +26,8 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 0 |
 | script/quality-check-cap | 25 | 0 |
+| script/review-core | 25 | 25 |
 | script/pull-keep-index | 24 | 0 |
-| script/review-core | 24 | 24 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 2 |
 | skill/code | 23 | 2 |
@@ -169,7 +169,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/user-prompts | 2 | 0 |
 | script/verify-branch | 2 | 0 |
 | script/waiting-review-launch | 2 | 0 |
-| shared/review-loop | 2 | 1 |
 | skill/branch-recap | 2 | 0 |
 | skill/close-branch | 2 | 0 |
 | skill/test-audit | 2 | 0 |
@@ -302,6 +301,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | shared/cut-off-turn | 1 | 0 |
 | shared/herdr-agents | 1 | 0 |
 | shared/review-fork-run | 1 | 0 |
+| shared/review-loop | 1 | 0 |
 | shared/reviewer-calibration | 1 | 0 |
 | skill/adr | 1 | 0 |
 | skill/architect-core | 1 | 0 |

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1525 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1527 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Drop the git commit -n deny globs that git-discipline-gate already covers](notes/2026-12-06-drop-the-git-commit-n-deny-globs-that-git.md).
+Latest change: 2026-12-06, [Memory-cap rewrite caps every plain test step in a chained command](notes/2026-12-06-memory-cap-rewrite-caps-every-plain-test-step-in-a.md).
 
 ## Top gains
 

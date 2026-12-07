@@ -14,7 +14,7 @@ asked: "2026-12-06: scripts were deleted and re-added several times, so one call
 
 ## Change
 
-`tools/callers.py <path-or-name>` lists each reference to a script, with file:line, across the three toolkit repos: hidden folders, tests, settings hooks, workflows, imports, and both spellings of the stem. It marks each hit live or removable-with-it (the script itself, or a test named for it that imports no other script beside it). `callers.py --staged` checks every script the staged commit deletes, and `.githooks/pre-commit` runs it, fail-closed. The script-rules doc points its caller search at the command.
+`tools/callers.py <path-or-name>` lists each reference to a script, with file:line, across the three toolkit repos: hidden folders, tests, settings hooks, workflows, imports, and both spellings of the stem. It marks each hit live or removable-with-it (the script itself, or a test named for it that imports no other script beside it). `callers.py --staged` checks every script the staged commit deletes, and `.githooks/pre-commit` runs it, fail-closed. The script-rules doc points its caller search at the command, and scripts/CLAUDE.md names it as the owner.
 
 ## Evidence
 

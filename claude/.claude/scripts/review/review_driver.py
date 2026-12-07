@@ -351,9 +351,8 @@ def exit_if_checkout_held(repo):
 def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
     """One fix pass: on the round's fix findings, or on a fix_checks action on the failing check's output."""
     fixes = action.get("fixes", [])
-    issues = [review_core.finding_text(finding) for finding in fixes]
-    if action["action"] == "fix_checks":
-        issues = [f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"]
+    issues = [review_core.finding_text(finding) for finding in fixes] or [
+        f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"]
     list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
     prompt = fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)
@@ -568,9 +567,9 @@ def drive_review(
 
 def credit_refusal(action, repo):
     """None when the loop's last action earns the review credit, else why it does not. Every credited ending
-    needs a valid full-check receipt for the final tree: at the round cap a passed one, or a green local suite or GitHub
-    test run on a tree the setting skipped; else any the live loop's hand-back gate accepts (one the setting or a CI
-    gate satisfied counts)."""
+    needs a valid full-check receipt for the final tree: at the round cap a passed one or a CI gate, or a green
+    local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate accepts
+    (one the setting or a CI gate satisfied counts)."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:

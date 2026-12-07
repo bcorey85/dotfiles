@@ -2,19 +2,19 @@
 type: "Change"
 change_type: "fixed"
 title: "A round-capped review credits a satisfied CI-gate full check"
-description: "At the round cap, review_driver credits any satisfied full-check receipt for the final tree, so a full_check --ci-gate run that verifies the tree earns the credit; a caller's skip still does not."
+description: "At the round cap, review_driver credits a passed full check or a full_check --ci-gate run that verifies the final tree; full_check marks the CI-gate receipt with ci_gate."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-07T07:12:50-06:00"}
 seq: 3
 kind: "fix"
-components: ["script/review-driver"]
+components: ["script/review-driver", "script/full-check"]
 evidence: ["judgment"]
 watches: []
-test: ""
+test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest.test_round_cap_is_credited_on_a_ci_gate_check_and_refused_on_a_check_that_found_nothing_to_run"
 ---
 
 ## Change
 
-`round_cap_coverage_problem` no longer asks for the result `passed`. A valid, satisfied, unskipped receipt covers the final tree, which a `--ci-gate` run that verifies the tree is. The suites-on-GitHub setting skip keeps its suite-or-CI rule; a caller's skip is still refused.
+`full_check.py` writes `ci_gate: true` on the receipt of a run a caller ruled the test gate. `round_cap_coverage_problem` credits a round-capped tree on a passed receipt or a satisfied CI-gate one. Any other satisfied result (no check found, lint only, expected red) and a caller's skip are still refused; the suites-on-GitHub setting skip keeps its suite-or-CI rule.
 
 ## Evidence
 

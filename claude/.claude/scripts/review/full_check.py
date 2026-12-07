@@ -359,7 +359,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         if run_id:
             details["tree"] = checked_tree_fingerprint(repo, log)
             full_check_receipt.write_finished_row(repo, run_id, result, exit_code, result == NOT_RUN_TIMEOUT, in_ci,
-                                                  satisfied, details["tree"], log, is_skipped, skipped_by)
+                                                  satisfied, details["tree"], log, is_skipped, skipped_by,
+                                                  ci_gate=bool(ci_run))
         return result, tail, details
 
     early = pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped)

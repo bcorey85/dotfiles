@@ -334,6 +334,23 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(credited["credit"], "recorded")
 
+    def test_round_cap_is_credited_on_a_ci_gate_check_and_refused_on_a_check_that_found_nothing_to_run(self):
+        root, repo = self.round_capped_setting_skipped_repo()
+        env = self.scripted_env(root)
+        tree = full_check_receipt.current_tree(repo)
+        cases = (("not run (no check found; the coder's scoped tests stand)", False, False),
+                 ("not run (CI gate: https://example.test/runs/7)", True, True))
+        for result, ci_gate, credited in cases:
+            with self.subTest(result=result):
+                run_id = full_check_receipt.write_started_row(repo, None, None)
+                full_check_receipt.write_finished_row(repo, run_id, result, 0, False, ci_gate, True, tree, "",
+                                                      ci_gate=ci_gate)
+
+                ended = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
+
+                self.assertEqual(ended["reason"], "max_rounds_reached")
+                self.assertIs(ended["credit"] == "recorded", credited)
+
     def test_round_cap_on_a_setting_skipped_check_is_credited_when_a_green_github_run_covers_head(self):
         root, repo = self.round_capped_setting_skipped_repo()
         subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",

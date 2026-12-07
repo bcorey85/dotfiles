@@ -31,7 +31,8 @@ block on a plan path held as data in an agent-evals script, where the edit had l
 
 ## Result
 
-Phase 1: the gate, source_text, sweep, shell-statement and review-fix test files pass unchanged (278 tests).
+Phase 1: the gate, source_text, sweep, shell-statement and review-fix test files pass unchanged (278 tests). The old
+marker search reuses the new test-name split, so the repo has one copy of that loop.
 
 ## Watch
 

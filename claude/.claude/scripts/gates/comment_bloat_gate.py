@@ -171,18 +171,8 @@ def searchable_text(line, style=None):
     """The line with string text removed from the code part, except the name given to each test-name call, plus the raw
     trailing comment. style is the file's comment style (see source_text.comment_style_of)."""
     code, comment = source_text.split_trailing_comment(line, style)
-    kept = []
-    position = 0
-    for call in TEST_NAME_CALL.finditer(code):
-        if call.start() < position:
-            continue
-        opens_list = call.group().endswith("[")
-        name = (TEST_ID_LIST_TAIL if opens_list else source_text.STRING_LITERAL).match(code, call.end())
-        name_end = name.end() if name else call.end()
-        kept.append(source_text.without_string_text(code[position:call.start()]) + code[call.start():name_end])
-        position = name_end
-    kept.append(source_text.without_string_text(code[position:]))
-    return "".join(kept) + comment
+    general_text, _names_text = split_test_names(code)
+    return general_text + comment
 
 
 def comment_numbers_of(file_lines, style):

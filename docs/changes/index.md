@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1517 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1518 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md).
+Latest change: 2026-12-06, [Hillclimb reader-brief drops --quote heredoc and agy settings allows hillclimb tools](notes/2026-12-06-hillclimb-reader-brief-drops-quote-heredoc-and-agy.md).
 
 ## Top gains
 

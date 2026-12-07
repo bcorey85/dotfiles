@@ -17,7 +17,7 @@ unmeasured: "No intake metric reads the gate's stop text."
 
 ## Change
 
-`merge_gate.py` `user_line` now prints `user: <lane> stopped at the paths or excluded check, which the gate does not clear; the land_lane.py line lands it: <command>`. The old text said the lane needed the user's approval.
+`merge_gate.py` `user_line` now prints `user: <lane> stopped at the <failed check(s)>, which the gate does not clear; the land_lane.py line lands it: <command>`, naming only the user checks (paths, excluded) that failed. The old text said the lane needed the user's approval.
 
 ## Evidence
 

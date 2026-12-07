@@ -431,8 +431,21 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
             self.assertEqual(review_credit.check_credit(repo).status, review_credit.CREDIT_CHANGED)
             self.assertEqual(driver.default_base(repo)[0], merge_base)
-            self.assertEqual(driver.start_base(repo, None, ""), driver.resolved_base(repo, merge_base).used)
-            self.assertNotEqual(driver.start_base(repo, None, ""), "HEAD")
+            started = driver.start_base(repo, None, "")
+            resolved = driver.resolved_base(repo, merge_base).used
+            self.assertNotEqual(started, "HEAD")
+            # The fold writes a new commit on each call, so its sha varies with the commit time. Compare what the
+            # review measures from: the base tree and the files that differ from HEAD.
+            def tree_of(commit):
+                return subprocess.run([*git, "rev-parse", f"{commit}^{{tree}}"], check=True, capture_output=True,
+                                      text=True).stdout
+
+            def changed_since(commit):
+                return subprocess.run([*git, "diff", "--name-only", commit], check=True, capture_output=True,
+                                      text=True).stdout
+
+            self.assertEqual(tree_of(started), tree_of(resolved))
+            self.assertEqual(changed_since(started), changed_since(resolved))
 
     def test_review_skill_runs_the_driver_with_its_flags_and_maps_base(self):
         skill = (CLAUDE_DIR / "skills" / "review" / "SKILL.md").read_text(encoding="utf-8")

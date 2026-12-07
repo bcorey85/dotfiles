@@ -3,9 +3,11 @@ a mechanical waste moment of `transcript_waste`, a failed, empty or missing resu
 run of lookup calls, a human or inbound message, the assistant text that ends a turn, an agent, message or skill call
 and its result, and a file write or commit. A reader sees each anchor with ROWS_BEFORE rows before it and ROWS_AFTER
 after it. Rows outside the run's window are no anchor. Row numbers are the line numbers `transcript_pages` prints.
-Needs `agy_transcripts`, `shell_command`, `stored_result`, `transcript_lines`, `transcript_pages` and
-`transcript_waste`."""
+Needs `agy_transcripts`, `git_commit_calls`, `loop_transcript`, `shell_command`, `stored_result`,
+`transcript_lines`, `transcript_pages` and `transcript_waste`."""
 import agy_transcripts
+import git_commit_calls
+import loop_transcript
 import shell_command
 import stored_result
 import transcript_lines
@@ -16,7 +18,6 @@ ROWS_BEFORE = 6
 ROWS_AFTER = 3
 LOOKUP_RUN_CALLS = 4
 DELEGATION_TOOLS = ("Agent", "Task", "SendMessage", "Skill")
-WRITE_TOOLS = ("Edit", "Write", "NotebookEdit", "MultiEdit")
 LOOKUP_TOOLS = ("Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "LSP")
 LOOKUP_PROGRAMS = ("cd", "rg", "grep", "cat", "sed", "ls", "find", "fd", "head", "tail", "jq", "wc", "file", "stat",
                    "tree", "which", "echo", "test", "[")
@@ -96,6 +97,12 @@ def _is_lookup_step(words):
     return program in LOOKUP_PROGRAMS
 
 
+def _commits(command):
+    if not isinstance(command, str):
+        return False
+    return any(git_commit_calls.runs_commit_call(words) for words in shell_command.step_words(command))
+
+
 def _is_quiet_hook(attachment):
     kind = attachment.get("type", "")
     if kind not in QUIET_HOOK_ATTACHMENTS:
@@ -168,7 +175,7 @@ class _Scanner:
             self.add(number, DELEGATION)
             self.delegation_ids.add(call_id)
         command = tool_input.get("command") if name == "Bash" else None
-        if name in WRITE_TOOLS or (isinstance(command, str) and "git commit" in command):
+        if name in loop_transcript.WRITE_TOOL_NAMES or _commits(command):
             self.add(number, WRITE)
 
     def _user(self, number, record):

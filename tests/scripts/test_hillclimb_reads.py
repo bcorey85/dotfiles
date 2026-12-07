@@ -472,6 +472,16 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn(f"#3 {stamp_at(0)} brand-new-kind\n", page)
         self.assertIn(f"#4 {stamp_at(0)} unfinished\n", page)
 
+    def test_a_page_prints_rows_near_an_anchor_and_one_gap_line_for_the_rest(self):
+        fillers = [assistant_row(f"filler line {number}", stamp_at(number)) for number in range(2, 21)]
+        run, _ = self.start([user_row("hello"), *fillers])
+        page = self.run_script("show", run, f"{SESSION}.jsonl", "1").stdout
+        self.assertIn("filler line 4\n", page)
+        self.assertIn("[rows #5-#13: no anchor near, not shown]\n", page)
+        self.assertNotIn("filler line 13\n", page)
+        self.assertIn("filler line 14\n", page)
+        self.assertIn("filler line 20\n", page)
+
     def test_page_range_and_bad_run_stop(self):
         run, _ = self.start()
         cases = {

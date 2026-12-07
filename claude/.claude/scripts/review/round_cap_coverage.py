@@ -1,8 +1,9 @@
 """Whether a check covers the final tree of a review loop that hit its round cap.
 
-A passed full check covers it. When the suites-on-GitHub setting skipped the full check, a green local suite run or a
-green GitHub test run on the tree covers it instead. A full check that deferred to CI is covered by green
-GitHub runs of every workflow on the tree. Imported by review_driver.py.
+A passed full check covers it, or a caller's CI gate run that verifies the tree. When the suites-on-GitHub
+setting skipped the full check, a green local suite run or a green GitHub test run on the tree covers it instead.
+A full check that deferred to CI is covered by green GitHub runs of every workflow on the tree. Imported by
+review_driver.py.
 """
 import pathlib
 import sys
@@ -51,9 +52,9 @@ def setting_skip_coverage_problem(repo):
 
 
 def round_cap_coverage_problem(repo):
-    """None when a check covers the final tree of a loop that hit the round cap: a passed full check, or, when the
-    suites-on-GitHub setting skipped it, a green local suite run or GitHub test run on the tree, or, when the full
-    check deferred to CI, green GitHub runs of every workflow on the tree. Else why none does."""
+    """None when a check covers the final tree of a loop that hit the round cap: a passed full check or CI gate, or,
+    when the suites-on-GitHub setting skipped it, a green local suite run or GitHub test run on the tree, or, when
+    the full check deferred to CI, green GitHub runs of every workflow on the tree. Else why none does."""
     if not repo:
         return NO_PASSED_CHECK
     problem, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
@@ -65,6 +66,6 @@ def round_cap_coverage_problem(repo):
         if ci_run.head_tree_runs_reason(repo):
             return NO_PASSED_CHECK
         return None
-    if finished.get("skipped") or finished.get("result") != full_check.PASSED:
+    if finished.get("skipped") or not (finished.get("result") == full_check.PASSED or finished.get("ci_gate")):
         return NO_PASSED_CHECK
     return None

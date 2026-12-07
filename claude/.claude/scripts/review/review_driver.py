@@ -354,16 +354,19 @@ def exit_if_checkout_held(repo):
 
 
 def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
-    list_dir = os.path.join(tmpdir, f"fix-round-{action['round']}")
+    """One fix pass: on the round's fix findings, or on a fix_checks action on the failing check's output."""
+    fixes = action.get("fixes", [])
+    issues = [review_core.finding_text(finding) for finding in fixes] or [
+        f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"]
+    list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
-    issues = [f"{f['file']}:{f['line']} {f['title']}: {f['detail']}" for f in action["fixes"]]
     prompt = fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)
     exit_if_checkout_held(repo)
     report = invoke_harness(harness, repo, prompt, **coder_opts)
     exit_if_checkout_held(repo)
     report_text = report if isinstance(report, str) else json.dumps(report)
     skips_file = os.path.join(list_dir, "skipped.json")
-    script_utils.write_text_atomically(skips_file, json.dumps({"skipped": skipped_fixes(report_text, action["fixes"])}))
+    script_utils.write_text_atomically(skips_file, json.dumps({"skipped": skipped_fixes(report_text, fixes)}))
     format_review_files(repo, state_path)
     _, ver = run_core("verify", "--state", state_path, "--skipped", skips_file)
     return ver["next"]
@@ -422,7 +425,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
 
 
 def rule_asks_prompt(asks, notes=None):
-    bullets = "\n".join(f"- [{a['id']}] {a['file']}:{a['line']} {a['title']}: {a['detail']}" for a in asks)
+    bullets = "\n".join(f"- [{ask['id']}] {review_core.finding_text(ask)}" for ask in asks)
     note_line = f"\nCaller notes: {notes}\n" if notes else ""
     return (
         "Nobody is at the keyboard: decide each review ask on its own merits from the codebase and diff."
@@ -503,19 +506,6 @@ def start_action(
     return step["next"]
 
 
-def run_fix_checks_step(harness, repo, action, coder_opts, state_path, tmpdir, agents_dir):
-    list_dir = os.path.join(tmpdir, f"fix-checks-round-{action['round']}")
-    os.makedirs(list_dir, exist_ok=True)
-    issue = f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"
-    prompt = fix_prompt(repo, [issue], action, list_dir, agents_dir=agents_dir)
-    exit_if_checkout_held(repo)
-    invoke_harness(harness, repo, prompt, **coder_opts)
-    exit_if_checkout_held(repo)
-    format_review_files(repo, state_path)
-    _, ver = run_core("verify", "--state", state_path)
-    return ver["next"]
-
-
 def drive_review(
     harness,
     repo,
@@ -572,10 +562,8 @@ def drive_review(
                 action = run_rule_asks_step(harness, repo, action, opts, state_path, user_asks)
                 if action["action"] == "ask" and all(ask["id"] in user_asks for ask in action["asks"]):
                     return action
-            elif kind == "fix":
+            elif kind in ("fix", "fix_checks"):
                 action = run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir)
-            elif kind == "fix_checks":
-                action = run_fix_checks_step(harness, repo, action, coder_opts, state_path, tmpdir, agents_dir)
             else:
                 raise RuntimeError(f"unexpected action: {kind}")
 
@@ -593,10 +581,10 @@ def ci_deferral_problem(repo):
 
 def credit_refusal(action, repo, criteria_run=False):
     """None when the loop's last action earns the review credit, else why it does not. Every credited ending
-    needs a valid full-check receipt for the final tree: at the round cap a passed one, or a green local suite or GitHub
-    test run on a tree the setting skipped; else any the live loop's hand-back gate accepts. A receipt that defers
-    to CI counts at the round cap only when every unskipped GitHub run on the tree is green; on a `--criteria` run
-    (`criteria_run`) it counts elsewhere only on the same condition."""
+    needs a valid full-check receipt for the final tree: at the round cap a passed one or a CI gate, or a green
+    local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate accepts.
+    A receipt that defers to CI counts at the round cap only when every unskipped GitHub run on the tree is green;
+    on a `--criteria` run (`criteria_run`) it counts elsewhere only on the same condition."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:

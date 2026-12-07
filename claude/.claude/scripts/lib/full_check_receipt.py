@@ -18,6 +18,7 @@ Every row carries the `run_id` of one run and a `kind`:
             `...; not verified: <reason>` and unsatisfied), or a caller or the suites-on-GitHub setting turned the check
             off (`not run (skipped by the caller)`, `not run (skipped by the suites-on-GitHub setting)`); a runner
             summary that reports failures voids an exit 0),
+            ci_gate (present, true, only on a run a caller ruled a CI run the test gate),
             skipped (present, true, only on a run the caller or the setting turned off; the review loop
             (review_driver, review_core) alone accepts such a receipt, so every other reader treats it as not run:
             SKIPPED_PROBLEM), skipped_by (`setting` on a
@@ -130,7 +131,7 @@ def write_step_row(repo, run_id, index, step, runs_tests, scope):
 
 
 def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied, tree, log, skipped=False,
-                       skipped_by=""):
+                       skipped_by="", ci_gate=False):
     """Write the finished row. `tree` is the fingerprint of the work tree after the check and its rewrites; `head` is
     the commit HEAD names when the row is written, which the fingerprint does not cover; `skipped` marks a run the
     caller or the setting turned off and `skipped_by` is `setting` for the latter; `notes_tree` is the same tree
@@ -145,6 +146,8 @@ def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied
         row["skipped"] = True
     if skipped_by:
         row["skipped_by"] = skipped_by
+    if ci_gate:
+        row["ci_gate"] = True
     append(repo, row)
 
 

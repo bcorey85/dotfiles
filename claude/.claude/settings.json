@@ -2,7 +2,6 @@
   "cleanupPeriodDays": 36500,
   "skillListingBudgetFraction": 0.0001,
   "env": {
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000",
     "ENABLE_LSP_TOOL": "1",
     "ENABLE_TOOL_SEARCH": "1"
   },

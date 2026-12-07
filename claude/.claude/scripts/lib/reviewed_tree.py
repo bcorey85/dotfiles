@@ -1,7 +1,8 @@
 """The working tree a session's converged review covered, kept per repo so a later commit of that same tree passes.
 
 A review-loop records its tree when it ends clean: the scripted loop at its hand-back
-(review_loop_packet.write_handback_rows). git_discipline_gate.py reads it back at push time (`push_review_state`).
+(review_loop_packet.write_handback_rows). git_discipline_gate.py reads it back at push time
+(`push_credit_state`, which wraps `push_review_state` and adds the branch credit).
 A tree is its fingerprint, `tree_fingerprint`: "sha256:" and the
 hash of `git diff --binary --no-renames --diff-filter=a <base> -- .` (git's raw output bytes, never decoded)
 followed by, for each file the tree adds against base (committed since base, staged as new, or untracked and

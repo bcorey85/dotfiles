@@ -203,6 +203,10 @@ def _matching_record(top, rows, *, base_ref=None, target="HEAD", timeout=GIT_TIM
         expected = row.get("fingerprint")
         if not isinstance(ref, str) or not isinstance(expected, str):
             continue
+        stored_merge_base = row.get("merge_base")
+        measured_elsewhere = not base_ref and isinstance(stored_merge_base, str)
+        if measured_elsewhere and not script_utils.is_ancestor(top, stored_merge_base, target, timeout=timeout):
+            continue
         if ref not in cache:
             cache[ref] = code_fingerprint(top, ref, target=target, timeout=timeout)
         computed = cache[ref]

@@ -2,7 +2,10 @@
 
 `unverified_reason(repo, text, log)` returns "" when GitHub reports the named run completed, successful and on the
 commit HEAD names, and the work tree equals HEAD apart from `log` and the notes paths. Otherwise it returns a one-line
-reason. It is read-only: one `gh run view` call in the repo and git reads, no credential file, no token.
+reason.
+`head_run_reason(repo, workflow)` finds the run itself: the newest push or workflow_dispatch run of the workflow on
+HEAD, through `gh run list`, and returns "" when that run is green. Both are read-only: one `gh run view` or
+`gh run list` call in the repo and git reads, no credential file, no token.
 """
 import itertools
 import json

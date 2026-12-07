@@ -35,6 +35,7 @@ import review_loop_prompts
 import reviewed_tree
 import script_utils
 import suite_receipt
+import suites_on_github
 
 
 class LaunchError(ValueError):
@@ -589,8 +590,9 @@ def setting_skip_coverage_problem(repo):
     ci_problem = ci_run.head_run_reason(repo, github_run.WORKFLOW)
     if not ci_problem:
         return None
+    push_command = suites_on_github.push_branch_command(repo)
     return (f"{NO_PASSED_CHECK}: the suites-on-GitHub setting skipped it, {local_problem}, and {ci_problem}. "
-            f"Commit the branch and push it with `python3 ~/.claude/scripts/tools/push_branch.py {repo}`, wait for "
+            f"Commit the branch and push it with `{push_command}`, wait for "
             f"the green {github_run.WORKFLOW} run on HEAD, then rerun review_driver.py with the same arguments and "
             "--resume to record the credit")
 

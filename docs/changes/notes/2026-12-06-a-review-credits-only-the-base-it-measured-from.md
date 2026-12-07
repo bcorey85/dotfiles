@@ -18,6 +18,8 @@ asked: "2026-12-06 close-branch review of #99: a review measured from HEAD gave 
 - reviewed_tree.push_credit_state is the one push decision for the gate and push_branch.py.
 - ci_run.head_run_reason counts only push and workflow_dispatch runs on HEAD and judges the newest.
 - The round-cap refusal and, under the suites-on-GitHub setting, the gate's push denial name push_branch.py.
+- suites_on_github.push_branch_command owns that printed command.
+- A credit row whose stored merge base is not in HEAD's history is skipped when no base is given.
 
 ## Evidence
 

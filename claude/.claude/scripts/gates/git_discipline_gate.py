@@ -171,7 +171,7 @@ PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last rev
 PUSH_UNREVIEWED_DENIED_WITH_BASE = ("[git-discipline-gate] code changed since the last review: run /review "
                                     "base={base} on this branch, then push")
 PUSH_BRANCH_HINT = ("With the suites-on-GitHub setting on, a lane branch pushes through "
-                    "`python3 ~/.claude/scripts/tools/push_branch.py {directory}`")
+                    "`{command}`")
 UNPLACED_PUSH_NOTE = ("The gate could not read the folder this push runs in, or the command around it (a code runner, "
                       "an assignment, a `--config-env`) can change the repo, so it judged {directory} instead of a "
                       "folder it is sure of. To have it judge the repo you push from, run "
@@ -619,7 +619,8 @@ def push_denial(directory, call):
     base = reviewed_tree.newest_reviewable_base(directory)
     text = PUSH_UNREVIEWED_DENIED_WITH_BASE.format(base=base) if base else PUSH_UNREVIEWED_DENIED
     if suites_on_github.read_setting().on:
-        text = f"{text}. {PUSH_BRANCH_HINT.format(directory=shlex.quote(os.path.abspath(directory)))}"
+        command = suites_on_github.push_branch_command(directory)
+        text = f"{text}. {PUSH_BRANCH_HINT.format(command=command)}"
     if call is None or call.placed:
         return text
     return f"{text}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"

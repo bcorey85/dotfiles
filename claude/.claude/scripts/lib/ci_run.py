@@ -154,9 +154,9 @@ def _work_tree_verdict(repo, head, run_id, log):
     return RunVerdict(RUN_VERIFIED, "")
 
 
-def _counted_workflow_runs(repo, workflow, selector, sha=None):
+def _counted_workflow_runs(repo, workflow, selector):
     """(the counted `workflow` runs that `gh run list <selector>` gives, newest first, "") or (None, why they cannot
-    be read). With `sha`, only the runs on that commit; else every unskipped run."""
+    be read)."""
     arguments = ["run", "list", "--workflow", workflow, *selector, "--json", github_run.RUN_FIELDS]
     runs, why = read_gh_json(repo, arguments, GH_TIMEOUT_SECONDS)
     if why:
@@ -166,10 +166,7 @@ def _counted_workflow_runs(repo, workflow, selector, sha=None):
         return None, f"gh run list printed no list of {workflow} runs"
 
     try:
-        if sha:
-            return github_run.counted_runs(runs, sha), ""
-        counted = github_run.counted_event_runs(runs)
-        return [run for run in counted if run["conclusion"] != github_run.SKIPPED], ""
+        return github_run.counted_event_runs(runs), ""
     except (KeyError, TypeError) as error:
         return None, f"gh run list printed {workflow} runs that are not the expected JSON ({error!r})"
 
@@ -197,6 +194,8 @@ def _notes_only_run_reason(repo, workflow, head):
 
     matches = {}
     for run in runs:
+        if run["conclusion"] == github_run.SKIPPED:
+            continue
         sha = run["headSha"]
         if sha not in matches:
             matches[sha] = _differs_only_in_notes(repo, sha)
@@ -216,10 +215,11 @@ def head_run_reason(repo, workflow):
     if head is None:
         return "HEAD cannot be read"
 
-    on_head, why = _counted_workflow_runs(repo, workflow, ["--commit", head], head)
-    if on_head is None:
+    runs, why = _counted_workflow_runs(repo, workflow, ["--commit", head])
+    if runs is None:
         return why
 
+    on_head = github_run.counted_runs(runs, head)
     if not on_head:
         return _notes_only_run_reason(repo, workflow, head)
 

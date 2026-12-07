@@ -15,7 +15,7 @@ queue: "222"
 
 ## Change
 
-A repo folder with no credit row used to push with reason `no-review-record`. push_branch now asks review_credit `changes_code`: a code change against the merge base with the default base ref (or `--base`) is refused and the reason names /review; no code change pushes as `no-code-change`; an unreadable base is refused and names `--base`. The default branch of a direct-edit repo pushes as `default-branch`.
+A repo folder with no credit row used to push with reason `no-review-record`. push_branch now asks review_credit `changes_code`: a code change against the merge base with the default base ref (or `--base`) is refused and the reason names /review; no code change pushes as `no-code-change`; an unreadable base is refused and names `--base`. The default branch of a direct-edit repo pushes as `default-branch`. The scripts/CLAUDE.md owner lines name `changes_code`, `counted_event_runs` and the new `head_run_reason` rule.
 
 ## Evidence
 

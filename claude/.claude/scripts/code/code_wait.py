@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Wait, inside the /code fork, for a background subagent.
+"""Wait, inside the /code fork, for a background subagent or for the review driver.
 
     python3 ~/.claude/scripts/code/code_wait.py agent <agent id>
+    code_wait.py review <repo> -- <review_driver.py flags>
+    code_wait.py review <repo>
 
 Nested Agent calls in a fork return at once, and a fork that ends its turn hands back, so the fork waits here instead.
+`review` with flags starts review_driver.py in its own session, with `--repo <repo>` and `--state` in the run folder
+(`<git dir>/code-phase`), its stdout in `review-result.json` and its stderr in `review-driver.log` there, then waits.
+With no flags, or while a driver of this repo runs, it only waits. When the driver has ended it names the result
+file, or exits 1 with the end of the log when the driver left no JSON result.
 `agent` waits for the subagent's transcript to finish and prints its hand-back report, only a report no earlier wait
 printed: a resumed agent's old report is not printed again.
 Each call waits at most WAIT_SECONDS, then says to run the same command again.
@@ -14,8 +20,11 @@ before, and `PLAN-IMPACT-STOP:` when it still does not after the coder was asked
 
 import datetime
 import json
+import os
 import pathlib
 import re
+import shlex
+import subprocess
 import sys
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
@@ -48,6 +57,10 @@ PHASE_DIR_NAME = "code-phase"
 # not fixed, so the record sits outside any repo.
 AGENT_REPORTS_DIR = pathlib.Path.home() / ".claude" / "state" / "agent-reports"
 PID_FILE = "pid"
+REVIEW_LOG_FILE = "review-driver.log"
+REVIEW_DRIVER = SCRIPTS_DIR / "review" / code_run_names.REVIEW_DRIVER_SCRIPT
+DRIVER_FLAGS_MARK = code_run_names.DRIVER_FLAGS_MARK
+LOG_TAIL_LINES = 20
 HANDOFF_FILE = "handoff.txt"
 PREVIOUS_HANDOFF_FILE = "handoff.prev.txt"
 REVIEW_RESULT_FILE = "review-result.json"
@@ -188,6 +201,94 @@ def running_review_pid(repo):
     return pid if process_group.pid_is_alive(pid) else None
 
 
+def live_driver_pid(repo):
+    """The pid in the run folder's pid file when that process is alive and runs review_driver.py, else None."""
+    pid = running_review_pid(repo)
+    if pid is None:
+        return None
+    try:
+        command = process_group.command_line(pid)
+    except process_group.ProcessQueryError as error:
+        sys.exit(f"code_wait: {error}")
+    return pid if code_run_names.REVIEW_DRIVER_SCRIPT in command else None
+
+
+def start_review(repo, flags):
+    """Start review_driver.py in its own session, so it outlives this Bash call, and record its pid."""
+    folder = phase_dir(repo)
+    folder.mkdir(parents=True, exist_ok=True)
+    state_file = folder / REVIEW_STATE_FILE
+    driver_argv = [sys.executable, str(REVIEW_DRIVER), "--repo", repo, "--state", str(state_file), *flags]
+    # The driver's output streams, not state writes: each file starts empty and fills while the driver runs.
+    streams = [os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+               for name in (REVIEW_RESULT_FILE, REVIEW_LOG_FILE)]
+    try:
+        driver = subprocess.Popen(driver_argv, stdin=subprocess.DEVNULL, stdout=streams[0], stderr=streams[1],
+                                  cwd=repo, start_new_session=True)
+    finally:
+        for stream in streams:
+            os.close(stream)
+    script_utils.write_text_atomically(folder / PID_FILE, f"{driver.pid}\n")
+    return driver
+
+
+def review_result(folder):
+    """The driver's JSON result object, None when it left none."""
+    try:
+        result = json.loads((folder / REVIEW_RESULT_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return result if isinstance(result, dict) else None
+
+
+def print_review_end(repo):
+    folder = phase_dir(repo)
+    result_file = folder / REVIEW_RESULT_FILE
+    if review_result(folder) is not None:
+        print(f"The review driver exited 0. Read {result_file}.")
+        return 0
+    log_file = folder / REVIEW_LOG_FILE
+    try:
+        log_lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as error:
+        raise UsageError(f"no review of {repo} runs and {folder} holds no result or log ({error}); start one with "
+                         f"`review <repo> {DRIVER_FLAGS_MARK} <review_driver.py flags>`") from error
+    print(f"The review driver ended with no result in {result_file}: a non-zero exit. Last lines of {log_file}:")
+    for line in log_lines[-LOG_TAIL_LINES:]:
+        print(line)
+    return 1
+
+
+def wait_review(repo, flags):
+    repo = str(pathlib.Path(repo).resolve())
+    started = None
+    if flags is not None and live_driver_pid(repo) is None:
+        started = start_review(repo, flags)
+
+    def driver_ended():
+        # An exited child of this process stays a zombie, which a pid check reads as alive.
+        if started is not None:
+            return started.poll() is not None
+        return live_driver_pid(repo) is None
+
+    if not script_utils.wait_for(driver_ended, WAIT_SECONDS, POLL_SECONDS):
+        wait_command = shlex.join(["python3", str(pathlib.Path(__file__).resolve()),
+                                   code_run_names.WAIT_REVIEW_VERB, repo])
+        print(f"Still working. Run `{wait_command}` again.")
+        return 0
+    return print_review_end(repo)
+
+
+def review_arguments(words):
+    """(repo, the driver flags or None for a wait alone) of the words after the review verb."""
+    if len(words) == 1:
+        return words[0], None
+    if len(words) >= 3 and words[1] == DRIVER_FLAGS_MARK:
+        return words[0], words[2:]
+    raise UsageError(f"expected `review <repo>` or `review <repo> {DRIVER_FLAGS_MARK} <review_driver.py flags>`, "
+                     f"got {words}")
+
+
 def new_finished_transcript(agent_id, printed):
     # Each poll parses the transcript once; that parse decides both "finished" and "newer than the printed report".
     transcript = agent_transcript(agent_id)
@@ -236,6 +337,9 @@ def wait_agent(agent_id):
 def run(argv):
     if len(argv) == 3 and argv[1] == code_run_names.WAIT_AGENT_VERB:
         return wait_agent(checked_agent_id(argv[2]))
+    if len(argv) >= 2 and argv[1] == code_run_names.WAIT_REVIEW_VERB:
+        repo, flags = review_arguments(argv[2:])
+        return wait_review(repo, flags)
     raise UsageError(f"unknown arguments {argv[1:]}")
 
 

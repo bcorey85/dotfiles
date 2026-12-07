@@ -21,18 +21,20 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
    {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>"}]}
    ```
 
-   Take them from the args: `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), a `/review` report, or findings the caller pasted. Then run with Bash `run_in_background: true`:
+   Take them from the args: `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), a `/review` report, or findings the caller pasted. Then run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`:
 
    ```bash
-   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --state <run folder>/review-core-state.json --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json [flags] > <run folder>/review-result.json 2> <run folder>/review-driver.log
+   python3 ~/.claude/scripts/code/code_wait.py review <repo> -- --harness claude --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json [flags]
    ```
+
+   While it prints `Still working`, run the command that line names.
 
    Flags from the args:
    - `base=<ref>`: `--base <ref>`
    - `plan=<path>`: `--plan <path>`
    - `no-review`: `--max-rounds 1`
    - `+fast`: `--fix-model haiku`
-   - `--repo <absolute path>` when the work lives outside your cwd's repo
+   - `--repo <absolute path>`: that path is `<repo>`
 
 2. **Handle `<run folder>/review-result.json`** when it exits, per `~/.claude/skills/_shared/review-fork-run.md`. On `action: "done"`, first run each of these that applies and put its `notes`, `replies` and `failures` in the stop; a failure never blocks:
 

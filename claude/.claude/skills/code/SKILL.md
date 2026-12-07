@@ -81,11 +81,13 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 4. **After the coder completes**: route on the line `code_wait.py` printed after its report. `PLAN-IMPACT-RECORDS: <json>` → put each record on the phase-end list and go on. `PLAN-IMPACT-REFUSED:` → do what its last line says. `PLAN-IMPACT-STOP:` → STOP with that line. Then summarize: what was implemented, issues flagged, follow-up items, and the coder's `WHY:` lines grouped by file as `path:start-end — <note>` (omit when every coder reported `WHY: none`).
 
-5. **Dispatch review**: run this review for every phase, a pure move or rename too. From the repo root, run with Bash `run_in_background: true`:
+5. **Dispatch review**: run this review for every phase, a pure move or rename too. Run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`:
 
    ```bash
-   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo '<repo>' --base <phase base> --state '<run folder>/review-core-state.json' --full-check --max-rounds 2 --rule-asks [flags] > '<run folder>/review-result.json' 2> '<run folder>/review-driver.log'
+   python3 ~/.claude/scripts/code/code_wait.py review '<repo>' -- --harness claude --base <phase base> --full-check --max-rounds 2 --rule-asks [flags]
    ```
+
+   While it prints `Still working`, run the command that line names.
 
    Flags:
    - With a plan file: add `--plan '<plan path>' --phase <N>`.
@@ -93,11 +95,11 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    - When `<run folder>/run-notes.txt` exists: add `--notes-file <run folder>/run-notes.txt`.
    - When the user ruled that a CI run is the test gate: add `--ci-gate <run>`; the check step then reads `not run (CI gate: <run>)`, or reads as a run with no `--ci-gate` when the suites-on-GitHub setting is on and the run is green but behind the tree.
 
-   Make no edit in the repo until it exits. Then Read `<run folder>/review-result.json`. On a non-zero exit, STOP and report the last lines of `<run folder>/review-driver.log`.
+   Make no edit in the repo until it names the result. Then Read `<run folder>/review-result.json`. When it exits 1, STOP and report the log lines it printed.
 
    Route on `action`:
 
-   - `ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself. On `/code resume`, apply the rulings with `review_core.py rule` and rerun `review_driver.py --resume`.
+   - `ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself. On `/code resume`, apply the rulings with `review_core.py rule` and rerun step 5's command with `--resume` added.
    - `done` →
      - If `blocker` is set, `failed_check` is set, `open` is non-empty, or `credit` is not `"recorded"` (except `reason: "empty_diff"`): STOP. Report `reason`, `blocker`, `failed_check`, `open`, and `credit`; do not mark the phase done.
      - Otherwise: report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, and proceed to the phase gates.

@@ -28,7 +28,14 @@ from typing import NamedTuple
 import loop_transcript
 import script_utils
 from agent_names import FORK_AGENT_TYPE
-from code_run_names import PHASE_START_SCRIPT, REVIEW_DRIVER_SCRIPT, WAIT_AGENT_VERB, WAIT_REVIEW_VERB, WAIT_SCRIPT
+from code_run_names import (
+    DRIVER_FLAGS_MARK,
+    PHASE_START_SCRIPT,
+    REVIEW_DRIVER_SCRIPT,
+    WAIT_AGENT_VERB,
+    WAIT_REVIEW_VERB,
+    WAIT_SCRIPT,
+)
 from shell_command_words import command_call_arguments, script_call_arguments, unquoted_word, variable_assignments
 from shell_expansion import redirect_target_words
 from shell_statements import shell_code
@@ -43,13 +50,14 @@ CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
 WHOLE_VARIABLE = re.compile(r"\$\{?(?P<name>\w+)\}?")
 
 CODE_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "code"
-REVIEW_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "review"
 
 REASON = ("This /code run dispatched a coder for a phase but ran no review of it and wrote no stop. If a coder of this "
           "phase is still running, wait for it with "
           f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {WAIT_AGENT_VERB} <id>` first; then "
-          "run step 5 of the /code skill now: run "
-          f"`python3 {REVIEW_SCRIPTS_DIR / REVIEW_DRIVER_SCRIPT}` as that step says. If the run must stop before its "
+          "run step 5 of the /code skill now: start "
+          f"{REVIEW_DRIVER_SCRIPT} with "
+          f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {WAIT_REVIEW_VERB} <repo> {DRIVER_FLAGS_MARK} <flags>` as that "
+          "step says. If the run must stop before its "
           f"review, write the stop to `<run folder>/{STOP_FILE}` first.")
 
 
@@ -114,6 +122,15 @@ def writes_stop_file(command):
     return any(is_stop_target(target, assigned) for target in targets)
 
 
+def starts_review(command):
+    """Whether the command starts the review driver: a review_driver.py call, or a code_wait.py review call that
+    hands it flags after `--`."""
+    if script_call_arguments(command, REVIEW_DRIVER_SCRIPT):
+        return True
+    wait_calls = script_call_arguments(command, WAIT_SCRIPT)
+    return any(call[:1] == [WAIT_REVIEW_VERB] and DRIVER_FLAGS_MARK in call for call in wait_calls)
+
+
 def read_bash_call(segments, line_number, command):
     if not isinstance(command, str):
         return
@@ -125,7 +142,7 @@ def read_bash_call(segments, line_number, command):
     segment = segments[-1]
     if writes_stop_file(command):
         segment.stop_lines.append(line_number)
-    if script_call_arguments(command, REVIEW_DRIVER_SCRIPT):
+    if starts_review(command):
         segment.review_start_lines.append(line_number)
         segment.review_wait_lines.append(line_number)
 

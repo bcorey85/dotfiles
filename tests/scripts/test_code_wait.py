@@ -258,5 +258,22 @@ class WaitAgentTest(unittest.TestCase):
         self.assertNotIn(plan_impact.RECORDS_LABEL, second)
 
 
+class ReviewWaitTest(unittest.TestCase):
+    def test_a_driver_that_exits_with_no_result_is_reported_as_failed(self):
+        repo = temp_dir(self)
+        init_repo(repo)
+        driver = temp_dir(self) / "review_driver.py"
+        driver.write_text("import sys\nsys.exit('driver broke')\n")
+        output = io.StringIO()
+        with mock.patch.object(code_wait, "REVIEW_DRIVER", driver), \
+                mock.patch.object(code_wait, "WAIT_SECONDS", 20), \
+                mock.patch.object(code_wait, "POLL_SECONDS", 0.05), \
+                contextlib.redirect_stdout(output):
+            code = code_wait.main(["code_wait.py", "review", str(repo), "--", "--harness", "claude"])
+
+        self.assertEqual(code, 1)
+        self.assertIn("driver broke", output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

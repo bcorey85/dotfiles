@@ -11,7 +11,8 @@ six shapes, only when the payload shows a subagent (agent_type or agent_id is se
   4. a standalone sleep longer than 30 seconds
   5. any background job from review-loop or code-fork (run_in_background, a lone &, nohup, setsid, detach, disown): it
      ends its turn waiting on jobs whose results never come back. A code-fork payload with no agent_id is the main
-     session's `--agent code-fork` seat and stays exempt
+     session's `--agent code-fork` seat and stays exempt. A code-fork runs review_driver.py through
+     `code_wait.py review`, a foreground call this gate passes
   6. pkill, killall, and kill with any target that is not a literal pid or `$!` (a job spec, a variable, a
      substitution, a process group, or targets fed by xargs). Only agent_id marks a subagent here: agent_type alone
      is the main session's `--agent` seat.
@@ -29,6 +30,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import tool_call_flags
 from agent_names import FORK_AGENT_TYPE, REVIEW_LOOP_AGENT_TYPE
+from code_run_names import DRIVER_FLAGS_MARK, REVIEW_DRIVER_SCRIPT, WAIT_REVIEW_VERB, WAIT_SCRIPT
 from harness_limits import BACKGROUND_AFTER_SECONDS
 from shell_command import resolved_command_words, step_words, wrapper_chain
 from shell_statements import clean, shell_code, statements
@@ -59,6 +61,7 @@ FOREGROUND_LIMIT_TEXT = (f"Each foreground call must finish within {BACKGROUND_A
                          "timeout raised above the 2-minute default for a call that runs past 2 minutes; the "
                          "harness moves a longer call to the background. Split a longer job into steps that each "
                          "fit, for example by running tests by name.")
+REVIEW_WAIT_SCRIPT = os.path.join(os.path.dirname(_SCRIPT_DIR), "code", WAIT_SCRIPT)
 DETACH_WORDS = ("nohup", "setsid", "detach", "disown")
 DETACH_WORDS_TEXT = ", ".join(DETACH_WORDS[:-1]) + " or " + DETACH_WORDS[-1]
 BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A background job's result does not come back "
@@ -66,7 +69,9 @@ BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A backgrou
                      f"trailing &, {DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
 CODE_FORK_BACKGROUND_REASON = ("A background job ends the fork's turn, which hands back before the phase ends. Run "
                                "the command in the foreground: no run_in_background, trailing &, "
-                               f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
+                               f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT} For {REVIEW_DRIVER_SCRIPT}, run "
+                               f"`python3 {REVIEW_WAIT_SCRIPT} {WAIT_REVIEW_VERB} <repo> {DRIVER_FLAGS_MARK} "
+                               "<its flags, without --repo and --state>`: it starts the driver detached and waits.")
 BACKGROUND_REASONS = {REVIEW_LOOP_AGENT_TYPE: BACKGROUND_REASON, FORK_AGENT_TYPE: CODE_FORK_BACKGROUND_REASON}
 # A lone & that sends a job to the background; &&, |&, 2>&1 and &> are not one.
 SHELL_BACKGROUND = re.compile(r"(?<![&>|<])&(?![&>])")

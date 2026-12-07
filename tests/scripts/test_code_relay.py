@@ -12,7 +12,8 @@ import toolkit_paths
 sys.path[:0] = [str(toolkit_paths.REVIEW_DIR), str(toolkit_paths.LIB_DIR), str(toolkit_paths.CODE_DIR)]
 import code_relay  # noqa: E402
 import code_stop_record  # noqa: E402
-import handback_store  # noqa: E402
+import iso_time  # noqa: E402
+import review_credit  # noqa: E402
 import reviewed_tree  # noqa: E402
 
 SCRIPT = pathlib.Path(os.environ.get("CODE_RELAY_SCRIPT") or toolkit_paths.CODE_DIR / "code_relay.py")
@@ -283,6 +284,8 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         self.git("init", "-q")
         (self.repo / "app.py").write_text("x = 1\n")
         self.commit("first", "2000-01-01T00:00:00Z")
+        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        self.git("checkout", "-q", "-b", "feature")
 
         environment = unittest.mock.patch.dict(os.environ, {"HOME": str(self.home)})
         environment.start()
@@ -301,10 +304,8 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         self.git("commit", "-q", "-m", message, GIT_COMMITTER_DATE=when, GIT_AUTHOR_DATE=when)
 
     def hand_back_clean_review(self):
-        handback_store.record(SESSION, "dispatch", repo=self.top, tool_use_id="toolu_1")
-        handback_store.record(SESSION, "dispatch-ran", tool_use_id="toolu_1")
-        handback_store.record_handback(SESSION, status="converged", message="")
-        reviewed_tree.record_reviewed(SESSION, self.repo)
+        record = review_credit.write_credit(self.repo, by=SESSION, target=None)
+        self.assertIsNotNone(record)
 
     def write_stop(self, text):
         self.run_folder.mkdir(exist_ok=True)
@@ -426,11 +427,10 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         self.assertIn("stop.prev.md is the stop phase_start moved aside", result.stderr)
 
     def test_a_handback_stored_within_a_second_before_a_commit_does_not_count_as_after_it(self):
-        stored_at = 1_700_000_000.5
-        record_file = reviewed_tree.reviewed_file(SESSION)
-        os.utime(record_file, (stored_at, stored_at))
+        credit_row = review_credit.credit_rows(self.repo)[-1]
+        written_at = iso_time.parse_iso_timestamp(credit_row["at"]).timestamp()
         (self.repo / "app.py").write_text("x = 2\n")
-        self.commit("second", f"{int(stored_at)} +0000")
+        self.commit("second", f"{int(written_at)} +0000")
         (self.repo / "app.py").write_text("x = 3\n")
 
         result = self.relay()
@@ -460,12 +460,12 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         self.assert_relayed(result)
 
     def test_a_notes_edit_after_the_review_relays(self):
-        (self.repo / "docs" / "plans").mkdir(parents=True)
-        (self.repo / "docs" / "plans" / "x.md").write_text("notes\n")
-        status = subprocess.run(["git", "-C", str(self.repo), "status", "--porcelain", "--untracked-files=all"],
-                                capture_output=True, text=True, check=True).stdout
-        self.assertIn("?? docs/plans/x.md", status)
-        self.assertTrue(reviewed_tree.is_reviewed(SESSION, self.repo))
+        (self.repo / "docs" / "changes").mkdir(parents=True)
+        (self.repo / "docs" / "changes" / "x.md").write_text("notes\n")
+        (self.repo / "docs" / "plans").mkdir()
+        (self.repo / "docs" / "plans" / "y.md").write_text("plan\n")
+        checked = review_credit.check_credit(self.repo, target=None)
+        self.assertEqual(checked.status, review_credit.CREDIT_MATCHED)
 
         result = self.relay()
 
@@ -495,17 +495,7 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         self.assert_relayed(result)
         self.assertIn("go on with that skill's next step", result.stdout)
 
-    def test_a_blocked_hand_back_in_an_edited_tree_relays(self):
-        handback_store.record("blocked-session", "dispatch", repo=self.top, tool_use_id="toolu_2")
-        handback_store.record("blocked-session", "dispatch-ran", tool_use_id="toolu_2")
-        handback_store.record_handback("blocked-session", status="blocked", message="")
-        (self.repo / "app.py").write_text("x = 2\n")
-
-        result = self.relay(session="blocked-session")
-
-        self.assert_relayed(result)
-
-    def test_a_session_with_no_hand_back_in_an_edited_tree_relays(self):
+    def test_a_session_with_no_credit_in_an_edited_tree_relays(self):
         (self.repo / "app.py").write_text("x = 2\n")
 
         result = self.relay(session="other")
@@ -516,10 +506,6 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         empty = self.tmp / "empty"
         empty.mkdir()
         subprocess.run(["git", "init", "-q", str(empty)], check=True)
-        empty_top = str(empty.resolve())
-        handback_store.record("empty-session", "dispatch", repo=empty_top, tool_use_id="toolu_3")
-        handback_store.record("empty-session", "dispatch-ran", tool_use_id="toolu_3")
-        handback_store.record_handback("empty-session", status="converged", message="")
         (empty / "app.py").write_text("x = 1\n")
         self.run_folder = empty / ".git" / "code-phase"
         self.write_stop(STOP)

@@ -366,6 +366,7 @@ class MergeGateTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 4, finished.stdout + finished.stderr)
         pushed = self.origin_master()
         self.assertIn(f"master pushed {pushed[:7]}; main checkout pull failed: git -C ", finished.stdout)
+        self.assertIn("pull --no-rebase --ff-only", finished.stdout)
         self.assertNotIn("rerun:", finished.stdout)
         self.assertEqual(pushed, git(self.lane, "rev-parse", "HEAD"))
 
@@ -533,8 +534,8 @@ class MergeGateTest(unittest.TestCase):
         self.lane_change("tests/scripts/new.txt", "new\n", change_file=False)
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
         recorded = subprocess.run(
-            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "reviewed_tree.py"),
-             "record-branch", str(self.lane), "--base", "origin/master"],
+            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "review_credit.py"),
+             "record", str(self.lane), "--base", "origin/master"],
             capture_output=True, text=True, env=env,
         )
         self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
@@ -553,8 +554,8 @@ class MergeGateTest(unittest.TestCase):
         self.lane_change("tests/scripts/first.txt", "1\n")
         self.lane_change("tests/scripts/second.txt", "2\n", change_file=False)
         recorded = subprocess.run(
-            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "reviewed_tree.py"),
-             "record-branch", str(self.lane), "--base", "HEAD~1"],
+            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "review_credit.py"),
+             "record", str(self.lane), "--base", "HEAD~1"],
             capture_output=True, text=True, env=os.environ.copy(),
         )
         self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
@@ -565,8 +566,8 @@ class MergeGateTest(unittest.TestCase):
         self.assertIn("was measured from", finished.stdout)
 
         recorded = subprocess.run(
-            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "reviewed_tree.py"),
-             "record-branch", str(self.lane), "--base", "origin/master"],
+            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "review_credit.py"),
+             "record", str(self.lane), "--base", "origin/master"],
             capture_output=True, text=True, env=os.environ.copy(),
         )
         self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)

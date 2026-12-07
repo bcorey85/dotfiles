@@ -85,6 +85,7 @@ import expected_red
 import finding_paths
 import full_check_receipt
 import gate_env
+import github_run
 import memory_cap_scope
 import reviewed_tree
 import script_utils
@@ -828,7 +829,9 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
         parser.error(f"--plan {args.plan}: {error.strerror}")
 
     setting = suites_on_github.read_setting(source)
-    setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo)
+    workflow = pathlib.Path(args.repo) / github_run.WORKFLOW_DIR / github_run.WORKFLOW
+    setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo,
+                                                   workflow.is_file())
     result, tail, details = run(args.repo, phase_command, args.log, args.timeout, base=args.base, left_out=left_out,
                                 ci_run=args.ci_gate, setting_skipped=setting_skipped)
     printed_command = None if setting_skipped or args.ci_gate else phase_command

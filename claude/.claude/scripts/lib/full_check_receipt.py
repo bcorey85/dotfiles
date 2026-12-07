@@ -210,12 +210,3 @@ def receipt_problem(repo, accepts_skipped=False):
     """Why no receipt is valid for the work tree of `repo` as it stands, or None when one is."""
     problem, _finished = latest_receipt(repo, accepts_skipped)
     return problem
-
-
-def valid_receipt(repo):
-    """The finished row of the latest full check run when it is a valid receipt for the work tree of `repo` as it
-    stands, else None. `receipt_problem` says why none is valid."""
-    problem, finished = latest_receipt(repo)
-    if problem is not None:
-        return None
-    return finished

@@ -28,7 +28,7 @@ a new `review` log clears it.
 
 review: logs the branch-wide code-reviewer run row (stamped with a fingerprint of the tree as it stands,
 notes paths left out (`lib/notes_paths.py`; a context saved before `notesEntries` existed keeps the old
-fingerprint), so prep can tell a later code change; the tree is also credited in the reviewed-tree record, so the push
+fingerprint), so prep can tell a later code change; the tree is also credited in the review credit record, so the push
 check allows its push) and one finding row per reviewer finding. --rows is a JSON list of
 {"desc","file","line","actioned", optional "class","disposition"}; `actioned` is required and must be `fixed`,
 `skipped_fp`, or `deferred` (non-blocking findings only; `[blocker]` findings and `ask` findings cannot be deferred;
@@ -53,7 +53,7 @@ import sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
 import close_pass_boxes
 import plan_format
-import reviewed_tree
+import review_credit
 import script_utils
 import verify_common as vc
 from review_scope_names import SCOPE_BRANCH_EXIT
@@ -67,7 +67,7 @@ REVIEW_OUTCOMES = ("fixed", "skipped_fp")
 DEFERRED = "deferred"
 ASK = "ask"
 BLOCKER_TAG = re.compile(r"\[blocker\]", re.IGNORECASE)
-# The session name verify-log credits its review to in the reviewed-tree record; the push check reads the shared part.
+# The label verify-log writes in the `by` field of its review credit row.
 REVIEW_SESSION = "verify-branch"
 
 
@@ -250,11 +250,11 @@ def require_current_review(context, top):
 def credit_reviewed_tree(top, context):
     """Credit the current tree, which a branch review covers, so the push check needs no new review. The branch credit
     is measured from the merge-base commit the saved context's review measured from."""
-    credited = reviewed_tree.record_reviewed(REVIEW_SESSION, top, base_ref=context["mergeBase"])
-    if not credited:
-        print("verify-log: the reviewed tree could not be fingerprinted, so the push check will ask for /review",
-              file=sys.stderr)
-    return credited
+    credited = review_credit.write_credit(top, base_ref=context["mergeBase"], by=REVIEW_SESSION, target=None)
+    if credited is None:
+        print("verify-log: no review credit was recorded (no default base ref, or the tree could not be "
+              "fingerprinted), so the push check will ask for /review", file=sys.stderr)
+    return credited is not None
 
 
 def log_review(args, context, top):

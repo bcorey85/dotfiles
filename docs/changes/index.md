@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1521 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1523 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Quality-check cap keys a check by its words, so wrappers and redirections drop out](notes/2026-12-06-quality-check-cap-keys-a-check-by-its-words-so.md).
+Latest change: 2026-12-06, [Lane rules stop handing the user a land line for approved work](notes/2026-12-06-lane-rules-stop-handing-the-user-a-land-line-for.md).
 
 ## Top gains
 

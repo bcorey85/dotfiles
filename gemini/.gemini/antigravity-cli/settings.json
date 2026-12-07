@@ -88,13 +88,14 @@
       "command(python3 -V)",
       "command(python3 /home/brandon/.claude/scripts/tools/hillclimb_reads.py)",
       "command(python3 /home/brandon/agent-evals/bin/build_changes.py)",
-      "command(python3 /home/brandon/agent-evals/bin/build_queue.py)",
+      "command(python3 /home/brandon/agent-evals/bin/gh_queue.py)",
       "command(python3 bin/bench_base_push.py)",
       "command(python3 bin/build_changes.py)",
       "command(python3 bin/build_findings.py)",
-      "command(python3 bin/build_queue.py)",
+      "command(python3 bin/gh_queue.py)",
       "command(python3 bin/build_research.py)",
       "command(python3 ~/.claude/scripts/tools/hillclimb_reads.py)",
+      "command(python3 ~/agent-evals/bin/gh_queue.py)",
       "command(readlink)",
       "command(realpath)",
       "command(rg)",
@@ -148,15 +149,11 @@
       "command(rm -rf /)",
       "command(sudo)"
     ],
-    "ask": [
-      "command(git push)"
-    ]
+    "ask": ["command(git push)"]
   },
   "statusLine": {
     "type": "command",
     "command": "bash ~/.gemini/statusline.sh"
   },
-  "trustedWorkspaces": [
-    "/home/brandon/agent-evals"
-  ]
+  "trustedWorkspaces": ["/home/brandon/agent-evals"]
 }

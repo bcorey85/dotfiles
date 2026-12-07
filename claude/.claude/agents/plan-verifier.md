@@ -59,7 +59,8 @@ Read that file. For **every** id in it, verdict:
   fails if the criterion is violated.
 - **manual** — listed under `## Manual only`; satisfied by appearing on the smoke-test
   checklist, never by a test.
-- **MISSING** — no test asserts it. Quote the criterion verbatim. This is a `missing` item on
+- **bar-exempt** — a non-ticket criterion (such as under `## Damage-path additions`) whose failure is not likely and costly in normal use; verified by diff evidence (`file:line`), not a required test.
+- **MISSING** — no test asserts a ticket acceptance criterion (or a non-ticket criterion whose failure is reached in normal use, likely, and costly). Quote the criterion verbatim. This is a `missing` item on
   the report, never a note.
 
 Judge by **behavior, not markers**: tests carry no ids to grep — read criterion, read candidate, decide whether it would actually fail if the behavior broke. Where the criterion's sentence and the test's assertion differ, quote both.
@@ -110,7 +111,7 @@ Execute what a terminal can drive and record by editing the item's line **in the
 | Ticket #n: <ticket AC> / <plan criterion> | done / partial / missing / needs-manual / overridden (sign-off or ruling recorded) | `file:line` or cmd result |
 
 ### Acceptance criteria
-[Per id: covered (test `file:line`) | manual (on the smoke checklist) | ⚠️ MISSING — quote the criterion. Or "no acceptance-criteria.md".]
+[Per id: covered (test `file:line`) | manual (on the smoke checklist) | bar-exempt (diff `file:line`) | ⚠️ MISSING — quote the criterion. Or "no acceptance-criteria.md".]
 
 ### Evidence  (omit when Job 2 did not run)
 - automated: `<cmd>` → ✓ | ✗ <output>

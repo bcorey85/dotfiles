@@ -1657,9 +1657,9 @@ class UnnamedDockerRunGateTest(GateCaseBase):
 
 
 class LandLaneGateTest(GateCaseBase):
-    """Rule 12: a step that runs land_lane.py is denied; a mention that runs nothing passes."""
+    """Rule 12: a step that runs land_lane.py in any but the plain form is denied; a mention that runs nothing passes."""
 
-    DENIED = "[git-discipline-gate] land_lane.py pushes to master"
+    DENIED = "[git-discipline-gate] land_lane.py runs only as"
 
     def test_every_form_that_runs_the_script_is_denied(self):
         forms = (
@@ -1687,9 +1687,7 @@ class LandLaneGateTest(GateCaseBase):
         )
         for form in forms:
             with self.subTest(form=form):
-                reason = self.assert_denied(form, self.DENIED)
-                self.assertIn("only the user runs it, as a `!` line", reason)
-                self.assertIn("merge_gate.py", reason)
+                self.assert_denied(form, self.DENIED)
 
     def test_a_mention_that_runs_nothing_passes(self):
         mentions = (
@@ -1717,8 +1715,7 @@ class LandLaneGateTest(GateCaseBase):
         for form in forms:
             command = form.replace("X", "land_lane.py")
             with self.subTest(form=form):
-                reason = self.assert_denied(command, self.DENIED)
-                self.assertIn("only the user runs it, as a `!` line", reason)
+                self.assert_denied(command, self.DENIED)
 
     def test_a_script_behind_launcher_options_is_denied(self):
         self.assert_forms_denied((

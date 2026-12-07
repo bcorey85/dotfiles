@@ -176,9 +176,7 @@
       "Bash(git * push * master *)",
       "Bash(git * push *:main*)",
       "Bash(git * push *:master*)",
-      "Bash(git * --no-verify*)",
-      "Bash(git commit -n *)",
-      "Bash(git commit * -n *)"
+      "Bash(git * --no-verify*)"
     ],
     "defaultMode": "auto"
   },

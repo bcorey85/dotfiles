@@ -3,7 +3,7 @@
 Tests and fixtures, and changed behavior that no test catches. Hand-offs: a source bug that a test exposes goes to
 `code` (core:M3 or core:M4). Duplication in the source goes to `smell`. Duplication inside test code stays here. A false comment in a test is core:S1.
 ## max_level
-must-fix, through one rule only: a test that cannot fail lets a defect ship unseen.
+must-fix, through test:M1 (a test that cannot fail lets a defect ship unseen) or core:M2 only.
 ## evidence_gate
 Read the nearest test and cite it by `file:line`. Name the mutation that survives, or the acceptance sentence the
 test must pin. Never run a mutation: name it. "Could be stronger" is not evidence.

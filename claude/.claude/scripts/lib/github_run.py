@@ -2,13 +2,14 @@
 this commit". Import it; never wait for that run another way. A run a caller names is read by ci_run.py.
 
 `require_green_run(lane, remote, branch, sha, base)` pushes `<sha>:refs/heads/<branch>` to the remote (never forced),
-then waits for the newest push or workflow_dispatch run of script-tests.yml on that sha. It returns a summary phrase
+then waits for the newest push or workflow_dispatch run of the test workflow on that sha. It returns a summary phrase
 for a green run (status completed, conclusion success) and raises GithubRunError for every other state: a failed or
 cancelled run, a run still pending after the timeout, no run at all, a refused push, an unreadable `gh`. A run is never
 assumed green. MERGE_GATE_RUN_TIMEOUT (seconds) can only lower the two timeouts."""
 import json
 import math
 import os
+import pathlib
 import time
 from collections.abc import Callable
 from typing import NamedTuple
@@ -16,6 +17,9 @@ from typing import NamedTuple
 import script_utils
 
 WORKFLOW = "script-tests.yml"
+WORKFLOW_DIR = ".github/workflows"
+# The test workflow of a lane repo, first one present wins: dotfiles, then agent-evals.
+KNOWN_WORKFLOWS = (WORKFLOW, "suite.yml")
 POLL_SECONDS = 30
 RUN_TIMEOUT_SECONDS = 2700
 APPEAR_TIMEOUT_SECONDS = 120
@@ -105,9 +109,17 @@ def parse_run(item):
                url=item["url"])
 
 
-def kept_runs(lane, repo, sha):
+def workflow_for(lane):
+    """The test workflow file name of the lane's repo; WORKFLOW when the lane has none of KNOWN_WORKFLOWS."""
+    for name in KNOWN_WORKFLOWS:
+        if (pathlib.Path(lane) / WORKFLOW_DIR / name).is_file():
+            return name
+    return WORKFLOW
+
+
+def kept_runs(lane, repo, workflow, sha):
     """The runs on `sha` for a counted event, newest first. Output that is not the expected JSON raises."""
-    listed = gh_call(lane, "run", "list", "--repo", repo, "--workflow", WORKFLOW, "--commit", sha, "--json",
+    listed = gh_call(lane, "run", "list", "--repo", repo, "--workflow", workflow, "--commit", sha, "--json",
                      RUN_FIELDS)
     try:
         items = json.loads(listed.stdout)
@@ -118,11 +130,11 @@ def kept_runs(lane, repo, sha):
     return sorted(kept, key=lambda run: run.number, reverse=True)
 
 
-def dispatch_run(lane, repo, branch):
-    """Start script-tests.yml on the branch. A refusal (the workflow has no workflow_dispatch yet) goes to the user."""
-    started = gh_call(lane, "workflow", "run", WORKFLOW, "--repo", repo, "--ref", branch, check=False)
+def dispatch_run(lane, repo, workflow, branch):
+    """Start the workflow on the branch. A refusal (the workflow has no workflow_dispatch yet) goes to the user."""
+    started = gh_call(lane, "workflow", "run", workflow, "--repo", repo, "--ref", branch, check=False)
     if started.returncode != 0:
-        raise GithubRunError(f"no {WORKFLOW} run exists for the commit and one cannot be started "
+        raise GithubRunError(f"no {workflow} run exists for the commit and one cannot be started "
                              f"({started.stderr.strip()})", to_user=True)
 
 
@@ -133,6 +145,7 @@ def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
     if branch == base:
         raise GithubRunError(f"the lane branch is {base} itself; the run is read from a lane branch, not from {base}")
     timeouts = read_timeouts()
+    workflow = workflow_for(lane)
     push_lane_branch(lane, remote, branch, sha)
     repo = remote_repo(lane, remote)
 
@@ -140,19 +153,19 @@ def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
     dispatched = False
     while True:
         waited = clock.now() - waited_from
-        runs = kept_runs(lane, repo, sha)
+        runs = kept_runs(lane, repo, workflow, sha)
         if runs and runs[0].status == COMPLETED:
             if runs[0].conclusion == SUCCESS:
-                return f"{WORKFLOW} green on {sha[:7]}"
-            raise GithubRunError(f"the {WORKFLOW} run ended {runs[0].conclusion or 'with no conclusion'}: "
+                return f"{workflow} green on {sha[:7]}"
+            raise GithubRunError(f"the {workflow} run ended {runs[0].conclusion or 'with no conclusion'}: "
                                  f"{runs[0].url}")
         if runs and waited >= timeouts.run:
-            raise GithubRunError(f"the {WORKFLOW} run on {sha[:7]} was still {runs[0].status} after "
+            raise GithubRunError(f"the {workflow} run on {sha[:7]} was still {runs[0].status} after "
                                  f"{int(timeouts.run)} seconds: {runs[0].url}")
         if not runs and waited >= timeouts.appear and dispatched:
-            raise GithubRunError(f"no {WORKFLOW} run appeared for {sha[:7]} after the dispatch started it")
+            raise GithubRunError(f"no {workflow} run appeared for {sha[:7]} after the dispatch started it")
         if not runs and waited >= timeouts.appear:
-            dispatch_run(lane, repo, branch)
+            dispatch_run(lane, repo, workflow, branch)
             dispatched = True
             waited_from = clock.now()
             continue

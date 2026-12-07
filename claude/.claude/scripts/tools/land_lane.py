@@ -1,7 +1,11 @@
 """Usage: land_lane.py <lane worktree> [--main <main checkout>] [--base master] [--remote origin]
        land_lane.py --help
 
-Lands a lane branch on <remote>/<base> in one run. --main defaults to ~/dotfiles.
+Lands a lane branch on <remote>/<base> in one run. --main defaults to ~/dotfiles; for another repo, name its
+checkout: `land_lane.py <lane worktree of ~/agent-evals> --main ~/agent-evals`. The test workflow is read from the
+lane (script-tests.yml, else suite.yml). A push that starts no workflow run (agent-evals runs suite.yml only for
+bin/**, ruff.toml and the workflow file) gets a workflow_dispatch run after 120 seconds with none, and the land
+waits for that run: nothing lands untested.
 Steps, in order:
   0. A lane with uncommitted changes, tracked or untracked (ignored files excepted), stops the run.
   1. <main> must have <base> checked out (a detached HEAD or another branch stops the run).
@@ -11,7 +15,8 @@ Steps, in order:
      not pulled count), stops the run, exit 1, before the merge, the lane push, the test result or the push.
   4. When <remote>/<base> is not an ancestor of the lane HEAD, merge it in the lane. A conflict is aborted and listed;
      a merge that fails for another reason is reported as that. Merged or not, the lane branch is then pushed to
-     <remote> and the run waits for a green script-tests run on GitHub for that exact commit (github_run.py); a
+     <remote> and the run waits for a green run of the lane repo's test workflow on GitHub for that exact commit
+     (github_run.py); a
      failed, cancelled, missing or pending run stops the run before the push to <base>. A caller may add checks
      between the merge and this step. Setting TEST_SOURCE to LOCAL_SUITE in this file restores the local suite: it
      is skipped only when a green suite receipt covers the tree (suite_receipt.py check); else it runs

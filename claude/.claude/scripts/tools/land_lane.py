@@ -49,6 +49,7 @@ import github_run
 import memory_cap_scope
 import script_utils
 import suite_receipt
+import suite_receipts
 import worktree_snapshot
 
 MAX_ATTEMPTS = 3
@@ -170,9 +171,9 @@ def receipt_covers_tree(lane, remote_base):
     """True when suite_receipt.check says the lane HEAD needs no suite run; an unreadable receipt is a stop."""
     try:
         code, _message = suite_receipt.check(lane, "HEAD", remote_base_ref(remote_base))
-    except suite_receipt.ReceiptRowError as error:
+    except suite_receipts.ReceiptRowError as error:
         raise LandError(f"{error}; repair or remove that row") from error
-    except suite_receipt.ReceiptError as error:
+    except suite_receipts.ReceiptError as error:
         raise GitStepError(str(error)) from error
     return code == suite_receipt.EXIT_SKIP
 

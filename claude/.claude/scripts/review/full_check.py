@@ -609,7 +609,7 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
         parser.error(f"--plan {args.plan}: {error.strerror}")
 
     setting = suites_on_github.read_setting(source)
-    workflow = pathlib.Path(args.repo) / github_run.WORKFLOW_DIR / github_run.WORKFLOW
+    workflow = pathlib.Path(args.repo) / github_run.WORKFLOW_DIR / github_run.workflow_for(args.repo)
     setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo,
                                                    workflow.is_file())
     result, tail, details = run(args.repo, phase_command, args.log, args.timeout, base=args.base, left_out=left_out,

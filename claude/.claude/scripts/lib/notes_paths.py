@@ -69,23 +69,6 @@ def reported_notes_list(top, label, timeout=None):
     return entries
 
 
-def target_notes_entries(top, label, commit, timeout=None):
-    """The entries of the list committed at `commit`, with the list read once. None when git fails; no list file gives
-    []. A bad list is reported on stderr and gives no entries."""
-    listing = script_utils.git_output(top, "ls-tree", "--full-tree", "--name-only", commit, "--", NOTES_PATHS_FILE,
-                                      timeout=timeout)
-    if listing is None:
-        return None
-    if not listing:
-        return []
-    read = read_notes_list(top, commit, timeout)
-    if read is None:
-        return None
-    entries, errors = read
-    report_list_errors(top, label, errors)
-    return entries
-
-
 def is_notes_path(path, declared_paths):
     """True when the repo-root-relative path is Markdown under docs/ or at a path one of the entries names."""
     if not path.endswith(NOTES_SUFFIX):

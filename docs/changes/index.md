@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1467 changes, 25 with a measured gain, 287 behavior changes that no intake metric reads.
+1517 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Decouple code/review/fix fork-runner plumbing into _shared/fork-runner.md](notes/2026-12-06-decouple-code-review-fix-fork-runner-plumbing-into.md).
+Latest change: 2026-12-06, [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md).
 
 ## Top gains
 
@@ -19,6 +19,7 @@ Latest change: 2026-12-06, [Decouple code/review/fix fork-runner plumbing into _
 
 ## Total saved
 
+* tokens: 1115 median output tokens saved
 * tokens: 19.9M saved
 * cost: $53.01 saved
 * wall-clock: 1140 seconds saved
@@ -27,7 +28,7 @@ Each saving is the measured before and after of one change's finding, so a total
 
 ## Gains by metric
 
-* tokens: 4
+* tokens: 5
 * cost: 3
 * wall-clock: 1
 * quality: 16

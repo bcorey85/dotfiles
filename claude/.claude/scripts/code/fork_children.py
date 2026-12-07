@@ -4,10 +4,10 @@ code-fork that still has some.
 
 `fork_children.py <fork id> [--repo PATH]` prints one JSON object: the code-fork's id, the agent ids of the coders and
 reviewers it started that have not finished or been stopped, the launches whose result names no agent id yet, and
-what became of the repo's detached /code review loop (stopped only when its process is this code-fork's own review
-start, begun inside the code-fork's lifetime; the review-fix loop of a /review or /fix fork is never stopped here and
-reads `not_code_phase`). The loop reads `stopped` once its process group exited within the stop wait of the SIGTERM and
-`signalled` when a process of the group is still alive then (the leader may have exited while a child lives on);
+what became of the repo's running review (stopped only when its process is a review_driver.py run of this code-fork's
+own, begun inside the code-fork's lifetime). The loop reads `stopped` once its process group exited within the stop
+wait of the SIGTERM and `signalled` when a process of the group is still alive then (the leader may have exited
+while a child lives on);
 `query_failed` when `ps` could not answer or the code-fork transcript could not be read.
 The repo is `--repo`, else the git top level of the `cwd` of the code-fork transcript's last record, else the current
 folder; with none inside a git checkout the loop reads `no_repo`. Exit 0 with the report; exit 2 for a usage error, a
@@ -37,7 +37,7 @@ import process_group
 import script_utils
 import transcript_time
 from agent_names import FORK_AGENT_TYPE
-from code_run_names import REVIEW_START_SCRIPT
+from code_run_names import REVIEW_DRIVER_SCRIPT
 from shell_command_words import script_call_arguments
 
 KIND_TASKSTOP_DENIED = "taskstop_children_denied"
@@ -48,13 +48,11 @@ LOOP_GONE = "gone"
 LOOP_SIGNALLED = "signalled"
 LOOP_NOT_THIS_RUN = "not_this_run"
 LOOP_NOT_REVIEW_LOOP = "not_review_loop"
-LOOP_NOT_CODE_PHASE = "not_code_phase"
 LOOP_UNKNOWN = "query_failed"
 LOOP_NO_REPO = "no_repo"
-REVIEW_FIX_LAUNCH = "review_fix.py launch"
 DENY_REASON = ("code fork {fork} has live children: {ids}. Run python3 {script} {fork}: TaskStop each agent id it "
                "names; for a launch with no agent id yet, rerun it once the launch result names one. It stops a /code "
-               "review loop only, never a /review or /fix loop. Then TaskStop the fork.")
+               "review. Then TaskStop the fork.")
 UNRESOLVED_LAUNCH = "launch {launch} (no agent id yet)"
 
 
@@ -95,8 +93,7 @@ class ForkCommands(NamedTuple):
     """What one pass over the code-fork's Bash commands found."""
     ran_review_start: bool
     first_start_timestamp: object  # the `timestamp` of the record of the first review start; None when it has none
-    ran_review_fix: bool
-    ends_on_review_start: bool  # the last user or assistant record runs the review start script
+    ends_on_review_start: bool  # the last user or assistant record runs the review driver script
 
 
 def scan_fork_commands(fork_transcript):
@@ -104,7 +101,6 @@ def scan_fork_commands(fork_transcript):
     stderr)."""
     ran_review_start = False
     first_start_timestamp = None
-    ran_review_fix = False
     ends_on_review_start = False
     try:
         with open(fork_transcript, encoding="utf-8", errors="replace") as transcript:
@@ -115,8 +111,7 @@ def scan_fork_commands(fork_transcript):
                 calls = script_utils.record_tool_calls(record)
                 commands = [tool_input.get("command") for name, tool_input in calls if name == "Bash"]
                 commands = [command for command in commands if isinstance(command, str)]
-                starts_review = any(script_call_arguments(command, REVIEW_START_SCRIPT) for command in commands)
-                ran_review_fix = ran_review_fix or any(REVIEW_FIX_LAUNCH in command for command in commands)
+                starts_review = any(script_call_arguments(command, REVIEW_DRIVER_SCRIPT) for command in commands)
                 ends_on_review_start = starts_review
                 if starts_review and not ran_review_start:
                     ran_review_start = True
@@ -124,7 +119,7 @@ def scan_fork_commands(fork_transcript):
     except OSError as error:
         print(f"fork_children: could not read {fork_transcript}: {type(error).__name__}: {error}", file=sys.stderr)
         return None
-    return ForkCommands(ran_review_start, first_start_timestamp, ran_review_fix, ends_on_review_start)
+    return ForkCommands(ran_review_start, first_start_timestamp, ends_on_review_start)
 
 
 def fork_run_window(fork_transcript, commands):
@@ -167,8 +162,6 @@ def loop_not_linked_reason(pid, repo, fork_transcript):
     commands = scan_fork_commands(fork_transcript)
     if commands is None:
         return LOOP_UNKNOWN
-    if not commands.ran_review_start and commands.ran_review_fix:
-        return LOOP_NOT_CODE_PHASE
 
     try:
         command = process_group.command_line(pid)
@@ -177,7 +170,7 @@ def loop_not_linked_reason(pid, repo, fork_transcript):
         return LOOP_UNKNOWN
     if not command:  # the process died after running_review_pid saw it alive
         return LOOP_GONE
-    if REVIEW_START_SCRIPT not in command:
+    if REVIEW_DRIVER_SCRIPT not in command:
         return LOOP_NOT_REVIEW_LOOP
     if not commands.ran_review_start:
         return LOOP_NOT_THIS_RUN
@@ -188,9 +181,9 @@ def loop_not_linked_reason(pid, repo, fork_transcript):
 
 def stop_fork_loop(repo, fork_transcript):
     """Stop the repo's detached /code review loop when it is this code-fork's: its pid is alive, its command line holds
-    the review start script, the code-fork's own Bash commands ran that script, and the loop started inside the
+    review_driver.py, the code-fork's own Bash commands ran that script, and the run started inside the
     code-fork's lifetime. Reports `stopped` once every process of the loop's group exited, `signalled` when one is
-    still alive after process_group.STOP_WAIT_SECONDS. The review-fix loop of a /review or /fix fork is not stopped.
+    still alive after process_group.STOP_WAIT_SECONDS.
     Exits with a named error line when the signal raises OSError."""
     pid = code_wait.running_review_pid(repo)
     if pid is None:

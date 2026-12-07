@@ -28,10 +28,13 @@ written in the older form for a tree that adds a file through the index or a com
 one, so that tree counts as not reviewed until it is recorded again; a tree whose added paths are all untracked
 regular files keeps its old value.
 """
+import argparse
 import hashlib
 import json
 import os
 import pathlib
+import sys
+from typing import NamedTuple
 
 import file_lock
 import git_raw_diff
@@ -50,6 +53,10 @@ SHARED_LIMIT = 50
 # Every session's {"base": HEAD when recorded, "tree": the fingerprint recorded then}, per repo top level: the push
 # check fingerprints the pushed HEAD against each base.
 SHARED_BASES_NAME = "reviewed-bases.json"
+# Harness-agnostic branch-review receipts: repo top level -> latest {"base": merge_base, "tree": fingerprint} entries.
+BRANCH_REVIEWS_NAME = "branch-reviews.json"
+# Folders whose files never invalidate a branch-review credit (change notes and generated change indexes).
+BRANCH_REVIEW_NEUTRAL_FOLDERS = ("docs/changes/",)
 # push_review_state results.
 PUSH_NO_RECORD = "no-record"
 PUSH_REVIEWED = "reviewed"
@@ -64,7 +71,18 @@ class TreeFingerprintError(Exception):
     """git failed, or the tree holds a file name that cannot be fingerprinted."""
 
 
+class BranchReviewCredit(NamedTuple):
+    """covers: a recorded branch review credits the tree. problem: why the record could not be read (None when read).
+    merge_base: the base commit the credited review was measured from (None when none)."""
+    covers: bool
+    problem: str | None = None
+    merge_base: str | None = None
+
+
 def review_gate_dir():
+    override = os.environ.get("REVIEW_GATE_DIR")
+    if override:
+        return pathlib.Path(override)
     return pathlib.Path.home() / ".claude" / "state" / "review-gate"
 
 
@@ -82,6 +100,10 @@ def shared_reviewed_file():
 
 def shared_bases_file():
     return review_gate_dir() / SHARED_BASES_NAME
+
+
+def branch_reviews_file():
+    return review_gate_dir() / BRANCH_REVIEWS_NAME
 
 
 def _fingerprint_pathspecs(exclude_rel, exclude_prefixes, notes_entries):
@@ -552,3 +574,94 @@ def matches_recorded_base(session, repo_dir, top):
 
     against_base = reviewed_fingerprint(repo_dir, base=base)
     return against_base is not None and against_base[1] == stored.get("tree")
+
+
+def branch_review_fingerprint(top, base, target=None, timeout=GIT_TIMEOUT_SECONDS):
+    """Fingerprint of `top` against `base` for branch-review credit, leaving out notes paths and docs/changes/."""
+    entries = notes_paths.reported_notes_list(top, "reviewed-tree", timeout=timeout)
+    return tree_fingerprint(top, base=base, timeout=timeout, notes_entries=entries, target=target,
+                            exclude_prefixes=BRANCH_REVIEW_NEUTRAL_FOLDERS)
+
+
+def branch_review_entries(top):
+    """The {"base", "tree"} dicts recorded in branch-reviews.json for repo top level `top`, oldest first."""
+    stored = script_utils.read_json_object(branch_reviews_file()).get(str(top))
+    if not isinstance(stored, list):
+        return []
+    return [entry for entry in stored if isinstance(entry, dict)]
+
+
+def record_branch_review(repo_dir, base_ref):
+    """Record a harness-agnostic branch review of `repo_dir` measured from `base_ref` (resolved via merge-base with
+    HEAD). Returns {"base": sha, "tree": fingerprint} on success, or None when the repo, base or tree cannot be read."""
+    top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
+    if top is None:
+        return None
+    top = top.resolve()
+    base_sha = script_utils.git_output(top, "merge-base", "HEAD", base_ref, timeout=GIT_TIMEOUT_SECONDS)
+    if not base_sha:
+        return None
+    base_sha = base_sha.strip()
+    try:
+        tree_hash = branch_review_fingerprint(top, base_sha)
+    except TreeFingerprintError:
+        return None
+    entry = {"base": base_sha, "tree": tree_hash}
+    target = branch_reviews_file()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock.hold_exclusive(target.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
+        shared = script_utils.read_json_object(target)
+        stored = shared.get(str(top))
+        entries = [value for value in stored if value != entry] if isinstance(stored, list) else []
+        shared[str(top)] = [*entries, entry][-SHARED_LIMIT:]
+        script_utils.write_text_atomically(target, json.dumps(shared) + "\n")
+    return entry
+
+
+def branch_review_credit(repo_dir, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
+    """BranchReviewCredit for `repo_dir` from branch-reviews.json. Non-code commits (notes paths and docs/changes/)
+    after review keep the same fingerprint and preserve credit. Fails closed."""
+    top = script_utils.repo_root(repo_dir, timeout=timeout)
+    if top is None:
+        return BranchReviewCredit(False)
+    top = top.resolve()
+    entries = branch_review_entries(top)
+    if not entries:
+        return BranchReviewCredit(False)
+    for entry in reversed(entries):
+        base = entry.get("base")
+        recorded_tree = entry.get("tree")
+        if not isinstance(base, str) or not base or not isinstance(recorded_tree, str) or not recorded_tree:
+            continue
+        try:
+            current_hash = branch_review_fingerprint(top, base, target=target, timeout=timeout)
+        except TreeFingerprintError:
+            continue
+        if current_hash == recorded_tree:
+            return BranchReviewCredit(True, merge_base=base)
+    return BranchReviewCredit(False)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="reviewed_tree.py")
+    sub = parser.add_subparsers(dest="command", required=True)
+    record_parser = sub.add_parser("record-branch", help="record a branch review measured from --base")
+    record_parser.add_argument("repo", help="path inside the git work tree")
+    record_parser.add_argument("--base", required=True, help="base ref or commit the review measured from")
+    check_parser = sub.add_parser("check-branch", help="check whether a recorded branch review covers HEAD")
+    check_parser.add_argument("repo", help="path inside the git work tree")
+    args = parser.parse_args(argv)
+    if args.command == "record-branch":
+        recorded = record_branch_review(args.repo, args.base)
+        if recorded is None:
+            print(f"reviewed_tree: could not record branch review for {args.repo} from {args.base}", file=sys.stderr)
+            return 1
+        print(json.dumps(recorded))
+        return 0
+    credit = branch_review_credit(args.repo)
+    print(json.dumps(credit._asdict()))
+    return 0 if credit.covers else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

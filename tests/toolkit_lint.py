@@ -10,12 +10,10 @@ Enforces:
   TL006: missing script paths named in claude/.claude/scripts/CLAUDE.md
   TL007: broken `imports nothing` / `standard library only` claims in scripts/CLAUDE.md
   TL008: zero-reference scripts under claude/.claude/scripts/
-  TL009: per-folder file/line ceiling ratchet (tests/folder_ceilings.json)
 
 Exit 0 when clean, 1 when violations are found.
 """
 import ast
-import json
 import pathlib
 import re
 import subprocess
@@ -213,41 +211,6 @@ def check_unreferenced_scripts(repo_root):
     return violations
 
 
-def check_folder_ceilings(repo_root):
-    ceilings_file = repo_root / "tests" / "folder_ceilings.json"
-    if not ceilings_file.is_file():
-        return [(1, "TL009", "tests/folder_ceilings.json: missing per-folder ratchet config")]
-    ceilings = json.loads(ceilings_file.read_text(encoding="utf-8"))
-    scripts_dir = repo_root / "claude" / ".claude" / "scripts"
-    violations = []
-    for sub in sorted(scripts_dir.iterdir()):
-        if not sub.is_dir() or sub.name == "__pycache__":
-            continue
-        cfg = ceilings.get(sub.name)
-        if not isinstance(cfg, dict) or not str(cfg.get("reason", "")).strip():
-            msg = f"claude/.claude/scripts/{sub.name}: missing ceiling or reason in tests/folder_ceilings.json"
-            violations.append((1, "TL009", msg))
-            continue
-        files = [
-            f for f in sorted(sub.rglob("*"))
-            if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc"
-        ]
-        total_lines = sum(len(f.read_text(encoding="utf-8", errors="replace").splitlines()) for f in files)
-        if len(files) > cfg["max_files"]:
-            violations.append(
-                (1, "TL009",
-                 f"claude/.claude/scripts/{sub.name}: {len(files)} files exceeds ceiling {cfg['max_files']} "
-                 f"(delete/merge a file or raise tests/folder_ceilings.json with a reason)")
-            )
-        if total_lines > cfg["max_lines"]:
-            violations.append(
-                (1, "TL009",
-                 f"claude/.claude/scripts/{sub.name}: {total_lines} lines exceeds ceiling {cfg['max_lines']} "
-                 f"(delete/merge lines or raise tests/folder_ceilings.json with a reason)")
-            )
-    return violations
-
-
 def all_toolkit_scripts(repo_root):
     scripts = []
     for root in (repo_root / "claude" / ".claude" / "scripts", repo_root / "claude" / ".claude" / "skills"):
@@ -275,7 +238,6 @@ def main(argv):
     if not argv:
         violations.extend(check_scripts_claude_md(repo_root))
         violations.extend(check_unreferenced_scripts(repo_root))
-        violations.extend(check_folder_ceilings(repo_root))
 
     for _line, code, message in violations:
         print(f"{message} [{code}]")

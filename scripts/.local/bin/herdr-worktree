@@ -168,10 +168,16 @@ prompt_file=""
 brief_given=""
 base=""
 branch=""
+harness="${HERDR_HARNESS:-claude}"
 while [ $# -gt 0 ]; do
     case "$1" in
         -h|--help) usage; exit 0 ;;
         --fork) fork=1 ;;
+        --harness)
+            [ $# -ge 2 ] || { echo "herdr-worktree: --harness needs claude or agy" >&2; exit 1; }
+            harness="$2"
+            shift
+            ;;
         --prompt)
             [ $# -ge 2 ] || { echo "herdr-worktree: --prompt needs text" >&2; exit 1; }
             prompt="$2"
@@ -204,6 +210,14 @@ if [ -n "$prompt_file" ]; then
 fi
 [ -z "$brief_given" ] || [ -n "$prompt" ] \
     || { echo "herdr-worktree: the brief is empty${prompt_file:+: $prompt_file}" >&2; exit 1; }
+
+case "$harness" in
+    claude|agy) ;;
+    *) echo "herdr-worktree: unknown harness: $harness (expected claude or agy)" >&2; exit 1 ;;
+esac
+
+[ -z "$fork" ] || [ "$harness" = "claude" ] \
+    || { echo "herdr-worktree: --fork is only supported for --harness claude" >&2; exit 1; }
 
 [ -z "$fork" ] || [ -n "$prompt" ] \
     || { echo "herdr-worktree: --fork needs a brief for the forked session: --prompt-file <path> or --prompt <text>" >&2; exit 1; }
@@ -412,10 +426,11 @@ if [ -n "$lane" ]; then
     fi
 fi
 
-# herdr-dev prints the claude pane's id, then the command it typed there. A
-# lane opens with the claude pane alone; a plain worktree keeps hunk.
+# herdr-dev prints the agent pane's id, then the command it typed there. A
+# lane opens with the agent pane alone; a plain worktree keeps hunk.
 dev_flags=()
-[ -z "$lane" ] || dev_flags=(--headless)
+[ -z "$lane" ] || dev_flags+=(--headless)
+[ "$harness" = "claude" ] || dev_flags+=(--harness "$harness")
 layout=$("$bin_dir/herdr-dev" ${dev_flags[@]+"${dev_flags[@]}"} "$worktree" "$ws" "$claude_session" "$prompt")
 claude_pane=$(sed -n 1p <<<"$layout")
 claude_cmd=$(sed -n 2p <<<"$layout")
@@ -426,6 +441,7 @@ if git -C "$worktree" remote get-url origin &>/dev/null; then
 fi
 
 [ -n "$lane" ] || exit 0
+[ "$harness" = "claude" ] || exit 0
 
 # herdr adopts a pane as a claude agent once it detects the process.
 for _ in $(seq "$fork_timeout"); do

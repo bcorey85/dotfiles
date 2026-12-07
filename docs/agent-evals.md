@@ -171,13 +171,11 @@ gains, counts and links), `changes/what-worked.md` (every measured gain),
 `changes/changelog.md` (every change by week, with the unmeasured ones) and
 `changes/in-progress.md` (the benches that are open).
 
-To add a change, in the same session as the toolkit edit:
+To add a change, in the same session as the toolkit edit, write and rebuild the bundle in one call:
 
-1. Run `python3 ~/agent-evals/bin/build_changes.py new "<title>" --by <actor>`.
-2. Fill the file it prints.
-3. Run `python3 ~/agent-evals/bin/build_changes.py` to rebuild the five pages.
+`python3 ~/agent-evals/bin/build_changes.py new "<title>" --by <actor> --body - <<'EOF' ... EOF`
 
-`build_changes.py --check` verifies the bundle.
+`build_changes.py new --help` shows the note shape; `build_changes.py --check` verifies the bundle.
 
 ### Load-bearing — do not "improve" these
 

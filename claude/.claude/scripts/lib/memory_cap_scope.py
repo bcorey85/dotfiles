@@ -184,8 +184,8 @@ def uncapped_test_run(command):
     return any(step_is_uncapped_test_run(words) for words in steps)
 
 
-def capped_command(command):
-    """The command with the capped prefix in front of its program, after any leading literal NAME=value words."""
+def _cap_single_step(command):
+    """One test step with the capped prefix in front of its program, after any leading literal NAME=value words."""
     import script_utils  # pylint: disable=import-outside-toplevel
 
     stripped = command.lstrip()
@@ -193,6 +193,18 @@ def capped_command(command):
     if assignments is None:
         return f"{CAPPED_PREFIX} {command}"
     return f"{assignments.group(0)}{CAPPED_PREFIX} {stripped[assignments.end():]}"
+
+
+def capped_command(command):
+    """The command with the capped prefix in front of its test program, after any leading `cd <dir> &&|;` step and
+    leading literal NAME=value words."""
+    steps = shell_command.split_command_steps(command)
+    if len(steps) == 2:
+        (_first_op, first_step), (operator, second_step) = steps
+        stripped_second = second_step.lstrip()
+        leading_space = second_step[:len(second_step) - len(stripped_second)]
+        return f"{first_step}{operator}{leading_space}{_cap_single_step(stripped_second)}"
+    return _cap_single_step(command)
 
 
 def has_only_literal_assignments(command, assignment_count):
@@ -231,34 +243,46 @@ def _has_allowed_rewritable_paths(words):
     return not (runs_runner_script and not is_own_tests_path(words[1], check_scope.TEST_RUNNER_SCRIPT))
 
 
-def is_rewritable_test_run(command):
-    """True when the whole command is one plain simple command whose program word is a test runner, so the capped
-    prefix in front of it changes nothing else: no wrapper word (`sudo`, `exec`, `time`, `env`), operator, newline,
-    subshell, brace group, substitution, redirection or heredoc, and no usage flag. Leading NAME=value words are
-    accepted when each value is literal (script_utils.ENV_ASSIGNMENTS) and none sets PATH or zsh's `path`;
-    capped_command puts the prefix after them. A path is accepted only for the repo's own tests/run.sh
-    (`tests/run.sh` or `./tests/run.sh`, alone or after a shell) and tests/parallel_tests.py
-    (`tests/parallel_tests.py` or `./tests/parallel_tests.py`, after a python program):
-    a program word with any other `/` and a run script or runner script at any other path are False. The caller
-    sends the rewritten command back for the normal permission check, so any doubt is False."""
-    if not TEST_WORDS.search(command):
-        return False
-    if shell_command.substitution_spans(command):
-        return False
+def _has_only_output_redirections(redirections):
+    """True when every redirection is an output or fd-merge redirect (never input, heredoc or here-string)."""
+    return all("<" not in operator for operator, _target in redirections)
 
+
+def _is_plain_cd_step(step_text):
+    """True when `step_text` is one plain `cd <literal folder>` step with no redirections or group markers."""
     try:
-        steps = shell_command.split_command_steps(command)
-        parsed_commands = shell_command.parse_piped_commands(command)
+        parsed_commands = shell_command.parse_piped_commands(step_text)
     except ValueError:
         return False
-    # One step: no chain, background `&`, newline or heredoc body. One parsed command: no pipe and no `(`/`)` between
-    # words.
-    if len(steps) != 1 or len(parsed_commands) != 1:
+    if len(parsed_commands) != 1:
+        return False
+    words, redirections, _piped = parsed_commands[0]
+    if redirections or not words or words[0] != "cd":
+        return False
+
+    import shell_directory  # pylint: disable=import-outside-toplevel
+    import shell_steps  # pylint: disable=import-outside-toplevel
+
+    if shell_steps.group_closes(step_text)[0] or shell_steps.group_depth_change(step_text) != 0:
+        return False
+    return shell_directory.cd_folder(words) is not None
+
+
+def _is_rewritable_step(step_text):
+    """True when one step is a plain test runner command (with optional leading literal NAME=value assignments and
+    plain output/fd redirections)."""
+    try:
+        parsed_commands = shell_command.parse_piped_commands(step_text)
+    except ValueError:
+        return False
+    if len(parsed_commands) != 1:
         return False
 
     all_words, redirections, _piped = parsed_commands[0]
     words = shell_command.without_assignments(all_words)
-    if redirections or not has_only_literal_assignments(command, len(all_words) - len(words)):
+    if not _has_only_output_redirections(redirections):
+        return False
+    if not has_only_literal_assignments(step_text, len(all_words) - len(words)):
         return False
     if not words or HELP_FLAGS.intersection(words):
         return False
@@ -268,11 +292,37 @@ def is_rewritable_test_run(command):
     import check_scope  # pylint: disable=import-outside-toplevel
     import shell_steps  # pylint: disable=import-outside-toplevel
 
-    step_text = steps[0][1]
     if shell_steps.group_closes(step_text)[0] or shell_steps.group_depth_change(step_text) != 0:
         return False
 
     return check_scope.program_runs_tests(words) or runs_test_script(words)
+
+
+def is_rewritable_test_run(command):
+    """True when the command is one plain test runner step, optionally preceded by a plain `cd <literal folder> &&` or
+    `cd <literal folder>;` step, so putting the capped prefix in front of the test program changes nothing else: no
+    wrapper word (`sudo`, `exec`, `time`, `env`), pipe, newline, subshell, brace group, substitution, input redirection
+    or heredoc, and no usage flag. Plain output and fd-merge redirections (`> log`, `2>&1`) and leading literal
+    NAME=value words (none setting PATH or zsh's `path`) are accepted; capped_command puts the prefix after `cd` and
+    assignments. A path is accepted only for the repo's own tests/run.sh (`tests/run.sh` or `./tests/run.sh`, alone or
+    after a shell) and tests/parallel_tests.py (`tests/parallel_tests.py` or `./tests/parallel_tests.py`, after a
+    python program): any other path is False. The caller sends the rewritten command back for the normal permission
+    check, so any doubt is False."""
+    if not TEST_WORDS.search(command) or "\n" in command:
+        return False
+    if shell_command.substitution_spans(command):
+        return False
+
+    try:
+        steps = shell_command.split_command_steps(command)
+    except ValueError:
+        return False
+    if len(steps) == 1:
+        return _is_rewritable_step(steps[0][1])
+    if len(steps) == 2:
+        (_first_op, first_step), (operator, second_step) = steps
+        return operator in ("&&", ";") and _is_plain_cd_step(first_step) and _is_rewritable_step(second_step)
+    return False
 
 
 def systemd_run_options_end(words):

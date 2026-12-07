@@ -1,0 +1,412 @@
+"""Failure-class fixture suite for review/review_driver.py.
+
+Each test reproduces a failure class that lowers planted-bug recall against live /review.
+"""
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from toolkit_paths import CLAUDE_DIR, LIB_DIR, REVIEW_DIR
+
+sys.path.insert(0, str(LIB_DIR))
+import full_check_receipt
+import receipt_repo
+import reviewed_tree
+
+SCRIPT = os.environ.get("REVIEW_DRIVER_SCRIPT", str(REVIEW_DIR / "review_driver.py"))
+CORE = Path(SCRIPT).with_name("review_core.py")
+
+PROSE_CLAUDE = """#!/bin/sh
+printf '%s' '{"result": "I looked at the diff and it seems fine overall."}'
+"""
+
+COMMENT_FINDING_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+prompt = args[args.index("-p") + 1]
+if "--json-schema" in args:
+    finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Stale comment",
+               "detail": "The comment says add subtracts b; that claim does not hold."}
+    print(json.dumps({"structured_output": {"findings": [finding]}}))
+else:
+    with open(os.environ["CODER_PROMPT_FILE"], "w", encoding="utf-8") as handle:
+        handle.write(prompt)
+    print(json.dumps({"result": "Edited the comment."}))
+"""
+
+SCRIPTED_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+if "--json-schema" not in args:
+    print(json.dumps({"result": os.environ.get("FAKE_CODER_REPLY", "done")}))
+    sys.exit(0)
+print(json.dumps({"structured_output": {"findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]"))}}))
+"""
+
+RULING_CLAUDE = """#!/usr/bin/env python3
+import json, os, re, sys
+args = sys.argv[1:]
+if "--json-schema" not in args:
+    print(json.dumps({"result": "done"}))
+    sys.exit(0)
+if "rulings" in args[args.index("--json-schema") + 1]:
+    prompt = args[args.index("-p") + 1]
+    with open(os.environ["RULER_MARKER"], "w", encoding="utf-8") as handle:
+        handle.write("ruler ran")
+    ask_ids = re.findall(r"\\[([^\\]]+)\\]", prompt)
+    rulings = [{"id": ask_id, "decision": "reject", "reason": "fine"} for ask_id in ask_ids]
+    print(json.dumps({"structured_output": {"rulings": rulings}}))
+    sys.exit(0)
+print(json.dumps({"structured_output": {"findings": json.loads(os.environ["FAKE_FINDINGS"])}}))
+"""
+
+
+def driver_module():
+    sys.path.insert(0, str(Path(SCRIPT).parent))
+    spec = importlib.util.spec_from_file_location("review_driver_under_test", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+class ReviewDriverFailureClassesTest(unittest.TestCase):
+    def make_repo(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        repo = os.path.join(tmp.name, "repo")
+        os.makedirs(repo)
+        subprocess.run(["git", "-C", repo, "init", "-q"], check=True)
+        subprocess.run(["git", "-C", repo, "config", "user.email", "test@example.com"], check=True)
+        subprocess.run(["git", "-C", repo, "config", "user.name", "Test"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "init"], check=True)
+        return tmp.name, repo
+
+    def test_prose_reviewer_reply_fails_the_step_and_is_not_recorded_clean(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, PROSE_CLAUDE)
+        os.chmod(fake, 0o755)
+        state = os.path.join(root, "state.json")
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+
+        proc = subprocess.run(
+            [
+                sys.executable,
+                SCRIPT,
+                "--harness",
+                "claude",
+                "--repo",
+                repo,
+                "--state",
+                state,
+                "--agents-dir",
+                os.path.join(root, "agents"),
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        self.assertNotEqual(proc.returncode, 0)
+        status = subprocess.run(
+            [sys.executable, str(CORE), "status", "--state", state], capture_output=True, text=True
+        )
+        self.assertEqual(json.loads(status.stdout)["next"]["action"], "review")
+
+    def test_every_fix_prompt_carries_the_comment_rule(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    # subtracts b\n    return a + b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, COMMENT_FINDING_CLAUDE)
+        os.chmod(fake, 0o755)
+        prompt_file = os.path.join(root, "coder-prompt.txt")
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "CODER_PROMPT_FILE": prompt_file}
+
+        subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
+             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        with open(prompt_file, encoding="utf-8") as handle:
+            self.assertIn(driver_module().COMMENT_FINDING_RULE, handle.read())
+
+    def test_loop_ending_with_an_open_finding_records_no_review_credit(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    # subtracts b\n    return a + b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, COMMENT_FINDING_CLAUDE)
+        os.chmod(fake, 0o755)
+        home = os.path.join(root, "home")
+        env = {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "CODER_PROMPT_FILE": os.path.join(root, "coder-prompt.txt"),
+            "HOME": home,
+            "CLAUDE_CODE_SESSION_ID": "credit-test",
+        }
+
+        proc = subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
+             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        result = json.loads(proc.stdout)
+        self.assertTrue(result["open"])
+        self.assertFalse(os.path.exists(os.path.join(home, ".claude", "state", "review-gate")))
+
+    def scripted_env(self, root, **extra):
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, SCRIPTED_CLAUDE)
+        os.chmod(fake, 0o755)
+        return {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "HOME": os.path.join(root, "home"),
+            "CLAUDE_CODE_SESSION_ID": "driver-test",
+            **extra,
+        }
+
+    def run_driver(self, root, repo, env, *extra_args):
+        return subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--state", os.path.join(root, "state.json"),
+             "--agents-dir", os.path.join(root, "agents"), *extra_args],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def test_clean_end_records_review_credit_the_push_check_reads(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
+
+        proc = self.run_driver(root, repo, env)
+
+        self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
+        with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
+            self.assertTrue(reviewed_tree.is_reviewed("driver-test", repo))
+
+    def test_clean_end_with_no_passed_full_check_records_no_credit(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        proc = self.run_driver(root, repo, env)
+
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["reason"], "no_actionable_findings")
+        self.assertNotEqual(result["credit"], "recorded")
+        with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
+            self.assertFalse(reviewed_tree.is_reviewed("driver-test", repo))
+
+    def fake_full_check(self, root, repo, skipped_by_setting=False):
+        """A --check command that writes the receipt full_check.py writes, with no receipt planted beforehand."""
+        script = os.path.join(root, "fake_full_check.py")
+        result = "not run (skipped by the suites-on-GitHub setting)" if skipped_by_setting else "passed"
+        write_text(
+            script,
+            "import sys\n"
+            f"sys.path.insert(0, {str(LIB_DIR)!r})\n"
+            "import full_check_receipt\n"
+            f"repo = {repo!r}\n"
+            "run_id = full_check_receipt.write_started_row(repo, 'make test', 'make test')\n"
+            "tree = full_check_receipt.current_tree(repo)\n"
+            f"full_check_receipt.write_finished_row(repo, run_id, {result!r}, 0, False, False, True, tree, '',"
+            f" skipped={skipped_by_setting!r}, skipped_by={'setting' if skipped_by_setting else ''!r})\n",
+        )
+        return f"python3 {script}"
+
+    def test_zero_findings_end_runs_the_check_and_records_credit_without_a_planted_receipt(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        proc = self.run_driver(root, repo, env, "--check", self.fake_full_check(root, repo))
+
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["reason"], "no_actionable_findings")
+        self.assertEqual(result["credit"], "recorded")
+
+    def test_zero_findings_end_records_credit_when_the_setting_skipped_the_check(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        check = self.fake_full_check(root, repo, skipped_by_setting=True)
+
+        proc = self.run_driver(root, repo, env, "--check", check)
+
+        self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
+
+    def test_coder_skipping_every_finding_ends_credited_with_a_passed_check(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "?"}
+        env = self.scripted_env(
+            root, FAKE_FINDINGS=json.dumps([finding]), FAKE_CODER_REPLY="SKIPPED 1: false positive"
+        )
+        receipt_repo.plant_receipt(repo)
+
+        result = json.loads(self.run_driver(root, repo, env).stdout)
+
+        self.assertEqual(result["reason"], "all_fixes_skipped")
+        self.assertEqual(len(result["skipped"]), 1)
+        self.assertEqual(result["credit"], "recorded")
+
+    def test_base_flag_reviews_the_commits_since_that_ref(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "second.py"), "VALUE = 2\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "second"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        self.run_driver(root, repo, env, "--base", "HEAD~1")
+
+        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+        rev_parse = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD~1"], capture_output=True, text=True)
+        parent = rev_parse.stdout.strip()
+        self.assertEqual(state["base_commit"], parent)
+        self.assertIn("second.py", state["diff"]["files"])
+
+    def test_no_base_on_a_clean_tree_reviews_the_commits_since_the_last_reviewed_base(self):
+        root, repo = self.make_repo()
+        git = ["git", "-C", repo]
+        reviewed_base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
+        first = json.loads(self.run_driver(root, repo, env).stdout)
+        self.assertEqual(first["credit"], "recorded")
+        write_text(os.path.join(repo, "second.py"), "VALUE = 2\n")
+        subprocess.run([*git, "add", "."], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "second"], check=True)
+        head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+        self.run_driver(root, repo, env, "--state", os.path.join(root, "second-state.json"))
+
+        with open(os.path.join(root, "second-state.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+        self.assertNotEqual(state["base_commit"], head)
+        self.assertEqual(state["base_commit"], reviewed_base)
+        self.assertIn("second.py", state["diff"]["files"])
+
+    def test_review_skill_runs_the_driver_with_its_flags_and_maps_base(self):
+        skill = (CLAUDE_DIR / "skills" / "review" / "SKILL.md").read_text(encoding="utf-8")
+        run_lines = [line for line in skill.splitlines() if "review/review_driver.py" in line]
+        self.assertEqual(len(run_lines), 1)
+        words = run_lines[0].split()
+        self.assertIn("--harness", words)
+        self.assertEqual(words[words.index("--harness") + 1], "claude")
+        self.assertEqual(words[words.index("--max-rounds") + 1], "2")
+        self.assertIn("--rule-asks", words)
+        self.assertIn("`base=<ref>`: `--base <ref>`", skill)
+
+    def test_plan_outside_the_repo_exits_2(self):
+        root, repo = self.make_repo()
+        outside = os.path.join(root, "plan.md")
+        write_text(outside, "# Plan\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+
+        proc = self.run_driver(root, repo, env, "--plan", outside)
+
+        self.assertEqual(proc.returncode, 2)
+
+    def test_model_comes_from_the_agent_file_and_review_model_overrides_it(self):
+        root, _ = self.make_repo()
+        agents_dir = os.path.join(root, "agents")
+        write_text(os.path.join(agents_dir, "code-reviewer.md"), "---\nname: code-reviewer\nmodel: sonnet\n---\nBody\n")
+        driver = driver_module()
+        opts = {"agents_dir": agents_dir}
+        self.assertEqual(driver.model_for_role("code-reviewer", opts), "sonnet")
+        self.assertEqual(driver.model_for_role("code-reviewer", {**opts, "review_model": "opus"}), "opus")
+
+    def test_ask_pauses_the_driver_and_a_rejected_ask_resumes_to_done(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
+
+        paused = json.loads(self.run_driver(root, repo, env).stdout)
+
+        self.assertEqual(paused["action"], "ask")
+        self.assertEqual(len(paused["asks"]), 1)
+        self.assertNotEqual(paused.get("credit"), "recorded")
+        ask_id = paused["asks"][0]["id"]
+        state_path = os.path.join(root, "state.json")
+        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", ask_id,
+                        "--decision", "reject"], check=True, capture_output=True)
+
+        resumed = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
+
+        self.assertEqual(resumed["action"], "done")
+        self.assertEqual([item["id"] for item in resumed["rejected"]], [ask_id])
+        with open(state_path, encoding="utf-8") as handle:
+            findings = json.load(handle)["findings"]
+        self.assertEqual([(item["id"], item["round"]) for item in findings], [(ask_id, 1)])
+
+    def test_rejecting_the_last_ask_runs_the_check_on_resume_not_in_the_rule_call_and_records_credit(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
+        check = self.fake_full_check(root, repo)
+        paused = json.loads(self.run_driver(root, repo, env, "--check", check).stdout)
+        state_path = os.path.join(root, "state.json")
+        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
+                        "--decision", "reject"], check=True, capture_output=True)
+
+        self.assertIsNotNone(full_check_receipt.receipt_problem(repo, accepts_skipped=True))
+        resumed = json.loads(self.run_driver(root, repo, env, "--check", check, "--resume").stdout)
+
+        self.assertEqual(resumed["reason"], "all_asks_rejected")
+        self.assertEqual(resumed["credit"], "recorded")
+
+    def test_rule_asks_hands_a_protected_file_ask_to_the_user_and_never_to_the_ruler(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "CLAUDE.md"), "# Rules\n")
+        ask = {"file": "CLAUDE.md", "line": 1, "severity": "ask", "title": "Reword rule?", "detail": "?"}
+        marker = os.path.join(root, "ruler-marker")
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]), RULER_MARKER=marker)
+        fake = os.path.join(root, "bin", "claude")
+        write_text(fake, RULING_CLAUDE)
+        os.chmod(fake, 0o755)
+
+        paused = json.loads(self.run_driver(root, repo, env, "--rule-asks").stdout)
+
+        self.assertEqual(paused["action"], "ask")
+        self.assertEqual([item["file"] for item in paused["asks"]], ["CLAUDE.md"])
+        self.assertFalse(os.path.exists(marker))
+
+
+if __name__ == "__main__":
+    unittest.main()

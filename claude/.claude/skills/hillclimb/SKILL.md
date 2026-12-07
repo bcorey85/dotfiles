@@ -1,8 +1,9 @@
 ---
 name: hillclimb
-description: Reads a session and its subagents, and queues the Claude toolkit fixes (skills, agents, rules, hooks, gates, scripts, global CLAUDE.md) that would have made it go better. Fixes to the project repo the session worked in are listed in the report, never queued.
+description: Reads a session and its subagents, and queues the Claude toolkit fixes (skills, agents, rules, hooks, gates, scripts, global CLAUDE.md) that would have made it go better. Fixes to the project repo the session worked in are listed in the report, never queued. When it hands back, present its report verbatim to the user; the fork already queued the toolkit candidates.
+context: fork
 disable-model-invocation: true
-allowed-tools: [Bash, Read, Glob, Grep, Skill, Agent, mcp__ledger__search]
+allowed-tools: [Bash, Read, Glob, Grep, Skill, Agent]
 ---
 
 # Hillclimb — fixes to the environment from a session and its subagents
@@ -20,7 +21,7 @@ $ARGUMENTS
 - Load the `toolkit-writing` skill first. Its terms (no-op, duplicate, cache, sprawl, weak pointer, sediment, dense rule) judge every steering file you read.
 - The main input is a ticket session: one session that took one ticket to done. An orchestrating session works too, under the same bar.
 - No argument: the current session with its subagents. When it started lanes, also each lane session with its subagents. In Antigravity CLI (`agy`), pass the conversation ID explicitly to `hillclimb_reads.py list <conversation-id>` (it also discovers child `invoke_subagent` conversations).
-- Session or conversation ids, or words that find them with `mcp__ledger__search`: those sessions with their subagents.
+- Session or conversation ids: those sessions with their subagents.
 
 ## Read the run
 

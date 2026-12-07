@@ -16,6 +16,7 @@ queue: "254"
 ## Change
 
 - `review_loop_plan.lenses_for_paths`: UI-only paths give the UI pair, backend-only the backend pair, a mix gives one combined text per aspect: "On <UI files>: <UI lens>" then "On every other file: <backend lens>".
+- `review_loop_plan.lens_kind` makes the ui/backend/mixed call for both, from the files that count toward size and are not docs (all files when none do), so a lockfile or a doc beside UI files keeps the UI pair.
 - `review_core`: the role kind is `mixed` when both kinds are present; `next_action` takes the lens text from `lenses_for_paths`, so the static `LENSES` map goes.
 
 ## Evidence

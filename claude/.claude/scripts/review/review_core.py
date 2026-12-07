@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic, harness-agnostic review-loop state machine (Core of Core-plus-Shell).
 
-Zero LLM calls, zero Claude Code or agy dependencies. Round one's lens text, the UI-path test and the plan's standing
+Zero LLM calls, zero Claude Code or agy dependencies. Round one's lens text, the lens kind and the plan's standing
 rulings come from the live review loop's modules in this tree. Both harnesses call this plain CLI:
 
   start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
@@ -37,7 +37,6 @@ import review_loop_plan
 import reviewed_tree
 import ruled_change_text
 import script_utils
-import source_paths
 import standing_rulings
 import stray_guard
 import worktree_snapshot
@@ -136,8 +135,7 @@ def code_reviewers(summary, round_num):
     files = summary["files"]
     if round_num != 1 or len(files) <= 1 or summary["added_lines"] < review_loop_plan.LENS_SPLIT_MIN_LINES:
         return ["code-reviewer"]
-    kinds = {"ui" if source_paths.is_ui_path(rel_path) else "backend" for rel_path in files}
-    kind = "mixed" if len(kinds) > 1 else kinds.pop()
+    kind = review_loop_plan.lens_kind(files)
     return [f"code-reviewer@{kind}-state", f"code-reviewer@{kind}-inputs"]
 
 

@@ -188,15 +188,25 @@ def should_split_lenses(files, code_owned, added):
     return not all(source_paths.is_doc_path(path) for path in code_owned)
 
 
+def lens_kind(paths):
+    """`ui`, `backend` or `mixed`, read from the counted non-doc paths; with none, from every path."""
+    deciding = [path for path in paths if source_paths.counts_toward_size(path) and not source_paths.is_doc_path(path)]
+    deciding = deciding or paths
+    kinds = {"ui" if source_paths.is_ui_path(path) else "backend" for path in deciding}
+    if len(kinds) > 1:
+        return "mixed"
+    return kinds.pop()
+
+
 def lenses_for_paths(paths):
-    """The two code-reviewer lenses for `paths`: UI lenses for UI files, backend lenses for the rest. On a mixed
-    diff each lens names the UI files, so every file gets its own kind's lens."""
-    ui_paths = [path for path in paths if source_paths.is_ui_path(path)]
-    if not ui_paths:
+    """The two code-reviewer lenses for `paths`, by their `lens_kind`. On a mixed diff each lens names the UI files,
+    so every file gets its own kind's lens."""
+    kind = lens_kind(paths)
+    if kind == "backend":
         return BACKEND_LENS_A, BACKEND_LENS_B
-    if len(ui_paths) == len(paths):
+    if kind == "ui":
         return LENS_A, LENS_B
-    ui_list = ", ".join(ui_paths)
+    ui_list = ", ".join(path for path in paths if source_paths.is_ui_path(path))
     pairs = ((LENS_A, BACKEND_LENS_A), (LENS_B, BACKEND_LENS_B))
     return tuple(f"On {ui_list}: {ui_lens}\nOn every other file: {backend_lens}" for ui_lens, backend_lens in pairs)
 

@@ -7,6 +7,7 @@ is a data path. Each remaining hit is printed text or a deliberate check of the 
 ALLOWED_HITS."""
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -90,16 +91,22 @@ ALLOWED_HITS = [
 ]
 
 
-def scanned_files():
-    for folder in SCANNED_FOLDERS:
-        for path in sorted((TREE_CLAUDE_DIR / folder).rglob("*")):
-            if not path.is_file() or path.suffix == ".md" or TOOL_CACHE_FOLDERS.intersection(path.parts):
-                continue
+def tracked_files():
+    listed = subprocess.run(["git", "ls-files", "-z", "--", *SCANNED_FOLDERS], cwd=TREE_CLAUDE_DIR,
+                            capture_output=True, text=True, check=True)
+    names = [name for name in listed.stdout.split("\0") if name]
+    return sorted(TREE_CLAUDE_DIR / name for name in names)
 
-            relative = path.relative_to(TREE_CLAUDE_DIR).as_posix()
-            if relative in toolkit_paths.WORK_HOOKS:
-                continue
-            yield path
+
+def scanned_files():
+    for path in tracked_files():
+        if not path.is_file() or path.suffix == ".md" or TOOL_CACHE_FOLDERS.intersection(path.parts):
+            continue
+
+        relative = path.relative_to(TREE_CLAUDE_DIR).as_posix()
+        if relative in toolkit_paths.WORK_HOOKS:
+            continue
+        yield path
 
 
 def hits_in_tree():
@@ -164,6 +171,8 @@ class ScannedFilesTest(unittest.TestCase):
         (cache_dir / "1234").write_text("~/.claude/scripts\n")
         script = scripts_dir / "tool.py"
         script.write_text("pass\n")
+        subprocess.run(["git", "init", "-q", scratch.name], check=True)
+        subprocess.run(["git", "-C", scratch.name, "add", "-f", "scripts"], check=True)
 
         with mock.patch.object(sys.modules[__name__], "TREE_CLAUDE_DIR", pathlib.Path(scratch.name)):
             found = list(scanned_files())

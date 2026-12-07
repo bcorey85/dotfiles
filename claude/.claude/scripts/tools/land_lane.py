@@ -41,7 +41,6 @@ TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib")]
 import file_lock
 import github_run
-import land_queue_close
 import memory_cap_scope
 import script_utils
 import suite_receipt
@@ -407,12 +406,7 @@ def main(argv):
         print(f"rerun: {rerun_command}")
         return 1
     print(f"land_lane: {landed.outcome}; pushed {landed.commit[:7]} to {args.remote}/{args.base}")
-    pull_code = pull_main(main_checkout)
-    if pull_code == 0:
-        land_queue_close.close_landed_queue_items(
-            lane, landed.base_sha, landed.commit, args.base, prefix="land_lane: "
-        )
-    return pull_code
+    return pull_main(main_checkout)
 
 
 if __name__ == "__main__":

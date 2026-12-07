@@ -47,7 +47,6 @@ sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"),
 import file_lock
 import git_raw_diff
 import land_lane
-import land_queue_close
 import merge_gate_paths
 import merge_gate_state
 import reviewed_tree
@@ -483,7 +482,6 @@ def finish_landing(landed, lane, main, args):
         say(str(error))
         pull_code = 1
     if pull_code == 0:
-        land_queue_close.close_landed_queue_items(lane, landed.base_sha, landed.commit, args.base, prefix=PREFIX)
         return EXIT_LANDED
     quoted_command = shlex.join(["git", "-C", str(main), "pull", "--rebase=merges", "--autostash"])
     say(f"{args.base} pushed {short}; main checkout pull failed: {quoted_command}")

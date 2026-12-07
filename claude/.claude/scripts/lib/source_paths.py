@@ -152,7 +152,7 @@ def is_gate_counted(path):
 
 
 def counts_toward_size(path):
-    """Whether a changed file's added lines count toward the size bar: counted source, and not a doc."""
+    """Whether a changed file counts as source for added-line counts and lens choice: counted source, and not .md."""
     return is_counted_source(path) and not path.endswith(".md")
 
 

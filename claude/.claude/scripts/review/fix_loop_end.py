@@ -72,15 +72,10 @@ def log_escape(state, fields, lane):
     return f"escape logged for {named_file} (guard={fields['guard']})"
 
 
-def command_escape(args):
-    state = review_core.load_state(args.state)
+def command_escape(state, args):
     if state.get("blocker"):
-        notes = ["escape rows skipped: the loop stopped on a blocker, so no fix was applied."]
-    else:
-        notes = [log_escape(state, fields, args.lane) for fields in args.escape]
-    review_core.save_state(args.state, state)
-    print(json.dumps({"notes": notes}, indent=2))
-    return 0
+        return {"notes": ["escape rows skipped: the loop stopped on a blocker, so no fix was applied."]}
+    return {"notes": [log_escape(state, fields, args.lane) for fields in args.escape]}
 
 
 def aikido_reply(state, target):
@@ -121,11 +116,11 @@ def pr_slug_and_number(gh, repo, pr_number):
     return slug, number, ""
 
 
-def command_reply(args):
-    state = review_core.load_state(args.state)
+def command_reply(state, args):
+    """The replies and failures, or None when the loop has not ended."""
     if review_core.next_action(state)["action"] != "done":
         print("reply: the loop has not ended; reply once review_driver.py ends on action done", file=sys.stderr)
-        return 2
+        return None
     posted = state.setdefault("aikido_posted", {})
     replies = [f"{posted[t['comment_id']]} (already posted)" for t in args.aikido if t["comment_id"] in posted]
     pending = [target for target in args.aikido if target["comment_id"] not in posted]
@@ -148,9 +143,7 @@ def command_reply(args):
                 continue
             posted[target["comment_id"]] = f"{where}: {reply}"
             replies.append(posted[target["comment_id"]])
-    review_core.save_state(args.state, state)
-    print(json.dumps({"replies": replies, "failures": failures}, indent=2))
-    return 0
+    return {"replies": replies, "failures": failures}
 
 
 def main(argv=None):
@@ -170,7 +163,13 @@ def main(argv=None):
     p_reply.set_defaults(func=command_reply)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    state = review_core.load_state(args.state)
+    payload = args.func(state, args)
+    if payload is None:
+        return 2
+    review_core.save_state(args.state, state)
+    print(json.dumps(payload, indent=2))
+    return 0
 
 
 if __name__ == "__main__":

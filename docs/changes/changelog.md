@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1516 changes
+1517 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -38,6 +38,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Quality-check cap keys a check by its words, so wrappers and redirections drop out](notes/2026-12-06-quality-check-cap-keys-a-check-by-its-words-so.md) [script/quality-check-cap] The quality-check cap builds its check key from the command's words, so a memory-capped run and the plain run share one key.
 * [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md) [skill/review] /review maps +fast to review_driver --review-model haiku --fix-model haiku; +deep, --ruled-out and /fix +deep, iter=N stay dropped.
 * [review_driver runs a round's reviewers in parallel](notes/2026-12-06-review-driver-runs-a-round-s-reviewers-in-parallel.md) [script/review-core] review_driver.run_review_step dispatches a round's reviewers at once and records their findings in reviewer order.
 * [/code --ci-gate passes a ruled CI run to full_check as the test gate](notes/2026-12-06-code-ci-gate-passes-a-ruled-ci-run-to-full-check.md) [skill/code, script/full-check] full_check.py takes --ci-gate <run>; /code passes it in its review's --check when the user ruled a CI run is the test gate.

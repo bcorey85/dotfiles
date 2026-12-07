@@ -41,6 +41,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import sys
 import time
 
@@ -48,6 +49,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__
 import import_guard
 
 import_guard.guard("quality-check-cap", __name__)
+import bash_ast
 import check_output
 import check_scope
 import hook_input
@@ -56,6 +58,7 @@ import script_utils
 from hook_input import EMPTY_INPUT, JqError, cksum, exit_code_in_error_text, jq_field, jq_get, truthy
 from memory_cap_scope import CHECK_LOG, LOG_REDIRECT, program_after_systemd_run
 from shell_command import (
+    command_after_wrappers,
     git_subcommand,
     parse_simple_commands,
     redirection_writes_file,
@@ -63,7 +66,6 @@ from shell_command import (
     split_command_steps,
 )
 from shell_directory import path_word
-from shell_quoting import unquoted_matches
 from shell_statements import shell_code
 from shell_steps import runs_only_after_success, step_surely_ran
 
@@ -89,8 +91,8 @@ FOR_VALUES = re.compile("^for" + WS + r"+\w+" + WS + "+in" + WS + "+(.*)$", re.S
 SEQ_COUNT = re.compile(r"^\$\(seq" + WS + r"+(\d+)(?:" + WS + r"+(\d+))?" + WS + r"*\)$")
 BRACE_RANGE = re.compile(r"^\{(\d+)\.\.(\d+)\}$")
 CD_SEGMENT = re.compile("^cd" + WS + "+([^" + SP + "]+)$")
-WRAPPER = re.compile("^(time|env|npx|bunx|pnpm exec|yarn dlx)" + WS + "+")
-ASSIGNMENT = re.compile(r"^[^\W\d]\w*=[^" + SP + "]*" + WS + "+")
+LOCAL_WRAPPERS = ("time", "npx", "bunx")
+LOCAL_WRAPPER_PAIRS = (("pnpm", "exec"), ("yarn", "dlx"))
 OUTPUT_FILTER_START = re.compile("^(tail|head|grep|rg)(" + WS + "|$)")
 TEE_TO_FILE = re.compile("^tee(" + WS + "+-a)?" + WS + "+[^-" + SP + "]")
 # `>`, `>>`, `1>`, `&>` or `&>>` onto a file: stdout lands in it. `2>` and a descriptor copy (`>&2`) do not count.
@@ -375,34 +377,44 @@ def tree_changed_since_run(cwd, run_file):
     return git_state_hash(cwd) != recorded
 
 
-def normalize(segment):
-    segment = re.sub(r"[0-9]*>&[0-9]+", "", segment)
-    segment = re.sub("[0-9]*>>?" + WS + "*[^" + SP + "]+", "", segment)
-    segment = re.sub(WS + "+", " ", segment)
-    segment = re.sub("^ ", "", segment)
-    segment = re.sub(" $", "", segment)
+def first_command_words(segment):
+    """The words of the step's first command, from the shell syntax tree, else from the word splitter. A leading
+    group opener and an unbalanced trailing `)` are dropped first, as a subshell step carries them."""
+    segment = re.sub(r"^[({ \t]+", "", segment)
     while segment.endswith(")") and segment.count(")") > segment.count("("):
         segment = segment[:-1].rstrip(" ")
-    return segment
+    commands = bash_ast.ast_simple_commands(segment)
+    if commands:
+        return list(commands[0])
+    return list(segment_words(segment))
 
 
-def without_systemd_run(segment):
-    """The segment with a leading `systemd-run <options>` dropped, so a memory-capped run and the plain run of the
-    same check share one key. Any other segment is returned unchanged."""
-    words = segment_words(segment)
-    if not words:
-        return segment
+def peel_wrappers(words):
+    """The NAME=value words at the start of the command (an `env` wrapper's too), and the command's words with
+    every wrapper (`env`, `time`, `systemd-run <options>`, `pnpm exec`...) dropped."""
+    assignments = []
+    while True:
+        while words and script_utils.ENV_ASSIGNMENT_NAME.match(words[0]):
+            assignments.append(words[0])
+            words = words[1:]
+        after_wrappers = command_after_wrappers(words, peel_containers=False)
+        wrapper_words = words[:len(words) - len(after_wrappers)]
+        peeled = program_after_systemd_run(after_wrappers)
+        if peeled and peeled[0] in LOCAL_WRAPPERS:
+            peeled = peeled[1:]
+        elif tuple(peeled[:2]) in LOCAL_WRAPPER_PAIRS:
+            peeled = peeled[2:]
+        peeled = list(peeled)
+        if peeled == words:
+            return assignments, words
+        assignments.extend(word for word in wrapper_words if script_utils.ENV_ASSIGNMENT_NAME.match(word))
+        words = peeled
 
-    program_words = program_after_systemd_run(words)
-    dropped_count = len(words) - len(program_words)
-    if dropped_count == 0 or not program_words:
-        return segment
 
-    # The blanks inside quotes or after a backslash do not end a word, so a quoted option value stays one word.
-    word_gaps = unquoted_matches(re.compile("[ \t\r\n]+"), segment)
-    if len(word_gaps) < dropped_count:
-        return segment
-    return segment[word_gaps[dropped_count - 1].end():]
+def check_key_text(assignments, words):
+    """The words that name a check: the NAME=value words before the program, then the program and its arguments.
+    Every wrapper, redirection and run of blanks is gone, so a memory-capped run and the plain run share one key."""
+    return shlex.join(assignments + words)
 
 
 def writes_files(segment):
@@ -490,25 +502,11 @@ def resolve_cd_target(target, cwd, home):
     return target if target.startswith("/") else cwd + "/" + target
 
 
-def unwrap_segment(segment):
-    segment = re.sub(r"^[({ \t]+", "", segment)
-    env_prefix = ""
-    while True:
-        unwrapped = without_systemd_run(WRAPPER.sub("", segment, count=1))
-        assignment = ASSIGNMENT.match(unwrapped)
-        stripped = unwrapped[assignment.end():] if assignment else unwrapped
-        if stripped == segment:
-            return env_prefix, segment
-        if assignment:
-            env_prefix += assignment.group(0)
-        segment = stripped
-
-
 def is_capped_check(segment):
     return (
         check_scope.is_check(segment)
         and not is_help_probe(segment)
-        and not check_scope.names_cargo_test_target(normalize(segment))
+        and not check_scope.names_cargo_test_target(segment)
     )
 
 
@@ -530,15 +528,15 @@ def collect_command_steps(steps, cwd, home, state_dir, agent_id):
             if loop_kinds:
                 loop_kinds.pop()
             continue
-        env_prefix, segment = unwrap_segment(segment)
-        if writes_files(segment):
+        assignments, words = peel_wrappers(first_command_words(segment))
+        peeled_command = shlex.join(words)
+        if writes_files(peeled_command):
             format_indexes.append(index)
             continue
-        if not is_capped_check(segment):
+        if not is_capped_check(peeled_command):
             continue
 
-        # The key keeps the leading NAME=value words: a rerun under another environment is not unchanged.
-        norm = normalize(env_prefix + segment)
+        norm = check_key_text(assignments, words)
         key = str(cksum((norm + "\n" + cwd).encode("utf-8", "surrogateescape")))
         run_file = run_file_for(state_dir, key, agent_id)
         in_repeat_loop = bool(loop_kinds) and loop_kinds[-1] == "repeat"

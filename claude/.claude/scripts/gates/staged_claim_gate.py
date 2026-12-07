@@ -99,14 +99,11 @@ GIT_FOLDER = re.compile(r"\bgit\s+-C\s+['\"]?([^\s'\"`]+)")
 
 
 @functools.cache
-def session_staging_trees(transcript_path, cwd):
+def session_staging_trees(state, cwd):
     """The work trees this session staged files in by naming the tree, as real paths. A relative tree is read from
     the session cwd."""
-    if not transcript_path or not os.path.isfile(transcript_path):
-        return set()
-
     directories = set()
-    for command in script_utils.bash_commands(transcript_path):
+    for command in state.bash_commands:
         directories |= {call.directory for call in git_calls(command, cwd) if call.subcommand == "add"}
 
     trees = set()
@@ -182,12 +179,12 @@ def named_files(sentence, base):
     return files
 
 
-def session_tree_holds(top, sentence, cwd, transcript_path):
+def session_tree_holds(top, sentence, cwd, state):
     """Whether a work tree other than top, one the session staged in, has every relative path the sentence names in
     its index. A path counts when it exists in the cwd checkout or in that tree."""
     offset = os.path.relpath(os.path.realpath(cwd), top)
     words = [word for word in path_words(sentence) if not word.startswith("/")]
-    for tree in session_staging_trees(transcript_path, cwd) - {top}:
+    for tree in session_staging_trees(state, cwd) - {top}:
         staged_output = script_utils.git_output(tree, "diff", "--cached", "--name-only")
         tree_base = os.path.join(tree, offset)
         required = {os.path.normpath(os.path.join(offset, word)) for word in words
@@ -197,7 +194,7 @@ def session_tree_holds(top, sentence, cwd, transcript_path):
     return False
 
 
-def sentence_problems(sentence, cwd, transcript_path):
+def sentence_problems(sentence, cwd, state):
     """What the index of each repo the sentence speaks of lacks, one line per repo. A relative path is read from the
     cwd in a repo that holds the cwd, else from that repo's top."""
     named_tops = named_trees(sentence, cwd)
@@ -215,7 +212,7 @@ def sentence_problems(sentence, cwd, transcript_path):
         base = real_cwd if script_utils.path_is_under(real_cwd, top) else top
         named = [os.path.relpath(path, top) for path in named_files(sentence, base)
                  if script_utils.path_is_under(path, top)]
-        if not staged and not names_a_place and session_tree_holds(top, sentence, cwd, transcript_path):
+        if not staged and not names_a_place and session_tree_holds(top, sentence, cwd, state):
             continue
         if not staged:
             problems.append(f"the index of {top} holds nothing")
@@ -227,15 +224,14 @@ def sentence_problems(sentence, cwd, transcript_path):
     return problems
 
 
-def staged_claim_reason(hook, message):
+def staged_claim_reason(hook, message, state):
     """The block reason for a staged claim the index does not back, or None."""
     claims = claim_sentences(message)
     if not claims:
         return None
 
     cwd = hook.get("cwd") or os.getcwd()
-    transcript_path = hook.get("transcript_path")
-    problems = [problem for sentence in claims for problem in sentence_problems(sentence, cwd, transcript_path)]
+    problems = [problem for sentence in claims for problem in sentence_problems(sentence, cwd, state)]
     if not problems:
         return None
     return (f"Your message says files are staged, but {'; '.join(dict.fromkeys(problems))}. Run "
@@ -252,13 +248,13 @@ def guarded(name, check, *args):
         return None
 
 
-def permission_question_reason(hook, message):
+def permission_question_reason(message, state):
     """The permission-question reason for a message that ends on an offer the user did not ask for, or None."""
     if not permission_question.closing_question(message):
         return None
-    # Read the transcript only for a message that ends on an offer; an unreadable one judges the message alone.
-    answers_question = permission_question.answers_users_question(hook.get("transcript_path"))
-    if answers_question:
+    # The prompt is read only for a message that ends on an offer; no readable prompt judges the message alone.
+    prompt = state.latest_prompt
+    if prompt is not None and permission_question.asks_a_question(prompt):
         return None
     return permission_question.REASON
 
@@ -270,11 +266,11 @@ def main():
     state = turn_end_state.read_state(hook.get("transcript_path"))
     message = hook.get("last_assistant_message") or ""
 
-    reasons = [guarded("staged_claim_reason", staged_claim_reason, hook, message)]
+    reasons = [guarded("staged_claim_reason", staged_claim_reason, hook, message, state)]
     is_main_session = hook.get("hook_event_name") == "Stop"
     if is_main_session:
-        reasons.append(guarded("permission_question", permission_question_reason, hook, message))
-        announced = guarded("announced_step", announced_step.announced_step, message, hook.get("transcript_path"))
+        reasons.append(guarded("permission_question", permission_question_reason, message, state))
+        announced = guarded("announced_step", announced_step.announced_step, message, state)
         if announced:
             reasons.append(f'{announced_step.REASON} Flagged line: "{announced}"')
         retry = guarded("overload_retry", overload_retry.retry_reason, state)

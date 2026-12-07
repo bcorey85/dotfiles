@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1517 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1518 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Stop checks read the transcript tail once through turn_end_state](notes/2026-12-06-stop-checks-read-the-transcript-tail-once-through.md).
+Latest change: 2026-12-06, [announced-step: a question in a later paragraph lets an announcement pass](notes/2026-12-06-announced-step-a-question-in-a-later-paragraph.md).
 
 ## Top gains
 

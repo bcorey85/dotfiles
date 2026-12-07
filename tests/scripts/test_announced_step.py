@@ -78,6 +78,11 @@ class AnnouncedStepTest(unittest.TestCase):
     def test_question_passes(self):
         self.assert_passes("I'll rename the module to scout_feeds?")
 
+    def test_question_closed_by_markdown_or_punctuation_passes(self):
+        self.assert_passes("**I'll rename the module to scout_feeds?**")
+        self.assert_passes("I'll rename the module (is that fine?)")
+        self.assert_passes('I\'ll rename the module, "scout_feeds?"')
+
     def test_past_tense_report_passes(self):
         self.assert_passes("I moved three sections out of CLAUDE.md and committed them as 8b97cc31.")
 

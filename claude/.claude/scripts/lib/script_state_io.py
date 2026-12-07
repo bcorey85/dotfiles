@@ -198,6 +198,18 @@ def bash_commands(transcript_path):
     return commands
 
 
+def record_bash_commands(record):
+    """The Bash commands one parsed record's own tool calls make, in order."""
+    if not makes_own_calls(record):
+        return []
+    commands = []
+    for name, tool_input in record_tool_calls(record):
+        command = tool_input.get("command")
+        if name == "Bash" and isinstance(command, str):
+            commands.append(command)
+    return commands
+
+
 def agent_transcript_path(hook):
     """The calling subagent's transcript: the path the hook event names, else the one under the session transcript."""
     named = hook.get("agent_transcript_path")

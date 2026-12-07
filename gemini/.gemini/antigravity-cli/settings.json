@@ -92,6 +92,7 @@
       "command(python3 /home/brandon/.claude/scripts/tools/moment_price.py)",
       "command(python3 /home/brandon/agent-evals/bin/build_changes.py)",
       "command(python3 /home/brandon/agent-evals/bin/gh_queue.py)",
+      "command(python3 /home/brandon/agent-evals/bin/tao_scoreboard.py)",
       "command(python3 bin/bench_base_push.py)",
       "command(python3 bin/build_changes.py)",
       "command(python3 bin/build_findings.py)",
@@ -102,6 +103,7 @@
       "command(python3 ~/.claude/scripts/tools/hillclimb_waste.py)",
       "command(python3 ~/.claude/scripts/tools/moment_price.py)",
       "command(python3 ~/agent-evals/bin/gh_queue.py)",
+      "command(python3 ~/agent-evals/bin/tao_scoreboard.py)",
       "command(readlink)",
       "command(realpath)",
       "command(rg)",
@@ -137,6 +139,7 @@
       "command(whoami)",
       "mcp(context7/query-docs)",
       "mcp(context7/resolve-library-id)",
+      "write_file(/Users/brandon/.local/state/hillclimb-reads)",
       "write_file(/home/brandon/.local/state/hillclimb-reads)"
     ],
     "deny": [

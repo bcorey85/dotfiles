@@ -36,7 +36,6 @@ LOG_TEMPLATE = {
         "files": [{"path": "src/orders.py", "change": "one parse helper for both handlers"}],
         "tests_run": "pytest tests/test_orders.py -> exit 0",
         "flagged": "none",
-        "plan_impact": "none",
     },
 }
 
@@ -58,8 +57,7 @@ FIELD_NOTES = f"""Input file: one JSON object. `log` reads all of it; `handoff` 
   handoff      optional; never in audit mode. Keys: files (optional; a list of {{path, change}}, one line each;
                the printed file list is what git shows changed against HEAD, untracked included; a listed
                path keeps its `change`, any other gets a stock line), tests_run (one line: the exact
-               command and exit code, or `none`), flagged (one line, `none` when nothing is flagged),
-               plan_impact (optional string, may span lines).
+               command and exit code, or `none`), flagged (one line, `none` when nothing is flagged).
   modifier     optional string, accepted and ignored.
 """
 
@@ -169,10 +167,6 @@ def validate_handoff(handoff):
         single_line(entry, "change", "handoff.files")
     single_line(handoff, "tests_run", "handoff")
     single_line(handoff, "flagged", "handoff")
-
-    plan_impact = handoff.get("plan_impact", "none")
-    if not isinstance(plan_impact, str) or not plan_impact.strip():
-        raise RefactorFlowError("handoff.plan_impact must be a non-empty string (`none` when there is none)")
 
 
 def require_escape_guards(findings, guards):

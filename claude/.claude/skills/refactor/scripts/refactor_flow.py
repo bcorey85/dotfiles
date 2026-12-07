@@ -417,13 +417,6 @@ def render_handoff(root, handoff):
     lines += handoff_files.file_entry_lines(changed, change_by_path, "changed in the working tree against HEAD")
     lines.append(f"  tests-run: {handoff['tests_run'].strip()}")
     lines.append(f"  flagged: {handoff['flagged'].strip()}")
-
-    plan_impact = handoff.get("plan_impact", "none").strip()
-    if plan_impact == "none":
-        lines.append("  plan_impact: none")
-    else:
-        lines.append("  plan_impact: |")
-        lines += ["    " + line for line in plan_impact.splitlines()]
     lines.append("  iter: 0")
     return "\n".join(lines)
 

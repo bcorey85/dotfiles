@@ -1,9 +1,9 @@
 ## Phase-Complete Block
 
-**B — Stop for sign-off** (decision rules 2–6):
+**B — Stop for sign-off** (any phase but the last):
 
 ```
-Phase <N> complete. Risk: <high | low | low — Phase 1 calibration | low — exception>. Stopped for your review.
+Phase <N> complete. Risk: <the phase's risk tag, or none>. Stopped for your review.
 
 Behavior delta (observable change + its proof, max 3 — no internals, no paths):
 - <before → after, user-visible>. See it: <test name / command / UI flow>.
@@ -13,13 +13,13 @@ Check yourself (answer each in your head; open the file only for one you cannot)
 
 Models: <each writing agent (phase coder, review loop fix coder, asks coder) — the model it ran on, or its own default>
 
-Plan changes adopted (no criterion changed):
+Plan impacts adopted (no criterion changed):
 - <deviation line>
 
 Criterion changes ruled by the session (owner <session|plan>):
 - <deviation line>
 
-Plan changes awaiting sign-off (criterion changes, not applied):
+Plan impacts awaiting sign-off (criterion changes, not applied):
 - <assumed → found → what changes>
 
 Asks decided:
@@ -46,9 +46,9 @@ Next:
 Revisions to Phase <N>: `/code resume <plan path> <your feedback>`.
 ```
 
-Omit either plan-change list and the asks list when it is empty.
+Omit either plan-impact list and the asks list when it is empty.
 
-**C — Last phase** (decision rule 1): block B's walkthrough and verification lists, with the "Next" block replaced by:
+**C — Last phase**: block B's walkthrough and verification lists, with the "Next" block replaced by:
 
 ```
 All phases complete. Next: read the queue, stage what you've read, then commit it. `Commit subject: <subject>`. Then read the Close pass recap's residue, run its smoke-test checklist, then you open the PR.

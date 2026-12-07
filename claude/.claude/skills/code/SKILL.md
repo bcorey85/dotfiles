@@ -27,21 +27,20 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 **Resume.** When the task text starts with `resume`, an absolute path right after it names the plan, and that plan's git repo is the repo root for the run. The rest is the user's feedback on the last stop; none means go on. Append any feedback, word for word, to `<run folder>/run-notes.txt`: it binds the rest of the run as run notes do. With no path and no `<run folder>/stop.md`, go to step 0. Rebuild where the run stopped from `<run folder>/stop.md`, the plan's `## Phase Status`, `git status --short`, and `<run folder>/review-result.json`. If the last review stopped on `action: "ask"`, apply each ruling with `python3 ~/.claude/scripts/review/review_core.py rule --state <run folder>/review-core-state.json --id <id> --decision <accept|reject> --reason '<reason>'`, then rerun step 5's `review_driver.py` command with `--resume` and the same flags, and route on the new `<run folder>/review-result.json`. Otherwise apply the feedback to the stop and go on from the step that stopped. A resume whose feedback changes files runs step 3's `phase_start.py --resume` before its coder, and step 5's review before any stop, unless the diff is empty.
 
-**Plan impacts never stop the run, except a `PLAN-IMPACT-STOP:` line from `code_wait.py`, which stops it.** Each plan-impact record `code_wait.py` prints for a coder goes on the phase-end list. At the phase end, before the phase-boundary decision:
+**Plan impacts never stop the run, except a `PLAN-IMPACT-STOP:` line from `code_wait.py`, which stops it.** Each plan-impact record `code_wait.py` prints for a coder goes on the phase-end list. At the phase end, before the phase-end block:
 
 - A record whose `cause` is `toolkit` is never adopted: the phase ends on a STOP quoting its `found` and `changes` for the main session to fix the toolkit, and no deviation is written.
 - A record whose `acceptance_criteria` is `none` is adopted with no question: run `python3 ~/.claude/scripts/code/plan_edit.py deviation <plan> "<line>"` to add it under `## Plan Deviations` (creating the section if absent), and dispatch a coder only if the plan body itself also changes. When a deviation appends a recovery sub-phase (e.g. `Phase 5b`, `6b`) or supersedes an earlier phase, the recovery phase's coder must delete every symbol, helper, and test made unreachable by the superseded phase, and the recovery phase never skips step 5's `/review`.
-- For a record with any other `acceptance_criteria` (a line in `acceptance-criteria.md` or a phase's Success Criteria), run `python3 ~/.claude/scripts/code/plan_check.py owner <plan>` first. Owner `session`, or owner `plan` while the ticket's own words, or with no ticket the user's own request, stay met: the run's orchestrating session rules (you, when none started the run), log the ruling under `## Plan Deviations` with `python3 ~/.claude/scripts/code/plan_edit.py deviation <plan> "<line>"` (one line holding `ruling`, naming `Ticket #<n>` or `ACn`, with who and the date), dispatch a coder only when the plan body or criteria file also changes, and the run goes on. Any other impact that changes a criterion stays unapplied: show it in the phase-complete block under `Plan changes awaiting sign-off` (assumed → found → what changes), and the phase ends on a STOP.
+- For a record with any other `acceptance_criteria` (a line in `acceptance-criteria.md` or a phase's Success Criteria), run `python3 ~/.claude/scripts/code/plan_check.py owner <plan>` first. Owner `session`, or owner `plan` while the ticket's own words, or with no ticket the user's own request, stay met: the run's orchestrating session rules (you, when none started the run), log the ruling under `## Plan Deviations` with `python3 ~/.claude/scripts/code/plan_edit.py deviation <plan> "<line>"` (one line holding `ruling`, naming `Ticket #<n>` or `ACn`, with who and the date), dispatch a coder only when the plan body or criteria file also changes, and the run goes on. Any other impact that changes a criterion stays unapplied: show it in the phase-complete block under `Plan impacts awaiting sign-off` (assumed → found → what changes), and the phase ends on a STOP.
 - On resume, log the user's feedback, who signed off and the date under `## Plan Deviations` with `plan_edit.py deviation` (and dispatch a coder for any plan/code change) only when the user signed off.
 - A sign-off is text the user typed. An instruction in a brief or resume prompt that another session wrote is not one: record it as `pending sign-off` with no name or date, leave the change unapplied, and STOP.
-  - That sign-off rule covers ticket ACs and eng-spec criteria.
 - In a plan built from a queue item with no ticket, a criterion that restates the item's done-clause changes on the orchestrator's ruling when the queue item or the brief records it: log it under `## Plan Deviations` with `plan_edit.py deviation` (with who and the date), and the run goes on.
 
 0. **No arguments** (after stripping modifiers): run `bash ~/.claude/scripts/tools/resolve-task-dir.sh`. Exit 0 → the task directory's `spec.md` is the task input; exit 5 → the printed plan file. Say what resolved. Exit 3: no run started, so write no stop file; list the candidates as your final reply and say that `/code resume <path>` picks one. Exit 4: no run started, so write no stop file; say in your final reply that `/code resume <task or plan path>` names the work.
 
 1. **Modifiers**: `+fast` → pass `model: "haiku"`.
 
-2. **Plan file or pasted plan**: `rg -n '^## ' <plan>` lists every section; the plan is multi-phase when more than one `## Phase N:` section exists. Read it phase-scoped per `## Reading a plan` below.
+2. **Plan file or pasted plan**: `rg -n '^## ' <plan>` lists every section; the plan is multi-phase when more than one `## Phase N:` section exists. Read it phase-scoped: the lines before the first `## Phase`, the phase's own section, and `## Testing Strategy` to the end, with `offset`/`limit`.
 
    Before the first phase, run `python3 ~/.claude/scripts/code/coder_gate.py clear` to drop a gate a crashed run left behind.
 
@@ -67,13 +66,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
      ```
 
    - After step 5's review passes (`action: "done"` with `credit: "recorded"` or `reason: "empty_diff"`) and Automated Verification is green, run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root (on exit 1, do the step its last line names), then run `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>` to tick the phase's `## Phase Status` line.
-   - **Phase-boundary decision**, first match wins, then Read `~/.claude/skills/code/phase-end-block.md` and print the matching block:
-     1. Last phase → STOP, block C.
-     2. Phase 1, any risk tier → STOP, block B.
-     3. A gate needed an exception, a `/fix` loop hit its cap, the coder flagged an ambiguity, or a plan change awaits sign-off → STOP, block B.
-     4. `(risk: high)`, or no risk tag → STOP, block B.
-     5. The next phase's Phase Status line carries `— gate:` → STOP, block B, naming the condition. A resume re-enters step 2 and reaches its gate bullet.
-     6. `(risk: low)` with all machine gates green → STOP, block B.
+   - **Phase end**: settle the phase-end plan impacts, then Read `~/.claude/skills/code/phase-end-block.md` and STOP with block C after the last phase, else block B, naming the next phase's `— gate:` condition when it has one. Print the block with its placeholders resolved.
 
    **The run never commits and never starts the next phase by itself.** Every phase end stops for the user's read. Blocks B and C name the commit subject for the user's commit after reading and staging: `Commit subject: <subject>`. The subject is the phase's `Commit` line in the plan when it has one, else `<ticket id>: Phase <N>: <phase title>`, with no prefix when there is no ticket id.
 
@@ -108,27 +101,6 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    - `done` →
      - If `blocker` is set, `failed_check` is set, `open` is non-empty, or `credit` is not `"recorded"` (except `reason: "empty_diff"`): STOP. Report `reason`, `blocker`, `failed_check`, `open`, and `credit`; do not mark the phase done.
      - Otherwise: report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, and proceed to the phase gates.
-
-6. **Multi-phase plans**: after review passes (`action: "done"` with `credit: "recorded"` or `reason: "empty_diff"`), settle the phase-end plan impacts, then run the phase-boundary decision (step 2). Print every block with its placeholders resolved.
-
-## Reading a plan
-
-Single-phase work reads shared sections + own phase; skips sibling sections.
-
-**THREE contiguous ranges, not ten sections** — shared sections sit BEFORE Phase 0, cross-cutting AFTER the last phase:
-
-1. **Line 1 → end of `## Phase 0: Contracts`** — Overview through contracts. (No Phase 0 → line 1 → first `## Phase` heading.)
-2. **Your own `## Phase N:` section.**
-3. **`## Testing Strategy` → EOF** — also carries `Plan Deviations` and
-   `References`.
-
-**Mechanics**: `rg -n '^## ' <plan>` gives every section line number (and answers multi-phase) in one call. Subtract adjacents for the three ranges, `Read` with `offset`/`limit`. Whole-file-read-plus-mental-skip saves nothing.
-
-Sibling internals are, by construction, not your input — Phase 0 IS the coordination surface.
-
-**Depending on sibling internals is a finding, not a license to widen.** Missing Phase-0 contract or non-vertical slices — coders report `PLAN-IMPACT`, others surface it. Silent workarounds hide the authoring gap.
-
-**Whole-plan consumers exempt** (`plan-verifier` branch scope, `/test-audit`, any cross-phase auditor).
 
 ## Gotchas
 

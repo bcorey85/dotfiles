@@ -146,34 +146,45 @@ def phase_verification_rows(plan_lines, section, closing, plan_name, phase_id):
                                                 phase=phase_id)
 
 
+def _phase_verification_problems(plan_lines, plan_name, repo_dir, entry):
+    # Problem rows for one open phase: missing or unreadable Automated Verification checks, or items that cannot run.
+    section = plan_format.phase_section(plan_lines, entry["number"])
+    if section is None:
+        return []
+
+    try:
+        rows = phase_verification_rows(plan_lines, section, entry["closing"], plan_name, entry["number"])
+    except plan_format.PlanFormatError as error:
+        return [str(error)]
+
+    if not entry["closing"] and not rows:
+        return [
+            f"{plan_name}:{section['start'] + 1}: Phase {entry['number']}: "
+            f"no readable Automated Verification checks; add a `{plan_format.AUTOMATED_HEADING}` heading with "
+            "at least one check (or `- [ ] N/A — <reason>`)"
+        ]
+
+    problems = []
+    for index, line in rows:
+        problem = None
+        if plan_format.moving_base_diff(line):
+            problem = plan_format.MOVING_BASE_DIFF_FIX
+        elif not entry["closing"]:
+            problem = verification_item_problem(line, repo_dir)
+        if problem:
+            problems.append(f"{plan_name}:{section['start'] + index + 1}: Phase {entry['number']}: "
+                            f"{line.strip()[:100]} - {problem}")
+    return problems
+
+
 def verification_format_failure(plan_lines, plan_name, repo_dir, entries):
     # The write-time message for open phases whose Automated Verification items cannot run, or None when all can. A
     # closing phase is checked by its skill, which runs no verification command, so only its boxes that diff a moving
     # branch name are reported.
     problems = []
     for entry in entries:
-        if not entry["open"]:
-            continue
-
-        section = plan_format.phase_section(plan_lines, entry["number"])
-        if section is None:
-            continue
-
-        try:
-            rows = phase_verification_rows(plan_lines, section, entry["closing"], plan_name, entry["number"])
-        except plan_format.PlanFormatError as error:
-            problems.append(str(error))
-            continue
-
-        for index, line in rows:
-            problem = None
-            if plan_format.moving_base_diff(line):
-                problem = plan_format.MOVING_BASE_DIFF_FIX
-            elif not entry["closing"]:
-                problem = verification_item_problem(line, repo_dir)
-            if problem:
-                problems.append(f"{plan_name}:{section['start'] + index + 1}: Phase {entry['number']}: "
-                                f"{line.strip()[:100]} - {problem}")
+        if entry["open"]:
+            problems.extend(_phase_verification_problems(plan_lines, plan_name, repo_dir, entry))
 
     if not problems:
         return None

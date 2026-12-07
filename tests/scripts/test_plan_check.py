@@ -323,7 +323,7 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertIn(f"{self.plan}:5: missing-section: Phase 3 is in Phase Status", done.stdout)
 
 
-def phase_plan(first_mark, second_mark, first_items="", second_items="", extra=""):
+def phase_plan(first_mark, second_mark, first_items="- [ ] N/A — test", second_items="- [ ] N/A — test", extra=""):
     return (f"## Phase Status\n\n- [{first_mark}] Phase 1: First (risk: low)\n"
             f"- [{second_mark}] Phase 2: Second (risk: low)\n\n"
             f"## Phase 1: First\n\n#### Automated Verification:\n\n{first_items}\n\n"
@@ -379,13 +379,18 @@ class PlanCheckVerdictTest(unittest.TestCase):
                               capture_output=True, text=True, check=False)
 
     def test_a_clean_plan_with_any_heading_level_and_indented_notes_passes(self):
-        done = self.check("## Phase Status\n\n- [ ] Phase 1: A\n  - [ ] note under one\n- [ ] Phase 2: B\n"
-                          "- [ ] Phase 3.5: C\n\n## Phase 1: A\n\n### Phase 2: B\n\n#### Phase 3.5: C\n")
+        done = self.check(
+            "## Phase Status\n\n- [ ] Phase 1: A\n  - [ ] note under one\n- [ ] Phase 2: B\n"
+            "- [ ] Phase 3.5: C\n\n"
+            "## Phase 1: A\n\n#### Automated Verification:\n\n- [ ] N/A — test\n\n"
+            "### Phase 2: B\n\n#### Automated Verification:\n\n- [ ] N/A — test\n\n"
+            "#### Phase 3.5: C\n\n#### Automated Verification:\n\n- [ ] N/A — test\n"
+        )
 
         self.assertEqual((0, ""), (done.returncode, done.stdout), done.stderr)
 
     def test_an_expected_red_line_that_holds_passes_also_from_a_repo_subfolder(self):
-        text = phase_plan(" ", " ", first_items="Expected red: `npx vitest run` until Phase 2")
+        text = phase_plan(" ", " ", first_items="Expected red: `npx vitest run` until Phase 2\n- [ ] N/A — test")
 
         for cwd in (self.repo, self.repo / "backend"):
             with self.subTest(cwd=cwd.name):
@@ -438,6 +443,15 @@ class PlanCheckVerdictTest(unittest.TestCase):
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn(f"{self.plan}:8: Phase 1: heading `#### Automated Tests Verification:` is not a verification "
                       "heading", done.stdout)
+
+    def test_an_open_phase_with_no_automated_verification_heading_fails_and_names_the_phase(self):
+        text = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n"
+                "## Phase 1: First\n\n#### Verification:\n\n- [ ] **Check**: lists - `ls -l`\n")
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("Phase 1:", done.stdout)
 
     def test_items_under_a_verification_heading_of_any_level_are_checked(self):
         for level in range(1, 7):

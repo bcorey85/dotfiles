@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1524 changes
+1525 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -38,6 +38,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [Merge gate's user stop names the check, not an approval](notes/2026-12-06-merge-gate-s-user-stop-names-the-check-not-an.md) [script/merge-gate] When the merge gate stops at a check only the user clears, its user line names that check and gives the land_lane.py line, with no claim that the lane needs the user's approval.
 * [Lane rules stop handing the user a land line for approved work](notes/2026-12-06-lane-rules-stop-handing-the-user-a-land-line-for.md) [rule/global-claude-md, rule/orchestration] The global CLAUDE.md lane-command rule drops 'merge lines included', and orchestration.md's main-push line says the session lands a lane (merge_gate.py, or land_lane.py after the user approves the work) and never hands the user a land line.
 * [The session lands an approved lane with land_lane.py itself](notes/2026-12-06-the-session-lands-an-approved-lane-with-land-lane.md) [script/git-discipline-gate] git-discipline-gate Rule 12 no longer denies every land_lane.py call and tells the session to hand the user a ! line; land_lane.py now passes in the same plain, trusted form as merge_gate.py, and never for a coder.
 * [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md) [skill/review] /review maps +fast to review_driver --review-model haiku --fix-model haiku; +deep, --ruled-out and /fix +deep, iter=N stay dropped.

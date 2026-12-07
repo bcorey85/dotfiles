@@ -402,7 +402,9 @@ def user_line(lane, main, args):
         command += f" --base {shlex.quote(args.base)}"
     if args.remote != land_lane.DEFAULT_REMOTE:
         command += f" --remote {shlex.quote(args.remote)}"
-    return f"user: {lane} needs the user's approval; the land_lane.py line lands it: {command}"
+    checks = " or ".join(USER_CHECKS)
+    return (f"user: {lane} stopped at the {checks} check, which the gate does not clear; the land_lane.py line "
+            f"lands it: {command}")
 
 
 def refused_dispatch_line(lane):

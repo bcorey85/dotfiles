@@ -48,6 +48,17 @@ else:
     print(json.dumps({"result": "Edited the comment."}))
 """
 
+ARGV_RECORDING_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["ARGV_LOG"], "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(args) + "\\n")
+if "--json-schema" not in args:
+    print(json.dumps({"result": "done"}))
+    sys.exit(0)
+print(json.dumps({"structured_output": {"findings": []}}))
+"""
+
 SCRIPTED_CLAUDE = """#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
@@ -150,6 +161,64 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
             [sys.executable, str(CORE), "status", "--state", state], capture_output=True, text=True
         )
         self.assertEqual(json.loads(status.stdout)["next"]["action"], "review")
+
+    def test_every_reviewer_call_starts_claude_with_no_mcp_servers_and_no_skills(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, ARGV_RECORDING_CLAUDE)
+        os.chmod(fake, 0o755)
+        argv_log = os.path.join(root, "argv.jsonl")
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "ARGV_LOG": argv_log}
+
+        subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
+             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        with open(argv_log, encoding="utf-8") as handle:
+            calls = [json.loads(line) for line in handle]
+        reviewer_calls = [args for args in calls if "--json-schema" in args]
+        self.assertTrue(reviewer_calls)
+        for args in reviewer_calls:
+            self.assertIn("--strict-mcp-config", args)
+            self.assertEqual(json.loads(args[args.index("--mcp-config") + 1]), {"mcpServers": {}})
+            self.assertIn("--disable-slash-commands", args)
+
+    def run_driver_with_failing_claude(self, stdout):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, f"#!/bin/sh\nprintf '%s' {shlex.quote(stdout)}\nexit 1\n")
+        os.chmod(fake, 0o755)
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+
+        return subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo,
+             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def test_failed_claude_call_shows_the_errors_and_result_from_its_stdout_json(self):
+        proc = self.run_driver_with_failing_claude(json.dumps({"errors": ["boom-error"], "result": "boom-result"}))
+
+        self.assertNotEqual(proc.returncode, 0)
+        output = proc.stdout + proc.stderr
+        self.assertIn("boom-error", output)
+        self.assertIn("boom-result", output)
+
+    def test_failed_claude_call_shows_stdout_that_is_not_json(self):
+        proc = self.run_driver_with_failing_claude("boom-plain-text")
+
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("boom-plain-text", proc.stdout + proc.stderr)
 
     def test_every_fix_prompt_carries_the_comment_rule(self):
         root, repo = self.make_repo()

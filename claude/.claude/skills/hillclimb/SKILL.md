@@ -119,7 +119,7 @@ Price each candidate you queue, each open match you record a sighting on, and on
 One command for each candidate you queue; a cut passes `--work-evidence` (put the price line and how many times the moment happened in the session in the body):
 
 ```bash
-python3 ~/agent-evals/bin/gh_queue.py new "<title, no backticks or $>" --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> [--work-evidence "<data-ingest file>: <row count>"] --body - <<'EOF'
+python3 ~/agent-evals/bin/gh_queue.py new "<title, no backticks or $>" --origin hillclimb --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> [--work-evidence "<data-ingest file>: <row count>"] --body - <<'EOF'
 <one sentence naming the gain>
 
 Session cost: <price line or unpriced: reason>
@@ -144,7 +144,7 @@ Before the log, write the waste check: the moments file's path, then one line fo
 The `Collapse` section, after the waste check and before the log: one line for each file of the `collapse` moments, with its `fix_commits` from the `--json` output of `tao_scoreboard.py` and the open collapse item `gh_queue.py prior "Collapse <file name>"` names, or the issue number of the item you queue:
 
 ```bash
-python3 ~/agent-evals/bin/gh_queue.py new "Collapse <file name>" --kind method --direction convergent --source <repo-relative path> --body "<fix count> fix commits in 90 days; this run touched it at <file, row>."
+python3 ~/agent-evals/bin/gh_queue.py new "Collapse <file name>" --origin hillclimb --kind method --direction convergent --source <repo-relative path> --body "<fix count> fix commits in 90 days; this run touched it at <file, row>."
 ```
 
 With no `collapse` moment, the section is the line `Collapse: none touched`. For each null list of `collapse_candidates`, the section instead has the line `Collapse: unknown, scoreboard could not read <repo>`. A `collapse` moment stays out of the log.

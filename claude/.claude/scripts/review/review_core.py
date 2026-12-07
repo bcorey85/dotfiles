@@ -65,12 +65,6 @@ EMPTY_DIFF = "empty_diff"
 CLEAN = "clean"
 FIX_REMOVED_CHANGE = "fix_removed_change"
 NO_CODE_CHANGE = "no_code_change"
-LENSES = {
-    "code-reviewer@ui-state": review_loop_plan.LENS_A,
-    "code-reviewer@ui-inputs": review_loop_plan.LENS_B,
-    "code-reviewer@backend-state": review_loop_plan.BACKEND_LENS_A,
-    "code-reviewer@backend-inputs": review_loop_plan.BACKEND_LENS_B,
-}
 MAX_SNAPSHOT_BYTES = 256 * 1024
 VALID_SEVERITIES = (FIX, ASK, ADVISORY)
 ACCEPT = "accept"
@@ -138,11 +132,12 @@ def snapshot_untracked(repo, paths):
 
 def code_reviewers(summary, round_num):
     """Round one splits code review into two lensed code-reviewers on a multi-file diff of enough added lines; any
-    other round, or a smaller diff, sends one plain code-reviewer."""
+    other round, or a smaller diff, sends one plain code-reviewer. A mixed UI+backend diff gets the mixed pair."""
     files = summary["files"]
     if round_num != 1 or len(files) <= 1 or summary["added_lines"] < review_loop_plan.LENS_SPLIT_MIN_LINES:
         return ["code-reviewer"]
-    kind = "ui" if any(source_paths.is_ui_path(rel_path) for rel_path in files) else "backend"
+    kinds = {"ui" if source_paths.is_ui_path(rel_path) else "backend" for rel_path in files}
+    kind = "mixed" if len(kinds) > 1 else kinds.pop()
     return [f"code-reviewer@{kind}-state", f"code-reviewer@{kind}-inputs"]
 
 
@@ -234,11 +229,13 @@ def next_action(state):
             "notes": state.get("notes"),
         }
     if state["phase"] == "review" and state["round"] <= state["max_rounds"]:
+        state_lens, inputs_lens = review_loop_plan.lenses_for_paths(state["diff"]["files"])
+        lensed = [role for role in state["reviewers"] if "@" in role]
         return {
             "action": "review",
             "round": state["round"],
             "reviewers": state["reviewers"],
-            "lenses": {role: LENSES[role] for role in state["reviewers"] if role in LENSES},
+            "lenses": {role: inputs_lens if role.endswith("-inputs") else state_lens for role in lensed},
             "prior_issues": state.get("prior_issues", []),
             "fix_diff": state.get("fix_diff_path"),
             "plan": state.get("plan"),

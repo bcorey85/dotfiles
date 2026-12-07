@@ -189,10 +189,16 @@ def should_split_lenses(files, code_owned, added):
 
 
 def lenses_for_paths(paths):
-    """The two code-reviewer lenses for `paths`: UI lenses when any path is a UI file, backend lenses otherwise."""
-    if any(source_paths.is_ui_path(path) for path in paths):
+    """The two code-reviewer lenses for `paths`: UI lenses for UI files, backend lenses for the rest. On a mixed
+    diff each lens names the UI files, so every file gets its own kind's lens."""
+    ui_paths = [path for path in paths if source_paths.is_ui_path(path)]
+    if not ui_paths:
+        return BACKEND_LENS_A, BACKEND_LENS_B
+    if len(ui_paths) == len(paths):
         return LENS_A, LENS_B
-    return BACKEND_LENS_A, BACKEND_LENS_B
+    ui_list = ", ".join(ui_paths)
+    pairs = ((LENS_A, BACKEND_LENS_A), (LENS_B, BACKEND_LENS_B))
+    return tuple(f"On {ui_list}: {ui_lens}\nOn every other file: {backend_lens}" for ui_lens, backend_lens in pairs)
 
 
 def first_round_plan(files, structure_pass_skipped=False):

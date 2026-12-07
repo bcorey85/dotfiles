@@ -20,16 +20,18 @@ def core_git(repo, *args):
     return output
 
 
-def run_check_cmd(repo, check_cmd, round_num):
+def run_check_cmd(repo, check_cmd, round_num, log_path=None):
+    """The check's result with the end of its output as `tail`. With `log_path`, the whole output is saved there and
+    the result names it as `log`."""
     if not check_cmd:
         return None
     proc = subprocess.run(check_cmd, cwd=repo, shell=True, capture_output=True, text=True)
-    return {
-        "round": round_num,
-        "cmd": check_cmd,
-        "exit_code": proc.returncode,
-        "tail": (proc.stdout + "\n" + proc.stderr).strip()[-1000:],
-    }
+    output = (proc.stdout + "\n" + proc.stderr).strip()
+    result = {"round": round_num, "cmd": check_cmd, "exit_code": proc.returncode, "tail": output[-1000:]}
+    if log_path:
+        script_utils.write_text_atomically(log_path, output + "\n")
+        result["log"] = log_path
+    return result
 
 
 def save_tree_diff(state, state_path, from_tree, to_tree, kind):

@@ -55,11 +55,6 @@ CREDITED_REASONS = (
 )
 CREDIT_RECORDED = "recorded"
 
-HARNESS_BIN = {
-    "claude": "claude",
-    "agy": "agy",
-}
-
 HARNESS_PROTECTED_FILES = {
     "claude": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json"),
     "agy": ("AGENTS.md", "GEMINI.md"),
@@ -140,10 +135,9 @@ def invoke_harness(
     read_only=False,
     system_append="",
 ):
-    binary = HARNESS_BIN[harness]
     if system_append and harness != "claude":
         prompt = f"{system_append}\n\n---\n\n{prompt}"
-    cmd = [binary, "-p", prompt, "--output-format", "json", *HARNESS_LEAN_FLAGS.get(harness, ())]
+    cmd = [harness, "-p", prompt, "--output-format", "json", *HARNESS_LEAN_FLAGS.get(harness, ())]
     if system_append and harness == "claude":
         cmd += ["--append-system-prompt", system_append]
     cmd += option_flags(harness, schema_json, model, effort, tools)
@@ -151,10 +145,12 @@ def invoke_harness(
         cmd += list(HARNESS_REVIEW_FLAGS.get(harness, ()))
     if skip_permissions:
         cmd += ["--dangerously-skip-permissions"]
+    print(f"review_driver: {harness} call: prompt {len(prompt)} chars, system append {len(system_append)} chars",
+          file=sys.stderr, flush=True)
     proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
     if proc.returncode != 0:
         stdout_error = harness_error_text(proc.stdout)
-        raise RuntimeError(f"{binary} failed (rc={proc.returncode}): {proc.stderr.strip()} {stdout_error}".strip())
+        raise RuntimeError(f"{harness} failed (rc={proc.returncode}): {proc.stderr.strip()} {stdout_error}".strip())
     raw = json.loads(proc.stdout)
     return harness_reply(raw, schema_json)
 
@@ -378,8 +374,10 @@ def exit_if_checkout_held(repo):
 def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
     """One fix pass: on the round's fix findings, or on a fix_checks action on the failing check's output."""
     fixes = action.get("fixes", [])
+    check = action.get("check") or {}
     issues = [review_core.finding_text(finding) for finding in fixes] or [
-        f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"]
+        f"The check command fails. Fix the cause. The end of its output:\n{check.get('tail')}\n"
+        f"Its whole output, with the failing files, is in {check.get('log')}."]
     list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
     prompt = fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)
@@ -811,7 +809,7 @@ def record_driver_pid(repo):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--harness", required=True, choices=sorted(HARNESS_BIN))
+    parser.add_argument("--harness", required=True, choices=("agy", "claude"))
     parser.add_argument("--repo", default=".")
     parser.add_argument(
         "--base",

@@ -304,11 +304,21 @@ def verifier_prompt(inputs, repo, head, base):
         f"diff scope: base {base}; `git diff {base}` covers committed and uncommitted changes",
         *env_text.splitlines(),
         *inputs.ticket_lines,
+        *criteria_id_lines(inputs),
         f"criteria owner: {inputs.owner['owner']} — {inputs.owner['rule']}",
         "run rules:",
         *[f"- {rule.format(output_dir=output_dir)}" for rule in VERIFIER_RUN_RULES],
     ]
     return "\n".join(lines)
+
+
+def criteria_id_lines(inputs):
+    """The dispatch line naming the criteria-file ids that no ticket line lists, or [] when there are none."""
+    unlisted = [ac_id for ac_id in inputs.ids if ac_id not in inputs.labels]
+    if not unlisted:
+        return []
+    return [f"criteria file ids: {', '.join(unlisted)} ({inputs.criteria_path}): one row each besides the ticket "
+            "label rows, its `item` starting with the id"]
 
 
 def hotspots(repo, base):

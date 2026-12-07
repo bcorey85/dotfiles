@@ -242,6 +242,28 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(ver["next"]["reason"], "check_still_failing")
         self.assertEqual(ver["next"]["failed_check"]["cmd"], "exit 3")
 
+    def test_wide_check_output_reaches_the_fixer_and_a_stopped_run_keeps_its_fixes(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        check = "echo src/failing_file.ts; python3 -c \"print('x' * 3000)\"; exit 1"
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", check)
+        f1 = os.path.join(root, "f1.json")
+        write_findings(f1, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", f1)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+        self.assertEqual(ver["next"]["action"], "fix_checks")
+        self.assertNotIn("src/failing_file.ts", ver["next"]["check"]["tail"])
+        self.assertIn("src/failing_file.ts", Path(ver["next"]["check"]["log"]).read_text())
+        while ver["next"]["action"] != "done":
+            _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "check_still_failing")
+        self.assertEqual(ver["next"]["open"], [])
+        self.assertEqual(len(ver["next"]["fixed"]), 1)
+
     def test_fix_pass_test_file_for_its_finding_is_kept_and_joins_the_scope(self):
         root, repo = self.make_repo({"tests/test_app.py": "def test_add():\n    pass\n"})
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

@@ -64,7 +64,7 @@ ESLINT_FLAT_CONFIG_FILES = ("eslint.config.js", "eslint.config.mjs", "eslint.con
 # With this flag oxlint exits 0 when its ignore config leaves out every named file. Older releases reject it.
 OXLINT_ALLOW_NO_FILES_FLAG = "--no-error-on-unmatched-pattern"
 OXLINT_FLAG_PROBES = {}
-# What marks a repo as configuring a web tool: a config file at the repo root, or this key in its package.json.
+# What marks a folder as configuring a web tool: a config file in it, or this key in its package.json.
 WEB_TOOL_CONFIG_FILES = {
     "oxlint": (".oxlintrc.json", "oxlint.config.ts"),
     "eslint": (*ESLINT_FLAT_CONFIG_FILES, ".eslintrc", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json",
@@ -196,6 +196,30 @@ def web_lint_files(repo, tool, lint_files):
         return lint_files
     ignored = oxlint_ignore.ignored_files(repo, lint_files)
     return [path for path in lint_files if path not in ignored]
+
+
+def web_root(repo, path):
+    """The nearest folder above `path` inside the repo that configures a web tool, else the repo root."""
+    root = pathlib.Path(repo).resolve()
+    folder = (root / path).resolve().parent
+    while folder != root and root in folder.parents:
+        if any(tool_configured(folder, name) for name in WEB_TOOL_CONFIG_FILES):
+            return folder
+        folder = folder.parent
+    return root
+
+
+def web_groups(repo, files):
+    """{web root: (its lint files, its web files)} for the SortedFiles `files`, each path relative to its root."""
+    groups = {}
+    for path in files.web:
+        folder = web_root(repo, path)
+        lint, web = groups.setdefault(folder, ([], []))
+        relative = os.path.relpath(pathlib.Path(repo).resolve() / path, folder)
+        web.append(relative)
+        if path in files.lint:
+            lint.append(relative)
+    return groups
 
 
 def run_web_formatters(repo, lint_files, paths_to_format, configured_only=False):
@@ -726,7 +750,8 @@ def run_formatters(repo, paths, include_python=False, configured_only=False, che
     root = pathlib.Path(repo)
     before = {path: file_hash(root, path) for path in candidates}
 
-    run_web_formatters(repo, files.lint, files.web, configured_only)
+    for folder, (lint_files, web_files) in web_groups(repo, files).items():
+        run_web_formatters(str(folder), lint_files, web_files, configured_only)
     run_python_formatters(repo, files.python, pre_commit, configured_only, check_command)
     run_rust_formatters(repo, files.rust, check_command)
 

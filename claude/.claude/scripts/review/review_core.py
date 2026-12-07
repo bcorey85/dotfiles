@@ -539,6 +539,8 @@ def record_check_failure(state, check_result):
         files = sorted(state.get("scope_files", []))
         return {"action": "fix_checks", "round": state["round"], "check": check_result, "files": files,
                 "notes": state.get("notes")}
+    if reviewed_tree.work_tree_fingerprint(state["repo"], base=state["base_commit"]) != state["last_fingerprint"]:
+        settle_fixes(state, state["pending_skips"])
     stop(state, CHECK_STILL_FAILING, None)
     return next_action(state)
 
@@ -593,10 +595,6 @@ def settle_fixes(state, skips):
     for item in state["findings"]:
         if item["status"] == FIX:
             item["status"] = FIXED
-
-
-def fixed_files(state):
-    return {item["file"] for item in state["findings"] if item["status"] == FIXED}
 
 
 def failed_check_step(state, check_result, unrunnable):
@@ -668,7 +666,8 @@ def command_verify(args):
         return 0
 
     run_id_before = latest_check_run_id(repo)
-    check_result = stray_guard.run_check_cmd(repo, state.get("check_cmd"), state["round"])
+    log_path = f"{os.path.abspath(args.state)}.check.log"
+    check_result = stray_guard.run_check_cmd(repo, state.get("check_cmd"), state["round"], log_path)
     out["check"] = check_result
     if check_result is not None:
         state["checks"].append(check_result)
@@ -683,8 +682,8 @@ def command_verify(args):
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
         settle_fixes(state, pending_skips)
-        kept = set(out["kept_outside_scope"])
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed_files(state) | grown | kept)
+        kept = set(out["kept_outside_scope"]) | {item["file"] for item in state["findings"] if item["status"] == FIXED}
+        state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown | kept)
         state["accepted_tree"] = worktree_snapshot.work_tree_tree(repo)
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp

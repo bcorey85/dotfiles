@@ -3,12 +3,10 @@ import functools
 import json
 import os
 import pathlib
-import shutil
 import sys
 import typing
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
-import branch_ci
 import ci_run
 import full_check_base
 import full_check_receipt
@@ -201,73 +199,6 @@ def review_state(repo, branch, fingerprint, logged_tree, top):
             "reason": f"no {REVIEW_GATE} branch-exit run row from verify-log for {repo}@{branch}"}
 
 
-def _github_run_result(run_row, passed):
-    run_id_str = str(run_row["databaseId"])
-    run_sha = run_row["headSha"]
-    status = str(run_row.get("status") or "")
-    conclusion = str(run_row.get("conclusion") or "")
-    if passed:
-        return {"valid": True, "passed": True, "source": "github", "runId": run_id_str,
-                "status": status, "conclusion": conclusion,
-                "reason": f"GitHub run {run_id_str} passed on {run_sha[:10]}"}
-    state_label = conclusion or status or "unknown"
-    return {"valid": False, "passed": False, "source": "github", "runId": run_id_str,
-            "status": status, "conclusion": conclusion,
-            "reason": f"GitHub run {run_id_str} is {state_label} on {run_sha[:10]}"}
-
-
-def _matching_workflow_runs(top, runs):
-    sha_matches = {}
-    newest_by_workflow = {}
-    for run_row in runs:
-        if not isinstance(run_row, dict):
-            continue
-        run_sha = run_row.get("headSha")
-        run_id = run_row.get("databaseId")
-        if not isinstance(run_sha, str) or not run_sha or run_id is None:
-            continue
-        if run_sha not in sha_matches:
-            tree = full_check_receipt.notes_free_tree(top, run_sha)
-            sha_matches[run_sha] = tree == reviewed_tree.NO_CHANGE_FINGERPRINT
-        if not sha_matches[run_sha] or str(run_row.get("conclusion") or "") == branch_ci.SKIPPED:
-            continue
-        workflow = run_row.get("workflowName") or run_row.get("name") or str(run_id)
-        newest_by_workflow.setdefault(workflow, run_row)
-    return list(newest_by_workflow.values())
-
-
-def _github_full_check_state(top):
-    """GitHub Actions full-check state for `top` when `gh` reports runs on HEAD or on a commit that differs from the
-    current work tree only in notes paths; None when `gh` is absent, fails, or reports no matching run. Passes only
-    when every workflow with an unskipped run on a matching commit succeeded."""
-    if shutil.which("gh") is None:
-        return None
-    branch = script_utils.current_branch(top)
-    if not branch:
-        return None
-    runs, why = ci_run.read_gh_json(
-        top,
-        ["run", "list", "--branch", branch, "--limit", str(branch_ci.RUN_LIMIT), "--json",
-         "databaseId,status,conclusion,headSha,name,workflowName"],
-        ci_run.GH_TIMEOUT_SECONDS,
-    )
-    if why or not isinstance(runs, list):
-        return None
-    workflows = _matching_workflow_runs(top, runs)
-    if not workflows:
-        return None
-    failed = [row for row in workflows
-              if row.get("status") == branch_ci.COMPLETED and row.get("conclusion") not in ("", branch_ci.SUCCESS)
-              and row.get("conclusion") not in branch_ci.NO_VERDICT_CONCLUSIONS]
-    if failed:
-        return _github_run_result(failed[0], passed=False)
-    not_passed = [row for row in workflows
-                  if not (row.get("status") == branch_ci.COMPLETED and row.get("conclusion") == branch_ci.SUCCESS)]
-    if not_passed:
-        return _github_run_result(not_passed[0], passed=False)
-    return _github_run_result(workflows[0], passed=True)
-
-
 def full_check_state(top):
     """{"valid", "reason", ...} for the context's `fullCheck`: valid is True when a local full-check receipt
     (written only by review/full_check.py) or a passing GitHub Actions run covers the work tree at `top`. A
@@ -275,7 +206,7 @@ def full_check_state(top):
     problem, finished = full_check_receipt.latest_receipt(top)
     if problem is None and finished.get("result") != full_check_base.NOT_RUN_CI:
         return {"valid": True, "reason": f"latest full check: {finished['result']}"}
-    github = _github_full_check_state(top)
+    github = ci_run.head_tree_run_state(top)
     if github is not None:
         return github
     if problem is None:

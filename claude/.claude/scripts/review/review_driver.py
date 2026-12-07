@@ -26,13 +26,14 @@ import code_wait
 import coder_report
 import format_files
 import full_check
+import full_check_base
 import full_check_receipt
 import github_run
 import merge_free_base
 import plan_format
 import review_core
+import review_credit
 import review_loop_plan
-import review_loop_prompts
 import reviewed_tree
 import script_utils
 import session_registry
@@ -276,10 +277,10 @@ def context_block(role, action, repo):
     parts = []
     prior_issues = action.get("prior_issues") or []
     if prior_issues:
-        scope_lines = review_loop_prompts.review_scope_lines(repo, action["files"], prior_issues, ())
+        scope_lines = review_loop_plan.review_scope_lines(repo, action["files"], prior_issues)
         parts.append("\n".join(scope_lines))
     if action.get("fix_diff"):
-        parts.append(review_loop_prompts.FIX_DIFF_LINE + action["fix_diff"])
+        parts.append(review_loop_plan.FIX_DIFF_LINE + action["fix_diff"])
     if not action.get("plan"):
         if notes:
             parts.append(f"Caller notes: {notes}")
@@ -289,7 +290,7 @@ def context_block(role, action, repo):
     if base_role(role) == "test-reviewer":
         strategy = plan_format.test_strategy_section(plan_lines(action, repo))
         if strategy:
-            parts.append(review_loop_prompts.TEST_STRATEGY_RULE + strategy)
+            parts.append(review_loop_plan.TEST_STRATEGY_RULE + strategy)
     return parts
 
 
@@ -319,8 +320,8 @@ def role_review_prompt(role, action, repo, agents_dir=None):
 def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
     """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
     out-of-scope rule), with the coder role text and the comment rule."""
-    brief = review_loop_prompts.coder_prompt(
-        repo, issues, [], action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
+    brief = review_loop_plan.coder_prompt(
+        repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
     )
     coder_text = read_role_file(agents_dir, "coder")
     coder_body = script_utils.FRONTMATTER.sub("", coder_text, count=1)
@@ -620,7 +621,8 @@ def setting_skip_coverage_problem(repo):
 
 def round_cap_coverage_problem(repo):
     """None when a check covers the final tree of a loop that hit the round cap: a passed full check, or, when the
-    suites-on-GitHub setting skipped it, a green local suite run or GitHub test run on the tree. Else why none does."""
+    suites-on-GitHub setting skipped it, a green local suite run or GitHub test run on the tree, or, when the full
+    check deferred to CI, green GitHub runs of every workflow on the tree. Else why none does."""
     if not repo:
         return NO_PASSED_CHECK
     problem, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
@@ -628,16 +630,29 @@ def round_cap_coverage_problem(repo):
         return NO_PASSED_CHECK
     if finished.get("skipped_by") == full_check_receipt.SKIPPED_BY_SETTING:
         return setting_skip_coverage_problem(repo)
+    if finished.get("result") == full_check_base.NOT_RUN_CI:
+        if ci_run.head_tree_runs_reason(repo):
+            return NO_PASSED_CHECK
+        return None
     if finished.get("skipped") or finished.get("result") != full_check.PASSED:
         return NO_PASSED_CHECK
     return None
 
 
+def ci_deferral_problem(repo):
+    """"" unless the newest receipt defers the full check to CI; then "" when GitHub shows green runs on the tree,
+    else why it does not."""
+    _, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
+    if finished is None or finished.get("result") != full_check_base.NOT_RUN_CI:
+        return ""
+    return ci_run.head_tree_runs_reason(repo)
+
+
 def credit_refusal(action, repo):
     """None when the loop's last action earns the reviewed-tree credit, else why it does not. Every credited ending
     needs a valid full-check receipt for the final tree: at the round cap a passed one, or a green local suite or GitHub
-    test run on a tree the setting skipped; else any the live loop's hand-back gate accepts (one the setting or a CI
-    gate satisfied counts)."""
+    test run on a tree the setting skipped; else any the live loop's hand-back gate accepts. A receipt that defers
+    to CI counts only when every unskipped GitHub run on the tree is green, at the round cap and elsewhere."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:
@@ -652,6 +667,9 @@ def credit_refusal(action, repo):
     problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
     if problem:
         return f"no valid full check covers the final tree: {problem}"
+    ci_problem = ci_deferral_problem(repo)
+    if ci_problem:
+        return f"the full check defers to CI and {ci_problem}"
     return None
 
 
@@ -661,15 +679,17 @@ def review_base(state_path):
     return base if isinstance(base, str) and base else None
 
 
-def record_review_credit(action, repo, base_ref=None):
+def record_review_credit(action, repo, base_ref, harness):
     """'recorded', or the reason no credit was recorded. `base_ref` is the base the review measured from."""
     refusal = credit_refusal(action, repo)
     if refusal:
         return refusal
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
-    if not session:
-        return "no CLAUDE_CODE_SESSION_ID to credit"
-    if not reviewed_tree.record_reviewed(session, repo, base_ref=base_ref):
+    if session:
+        recorded = reviewed_tree.record_reviewed(session, repo, base_ref=base_ref)
+    else:
+        recorded = review_credit.write_credit(repo, base_ref=base_ref, open_asks=0, by=f"review-driver/{harness}")
+    if not recorded:
         return "the tree could not be fingerprinted"
     return CREDIT_RECORDED
 
@@ -865,7 +885,7 @@ def main(argv=None):
         resume=args.resume,
         findings_path=args.findings,
     )
-    credit = record_review_credit(result, repo, review_base(state_path))
+    credit = record_review_credit(result, repo, review_base(state_path), args.harness)
     print(json.dumps({**result, "credit": credit}, indent=2))
     return 0
 

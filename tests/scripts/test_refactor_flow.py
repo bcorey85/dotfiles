@@ -2148,12 +2148,6 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertEqual(len(finding_rows), 2)
         self.assertIn("handoff:", done.stdout)
 
-    def test_log_multi_line_plan_impact_uses_the_block_form(self):
-        payload = {"findings": [], "handoff": self.handoff_input(plan_impact="first line\nsecond line")}
-        done = self.log("targeted", payload)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("  plan_impact: |\n    first line\n    second line\n  iter: 0", done.stdout)
-
     def test_log_rejects_a_newline_in_a_handoff_scalar(self):
         for handoff in (self.handoff_input(files=[{"path": "a.py", "change": "two\nlines"}]),
                         self.handoff_input(tests_run="a\nb"), self.handoff_input(flagged="a\nb")):

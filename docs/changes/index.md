@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1525 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1531 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-06, [Merge gate's user stop names the check, not an approval](notes/2026-12-06-merge-gate-s-user-stop-names-the-check-not-an.md).
 

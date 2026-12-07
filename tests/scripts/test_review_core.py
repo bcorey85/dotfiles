@@ -738,9 +738,11 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         )
 
     def test_multi_file_change_with_a_ui_file_splits_into_two_ui_lens_reviewers(self):
-        root, repo = self.make_repo({"src/App.tsx": "export const A = 1;\n", "src/Button.tsx": "export const B = 2;\n"})
+        committed = {"src/App.tsx": "export const A = 1;\n", "src/Button.tsx": "export const B = 2;\n", "README.md": ""}
+        root, repo = self.make_repo(committed)
         write_text(os.path.join(repo, "src", "App.tsx"), "export const A = 1;\n" + "// note\n" * 6)
         write_text(os.path.join(repo, "src", "Button.tsx"), "export const B = 2;\n" + "// note\n" * 6)
+        write_text(os.path.join(repo, "README.md"), "# Notes\n")
         self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer@ui-state", "code-reviewer@ui-inputs"])
 
     def test_mixed_ui_and_backend_change_gives_each_file_its_own_kind_lens(self):
@@ -754,7 +756,9 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         state_lens = lenses["code-reviewer@mixed-state"]
         self.assertIn(f"On src/App.tsx: {review_loop_plan.LENS_A}", state_lens)
         self.assertIn(f"On every other file: {review_loop_plan.BACKEND_LENS_A}", state_lens)
-        self.assertIn(review_loop_plan.BACKEND_LENS_B, lenses["code-reviewer@mixed-inputs"])
+        inputs_lens = lenses["code-reviewer@mixed-inputs"]
+        self.assertIn(f"On src/App.tsx: {review_loop_plan.LENS_B}", inputs_lens)
+        self.assertIn(f"On every other file: {review_loop_plan.BACKEND_LENS_B}", inputs_lens)
 
     def test_changed_test_file_adds_the_test_reviewer(self):
         root, repo = self.make_repo({"tests/test_app.py": "def test_add():\n    pass\n"})

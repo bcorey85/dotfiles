@@ -103,7 +103,7 @@ A candidate clears the bar when one of these holds (skip the rest):
 When a candidate's `same idea` match is still open:
 
 - If it clears the bar above, record a new sighting with `python3 ~/agent-evals/bin/gh_queue.py progress <num> "Sighting <date>: <price line or unpriced: reason>"` (on the work machine, pass no work text) and list it under `Raised`.
-- If the moment also loses work, writes a wrong record or ships a defect unseen and the open item is not yet a hotfix, mark it with `gh issue edit <num> --repo bcorey85/agent-evals --add-label hotfix`, then `python3 ~/agent-evals/bin/gh_queue.py progress <num> "Hotfix: <reason>"` (state only what the session shows; mark any inferred or unproven part as inferred) and list it under `Raised`.
+- If the moment also loses work, writes a wrong record or ships a defect unseen and the open item is not yet a hotfix, mark it with `python3 ~/agent-evals/bin/gh_queue.py hotfix <num> "<reason>"` (state only what the session shows; mark any inferred or unproven part as inferred) and list it under `Raised`.
 - Otherwise skip it as `open match`.
 
 When the `same idea` match of a candidate you queue is closed and the moment came after that fix, name the match's issue number in the body.

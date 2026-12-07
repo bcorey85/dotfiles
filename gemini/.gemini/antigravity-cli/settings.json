@@ -95,6 +95,7 @@
       "command(python3 bin/gh_queue.py)",
       "command(python3 bin/build_research.py)",
       "command(python3 ~/.claude/scripts/tools/hillclimb_reads.py)",
+      "command(python3 ~/agent-evals/bin/gh_queue.py)",
       "command(readlink)",
       "command(realpath)",
       "command(rg)",

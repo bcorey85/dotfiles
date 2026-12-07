@@ -16,7 +16,7 @@ unmeasured: "dead-code removal; the script returned early on every run since bui
 ## Change
 
 Deleted `scripts/lib/land_queue_close.py`, its calls in `scripts/tools/land_lane.py` and `scripts/tools/merge_gate.py`,
-and `tests/scripts/test_land_queue_close.py`. The script closed slugs with `build_queue.py set` and returned at once
+and `tests/scripts/test_land_queue_close.py`, plus what only it used: `LandedPass.base_sha`, the `lane` parameter of `merge_gate.finish_landing` and the `plan_format` re-export of `queue_source_lines`. The script closed slugs with `build_queue.py set` and returned at once
 when that file was missing, which it has been since agent-evals moved its queue to GitHub Issues.
 
 Nothing live still feeds it. No change note added after the move carries a `queue:` value; the one note edited after

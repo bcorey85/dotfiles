@@ -467,9 +467,8 @@ def hold_gate_lock():
         raise land_lane.LandError(str(error)) from error
 
 
-def finish_landing(landed, lane, main, args):
-    """Print the summary of a pushed pass, record the gate merge, pull the main checkout, and close landed queue
-    items; the exit code."""
+def finish_landing(landed, main, args):
+    """Print the summary of a pushed pass, record the gate merge and pull the main checkout; the exit code."""
     short = landed.commit[:7]
     try:
         with merge_gate_state.hold_lock():
@@ -520,7 +519,7 @@ def land_with_checks(lane, args):
         return EXIT_LANDED
     except land_lane.LandError as stop:
         return print_stop(stop, lane, main, args)
-    return finish_landing(landed, lane, main, args)
+    return finish_landing(landed, main, args)
 
 
 def main(argv):

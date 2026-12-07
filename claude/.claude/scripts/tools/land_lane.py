@@ -269,7 +269,6 @@ class LandedPass(NamedTuple):
     """What a finished pass pushed: the summary phrase for the merge and the test result, and the commit."""
     outcome: str
     commit: str
-    base_sha: str = ""
 
 
 def stop_on_tracked_plan_files(lane):
@@ -314,9 +313,8 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
         stop_unless_main_has_base(main, base)
         preflight(main, vouched.head)
         stop_if_lane_moved(lane, vouched)
-        base_sha = land_git_text(lane, "rev-parse", base_ref)
         push_lane(lane, remote, base, vouched.head)
-    return LandedPass(outcome=outcome, commit=vouched.head, base_sha=base_sha)
+    return LandedPass(outcome=outcome, commit=vouched.head)
 
 
 def land_lock_path(main):

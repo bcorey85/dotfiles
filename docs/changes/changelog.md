@@ -38,7 +38,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
-* [hillclimb queues through gh_queue.py](notes/2026-12-06-hillclimb-queues-through-gh-queue-py.md) [skill/hillclimb] hillclimb's queue commands name gh_queue.py (GitHub Issues) in place of the archived build_queue.py: new, progress for a sighting, a hotfix label plus a progress note, and prior.
+* [hillclimb queues through gh_queue.py](notes/2026-12-06-hillclimb-queues-through-gh-queue-py.md) [skill/hillclimb] hillclimb's queue commands name gh_queue.py (GitHub Issues) in place of the archived build_queue.py: new, progress for a sighting, the gated hotfix subcommand, and prior.
 * [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md) [script/review-core] review_core's first round picks reviewers by the rule it was benched with, written out in review_core.py, and reads each role's model from its agent file.
 * [review_driver picks and resolves the base as live /review](notes/2026-12-06-review-driver-picks-and-resolves-the-base-as-live.md) [script/review-core] With no --base, review_driver reviews against HEAD, or with no change in scope against the last reviewed base, and resolves any base to its merge-free form, through live review_launch; it also takes --notes-file.
 * [/code and /fix run review_driver.py in place of the old review loop](notes/2026-12-06-code-and-fix-run-review-driver-in-place-of-old-loop.md) [skill/code, skill/fix, script/review-core] /code step 5 and /fix now invoke review_driver.py (with --findings for /fix), dropping old-loop-only features and deleting handoff-block.md.

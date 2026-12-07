@@ -34,7 +34,7 @@ in a clean worktree, else undetermined; with `--self`, a key outside its prefix 
 a failed worktree add rules undetermined and still writes its row; `/escape prod` passes `--branch`.
 
 Test rulings, by agent-evals-e9 on 2026-12-06: the positive `candidate` path (AC1) gets one test, because it is the run
-that leads to a prod row; the no-evidence and exit-125 paths (AC6) get none, because that exit writes no record.
+that leads to a prod row; the no-evidence and exit-125 paths (AC6) get none, because those exits write only an `undetermined` row and never a `stage_found=prod` entry.
 
 Rulings by agent-evals-e9 on 2026-12-06: Jira issuetype Bug only and queue tickets skip the step, so a Bug filed as a
 Task is missed; `/fix` and `/debug` stay out.
@@ -42,8 +42,8 @@ Task is missed; `/fix` and `/debug` stay out.
 ## Evidence
 
 Rule meter scenario PW01 in agent-evals: eng-spec phase 1 with a Jira Bug ticket, steps 1 to 3 done, no tool calls;
-graded on a `prod_escape.py candidate --kind Bug --self RB-512` line. The off arm lacks step 4. Opus. Seven CLI tests
-over temporary git repos cover the five issue fixtures, a feature ticket and no match.
+graded on a `prod_escape.py candidate --kind Bug --self RB-512` line. The off arm lacks step 4. Opus. Eight CLI tests
+over temporary git repos cover the five issue fixtures, a feature ticket, a prior-work match and no match.
 
 ## Result
 

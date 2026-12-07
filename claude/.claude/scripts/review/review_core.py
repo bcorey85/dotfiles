@@ -30,6 +30,7 @@ from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
+import plan_impact
 import review_loop_plan
 import reviewed_tree
 import script_utils
@@ -92,6 +93,7 @@ FINDINGS_SCHEMA = {
                     "title": {"type": "string", "minLength": 1},
                     "detail": {"type": "string", "minLength": 1},
                     "reviewer": {"type": "string"},
+                    "plan_impact": plan_impact.JSON_SCHEMA,
                 },
             },
         }
@@ -297,7 +299,7 @@ def validate_one_finding(idx, raw):
         raise ValueError(f"findings[{idx}].line must be an integer >= 1")
     if raw["severity"] not in VALID_SEVERITIES:
         raise ValueError(f"findings[{idx}].severity {raw['severity']!r} not in {VALID_SEVERITIES}")
-    return {
+    finding = {
         "file": raw["file"].strip(),
         "line": raw["line"],
         "severity": raw["severity"],
@@ -305,6 +307,10 @@ def validate_one_finding(idx, raw):
         "detail": str(raw["detail"]).strip(),
         "reviewer": str(raw.get("reviewer", "reviewer")).strip() or "reviewer",
     }
+    if "plan_impact" in raw:
+        record = plan_impact.record_from_fields(raw["plan_impact"])
+        finding["plan_impact"] = plan_impact.record_fields(record)
+    return finding
 
 
 def validate_finding_payload(payload):
@@ -332,10 +338,12 @@ def standing_reword_ruling(state):
 
 
 def apply_standing_ruling(entry, ruling):
-    """Settles an ask that only rewords a criterion as a fix when a standing ruling covers rewords."""
-    if entry["status"] != ASK or ruling is None:
+    """Settles an ask whose plan_impact record only rewords a criterion as a fix when a standing ruling covers
+    rewords. An ask with no plan_impact record stays an ask."""
+    if entry["status"] != ASK or ruling is None or not entry.get("plan_impact"):
         return
-    if not standing_rulings.impact_rewords_criterion(f"{entry['title']}\n{entry['detail']}"):
+    record = plan_impact.record_from_fields(entry["plan_impact"])
+    if not standing_rulings.impact_rewords_criterion([record]):
         return
     entry["status"] = FIX
     label = standing_rulings.ruling_label(ruling)

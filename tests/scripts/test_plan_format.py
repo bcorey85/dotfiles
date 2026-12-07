@@ -15,6 +15,7 @@ SCRIPT = pathlib.Path(
 )
 sys.path.insert(0, str(SCRIPT.parent))
 import plan_format
+import plan_impact
 import script_utils
 import signoff_lines
 import standing_rulings
@@ -910,7 +911,7 @@ OWNER_LINES_LINE = ("Standing ruling by the orchestrating session at 2026-11-22:
 CRITERIA_NAMING_TICKET = ("# Acceptance Criteria\n\n- **AC1** — The cache may reuse a stored value (Ticket #1, "
                           "reworded)\n")
 REWORD_IMPACT = ("PLAN-IMPACT:\n  assumed: AC1 as worded\n  found: the cache may reuse\n"
-                 "  kind: reword\n  acceptance_criteria: AC1\n  cause: plan")
+                 "  changes: the wording moves\n  kind: reword\n  acceptance_criteria: AC1\n  cause: plan")
 
 
 class StandingRulingTest(unittest.TestCase):
@@ -1019,8 +1020,8 @@ class StandingRulingTest(unittest.TestCase):
     def test_the_impact_kind_reads_reword_only_when_every_impact_says_so(self):
         cut = REWORD_IMPACT.replace("kind: reword", "kind: cut")
         no_id = REWORD_IMPACT.replace("AC1", "none")
-        no_kind = "PLAN-IMPACT:\n  acceptance_criteria: AC1"
-        kindless = "PLAN-IMPACT:\n  acceptance_criteria: AC2\n  cause: plan"
+        no_kind = REWORD_IMPACT.replace("  kind: reword\n", "")
+        kindless = no_kind.replace("AC1", "AC2")
         cases = {"reword": (REWORD_IMPACT, True), "cut": (cut, False), "no kind": (no_kind, False),
                  "no id": (no_id, False),
                  "reword and cut": (f"{REWORD_IMPACT}\n\n{cut}", False),
@@ -1028,7 +1029,7 @@ class StandingRulingTest(unittest.TestCase):
                  "two rewords": (f"{REWORD_IMPACT}\n\n{REWORD_IMPACT.replace('AC1', 'AC2')}", True)}
         for label, (text, expected) in cases.items():
             with self.subTest(label):
-                self.assertEqual(standing_rulings.impact_rewords_criterion(text), expected)
+                self.assertEqual(standing_rulings.impact_rewords_criterion(plan_impact.read(text)), expected)
 
 
 class LoudFailureTest(unittest.TestCase):

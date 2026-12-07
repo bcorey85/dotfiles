@@ -1,7 +1,7 @@
 """standing_rulings.py: the one form and the one reader for a standing ruling, an order that covers a whole class of
 changes (`covers: rewords`, by the user or the orchestrating session for a criterion whose owner is `session` or
-`plan`; `covers: owner-lines`, by the user or the orchestrating session), and the test for a plan impact that only
-rewords a criterion.
+`plan`; `covers: owner-lines`, by the user or the orchestrating session), and the test for a plan-impact record that
+only rewords a criterion.
 
 A standing ruling is one line in the plan's `## Plan Deviations` section or in `03-decisions.md` beside the plan:
 
@@ -12,6 +12,7 @@ narrowing is never covered. The paraphrase holds no quote mark: a standing rulin
 import re
 
 import plan_format
+import plan_impact
 import script_utils
 
 COVERS_REWORDS = "rewords"
@@ -22,10 +23,6 @@ STANDING_RULING_START = re.compile(r"^\s*(?:[-*]\s+)?Standing ruling\b")
 STANDING_RULING_LINE = re.compile(
     r'^\s*(?:[-*]\s+)?Standing ruling by (?P<who>\S.*?) at (?P<at>\d{4}-\d\d-\d\d): (?P<summary>[^"\u201c\u201d]+?) '
     rf"covers: (?P<covers>{COVERS_REWORDS}|{COVERS_OWNER_LINES})\s*\.?\s*$")
-# The `kind: reword` field of an impact block. It sits on its own line, or after a space or a dash when the lines of a
-# reviewer's ask were joined into one.
-IMPACT_KIND_LINE = re.compile(r"(?<!\w)kind[*`_]*:[ \t*`_]*(\w+)", re.I)
-REWORD_KIND = "reword"
 
 
 def standing_rulings_in(lines, name, indexes=None):
@@ -74,27 +71,17 @@ def reword_ruling(plan_path):
     return first_ruling_covering(plan_path, COVERS_REWORDS)
 
 
-def impact_rewords_criterion(impact_text):
-    """True when every PLAN-IMPACT in the text names a criterion id on its `acceptance_criteria:` line and says
-    `kind: reword`: the impact keeps the criterion and changes only its words."""
-    return all(block_rewords_criterion(block) for block in impact_blocks(impact_text))
-
-
-def impact_blocks(impact_text):
-    """The text split at each PLAN-IMPACT opening: one block per impact. A text with no opening is one block."""
-    starts = [match.start() for match in plan_format.PLAN_IMPACT_OPENING.finditer(impact_text)]
-    if not starts:
-        return [impact_text]
-    ends = [*starts[1:], len(impact_text)]
-    return [impact_text[start:end] for start, end in zip(starts, ends, strict=True)]
-
-
-def block_rewords_criterion(block):
-    """True when one impact block names a criterion id and every `kind:` line in it says `reword`, with at least one."""
-    if not plan_format.criteria_ids(block, answers_only=True):
+def impact_rewords_criterion(records):
+    """True when `records` (PlanImpact) is not empty and every one has `kind` reword and names a criterion id in its
+    `acceptance_criteria`: each keeps its criterion and changes only its words."""
+    if not records:
         return False
-    kinds = [kind.lower() for kind in IMPACT_KIND_LINE.findall(block)]
-    return bool(kinds) and all(kind == REWORD_KIND for kind in kinds)
+    for record in records:
+        if record.kind != plan_impact.REWORD_KIND:
+            return False
+        if not plan_format.criterion_ids_in(record.acceptance_criteria):
+            return False
+    return True
 
 
 def ruling_label(ruling):

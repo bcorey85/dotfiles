@@ -98,6 +98,8 @@ def _check_criteria(value):
 
 def record_from_fields(fields):
     """The PlanImpact of a dict of the fixed form's keys. A `kind` of None counts as absent."""
+    if not isinstance(fields, dict):
+        raise PlanImpactFormatError(f"plan_impact: expected an object with the fixed form's keys, got {fields!r}")
     unknown = [key for key in fields if key not in KEYS]
     if unknown:
         raise PlanImpactFormatError(f"{unknown[0]}: not a key of the fixed form")

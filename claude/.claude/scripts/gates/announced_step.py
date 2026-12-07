@@ -1,4 +1,4 @@
-"""The announced step of a final message, for the Stop hook in staged_claim_gate.py: a turn that ends by saying the
+"""The announced step of a final message, for the Stop hook in turn_end_gate.py: a turn that ends by saying the
 session will do, or is doing, a step it has not started.
 
 A sentence announces a step when it holds a first-person future or in-progress form of work: `I'll`, `I will`,
@@ -11,6 +11,9 @@ condition when its announced action is one of the report words (`bring back`, `r
 `collect`, `compile`, `relay`, `combine`, with suffixes): the word comes within one word of the announcement, and no
 other step is joined to it by `and`. Every other first-person sentence is an announcement either way.
 
+A flagged sentence in a paragraph before the last paragraph that holds a sentence ending on `?` passes: the message
+puts a question to the user after it. A question in the same paragraph, or an earlier one, does not.
+
 Fenced blocks and blockquote lines are drafts for the user and are dropped first (`message_text.without_draft_blocks`).
 
 A sentence is no announcement when it also:
@@ -19,7 +22,7 @@ A sentence is no announcement when it also:
   `and I will` ("Turn the gate off and I'll write the check"): the user acts first;
 - says work runs or is waited on: `running`, `background`, `waiting`, `wait for`, `wait on`, `in progress`,
   `notif` (a notification), `queued`, `still runs`;
-- asks a question (ends on `?`);
+- asks a question (ends on `?`; trailing markdown or closing punctuation such as `**`, `)` or a quote is ignored);
 - negates each of its first-person announcements in an allowed form, and holds no progress form: at most one start
   word (`start`, `begin`, `do`, `launch`, `open`, `run`, `touch`, `take`, `send`, `make`) then `no`, `nothing` or
   `none` ("I'm starting no lane", "I'll start nothing"), and no idiom word (`but`, `except`, `besides`, `beyond`,
@@ -47,12 +50,12 @@ Own-step ordering ("at the end", "before starting", "in my final report") gates 
 A span in backticks or double quotes on one line whose whole text is one announcement is dropped first: a sentence
 cited as an example is no announcement.
 """
+import bisect
 import os
 import re
 import sys
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
-import user_prompts
 from message_text import without_draft_blocks, without_quoted_spans
 
 _ANNOUNCED_ACTION = (r"(?:now\s+)?(?:going\s+to|about\s+to|on\s+it|starting|doing|writing|running|working|fixing|"
@@ -140,9 +143,16 @@ REQUEST_THEN_STEP = re.compile(r"\band\s+I(?:'|\N{RIGHT SINGLE QUOTATION MARK})l
                                re.IGNORECASE)
 FIRST_PERSON = re.compile(r"\b(?:I|we)\b", re.IGNORECASE)
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+# Markdown and closing punctuation that may follow a question mark: `?**`, `?)`, `?"`, `?``, `?_`.
+TRAILING_MARKUP = " \t*_`~)]}\"'\N{RIGHT SINGLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}"
 
 REASON = ("Your message says you will do, or are doing, a step, but the turn is ending with nothing started. "
           "Start that step now with a tool call, or say plainly that it has not started and who acts next.")
+
+
+def ends_in_question(sentence):
+    """Whether a sentence ends on `?`, ignoring trailing markdown and closing punctuation."""
+    return sentence.rstrip(TRAILING_MARKUP).endswith("?")
 
 
 def announces_report(sentence, announcement):
@@ -216,7 +226,7 @@ def allowed_with_background(sentence):
 
 def is_exempt_sentence(sentence, sentence_gated):
     """Whether a sentence with an announcement is exempt: question, gated, negated, interpretation, or user request."""
-    if sentence.rstrip().endswith("?"):
+    if ends_in_question(sentence):
         return True
     if sentence_gated or negated(sentence) or is_interpretation_reading(sentence):
         return True
@@ -224,17 +234,40 @@ def is_exempt_sentence(sentence, sentence_gated):
     return bool(request and not FIRST_PERSON.search(sentence[:request.start()]))
 
 
-def announced_step(message, transcript_path=None):
+def sentences_by_paragraph(text):
+    """(paragraph index, sentence) for each sentence of the text, in order."""
+    paragraph_ends = [paragraph_break.end() for paragraph_break in PARAGRAPH_BREAK.finditer(text)]
+    sentences = []
+    start = 0
+    for boundary in SENTENCE_END.finditer(text):
+        sentences.append((bisect.bisect_right(paragraph_ends, start), text[start:boundary.start()]))
+        start = boundary.end()
+    sentences.append((bisect.bisect_right(paragraph_ends, start), text[start:]))
+    return sentences
+
+
+def last_question_paragraph(unquoted_message):
+    """The index of the last paragraph of the message that holds a sentence ending on `?`, or None. The message has
+    its draft blocks and quoted announcements dropped; paragraphs split on blank lines."""
+    last = None
+    for paragraph, sentence in sentences_by_paragraph(unquoted_message):
+        if ends_in_question(sentence):
+            last = paragraph
+    return last
+
+
+def announced_step(message, state):
     """The first sentence of a final message that announces a step that neither `gated` nor `negated` passes and
-    that is not chained to a gated sentence, or None. A Then or Next sentence passes after a gated one. A
-    progress-only sentence, a background-task progress verb, or a first-person one whose announced action is a report
-    word (`announces_report`), passes when the current turn of the transcript launched background work."""
+    that is not chained to a gated sentence, or None. A Then or Next sentence passes after a gated one. A sentence in
+    a paragraph before the last paragraph that holds a question passes. A progress-only sentence, a background-task
+    progress verb, or a first-person one whose announced action is a report word (`announces_report`), passes when
+    the current turn of the transcript launched background work (`state.turn_launched_background`)."""
     unquoted_message = without_quoted_spans(ANNOUNCEMENT, without_draft_blocks(message))
     if waits_for_go_ahead(unquoted_message):
         return None
-    background_launched = None
+    question_paragraph = last_question_paragraph(unquoted_message)
     previous_gated = False
-    for sentence in SENTENCE_END.split(unquoted_message):
+    for paragraph, sentence in sentences_by_paragraph(unquoted_message):
         if LIST_MARKER_ONLY.match(sentence):
             continue
         if CHAINED_STEP.match(sentence) and previous_gated:
@@ -243,11 +276,11 @@ def announced_step(message, transcript_path=None):
         previous_gated = sentence_gated
         if not ANNOUNCEMENT.search(sentence) or is_exempt_sentence(sentence, sentence_gated):
             continue
+        if question_paragraph is not None and paragraph < question_paragraph:
+            continue
         if not allowed_with_background(sentence):
             return sentence.strip()
-        if background_launched is None:
-            background_launched = user_prompts.turn_launched_background(transcript_path)
-        if background_launched:
+        if state.turn_launched_background:
             continue
         return sentence.strip()
     return None

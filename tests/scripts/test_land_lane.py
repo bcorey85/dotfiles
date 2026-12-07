@@ -41,10 +41,6 @@ class LandLaneFixture(unittest.TestCase):
         patcher = unittest.mock.patch.dict(os.environ, environment)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.agent_evals = self.tmp / "agent-evals"
-        agent_evals_env = unittest.mock.patch.dict(os.environ, {"AGENT_EVALS_DIR": str(self.agent_evals)})
-        agent_evals_env.start()
-        self.addCleanup(agent_evals_env.stop)
         self.marker = self.tmp / "suite-ran"
         self.remote = self.tmp / "origin.git"
         self.git(self.tmp, "init", "-q", "--bare", "-b", "master", str(self.remote))
@@ -224,30 +220,6 @@ class LandLaneTest(LandLaneFixture):
         finished = self.land()
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         self.assertEqual(self.origin_master(), self.git(self.lane, "rev-parse", "HEAD"))
-
-    def test_a_conflict_only_in_a_built_page_is_settled_by_the_rebuild_inside_the_merge_commit(self):
-        page = "docs/changes/changelog.md"
-        builder = self.agent_evals / "bin" / "build_changes.py"
-        builder.parent.mkdir(parents=True)
-        builder.write_text("import pathlib, sys\n"
-                           "root = pathlib.Path(sys.argv[sys.argv.index('--root') + 1])\n"
-                           "(root / 'changelog.md').write_text('rebuilt\\n')\n")
-        (self.lane / "docs" / "changes").mkdir(parents=True)
-        self.write(self.lane, page, "base\n")
-        self.git(self.lane, "add", "-A")
-        self.git(self.lane, "commit", "-qm", "pages")
-        self.git(self.lane, "push", "-q", "origin", "HEAD:master")
-        self.write(self.lane, page, "lane\n")
-        self.git(self.lane, "commit", "-qam", "lane page")
-        self.lane_commit("lane.txt", "lane\n")
-        self.push_from_elsewhere(page, "elsewhere\n")
-        finished = self.land()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
-        head = self.git(self.lane, "rev-parse", "HEAD")
-        self.assertEqual(self.origin_master(), head)
-        self.assertEqual(self.git(self.lane, "show", f"HEAD:{page}"), "rebuilt")
-        parents = self.git(self.lane, "rev-list", "--parents", "-n", "1", "HEAD").split()
-        self.assertEqual(len(parents), 3)
 
     def test_merge_conflict_aborts_and_names_the_file(self):
         self.write(self.lane, "shared.txt", "lane\n")

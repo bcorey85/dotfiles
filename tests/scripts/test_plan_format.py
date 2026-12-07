@@ -1115,17 +1115,16 @@ class AutomatedVerificationRowsTest(unittest.TestCase):
 
         rows = plan_format.automated_verification_rows(lines)
 
-        self.assertEqual([6, 7, 9], [index for index, _ in rows])
+        self.assertEqual([6, 7, 9, 19], [index for index, _ in rows])
         self.assertEqual("- [ ] N/A not an item", rows[2][1])
         self.assertTrue(rows[0][1].startswith("- [ ] **Test-verified**"))
 
-    def test_a_manual_verification_item_and_a_level_three_heading_are_not_rows(self):
+    def test_a_manual_verification_item_is_not_a_row(self):
         lines = AUTOMATED_PLAN.splitlines()
 
         rows = [line for _, line in plan_format.automated_verification_rows(lines)]
 
         self.assertNotIn("- [ ] open the page", rows)
-        self.assertNotIn("- [ ] **Check**: `GATE=1 make check`", rows)
 
     def test_a_heading_of_level_one_to_three_ends_the_list(self):
         for heading in ("# Next", "## Phase 2: Next", "### Notes"):
@@ -1136,7 +1135,8 @@ class AutomatedVerificationRowsTest(unittest.TestCase):
 
     def test_a_misworded_verification_heading_raises_with_its_file_line_and_the_expected_heading(self):
         for heading in ("#### Automated Verfication Steps (verif)", "#### Verification (automated)",
-                        "#### automated verification checks"):
+                        "#### automated verification checks", "##### Automated Verfication Steps (verif)",
+                        "### Verification (automated)"):
             with self.subTest(heading=heading):
                 lines = ["text", heading, "- [ ] a `x`"]
 
@@ -1209,7 +1209,7 @@ class GateEnvTest(unittest.TestCase):
         self.assertEqual("", plan_format.gate_env_text([]))
 
     def test_gate_env_is_the_leading_assignments_of_the_automated_commands(self):
-        self.assertEqual(["LEDGER_PY=/x/e.py"], plan_format.gate_env(AUTOMATED_PLAN))
+        self.assertEqual(["LEDGER_PY=/x/e.py", "GATE=1"], plan_format.gate_env(AUTOMATED_PLAN))
 
     def test_a_plan_with_no_automated_assignment_gives_none(self):
         self.assertEqual([], plan_format.gate_env("#### Automated Verification:\n\n- [ ] a `cargo test`\n"))

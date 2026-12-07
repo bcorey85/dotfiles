@@ -426,7 +426,9 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         self.assertIn("stop.prev.md is the stop phase_start moved aside", result.stderr)
 
     def test_a_handback_stored_within_a_second_before_a_commit_does_not_count_as_after_it(self):
-        stored_at = handback_store.latest_for_repo(SESSION, self.top)["handback"]["ts"]
+        stored_at = 1_700_000_000.5
+        record_file = reviewed_tree.reviewed_file(SESSION)
+        os.utime(record_file, (stored_at, stored_at))
         (self.repo / "app.py").write_text("x = 2\n")
         self.commit("second", f"{int(stored_at)} +0000")
         (self.repo / "app.py").write_text("x = 3\n")

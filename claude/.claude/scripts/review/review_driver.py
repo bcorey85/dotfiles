@@ -34,6 +34,7 @@ import review_loop_plan
 import review_loop_prompts
 import reviewed_tree
 import script_utils
+import session_registry
 import suite_receipt
 import suites_on_github
 
@@ -342,12 +343,23 @@ def format_review_files(repo, state_path):
     )
 
 
+def exit_if_checkout_held(repo):
+    """Stops the run, touching nothing, when another live session holds the checkout: its edits would join the
+    scope, and a fix pass or a put-back would revert them."""
+    session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    holder_refusal = session_registry.checkout_holder_refusal(repo, session_id, "review_driver")
+    if holder_refusal is not None:
+        sys.exit(holder_refusal)
+
+
 def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
     list_dir = os.path.join(tmpdir, f"fix-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
     issues = [f"{f['file']}:{f['line']} {f['title']}: {f['detail']}" for f in action["fixes"]]
     prompt = fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)
+    exit_if_checkout_held(repo)
     report = invoke_harness(harness, repo, prompt, **coder_opts)
+    exit_if_checkout_held(repo)
     report_text = report if isinstance(report, str) else json.dumps(report)
     skips_file = os.path.join(list_dir, "skipped.json")
     script_utils.write_text_atomically(skips_file, json.dumps({"skipped": skipped_fixes(report_text, action["fixes"])}))
@@ -468,7 +480,9 @@ def start_action(
     harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None
 ):
     """The first action of the run: the saved run's next action on a resume, else a new run's (seeded with
-    `findings_path` as round-one findings when given)."""
+    `findings_path` as round-one findings when given). Refuses a checkout another live session holds: its edits would
+    join the scope, and a fix pass or a put-back would revert them."""
+    exit_if_checkout_held(repo)
     if resume and os.path.isfile(state_path):
         format_review_files(repo, state_path)
         _, step = run_core("check-final", "--state", state_path)
@@ -493,7 +507,9 @@ def run_fix_checks_step(harness, repo, action, coder_opts, state_path, tmpdir, a
     os.makedirs(list_dir, exist_ok=True)
     issue = f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"
     prompt = fix_prompt(repo, [issue], action, list_dir, agents_dir=agents_dir)
+    exit_if_checkout_held(repo)
     invoke_harness(harness, repo, prompt, **coder_opts)
+    exit_if_checkout_held(repo)
     format_review_files(repo, state_path)
     _, ver = run_core("verify", "--state", state_path)
     return ver["next"]
@@ -519,6 +535,8 @@ def drive_review(
     resume=False,
     findings_path=None,
 ):
+    if resume and notes and os.path.exists(state_path):
+        run_core("set-notes", "--state", state_path, "--notes", notes)
     action = start_action(
         harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path
     )

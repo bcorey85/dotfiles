@@ -436,8 +436,19 @@ class PlanCheckVerdictTest(unittest.TestCase):
         done = self.check(text)
 
         self.assertEqual(1, done.returncode, done.stdout)
-        self.assertIn(f"{self.plan}:8: heading `#### Automated Tests Verification:` is not a verification heading",
-                      done.stdout)
+        self.assertIn(f"{self.plan}:8: Phase 1: heading `#### Automated Tests Verification:` is not a verification "
+                      "heading", done.stdout)
+
+    def test_items_under_a_verification_heading_of_any_level_are_checked(self):
+        for level in range(1, 7):
+            with self.subTest(level=level):
+                text = phase_plan(" ", " ", first_items="- [ ] it works").replace(
+                    "#### Automated", "#" * level + " Automated", 1)
+
+                done = self.check(text)
+
+                self.assertEqual(1, done.returncode, done.stdout)
+                self.assertIn(f"{self.plan}:10: Phase 1: - [ ] it works", done.stdout)
 
     def test_a_manual_verification_section_that_does_not_parse_is_reported_with_its_line(self):
         text = phase_plan(" ", " ", extra="\n#### Manual Verification:\n\n"

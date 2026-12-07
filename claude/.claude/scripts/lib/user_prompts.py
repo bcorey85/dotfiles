@@ -2,9 +2,8 @@
 expansions, reminders), a subagent record, a record with an origin other than the human (a peer message, a task
 notification), a compaction summary and a shell or command echo are not the user's words. `starts_turn` is wider: it
 marks every main-session record that begins a turn, typed or not (a shell echo, a task notification, a peer
-message). `turn_launched_background` reads whether the current turn launched background work. Not a hook itself."""
+message). `turn_launched_in` reads whether the current turn launched background work. Not a hook itself."""
 import re
-import sys
 
 import script_utils
 import tool_call_flags
@@ -91,37 +90,43 @@ def _update_turn_launches(record, skill_calls):
     return launched or _launches_in_result(record, skill_calls)
 
 
-def turn_launched_background(transcript_path):
-    """Whether the current turn of a transcript launched a background Bash, Agent or forked Skill call. A turn start
-    clears it. False for an empty or unreadable path; a torn line is skipped."""
-    if not transcript_path:
-        return False
+class TurnLaunches:
+    """Folds transcript records, oldest first, into whether the current turn launched a background Bash, Agent or
+    forked Skill call. A turn start clears it."""
 
-    launched = False
-    skill_calls = set()
-    try:
-        with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
-            for line in transcript:
-                record = script_utils.transcript_record(line)
-                if record is None:
-                    continue
-                if starts_turn(record):
-                    launched = False
-                    skill_calls.clear()
-                if not script_utils.makes_own_calls(record):
-                    continue
-                if _update_turn_launches(record, skill_calls):
-                    launched = True
-    except OSError as error:
-        # An unreadable transcript counts as no background launch, so a progress line still blocks.
-        print(f"user_prompts: cannot read {transcript_path}: {type(error).__name__}: {error}", file=sys.stderr)
-        return False
-    return launched
+    def __init__(self):
+        self.launched = False
+        self.skill_calls = set()
+
+    def read(self, record):
+        if starts_turn(record):
+            self.launched = False
+            self.skill_calls.clear()
+        if not script_utils.makes_own_calls(record):
+            return
+        if _update_turn_launches(record, self.skill_calls):
+            self.launched = True
+
+
+def turn_launched_in(records):
+    """Whether the current turn launched background work, read over parsed records oldest first."""
+    launches = TurnLaunches()
+    for record in records:
+        launches.read(record)
+    return launches.launched
 
 
 def user_words(prompt):
     """The prompt without the pasted blocks and appended reminders the user did not write."""
     return NOT_USER_WORDS.sub(" ", prompt)
+
+
+def typed_prompt(record):
+    """The text of a record that is a non-blank prompt the user typed, else None."""
+    text = prompt_text(record)
+    if text is not None and text.strip():
+        return text
+    return None
 
 
 def latest_prompt(transcript_path):
@@ -134,8 +139,8 @@ def latest_prompt(transcript_path):
                 record = script_utils.transcript_record(line)
                 if record is None:
                     continue
-                text = prompt_text(record)
-                if text is not None and text.strip():
+                text = typed_prompt(record)
+                if text is not None:
                     latest = text
     except OSError:
         return None

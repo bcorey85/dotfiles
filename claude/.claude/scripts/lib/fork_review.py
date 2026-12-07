@@ -8,11 +8,12 @@ coder dispatched after the converged review comes after the first coder dispatch
 
 Fails open: a transcript that is missing, cannot be read, or belongs to another agent type is never judged, and a torn
 line is skipped. `missing_review_reason` has two callers; this module never checks the event name:
-- gates/staged_claim_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
+- gates/turn_end_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
 - code/coder_gate.py `hook` checks no event name: its settings.json registration on the SubagentHandback matcher
   limits it to PreToolUse SubagentHandback (a fork that ends through the hand-back).
-lib/fork_close_pass.py reads the fork's transcript through `transcript_path_of`, `code_fork_transcript` and
-`read_fork_review`.
+Both checks read the fork through `read_hook_fork`, which reads a transcript once per process, so the two calls of a
+SubagentStop or of a SubagentHandback share one `read_fork_review` parse.
+lib/fork_close_pass.py also uses `transcript_path_of`.
 
 Fields each event supplies: PreToolUse SubagentHandback `agent_type` and `agent_transcript_path` are `exercised`
 (test_open_child_gate.py, test_coder_gate.py). The SubagentStop field names come from no captured event; when the event
@@ -35,6 +36,8 @@ from stop_file_names import STOP_FILE
 
 # The first record of a /code fork is the skill text, which opens with the skill's base directory.
 SKILL_BASE = re.compile(rf"\A{re.escape(script_utils.SKILL_BASE_MARKER)} \S*/skills/code\s*\n")
+
+CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
 
 # A write target that is one variable: `$f` or `${f}`.
 WHOLE_VARIABLE = re.compile(r"\$\{?(?P<name>\w+)\}?")
@@ -62,6 +65,16 @@ class Segment(NamedTuple):
 class ForkReview(NamedTuple):
     is_code_run: bool
     segments: list
+    ran_close_branch: bool
+
+
+class HookFork(NamedTuple):
+    transcript_path: str
+    review: ForkReview
+
+
+# Per transcript path: the ForkReview read, or the OSError the read raised.
+HOOK_FORK_READS = {}
 
 
 def new_segment():
@@ -133,12 +146,17 @@ def read_agent_call(segments, line_number, tool_input):
 
 
 def read_line(segments, line_number, line):
+    """Reads one transcript line into the segments. Returns whether the line's own calls include a Skill call of
+    /close-branch."""
     record = script_utils.transcript_record(line)
     if record is None or not script_utils.makes_own_calls(record):
-        return
+        return False
 
+    ran_close_branch = False
     for name, tool_input in script_utils.record_tool_calls(record):
-        if name == "Bash":
+        if name == "Skill" and tool_input.get("skill") in CLOSE_BRANCH_SKILLS:
+            ran_close_branch = True
+        elif name == "Bash":
             read_bash_call(segments, line_number, tool_input.get("command"))
         elif name == "Agent":
             read_agent_call(segments, line_number, tool_input)
@@ -146,17 +164,21 @@ def read_line(segments, line_number, line):
             for written_path in loop_transcript.input_paths(tool_input):
                 if os.path.basename(written_path) == STOP_FILE:
                     segments[-1].stop_lines.append(line_number)
+    return ran_close_branch
 
 
 def read_fork_review(transcript_path):
-    """The ForkReview of a fork transcript, read in one pass. A transcript whose first record is not the /code skill
+    """The ForkReview of a fork transcript, read in one pass, with whether the fork's own calls include a Skill call
+    of /close-branch. A transcript whose first record is not the /code skill
     text is not a code run and is not read further."""
     segments = [new_segment()]
+    ran_close_branch = False
     seen_first_record = False
     with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
         for line_number, line in enumerate(transcript):
             if seen_first_record:
-                read_line(segments, line_number, line)
+                if read_line(segments, line_number, line):
+                    ran_close_branch = True
                 continue
 
             record = script_utils.transcript_record(line)
@@ -164,8 +186,8 @@ def read_fork_review(transcript_path):
                 continue
             seen_first_record = True
             if not SKILL_BASE.match(string_content(record)):
-                return ForkReview(False, segments)
-    return ForkReview(seen_first_record, segments)
+                return ForkReview(False, segments, False)
+    return ForkReview(seen_first_record, segments, ran_close_branch)
 
 
 def segment_reviewed(segment):
@@ -211,18 +233,34 @@ def code_fork_transcript(hook):
     return transcript_path
 
 
-def missing_review_reason(hook):
-    """REASON when the hook's agent is a /code fork that dispatched a coder for a phase and ran no review of it and
-    wrote no stop, else None. It does not check the event name."""
+def read_hook_fork(hook):
+    """The HookFork of the hook's agent when it is a code-fork whose transcript exists, else None. The transcript is
+    read once per process: a read that raised OSError raises the same error on each later call."""
     transcript_path = code_fork_transcript(hook)
     if transcript_path is None:
         return None
 
+    if transcript_path not in HOOK_FORK_READS:
+        try:
+            HOOK_FORK_READS[transcript_path] = read_fork_review(transcript_path)
+        except OSError as error:
+            HOOK_FORK_READS[transcript_path] = error
+    result = HOOK_FORK_READS[transcript_path]
+    if isinstance(result, OSError):
+        raise result
+    return HookFork(transcript_path, result)
+
+
+def missing_review_reason(hook):
+    """REASON when the hook's agent is a /code fork that dispatched a coder for a phase and ran no review of it and
+    wrote no stop, else None. It does not check the event name."""
     try:
-        fork_review = read_fork_review(transcript_path)
+        fork = read_hook_fork(hook)
     except OSError as error:
-        print(f"fork-review: cannot read {transcript_path}: {error}", file=sys.stderr)
+        print(f"fork-review: cannot read {transcript_path_of(hook)}: {error}", file=sys.stderr)
         return None
-    if not fork_review.is_code_run or reviewed(fork_review):
+    if fork is None:
+        return None
+    if not fork.review.is_code_run or reviewed(fork.review):
         return None
     return REASON

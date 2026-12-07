@@ -38,8 +38,6 @@ WORKER_NICENESS = 10
 # Files known to take minutes; each runs as this many processes, and the limit above applies to each process. The
 # file's printed seconds are the sum over the processes that this run started.
 SHARDS = {
-    "test_review_loop_script.py": 4,
-    "test_review_fix_script.py": 4,
     "test_git_discipline_gate.py": 3,
     "test_gate_commands.py": 2,
     "test_verify_branch_script.py": 2,
@@ -50,13 +48,9 @@ SHARD_REPORT_VARIABLE = "PARALLEL_TESTS_SHARD_REPORT"
 SUMMARY_FILE_VARIABLE = "SUITE_SUMMARY_FILE"
 # Slowest files by measured time, started before the rest (the rest start by file size, largest first).
 HEAVY_FIRST = [
-    "test_review_loop_script.py",
-    "test_review_fix_script.py",
-    "test_review_fix_ask_ruler.py",
     "test_git_discipline_gate.py",
     "test_gate_commands.py",
     "test_verify_branch_script.py",
-    "test_review_launch.py",
     "test_herdr_lane_resume.py",
     "test_herdr_worktree_prune.py",
     "test_quality_check_cap.py",

@@ -462,6 +462,7 @@ def manual_verification(text, name="plan"):
 
 
 AUTOMATED_HEADING = "#### Automated Verification"
+AUTOMATED_HEADING_LINE = re.compile(r"^#{1,6}\s+Automated Verification\b")
 # A level 2 or 3 heading that opens an acceptance-criteria section, in any wording that starts with "Acceptance".
 ACCEPTANCE_HEADING = re.compile(r"^#{2,3}\s+acceptance\b", re.IGNORECASE)
 AUTOMATED_ITEM = re.compile(r"^- \[[ x]\]")
@@ -489,12 +490,12 @@ AGENT_RUN_TAG = "agent-run"
 DEFERRED_TAG_NAMES = {"ci-verified": "CI-verified", "human-only": "human-only", AGENT_RUN_TAG: AGENT_RUN_TAG}
 
 
-def automated_verification_rows(lines, name="plan", first_line=1, strict=False):
-    """(index, line) for each item under a `#### Automated Verification` heading, in file order. A top-level list item
+def automated_verification_rows(lines, name="plan", first_line=1, strict=False, phase=None):
+    """(index, line) for each item under an Automated Verification heading, in file order. A top-level list item
     that is not a checkbox (`- \\`make test\\``, `1. N/A — docs only`) is read as an open box: its line comes back as
     `- [ ] <text>`. See verification_list_items for where the list ends and what `strict` raises."""
     verification_items = []
-    for index, line in verification_list_items(lines, name, first_line, strict):
+    for index, line in verification_list_items(lines, name, first_line, strict, phase):
         if not AUTOMATED_ITEM.match(line):
             line = TOP_LEVEL_LIST_ITEM.sub("- [ ] ", line, count=1)
         verification_items.append((index, line))
@@ -505,29 +506,20 @@ def plain_verification_item_warnings(lines, name="plan", first_line=1):
     """One `name:line: warning:` row for each top-level list item under Automated Verification that is not a checkbox,
     which automated_verification_rows reads as an open box."""
     return [
-        f"{name}:{first_line + index}: warning: list item `{line.strip()[:80]}` under `{AUTOMATED_HEADING}` is not a "
-        f"checkbox; it is read as an open `- [ ]` check. Write it as `- [ ] <check>` (or `- [ ] N/A — <reason>`), or "
-        f"move it out of the section"
+        f"{name}:{first_line + index}: warning: list item `{line.strip()[:80]}` under the Automated Verification "
+        f"heading is not a checkbox; it is read as an open `- [ ]` check. Write it as `- [ ] <check>` "
+        f"(or `- [ ] N/A — <reason>`), or move it out of the section"
         for index, line in verification_list_items(lines, name, first_line)
         if not AUTOMATED_ITEM.match(line)
     ]
 
 
-def _is_automated_heading(line, location, strict):
-    """True for the Automated Verification heading. With `strict`, any other `#### ` heading that names automated
-    verification in other words raises PlanFormatError."""
-    if line.startswith(AUTOMATED_HEADING):
-        return True
-    if strict:
-        _refuse_misworded_heading(line, location)
-    return False
-
-
 def _refuse_misworded_heading(line, location):
-    """Raise PlanFormatError when a `#### ` heading names automated verification in words other than the
+    """Raise PlanFormatError when a heading of any level names automated verification in words other than the
     Automated Verification heading."""
     lowered = line.lower()
-    misworded = "automated" in lowered and "verif" in lowered and not MANUAL_HEADING.match(line)
+    misworded = ("automated" in lowered and "verif" in lowered and not MANUAL_HEADING.match(line)
+                 and not PHASE_HEADING.match(line))
     if not misworded:
         return
     raise PlanFormatError(
@@ -537,21 +529,32 @@ def _refuse_misworded_heading(line, location):
     )
 
 
-def verification_list_items(lines, name="plan", first_line=1, strict=False):
-    """(index, line) for each top-level list item under a `#### Automated Verification` heading, checkbox or not, in
-    file order. The list ends at the next `#### ` heading, a heading of level 1 to 3, or a `---` rule. A `#### `
-    heading that names automated verification in other words raises PlanFormatError when `strict` is set
-    (`name:line:`; `first_line` is the file line of lines[0]), because its items would otherwise be read as absent. A
-    Manual Verification heading is never misworded."""
+def verification_list_items(lines, name="plan", first_line=1, strict=False, phase=None):
+    """(index, line) for each top-level list item under an Automated Verification heading of any level, checkbox or
+    not, in file order. The list ends at the next heading of level 4 or higher up (or of its own level, when that is
+    deeper than 4), the next Success Criteria, Automated Verification or Manual Verification heading of any level, or a
+    `---` rule. A heading that names automated
+    verification in other words raises PlanFormatError when `strict` is set (`name:line:`, then `Phase <phase>:` when
+    given; `first_line` is the file line of lines[0]), because its items would otherwise be read as absent. A Manual
+    Verification heading is never misworded."""
     verification_items = []
-    inside = False
+    open_level = None
     for index, line in enumerate(lines):
-        if line.startswith("#### "):
-            inside = _is_automated_heading(line, f"{name}:{first_line + index}", strict)
+        heading = script_utils.MARKDOWN_HEADING.match(line)
+        if heading:
+            level = len(heading.group(1))
+            if AUTOMATED_HEADING_LINE.match(line):
+                open_level = level
+                continue
+            if strict:
+                location = f"{name}:{first_line + index}" + (f": Phase {phase}" if phase else "")
+                _refuse_misworded_heading(line, location)
+            if open_level is not None and (level <= max(open_level, 4) or SUCCESS_GROUP_HEADING.match(line)):
+                open_level = None
             continue
-        if re.match(r"#{1,3} ", line) or line.strip() == "---":
-            inside = False
-        if inside and TOP_LEVEL_LIST_ITEM.match(line):
+        if line.strip() == "---":
+            open_level = None
+        if open_level is not None and TOP_LEVEL_LIST_ITEM.match(line):
             verification_items.append((index, line))
     return verification_items
 

@@ -326,6 +326,31 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(repo, "moved.py")))
         self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
 
+    def test_fix_pass_that_removes_a_transaction_is_put_back_and_stops(self):
+        root, repo = self.make_repo()
+        guarded = (
+            "from django.db import transaction\n\nfrom ledger import write_entry\n\n\n"
+            "def save_order(order):\n    with transaction.atomic():\n        write_entry(order)\n"
+        )
+        write_text(os.path.join(repo, "app.py"), guarded)
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        finding = {"file": "app.py", "line": 7, "severity": "fix", "title": "[smell] transaction.atomic() is redundant",
+                   "detail": "It wraps a single INSERT."}
+        write_findings(fpath, [finding])
+        run_core("record", "--state", state, "--in", fpath)
+
+        unguarded = "from ledger import write_entry\n\n\ndef save_order(order):\n    write_entry(order)\n"
+        write_text(os.path.join(repo, "app.py"), unguarded)
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "fix_removed_guard")
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), guarded)
+        self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
+
     def test_put_back_pass_unstages_a_move_the_pass_staged(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

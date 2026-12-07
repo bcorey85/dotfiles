@@ -38,6 +38,7 @@ from hook_input import emit_stderr
 
 GIT_PROBE_TIMEOUT_SECONDS = 2
 MAX_FREE_BLOCK_LINES = 3
+EDIT_ON_DISK = "The edit is already in the file on disk; edit the file again to change it.\n"
 
 SPACE = r"\s"
 NONBLANK = re.compile(r"\S")
@@ -63,8 +64,8 @@ CASE_INSENSITIVE_MARKERS = [re.compile(pattern, re.I) for pattern in (
     r"user ruling",
     r"end-of-branch",
 )]
-# Words that are the domain of the agent-evals repo and step names in shell code: they count only in comments,
-# docstrings and test names, and never in an agent-evals checkout.
+# Words that are the domain of the agent-evals repo: they count in prose and test names only, never in an agent-evals
+# checkout.
 EVAL_DOMAIN_MARKERS = [re.compile(pattern, re.I) for pattern in (
     r"acceptance criteri",
     r"plan[ -]?impact",
@@ -167,22 +168,6 @@ def surface_of(file_path):
     return file_path
 
 
-def searchable_text(line, style=None):
-    """The line with string text removed from the code part, except the name given to each test-name call, plus the raw
-    trailing comment. style is the file's comment style (see source_text.comment_style_of)."""
-    code, comment = source_text.split_trailing_comment(line, style)
-    general_text, _names_text = split_test_names(code)
-    return general_text + comment
-
-
-def comment_numbers_of(file_lines, style):
-    """Numbers of the lines that are comment text, including docstring and block-comment lines COMMENT_LINE misses.
-    style is the file's comment style; None gives no lines."""
-    if style is None:
-        return set()
-    return set(source_text.comment_line_numbers(file_lines, style))
-
-
 def first_marker(row, markers):
     """The text of the first marker the row matches, or None."""
     if NOT_A_MARKER.search(row):
@@ -192,18 +177,6 @@ def first_marker(row, markers):
         if found:
             return found.group()
     return None
-
-
-def marker_hit(raw_row, searched_row, eval_domain_counts):
-    """The text of the marker a row carries, or None: the raw-line markers search raw_row, the others searched_row,
-    the row with string text removed. The eval-domain markers count only when eval_domain_counts is true."""
-    searched_markers = CASE_INSENSITIVE_MARKERS + CASE_SENSITIVE_MARKERS
-    if eval_domain_counts:
-        searched_markers = searched_markers + EVAL_DOMAIN_MARKERS
-    raw_marker = first_marker(raw_row, PROVENANCE_MARKERS)
-    if raw_marker:
-        return raw_marker
-    return first_marker(searched_row, searched_markers)
 
 
 def split_test_names(code):
@@ -280,40 +253,6 @@ def classified_lines(language_path, file_lines):
     return source_text.line_texts(file_lines, style, heredoc)
 
 
-def legacy_marker_rows(file_lines, comments_only=False, file_path=""):
-    """(number, line, marker text) of the non-blank lines carrying a workflow marker, ordered by line number.
-
-    comments_only limits the scan to comment lines, for formats whose values are data, not prose. Lines inside a
-    multi-line string held as data are not searched; on the line that opens one, only the text before the opening
-    quote is, and on the line that closes one, only the text after the closing quote; on a template-literal line
-    that closes one and opens another, only the text between them. In a test file the raw-line markers also skip
-    string text: a plan path there is fixture data."""
-    in_test_file = source_paths.is_test_path(file_path)
-    in_agent_evals = AGENT_EVALS_CHECKOUT.search(file_path) is not None
-    in_shell_file = SHELL_FILE.search(file_path) is not None
-    style = source_text.comment_style_of(file_path)
-    comment_numbers = comment_numbers_of(file_lines, style)
-    code = source_text.code_text_by_line(file_path, file_lines)
-    rows = []
-    for number, line in enumerate(file_lines, 1):
-        if not NONBLANK.search(line) or number not in code:
-            continue
-        is_comment = number in comment_numbers or (style is None and COMMENT_LINE.match(line))
-        if comments_only and not is_comment:
-            continue
-        raw = code[number]
-        searched = line
-        if source_text.masks_string_text(line, raw, is_comment):
-            searched = searchable_text(raw, style)
-
-        raw_row = f"{number}:{searched}" if in_test_file else f"{number}:{raw}"
-        eval_domain_counts = not in_agent_evals and (is_comment or not in_shell_file)
-        marker = marker_hit(raw_row, f"{number}:{searched}", eval_domain_counts)
-        if marker:
-            rows.append((number, line, marker))
-    return rows
-
-
 def repo_relative_path(file_path, surface):
     """The file's path from its git work tree root, or `surface` when git does not name the root. An ancestor folder
     of the work tree never counts as a folder of the repo."""
@@ -362,23 +301,6 @@ def comment_lines_of(line_texts):
     data, or that close one, or inside a shell heredoc: none of those starts a statement."""
     numbers = {number for number, texts in enumerate(line_texts, 1) if texts.is_comment}
     data_numbers = {number for number, texts in enumerate(line_texts, 1) if texts.continues_data}
-    return CommentLines(numbers, data_numbers)
-
-
-def legacy_comment_lines_of(file_path, file_lines):
-    """The comment line numbers of the file and the numbers of the lines inside a multi-line string held as data, or
-    that close one, or inside a shell heredoc: none of those starts a statement. A suffix with no comment style falls
-    back to COMMENT_LINE, which sees a line that opens with a comment leader; lines of a multi-line string held as
-    data are never comments. A line that opens such a string is no comment, but it can start a statement."""
-    style = source_text.comment_style_of(file_path)
-    if style is None:
-        numbers = {number for number, line in enumerate(file_lines, 1) if COMMENT_LINE.match(line)}
-        return CommentLines(numbers, set())
-    regions = source_text.string_data_regions(file_lines, style)
-    data_numbers = regions.numbers | set(regions.closing_tails)
-    if SHELL_FILE.search(file_path):
-        data_numbers |= shell_statements.heredoc_body_line_numbers("\n".join(file_lines))
-    numbers = comment_numbers_of(file_lines, style) - data_numbers - set(regions.openings)
     return CommentLines(numbers, data_numbers)
 
 
@@ -688,11 +610,11 @@ def is_scratch_file(file_path):
             or script_utils.is_git_ignored(file_path, GIT_PROBE_TIMEOUT_SECONDS))
 
 
-def block_inside_repo(file_path, reason):
-    """Exit 2 with the reason, except for a scratch file."""
+def block_inside_repo(file_path, reason, listing):
+    """Exit 2 with the reason, the on-disk sentence and the listing, except for a scratch file."""
     if is_scratch_file(file_path):
         return 0
-    emit_stderr(reason)
+    emit_stderr(reason + EDIT_ON_DISK + listing)
     return 2
 
 
@@ -728,7 +650,8 @@ def check_workflow_markers(file_path, language_path, file_lines, line_texts, add
     return block_inside_repo(
         file_path,
         f"comment-bloat-gate: private-workflow marker in an added line ({name}). Zero "
-        "exceptions — drop the pointer (_shared/code-vocabulary.md):\n" + "".join(leaks),
+        "exceptions — drop the pointer (_shared/code-vocabulary.md).\n",
+        "".join(leaks),
     )
 
 
@@ -771,7 +694,8 @@ def check_comment_blocks(tool_input, file_path, language_path, surface, file_tex
         f"{MAX_FREE_BLOCK_LINES + 1}+ lines that are not a kept kind (license header, lint or format suppression or "
         "tool directive, comment block on an exported or public symbol, line with a URL). Architecture goes in the "
         "repo's architecture docs, never in code comments (comment rule: skills/coder-core/SKILL.md). Delete each "
-        "one, or turn it into a name: rename the code so it needs no comment.\n" + listing,
+        "one, or turn it into a name: rename the code so it needs no comment.\n",
+        listing,
     )
 
 

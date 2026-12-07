@@ -1098,6 +1098,18 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertIn("- now:     2 file(s) changed, 2 insertion(s)(+)", done.stdout)
         self.assertTrue(self.last_line(done).startswith("NEXT:"), done.stdout)
 
+    def test_simplify_growth_passes_when_the_fix_moves_a_body_into_a_new_file(self):
+        body = "".join(f"value_number_{number} = compute_the_value({number})\n" for number in range(30))
+        self.write("mod/a.py", body)
+        self.commit_all("base")
+        self.branch_with({"mod/b.py": "y = 1\n"})
+        prep = self.simplify_prep_with_base("mod")
+        self.write("mod/moved.py", body)
+        self.write("mod/a.py", "")
+        done = self.flow("simplify-growth", *self.growth_args(prep))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(self.last_line(done).startswith("NEXT:"), done.stdout)
+
     def test_simplify_growth_passes_when_the_fix_swaps_one_added_line_for_another(self):
         self.branch_with({"mod/a.py": "x = 1\nx2 = 2\n"})
         prep = self.simplify_prep_with_base("mod")

@@ -9,11 +9,11 @@ import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
+from diff_ranges import NEW_FILE_HEADER
 from script_utils import git_output
 
 ADDED_COLOR = "\x1b[32m"
 MOVED_COLOR = "\x1b[35m"
-NEW_FILE_PREFIX = "+++ b/"
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 COLOR_ARGS = (
     "-c", "color.diff.new=green",
@@ -43,8 +43,9 @@ def moved_added_lines(repo_dir, *diff_args):
             in_header = True
             continue
         if in_header:
-            if plain.startswith(NEW_FILE_PREFIX):
-                path = plain[len(NEW_FILE_PREFIX):]
+            match = NEW_FILE_HEADER.match(plain)
+            if match:
+                path = match.group(1)
             elif plain.startswith("@@"):
                 in_header = False
             continue

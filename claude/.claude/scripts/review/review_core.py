@@ -460,7 +460,9 @@ def paths_differing_from_head(repo, head, *diff_options):
 def added_test_files(repo, base_commit):
     """The test files new or grown by added lines only against the base commit, the user's untracked ones
     included: they are kept and join the scope."""
-    numstat_text = script_utils.git_output(repo, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=AM", base_commit)
+    numstat_text = script_utils.git_output(
+        repo, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=AM", base_commit
+    )
     if numstat_text is None:
         raise script_utils.GitCallError(f"scope guard: `git diff --numstat {base_commit}` failed in {repo}")
     counts = numstat.changed_lines_by_path(numstat_text)

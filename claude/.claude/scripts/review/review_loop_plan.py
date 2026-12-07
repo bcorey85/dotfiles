@@ -2,6 +2,7 @@
 reviewers, and the reviewer, fixer and ask-ruler prompt text."""
 import json
 import pathlib
+import sys
 from collections import Counter
 
 import change_removal
@@ -16,7 +17,13 @@ import source_paths
 import worktree_snapshot
 from coder_report import SKIPPED_MARKER
 
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / "skills" / "refactor" / "scripts"))
+import shape_clones
+
 LENS_SPLIT_MIN_LINES = 10
+NEW_FILE_STATUSES = ("??", "A")
+NEW_FUNCTIONS_RULE = ("Functions in the files this change adds. Rule on each one: it stays in its file, or it belongs "
+                      "in a shared module. File a finding for each one that belongs elsewhere, naming that module.")
 LENS_A = ("Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open; "
           "stale async results arriving late; cache invalidation after writes. Trace each changed handler through "
           "every state it can be entered from.")
@@ -426,6 +433,19 @@ def context_block(role, action, repo):
     return parts
 
 
+def new_functions_block(repo, action):
+    """The smell-reviewer's list of every function in a new non-test Python, TypeScript, Rust or SQL file, under the
+    rule-on-each line; "" when there is nothing to list."""
+    new_files = [path for path in action["new_files"] if not source_paths.is_test_path(path)]
+    read = shape_clones.read_path_functions(repo, new_files)
+    functions = sorted(read.shapes, key=shape_clones.function_key)
+    lines = [f"- {function.path}:{function.first_line} {function.name}" for function in functions]
+    lines += [f"Not read: {note}" for note in read.notes]
+    if not lines:
+        return ""
+    return "\n".join([NEW_FUNCTIONS_RULE, *lines])
+
+
 def role_review_prompt(role, action, repo, agents_dir=None):
     files = action["files"]
     base_commit = action["base_commit"]
@@ -434,7 +454,9 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     churn = churn_block(repo, files) if base_role(role) == "code-reviewer" else ""
     if churn:
         context.insert(0, churn)
-    note_line = "".join(f"\n{part}\n" for part in context)
+    if base_role(role) == "smell-reviewer":
+        context.append(new_functions_block(repo, action))
+    note_line = "".join(f"\n{part}\n" for part in context if part)
     lens = action.get("lenses", {}).get(role)
     lens_line = f"\n{lens}\n" if lens else ""
     agent = base_role(role)

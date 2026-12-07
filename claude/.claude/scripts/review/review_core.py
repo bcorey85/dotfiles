@@ -107,7 +107,7 @@ def diff_summary(scope):
     """The files of a `base_scope` result, the untracked ones, the new ones (untracked or added) and the lines added."""
     return {
         "files": sorted(scope),
-        "new_files": sorted(path for path, entry in scope.items() if entry[1] in ("??", "A")),
+        "new_files": sorted(path for path, entry in scope.items() if entry[1] in review_loop_plan.NEW_FILE_STATUSES),
         "untracked": sorted(path for path, entry in scope.items() if entry[1] == "??"),
         "added_lines": sum(entry[0] for entry in scope.values()),
     }
@@ -225,6 +225,7 @@ def next_action(state):
             "plan": state.get("plan"),
             "phase": state.get("phase_name"),
             "files": state["diff"]["files"],
+            "new_files": state["diff"]["new_files"],
             "base_commit": state["base_commit"],
             "notes": state.get("notes"),
         }
@@ -719,12 +720,8 @@ def main(argv=None):
     p_start.add_argument("--state", required=True)
     p_start.add_argument("--check", default=None, help="optional repo test/lint check command")
     p_start.add_argument("--notes", default=None, help="optional caller run notes passed to reviewers and fixers")
-    p_start.add_argument(
-        "--protected-files",
-        nargs="*",
-        default=(),
-        help="harness-supplied basenames or paths whose fix findings downgrade to ask",
-    )
+    p_start.add_argument("--protected-files", nargs="*", default=(),
+                         help="harness-supplied basenames or paths whose fix findings downgrade to ask")
     p_start.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS)
     p_start.add_argument("--plan", default=None, help="repo-relative plan path: reviewers get its brief and rulings")
     p_start.add_argument("--phase", default=None, help="the plan phase under review")

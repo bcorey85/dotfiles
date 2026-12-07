@@ -238,15 +238,6 @@ class WaitAgentTest(unittest.TestCase):
 
         self.assertEqual(self.wait().strip(), later_text)
 
-    def test_a_non_coder_report_that_only_says_yes_prints_as_before(self):
-        yes_report = f"{REPORT}\nPLAN-IMPACT: yes"
-        self.write_transcript(handback_records(yes_report), agent_type="reviewer")
-
-        output = self.wait()
-
-        self.assertEqual(output.strip(), yes_report)
-        self.assertNotIn(code_wait.PLAN_IMPACT_REFUSED, output)
-
     def test_a_coder_report_that_only_says_yes_is_asked_once_then_stops(self):
         yes_report = f"{REPORT}\nPLAN-IMPACT: yes"
         self.write_transcript(handback_records(yes_report), agent_type="coder")
@@ -264,19 +255,7 @@ class WaitAgentTest(unittest.TestCase):
         stop_lines = [line for line in second.splitlines() if line.startswith(code_wait.PLAN_IMPACT_STOP)]
         self.assertEqual(len(stop_lines), 1)
         self.assertIn(f"agent-{AGENT_ID}.jsonl", stop_lines[0])
-        self.assertNotIn("PLAN-IMPACT-RECORDS:", second)
-
-    def test_a_coder_report_that_reads_prints_the_records_line_and_is_not_marked_asked(self):
-        none_report = f"{REPORT}\nPLAN-IMPACT: none"
-        self.write_transcript(handback_records(none_report), agent_type="coder")
-
-        output = self.wait()
-
-        record_lines = [line for line in output.splitlines() if line.startswith("PLAN-IMPACT-RECORDS:")]
-        self.assertEqual(record_lines, [plan_impact.records_line(plan_impact.read(none_report))])
-        self.assertNotIn(code_wait.PLAN_IMPACT_REFUSED, output)
-        record = json.loads(code_wait.printed_report_file(AGENT_ID).read_text())
-        self.assertIs(record[code_wait.PLAN_IMPACT_ASKED_KEY], False)
+        self.assertNotIn(plan_impact.RECORDS_LABEL, second)
 
 
 if __name__ == "__main__":

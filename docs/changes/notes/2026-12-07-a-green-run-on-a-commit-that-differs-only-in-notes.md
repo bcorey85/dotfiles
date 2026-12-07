@@ -23,7 +23,7 @@ incident: one lane, a plan-doc commit after a green run left HEAD with no suite 
 
 ## Result
 
-Replay: a green run, then a docs-only commit. This branch answers green; master answers no run on HEAD. The match is by notes paths, not by the workflow's `paths` list, which no script reads.
+Replay on a scratch repo (a green push run on a commit, then a docs/plan.md commit on top; `head_run_reason(repo, "suite.yml")`): this branch returns the empty reason; master returns `no push/workflow_dispatch suite.yml run on HEAD <sha>`. The match is by notes paths, not by the workflow's `paths` list, which no script reads.
 
 ## Watch
 

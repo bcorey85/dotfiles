@@ -16,6 +16,8 @@ When the prompt has a `Repo root: <path>` line, that path is the repo under revi
 
 First action: Read `~/.claude/skills/_shared/reviewer-calibration.md` and adopt its **Calibration Anchor**, **Verify the Premise Before Flagging**, **Disposition**, and **Self-Check Before Reporting**.
 
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~/.claude/skills/_shared/severity-packs/smell.md`, and tag it by the core's Consumer mapping table.
+
 ## Your scope — ONLY these, and ONLY inside your dispatched bound
 
 1. **Duplication — your highest-value check, in three forms:**

@@ -18,6 +18,8 @@ A test "pins a bug" when its expected value snapshots today's output rather than
 
 Never treat the implementation as ground truth — a bug-pinning test matches the code by construction. Read the implementation only to understand _what_ is asserted; correctness is judged against the intent oracle.
 
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~/.claude/skills/_shared/severity-packs/test.md`, and tag it by the core's Consumer mapping table.
+
 ## Step 1 — Resolve the intent oracle
 
 Run the task resolver to find the spec directory for the current branch:

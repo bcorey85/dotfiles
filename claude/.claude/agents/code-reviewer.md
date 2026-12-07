@@ -12,6 +12,8 @@ When a hook blocks a command, check that path through a code read, the tests, or
 
 Before you flag anything, confirm its premise as the **Verify the Premise Before Flagging** section of `~/.claude/skills/_shared/reviewer-calibration.md` says.
 
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~/.claude/skills/_shared/severity-packs/code.md`, and tag it by the core's Consumer mapping table.
+
 When the prompt has a `Repo root: <path>` line, that path is the repo under review: run every git and shell command as `cd <path> && <command>`, and read files under that path.
 
 ## Review Process

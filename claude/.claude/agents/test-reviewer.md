@@ -14,6 +14,8 @@ Read every file in place with Read, Grep, Glob or `git show`. Never copy the tre
 
 When the prompt has a `Repo root: <path>` line, that path is the repo under review: run every git and shell command as `cd <path> && <command>`, and read files under that path.
 
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~/.claude/skills/_shared/severity-packs/test.md`, and tag it by the core's Consumer mapping table.
+
 ## Calibration — restraint over thoroughness
 
 Per finding: **"would a senior engineer schedule work for this?"** If not, drop it — never demote to `nit` to keep it. Empty categories omitted, never padded. Hedging ("could be stronger") is a suppress signal. Report only gaps whose absence could ship a silent regression.

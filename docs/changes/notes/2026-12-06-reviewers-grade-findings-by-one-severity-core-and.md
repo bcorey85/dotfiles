@@ -1,0 +1,37 @@
+---
+type: "Change"
+change_type: "added"
+title: "Reviewers grade findings by one severity core and a pack per lens"
+description: "code-reviewer, test-reviewer, test-intent-reviewer and smell-reviewer each read the new severity core plus their own pack and tag findings by the core's mapping table: must-fix is fix plus [blocker], should-fix is fix, nit is nit."
+generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-06T23:58:42-06:00"}
+seq: 44
+kind: "user-rule"
+components: ["agent/code-reviewer", "agent/test-reviewer", "agent/test-intent-reviewer", "agent/smell-reviewer", "shared/severity-core"]
+evidence: ["user rule", "replay bench"]
+watches: []
+test: ""
+asked: "2026-12-06: install the unified reviewer severity rubric that passed the blind bench, one read line per reviewer, old severity prose left in place until the next bench ends"
+unmeasured: "The four read lines: the rule meter has no scenario that grades a whole rubric read; the rubric's effect was graded by the blind kappa bench instead."
+---
+
+## Change
+
+- New `skills/_shared/severity-core.md` (gate, impact bar, three-level ladder, routing, consumer mapping) and `skills/_shared/severity-packs/{code,test,smell}.md`, copied verbatim from the bench kit (draft v3).
+- One read line in `agents/code-reviewer.md` (code pack), `agents/test-reviewer.md` and `agents/test-intent-reviewer.md` (test pack), `agents/smell-reviewer.md` (smell pack), and in their opencode ports.
+- The old severity prose in the agents, `reviewer-calibration.md` and `close-branch` stays until the next bench ends.
+
+## Evidence
+
+Blind kappa bench, draft v3: pooled kappa 0.83 and 0.76 across the two grader pairs, smell lens 0.85.
+
+## Result
+
+Rule meter: unmeasured for the four read lines (no scenario grades a rubric read). Bench agreement as in Evidence.
+
+## Watch
+
+Share of review-loop findings tagged `[blocker]` before and after; a rise past the bench's must-fix share flags the conflicting old prose.
+
+## Back-out
+
+Revert this commit: the four read lines and the four new files go.

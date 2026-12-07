@@ -1,7 +1,8 @@
 """transcript_waste.py: the mechanical waste moments of one transcript: a call repeated with the same result, a failed
 call and its retry, a poll, an oversized result, a file read again after a compaction, a report delivered more than
-once, and the rows the harness writes on its own. Knows no run. A transcript is streamed line by line; a result's text
-is kept as a hash and a length. Row numbers and times are the ones the pages print (`transcript_pages`). Needs
+once, and the rows the harness writes on its own; and the first call that names each collapse file. Knows no run. A
+transcript is streamed line by line; a result's text is kept as a hash and a length. Row numbers and times are the
+ones the pages print (`transcript_pages`). Needs
 `bash_opened_paths`, `code_context`, `hook_input`, `loop_transcript`, `reader_compaction`, `run_transcripts`,
 `script_utils`, `shell_command_words`, `stored_result`, `transcript_lines` and `transcript_pages`."""
 import collections
@@ -29,6 +30,10 @@ OVERSIZED = "oversized"
 REREAD = "re-read"
 DELIVERY = "delivery"
 COMPACT_FILE_REFERENCE = "compact file reference"
+COLLAPSE = "collapse"
+COLLAPSE_ROOTS = ("/.claude/", "/agent-evals/")
+COLLAPSE_CALL_CHARS = 160
+COLLAPSE_TOOLS = ("Bash", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep", "Glob")
 NOT_STARTED = "not started"
 NO_VERDICT = "no verdict"
 INTERRUPTED = "interrupted"
@@ -506,6 +511,21 @@ class _Reader:
         found = [moment for moment in found if moment is not None]
         return sorted(found, key=_moment_order)
 
+    def collapse_moments(self, collapse_files):
+        """One COLLAPSE moment for each collapse file at the first call of a COLLAPSE_TOOLS tool in the window that
+        names it."""
+        found = []
+        for live_path in collapse_files:
+            key = collapse_key(live_path)
+            named = (call for call in self.calls if call.row.live and call.tool in COLLAPSE_TOOLS and key in call.key)
+            call = next(named, None)
+            if call is None:
+                continue
+            detail = f"first call that names it: {script_utils.one_line(call.target, COLLAPSE_CALL_CHARS)}"
+            found.append(self._moment(COLLAPSE, False, call.parts(), call.tool, live_path, detail,
+                                      [call.request_key]))
+        return [moment for moment in found if moment is not None]
+
     def _call_rules(self):
         polls = poll_runs(self.calls)
         polled = {call.index for run in polls for call in run}
@@ -657,8 +677,9 @@ def _head_time(transcript_path):
         return transcript_pages.first_timestamp(handle)
 
 
-def transcript_moments(transcript_path, window):
-    """The Scan of a transcript file. An OSError for a file that cannot be read passes through."""
+def transcript_moments(transcript_path, window, collapse_files=()):
+    """The Scan of a transcript file. `collapse_files` are the live paths of toolkit files; the first call that names
+    each is a COLLAPSE moment. An OSError for a file that cannot be read passes through."""
     if run_transcripts.written_before(transcript_path, window.since):
         return Scan([], False, 0)
     reader = _Reader(window, _head_time(transcript_path))
@@ -672,4 +693,14 @@ def transcript_moments(transcript_path, window):
                 unread += 1
                 continue
             reader.take(number, record)
-    return Scan(reader.moments(), True, unread, reader.unread_steps)
+    moments = reader.moments() + reader.collapse_moments(collapse_files)
+    return Scan(moments, True, unread, reader.unread_steps)
+
+
+def collapse_key(live_path):
+    """The text a call must hold to name a collapse file: its path below its `.claude/` or `agent-evals/` folder, so
+    any home, repo or worktree copy matches; the whole path for any other."""
+    for root in COLLAPSE_ROOTS:
+        if root in live_path:
+            return live_path.split(root, 1)[1]
+    return live_path

@@ -7,22 +7,20 @@ never mix, and each kind names its groups with its own prefix and a number. A gr
 that no group holds yet go to new groups. Standard library only."""
 from typing import NamedTuple
 
-MAX_GROUP_PAGES = 8
-MAX_GROUP_CHARS = 180000
-SHARED_KIND = "shared"
+MAX_GROUP_PAGES = 4
+MAX_GROUP_CHARS = 96000
 TOP_LEVEL_KIND = "t"
 OTHER_KIND = "s"
-KIND_ORDER = (SHARED_KIND, TOP_LEVEL_KIND, OTHER_KIND)
+KIND_ORDER = (TOP_LEVEL_KIND, OTHER_KIND)
 NO_GROUP_NAME = "none"
 
 
 class ItemPages(NamedTuple):
-    """An item of a run, its kind (SHARED_KIND, TOP_LEVEL_KIND or OTHER_KIND, which is also the prefix of its group
-    names), the rendered characters of each of its pages, and optional 1-based turn-start pages."""
+    """An item of a run, its kind (TOP_LEVEL_KIND or OTHER_KIND, which is also the prefix of its group names) and the
+    rendered characters of each of its pages."""
     item: str
     kind: str
     page_chars: tuple
-    turn_pages: tuple = ()
 
 
 def covered_pages(groups):
@@ -61,18 +59,18 @@ def _fits_one_group(pages):
 
 
 def _waiting_items(items, covered):
-    """[(pages_list, turn_pages_set)] for each item of `items` that has pages not held in `covered`, in order."""
+    """The pages list of each item of `items` that has pages not held in `covered`, in order."""
     waiting = []
     for entry in items:
         item_pages = [(entry.item, page, entry.page_chars[page - 1])
                       for page in range(covered.get(entry.item, 0) + 1, len(entry.page_chars) + 1)]
         if item_pages:
-            waiting.append((item_pages, set(entry.turn_pages)))
+            waiting.append(item_pages)
     return waiting
 
 
-def _split_long_item(item_pages, turn_pages):
-    """Split an item larger than one group into consecutive groups, cutting at turn-start pages when available."""
+def _split_long_item(item_pages):
+    """Split an item larger than one group into consecutive groups, each as full as it fits."""
     chunks = []
     position = 0
     total = len(item_pages)
@@ -80,25 +78,22 @@ def _split_long_item(item_pages, turn_pages):
         limit = position + 1
         while limit < total and _fits_one_group(item_pages[position:limit + 1]):
             limit += 1
-        if limit < total and turn_pages:
-            turn_cuts = [cut for cut in range(position + 1, limit + 1) if item_pages[cut][1] in turn_pages]
-            if turn_cuts:
-                limit = turn_cuts[-1]
         chunks.append(item_pages[position:limit])
         position = limit
     return chunks
 
 
 def _pack_items(waiting):
-    """Pack waiting items into groups: an item that fits one group is never split; longer items split between turns."""
+    """Pack waiting items into groups: an item that fits one group is never split; a longer item splits into full
+    groups."""
     packs = []
     current = []
-    for item_pages, turn_pages in waiting:
+    for item_pages in waiting:
         if not _fits_one_group(item_pages):
             if current:
                 packs.append(current)
                 current = []
-            packs.extend(_split_long_item(item_pages, turn_pages))
+            packs.extend(_split_long_item(item_pages))
             continue
         if current and not _fits_one_group([*current, *item_pages]):
             packs.append(current)

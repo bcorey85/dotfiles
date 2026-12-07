@@ -1,6 +1,6 @@
 """read_run_store.py: the state files of one hillclimb read run, `<cache home>/hillclimb-reads/<run id>/`.
 
-`run.json` holds the run's transcripts, groups and frozen shared hashes; `reads.jsonl` holds one row per page print,
+`run.json` holds the run's transcripts and groups; `reads.jsonl` holds one row per page print,
 per accepted quote and per lost print. Those two files hold ids, print ids, session ids, paths, sizes, offsets,
 hashes, agent types (a worker's holds its custom title's bracket), labels, time bounds, group names, page numbers and
 the process id and start time of a print's Bash call, and no transcript text. `moments.jsonl`

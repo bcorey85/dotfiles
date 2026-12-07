@@ -415,11 +415,22 @@ def require_rendering(run, entry, collected=None):
     return rendering
 
 
+def fallback_sessions_of(run):
+    """Sessions of the run to search when a print row carries no session id (for example in agy, where
+    CLAUDE_CODE_SESSION_ID is unset)."""
+    scope = run.get("scope") or {}
+    sessions = []
+    for candidate in (scope.get("current"), *(scope.get("explicit") or ())):
+        if candidate and candidate not in sessions:
+            sessions.append(candidate)
+    return sessions
+
+
 def reader_verdicts(run, rows):
     """{print id: verdict} for each print with no `lost` row, from a look at its reader. Writes nothing. `rows` is the
     list from `read_log_rows`."""
     prints = read_run_store.unlost_prints(rows)
-    return reader_compaction.look_up(prints, run["since_epoch"])
+    return reader_compaction.look_up(prints, run["since_epoch"], fallback_sessions_of(run))
 
 
 def not_held_ids(verdicts):
@@ -782,7 +793,7 @@ def look_up_readers(run):
     run_id = run["run_id"]
     rows = read_run_store.read_log_rows(run_id)
     prints = read_run_store.unlost_prints(rows)
-    verdicts = reader_compaction.look_up(prints, run["since_epoch"])
+    verdicts = reader_compaction.look_up(prints, run["since_epoch"], fallback_sessions_of(run))
     for print_row in prints:
         if verdicts.get(print_row["print_id"]) == reader_compaction.LOST:
             read_run_store.record_lost(run_id, print_row)

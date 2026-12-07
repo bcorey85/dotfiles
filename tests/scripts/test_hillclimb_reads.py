@@ -1373,6 +1373,62 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(quoted.returncode, 0, quoted.stderr)
         self.assertIn("every page of group t1 was read", quoted.stdout)
 
+    def test_agy_check_lists_steering_files_and_verifies_generic_reader_prints(self):
+        root = pathlib.Path(self.tmp.name)
+        fake_home = root / "agy-home"
+        skill_file = fake_home / "dotfiles" / "claude" / ".claude" / "skills" / "hillclimb" / "SKILL.md"
+        tao_file = fake_home / "agent-evals" / "TAO.md"
+        proposal_file = fake_home / "agent-evals" / "proposals" / "design.md"
+        for path, lines in ((skill_file, 10), (tao_file, 12), (proposal_file, 200)):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("line\n" * lines)
+
+        brain = root / "agy-brain"
+        main_id = "f98582d6-431f-4729-9c98-ed1043644b55"
+        reader_id = "aaaaaaaa-1111-4111-8111-111111111111"
+        main_log = brain / main_id / ".system_generated" / "logs" / "transcript.jsonl"
+        reader_log = brain / reader_id / ".system_generated" / "logs" / "transcript.jsonl"
+        main_log.parent.mkdir(parents=True, exist_ok=True)
+        reader_log.parent.mkdir(parents=True, exist_ok=True)
+
+        main_log.write_text("\n".join(json.dumps(row) for row in (
+            {"step_index": 0, "type": "USER_INPUT", "created_at": "2026-12-07T01:00:00Z",
+             "content": f"The path to the skill file is:\n{skill_file}\nHere are its contents:\n{LONG_LINE}"},
+            {"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:01:00Z",
+             "model": "gemini-4-neon", "input_tokens": 10, "cache_read_tokens": 0, "output_tokens": 5,
+             "tool_calls": [
+                 {"name": "read_file", "args": {"Path": json.dumps(str(tao_file))}},
+                 {"name": "read_file", "args": {"Path": json.dumps(str(proposal_file))}},
+                 {"name": "invoke_subagent", "args": {"Role": '"Reader t1"'}},
+             ]},
+            {"step_index": 2, "type": "GENERIC", "created_at": "2026-12-07T01:01:05Z",
+             "content": f'Created the following subagent: {{"conversationId": "{reader_id}"}}'},
+        )) + "\n")
+
+        env = {**self.env, "HOME": str(fake_home), "AGY_BRAIN_DIR": str(brain)}
+        listed = self.run_script("list", main_id, "--until", "2026-12-07T01:01:30Z", env=env)
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        run = listed.stdout.split()[1]
+        shown = self.run_script("next", run, "t1", env=env)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        print_match = re.search(r"print ([0-9a-f]+)", shown.stdout)
+        self.assertIsNotNone(print_match, shown.stdout)
+        reader_log.write_text(json.dumps({
+            "step_index": 0, "type": "GENERIC", "created_at": "2026-12-07T01:02:00Z",
+            "content": f"=== page 1 of 1 (print {print_match.group(1)}) ===",
+        }) + "\n")
+
+        quoted = self.run_script("next", run, "t1", "--quote", LONG_LINE, env=env)
+        self.assertEqual(quoted.returncode, 0, quoted.stderr)
+        self.save_done(run, "t1", env=env)
+        checked = self.run_script("check", run, env=env)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertIn("steering files loaded: 2, 0 over 150 lines", checked.stdout)
+        self.assertIn(str(skill_file.resolve()), checked.stdout)
+        self.assertIn(str(tao_file.resolve()), checked.stdout)
+        self.assertNotIn(str(proposal_file.resolve()), checked.stdout)
+        self.assertNotIn("no look at their reader", checked.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -275,7 +275,7 @@ def _record_tool_links(kind, row, number, message_id, tool_owner, call_rows, cal
                 call_rows[owner].add(number)
 
 
-def _agy_assistant_call(row, seconds, number):
+def _agy_assistant_call(row, seconds, number, file):
     """(message id, Call) of an agy PLANNER_RESPONSE row, or None when it carries no token counts."""
     input_tokens = row.get("input_tokens")
     cache_read = row.get("cache_read_tokens")
@@ -287,7 +287,7 @@ def _agy_assistant_call(row, seconds, number):
     cached = cache_read if isinstance(cache_read, int) and not isinstance(cache_read, bool) else 0
     output = output_tokens if isinstance(output_tokens, int) and not isinstance(output_tokens, bool) else 0
     step = row.get("step_index", number)
-    return f"agy-step-{step}", Call(0, seconds, model, fresh, cached, output, True)
+    return f"agy-{file}-step-{step}", Call(0, seconds, model, fresh, cached, output, True)
 
 
 def _record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows):
@@ -309,7 +309,7 @@ def _handle_agy_row(kind, row, seconds, previous_seconds, file, number, last_agy
                     starts, calls, call_file, call_rows):
     """Process one agy conversation row and return the updated `last_agy_message_id`."""
     if kind == "PLANNER_RESPONSE":
-        made = _agy_assistant_call(row, seconds, number)
+        made = _agy_assistant_call(row, seconds, number, file)
         if made is not None:
             return _record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows)
         return last_agy_message_id
@@ -581,12 +581,26 @@ def format_json(price):
                        "tokens": total_tokens(price), "models": price.per_model}, indent=2)
 
 
-def reader_files_of_run(log_rows):
-    """Subagent transcript files that received at least one page print in `log_rows`."""
+def _print_ids_by_session(log_rows, fallback_sessions):
     by_session = collections.defaultdict(set)
+    unscoped_ids = set()
     for row in log_rows:
-        if row.get("kind") == read_run_store.PRINT_ROW and row.get("session") and row.get("print_id"):
-            by_session[row["session"]].add(row["print_id"])
+        if row.get("kind") != read_run_store.PRINT_ROW or not row.get("print_id"):
+            continue
+        session = row.get("session")
+        if session:
+            by_session[session].add(row["print_id"])
+        else:
+            unscoped_ids.add(row["print_id"])
+    if unscoped_ids:
+        for session in fallback_sessions:
+            by_session[session].update(unscoped_ids)
+    return by_session
+
+
+def reader_files_of_run(log_rows, fallback_sessions=()):
+    """Subagent transcript files that received at least one page print in `log_rows`."""
+    by_session = _print_ids_by_session(log_rows, fallback_sessions)
     files = []
     seen = set()
     for session, print_ids in by_session.items():
@@ -615,6 +629,21 @@ def run_start_epoch(run, log_rows, since_arg):
     return float(min(starts)) if starts else 0.0
 
 
+def _run_cost_sessions(run, main_session_arg):
+    """(fallback sessions for unscoped prints, main sessions) for a hillclimb run."""
+    scope = run.get("scope") or {}
+    explicit = scope.get("explicit") or []
+    current = scope.get("current")
+    fallback = list(dict.fromkeys(session for session in (main_session_arg, current, *explicit) if session))
+    if main_session_arg:
+        main_sessions = [main_session_arg]
+    elif current:
+        main_sessions = [current]
+    else:
+        main_sessions = list(dict.fromkeys(explicit))
+    return fallback, main_sessions
+
+
 def run_cost_summary(run_id, main_session_arg, since_arg):
     """(readers Price, main Price) for a hillclimb run."""
     try:
@@ -622,14 +651,17 @@ def run_cost_summary(run_id, main_session_arg, since_arg):
         log_rows = read_run_store.read_log_rows(run_id)
     except read_run_store.RunStoreError as error:
         raise StopError(str(error)) from None
-    reader_files = reader_files_of_run(log_rows)
+    fallback_sessions, main_sessions = _run_cost_sessions(run, main_session_arg)
+    reader_files = reader_files_of_run(log_rows, fallback_sessions)
     reader_calls = [row.call for row in read_transcripts(reader_files).rows] if reader_files else []
     readers_price = price_calls(reader_calls, "readers", 0)
-    main_session = main_session_arg or (run.get("scope") or {}).get("current")
     main_calls = []
-    if main_session:
+    if main_sessions:
         start_epoch = run_start_epoch(run, log_rows, since_arg)
-        top_files = [t.path for t in run_transcripts.every_transcript_of(main_session) if t.top_level]
+        top_files = list(dict.fromkeys(
+            t.path for session in main_sessions
+            for t in run_transcripts.every_transcript_of(session) if t.top_level
+        ))
         if top_files:
             main_calls = [row.call for row in read_transcripts(top_files).rows if row.call.seconds >= start_epoch]
     main_price = price_calls(main_calls, "main", 0)

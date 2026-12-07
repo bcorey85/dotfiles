@@ -20,7 +20,8 @@ import verify_common
 
 PLAN_CHECK = toolkit_paths.CODE_DIR / "plan_check.py"
 VERIFY_PREP = toolkit_paths.REVIEW_DIR / "verify-prep"
-SPEC = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n## Phase 1: First\n\nx\n\n"
+SPEC = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n"
+        "## Phase 1: First\n\n#### Automated Verification:\n\n- [ ] N/A — test\n\n"
         "## Acceptance Criteria\n\nSee the criteria file.\n")
 NUMBERED = "1. **AC1** — the first thing.\n2. **AC2** — the second thing.\n"
 BULLETED = "- **AC1** — the first thing.\n- **AC2** — the second thing.\n"

@@ -23,16 +23,11 @@ holds a line that names the phase (`Phase <id>` or `P<id>`) and the ticket key. 
 never who signed it. A moved phase is neither done nor open, and it needs no `## Phase <id>` section: a move may take
 the section to the new ticket."""
 
-import datetime
-import os
 import pathlib
 import re
 
 import message_text
 import script_utils
-import session_registry
-import source_text
-from ask_outcome_words import RELAY_USAGE
 from plan_criteria import (
     AC_HEADING,
     AC_HEADING_LOOSE,
@@ -134,8 +129,6 @@ from plan_criteria import (
     unread_criterion_tokens,
 )
 from plan_sections import (
-    AC_CHANGE_CLAUSE,
-    AC_CHANGE_LINE,
     ACCEPTANCE_HEADING,
     AGENT_RUN_TAG,
     AGENT_VERIFIED_MARK,
@@ -143,7 +136,6 @@ from plan_sections import (
     AUTOMATED_HEADING_LINE,
     AUTOMATED_ITEM,
     AUTOMATED_ITEM_BOX,
-    BELOW_CRITERIA_RULING,
     DEFERRED_TAG_NAMES,
     DEFERRED_VERIFICATION,
     DEVIATION_RULING_PREFIX,
@@ -153,7 +145,6 @@ from plan_sections import (
     GATE_CLAUSE,
     GATE_ENV_HINT,
     HUMAN_ONLY_MARK,
-    LINE_RANGE,
     LIST_ENTRY,
     MANUAL_HEADING,
     MID_EDIT_KINDS,
@@ -162,23 +153,12 @@ from plan_sections import (
     MOVING_BASE_DIFF,
     MOVING_BASE_DIFF_FIX,
     NO_AUTOMATED_CHECK,
-    NO_CAUSE_LINE,
-    NONE_ANSWER,
-    NONE_WITH_EXCEPTION,
     NOT_APPLICABLE,
-    OTHER_ANSWER,
     PATH_IN_BACKTICKS,
     PHASE_HEADING,
     PHASE_ID,
     PHASE_STATUS_LINE,
-    PLAN_CAUSE,
-    PLAN_CHANGE_MARK,
     PLAN_FILES_GLOB,
-    PLAN_IMPACT_BLOCK_HEADER,
-    PLAN_IMPACT_CAUSE,
-    PLAN_IMPACT_CAUSES,
-    PLAN_IMPACT_HEADER_WORD,
-    PLAN_IMPACT_OPENING,
     PLANS_DIR,
     QUESTIONS_FILE_NAME,
     RESEARCH_FILE_NAME,
@@ -190,7 +170,6 @@ from plan_sections import (
     STATUS_ITEM_START,
     SUCCESS_GROUP_HEADING,
     TICKET_KEY,
-    TOOLKIT_CAUSE,
     TOP_LEVEL_BULLET,
     TOP_LEVEL_LIST_ITEM,
     NoCriteriaHeadingError,
@@ -386,136 +365,14 @@ def append_deviation(plan_path, entry):
     script_utils.write_text_atomically(plan_path, "\n".join(lines))
 
 
-def changes_acceptance_criteria(impact):
-    """False only when each PLAN-IMPACT in impact says `acceptance_criteria: none`. A PLAN-IMPACT with no such line
-    counts as an AC change, so the user is asked."""
-    answers = [match.group(1).strip(" \t.`*_").lower() for match in AC_CHANGE_LINE.finditer(impact)]
-    openings = PLAN_IMPACT_OPENING.findall(impact)
-    impacts = max(1, len(openings))
-    return len(answers) < impacts or any(answer != "none" for answer in answers)
-
-
-def criteria_ids(text, answers_only=False):
-    """The criterion ids (`AC<n>`) the text names: those on its `acceptance_criteria:` lines, else every id in it. A
-    text whose only answer lines say `none` names none; another answer line that names an id still names it. With
-    `answers_only`, a text with no `acceptance_criteria:` line names none."""
-    answers = [match.group(1) for match in AC_CHANGE_LINE.finditer(text)]
-    scanned = answers
-    if not answers and not answers_only:
-        scanned = [text]
-    ids = set()
-    for part in scanned:
-        ids.update(criterion_ids_in(part))
-    return frozenset(ids)
-
-
-def plan_impact_cause(block, missing=PLAN_CAUSE):
-    """The block's `cause:` value, lowercased; `missing` when the block has no cause key. A value outside
-    PLAN_IMPACT_CAUSES comes back lowercased, for the caller to refuse."""
-    match = PLAN_IMPACT_CAUSE.search(block)
-    if not match:
-        return missing
-    return match.group(1).strip().lower()
-
-
-def block_must_name_cause(block):
-    """True for a readable PLAN-IMPACT block (header line, then its lines). A report that only says `PLAN-IMPACT: yes`
-    has no block to read, so it has no cause to name."""
-    return block.startswith(PLAN_IMPACT_BLOCK_HEADER)
-
-
-def stopping_plan_impact_cause(blocks, cause_required=False):
-    """The one cause for several PLAN-IMPACT blocks, each read on its own so no block borrows another's line: the
-    first block whose cause is not `plan` (`toolkit`, a missing `cause:` line, or a cause that does not parse), else
-    `plan`. The cause comes back lowercased (cause_stop words it). With
-    `cause_required` a readable block with no cause key carries NO_CAUSE_LINE, which survives a packet field that
-    reads an empty cause as `plan`."""
-    for block in blocks:
-        required = cause_required and block_must_name_cause(block)
-        missing_cause = NO_CAUSE_LINE if required else PLAN_CAUSE
-        cause = plan_impact_cause(block, missing=missing_cause)
-        if cause_stop(cause):
-            return cause or NO_CAUSE_LINE
-    return PLAN_CAUSE
-
-
-def cause_stop(cause):
-    """The words for a cause that is not `plan`: `toolkit`, a missing `cause:` line, or a cause that does not parse.
-    None for `plan`, which goes on to the plan rewrite."""
-    if cause == TOOLKIT_CAUSE:
-        return "reported a toolkit gate or script fault with nothing wrong in the plan. Fix the toolkit, not the plan"
-    if not cause or cause == NO_CAUSE_LINE:
-        return f"wrote a PLAN-IMPACT with no `cause:` line: the cause is {' or '.join(PLAN_IMPACT_CAUSES)}"
-    if cause not in PLAN_IMPACT_CAUSES:
-        return (f"wrote a PLAN-IMPACT `cause: {cause}` that does not parse: the cause is "
-                f"{' or '.join(PLAN_IMPACT_CAUSES)}")
-    return None
-
-
-def below_criteria_summary(impact):
-    """What the plan assumed and what the code does, on one line."""
-    without_marks = PLAN_IMPACT_HEADER_WORD.sub(" ", impact)
-    disagreement = AC_CHANGE_CLAUSE.sub(" ", without_marks)
-    return script_utils.one_line(disagreement, limit=400).strip(" ;,—-")
-
-
-def below_criteria_ruling(impact):
-    """The ruling for a plan change that changes no acceptance criterion, with its summary."""
-    return f"{BELOW_CRITERIA_RULING} {below_criteria_summary(impact)}"
-
-
 USER_RULING = "user"
 SESSION_RULING = "session"
-
-
-def session_ruling_owner(session_id=None):
-    """Who a session ruling is signed by: the live session's name with `(the session, not the user)` when the
-    session registry names it, else `the session, not the user`."""
-    current_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "") if session_id is None else session_id
-    if current_id:
-        live_name = session_registry.session_display_name(current_id)
-        if live_name:
-            return f"session {live_name} ({SESSION_RULING_OWNER})"
-    return SESSION_RULING_OWNER
-
-
-def ruling_owner(repo_dir, by):
-    """Who a plan-impact ruling is signed by: the git user name for `--by user`, the session otherwise."""
-    if by != USER_RULING:
-        return session_ruling_owner()
-    return script_utils.git_output(repo_dir, "config", "user.name") or "the user"
-
-
-PLAN_IMPACT_OPTIONS = ["Adopt plan change", "Keep plan as written", "Discuss"]
-ADOPT_DECISION = "adopt"
-KEEP_DECISION = "keep"
-DISCUSS_DECISION = "discuss"
-DECISION_WORDS = {ADOPT_DECISION: PLAN_IMPACT_OPTIONS[0], KEEP_DECISION: PLAN_IMPACT_OPTIONS[1],
-                  DISCUSS_DECISION: PLAN_IMPACT_OPTIONS[2]}
 PLAN_CHECK_OWNER_COMMAND = "python3 ~/.claude/scripts/code/plan_check.py owner <plan>"
-DECIDE_BY_NOTE = ("If the user told you to make the call, pass `--by user` and state the decision in --ruling in "
-                  "your own words, never the user's; "
-                  "pass `--by session` only when you rule without asking and "
-                  f"`{PLAN_CHECK_OWNER_COMMAND}` names `session` or `plan`, and for `plan` only while "
-                  f"{PLAN_OWNER_RULE_CONDITION}. A user ruling another session relays: `--by user {RELAY_USAGE}`, "
-                  "verified against that session's transcript.")
-PLAN_ARG_STEM = "--plan <the plan path"
-PLAN_ARG_WHEN_NAMED = "when the handoff names one"
-PLAN_ARG_NOTE = f"{PLAN_ARG_STEM}, {PLAN_ARG_WHEN_NAMED}>"  # a `--by user` line
-SESSION_PLAN_ARG_NOTE = f"{PLAN_ARG_STEM}>"  # a `--by session` line: the criteria owner is read from the plan
-ANY_PLAN_ARG_NOTE = f"{PLAN_ARG_STEM}: required with --by session, else {PLAN_ARG_WHEN_NAMED}>"
-DECIDE_USAGE = (f'decide <adopt|keep> --by <user|session> --ruling "<the decision in one line>" '
-                f"{ANY_PLAN_ARG_NOTE}")
 
 
 def is_ruling_by(by):
     """True when a `--by` value names who ruled: the user or the session."""
     return by in (USER_RULING, SESSION_RULING)
-
-
-def ruled_at_now():
-    """The current time in the "YYYY-MM-DD HH:MM" form `ruling_deviation` takes."""
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
 def ruling_deviation(phase, decision, owner, ruled_at, ruling_words, disagreement):
@@ -528,73 +385,6 @@ def ruling_deviation(phase, decision, owner, ruled_at, ruling_words, disagreemen
              "", "  The disagreement:"]
     entry += ["  " + line for line in disagreement.splitlines()]
     return entry
-
-
-CARRIED_FINDINGS_KEY = "carried-findings:"
-RESOLVED_BLOCK_PATTERN = r"^[ \t>*`-]*RESOLVED:"
-RESOLVED_BLOCK_LINE = re.compile(RESOLVED_BLOCK_PATTERN)
-# The PLAN-IMPACT label inside a line of the block a RESOLVED: line settles: bold or backticked or plain, after an
-# optional location prefix such as `path:14 [docs] — `. The text after the label is the impact text.
-RESOLVED_IMPACT_HEADER = re.compile(r"PLAN-IMPACT[*`_]*:[*`_]*")
-RESOLVED_RULING_LINE = re.compile(
-    rf"^[ \t>*`-]*(?i:plan_impact):[ \t]*RESOLVED\b|{RESOLVED_BLOCK_PATTERN}")
-
-
-def ruled_impact_text(lines, index, indent):
-    """The PLAN-IMPACT text under the RESOLVED: line at `index`, or None when the block holds no PLAN-IMPACT label.
-    The block ends at a line indented less than the RESOLVED: line or at a carried-findings: line."""
-    block = []
-    for later in lines[index + 1:]:
-        if not later.strip():
-            continue
-        if source_text.indent_of(later) < indent or later.strip().startswith(CARRIED_FINDINGS_KEY):
-            break
-        block.append(later.strip())
-    for position, entry in enumerate(block):
-        header = RESOLVED_IMPACT_HEADER.search(entry)
-        if header:
-            header_rest = entry[header.end():].strip()
-            return " ".join(filter(None, [header_rest, *block[position + 1:]]))
-    return None
-
-
-def _ruled_impact_texts(lines, index, indent):
-    """The PLAN-IMPACT text under the RESOLVED: line as a one-item list, or [] when the block holds none."""
-    impact_text = ruled_impact_text(lines, index, indent)
-    if impact_text is None:
-        return []
-    return [impact_text]
-
-
-def resolved_plan_texts(handoff):
-    """The texts a handoff with a ruling names as settled: the ruling line (the one-line `plan_impact: RESOLVED` form
-    or the `RESOLVED:` line of the `plan_impact: |` block), the PLAN-IMPACT block that follows the `RESOLVED:` line,
-    and each carried finding. Empty when the handoff holds no ruling."""
-    lines = handoff.splitlines()
-    texts = []
-    ruled = False
-    for index, line in enumerate(lines):
-        stripped = line.strip()
-        indent = source_text.indent_of(line)
-        if RESOLVED_RULING_LINE.match(line):
-            ruled = True
-            texts.append(stripped)
-        if RESOLVED_BLOCK_LINE.match(line):
-            texts += _ruled_impact_texts(lines, index, indent)
-        elif stripped.startswith(CARRIED_FINDINGS_KEY):
-            texts += _carried_finding_texts(lines, index, indent)
-    return texts if ruled else []
-
-
-def _carried_finding_texts(lines, index, indent):
-    """The `- ` entries under the carried-findings: line at `index`, without the dash. They end at a line indented no
-    deeper than that line."""
-    following = []
-    for later in lines[index + 1:]:
-        if later.strip() and source_text.indent_of(later) <= indent:
-            break
-        following.append(later.strip())
-    return [entry[2:] for entry in following if entry.startswith("- ")]
 
 
 def plan_failure_rows(plan, plan_name):
@@ -753,8 +543,6 @@ def _bare_references(lines, fenced):
 
 __all__ = [
     "ACCEPTANCE_HEADING",
-    "AC_CHANGE_CLAUSE",
-    "AC_CHANGE_LINE",
     "AC_HEADING",
     "AC_HEADING_LOOSE",
     "AC_REFERENCE",
@@ -766,7 +554,6 @@ __all__ = [
     "AUTOMATED_HEADING_LINE",
     "AUTOMATED_ITEM",
     "AUTOMATED_ITEM_BOX",
-    "BELOW_CRITERIA_RULING",
     "COMMENTS_FIELD",
     "COMMENTS_HEADING",
     "COMMENT_LABEL",
@@ -798,7 +585,6 @@ __all__ = [
     "ISSUE_SOURCE_FORM",
     "ISSUE_URL_PREFIX",
     "ISSUE_URL_REF",
-    "LINE_RANGE",
     "LISTITEM",
     "LIST_ENTRY",
     "MANUAL_HEADING",
@@ -809,28 +595,17 @@ __all__ = [
     "MOVED_TARGET",
     "MOVING_BASE_DIFF",
     "MOVING_BASE_DIFF_FIX",
-    "NONE_ANSWER",
-    "NONE_WITH_EXCEPTION",
     "NOT_APPLICABLE",
     "NO_AUTOMATED_CHECK",
-    "NO_CAUSE_LINE",
     "NO_COMMENTS",
-    "OTHER_ANSWER",
     "PATH_IN_BACKTICKS",
     "PHASE_HEADING",
     "PHASE_ID",
     "PHASE_STATUS_LINE",
     "PLANS_DIR",
-    "PLAN_CAUSE",
-    "PLAN_CHANGE_MARK",
     "PLAN_FILES_GLOB",
     "PLAN_FILE_NAMES",
     "PLAN_GLOB",
-    "PLAN_IMPACT_BLOCK_HEADER",
-    "PLAN_IMPACT_CAUSE",
-    "PLAN_IMPACT_CAUSES",
-    "PLAN_IMPACT_HEADER_WORD",
-    "PLAN_IMPACT_OPENING",
     "PLAN_NAMES_TEXT",
     "PLAN_ONLY_PLAN_NAME",
     "PLAN_OWNER_RULE_CONDITION",
@@ -854,7 +629,6 @@ __all__ = [
     "TEST_STRATEGY_HEADING",
     "TICKET_FILE_NAME",
     "TICKET_KEY",
-    "TOOLKIT_CAUSE",
     "TOP_LEVEL_BULLET",
     "TOP_LEVEL_LIST_ITEM",
     "NoCriteriaHeadingError",

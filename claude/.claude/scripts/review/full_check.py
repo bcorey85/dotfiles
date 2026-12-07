@@ -298,9 +298,12 @@ def skip_outcome(skipped, setting_skipped):
 def pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped):
     """(result, satisfied, is_skipped, skipped_by) when no check command should run, else None."""
     if ci_run:
-        # Fail closed: the receipt is satisfied only when lib/ci_run.py finds that the run verifies the tree.
+        # With the suites-on-GitHub setting off this fails closed: the receipt is satisfied only when lib/ci_run.py
+        # finds that the run verifies the tree. With it on, an unverified run (a fix round leaves it behind the tree)
+        # falls back to the setting's skip.
         not_verified = unverified_reason(repo, ci_run, log)
-        return caller_ci_result(ci_run, not_verified), not not_verified, False, ""
+        if not not_verified or not setting_skipped:
+            return caller_ci_result(ci_run, not_verified), not not_verified, False, ""
     skip = skip_outcome(skipped, setting_skipped)
     if skip:
         skipped_result, skipped_by = skip
@@ -320,7 +323,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
     lib/ci_run.py asks GitHub about the named run, the receipt row is satisfied only when the run is green on the
     reviewed head and the work tree equals HEAD apart from the log and the notes paths, and the result is
-    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise. With `skipped` (the caller turned the check
+    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise, unless `setting_skipped`: then a run that does
+    not verify the tree gives the setting's skip below. With `skipped` (the caller turned the check
     off) or `setting_skipped` no command runs either: a satisfied receipt marked `skipped` (only the review loop's
     hand-back gate accepts it) and NOT_RUN_CALLER_SKIPPED, or NOT_RUN_SETTING_SKIPPED with `skipped_by: setting`.
 

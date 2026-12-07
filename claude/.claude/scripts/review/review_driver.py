@@ -652,7 +652,7 @@ def credit_refusal(action, repo):
     return None
 
 
-def review_base(state_path):
+def state_base_commit(state_path):
     """The base commit the loop's state file says the review measured from, or None when it holds none."""
     base = script_utils.read_json_object(state_path).get("base_commit")
     return base if isinstance(base, str) and base else None
@@ -835,7 +835,7 @@ def main(argv=None):
         resume=args.resume,
         findings_path=args.findings,
     )
-    credit = record_review_credit(result, repo, review_base(state_path))
+    credit = record_review_credit(result, repo, state_base_commit(state_path))
     print(json.dumps({**result, "credit": credit}, indent=2))
     return 0
 

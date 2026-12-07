@@ -14,7 +14,7 @@ test: "tests/scripts/test_review_credit.py::ReviewCreditCli.test_a_narrow_credit
 
 ## Change
 
-review_credit stores a narrow review's merge-base sha as the row's base ref, so the row still resolves after git prunes the folded base. A row whose stored merge base is not on HEAD's history is skipped, and a work-tree check passes a null target through to the ancestor test. New review_base(repo) returns merge-base(default base ref, HEAD), and credit_rows(top) reads the stored rows. The open-asks count is deleted: the record and check flags, the row field, the check_credit parameter and its status. The credit store path no longer reads an environment override.
+review_credit stores a narrow review's merge-base sha as the row's base ref, so the row still resolves after git prunes the folded base. A row whose stored merge base is not on HEAD's history is skipped, and a work-tree check passes a null target through to the ancestor test. New review_base(repo) returns merge-base(default base ref, HEAD), and credit_rows(top) reads the stored rows. The open-asks count is deleted: the record and check flags, the row field, the check_credit parameter and its status. The credit store path no longer reads an environment override. review_driver's state-file reader is renamed state_base_commit so the name review_base has one owner.
 
 ## Evidence
 

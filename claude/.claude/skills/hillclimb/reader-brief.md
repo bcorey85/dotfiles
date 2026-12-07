@@ -40,7 +40,7 @@ Waste, where tokens, calls or time bought nothing:
 - `stop`: a stop for the user, or a stop for a ruling the session could make itself
 - `correction`: the user corrected the session, repeated an instruction, or said a message was unclear; a new request is none of these
 
-Save a `collapse` moment the first time a page shows a call that runs, is blocked by or edits one of the prompt's collapse files; its `target` is that file.
+Save a `collapse` moment the first time a page shows a call that runs, is blocked by or edits one of the prompt's collapse files, on the same file under any home, repo or worktree copy; its `target` is that file as the prompt names it.
 
 A defect's `kind` is `defect`. Use a waste kind's exact word; an event that fits a waste line takes that kind.
 

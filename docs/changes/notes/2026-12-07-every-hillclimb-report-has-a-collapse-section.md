@@ -16,8 +16,8 @@ proof: ["first /hillclimb run after landing (pending)"]
 
 ## Change
 
-- `skills/hillclimb/SKILL.md` step 3 runs `~/agent-evals/bin/tao_scoreboard.py` and puts its `Collapse candidates` paths in each reader's one-line prompt.
-- `skills/hillclimb/reader-brief.md`: a reader saves a `collapse` moment the first time a page runs, is blocked by or edits one of those files.
+- `skills/hillclimb/SKILL.md` step 3 runs `~/agent-evals/bin/tao_scoreboard.py --json` and puts every `collapse_candidates` path, in its live `~/.claude/` or `~/agent-evals/` form, in each reader's one-line prompt. A repo the scoreboard cannot read gives `Collapse: unknown, scoreboard could not read <repo>`.
+- `skills/hillclimb/reader-brief.md`: a reader saves a `collapse` moment the first time a page runs, is blocked by or edits one of those files, under any home, repo or worktree copy.
 - The report gets a `Collapse` section before the log. Each touched file shows its fix count and the open collapse item that `gh_queue.py prior` finds. When there is none, the item `gh_queue.py new --kind method --direction convergent` queues is named. With no touched file the section reads `Collapse: none touched`. `collapse` moments stay out of the waste check and the log.
 
 ## Evidence

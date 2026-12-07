@@ -137,6 +137,55 @@ class PushBranchCli(PushBranchBase):
         self.assertTrue(res["pushed"])
         self.assertEqual(res["reason"], "reviewed")
 
+    def test_a_branch_that_changes_code_with_no_review_record_is_refused(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/unreviewed")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 1)
+        self.assertFalse(res["pushed"])
+        listed = self.run_git(self.remote, "branch", "--list", "sprint/unreviewed").stdout
+        self.assertEqual(listed, "")
+
+    def test_an_unreviewed_branch_that_changes_no_code_is_pushed(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/notes")
+        self.write_file("docs/changes/notes/a-note.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "notes only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(res["reason"], "no-code-change")
+
+    def test_a_branch_that_changes_no_code_is_pushed_in_a_repo_with_a_credit_row(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/reviewed")
+        self.write_file("app.py", "reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "reviewed code")
+        self.record_credit()
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/notes", "master")
+        self.write_file("docs/changes/notes/a-note.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "notes only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "no-code-change")
+
+    def test_an_unreviewed_branch_whose_base_does_not_resolve_is_refused(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/bad-base")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+
+        code, _res = self.run_push(str(self.repo), "--base", "no-such-ref")
+
+        self.assertEqual(code, 1)
+        listed = self.run_git(self.remote, "branch", "--list", "sprint/bad-base").stdout
+        self.assertEqual(listed, "")
+
     def push_feature_x(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/x")
         self.write_file("app.py", "v1\n")
@@ -203,6 +252,18 @@ class PushBranchCli(PushBranchBase):
         remote_master = self.run_git(self.remote, "rev-parse", "master").stdout.strip()
         self.assertEqual(remote_master, head)
 
+    def test_a_direct_edit_repo_with_a_stale_credit_row_pushes_master(self):
+        self.record_credit()
+        self.write_file("CLAUDE.md", "This is a direct-edit repo.\n")
+        self.write_file("app.py", "changed\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "direct edit")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "default-branch")
+
     def test_pulls_upstream_and_pushes_in_one_call(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/shared")
         self.write_file("app.py", "v1\n")
@@ -213,19 +274,21 @@ class PushBranchCli(PushBranchBase):
         peer = pathlib.Path(self.directory) / "peer"
         self.run_git(self.directory, "clone", "-q", str(self.remote), str(peer))
         self.run_git(peer, "checkout", "-q", "feature/shared")
-        (peer / "peer.py").write_text("from peer\n", encoding="utf-8")
-        self.run_git(peer, "add", "peer.py")
+        (peer / "docs").mkdir()
+        (peer / "docs" / "peer.md").write_text("from peer\n", encoding="utf-8")
+        self.run_git(peer, "add", "docs/peer.md")
         self.run_git(peer, "commit", "-q", "-m", "peer commit")
         self.run_git(peer, "push", "-q", "origin", "feature/shared")
 
         self.write_file("local.py", "from local\n")
         self.run_git(self.repo, "add", "local.py")
         self.run_git(self.repo, "commit", "-q", "-m", "local commit")
+        self.record_credit()
 
         code, res = self.run_push(str(self.repo))
         self.assertEqual(code, 0)
         self.assertTrue(res["pushed"])
-        self.assertTrue((self.repo / "peer.py").exists())
+        self.assertTrue((self.repo / "docs" / "peer.md").exists())
 
 
 class SuitesOnGithubLaneTest(PushBranchBase):

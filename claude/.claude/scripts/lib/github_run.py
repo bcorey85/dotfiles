@@ -119,11 +119,17 @@ def parse_run(item):
                url=item["url"])
 
 
+def counted_event_runs(items):
+    """The `gh run list` entries for a counted event, newest first. An entry missing a field raises KeyError or
+    TypeError."""
+    kept = [item for item in items if item["event"] in COUNTED_EVENTS]
+    return sorted(kept, key=lambda item: item["databaseId"], reverse=True)
+
+
 def counted_runs(items, sha):
     """The `gh run list` entries on `sha` for a counted event, newest first. An entry missing a field raises KeyError
     or TypeError."""
-    kept = [item for item in items if item["headSha"] == sha and item["event"] in COUNTED_EVENTS]
-    return sorted(kept, key=lambda item: item["databaseId"], reverse=True)
+    return [item for item in counted_event_runs(items) if item["headSha"] == sha]
 
 
 def workflow_for(lane):

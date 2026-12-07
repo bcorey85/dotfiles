@@ -69,17 +69,40 @@ def _is_suites_on_github_lane(top, remote, branch, suites_source):
         return False
 
 
+def _pushes_default_branch(top, remote, branch):
+    """True when `branch` is the default base ref's own branch: it has no branch diff for a review to credit."""
+    default_ref = review_credit.default_base_ref(top)
+    return bool(default_ref) and default_ref.removeprefix(f"{remote}/") == branch
+
+
+def _no_record_decision(top, base_ref):
+    """The decision for a repo with no review credit row: only a branch that changes no code pushes unreviewed."""
+    changes_code = review_credit.changes_code(top, base_ref=base_ref)
+    if changes_code is None:
+        return PushDecision(False, "no review is recorded for this branch and its code change cannot be read: "
+                                   "no base ref resolves, or the tree cannot be fingerprinted; rerun with --base <ref>")
+    if changes_code:
+        return PushDecision(False, "no review is recorded for this branch and it changes code against its base: "
+                                   "run /review on the branch, then push")
+    return PushDecision(True, "no-code-change")
+
+
 def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_github.DEFAULT_SOURCE):
     """Determine whether `top` on `branch` may push to `remote`."""
     if _is_suites_on_github_lane(top, remote, branch, suites_source):
         return PushDecision(True, "suites-on-github-lane")
+    if not base_ref and _pushes_default_branch(top, remote, branch):
+        return PushDecision(True, "default-branch")
 
     credit = review_credit.check_credit(top, base_ref=base_ref)
     if credit.status == review_credit.CREDIT_CHANGED:
+        changes_code = review_credit.changes_code(top, base_ref=base_ref)
+        if changes_code is False:
+            return PushDecision(True, "no-code-change")
         return PushDecision(False, "code paths changed since the last recorded review; re-run review before pushing")
     if credit.status == review_credit.CREDIT_MATCHED:
         return PushDecision(True, "reviewed")
-    return PushDecision(True, "no-review-record")
+    return _no_record_decision(top, base_ref)
 
 
 def _integrate_remote_branch(top, remote, branch):

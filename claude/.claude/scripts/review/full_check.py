@@ -29,7 +29,10 @@ collision (<fix>))` when a test-database collision repeats on its one retry, or 
 30 s later, with at least 60 s of the timeout left), `not run (check-command error: <line>)` when a step of the command
 stops on a path that does not exist and did not exist at the diff base either (`--base`, HEAD by default for the
 missing-path test; a path the diff removed or moved is a failure), `not run (timeout)` when the command runs past the
-limit, `not run (CI)` when the repo's CLAUDE.md holds the line `Full suite: CI` and names no `Quality check:` command,
+limit, `not run (CI)` when the machine-local CLAUDE.local.md holds the repo's `Full suite (<repo name>): CI` entry, or
+the repo's CLAUDE.md the line `Full suite: CI`, and there is no check command,
+or there is one whose every step stays in folders the change does not touch (without that entry or line the result is
+`not run (the check covers <folders>, not <parts>)` and the receipt is not satisfied),
 `not run (skipped by the suites-on-GitHub setting)` when the user's setting leaves the check out, or `failed (lint of
 the changed files; the suites-on-GitHub setting skipped the rest)` with each linter's output when the repo's linters
 (format_files.lint_problems) fail on the files changed against `--base` in that skipped run, `not run (the change
@@ -296,6 +299,8 @@ def pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, s
         narrowed_away = not in_ci and not left_out and discovered_check_narrowed_away(repo, base)
         return no_command_result(in_ci, left_out, narrowed_away), True, False, ""
     mismatch = check_parts.uncovered_diff_parts(check_command, repo, changed_paths_since(repo, base))
+    if mismatch and in_ci:
+        return NOT_RUN_CI, True, False, ""
     if mismatch:
         covered, untouched = mismatch
         return not_run_wrong_part_result(covered, untouched), False, False, ""

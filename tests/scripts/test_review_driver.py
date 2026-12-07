@@ -445,6 +445,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
     def test_round_cap_on_a_setting_skipped_check_is_credited_when_a_green_github_run_covers_head(self):
         root, repo = self.round_capped_setting_skipped_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # moved past the receipt\n")
         subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
                         "the fix"], check=True, capture_output=True)
         head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
@@ -461,6 +462,13 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
         self.assertEqual(credited["credit"], "recorded")
+
+    def test_round_cap_on_a_passed_check_is_refused_once_the_tree_moved_past_it(self):
+        _, repo = self.make_repo()
+        receipt_repo.plant_receipt(repo)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+
+        self.assertIsNotNone(round_cap_coverage.round_cap_coverage_problem(repo))
 
     def round_cap_problem_with_ci_runs(self, runs):
         """round_cap_coverage_problem for a check deferred to CI, with `runs` as the gh run list."""

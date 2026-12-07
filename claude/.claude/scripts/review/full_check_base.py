@@ -116,8 +116,13 @@ def documents_full_suite_section_in_ci(lines):
 
 
 def full_suite_runs_in_ci(repo):
-    """True when the repo's CLAUDE.md holds the line `Full suite: CI`: alone, as a list item, as a heading, in bold or
-    in backticks, in any case. Also true when a heading names the full suite and the section under it names CI."""
+    """True when the machine-local CLAUDE.local.md holds the repo's `Full suite (<repo name>): CI` entry
+    (lib/local_check.py). Else true when the repo's CLAUDE.md holds the line `Full suite: CI`: alone, as a list item,
+    as a heading, in bold or in backticks, in any case, or when a heading names the full suite and the section under
+    it names CI."""
+    if local_check.local_full_suite_in_ci(repo):
+        return True
+
     claude_md = pathlib.Path(repo) / "CLAUDE.md"
     if not claude_md.is_file():
         return False

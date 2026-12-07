@@ -1,6 +1,8 @@
-"""A repo's quality check named in the machine-local `CLAUDE.local.md`, never in the repo.
+"""A repo's quality check, and whether CI runs its full suite, named in the machine-local `CLAUDE.local.md`, never in
+the repo.
 
-One entry per line: ``Quality check (<repo name>): `<command>` ``, as a bare line or a list item. The repo name is the
+One entry per line: ``Quality check (<repo name>): `<command>` `` or `Full suite (<repo name>): CI`, as a bare line or
+a list item. The repo name is the
 folder name of the repo's main checkout, found through the git common dir, so a linked worktree with another folder
 name matches the same entry. HOME comes from the environment."""
 import os
@@ -15,6 +17,8 @@ import script_utils
 LOCAL_FILE = pathlib.Path(".claude") / "CLAUDE.local.md"
 # group 1 is the repo name, group 2 the command.
 LOCAL_CHECK_LINE = re.compile(r"^\s*[-*]?\s*Quality check \(([^)]+)\):\s*`([^`]+)`", re.I | re.M)
+# group 1 is the repo name.
+LOCAL_SUITE_IN_CI_LINE = re.compile(r"^\s*[-*]?\s*Full suite \(([^)]+)\):\s*`?CI`?\s*$", re.I | re.M)
 
 
 def main_checkout_name(repo):
@@ -29,16 +33,33 @@ def main_checkout_name(repo):
     return main_dir.folder.name
 
 
-def local_check_command(repo):
-    """The command of the repo's entry in the home folder's CLAUDE.local.md, or None when the file or the entry is
-    missing."""
+def _local_file_text(repo):
+    """(the text of the home folder's CLAUDE.local.md, the repo's entry name), or (None, None) with no such file."""
     home = pathlib.Path(os.environ.get("HOME") or pathlib.Path.home())
     local_file = home / LOCAL_FILE
     if not local_file.is_file():
+        return None, None
+
+    return local_file.read_text(errors="replace"), main_checkout_name(repo)
+
+
+def local_check_command(repo):
+    """The command of the repo's entry in the home folder's CLAUDE.local.md, or None when the file or the entry is
+    missing."""
+    text, repo_name = _local_file_text(repo)
+    if text is None:
         return None
 
-    repo_name = main_checkout_name(repo)
-    for match in LOCAL_CHECK_LINE.finditer(local_file.read_text(errors="replace")):
+    for match in LOCAL_CHECK_LINE.finditer(text):
         if match.group(1).strip() == repo_name:
             return match.group(2)
     return None
+
+
+def local_full_suite_in_ci(repo):
+    """True when the home folder's CLAUDE.local.md holds the repo's `Full suite (<repo name>): CI` entry."""
+    text, repo_name = _local_file_text(repo)
+    if text is None:
+        return False
+
+    return any(match.group(1).strip() == repo_name for match in LOCAL_SUITE_IN_CI_LINE.finditer(text))

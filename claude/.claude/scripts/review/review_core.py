@@ -31,6 +31,7 @@ from collections import Counter
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
 import full_check_receipt
+import guard_removal
 import plan_impact
 import review_loop_plan
 import reviewed_tree
@@ -53,6 +54,7 @@ CHECK_SETUP_FAULT = "check_setup_fault"
 MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
 STRAY_FILES = "stray_files"
+GUARD_REMOVED = "fix_removed_guard"
 SKIPPED = "skipped"
 FIX = "fix"
 FIXED = "fixed"
@@ -77,6 +79,11 @@ VALID_DECISIONS = (ACCEPT, REJECT)
 ESCAPE_KEYS = ("file", "class", "severity", "gate_missed", "guard", "desc")
 LOG_ESCAPE = pathlib.Path(__file__).resolve().parents[1] / "telemetry" / "log-escape"
 DEFAULT_ESCAPE_LANE = "code"
+# Two findings make the same claim when their titles are at least this much alike (`text_similarity`).
+SAME_CLAIM_RATIO = 0.6
+# The statuses of an earlier round's finding that a repeat of each status merges into: an advisory already shown, an
+# ask still open or already ruled out. A fixed finding is never one: its repeat says the fix did not hold.
+CARRIED_STATUSES = {ADVISORY: (ADVISORY,), ASK: (ASK, REJECTED)}
 
 FINDINGS_SCHEMA = {
     "type": "object",
@@ -154,6 +161,39 @@ def select_reviewers(summary, round_num=1):
 def finding_id(item):
     key = f"{item['file']}:{item['line']}:{item['title'].strip().lower()}"
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
+
+
+def earlier_copy(entry, findings):
+    """The saved finding `entry` repeats, or None: one of the same round on the same file and line with the same
+    claim, or for an advisory or an ask, a CARRIED_STATUSES finding of an earlier round on the same file with the
+    same claim, whatever line it sits on now."""
+    for saved in findings:
+        if saved["file"] != entry["file"]:
+            continue
+        alike = script_utils.text_similarity(saved["title"].lower(), entry["title"].lower())
+        if alike < SAME_CLAIM_RATIO:
+            continue
+        if saved["round"] == entry["round"] and saved["line"] == entry["line"]:
+            return saved
+        if saved["round"] < entry["round"] and saved["status"] in CARRIED_STATUSES.get(entry["status"], ()):
+            return saved
+    return None
+
+
+def merge_finding(findings, entry):
+    """Adds `entry` to `findings` and returns True, or merges it into the saved finding it repeats and returns False.
+    A repeat that needs a fix or a ruling takes the place of a saved advisory; any other repeat is dropped.
+    The finding that stays lists the other's id in `merged_ids`, so a later round does not raise it again."""
+    saved = earlier_copy(entry, findings)
+    if saved is None:
+        findings.append(entry)
+        return True
+    if saved["status"] == ADVISORY and entry["status"] != ADVISORY:
+        entry["merged_ids"] = [*saved.get("merged_ids", []), saved["id"]]
+        findings[findings.index(saved)] = entry
+        return False
+    saved.setdefault("merged_ids", []).append(entry["id"])
+    return False
 
 
 def finding_text(item):
@@ -361,9 +401,10 @@ def command_record(args):
     with open(args.input, encoding="utf-8") as handle:
         incoming = validate_finding_payload(json.load(handle))
     standing = standing_reword_ruling(state)
-    existing_ids = {item["id"] for item in state["findings"]}
+    existing_ids = {fid for item in state["findings"] for fid in (item["id"], *item.get("merged_ids", []))}
     dropped_missing = []
     added = 0
+    merged = 0
 
     for item in incoming:
         if not os.path.isfile(os.path.join(state["repo"], item["file"])):
@@ -375,9 +416,11 @@ def command_record(args):
         status = resolve_finding_status(item, state["rulings"].get(fid), state.get("protected_files", ()))
         entry = {"id": fid, "round": state["round"], "status": status, **item}
         apply_standing_ruling(entry, standing)
-        state["findings"].append(entry)
         existing_ids.add(fid)
-        added += 1
+        if merge_finding(state["findings"], entry):
+            added += 1
+        else:
+            merged += 1
 
     has_actionable = any(f["status"] in (FIX, ASK) for f in state["findings"])
     if has_actionable:
@@ -388,7 +431,7 @@ def command_record(args):
         check_final_tree(state)
     state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
     save_state(args.state, state)
-    out = {"added": added, "dropped_missing_files": dropped_missing, "next": next_action(state)}
+    out = {"added": added, "merged": merged, "dropped_missing_files": dropped_missing, "next": next_action(state)}
     print(json.dumps(out, indent=2))
     return 0
 
@@ -582,6 +625,21 @@ def stop(state, reason, blocker):
     state["blocker"] = blocker
 
 
+def pass_blocker(state, state_path, out, stray_blocker):
+    """(the stop reason, the stop text) of a fix pass the loop refuses, or (None, None): strays put back, a removed
+    transaction or lock put back, or the change gutted."""
+    if stray_blocker is not None:
+        return STRAY_FILES, stray_blocker
+    now_tree = worktree_snapshot.work_tree_tree(state["repo"])
+    out["put_back_pass"], guard_blocker = guard_removal.put_back_removed_guards(state, state_path, now_tree)
+    if guard_blocker is not None:
+        return GUARD_REMOVED, guard_blocker
+    blocker = gutted_blocker(state)
+    if blocker is not None:
+        return CHANGE_GUTTED, blocker
+    return None, None
+
+
 def command_verify(args):
     state = load_state(args.state)
     pending_skips = state.setdefault("pending_skips", {})
@@ -602,11 +660,7 @@ def command_verify(args):
     scope = review_loop_plan.base_scope(repo, base_commit)
     summary = diff_summary(scope)
 
-    blocker = stray_blocker
-    reason = STRAY_FILES
-    if blocker is None:
-        blocker = gutted_blocker(state)
-        reason = CHANGE_GUTTED
+    reason, blocker = pass_blocker(state, args.state, out, stray_blocker)
     if blocker is not None:
         stop(state, reason, blocker)
         save_state(args.state, state)

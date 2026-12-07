@@ -8,8 +8,9 @@ that cannot be read.
 `head_tree_run_state(repo)` and `head_tree_runs_reason(repo)` read the newest run of every workflow on HEAD or on a
 commit that differs from the work tree only in notes paths.
 `head_run_reason(repo, workflow)` finds the run itself: the newest push or workflow_dispatch run of the workflow on
-HEAD, through `gh run list`, and returns "" when that run is green. All four are read-only: one `gh run view` or
-`gh run list` call in the repo and git reads, no credential file, no token.
+HEAD, or with none there on a commit of the branch that differs from the work tree only in notes paths, through
+`gh run list`, and returns "" when that run is green. All four are read-only: `gh run view` or `gh run list` calls in
+the repo and git reads, no credential file, no token.
 """
 import itertools
 import json
@@ -153,37 +154,86 @@ def _work_tree_verdict(repo, head, run_id, log):
     return RunVerdict(RUN_VERIFIED, "")
 
 
+def _counted_workflow_runs(repo, workflow, selector):
+    """(the counted `workflow` runs that `gh run list <selector>` gives, newest first, "") or (None, why they cannot
+    be read)."""
+    arguments = ["run", "list", "--workflow", workflow, *selector, "--json", github_run.RUN_FIELDS]
+    runs, why = read_gh_json(repo, arguments, GH_TIMEOUT_SECONDS)
+    if why:
+        return None, why
+
+    if not isinstance(runs, list):
+        return None, f"gh run list printed no list of {workflow} runs"
+
+    try:
+        counted = github_run.counted_event_runs(runs)
+        # Every later read of a run: a row without one of them is refused here, not raised there.
+        for run in counted:
+            _read = run["headSha"], run["status"], run["conclusion"]
+        return counted, ""
+    except (KeyError, TypeError) as error:
+        return None, f"gh run list printed {workflow} runs that are not the expected JSON ({error!r})"
+
+
+def _differs_only_in_notes(repo, sha):
+    """True when the work tree equals the commit `sha` apart from the notes paths."""
+    tree = full_check_receipt.notes_free_tree(repo, sha)
+    return tree == reviewed_tree.NO_CHANGE_FINGERPRINT
+
+
+def _notes_only_run_reason(repo, workflow, head):
+    """"" when the newest counted `workflow` run on the branch whose commit differs from the work tree only in notes
+    paths is green, else why not. A push that changes none of the workflow's paths starts no run, so HEAD has none."""
+    events = "/".join(github_run.COUNTED_EVENTS)
+    no_run = (f"no {events} {workflow} run on HEAD {head} or on a commit of the branch that differs from the work "
+              "tree only in notes paths")
+    branch = script_utils.current_branch(repo)
+    if not branch:
+        return no_run
+
+    selector = ["--branch", branch, "--limit", str(github_run.RUN_LIMIT)]
+    runs, why = _counted_workflow_runs(repo, workflow, selector)
+    if runs is None:
+        return why
+
+    matches = {}
+    for run in runs:
+        if run["conclusion"] == github_run.SKIPPED:
+            continue
+        sha = run["headSha"]
+        if sha not in matches:
+            matches[sha] = _differs_only_in_notes(repo, sha)
+        if matches[sha]:
+            return _run_result_reason(str(run["databaseId"]), run)
+
+    return no_run
+
+
 def head_run_reason(repo, workflow):
     """"" when the newest push or workflow_dispatch `workflow` run on the commit HEAD names is completed and successful
-    and verifies the tree of `repo` now (`run_verdict`), else one line that says why not. The run rule is
-    github_run's: a pull_request run never counts and a newer failed run is not skipped for an older green one."""
+    and verifies the tree of `repo` now (`run_verdict`), else one line that says why not. When HEAD has no such run,
+    the newest one on a commit of the branch that differs from the work tree only in notes paths stands for it. The
+    run rule is github_run's: a pull_request run never counts and a newer failed run is not skipped for an older green
+    one."""
     head = full_check_receipt.current_head(repo)
     if head is None:
         return "HEAD cannot be read"
 
-    arguments = ["run", "list", "--workflow", workflow, "--commit", head, "--json", github_run.RUN_FIELDS]
-    runs, why = read_gh_json(repo, arguments, GH_TIMEOUT_SECONDS)
-    if why:
+    runs, why = _counted_workflow_runs(repo, workflow, ["--commit", head])
+    if runs is None:
         return why
 
-    if not isinstance(runs, list):
-        return f"gh run list printed no list of {workflow} runs"
+    on_head = github_run.counted_runs(runs, head)
+    if not on_head:
+        return _notes_only_run_reason(repo, workflow, head)
 
-    try:
-        counted = github_run.counted_runs(runs, head)
-    except (KeyError, TypeError) as error:
-        return f"gh run list printed {workflow} runs that are not the expected JSON ({error!r})"
+    newest = on_head[0]
+    run_id = str(newest["databaseId"])
+    result_reason = _run_result_reason(run_id, newest)
+    if result_reason:
+        return result_reason
 
-    if not counted:
-        return f"no {'/'.join(github_run.COUNTED_EVENTS)} {workflow} run on HEAD {head}"
-
-    newest = counted[0]
-    run_id = newest["databaseId"]
-    fields_reason = _run_result_reason(str(run_id), newest) or _run_head_reason(str(run_id), newest, head)
-    if fields_reason:
-        return fields_reason
-
-    return _work_tree_verdict(repo, head, str(run_id), None).reason
+    return _work_tree_verdict(repo, head, run_id, None).reason
 
 
 def _github_run_result(run_row, passed):
@@ -212,8 +262,7 @@ def _matching_workflow_runs(repo, runs):
         if not isinstance(run_sha, str) or not run_sha or run_id is None:
             continue
         if run_sha not in sha_matches:
-            tree = full_check_receipt.notes_free_tree(repo, run_sha)
-            sha_matches[run_sha] = tree == reviewed_tree.NO_CHANGE_FINGERPRINT
+            sha_matches[run_sha] = _differs_only_in_notes(repo, run_sha)
         if not sha_matches[run_sha] or str(run_row.get("conclusion") or "") == github_run.SKIPPED:
             continue
         workflow = run_row.get("workflowName") or run_row.get("name") or str(run_id)

@@ -565,6 +565,26 @@ class FullCheckTest(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stdout.splitlines()[0], "full check: not run (CI)")
 
+    def test_a_check_covering_no_changed_part_is_satisfied_only_when_the_suite_runs_in_ci(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        for folder in ("frontend", "backend"):
+            (self.repo / folder).mkdir()
+            (self.repo / folder / "main.txt").write_text("base\n")
+        fake_gh.commit_in(self.repo)
+        (self.repo / "backend" / "main.txt").write_text("changed\n")
+        command = "cd frontend && ruff check ."
+
+        for claude_md, in_ci in (("# Repo\n\n- Full suite: CI\n", True), ("# Repo\n", False)):
+            with self.subTest(in_ci=in_ci):
+                self.declare_check(command, claude_md)
+
+                result, _tail, _details = full_check.run(self.repo, command, self.log, 60, base="HEAD")
+
+                self.assertIs(result == full_check.NOT_RUN_CI, in_ci, result)
+                _started, rows = full_check_receipt.latest_run(self.repo)
+                finished = [row for row in rows if row.get("kind") == full_check_receipt.FINISHED]
+                self.assertIs(finished[0]["satisfied"], in_ci)
+
     def committed_repo(self):
         """Make the repo a git repo with one commit; returns the head sha."""
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
@@ -931,6 +951,13 @@ class FullCheckTest(unittest.TestCase):
         (self.repo / "Makefile").write_text("check:\n\t@exit 1\n")
 
         completed = self.check(None, claude_md="- Full suite: CI\n", env=self.env_with_home())
+
+        self.assertEqual(completed.stdout.splitlines()[0], "full check: not run (CI)")
+
+    def test_a_local_full_suite_in_ci_entry_alone_marks_the_repo_as_ci(self):
+        local_text = f"Full suite ({self.repo.name}): CI\n"
+
+        completed = self.check(None, claude_md="# Repo\n", env=self.env_with_home(local_text))
 
         self.assertEqual(completed.stdout.splitlines()[0], "full check: not run (CI)")
 

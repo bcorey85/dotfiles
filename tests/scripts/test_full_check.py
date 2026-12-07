@@ -727,14 +727,23 @@ class FullCheckTest(unittest.TestCase):
         self.assertIn("command: none", printed)
         self.assertFalse((self.repo / "ran").exists())
 
-    def test_main_with_an_on_setting_does_not_credit_a_red_ci_gate_run(self):
+    def test_main_with_an_on_setting_does_not_credit_a_bad_ci_gate_run(self):
         head = self.committed_repo()
         self.plant_workflow()
-        fake_gh.patch_path(self, stdout=fake_gh.run_json(conclusion="failure", head_sha=head))
+        older = "0" * 40
+        cases = {
+            "red on HEAD": fake_gh.run_json(conclusion="failure", head_sha=head),
+            "red on an older commit": fake_gh.run_json(conclusion="failure", head_sha=older),
+            "unfinished on another commit": fake_gh.run_json(status="in_progress", conclusion="", head_sha=older),
+            "unreadable": "not json",
+        }
+        for name, stdout in cases.items():
+            with self.subTest(name):
+                fake_gh.patch_path(self, stdout=stdout)
 
-        self.run_main_with_setting(ci_gate="run 7")
+                self.run_main_with_setting(ci_gate="run 7")
 
-        self.assertFalse(self.finished_row()["satisfied"])
+                self.assertFalse(self.finished_row()["satisfied"])
 
     def test_main_with_an_off_setting_runs_the_check(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)

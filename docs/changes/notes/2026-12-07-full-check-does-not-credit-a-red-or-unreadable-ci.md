@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/full-check"]
 evidence: ["census"]
 watches: []
-test: "tests/scripts/test_full_check.py::FullCheckTest.test_main_with_an_on_setting_does_not_credit_a_red_ci_gate_run"
+test: "tests/scripts/test_full_check.py::FullCheckTest.test_main_with_an_on_setting_does_not_credit_a_bad_ci_gate_run"
 ---
 
 ## Change

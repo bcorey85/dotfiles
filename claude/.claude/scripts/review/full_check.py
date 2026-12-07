@@ -94,7 +94,7 @@ from check_output import (
     missing_tool_text,
     tail_with_failing_tests,
 )
-from ci_run import RUN_BEHIND_TREE, run_verdict
+from ci_run import RUN_BEHIND_TREE, RUN_VERIFIED, run_verdict
 from full_check_base import (
     ANY_HEADING,
     CHECK_ONLY_PASSED,
@@ -283,7 +283,7 @@ def pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, s
     (ci_run, verdict) of a CI gate that stands, else None."""
     if gate:
         gate_run, verdict = gate
-        return caller_ci_result(gate_run, verdict.reason), not verdict.reason, False, ""
+        return caller_ci_result(gate_run, verdict.reason), verdict.kind == RUN_VERIFIED, False, ""
     skip = skip_outcome(skipped, setting_skipped)
     if skip:
         skipped_result, skipped_by = skip
@@ -586,7 +586,9 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     parser.add_argument("--base", default=None)
     parser.add_argument("--plan")
     parser.add_argument("--phase")
-    parser.add_argument("--ci-gate", default="", help="a CI run the user ruled is the test gate; no command runs")
+    ci_gate_help = ("a CI run the user ruled is the test gate; no command runs while the gate stands (with the "
+                    "suites-on-GitHub setting on, a green run behind the tree runs as with no --ci-gate)")
+    parser.add_argument("--ci-gate", default="", help=ci_gate_help)
     separator = argv.index("--") if "--" in argv else len(argv)
     args = parser.parse_args(argv[:separator])
     if UNFILLED_LOG_NAME.search(pathlib.Path(args.log).name):

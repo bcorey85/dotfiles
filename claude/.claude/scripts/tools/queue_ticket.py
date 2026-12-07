@@ -7,8 +7,8 @@ Usage: queue_ticket.py <ticket path> <issue>... [--repo owner/name]
 An issue is a number, an issue url or `owner/name#n`; a bare number is read in --repo, else in $GH_QUEUE_REPO. A slug
 names ~/agent-evals/queue/<slug>.md. One ticket takes refs of one kind. The ticket gets one `Source:` line per item,
 each item's text under its title, one criteria list in ref order and the issue comments. Prints the ticket's owner
-record as one JSON line. Exit 0 written; exit 2 nothing written (the ticket exists, gh cannot read an issue, a ref is bad or
-repeated, or an item breaks the form)."""
+record as one JSON line. Exit 0 written; exit 2 nothing written (the ticket exists, gh cannot read an issue, a ref is
+bad or repeated, or an item breaks the form)."""
 import argparse
 import json
 import os

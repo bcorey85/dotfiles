@@ -645,7 +645,8 @@ def criteria_owner(ticket_path, ticket_text=None):
     issue `Source:` lines is read by issue_sources_owner; when both kinds appear, `user` wins. Without either, a
     ticket with no criteria heading is `plan`, and any other ticket is `user`.
     A `Source:` line that is neither a queue path nor an ISSUE_SOURCE_FORM url never changes the owner.
-    Raises PlanFormatError on a queue line the item cannot back, a queue item with no readable `generated.by`, and on a ticket the criteria reader cannot parse.
+    Raises PlanFormatError on a queue line the item cannot back, a queue item with no readable `generated.by`, and on
+    a ticket the criteria reader cannot parse.
     `ticket_text` is the ticket's text when the caller already holds it; None reads the file."""
     ticket_name = str(ticket_path)
     if ticket_text is None:

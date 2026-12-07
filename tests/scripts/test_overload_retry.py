@@ -1,4 +1,4 @@
-"""Checks for the overload-retry reason of staged_claim_gate.py: a main session whose /code run died on a server
+"""Checks for the overload-retry reason of turn_end_gate.py: a main session whose /code run died on a server
 error is sent back, once per stop chain, to launch a timed wait that names the run. The real gate runs by subprocess
 over transcripts built from real notice records (fixtures/overload_retry_notices.jsonl)."""
 import copy
@@ -17,7 +17,7 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import stop_block
 
-SCRIPT = pathlib.Path(os.environ.get("STAGED_CLAIM_GATE_SCRIPT") or toolkit_paths.GATES_DIR / "staged_claim_gate.py")
+SCRIPT = pathlib.Path(os.environ.get("TURN_END_GATE_SCRIPT") or toolkit_paths.GATES_DIR / "turn_end_gate.py")
 FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "overload_retry_notices.jsonl"
 FIRST_ID = "af1cd5adefb0ee435"
 SECOND_ID = "af510fee3910ad97d"

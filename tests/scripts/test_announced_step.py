@@ -1,4 +1,4 @@
-"""Checks for the announced-step reason of staged_claim_gate.py: a main-session turn that ends saying it will do, or is
+"""Checks for the announced-step reason of turn_end_gate.py: a main-session turn that ends saying it will do, or is
 doing, a step it has not started is sent back once."""
 import json
 import os
@@ -11,7 +11,7 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
+SCRIPT = toolkit_paths.GATES_DIR / "turn_end_gate.py"
 REASON_START = "Your message says you will do, or are doing, a step"
 
 
@@ -77,6 +77,11 @@ class AnnouncedStepTest(unittest.TestCase):
 
     def test_question_passes(self):
         self.assert_passes("I'll rename the module to scout_feeds?")
+
+    def test_question_closed_by_markdown_or_punctuation_passes(self):
+        self.assert_passes("**I'll rename the module to scout_feeds?**")
+        self.assert_passes("I'll rename the module (is that fine?)")
+        self.assert_passes('I\'ll rename the module, "scout_feeds?"')
 
     def test_past_tense_report_passes(self):
         self.assert_passes("I moved three sections out of CLAUDE.md and committed them as 8b97cc31.")

@@ -1,0 +1,2 @@
+{"type":"user","message":{"role":"user","content":"stage the tracked file in the other tree"}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_add","name":"Bash","input":{"command":"git -C @REPO_FEATURE@ add tracked.txt"}}]}}

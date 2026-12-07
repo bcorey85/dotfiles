@@ -182,19 +182,15 @@ def record_tool_calls(record):
     return [(block.get("name"), block_input(block)) for block in record_blocks(record, "tool_use")]
 
 
-def bash_commands(transcript_path):
-    """Every Bash command in a transcript, oldest first. A torn byte reads as a replacement character."""
+def record_bash_commands(record):
+    """The Bash commands one parsed record's own tool calls make, in order."""
+    if not makes_own_calls(record):
+        return []
     commands = []
-    with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
-        for line in transcript:
-            if '"tool_use"' not in line:
-                continue
-            record = transcript_record(line)
-            if not record or not makes_own_calls(record):
-                continue
-            calls = record_tool_calls(record)
-            commands += [tool_input.get("command") for name, tool_input in calls
-                         if name == "Bash" and isinstance(tool_input.get("command"), str)]
+    for name, tool_input in record_tool_calls(record):
+        command = tool_input.get("command")
+        if name == "Bash" and isinstance(command, str):
+            commands.append(command)
     return commands
 
 

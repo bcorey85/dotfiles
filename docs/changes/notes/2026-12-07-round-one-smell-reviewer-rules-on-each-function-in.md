@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "fixed"
 title: "Round-one smell-reviewer rules on each function in a new file"
-description: "The round-one smell-reviewer prompt lists every function in each non-test file the change adds, with the instruction to keep each in its file or name the shared module it belongs in."
+description: "The round-one smell-reviewer prompt lists every function in a new non-test Python, TypeScript, Rust or SQL file, with the instruction to keep each in its file or name the shared module it belongs in."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-07T17:12:51-06:00"}
 seq: 29
 kind: "fix"
@@ -15,7 +15,7 @@ queue: "255"
 
 ## Change
 
-review_loop_plan.role_review_prompt adds, for the smell-reviewer, a list of every function in the non-test files the change adds (path:line name, read by shape_clones.read_path_functions) under a rule-on-each line. The new files come from the review action's `new_files`, the list the loop already keeps in `state["diff"]`. A diff with no new file adds nothing. The nearest-functions catalog that once reached this prompt was lost when the old review loop was deleted.
+review_loop_plan.role_review_prompt adds, for the smell-reviewer, a list of every function in a new non-test Python, TypeScript, Rust or SQL file (path:line name, read by shape_clones.read_path_functions) under a rule-on-each line. The new files come from the review action's `new_files`, the list the loop already keeps in `state["diff"]`. A diff with no new file adds nothing. The nearest-functions catalog that once reached this prompt was lost when the old review loop was deleted.
 
 ## Evidence
 

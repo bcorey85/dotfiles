@@ -195,6 +195,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
                                                    "    return max(0, x)\n")
         subprocess.run(["git", "-C", repo, "add", "spans.py"], check=True)
         subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "spans"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return b + a\n")
         write_text(os.path.join(repo, "tests", "test_spans.py"), "def test_clip():\n    pass\n")
         bin_dir = os.path.join(root, "bin")
         fake = os.path.join(bin_dir, "claude")
@@ -218,6 +219,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertIn("- spans.py:1 span_days", smell_prompts[0])
         self.assertIn("- spans.py:5 clip", smell_prompts[0])
         self.assertNotIn("test_clip", smell_prompts[0])
+        self.assertNotIn("app.py:1 add", smell_prompts[0])
         other_prompts = [prompt for prompt in prompts if prompt not in smell_prompts]
         self.assertTrue(other_prompts)
         self.assertFalse(any("spans.py:1 span_days" in prompt for prompt in other_prompts))

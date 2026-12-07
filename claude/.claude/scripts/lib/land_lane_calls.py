@@ -1,10 +1,8 @@
 """Whether a Bash command runs tools/land_lane.py or tools/merge_gate.py, and whether it is the plain gate command.
 
-land_lane.py pushes to master from inside Python, so no git gate sees the push. A session runs it once the user
-approved the lane; a coder's call that runs it is denied. merge_gate.py also pushes to master from inside Python: the
-one form a non-coder may run is the plain `python3 <main checkout's merge_gate.py> <lane worktree>`, with only
-`cd <dir>` steps before it (`gate_steps` reads it; `is_trusted_gate_path` says the script word is the main checkout's
-copy).
+land_lane.py and merge_gate.py push to master from inside Python, so no git gate sees the push. The one form a
+non-coder may run either in is the plain `python3 <main checkout's script> <lane worktree>`, with only `cd <dir>`
+steps before it (`gate_steps` reads it; `is_trusted_gate_path` says the script word is the main checkout's copy).
 A step runs a script when its command, after wrappers (env, nice, timeout, systemd-run, ...), is the script itself or
 a Python interpreter whose first non-option word is the script or `-m` and its module, or when a launcher (xargs,
 parallel, watch, flock, find -exec), read past its own options by launched_command, a shell `-c` text, an ssh command
@@ -25,8 +23,8 @@ import shell_statements
 SCRIPT_NAME = "land_lane.py"
 GATE_SCRIPT_NAME = "merge_gate.py"
 MODULE_NAMES = {SCRIPT_NAME: "land_lane", GATE_SCRIPT_NAME: "merge_gate"}
-# The gate script's path under the home folder.
-GATE_RELATIVE_PATH = os.path.join(".claude", "scripts", "tools", GATE_SCRIPT_NAME)
+LANDING_SCRIPT_NAMES = (SCRIPT_NAME, GATE_SCRIPT_NAME)
+TOOLS_RELATIVE_DIR = os.path.join(".claude", "scripts", "tools")
 # Every character of a plain gate command. With no quote, escape, expansion, redirection, pipe or group character,
 # each word the parser reads is the word the shell uses, but for a leading `~` or zsh `=`.
 PLAIN_CHARACTERS = re.compile(r"[\w./~=@%+,:&; \n-]+", re.ASCII)
@@ -151,19 +149,19 @@ class GateStep(typing.NamedTuple):
     plain: bool
 
 
-def gate_steps(command):
-    """The steps of the command that run merge_gate.py, each with whether it is the command's plain gate step
+def gate_steps(command, script_name=GATE_SCRIPT_NAME):
+    """The steps of the command that run the script, each with whether it is the command's plain step
     (plain_gate_words)."""
-    plain_words = plain_gate_words(command)
+    plain_words = plain_gate_words(command, script_name)
     code = shell_statements.shell_code(command)
     return [GateStep(words, words == plain_words) for words in shell_command.all_step_words(code)
-            if step_runs_script(words, GATE_SCRIPT_NAME)]
+            if step_runs_script(words, script_name)]
 
 
-def plain_gate_words(command):
-    """The words of a plain gate command: `python3 <merge_gate.py> ...` as the last step, with only `cd` to one
-    literal word before it, and no character that quotes, expands a variable or a glob, redirects, pipes or groups.
-    None for any other command."""
+def plain_gate_words(command, script_name=GATE_SCRIPT_NAME):
+    """The words of a plain command: `python3 <script> ...` as the last step, with only `cd` to one literal word
+    before it, and no character that quotes, expands a variable or a glob, redirects, pipes or groups. None for any
+    other command."""
     if not PLAIN_CHARACTERS.fullmatch(command):
         return None
     try:
@@ -177,19 +175,19 @@ def plain_gate_words(command):
     gate_words = steps[-1]
     if len(gate_words) < 2 or gate_words[0] != "python3":
         return None
-    if not shell_command_words.word_names_command(gate_words[1], GATE_SCRIPT_NAME):
+    if not shell_command_words.word_names_command(gate_words[1], script_name):
         return None
     return gate_words
 
 
-def is_trusted_gate_path(word, home):
-    """True when the word is absolute or starts with a home-folder tilde, resolves to the gate script in the main
+def is_trusted_gate_path(word, home, script_name=GATE_SCRIPT_NAME):
+    """True when the word is absolute or starts with a home-folder tilde, resolves to the script in the main
     checkout's toolkit folder under home, and that file exists."""
     if word.startswith("~/"):
         word = os.path.join(home, word[2:])
     if not os.path.isabs(word):
         return False
-    trusted = os.path.realpath(os.path.join(home, GATE_RELATIVE_PATH))
+    trusted = os.path.realpath(os.path.join(home, TOOLS_RELATIVE_DIR, script_name))
     if not os.path.isfile(trusted):
         return False
     return os.path.realpath(word) == trusted

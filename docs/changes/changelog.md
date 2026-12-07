@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1524 changes
+1525 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -39,7 +39,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
-* [Let a session run land_lane.py once the user approves the lane](notes/2026-12-06-let-a-session-run-land-lane-py-once-the-user.md) [script/git-discipline-gate, script/merge-gate] git-discipline-gate denies land_lane.py only to coders; merge_gate's user line tells the session to run it once the user approves.
+* [merge_gate names the land command the session runs after approval](notes/2026-12-06-merge-gate-names-the-land-command-the-session-runs.md) [script/merge-gate] merge_gate's user line names the land_lane.py command the session runs once the user approves, not a line to hand over.
+* [The session lands an approved lane with land_lane.py itself](notes/2026-12-06-the-session-lands-an-approved-lane-with-land-lane.md) [script/git-discipline-gate] git-discipline-gate Rule 12 no longer denies every land_lane.py call and tells the session to hand the user a ! line; land_lane.py now passes in the same plain, trusted form as merge_gate.py, and never for a coder.
 * [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md) [skill/review] /review maps +fast to review_driver --review-model haiku --fix-model haiku; +deep, --ruled-out and /fix +deep, iter=N stay dropped.
 * [review_driver runs a round's reviewers in parallel](notes/2026-12-06-review-driver-runs-a-round-s-reviewers-in-parallel.md) [script/review-core] review_driver.run_review_step dispatches a round's reviewers at once and records their findings in reviewer order.
 * [/code --ci-gate passes a ruled CI run to full_check as the test gate](notes/2026-12-06-code-ci-gate-passes-a-ruled-ci-run-to-full-check.md) [skill/code, script/full-check] full_check.py takes --ci-gate <run>; /code passes it in its review's --check when the user ruled a CI run is the test gate.

@@ -38,13 +38,12 @@
  10. a `docker run`, `docker container run`, `podman run` or `podman container run` step with no `--name`
      (docker_run_names.py), denied with the fixed form `--rm --name <ticket>-<purpose>`; `docker compose run` and
      `docker exec` pass
- 11. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
-     rule sees it, for a coder; any other session runs it once the user approved the lane. A step that runs
-     tools/merge_gate.py passes only as the plain `python3 <main checkout's merge_gate.py> <lane worktree>` with only
-     plain `cd <dir>` steps before it, and never for a coder; the reader is land_lane.py's: a run it does not see
-     (such as through a variable, a substitution, env -S, a joined -m, a path built by an expansion, or a program it
-     does not model) is not denied; the committed script still runs AC18's checks, an altered copy or environment
-     need not.
+ 11. a step that runs tools/merge_gate.py or tools/land_lane.py (land_lane_calls.py), which push to master inside
+     Python, where no git-push rule sees it. Each passes only as the plain `python3 <main checkout's script> <lane
+     worktree>` with only plain `cd <dir>` steps before it, and never for a coder; the reader is land_lane_calls.py's:
+     a run it does not see (such as through a variable, a substitution, env
+     -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed
+     script still runs AC18's checks, an altered copy or environment need not.
  13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
      pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until`, `select` or `if`
      command is read as a group, so one between the pipeline and the commit, a commit inside one, and a pipeline
@@ -551,26 +550,26 @@ def run(raw):
 
 
 def check_land_lane(payload, command):
-    """Rule 12: a coder's step that runs tools/land_lane.py, which pushes to master inside Python, where no git-push
-    rule sees the push. A command that runs merge_gate.py passes only in its plain form with the trusted script word,
-    and never for a coder.
+    """Rule 12: a step that runs tools/merge_gate.py or tools/land_lane.py, which push to master inside Python, where
+    no git-push rule sees the push. Each passes only in its plain form with the trusted script word, and never for a
+    coder. The session lands a lane the user approved itself; it never hands the user a land line.
     Fails closed like the rest of the gate: a step the parser cannot read is still cut on its operators."""
     agent_type = jq_str(jq_get(payload, "agent_type"))
     is_coder = bool(script_utils.CODERS.match(agent_type))
-    if is_coder and land_lane_calls.runs_script(command, land_lane_calls.SCRIPT_NAME):
-        raise DenyError("[git-discipline-gate] land_lane.py pushes to master; a coder never runs it.")
-    steps = land_lane_calls.gate_steps(command)
-    if not steps:
-        return
-    if is_coder:
-        raise DenyError("[git-discipline-gate] merge_gate.py pushes to master; a coder never runs it.")
     home = os.path.expanduser("~")
-    if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home) for step in steps):
-        return
-    raise DenyError("[git-discipline-gate] merge_gate.py runs only as `python3 ~/.claude/scripts/tools/"
-                    "merge_gate.py <lane worktree> [--base B] [--remote R]`: the main checkout's copy, with no "
-                    "wrapper, variable, quote, redirection, pipe, interpreter option or launcher, and no other step "
-                    "in the command but a plain `cd <dir>` before it.")
+    for script_name in land_lane_calls.LANDING_SCRIPT_NAMES:
+        steps = land_lane_calls.gate_steps(command, script_name)
+        if not steps:
+            continue
+        if is_coder:
+            raise DenyError(f"[git-discipline-gate] {script_name} pushes to master; a coder never runs it.")
+        if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home, script_name)
+               for step in steps):
+            continue
+        raise DenyError(f"[git-discipline-gate] {script_name} runs only as `python3 ~/.claude/scripts/tools/"
+                        f"{script_name} <lane worktree> [options]`: the main checkout's copy, with no wrapper, "
+                        "variable, quote, redirection, pipe, interpreter option or launcher, and no other step in the "
+                        "command but a plain `cd <dir>` before it.")
 
 
 def check_masked_commit(command):

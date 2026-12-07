@@ -65,7 +65,7 @@ ALLOWED_HITS = [
     ("scripts/code/code_relay.py", "python3 ~/.claude/scripts/code/code_relay.py", PRINTED),
     ("scripts/review/open_child_gate.py", "code_wait.py agent <agentId>", PRINTED),
     ("scripts/gates/code_launch_gate.py", "python3 ~/.claude/scripts/code/fork_children.py", PRINTED),
-    ("scripts/gates/git_discipline_gate.py", "merge_gate.py runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
+    ("scripts/gates/git_discipline_gate.py", "runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
     ("scripts/review/verify-prep", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
     ("scripts/telemetry/log-escape", "Run the ratchet (", PRINTED),
     ("scripts/telemetry/log-escape", "Pick the label from", PRINTED),

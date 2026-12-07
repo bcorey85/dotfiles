@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1524 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1525 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Ask for review from the upstream merge base, not a stale saved HEAD](notes/2026-12-06-ask-for-review-from-the-upstream-merge-base-not-a.md).
+Latest change: 2026-12-06, [merge_gate names the land command the session runs after approval](notes/2026-12-06-merge-gate-names-the-land-command-the-session-runs.md).
 
 ## Top gains
 

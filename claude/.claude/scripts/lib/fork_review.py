@@ -37,6 +37,8 @@ from stop_file_names import STOP_FILE
 # The first record of a /code fork is the skill text, which opens with the skill's base directory.
 SKILL_BASE = re.compile(rf"\A{re.escape(script_utils.SKILL_BASE_MARKER)} \S*/skills/code\s*\n")
 
+CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
+
 # A write target that is one variable: `$f` or `${f}`.
 WHOLE_VARIABLE = re.compile(r"\$\{?(?P<name>\w+)\}?")
 
@@ -63,6 +65,7 @@ class Segment(NamedTuple):
 class ForkReview(NamedTuple):
     is_code_run: bool
     segments: list
+    ran_close_branch: bool
 
 
 class HookFork(NamedTuple):
@@ -143,12 +146,17 @@ def read_agent_call(segments, line_number, tool_input):
 
 
 def read_line(segments, line_number, line):
+    """Reads one transcript line into the segments. Returns whether the line's own calls include a Skill call of
+    /close-branch."""
     record = script_utils.transcript_record(line)
     if record is None or not script_utils.makes_own_calls(record):
-        return
+        return False
 
+    ran_close_branch = False
     for name, tool_input in script_utils.record_tool_calls(record):
-        if name == "Bash":
+        if name == "Skill" and tool_input.get("skill") in CLOSE_BRANCH_SKILLS:
+            ran_close_branch = True
+        elif name == "Bash":
             read_bash_call(segments, line_number, tool_input.get("command"))
         elif name == "Agent":
             read_agent_call(segments, line_number, tool_input)
@@ -156,17 +164,21 @@ def read_line(segments, line_number, line):
             for written_path in loop_transcript.input_paths(tool_input):
                 if os.path.basename(written_path) == STOP_FILE:
                     segments[-1].stop_lines.append(line_number)
+    return ran_close_branch
 
 
 def read_fork_review(transcript_path):
-    """The ForkReview of a fork transcript, read in one pass. A transcript whose first record is not the /code skill
+    """The ForkReview of a fork transcript, read in one pass, with whether the fork's own calls include a Skill call
+    of /close-branch. A transcript whose first record is not the /code skill
     text is not a code run and is not read further."""
     segments = [new_segment()]
+    ran_close_branch = False
     seen_first_record = False
     with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
         for line_number, line in enumerate(transcript):
             if seen_first_record:
-                read_line(segments, line_number, line)
+                if read_line(segments, line_number, line):
+                    ran_close_branch = True
                 continue
 
             record = script_utils.transcript_record(line)
@@ -174,8 +186,8 @@ def read_fork_review(transcript_path):
                 continue
             seen_first_record = True
             if not SKILL_BASE.match(string_content(record)):
-                return ForkReview(False, segments)
-    return ForkReview(seen_first_record, segments)
+                return ForkReview(False, segments, False)
+    return ForkReview(seen_first_record, segments, ran_close_branch)
 
 
 def segment_reviewed(segment):

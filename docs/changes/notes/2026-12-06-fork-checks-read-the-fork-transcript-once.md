@@ -17,7 +17,7 @@ unmeasured: "Checked by tests/scripts/gate_replay.py --ref 2ba453bcf0e2a47b001f8
 
 ## Change
 
-`fork_review.read_hook_fork` parses a code fork's transcript once per process with `read_fork_review`; `missing_review_reason` and `close_pass_reason` both use it. `close_pass_reason` still reads the transcript again to find a ran close-branch call. A failed read is kept and raised on each call, so each check still prints its own cannot-read line.
+`fork_review.read_hook_fork` parses a code fork's transcript once per process with `read_fork_review`; `missing_review_reason` and `close_pass_reason` both use it. `read_fork_review` also records whether the fork ran a /close-branch Skill call, so `close_pass_reason` no longer reads the transcript again. A failed read is kept and raised on each call, so each check still prints its own cannot-read line.
 
 ## Evidence
 

@@ -278,6 +278,7 @@ class ForkClosePassTests(unittest.TestCase):
         sys.path.insert(0, str(toolkit_paths.LIB_DIR))
         import fork_close_pass
         import fork_review
+        import loop_transcript
         fork_review.HOOK_FORK_READS.clear()
         self.addCleanup(fork_review.HOOK_FORK_READS.clear)
         self.write_plan()
@@ -285,11 +286,13 @@ class ForkClosePassTests(unittest.TestCase):
         self.write_fork()
         hook = self.hook()
 
-        with mock.patch.object(fork_review, "read_fork_review", wraps=fork_review.read_fork_review) as reader:
+        with (mock.patch.object(fork_review, "read_fork_review", wraps=fork_review.read_fork_review) as reader,
+              mock.patch.object(loop_transcript, "own_tool_calls", wraps=loop_transcript.own_tool_calls) as calls):
             fork_review.missing_review_reason(hook)
             reason = fork_close_pass.close_pass_reason(hook)
 
         self.assertEqual(1, reader.call_count)
+        self.assertNotIn(str(self.fork_transcript), [str(call.args[0]) for call in calls.call_args_list])
         self.assertIn("never ran /close-branch", reason)
 
     def test_an_unreadable_input_passes_with_a_line_naming_the_check(self):

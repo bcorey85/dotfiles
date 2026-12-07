@@ -3,9 +3,9 @@ counted criteria box still open.
 
 A tick is a coder's Edit, in a transcript whose meta file names this fork as parent, whose old_string holds
 `[ ] Phase N` and whose new_string holds `[x] Phase N`, on a file that is a plan now whose phase N is a close pass
-(lib/close_pass_boxes) and is ticked now. A plan that is gone or a phase that is open now is no tick. The fork's own
-Skill calls decide whether /close-branch ran. A tick made by an earlier run is in no child of this fork, so it is
-not judged. Keeps no state file.
+(lib/close_pass_boxes) and is ticked now. A plan that is gone or a phase that is open now is no tick. The fork
+review's record of the fork's own Skill calls decides whether /close-branch ran. A tick made by an earlier run is in
+no child of this fork, so it is not judged. Keeps no state file.
 
 Fails open: an unreadable transcript, meta file or plan, and a plan that does not parse, pass with a line on stderr
 that names this check. Two callers, each beside fork_review.missing_review_reason: gates/turn_end_gate.py
@@ -23,7 +23,6 @@ import plan_format
 import script_utils
 from agent_names import FORK_AGENT_TYPE
 
-CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
 OPEN_PHASE_BOX = re.compile(rf"\[ \] Phase ({plan_format.PHASE_ID})(?![A-Za-z0-9])")
 TICKED_PHASE_BOX = re.compile(rf"\[[xX]\] Phase ({plan_format.PHASE_ID})(?![A-Za-z0-9])")
 
@@ -102,14 +101,6 @@ def run_ticks(fork_transcript, fork_id):
     return list(ticks)
 
 
-def ran_close_branch(fork_transcript):
-    """Whether the fork's own calls include a Skill call of /close-branch."""
-    for name, tool_input in loop_transcript.own_tool_calls(fork_transcript):
-        if name == "Skill" and tool_input.get("skill") in CLOSE_BRANCH_SKILLS:
-            return True
-    return False
-
-
 def open_boxes_of_ticked_phase(tick):
     """The (1-based line, text) of each counted open box of the plan's phase when the file is a plan whose phase is a
     close pass that is ticked now; None when it is not (no tick). Raises OSError for a plan that cannot be read and
@@ -138,14 +129,15 @@ def ticked_close_passes(ticks):
     return found
 
 
-def reason_for_run(fork_transcript, fork_id):
-    """The reason text for the run, None when it holds none."""
+def reason_for_run(fork_transcript, fork_id, ran_close_branch):
+    """The reason text for the run, None when it holds none. ran_close_branch is the fork review's record of whether
+    the fork's own calls include a Skill call of /close-branch."""
     ticked = ticked_close_passes(run_ticks(fork_transcript, fork_id))
     if not ticked:
         return None
 
     reasons = []
-    if not ran_close_branch(fork_transcript):
+    if not ran_close_branch:
         for tick, _boxes in ticked:
             reasons.append(NOT_RUN_REASON.format(plan=tick.plan, number=tick.number))
         return " ".join(reasons)
@@ -187,7 +179,8 @@ def close_pass_reason(hook):
             return None
         if not fork.review.is_code_run:
             return None
-        return reason_for_run(fork.transcript_path, fork_id_of(hook, fork.transcript_path))
+        fork_id = fork_id_of(hook, fork.transcript_path)
+        return reason_for_run(fork.transcript_path, fork_id, fork.review.ran_close_branch)
     except OSError as error:
         transcript_path = fork_review.transcript_path_of(hook)
         print(f"fork-close-pass: skipped, cannot read {transcript_path}: {error}", file=sys.stderr)

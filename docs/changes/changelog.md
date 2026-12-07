@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1516 changes
+1517 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -15,6 +15,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Added
 
+* [A Bug ticket names earlier shipped work and close-branch rules a prod escape](notes/2026-12-06-a-bug-ticket-names-earlier-shipped-work-and-close.md) [skill/eng-spec, skill/pull-ticket, skill/escape, skill/close-branch] New escape/scripts/prod_escape.py: candidate lists earlier tickets and merges for a Jira Bug ticket at /pull-ticket and /eng-spec phase 1, and attribute rules a verdict by running the fix's red test at our merge, its base and the last reviewed head; /close-branch runs /escape prod when prior-work.md exists, and only a user-confirmed ours verdict logs stage_found=prod.
 * [review_driver records review credit on a clean end](notes/2026-12-06-review-driver-records-review-credit-on-a-clean-end.md) [script/review-core] review_driver records the reviewed-tree credit the push check reads when the loop ends with no actionable findings, every ask rejected, every fix skipped or at the round cap, and a valid full-check receipt covers the final tree (a passed one at the round cap, any the hand-back gate accepts otherwise, including one the setting skipped); never with an open finding or a blocker.
 * [review_driver finds the plan as live /review does](notes/2026-12-06-review-driver-finds-the-plan-as-live-review-does.md) [script/review-core] With no --plan, the driver takes the plan the code-phase run file names, through live review_launch.launch_plan.
 * [Test-intent reviewer culls shared-helper tests repeated at callers](notes/2026-12-06-test-intent-reviewer-culls-shared-helper-tests.md) [agent/test-intent-reviewer, agent/test-reviewer] test-intent-reviewer Step 4 (and test-reviewer Step 5 via delegation) names shared-helper-at-caller as an explicit cull shape so callers get at most one wiring test. **cuts tokens by 26% (4294 → 3179)**

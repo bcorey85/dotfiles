@@ -26,6 +26,8 @@ Blind kappa bench, draft v3: pooled kappa 0.83 and 0.76 across the two grader pa
 
 ## Result
 
+Bench in place of rule-meter runs (user ruling 2026-12-07, relayed by agent-evals-e8): off arm, the old ticket-bound rubric on rawkit run 1: the two graders split 7 vs 1 on M1+M3 calls, at most 1 of 7 agreed. On arm, the shipped kit-v4 (byte-identical to these files): round 4 held-out set, 20 of 23 agreed (kappa 0.83); round 1 regrade, 15 of 15 agreed (kappa 1.00).
+
 Rule meter: no scenario grades a rubric read. The user ruled on 2026-12-07 (relayed by agent-evals-e8) that the blind bench counts as the measurement for the four read lines: pooled kappa 0.83 / 0.76, smell lens 0.85.
 
 ## Watch

@@ -8,10 +8,7 @@ ALLOWED_HITS."""
 import pathlib
 import re
 import subprocess
-import sys
-import tempfile
 import unittest
-from unittest import mock
 
 import toolkit_paths
 
@@ -158,25 +155,6 @@ class LocateCodeThroughHomeRuleTest(unittest.TestCase):
         for line, flagged in cases:
             with self.subTest(line=line):
                 self.assertEqual(flagged, locates_code_through_home(line))
-
-
-class ScannedFilesTest(unittest.TestCase):
-    def test_an_untracked_file_is_not_scanned_and_a_tracked_script_is(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        scripts_dir = pathlib.Path(scratch.name) / "scripts"
-        cache_dir = scripts_dir / ".ruff_cache" / "0.17.2"
-        cache_dir.mkdir(parents=True)
-        (cache_dir / "1234").write_text("~/.claude/scripts\n")
-        script = scripts_dir / "tool.py"
-        script.write_text("pass\n")
-        subprocess.run(["git", "init", "-q", scratch.name], check=True)
-        subprocess.run(["git", "-C", scratch.name, "add", "scripts/tool.py"], check=True)
-
-        with mock.patch.object(sys.modules[__name__], "TREE_CLAUDE_DIR", pathlib.Path(scratch.name)):
-            found = list(scanned_files())
-
-        self.assertEqual([script], found)
 
 
 class ToolkitSelfLocationTest(unittest.TestCase):

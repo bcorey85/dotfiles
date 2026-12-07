@@ -4,8 +4,8 @@ import json
 import pathlib
 
 FIXTURE = pathlib.Path(__file__).resolve().parent / "fixtures" / "code_fork_no_review.jsonl"
-REVIEW_START_COMMAND = ("python3 ~/.claude/scripts/code/code_review_start.py lane - 1 /tmp/run/handoff.txt "
-                        "--base abc123 --detach")
+REVIEW_START_COMMAND = ("python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo . --base abc123 "
+                        "--state /tmp/run/review-core-state.json")
 WAIT_REVIEW_COMMAND = "python3 ~/.claude/scripts/code/code_wait.py review"
 WAIT_AGENT_COMMAND = "python3 ~/.claude/scripts/code/code_wait.py agent a1"
 PHASE_START_NEW_RUN_COMMAND = "python3 ~/.claude/scripts/code/phase_start.py --new-run"

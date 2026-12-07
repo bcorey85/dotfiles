@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
+import code_wait
 import coder_report
 import format_files
 import full_check
@@ -324,6 +325,17 @@ def skipped_fixes(report, fixes):
     return {fixes[number - 1]["id"]: line for number, line in skips.items()}
 
 
+def format_changed_files(repo, state_path):
+    """Run the repo's configured formatters on the files changed since the review base, so the check sees the tree
+    already formatted, as the old loop did before each check."""
+    with open(state_path, encoding="utf-8") as state_file:
+        state = json.load(state_file)
+    paths = script_utils.changed_files(repo, state["base_commit"])
+    format_files.run_formatters(
+        repo, paths, include_python=True, configured_only=True, check_command=state.get("check_cmd") or ""
+    )
+
+
 def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
     list_dir = os.path.join(tmpdir, f"fix-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
@@ -333,6 +345,7 @@ def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_d
     report_text = report if isinstance(report, str) else json.dumps(report)
     skips_file = os.path.join(list_dir, "skipped.json")
     script_utils.write_text_atomically(skips_file, json.dumps({"skipped": skipped_fixes(report_text, action["fixes"])}))
+    format_changed_files(repo, state_path)
     _, ver = run_core("verify", "--state", state_path, "--skipped", skips_file)
     return ver["next"]
 
@@ -380,6 +393,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
             combined.append(item)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
     script_utils.write_text_atomically(findings_file, json.dumps({"findings": combined}))
+    format_changed_files(repo, state_path)
     _, rec = run_core("record", "--state", state_path, "--in", findings_file)
     return rec["next"]
 
@@ -446,6 +460,7 @@ def start_action(
     """The first action of the run: the saved run's next action on a resume, else a new run's (seeded with
     `findings_path` as round-one findings when given)."""
     if resume and os.path.isfile(state_path):
+        format_changed_files(repo, state_path)
         _, step = run_core("check-final", "--state", state_path)
         return step["next"]
     start_args = ["start", "--repo", repo, "--base", base_ref, "--state", state_path, "--max-rounds", str(max_rounds)]
@@ -469,6 +484,7 @@ def run_fix_checks_step(harness, repo, action, coder_opts, state_path, tmpdir, a
     issue = f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"
     prompt = fix_prompt(repo, [issue], action, list_dir, agents_dir=agents_dir)
     invoke_harness(harness, repo, prompt, **coder_opts)
+    format_changed_files(repo, state_path)
     _, ver = run_core("verify", "--state", state_path)
     return ver["next"]
 
@@ -653,6 +669,15 @@ def start_base(repo, base, plan):
     return resolved_base(repo, base).used
 
 
+def record_driver_pid(repo):
+    """Write this process's pid to <git dir>/code-phase/pid, where fork_children.py finds a running review to stop."""
+    folder = code_wait.phase_dir_or_none(repo)
+    if folder is None:
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    script_utils.write_text_atomically(folder / code_wait.PID_FILE, f"{os.getpid()}\n")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--harness", required=True, choices=sorted(HARNESS_BIN))
@@ -700,6 +725,7 @@ def main(argv=None):
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
     repo = os.path.abspath(args.repo)
     state_path = os.path.abspath(args.state)
+    record_driver_pid(repo)
     notes = args.notes
     if args.notes_file:
         notes = pathlib.Path(args.notes_file).read_text(encoding="utf-8")

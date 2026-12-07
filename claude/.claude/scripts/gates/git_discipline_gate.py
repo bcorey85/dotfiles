@@ -34,9 +34,7 @@
      (notes_only_push.py, the list read at the commit the push updates), and so does a lane's lone plain push of
      its own branch with the user's suites-on-GitHub setting on (lane_push.py), which records nothing as reviewed. A
      denied push the gate could not place says which folder it judged. A placed `git push` of the checked-out
-     branch (no refspec, or a source of HEAD, @ or that branch) is also denied while that branch holds an unruled
-     phase ask (push_asks.py); `gh pr create`, a push the gate could not place and a push after a `switch` or
-     HEAD-moving `checkout` earlier in the command and folder are not checked for asks. Any other push form and a
+     branch (no refspec, or a source of HEAD, @ or that branch) is not checked for open asks. Any other push form and a
      lone notes-only push pass;
      the value word of an option the parsing owners cannot read is read as a remote or refspec, so such a push may
      be judged either way. A batch that holds a user-only ask passes with a note to the model, and an unreadable
@@ -658,8 +656,7 @@ def opens_pull_request(command):
 
 def judged_push_folders(command, calls, payload_cwd):
     """The (folder, call) pairs the review half of rule 8 judges, computed once per command: each `git push` call with
-    its folder, and a `gh pr create` at the hook's cwd with no call. `check_push_asks` re-resolves each folder with
-    `repo_folder_of_call`, which honours `--git-dir`."""
+    its folder, and a `gh pr create` at the hook's cwd with no call."""
     judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
     if opens_pull_request(command):
         judged.append((payload_cwd, None))

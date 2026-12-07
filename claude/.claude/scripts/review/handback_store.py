@@ -3,7 +3,7 @@
 asks-logged, plan-ruling, plan-impact-ruled, plan-impact-applied, ask-rejected, ask-rejection-withdrawn, dispatch-repo,
 phase-asks-open, phase-asks-ruled, ask-ruling-relayed) and the reads of it that decide whether a hand-back is current
 and the open/ruled state of phase review asks (the one read that spans every session's file, by repo). Callers import
-these names from handback_store directly; handback.py imports only the ones it uses itself.
+these names from handback_store directly.
 The store is one append-only JSON-lines file per session under
 $HANDBACK_STORE_DIR (default ~/.claude/state/handback)."""
 import hashlib
@@ -315,8 +315,7 @@ def prune_stale(keep):
 
 
 def record(session_id, kind, **fields):
-    """Append one row to `session_id`'s file. A caller may name another session's file: phase_asks.py writes a ruled
-    row to the file of the session that opened the asks."""
+    """Append one row to `session_id`'s file. A caller may name another session's file."""
     row = {"kind": kind, "ts": time.time(), "session_id": session_id, **fields}
     own_file = session_file(session_id)
     prune_stale(keep=own_file)
@@ -487,7 +486,7 @@ def hand_back_id(stored_row, session_id):
 
 def record_asks_logged(session_id, packet_id, repo):
     """Notes that this packet's ask outcomes are logged in `repo`. Ask state is kept per repo, so a
-    `review_fix.py packet` run from another repo reads this row instead."""
+    packet run from another repo reads this row instead."""
     record(session_id, ASKS_LOGGED_ROW, packet_id=packet_id, repo=repo)
 
 

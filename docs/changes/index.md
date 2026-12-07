@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1507 changes, 25 with a measured gain, 291 behavior changes that no intake metric reads.
+1508 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-06, [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md).
 
@@ -19,6 +19,7 @@ Latest change: 2026-12-06, [review_core picks round-one reviewers by the benched
 
 ## Total saved
 
+* tokens: 1115 median output tokens saved
 * tokens: 19.9M saved
 * cost: $53.01 saved
 * wall-clock: 1140 seconds saved
@@ -27,7 +28,7 @@ Each saving is the measured before and after of one change's finding, so a total
 
 ## Gains by metric
 
-* tokens: 4
+* tokens: 5
 * cost: 3
 * wall-clock: 1
 * quality: 16

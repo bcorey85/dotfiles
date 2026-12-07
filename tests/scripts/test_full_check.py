@@ -727,6 +727,20 @@ class FullCheckTest(unittest.TestCase):
         self.assertIn("command: none", printed)
         self.assertFalse((self.repo / "ran").exists())
 
+    @unittest.skipUnless(shutil.which("ruff"), "needs ruff")
+    def test_main_with_an_on_setting_fails_on_a_lint_error_in_a_changed_file(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.plant_workflow()
+        self.declare_check(f"touch {self.repo}/ran")
+        (self.repo / "ruff.toml").write_text('[lint]\nselect = ["F"]\n')
+        (self.repo / "changed.py").write_text("import os\n")
+
+        code, printed = self.run_main_with_setting()
+
+        self.assertEqual(code, 1)
+        self.assertIn("changed.py", printed)
+        self.assertFalse(self.finished_row()["satisfied"])
+
     def test_main_with_an_on_setting_does_not_credit_a_bad_ci_gate_run(self):
         head = self.committed_repo()
         self.plant_workflow()

@@ -803,7 +803,7 @@ def run_bash_hook():
 
     command = str((event.get("tool_input") or {}).get("command", ""))
     cwd = event.get("cwd") or "."
-    # Fail-open: a crash here exits non-zero without a decision, and the harness runs the call.
+    # Fail-closed: run_gate turns a crash here into exit 2, which blocks the call.
     written_paths = repo_file_writes(command, cwd)
     if written_paths:
         log_bash_deny(cwd, "shell-write-deny")

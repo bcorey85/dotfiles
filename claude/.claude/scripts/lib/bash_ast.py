@@ -210,6 +210,9 @@ def _walk_scoped(node, state, in_subshell, on_node):
         for child in node.children:
             _walk_scoped(child, child_state, True, on_node)
         return
+    if node.kind == "redirected_statement":
+        _walk_redirected(node, state, in_subshell, on_node)
+        return
     for child in node.children:
         _walk_scoped(child, state, in_subshell, on_node)
     if node.kind == "redirect":
@@ -221,6 +224,28 @@ def _walk_scoped(node, state, in_subshell, on_node):
     on_node(node, state[0], in_subshell, words, raw_words)
     if words and words[0] == "cd":
         state[0] = _cd_target(words, raw_words, state[0])
+
+
+def _walk_redirected(node, state, in_subshell, on_node):
+    # Bash opens a redirect before its command runs, so a `cd` in that command does not move the redirect. The parser
+    # hangs the redirect of `a && b > f` on the whole list, though it belongs to `b` alone.
+    body = next((child for child in node.children if child.field == "body"), None)
+    redirects = [child for child in node.children if child is not body]
+    while body is not None and body.kind == "list":
+        for child in body.children[:-1]:
+            _walk_scoped(child, state, in_subshell, on_node)
+        body = body.children[-1]
+    folder_before = state[0]
+    if body is not None:
+        _walk_scoped(body, state, in_subshell, on_node)
+    for redirect in redirects:
+        if redirect.kind != "heredoc":
+            _walk_scoped(redirect, [folder_before], in_subshell, on_node)
+            continue
+        # A heredoc node also holds the commands that follow it on its first line.
+        for child in redirect.children:
+            child_state = [folder_before] if child.kind == "redirect" else state
+            _walk_scoped(child, child_state, in_subshell, on_node)
 
 
 def has_substitution(node):

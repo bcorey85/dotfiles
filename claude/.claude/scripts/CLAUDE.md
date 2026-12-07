@@ -33,6 +33,7 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 - Shared clones (several sessions commit in one index): `lib/shared_clones.py` (`is_shared_clone`, `CLAUDE_SHARED_CLONES`).
 - Which live session wrote a repo's dirty files (a transcript write on a dirty path after a cutoff commit: HEAD, or a start record's head): `lib/dirty_writers.py` (`dirty_writers`, `holder_with_paths`). Never name a holder by working folder alone.
 - What a `git commit` names, and whether it commits the whole index: `lib/commit_pathspec.py` (`is_bare_commit`).
+- The /fix code-fork's hand-back order (launch before the first coder, packet after the last launch, the no-review and no-reply marker lines `NO_REVIEW_PREFIX` and `NO_REPLY_PREFIX`): `lib/fix_fork_review.py`. The Aikido target spec and its dedupe: `lib/aikido_targets.py`. The fix launch's source values, the flags only a fix run holds and their relaunch form (`FIX_SOURCES`, `FIX_ONLY_FLAGS`, `relaunch_args_for`): `review/review_launch.py`.
 - Ask outcome words (`accepted`, `rejected`) and the `phase_asks.py` ruling command: `lib/ask_outcome_words.py`, which imports nothing.
 - A lock held across processes: `lib/file_lock.py`. Never write a second flock helper.
 - Whether a process id is alive: `lib/process_group.py` `pid_is_alive`. Never call `os.kill(pid, 0)` elsewhere.

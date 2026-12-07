@@ -888,6 +888,54 @@ class ScopeGuardTest(unittest.TestCase):
         doc = self.repo / "docs/rule-anchors.md"
         return doc.read_text() if doc.exists() else None
 
+    def commit_test_notes(self):
+        (self.repo / "test_notes.py").write_text("def test_a():\n    pass\n")
+        git(self.repo, "add", "test_notes.py")
+        git(self.repo, "commit", "-qm", "tests")
+
+    def no_gate(self):
+        raise AssertionError("the gate ran")
+
+    def test_a_test_file_outside_the_scope_that_gains_lines_only_is_kept_noted_and_runs_no_gate(self):
+        self.commit_test_notes()
+        guard = self.guard(gate_passes=self.no_gate)
+        (self.repo / "test_notes.py").write_text("def test_a():\n    pass\n\ndef test_b():\n    pass\n")
+
+        guard.undo()
+
+        self.assertIn("def test_b", self.text("test_notes.py"))
+        self.assertIsNone(guard.stray_blocker)
+        self.assertIn("adding lines only; the loop kept: test_notes.py", review_loop_scope_guard.SCOPE_FAULTS[0])
+
+    def test_a_test_file_outside_the_scope_with_a_changed_line_is_put_back_with_a_blocker(self):
+        self.commit_test_notes()
+        guard = self.guard(gate_passes=lambda: True)
+        (self.repo / "test_notes.py").write_text("def test_a():\n    assert True\n")
+
+        guard.undo()
+
+        self.assertEqual(self.text("test_notes.py"), "def test_a():\n    pass\n")
+        self.assertIn("test_notes.py", guard.stray_blocker)
+
+    def test_an_added_test_file_stays_beside_a_needed_stray_and_the_other_stray_is_the_blocker(self):
+        self.commit_test_notes()
+
+        def gate_passes():
+            return self.doc_state() == DOC_REWRITTEN
+
+        guard = self.guard(gate_passes=gate_passes)
+        (self.repo / "test_notes.py").write_text("def test_a():\n    pass\n\ndef test_b():\n    pass\n")
+        (self.repo / "docs/rule-anchors.md").write_text(DOC_REWRITTEN)
+        (self.repo / "tests.py").write_text("t = 2\n")
+
+        guard.undo()
+
+        self.assertIn("def test_b", self.text("test_notes.py"))
+        self.assertEqual(self.text("docs/rule-anchors.md"), DOC_REWRITTEN)
+        self.assertEqual(self.text("tests.py"), "t = 1\n")
+        self.assertIn("tests.py", guard.stray_blocker)
+        self.assertNotIn("test_notes.py", guard.stray_blocker)
+
     def test_a_file_the_gate_needs_is_kept_and_noted_as_needed(self):
         guard = self.undo_with_gate(False, True)
 
@@ -1283,6 +1331,24 @@ class ScopeGuardLoopTest(loop_tests.ReviewLoopHarness, unittest.TestCase):
         self.assertIn("notes.py", packet["files_touched"])
         self.assertIn("that the fix needs", packet["tool_fault"])
         self.assertIn("notes.py", packet["tool_fault"])
+
+    def test_a_test_appended_to_an_out_of_scope_test_file_stays_and_counts_as_touched(self):
+        before = "def test_a():\n    pass\n"
+        after = before + "\ndef test_b():\n    pass\n"
+        self.commit_files({"test_notes.py": before})
+        completed = self.run_script({
+            "code-reviewer": [{"result": loop_tests.FIX_REVIEW}, {"result": loop_tests.CLEAN_REVIEW},
+                              {"result": loop_tests.CLEAN_REVIEW}],
+            "coder": [{"result": "Fixed 1.", "edits": {"app.py": loop_tests.APP_FIXED, "test_notes.py": after}}],
+            "closure": [{"result": loop_tests.CLOSED}],
+        })
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual((self.repo / "test_notes.py").read_text(), after)
+        _, packet = self.stored_packet()
+        self.assertNotEqual(packet["status"], "critical-blocker")
+        self.assertIn("test_notes.py", packet["files_touched"])
+        self.assertIn("adding lines only; the loop kept: test_notes.py", packet["tool_fault"])
 
     def test_a_fix_pass_edit_outside_the_review_diff_is_put_back_and_the_packet_names_it(self):
         completed = self.run_script({

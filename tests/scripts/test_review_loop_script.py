@@ -6854,7 +6854,8 @@ class RunNotesLoopTest(ReviewLoopHarness, unittest.TestCase):
             self.assertNotIn(self.HEADING, prompt)
 
         runs = [(start_loop_dir("--run-notes", str(notes_file)), [], 0)]
-        second, coders = coder_prompts(["--fix", str(findings), "--run-notes", str(notes_file)])
+        second, coders = coder_prompts(["--fix", str(findings), "--source", "conversation", "--run-notes",
+                                         str(notes_file)])
         runs.append((second, coders, 1))
         relaunch_args = json.loads((second / "launch.json").read_text())["relaunch_args"]
         third, third_coders = coder_prompts(["--fix", str(findings), *relaunch_args])

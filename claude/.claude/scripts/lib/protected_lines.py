@@ -1,8 +1,10 @@
 """protected_lines.py: put selected lines of a text back after a later edit changed them, and keep every other edit.
 
 It knows nothing about what the lines mean: the caller names the 1-based line numbers of the earlier text to protect.
-`changed_line_ranges` gives the changed stretches of both texts; `changed_stretches` filters it to the first text's.
-`lines_rewritten_in_place` says whether replaced lines are rewrites of their old lines."""
+`changed_line_ranges` gives the changed stretches of both texts.
+`changed_stretches` gives the first text's removed or rewritten ones.
+`lines_rewritten_in_place` says whether replaced lines are rewrites of their old lines. `adds_lines_only` says whether
+the second text only inserted lines into the first."""
 import difflib
 import typing
 
@@ -92,6 +94,14 @@ def changed_line_ranges(before_text, after_text):
     0-based line indexes, exclusive ends, tag one of `insert`, `delete` or `replace`. [] for equal texts."""
     _before_lines, _after_lines, opcodes = line_opcodes(before_text, after_text)
     return [opcode for opcode in opcodes if opcode[0] != "equal"]
+
+
+def adds_lines_only(before_text, after_text):
+    """True when `after_text` is `before_text` with lines inserted and nothing removed or rewritten. Lines are
+    compared without their line ends, so a change to line ends alone is no insert and returns False."""
+    matcher = difflib.SequenceMatcher(None, before_text.splitlines(), after_text.splitlines(), autojunk=False)
+    tags = [opcode[0] for opcode in matcher.get_opcodes() if opcode[0] != "equal"]
+    return bool(tags) and all(tag == "insert" for tag in tags)
 
 
 def changed_stretches(before_text, after_text):

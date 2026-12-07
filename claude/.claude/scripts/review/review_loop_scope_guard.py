@@ -3,12 +3,17 @@ each coder pass the loop puts back every tracked or untracked file (not a gitign
 before it, that the pass's scope does not hold and that no finding of the pass names, and notes which. A file the
 pass created stays. The guard does not undo a commit the coder makes during the pass: the work tree and index go
 back, HEAD keeps the commit. A put-back file is then judged by the pass's gate: one the fix needs (the gate fails
-without it and passes with it) is kept; for any other the guard sets `stray_blocker`, which stops the loop."""
+without it and passes with it) is kept; for any other the guard sets `stray_blocker`, which stops the loop. A test
+file outside the scope that the pass only added lines to is kept and noted before the gate judges anything, and no
+later put-back touches it; a test file with a changed or removed line goes through the gate judge like any other."""
 import pathlib
+import sys
 import typing
 
 import file_backup
+import protected_lines
 import script_utils
+import source_paths
 import worktree_snapshot
 from review_loop_ruled_out import BACKUP_FOLDER
 
@@ -101,6 +106,8 @@ class ScopeGuard:
         self.stray_blocker = None
         # The strays `keep_needed_files` has copied back, so a failure partway names which carry the pass's bytes.
         self.restored_strays = []
+        # The test files the pass only added lines to: kept, so no put-back step touches them again.
+        self.kept_paths = set()
 
     def keep_bytes_of(self, paths):
         """Copies the work tree bytes of `paths` under the put-back folder, before the guard overwrites them. Returns
@@ -115,7 +122,8 @@ class ScopeGuard:
 
     def put_back_dirty_files(self):
         """Copies each dirty file the pass changed back from the backup, keeping the bytes it overwrites."""
-        overwritten = self.keep_bytes_of(file_backup.saved_paths_that_differ(self.backup))
+        differing = file_backup.saved_paths_that_differ(self.backup)
+        overwritten = self.keep_bytes_of([path for path in differing if path not in self.kept_paths])
         # One path at a time, so a copy that fails partway still leaves the paths already put back noted.
         for path in overwritten:
             self.put_back_paths.update(file_backup.restore_paths(self.backup, [path]))
@@ -146,7 +154,7 @@ class ScopeGuard:
     def changed_clean_files(self):
         """The tracked files that were clean before the pass, differ from `head` now and the pass may not change."""
         changed_now = paths_differing_from_head(self.repo, self.head, "--diff-filter=MDT")
-        changed = changed_now - self.dirty_before
+        changed = changed_now - self.dirty_before - self.kept_paths
         return sorted(path for path in changed if not self.scope.holds(path))
 
     def put_back_clean_files(self):
@@ -230,14 +238,36 @@ class ScopeGuard:
         self.current_step = KEEP_NEEDED_STEP
         return needed
 
-    def keep_files_as_needed(self, needed):
-        """Restores the pass's state of `needed` strays, which stay, and notes them."""
+    def only_adds_lines(self, path):
+        """Whether the pass only inserted lines into `path`: the work tree holds its pre-pass text (the put-back
+        restored it) and the put-back folder its pass text. A file that is not strict UTF-8, or whose pass copy is
+        missing, is not an addition; a file with no pre-pass text reads as empty."""
+        before_file = self.repo / path
+        try:
+            pass_text = (self.put_back_dir / path).read_text(encoding="utf-8")
+            before_text = before_file.read_text(encoding="utf-8") if before_file.is_file() else ""
+        except (OSError, UnicodeDecodeError) as error:
+            print(f"scope guard: {path} not compared as an addition: {error}", file=sys.stderr)
+            return False
+        return protected_lines.adds_lines_only(before_text, pass_text)
+
+    def keep_added_test_files(self, strays):
+        """Keeps and notes each stray that is a test file the pass only added lines to. Returns the other strays."""
+        added = [path for path in strays
+                 if path not in self.deleted_paths and source_paths.is_test_path(path) and self.only_adds_lines(path)]
+        if not added:
+            return strays
+        lead = f"{self.role} changed test files outside the review scope by adding lines only; the loop kept: "
+        self.keep_files_as_needed(added, lead)
+        return [path for path in strays if path not in added]
+
+    def keep_files_as_needed(self, needed, lead):
+        """Restores the pass's state of `needed` strays, which stay, and notes them: `lead`, then the files."""
         self.current_step = KEEP_NEEDED_STEP
         self.restore_pass_state(needed)
         self.put_back_paths.difference_update(needed)
-        note = (f"{self.role} changed files outside the review scope that the fix needs (the gate "
-                "fails with each of them put back alone and passes with every stray restored); the loop kept: "
-                + ", ".join(needed))
+        self.kept_paths.update(needed)
+        note = lead + ", ".join(needed)
         # Only the work tree bytes of a kept file are copied back; its replaced index blob is the only record of what
         # the pass staged.
         kept_blobs = [f"{path}={self.replaced_blobs[path]}" for path in needed if path in self.replaced_blobs]
@@ -252,6 +282,7 @@ class ScopeGuard:
         judged alone (see `needed_strays`); the needed ones stay, noted, and the loop stops over the rest. Otherwise
         they go back again and the loop stops. With no gate that runs, it stops too."""
         strays = self.stray_files()
+        strays = self.keep_added_test_files(strays)
         if not strays:
             return
         self.current_step = KEEP_NEEDED_STEP
@@ -279,7 +310,9 @@ class ScopeGuard:
                 strays, "the gate fails without all of {it} but passes with any one of {it} put back")
             return
         not_needed = [path for path in strays if path not in needed]
-        self.keep_files_as_needed(needed)
+        lead = (f"{self.role} changed files outside the review scope that the fix needs (the gate "
+                "fails with each of them put back alone and passes with every stray restored); the loop kept: ")
+        self.keep_files_as_needed(needed, lead)
         if not_needed:
             self.stray_blocker = self.stray_blocker_text(not_needed, "the gate passes with {each} put back alone")
 

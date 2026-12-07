@@ -125,6 +125,8 @@ class ReviewLaunchTest(unittest.TestCase):
     def run_launch(self, *flags, repo=None, env_overrides=None, detach=True, edit_readme=True):
         repo = repo or self.repo
         detach_flags = ["--detach"] if detach else []
+        if "--fix" in flags and "--source" not in flags:
+            flags = (*flags, "--source", "conversation")
         if edit_readme:
             (repo / "README.md").write_text(f"hi, edited {time.monotonic()}\n")
         environment = {**self.launch_environment(), **(env_overrides or {})}
@@ -154,6 +156,24 @@ class ReviewLaunchTest(unittest.TestCase):
         loop_dir = self.loop_dirs(self.repo)[-1]
         self.assertEqual((loop_dir / "handoff.txt").read_text(), HANDOFF)
         self.assertTrue((loop_dir / "findings.json").is_file())
+
+    def test_a_fix_launch_names_its_source_and_a_handoff_source_needs_a_handoff(self):
+        fix_file, handoff_file = self.write_inputs(self.run_folder)
+        with self.assertRaises(review_launch.LaunchError) as raised:
+            review_launch.launch_arguments(["--fix", str(fix_file)])
+        self.assertIn("--source", str(raised.exception))
+        with self.assertRaises(review_launch.LaunchError) as raised:
+            review_launch.launch_arguments(["--fix", str(fix_file), "--source", "handoff"])
+        self.assertIn("--handoff", str(raised.exception))
+        options = review_launch.launch_arguments(
+            ["--fix", str(fix_file), "--source", "handoff", "--handoff", str(handoff_file)])
+        self.assertEqual(options.source, "handoff")
+
+    def test_a_review_launch_refuses_the_fix_only_flags_and_a_relaunch_of_one_drops_them(self):
+        with self.assertRaises(review_launch.LaunchError):
+            review_launch.launch_arguments(["--source", "conversation"])
+        relaunch = ["--source", "conversation", "--aikido", "a.ts:1=2", "--pr", "7", "--lane", "code"]
+        self.assertEqual(review_launch.relaunch_args_for([], relaunch), ["--lane", "code"])
 
     def test_a_launch_in_a_resume_run_lets_the_stop_write_pass_the_resume_gate(self):
         resume_review_gate.record_resume(self.run_folder, self.repo)
@@ -872,7 +892,8 @@ class ReviewLaunchTest(unittest.TestCase):
                 mock.patch.object(review_launch, "fix_run_findings", return_value=left_out), \
                 contextlib.redirect_stdout(io.StringIO()) as stdout, \
                 self.assertRaises(review_launch.LaunchError) as raised:
-            review_launch.command_launch(["--detach", "--repo", str(self.repo), "--fix", str(fix_file)],
+            review_launch.command_launch(["--detach", "--repo", str(self.repo), "--fix", str(fix_file),
+                                          "--source", "conversation"],
                                          str(self.loop_stub))
 
         self.assertIn("was left out", str(raised.exception))
@@ -1238,7 +1259,8 @@ class ReviewLaunchTest(unittest.TestCase):
         findings_file = self.temp_root / "one-finding.md"
         findings_file.write_text("- README.md:1 only bug\n")
         for flag in ("--user-ruled", "--session-ruled"):
-            options = review_launch.launch_arguments(["--fix", str(findings_file), flag, "3"])
+            arguments = ["--fix", str(findings_file), "--source", "conversation", flag, "3"]
+            options = review_launch.launch_arguments(arguments)
             with self.assertRaises(review_launch.LaunchError) as raised:
                 review_launch.fix_run_findings(options, self.repo)
             self.assertIn(f"{flag} 3 names no finding", str(raised.exception))
@@ -1328,6 +1350,7 @@ class UserRuledHeaderTest(unittest.TestCase):
 
     def test_a_relaunch_keeps_the_ci_gate_when_one_is_set(self):
         options = argparse.Namespace(base="", fast=False, deep=False, tests=[], lane="code", ci_gate="run-42",
+                                     source="", aikido_targets=[], pr="",
                                      skip_gates=[])
 
         args = review_launch.relaunch_args(options, pathlib.Path("repo"), [], pathlib.Path("handoff.md"))
@@ -1356,6 +1379,7 @@ class UserRuledHeaderTest(unittest.TestCase):
 
     def test_a_relaunch_keeps_the_skip_gate_when_one_is_set(self):
         options = argparse.Namespace(base="", fast=False, deep=False, tests=[], lane="code", ci_gate="",
+                                     source="", aikido_targets=[], pr="",
                                      skip_gates=["full-check"])
 
         args = review_launch.relaunch_args(options, pathlib.Path("repo"), [], pathlib.Path("handoff.md"))
@@ -1365,6 +1389,7 @@ class UserRuledHeaderTest(unittest.TestCase):
 
     def test_a_relaunch_adds_no_ci_gate_flag_when_none_is_set(self):
         options = argparse.Namespace(base="", fast=False, deep=False, tests=[], lane="code", ci_gate="",
+                                     source="", aikido_targets=[], pr="",
                                      skip_gates=[])
 
         args = review_launch.relaunch_args(options, pathlib.Path("repo"), [], pathlib.Path("handoff.md"))

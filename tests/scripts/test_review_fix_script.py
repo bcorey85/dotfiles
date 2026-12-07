@@ -241,6 +241,8 @@ class ReviewFixScriptTest(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def packet(self, text, *flags, skill="review", **extra):
+        if skill == "fix" and "--source" not in flags and "--launch" not in flags:
+            flags = ("--source", "conversation", *flags)
         return self.run_script(["packet", "--skill", skill, *flags], text, **extra)
 
     def false_clean_reason(self):
@@ -2237,6 +2239,34 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("body=Not fixed in this pass: converged — cap?", posts[2])
         self.assertIn("### Aikido replies", output)
 
+    def test_a_later_packet_never_reposts_an_aikido_reply_already_sent_but_posts_a_new_one(self):
+        self.packet(CONVERGED, "--aikido", "src/orders.ts:42=111", skill="fix")
+        other = packet_text(CONVERGED_FIELDS, ask=[ask_entry("pick a cap", "src/c.ts:4")])
+        code, output = self.packet(other, "--aikido", "src/orders.ts:42=111", "--aikido", "src/a.ts:9=222",
+                                   skill="fix")
+        self.assertEqual(code, 0, output)
+        posts = [call for call in self.gh_log.read_text().splitlines() if call.startswith("api")]
+        self.assertEqual(len(posts), 2)
+        self.assertIn("comments/111/replies", posts[0])
+        self.assertIn("comments/222/replies", posts[1])
+
+    def test_a_later_packet_posts_a_follow_up_when_the_aikido_outcome_changes(self):
+        capped = packet_text(CONVERGED_FIELDS, ask=[ask_entry("pick a cap", "src/orders.ts:42")], fixed=[])
+        self.packet(capped, "--aikido", "src/orders.ts:42=111", skill="fix")
+        self.packet(CONVERGED, "--aikido", "src/orders.ts:42=111", skill="fix")
+        self.packet(CONVERGED, "--aikido", "src/orders.ts:42=111", skill="fix")
+        posts = [call for call in self.gh_log.read_text().splitlines() if call.startswith("api")]
+        self.assertEqual(len(posts), 2, posts)
+        self.assertIn("body=Not fixed", posts[0])
+        self.assertIn("body=Fixed", posts[1])
+
+    def test_a_later_packet_with_no_entry_for_a_fixed_aikido_comment_posts_nothing(self):
+        self.packet(CONVERGED, "--aikido", "src/orders.ts:42=111", skill="fix")
+        other = packet_text(CONVERGED_FIELDS, ask=[ask_entry("pick a cap", "src/c.ts:4")], fixed=[])
+        self.packet(other, "--aikido", "src/orders.ts:42=111", skill="fix")
+        posts = [call for call in self.gh_log.read_text().splitlines() if call.startswith("api")]
+        self.assertEqual(len(posts), 1, posts)
+
     def test_aikido_reply_failure_is_reported_and_does_not_stop_the_render(self):
         code, output = self.packet(CONVERGED, "--aikido", "src/orders.ts:42=111", skill="fix", GH_EXIT="1")
         self.assertEqual(code, 0, output)
@@ -2974,6 +3004,8 @@ class ReviewFixScriptTest(unittest.TestCase):
         return stub
 
     def launch(self, *flags, message=CONVERGED, **extra):
+        if "--fix" in flags and "--source" not in flags:
+            flags = (*flags, "--source", "conversation")
         (self.repo / "README.md").write_text("hi, edited\n")
         return self.run_script(["launch", *flags], REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(message)), **extra)
 
@@ -3151,10 +3183,11 @@ class ReviewFixScriptTest(unittest.TestCase):
         findings.write_text("- README.md:1 the greeting is wrong\n  and too short\n\n- README.md:2 second\n")
         code, output = self.launch("--fix", str(findings), "--no-review")
         self.assertEqual(code, 0, output)
-        self.assertIn("packet --skill fix --lane code", output.splitlines()[-1])
+        self.assertIn("packet --skill fix --source conversation --lane code", output.splitlines()[-1])
 
         loop_dir, prompt, packet_args = self.launched_run()
-        self.assertEqual(packet_args, ["--skill", "fix", "--lane", "code", "--launch", str(loop_dir / "launch.json")])
+        self.assertEqual(packet_args, ["--skill", "fix", "--source", "conversation", "--lane", "code", "--launch",
+                                       str(loop_dir / "launch.json")])
         findings_json = loop_dir / "findings.json"
         self.assertIn("mode: fix-first\ncaller: fix\nlane: code\n", prompt)
         self.assertIn(f"findings: {findings_json}\nno-review: yes\n", prompt)
@@ -3173,6 +3206,80 @@ class ReviewFixScriptTest(unittest.TestCase):
         packet_args = shlex.split(output.splitlines()[-1].split("`")[1])[2:]
         launch_file = pathlib.Path(packet_args[packet_args.index("--launch") + 1])
         return packet_args, launch_file
+
+    def reply_posts(self):
+        calls = self.gh_log.read_text().splitlines() if self.gh_log.exists() else []
+        return [call for call in calls if call.startswith("api")]
+
+    def test_a_fix_launch_with_aikido_and_pr_posts_the_reply_through_the_printed_packet_command(self):
+        home = str(self.temp_root / "home")
+        packet_args, _launch_file = self.launched_fix_packet_args(
+            "--aikido", "src/orders.ts:42=111", "--pr", "12", message=CONVERGED)
+        code, output = self.run_script(packet_args, HOME=home)
+        self.assertEqual(code, 0, output)
+        posts = self.reply_posts()
+        self.assertEqual(len(posts), 1, output)
+        self.assertIn("repos/acme/web/pulls/12/comments/111/replies", posts[0])
+
+    def test_the_same_comment_at_the_launch_and_at_the_packet_posts_one_reply(self):
+        home = str(self.temp_root / "home")
+        packet_args, _launch_file = self.launched_fix_packet_args(
+            "--aikido", "src/orders.ts:42=111", "--pr", "12", message=CONVERGED)
+        code, output = self.run_script([*packet_args, "--aikido", "src/orders.ts:42=111"], HOME=home)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(len(self.reply_posts()), 1, output)
+
+    def test_a_fix_launch_without_a_source_exits_2(self):
+        findings = self.temp_root / "findings.md"
+        findings.write_text("- README.md:1 the greeting is wrong\n")
+        (self.repo / "README.md").write_text("hi, edited\n")
+        code, output = self.run_script(["launch", "--fix", str(findings)], HOME=str(self.temp_root / "home"),
+                                       REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
+        self.assertEqual(code, 2, output)
+        self.assertIn("--source", output)
+
+    def test_a_handoff_source_without_a_handoff_exits_2(self):
+        findings = self.temp_root / "findings.md"
+        findings.write_text("- README.md:1 the greeting is wrong\n")
+        (self.repo / "README.md").write_text("hi, edited\n")
+        code, output = self.run_script(["launch", "--fix", str(findings), "--source", "handoff"],
+                                       HOME=str(self.temp_root / "home"),
+                                       REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
+        self.assertEqual(code, 2, output)
+        self.assertIn("--handoff", output)
+
+    def test_a_packet_over_a_launch_record_with_no_source_exits_2_until_it_names_one(self):
+        home = str(self.temp_root / "home")
+        packet_args, launch_file = self.launched_fix_packet_args(message=CONVERGED)
+        record = json.loads(launch_file.read_text())
+        record["packet_args"] = [word for index, word in enumerate(record["packet_args"])
+                                 if word != "--source" and record["packet_args"][index - 1] != "--source"]
+        launch_file.write_text(json.dumps(record))
+        stripped_args = [word for index, word in enumerate(packet_args)
+                         if word != "--source" and packet_args[index - 1] != "--source"]
+        code, output = self.run_script(stripped_args, HOME=home)
+        self.assertEqual(code, 2, output)
+        code, output = self.run_script([*stripped_args, "--source", "conversation"], HOME=home)
+        self.assertEqual(code, 0, output)
+
+    def test_decide_adopt_after_a_fix_launch_prints_a_review_launch_line_with_no_fix_only_flag_that_runs(self):
+        home = str(self.temp_root / "home")
+        held = json.dumps({**CONVERGED_FIELDS, "plan_impacts": [HELD_IMPACT]})
+        packet_args, _launch_file = self.launched_fix_packet_args(
+            "--aikido", "src/orders.ts:42=111", "--pr", "12", message=held)
+        code, output = self.run_script(packet_args, HOME=home)
+        self.assertEqual(code, 0, output)
+        code, output = self.run_script(["decide", "adopt", "--by", "user", "--ruling", "yes"], HOME=home)
+        self.assertEqual(code, 0, output)
+        launch_lines = [line for line in output.splitlines() if line.startswith(LAUNCH_COMMAND)]
+        self.assertEqual(len(launch_lines), 1, output)
+        launch_words = shlex.split(launch_lines[0])[2:]
+        for flag in ("--aikido", "--pr", "--source"):
+            self.assertNotIn(flag, launch_words)
+        (self.repo / "README.md").write_text("hi, edited again\n")
+        code, output = self.run_script(launch_words, HOME=home,
+                                       REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))
+        self.assertEqual(code, 0, output)
 
     def packet_of_fix_launch(self, *launch_flags, skipped_fp=None, ask=None,
                              finding="README.md:1 the greeting is wrong"):
@@ -3810,6 +3917,14 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertIn("done The user changed it", findings)
         self.assertTrue(findings.endswith("make this change in its place: first line second line\n"), findings)
 
+    def test_an_asks_done_fix_relaunch_of_a_launch_that_had_a_handoff_launches_with_the_handoff_source(self):
+        home = str(self.temp_root / "home")
+        code, output = self.answer_asks_of_a_launched_review(home, "accepted", "rejected")
+        self.assertEqual(code, 0, output)
+        launch_line = output.splitlines()[-1]
+        launch_words = shlex.split(launch_line)[2:]
+        self.assertEqual(launch_words[launch_words.index("--source") + 1], "handoff")
+
     def test_an_accepted_ask_relaunches_the_review_as_a_fix_run_whose_converged_hand_back_earns_commit_credit(self):
         home = str(self.temp_root / "home")
         code, output = self.answer_asks_of_a_launched_review(home, "accepted", "rejected")
@@ -3823,7 +3938,7 @@ class ReviewFixScriptTest(unittest.TestCase):
         self.assertEqual(shlex.split(launch_line)[2:], [
             "launch", "--fix", str(findings_file), "--user-ruled", "1", "--iter", "1", "--repo",
             str(self.repo.resolve()), "--file", "README.md", "--lane", "none", "--handoff",
-            str(first_loop / "handoff.txt"), "--detach"])
+            str(first_loop / "handoff.txt"), "--source", "handoff", "--detach"])
 
         code, output = self.run_script(shlex.split(launch_line)[2:], HOME=home,
                                        REVIEW_FIX_LOOP_SCRIPT=str(self.loop_stub(CONVERGED)))

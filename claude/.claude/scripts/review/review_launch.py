@@ -36,6 +36,7 @@ import time
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
+import aikido_targets
 import code_wait
 import handback_hook
 import handback_store
@@ -125,6 +126,12 @@ def launch_parser():
     parser.add_argument("--repo", help="absolute path of the repo to review, when it is not the cwd's repo")
     parser.add_argument("--fix", metavar="FINDINGS_FILE",
                         help="fix-first: the fix coder applies these findings, then the loop reviews")
+    parser.add_argument("--source", choices=FIX_SOURCES,
+                        help=f"with --fix (required): where the findings came from; {HANDOFF_SOURCE} needs --handoff")
+    parser.add_argument("--aikido", action="append", default=[], metavar="SPEC",
+                        help="with --fix (repeatable): an Aikido PR comment to reply to, "
+                             "`<path>:<line>=<numeric comment id>`; it rides in the packet command")
+    parser.add_argument("--pr", metavar="N", help="with --fix: the PR number the Aikido comments are on")
     parser.add_argument("--also-fix", metavar="FINDINGS_FILE",
                         help="with --fix: more findings for the fix coder, in the same format; they come after "
                              "the --fix findings, so --user-ruled and --session-ruled numbers stay valid")
@@ -177,6 +184,27 @@ def launch_parser():
     return parser
 
 
+def check_fix_only_options(options):
+    """Stops a launch whose --source, --aikido or --pr has no --fix to belong to, or whose --fix names no usable source.
+    Sets `options.aikido_targets` to the parsed targets, each comment id once."""
+    options.aikido_targets = []
+    if not options.fix:
+        for flag, given in (("--source", options.source), ("--aikido", options.aikido), ("--pr", options.pr)):
+            if given:
+                raise LaunchError(f"{flag} needs --fix: only a fix run takes it")
+        return
+    if not options.source:
+        raise LaunchError("--fix needs --source conversation|cc|handoff: say where the findings came from")
+    if options.source == HANDOFF_SOURCE and not options.handoff:
+        raise LaunchError("--source handoff needs --handoff <file>: the findings did not come from a handoff file")
+    if options.pr is not None and not options.pr.isdigit():
+        raise LaunchError(f"--pr {options.pr!r} is not a PR number")
+    try:
+        options.aikido_targets = aikido_targets.parse_targets(options.aikido)
+    except aikido_targets.AikidoSpecError as error:
+        raise LaunchError(str(error)) from error
+
+
 def launch_arguments(argv):
     options = launch_parser().parse_args(argv)
     if options.no_review and not options.fix:
@@ -187,6 +215,7 @@ def launch_arguments(argv):
         raise LaunchError("--user-ruled needs --fix: only a fix run applies findings the user accepted")
     if options.session_ruled and not options.fix:
         raise LaunchError("--session-ruled needs --fix: only a fix run applies findings a session ruled on")
+    check_fix_only_options(options)
     if options.iter < 0:
         raise LaunchError(f"--iter {options.iter} is negative; expected the rounds an earlier run used")
     if options.fix_rounds < 0:
@@ -456,11 +485,23 @@ def handoff_text(options, paths, findings, base):
     return DEFAULT_HANDOFF
 
 
+def fix_only_args(options):
+    """The `--source`, `--aikido` and `--pr` flags of a fix launch, in the order of FIX_ONLY_FLAGS."""
+    args = []
+    if options.source:
+        args += ["--source", options.source]
+    for target in options.aikido_targets:
+        args += ["--aikido", aikido_targets.spec_of(target)]
+    if options.pr:
+        args += ["--pr", options.pr]
+    return args
+
+
 def packet_args(options, launch_file):
     args = [reviewer_dispatch.SKILL_FLAG, options.skill]
     if options.base:
         args += ["--scope", review_scope_names.SCOPE_BRANCH_EXIT]
-    return [*args, "--lane", options.lane, "--launch", str(launch_file)]
+    return [*args, *fix_only_args(options), "--lane", options.lane, "--launch", str(launch_file)]
 
 
 def relaunch_args(options, repo, paths, handoff_file, ruled_out=(), plan="", run_notes_copy=None):
@@ -489,7 +530,68 @@ def relaunch_args(options, repo, paths, handoff_file, ruled_out=(), plan="", run
         args += ["--test", test_command]
     if run_notes_copy:
         args += ["--run-notes", str(run_notes_copy)]
-    return [*args, "--lane", options.lane, "--handoff", str(handoff_file)]
+    return [*args, *fix_only_args(options), "--lane", options.lane, "--handoff", str(handoff_file)]
+
+
+def relaunch_args_for(lead_args, args):
+    """The relaunch flags `args` for a run that starts with `lead_args`. A run with no `--fix` drops every
+    FIX_ONLY_FLAGS flag with its value. A fix run whose flags hold no `--source` gets `--source handoff`: relaunch
+    flags always end with `--handoff`."""
+    if "--fix" in lead_args:
+        if "--source" in args:
+            return list(args)
+        return [*args, "--source", HANDOFF_SOURCE]
+    kept = list(args)
+    for flag in FIX_ONLY_FLAGS:
+        while flag in kept:
+            kept, _value = script_utils.pop_option(kept, flag)
+    return kept
+
+
+class FixOnlyValues(NamedTuple):
+    source: str | None
+    aikido: list
+    pr: str | None
+
+
+def single_value(flag, values):
+    """The one distinct value of a repeatable flag, None when not given; two distinct values are a LaunchError."""
+    distinct = list(dict.fromkeys(values))
+    if len(distinct) > 1:
+        raise LaunchError(f"{flag} was given {len(distinct)} different values: {', '.join(distinct)}")
+    return distinct[0] if distinct else None
+
+
+def add_fix_only_flags(parser):
+    """Declare the repeatable `--source`, `--aikido` and `--pr` flags on parser."""
+    parser.add_argument("--source", action="append", default=[], choices=FIX_SOURCES)
+    parser.add_argument("--aikido", action="append", default=[])
+    parser.add_argument("--pr", action="append", default=[])
+
+
+def fix_only_values(args):
+    """The `--source`, `--aikido` and `--pr` values in the packet flags `args`; a repeated flag with two different
+    values is a LaunchError."""
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    add_fix_only_flags(parser)
+    parsed, _other = parser.parse_known_args(args)
+    pr = single_value("--pr", parsed.pr)
+    if pr is not None and not pr.isdigit():
+        raise LaunchError(f"--pr {pr!r} is not a PR number")
+    return FixOnlyValues(single_value("--source", parsed.source), parsed.aikido, pr)
+
+
+def read_packet_args(launch_file):
+    """The packet flags a launch record holds, empty for a record with none."""
+    return read_launch_list(launch_file, reviewer_dispatch.PACKET_ARGS_KEY, default=[])
+
+
+def read_launch_list(launch_file, key, **options):
+    """The string list a launch record holds under key; a record that cannot give it stops the launch."""
+    try:
+        return reviewer_dispatch.read_string_list(launch_file, key, **options)
+    except reviewer_dispatch.ManifestError as error:
+        raise LaunchError(f"--launch {error}") from error
 
 
 def relaunch_args_with_files(args, paths):
@@ -532,10 +634,7 @@ def relaunch_args_with_handoff(args, handoff_file):
 
 def read_relaunch_args(launch_file):
     """The relaunch flags a launch record holds."""
-    try:
-        return reviewer_dispatch.read_string_list(launch_file, RELAUNCH_KEY)
-    except reviewer_dispatch.ManifestError as error:
-        raise LaunchError(f"--launch {error}") from error
+    return read_launch_list(launch_file, RELAUNCH_KEY)
 
 
 def ruled_texts(flag, numbers, findings):
@@ -551,10 +650,7 @@ def ruled_texts(flag, numbers, findings):
 def read_user_ruled(launch_file):
     """What a launch record says the user accepted: the list of finding texts, empty for none (also a record with no
     key)."""
-    try:
-        return reviewer_dispatch.read_string_list(launch_file, USER_RULED_RECORD_KEY, default=[])
-    except reviewer_dispatch.ManifestError as error:
-        raise LaunchError(f"--launch {error}") from error
+    return read_launch_list(launch_file, USER_RULED_RECORD_KEY, default=[])
 
 
 def remove_stale_run_folder_findings(repo):

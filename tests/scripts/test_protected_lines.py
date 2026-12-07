@@ -15,6 +15,14 @@ BEFORE = "# D\n\n- Ruled by the session.\n\n- plain note\n"
 
 
 class StretchHelpersTest(unittest.TestCase):
+    def test_adds_lines_only_is_true_for_inserts_and_false_for_any_other_change(self):
+        self.assertTrue(protected_lines.adds_lines_only("a\nb\n", "a\nx\nb\ny\n"))
+        self.assertTrue(protected_lines.adds_lines_only("a\nb", "a\nb\nc\n"))
+        self.assertFalse(protected_lines.adds_lines_only("a\nb\n", "a\nb\n"))
+        self.assertFalse(protected_lines.adds_lines_only("a\nb\n", "a\n"))
+        self.assertFalse(protected_lines.adds_lines_only("a\nb\n", "a\nc\nd\n"))
+        self.assertFalse(protected_lines.adds_lines_only("a\nb\n", "a\r\nb\r\n"))
+
     def test_entries_missing_counts_repeats(self):
         missing = protected_lines.entries_missing([(1, "a"), (2, "a"), (3, "b")], [(1, "a"), (2, "b")])
 

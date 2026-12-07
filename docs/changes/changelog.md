@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1393 changes
+1396 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -37,6 +37,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [The fix skill puts source and Aikido on the launch and hands back when every launch is refused](notes/2026-12-06-the-fix-skill-puts-source-and-aikido-on-the-launch.md) [skill/fix, skill/code] The fix skill passes source, Aikido comments and the PR to the launch, runs the printed packet command with only --escape added, and hands back the no-review and no-reply lines when every launch is refused.
+* [The review loop keeps lines a fix pass adds to a test file outside the review scope](notes/2026-12-06-the-review-loop-keeps-lines-a-fix-pass-adds-to-a.md) [script/review-loop-script] A fix pass that only adds lines to a test file outside the review scope keeps them, noted, with no stop.
+* [A /fix launch records its source and Aikido replies, and the printed packet command repeats them](notes/2026-12-06-a-fix-launch-records-its-source-and-aikido-replies.md) [script/review-fix, script/review-launch] A /fix launch takes the findings' source, each Aikido comment and the PR number, records them, and the packet command the wait prints posts the replies.
 * [Ignored plan files keep a lane's worktree and plan folders resolve in a repo that ignores docs/plans](notes/2026-11-30-ignored-plan-files-keep-a-lane-s-worktree-and-plan.md) [script/herdr-worktree-prune, script/resolve-task-dir] A worktree holding git-ignored plan files is kept on close or prune as untracked ones are, and --home prints the docs/plans path when git ignores it.
 * [The review loop gives the caller's run notes to every reviewer and fix coder](notes/2026-11-30-the-review-loop-gives-the-caller-s-run-notes-to.md) [agent/review-loop, skill/code] The review loop gives a /code run's notes to every reviewer and fix coder.
 * [read_jsonl keeps a row that holds a Unicode line separator](notes/2026-11-30-read-jsonl-keeps-a-row-that-holds-a-unicode-line.md) [script/script-utils] read_jsonl splits rows on the newline only, so a row that holds a raw U+2028, U+2029 or U+0085 is no longer lost.

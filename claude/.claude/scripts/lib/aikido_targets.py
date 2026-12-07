@@ -17,6 +17,17 @@ def parse_aikido(spec):
     return {"path": path, "line": line, "comment_id": comment_id.strip()}
 
 
+def spec_of(target):
+    """The `<path>:<line>=<comment id>` spec of a target; `parse_aikido` reads it back."""
+    return f"{target['path']}:{target['line']}={target['comment_id']}"
+
+
+def parse_targets(specs):
+    """The unique targets of the specs, in first-seen order. Raises AikidoSpecError for a bad spec or a comment id with
+    two locations."""
+    return unique_targets([parse_aikido(spec) for spec in specs])
+
+
 def unique_targets(targets):
     """The targets with each comment_id once, in first-seen order. One comment_id with two locations raises."""
     first_seen = {}

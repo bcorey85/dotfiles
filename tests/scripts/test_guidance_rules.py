@@ -5,6 +5,7 @@ import unittest
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import fix_fork_review
 import script_utils
 
 
@@ -111,6 +112,11 @@ class GuidanceRulesTest(unittest.TestCase):
     def test_code_reviews_every_phase_a_pure_move_too(self):
         self.assertIn("Run this review for every phase, a pure move or rename too.",
                       guidance_text("skills/code/SKILL.md"))
+
+    def test_fix_hands_back_the_no_review_and_no_reply_lines_when_every_launch_is_refused(self):
+        text = guidance_text("skills/fix/SKILL.md")
+        self.assertIn(fix_fork_review.NO_REVIEW_PREFIX, text)
+        self.assertIn(fix_fork_review.NO_REPLY_PREFIX, text)
 
     def test_pr_comments_hands_the_user_the_aikido_replies_as_one_line(self):
         text = guidance_text("skills/pr-comments/SKILL.md")

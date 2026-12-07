@@ -8,10 +8,13 @@ still judges.
       --scope branch-exit|standalone   scope of the rows of an ask with no row_identity (review: branch-exit with base=)
       --lane <lane>  lane of those rows and the escape rows (default none for review, code for fix); `ledger registry`
                      lists the allowed values
-      --source conversation|cc|handoff (fix) where the findings came from; escapes log only for conversation
+      --source conversation|cc|handoff (fix, required: from the launch record or here) where the findings came
+                     from; escapes log only for conversation. A packet whose record and command line name none exits 2
       --escape "file=<p>|class=<c>|severity=<s>|gate_missed=<g>|guard=<r>|desc=<one line>"   (fix, repeatable)
       --aikido "<path>:<line>=<comment_id>"                                                 (fix, repeatable)
       --pr <number>  (fix) the PR the Aikido comments are on; without it gh asks the current branch
+                     (--source, --aikido and --pr merge with the launch record's: a comment id named twice posts once,
+                     two different --source or --pr values exit 2)
       --plan <path>  the run's plan: a held plan impact that only rewords a criterion is adopted when the plan holds
                      a standing ruling that covers rewords (the packet command of a /code run carries it)
       --launch <launch.json>  the run's launch record, which `launch` adds to the packet command it prints; asks-done
@@ -24,7 +27,8 @@ still judges.
       A re-run on the same hand-back (the same stored row; the same text, for a packet on stdin) repeats no side
       effect: posted replies, logged escapes and hunk-notes are kept in the state. Two dispatches that return the
       same text are two runs.
-  review_fix.py launch [--repo <abs path>] [--fix <findings file> [--no-review] [--also-fix <findings file>]
+  review_fix.py launch [--repo <abs path>] [--fix <findings file> --source conversation|cc|handoff [--no-review]
+                       [--also-fix <findings file>] [--aikido <path>:<line>=<id>]... [--pr <N>]
                        [--user-ruled <N>]... [--session-ruled <N>]...] [--base <ref>] [--plan <path>] [--file <path>]...
                        [--ruled-out <path>]... [--handoff <file>] [--test <cmd>]... [--ci-gate <run>] [--fast|--deep]
                        [--skip-gate <gate>]... [--run-notes <file>] [--iter N] [--fix-rounds N]
@@ -56,7 +60,8 @@ still judges.
                                          asks-done has logged and until its fix run launches (printed or not).
                                          `ACTION: launch-fix-run` when the run has no
                                          launch flags on record: the findings file is written and the line is
-                                         `review_fix.py launch --fix <file> [--user-ruled <N>]... --iter <n>
+                                         `review_fix.py launch --fix <file> [--user-ruled <N>]...
+                                         --source conversation --iter <n>
                                          [--fix-rounds <n>] [--post-cap-passes <kinds>]
                                          --repo <repo> --detach`. Both launch lines carry `--user-ruled <N>` for
                                          each finding N of the findings file whose ask the user answered
@@ -121,6 +126,7 @@ import pathlib
 import shlex
 import sys
 import time
+from typing import NamedTuple
 
 SIBLING_FOLDERS = (".", "../lib", "../code", "../telemetry")
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in SIBLING_FOLDERS]
@@ -135,7 +141,7 @@ import review_scope_names
 import review_user_ruled
 import script_utils
 import uncommitted_hunks
-from aikido_targets import AikidoSpecError, parse_aikido
+from aikido_targets import AikidoSpecError, parse_targets
 from ask_outcome_words import RELAY_USAGE
 from capped_review import CAP_REACHED
 from handback import FIX_REMOVED_CHANGE, PLAN_IMPACT_STATUS, PacketError, item_text
@@ -216,37 +222,46 @@ def parse_escape(spec):
 
 def aikido_targets_of(specs):
     try:
-        return [parse_aikido(spec) for spec in specs]
+        return parse_targets(specs)
     except AikidoSpecError as error:
         raise UsageError(str(error)) from error
 
 
-def packet_arguments(argv):
+def packet_parser():
     parser = argument_parser("packet")
     parser.add_argument("--skill", required=True, choices=["review", "fix"])
     parser.add_argument("--scope", default=review_scope_names.SCOPE_STANDALONE,
                         choices=[review_scope_names.SCOPE_BRANCH_EXIT, review_scope_names.SCOPE_STANDALONE])
     parser.add_argument("--lane")
-    parser.add_argument("--source", default=review_launch.HANDOFF_SOURCE, choices=review_launch.FIX_SOURCES)
+    review_launch.add_fix_only_flags(parser)
     parser.add_argument("--escape", action="append", default=[])
-    parser.add_argument("--aikido", action="append", default=[])
-    parser.add_argument("--pr")
     parser.add_argument("--launch")
     parser.add_argument("--plan", default="")
+    return parser
+
+
+def packet_arguments(argv):
+    parser = packet_parser()
     options = parser.parse_args(argv)
+    options.relaunch_args = []
+    options.user_ruled = []
+    packet_args = argv
+    try:
+        if options.launch:
+            recorded = review_launch.read_packet_args(options.launch)
+            options.relaunch_args = review_launch.read_relaunch_args(options.launch)
+            options.user_ruled = review_launch.read_user_ruled(options.launch)
+            packet_args = [*recorded, *argv]
+        options.source, options.aikido, options.pr = review_launch.fix_only_values(packet_args)
+    except review_launch.LaunchError as error:
+        raise UsageError(str(error)) from error
     options.plan_path = pathlib.Path(options.plan) if options.plan else None
     if options.plan_path is not None and not options.plan_path.is_file():
         raise UsageError(f"--plan {options.plan} does not exist")
-    options.relaunch_args = []
-    options.user_ruled = []
-    if options.launch:
-        try:
-            options.relaunch_args = review_launch.read_relaunch_args(options.launch)
-            options.user_ruled = review_launch.read_user_ruled(options.launch)
-        except review_launch.LaunchError as error:
-            raise UsageError(str(error)) from error
-    if options.pr is not None and not options.pr.isdigit():
-        raise UsageError(f"--pr {options.pr!r} is not a PR number")
+    if options.skill == "fix" and options.source is None:
+        raise UsageError("a fix packet needs --source conversation|cc|handoff: the packet got no launch "
+                         "record or the record names none, so name where the findings came from")
+    options.source = options.source or review_launch.HANDOFF_SOURCE
     options.lane = options.lane or ("code" if options.skill == "fix" else "none")
     options.escapes = [parse_escape(spec) for spec in options.escape]
     options.aikido_targets = aikido_targets_of(options.aikido)
@@ -401,20 +416,33 @@ def log_escapes(state, escapes, lane):
     return notes
 
 
+AIKIDO_FIXED = "fixed"
+AIKIDO_IGNORED = "ignored"
+AIKIDO_NOT_FIXED = "not fixed"
+AIKIDO_NO_ENTRY = "no entry"
+
+
+class AikidoReply(NamedTuple):
+    outcome: str
+    text: str
+
+
 def aikido_reply(target, packet):
     where = (script_utils.normalize_path(target["path"]), target["line"])
     named = f"{where[0]}:{where[1]}"
     for item in packet["fixed"]:
         if where in handback.entry_locations(item):
-            return f"Fixed — {one_line(item.get('finding', ''), 160)}"
+            return AikidoReply(AIKIDO_FIXED, f"Fixed — {one_line(item.get('finding', ''), 160)}")
     for item in packet["skipped_fp"]:
         if named in item_text(item, "item", "finding", "file_line") or where in handback.entry_locations(item):
-            return f"@AikidoSec ignore: {one_line(item.get('reason', 'no reason given'), 200)}"
+            reason = one_line(item.get("reason", "no reason given"), 200)
+            return AikidoReply(AIKIDO_IGNORED, f"@AikidoSec ignore: {reason}")
     for item in packet["findings_remaining"] + packet["ask"]:
         if where in handback.entry_locations(item):
             reason = item.get("question") or item.get("finding") or "open"
-            return f"Not fixed in this pass: {packet['status']} — {one_line(reason, 160)}"
-    return f"Not fixed in this pass: {packet['status']} — no matching entry in the packet"
+            reply_text = f"Not fixed in this pass: {packet['status']} — {one_line(reason, 160)}"
+            return AikidoReply(AIKIDO_NOT_FIXED, reply_text)
+    return AikidoReply(AIKIDO_NO_ENTRY, f"Not fixed in this pass: {packet['status']} — no matching entry in the packet")
 
 
 def pr_number_from_gh(gh):
@@ -422,16 +450,38 @@ def pr_number_from_gh(gh):
     return run_command([gh, "pr", "view", "--json", "number", "--jq", ".number"])
 
 
+def posted_line(stored):
+    """The reply line of an `aikido_posted` entry; an older entry is the line itself."""
+    if isinstance(stored, dict):
+        return stored["line"]
+    return stored
+
+
+def already_posted_outcome(target, posted, reply):
+    """Whether `posted` holds a reply for this comment id that this packet need not replace: the same outcome, or a
+    packet with no entry for the comment (a relaunch whose packet holds only some findings)."""
+    stored = posted.get(target["comment_id"])
+    if stored is None:
+        return False
+    if reply.outcome == AIKIDO_NO_ENTRY:
+        return True
+    stored_outcome = stored.get("outcome") if isinstance(stored, dict) else None
+    return stored_outcome == reply.outcome
+
+
 def post_aikido_replies(packet, targets, state, pr_number=None):
-    """(reply lines for the user text, failure notes). A comment id that got a reply is never posted to again.
+    """(reply lines for the user text, failure notes). A reply is posted per comment id and outcome; a later packet
+    posts a follow-up only when it has an entry for the comment whose outcome differs from the stored one (Not
+    fixed, then Fixed). A packet with no entry for the comment posts nothing.
     `pr_number` (from --pr) names the PR; without it gh asks the current branch, which fails on a detached HEAD."""
     if not targets:
         return [], []
     posted = state.setdefault("aikido_posted", {})
-    pending = [target for target in targets if target["comment_id"] not in posted]
-    lines = [
-        f"- {posted[target['comment_id']]} (already posted)" for target in targets if target["comment_id"] in posted
-    ]
+    replies = {target["comment_id"]: aikido_reply(target, packet) for target in targets}
+    pending = [t for t in targets if not already_posted_outcome(t, posted, replies[t["comment_id"]])]
+    pending_ids = {target["comment_id"] for target in pending}
+    already_posted = [t for t in targets if t["comment_id"] not in pending_ids]
+    lines = [f"- {posted_line(posted[t['comment_id']])} (already posted)" for t in already_posted]
     if not pending:
         return lines, []
     gh = os.environ.get("REVIEW_FIX_GH", "gh")
@@ -447,13 +497,14 @@ def post_aikido_replies(packet, targets, state, pr_number=None):
         ]
     failures = []
     for target in pending:
-        reply = aikido_reply(target, packet)
+        reply = replies[target["comment_id"]].text
         code, output = run_command([gh, "api", "--method", "POST",
                                     f"repos/{repo_slug}/pulls/{pr_number}/comments/{target['comment_id']}/replies",
                                     "-f", f"body={reply}"])
         where = f"{target['path']}:{target['line']}"
         if code == 0:
-            posted[target["comment_id"]] = f"{where}: {reply}"
+            posted[target["comment_id"]] = {"line": f"{where}: {reply}",
+                                            "outcome": replies[target["comment_id"]].outcome}
             lines.append(f"- {where}: {reply}")
         else:
             failures.append(f"{where} reply FAILED: {one_line(output, 160)}")

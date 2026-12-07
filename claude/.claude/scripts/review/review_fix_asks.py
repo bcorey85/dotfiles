@@ -414,8 +414,8 @@ def summary_line(target, asks, ask_counts, decided_by, failures, held=False, ret
 
 def print_fix_run(target, findings_file, summary_lines):
     """Prints the fix run that applies the accepted asks in findings_file. A run that left no launch record prints
-    the stored line from `no_record_launch_line`: `--iter`, the cap flags (`--fix-rounds`, `--post-cap-passes`), the
-    dispatched `--repo` and `--detach` only."""
+    the stored line from `no_record_launch_line`: `--source conversation`, `--iter`, the cap flags (`--fix-rounds`,
+    `--post-cap-passes`), the dispatched `--repo` and `--detach` only."""
     if not target.get("relaunch_args"):
         return print_action(
             NO_LAUNCH_RECORD_ACTION, *summary_lines,
@@ -458,11 +458,14 @@ def fix_launch_line(target, findings_file, user_numbers, session_numbers):
 
 def relaunch_line(target, lead_args, handoff_file=None):
     """The launch line of a later run of the review in target: lead_args, `--iter`, the packet's `--fix-rounds` and
-    `--post-cap-passes` (`review_launch.cap_count_args`), the first run's relaunch flags (with `--handoff` pointed
-    at handoff_file when given) and `--detach`. The later run holds every dirty file not listed, and the first
-    run's own edits are dirty, so the files it touched join the scoped files."""
+    `--post-cap-passes` (`review_launch.cap_count_args`), the first run's relaunch flags as
+    `review_launch.relaunch_args_for` leaves them (no `--source`/`--aikido`/`--pr` without `--fix`; `--source handoff`
+    for a fix relaunch whose record holds no `--source`, such as a review launch's), with `--handoff` pointed at
+    handoff_file when given, and `--detach`. The later run holds every dirty file not listed, and the first run's own
+    edits are dirty, so the files it touched join the scoped files."""
     touched_paths = target.get("files_touched") or []
     relaunch_args = review_launch.relaunch_args_with_files(target["relaunch_args"], touched_paths)
+    relaunch_args = review_launch.relaunch_args_for(lead_args, relaunch_args)
     if handoff_file is not None:
         relaunch_args = review_launch.relaunch_args_with_handoff(relaunch_args, handoff_file)
     cap_args = review_launch.cap_count_args(target)
@@ -481,13 +484,14 @@ def fix_run_launch_line(target, findings_file):
 
 
 def no_record_launch_line(target, findings_file, user_numbers, session_numbers):
-    """The launch line of a fix run with no launch record: `--iter`, the packet's `--fix-rounds` and
-    `--post-cap-passes` (`review_launch.cap_count_args`), the session's repo (`session_repo`) as `--repo` and
-    `--detach` only."""
+    """The launch line of a fix run with no launch record: `--source conversation`, `--iter`, the packet's
+    `--fix-rounds` and `--post-cap-passes` (`review_launch.cap_count_args`), the session's repo
+    (`session_repo`) as `--repo` and `--detach` only."""
     repo = required_packet_repo([])
     lead_args = fix_lead_args(findings_file, user_numbers, session_numbers)
     cap_args = review_launch.cap_count_args(target)
-    launch_args = [*lead_args, "--iter", str(target["iter"]), *cap_args, "--repo", str(repo), "--detach"]
+    launch_args = [*lead_args, "--source", review_launch.CONVERSATION_SOURCE, "--iter", str(target["iter"]), *cap_args,
+                   "--repo", str(repo), "--detach"]
     return f"{LAUNCH_COMMAND} {shlex.join(launch_args)}"
 
 

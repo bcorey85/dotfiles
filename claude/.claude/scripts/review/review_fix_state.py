@@ -44,7 +44,6 @@ SAME_RUN_STATE_KEYS = (
     "stage",
     "asks",
     "jumped",
-    "aikido_posted",
     "escapes_logged",
     "asks_logged",
     "asks_redispatched",
@@ -183,7 +182,8 @@ def carried_waiting_packets(previous):
 
 def add_carried_keys(state, previous, packet_id):
     """Adds to the new `state` what it keeps from the `previous` state: the same-run keys when `packet_id` repeats
-    the previous packet, the waiting packets when it replaces it, the findings-file packet and the pending launch."""
+    the previous packet, the waiting packets when it replaces it, the findings-file packet, the Aikido replies
+    already posted and the pending launch."""
     same_run = previous.get("packet_id") == packet_id
     waiting_packets = [] if same_run else carried_waiting_packets(previous)
     if same_run:
@@ -192,6 +192,11 @@ def add_carried_keys(state, previous, packet_id):
                 state[key] = previous[key]
     if waiting_packets:
         state["waiting_packets"] = waiting_packets
+    # A reply stays posted per Aikido comment id and outcome across packets, so a relaunch never repeats an outcome;
+    # a later packet posts a follow-up only when it has an entry for the comment with a different outcome, and a
+    # packet with no entry for the comment posts nothing.
+    if "aikido_posted" in previous:
+        state["aikido_posted"] = previous["aikido_posted"]
     if FINDINGS_PACKET_KEY in previous:
         state[FINDINGS_PACKET_KEY] = previous[FINDINGS_PACKET_KEY]
     # A pending launch outlives a repeat of its own packet, and the packet that printed it while that packet waits:

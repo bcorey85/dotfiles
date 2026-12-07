@@ -38,8 +38,9 @@ class CodeSkillTextTest(unittest.TestCase):
     def test_the_resume_paragraph_orders_phase_start_before_the_launch_and_writes_it_in_full(self):
         text = toolkit_paths.CODE_SKILL_FILE.read_text()
         self.assertIn("Run `phase_start.py --resume` before applying the asks.", text)
-        self.assertIn("review_fix.py launch --fix <file> --user-ruled <N> --session-ruled <M> --repo <repo> --detach",
-                      text)
+        launch_command = ("review_fix.py launch --fix <file> --source conversation --user-ruled <N> "
+                          "--session-ruled <M> --repo <repo> --detach")
+        self.assertIn(launch_command, text)
         resume_paragraph = next(line for line in text.splitlines() if line.startswith("**Resume.**"))
         self.assertNotIn("…", resume_paragraph)
 

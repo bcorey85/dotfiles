@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1393 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
+1396 changes, 25 with a measured gain, 286 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-04, [Phase 1 gate for /fix code-forks for fix-skill-hotfixes](notes/2026-12-04-phase-1-gate-for-fix-code-forks-for-fix-skill.md).
+Latest change: 2026-12-06, [The fix skill puts source and Aikido on the launch and hands back when every launch is refused](notes/2026-12-06-the-fix-skill-puts-source-and-aikido-on-the-launch.md).
 
 ## Top gains
 

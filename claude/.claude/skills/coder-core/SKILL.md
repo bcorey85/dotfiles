@@ -35,7 +35,7 @@ Never put a command prefix or file list in a plain string variable (`$N cargo te
 
 ## Read the plan phase-scoped
 
-For one phase of a multi-phase plan, read shared sections before Phase 1, your `## Phase N:`, and `## Testing Strategy` to the end of the file. Skip sibling phases; needing a sibling's internals is a `PLAN-IMPACT` — report it, do not widen the read. If your brief includes a packet, read what it lists instead and follow its rules.
+For one phase of a multi-phase plan, read shared sections before Phase 1, your `## Phase N:`, and `## Testing Strategy` onward. Skip sibling phases; needing a sibling's internals is a `PLAN-IMPACT` — report it, do not widen the read. If your brief includes a packet, read what it lists instead and follow its rules.
 
 ## Check the plan against the code it names
 

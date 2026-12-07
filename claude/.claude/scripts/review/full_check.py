@@ -94,7 +94,7 @@ from check_output import (
     missing_tool_text,
     tail_with_failing_tests,
 )
-from ci_run import unverified_reason
+from ci_run import BEHIND_TREE, run_verdict
 from full_check_base import (
     ANY_HEADING,
     CHECK_ONLY_PASSED,
@@ -278,15 +278,12 @@ def skip_outcome(skipped, setting_skipped):
     return None
 
 
-def pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped):
-    """(result, satisfied, is_skipped, skipped_by) when no check command should run, else None."""
-    if ci_run:
-        # With the suites-on-GitHub setting off this fails closed: the receipt is satisfied only when lib/ci_run.py
-        # finds that the run verifies the tree. With it on, an unverified run (a fix round leaves it behind the tree)
-        # falls back to the setting's skip.
-        not_verified = unverified_reason(repo, ci_run, log)
-        if not not_verified or not setting_skipped:
-            return caller_ci_result(ci_run, not_verified), not not_verified, False, ""
+def pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, setting_skipped):
+    """(result, satisfied, is_skipped, skipped_by) when no check command should run, else None. `gate` is the
+    (ci_run, verdict) of a CI gate that stands, else None."""
+    if gate:
+        gate_run, verdict = gate
+        return caller_ci_result(gate_run, verdict.reason), not verdict.reason, False, ""
     skip = skip_outcome(skipped, setting_skipped)
     if skip:
         skipped_result, skipped_by = skip
@@ -301,13 +298,28 @@ def pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, ski
     return None
 
 
+def standing_gate(repo, ci_run, log, setting_on):
+    """(ci_run, lib/ci_run.py's verdict) when the caller's CI gate decides this run, else None. With the
+    suites-on-GitHub setting on, a green run the tree moved past (a fix round) drops the gate: the run goes on as one
+    with no --ci-gate. Fails closed: any other unverified run keeps the gate and leaves the receipt unsatisfied."""
+    if not ci_run:
+        return None
+
+    verdict = run_verdict(repo, ci_run, log)
+    if verdict.kind == BEHIND_TREE and setting_on:
+        return None
+
+    return ci_run, verdict
+
+
 def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
-        source=None, ci_run="", skipped=False, setting_skipped=False):
+        source=None, ci_run="", skipped=False, setting_skipped=False, setting_on=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
     lib/ci_run.py asks GitHub about the named run, the receipt row is satisfied only when the run is green on the
     reviewed head and the work tree equals HEAD apart from the log and the notes paths, and the result is
-    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise, unless `setting_skipped`: then a run that does
-    not verify the tree gives the setting's skip below. With `skipped` (the caller turned the check
+    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise, unless `setting_on` or `setting_skipped` and
+    the run is green but behind the tree: then the run goes on as one with no `ci_run` and `details["ci_gate"]` is
+    False. With `skipped` (the caller turned the check
     off) or `setting_skipped` no command runs either: a satisfied receipt marked `skipped` (only the review loop's
     hand-back gate accepts it) and NOT_RUN_CALLER_SKIPPED, or NOT_RUN_SETTING_SKIPPED with `skipped_by: setting`.
 
@@ -326,14 +338,15 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     shell. With `receipt` the run writes its receipt rows and
     `details["tree"]` holds the fingerprint of the tree after the check (None without a receipt, outside a git work
     tree, or when git cannot fingerprint it)."""
-    details = {**empty_details(), "tree": None}
-    in_ci = bool(ci_run) or full_suite_runs_in_ci(repo)
+    gate = standing_gate(repo, ci_run, log, setting_on or setting_skipped)
+    details = {**empty_details(), "tree": None, "ci_gate": gate is not None}
+    in_ci = gate is not None or full_suite_runs_in_ci(repo)
     run_id = None
     if receipt:
         # Only the receipt rows read the resolution; a bare run needs no discovery.
         whole = resolved_check(repo, base)
         # A CI-gated or skipped run starts no command, so the started row names none.
-        started_command = None if ci_run or skipped or setting_skipped else check_command
+        started_command = None if gate or skipped or setting_skipped else check_command
         run_id = full_check_receipt.write_started_row(repo, whole.command, started_command, left_out,
                                                       source=source or whole.source)
 
@@ -342,10 +355,10 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
             details["tree"] = checked_tree_fingerprint(repo, log)
             full_check_receipt.write_finished_row(repo, run_id, result, exit_code, result == NOT_RUN_TIMEOUT, in_ci,
                                                   satisfied, details["tree"], log, is_skipped, skipped_by,
-                                                  ci_gate=bool(ci_run))
+                                                  ci_gate=gate is not None)
         return result, tail, details
 
-    early = pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped)
+    early = pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, setting_skipped)
     if early is not None:
         early_result, satisfied, is_skipped, skipped_by = early
         return finish(early_result, "", satisfied=satisfied, is_skipped=is_skipped, skipped_by=skipped_by)
@@ -598,8 +611,9 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo,
                                                    workflow.is_file())
     result, tail, details = run(args.repo, phase_command, args.log, args.timeout, base=args.base, left_out=left_out,
-                                ci_run=args.ci_gate, setting_skipped=setting_skipped)
-    printed_command = None if setting_skipped or args.ci_gate else phase_command
+                                ci_run=args.ci_gate, setting_skipped=setting_skipped,
+                                setting_on=setting.on and workflow.is_file())
+    printed_command = None if setting_skipped or details.get("ci_gate") else phase_command
     print_result(result, details, left_out, details["tree"], printed_command)
 
     if is_failure(result) or is_setup_fault_result(result):

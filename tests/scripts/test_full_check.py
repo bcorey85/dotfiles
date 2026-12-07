@@ -664,9 +664,11 @@ class FullCheckTest(unittest.TestCase):
         _started, rows = full_check_receipt.latest_run(self.repo)
         return next(row for row in rows if row.get("kind") == full_check_receipt.FINISHED)
 
-    def run_main_with_setting(self, text="on\n"):
+    def run_main_with_setting(self, text="on\n", ci_gate=None):
         source = suites_setting_file.setting_source(self, text)
         argv = [str(self.repo), "--log", str(self.log)]
+        if ci_gate:
+            argv += ["--ci-gate", ci_gate]
         with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()) as printed:
             os.environ.pop(suites_on_github.SUITES_ON_GITHUB_OFF, None)
             code = full_check.main(argv, source=source)
@@ -724,6 +726,15 @@ class FullCheckTest(unittest.TestCase):
         self.assertIn(f"full check: {full_check.NOT_RUN_SETTING_SKIPPED}", printed)
         self.assertIn("command: none", printed)
         self.assertFalse((self.repo / "ran").exists())
+
+    def test_main_with_an_on_setting_does_not_credit_a_red_ci_gate_run(self):
+        head = self.committed_repo()
+        self.plant_workflow()
+        fake_gh.patch_path(self, stdout=fake_gh.run_json(conclusion="failure", head_sha=head))
+
+        self.run_main_with_setting(ci_gate="run 7")
+
+        self.assertFalse(self.finished_row()["satisfied"])
 
     def test_main_with_an_off_setting_runs_the_check(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)

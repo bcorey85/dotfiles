@@ -192,9 +192,6 @@ def add_carried_keys(state, previous, packet_id):
                 state[key] = previous[key]
     if waiting_packets:
         state["waiting_packets"] = waiting_packets
-    # A reply stays posted per Aikido comment id and outcome across packets, so a relaunch never repeats an outcome;
-    # a later packet posts a follow-up only when it has an entry for the comment with a different outcome, and a
-    # packet with no entry for the comment posts nothing.
     if "aikido_posted" in previous:
         state["aikido_posted"] = previous["aikido_posted"]
     if FINDINGS_PACKET_KEY in previous:

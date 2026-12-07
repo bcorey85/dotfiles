@@ -12,9 +12,7 @@ line is skipped. `missing_review_reason` has two callers; this module never chec
 - gates/staged_claim_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
 - code/coder_gate.py `hook` checks no event name: its settings.json registration on the SubagentHandback matcher
   limits it to PreToolUse SubagentHandback (a fork that ends through the hand-back).
-A fork that is not a /code run goes to lib/fix_fork_review.py, which judges a /fix code-fork: at PreToolUse
-SubagentHandback it reads `tool_input.message`; at SubagentStop it reads the transcript's last hand-back call that was
-not denied, never `last_assistant_message`.
+A fork that is not a /code run goes to lib/fix_fork_review.py.
 lib/fork_close_pass.py reads the fork's transcript through `transcript_path_of`, `code_fork_transcript` and
 `read_fork_review`.
 

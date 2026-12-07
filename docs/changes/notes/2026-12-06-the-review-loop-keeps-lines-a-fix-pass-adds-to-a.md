@@ -14,7 +14,7 @@ test: "tests/scripts/test_review_loop_scope_guard.py::ScopeGuardLoopTest.test_a_
 
 ## Change
 
-The scope guard keeps a test file outside the review scope when the fix pass only inserted lines (lib/protected_lines.py adds_lines_only), notes it in the packet's tool_fault and counts it as touched, with no gate call for it. A changed or removed line still puts the file back and stops the loop. In a mix of strays, the added test files are kept first and the rest go through the gate's per-stray judgment.
+The scope guard keeps a test file outside the review scope when the fix pass only inserted lines (lib/protected_lines.py adds_lines_only), notes it in the packet's tool_fault and counts it as touched, with no gate call for it. A test file with a changed or removed line goes through the gate's per-stray judgment like any other stray. In a mix of strays, the added test files are kept first and the rest go through the gate's per-stray judgment.
 
 ## Evidence
 

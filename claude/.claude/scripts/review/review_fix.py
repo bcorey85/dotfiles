@@ -472,7 +472,7 @@ def already_posted_outcome(target, posted, reply):
 def post_aikido_replies(packet, targets, state, pr_number=None):
     """(reply lines for the user text, failure notes). A reply is posted per comment id and outcome; a later packet
     posts a follow-up only when it has an entry for the comment whose outcome differs from the stored one (Not
-    fixed, then Fixed). A packet with no entry for the comment posts nothing.
+    fixed, then Fixed). A packet with no entry for a comment that already has a reply posts nothing.
     `pr_number` (from --pr) names the PR; without it gh asks the current branch, which fails on a detached HEAD."""
     if not targets:
         return [], []

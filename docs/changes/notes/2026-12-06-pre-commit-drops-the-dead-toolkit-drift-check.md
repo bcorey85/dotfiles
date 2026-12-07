@@ -20,7 +20,7 @@ it read. The change-file check and the `build_changes.py --check` step stay. The
 `merge_gate_paths.RULE_PROSE_PATTERN` to the hook's `drift_pattern=` line is deleted with the line it read, and so are the eleven `test_pre_commit_hook.py` tests of the drift block.
 
 `tests/scripts/test_toolkit_self_location.py` now scans `git ls-files` for the claude tree in place of `rglob`, so a
-gitignored copy such as `skills/.trash` no longer fails the push.
+gitignored copy such as `skills/.trash` no longer fails the push. The cache-folder filter is gone, since git ls-files never lists an ignored cache, and the existing test now leaves a cache file untracked.
 
 ## Evidence
 

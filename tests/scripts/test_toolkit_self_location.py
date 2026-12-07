@@ -17,7 +17,6 @@ import toolkit_paths
 
 TREE_CLAUDE_DIR = pathlib.Path(__file__).resolve().parents[2] / "claude" / ".claude"
 SCANNED_FOLDERS = ("scripts", "hooks", "skills", "commands", "rules")
-TOOL_CACHE_FOLDERS = {"__pycache__", ".ruff_cache"}
 
 HOME_REFERENCE = re.compile(r"~|home|expanduser|getenv", re.IGNORECASE)
 CLAUDE_FOLDER = re.compile(r"\.claude(?![\w-])")
@@ -100,7 +99,7 @@ def tracked_files():
 
 def scanned_files():
     for path in tracked_files():
-        if not path.is_file() or path.suffix == ".md" or TOOL_CACHE_FOLDERS.intersection(path.parts):
+        if not path.is_file() or path.suffix == ".md":
             continue
 
         relative = path.relative_to(TREE_CLAUDE_DIR).as_posix()
@@ -162,7 +161,7 @@ class LocateCodeThroughHomeRuleTest(unittest.TestCase):
 
 
 class ScannedFilesTest(unittest.TestCase):
-    def test_a_lint_cache_file_is_not_scanned_and_a_script_is(self):
+    def test_an_untracked_file_is_not_scanned_and_a_tracked_script_is(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         scripts_dir = pathlib.Path(scratch.name) / "scripts"
@@ -172,7 +171,7 @@ class ScannedFilesTest(unittest.TestCase):
         script = scripts_dir / "tool.py"
         script.write_text("pass\n")
         subprocess.run(["git", "init", "-q", scratch.name], check=True)
-        subprocess.run(["git", "-C", scratch.name, "add", "-f", "scripts"], check=True)
+        subprocess.run(["git", "-C", scratch.name, "add", "scripts/tool.py"], check=True)
 
         with mock.patch.object(sys.modules[__name__], "TREE_CLAUDE_DIR", pathlib.Path(scratch.name)):
             found = list(scanned_files())

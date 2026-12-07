@@ -102,8 +102,8 @@ A candidate clears the bar when one of these holds (skip the rest):
 
 When a candidate's `same idea` match is still open:
 
-- If it clears the bar above, record a new sighting with `python3 ~/agent-evals/bin/gh_queue.py progress <num> "Sighting <date>: <price line or unpriced: reason>"` (on the work machine, pass no work text) and list it under `Raised`.
-- If the moment also loses work, writes a wrong record or ships a defect unseen and the open item is not yet a hotfix, mark it with `python3 ~/agent-evals/bin/gh_queue.py hotfix <num> "<reason>"` (state only what the session shows; mark any inferred or unproven part as inferred) and list it under `Raised`.
+- If it clears the bar above, record a new sighting with `python3 ~/agent-evals/bin/gh_queue.py progress <num> "Sighting: <price line or unpriced: reason>"` (on the work machine, pass no work text) and list it under `Raised`.
+- If the moment also loses work, writes a wrong record or ships unseen and the open item is not yet a hotfix, mark it with `python3 ~/agent-evals/bin/gh_queue.py hotfix <num> "<reason>"` (the reason must contain `loses work`, `wrong record` or `ships unseen`; state only what the session shows; mark any inferred or unproven part as inferred) and list it under `Raised`.
 - Otherwise skip it as `open match`.
 
 When the `same idea` match of a candidate you queue is closed and the moment came after that fix, name the match's issue number in the body.
@@ -115,10 +115,10 @@ Price each candidate you queue, each open match you record a sighting on, and on
 - Live session when only a window is known: `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --since <first row time> --until <last row time>` (its line carries `(whole window)`).
 - The script stops with a reason: paste `unpriced: <reason>` in place of the line.
 
-One command for each candidate you queue (put the price line and how many times the moment happened in the session in the body):
+One command for each candidate you queue; a cut passes `--work-evidence` (put the price line and how many times the moment happened in the session in the body):
 
 ```bash
-python3 ~/agent-evals/bin/gh_queue.py new "<title, no backticks or $>" --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> --body - <<'EOF'
+python3 ~/agent-evals/bin/gh_queue.py new "<title, no backticks or $>" --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> [--work-evidence "<data-ingest file>: <row count>"] --body - <<'EOF'
 <one sentence naming the gain>
 
 Session cost: <price line or unpriced: reason>

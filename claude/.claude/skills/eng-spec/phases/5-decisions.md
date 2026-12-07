@@ -33,7 +33,7 @@
 
 ## Then resolve
 
-12. **Present understanding FIRST**: current state, patterns (confirm they're the RIGHT ones), constraints, counter-primed approaches.
+12. **Present understanding FIRST**: current state, patterns (confirm they're the RIGHT ones), constraints, counter-primed approaches. Read `<task dir>/prior-work.md` when it exists.
     Whatever settles goes under `## Direction & Constraints` _as it lands_.
 
 13. **Write the answer down before you ask the next question.** The moment a

@@ -857,10 +857,10 @@ class MergeGateTest(unittest.TestCase):
         gate = importlib.import_module("merge_gate")
         default_main = pathlib.Path(gate.land_lane.DEFAULT_MAIN).expanduser()
         defaults = gate.read_gate_arguments(["lane"])
-        plain = gate.user_line("/tmp/lane", default_main, defaults)
+        plain = gate.user_line("/tmp/lane", default_main, defaults, [gate.PATHS])
         self.assertTrue(plain.endswith(": python3 ~/.claude/scripts/tools/land_lane.py /tmp/lane"), plain)
         asked = gate.read_gate_arguments(["lane", "--base", "release", "--remote", "fork"])
-        line = gate.user_line("/tmp/my lane", pathlib.Path("/tmp/other main"), asked)
+        line = gate.user_line("/tmp/my lane", pathlib.Path("/tmp/other main"), asked, [gate.PATHS])
         expected = ("python3 ~/.claude/scripts/tools/land_lane.py '/tmp/my lane' --main '/tmp/other main' "
                     "--base release --remote fork")
         self.assertTrue(line.endswith(f": {expected}"), line)

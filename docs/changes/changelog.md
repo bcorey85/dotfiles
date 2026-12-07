@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1518 changes
+1519 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -85,6 +85,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Stop checks lose their per-gate transcript readers](notes/2026-12-06-stop-checks-lose-their-per-gate-transcript-readers.md) [script/user-prompts, script/script-utils, script/overload-retry] The per-gate Stop transcript readers are deleted; every Stop check reads turn_end_state.
 * [Delete the old review loop modules, tests, and dead gate imports](notes/2026-12-06-delete-old-review-loop-modules-and-update-callers.md) [script/review-core, script/code-wait, script/code-relay, script/git-discipline-gate, script/fork-write-scope] Deletes 63 unreachable old-loop modules (61 under review/, code_review_start.py, waiting_review_launch.py) and their 35 test files, and updates surviving callers and gates.
 * [Retire agent-ledger readers warnings and audit queries](notes/2026-12-06-retire-agent-ledger-readers-warnings-and-audit.md) [script/ledger-deferred, script/verify-common, script/review-fix, skill/audit] Remove ledger_cli.py and switch ledger_deferred.py, verify_common.py, review_fix.py, claude-doctor.sh, and /audit lanes to read flat ~/.claude/*.jsonl directly.
 * [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md) [skill/orient] Remove the unused orient skill (0 work uses in 104 days) and drop its reference in _shared/nvim-jump.md.

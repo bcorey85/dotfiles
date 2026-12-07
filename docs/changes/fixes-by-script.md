@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1021 fix notes
+1022 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -26,10 +26,10 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 0 |
 | script/quality-check-cap | 25 | 0 |
+| script/staged-claim-gate | 25 | 3 |
 | script/pull-keep-index | 24 | 0 |
 | script/review-core | 24 | 24 |
 | script/shell-write-gate | 24 | 0 |
-| script/staged-claim-gate | 24 | 2 |
 | skill/code | 23 | 2 |
 | script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
@@ -97,6 +97,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | skill/hillclimb | 5 | 5 |
 | (no component) | 4 | 0 |
 | agent/goal-blind-researcher | 4 | 1 |
+| script/announced-step | 4 | 1 |
 | script/bash-safety-gate | 4 | 0 |
 | script/gate-commands | 4 | 0 |
 | script/lanes | 4 | 0 |
@@ -105,7 +106,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/source-paths | 4 | 0 |
 | rule/global-claude-md | 3 | 1 |
 | rule/orchestration | 3 | 0 |
-| script/announced-step | 3 | 0 |
 | script/calibration-guard | 3 | 0 |
 | script/code | 3 | 0 |
 | script/concentration | 3 | 1 |
@@ -116,6 +116,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/hunk-review-pane | 3 | 0 |
 | script/lint | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
+| script/permission-question | 3 | 1 |
 | script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
 | script/review-loop-comment-removal | 3 | 0 |
@@ -151,7 +152,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/mcp-ledger | 2 | 0 |
 | script/memory-sample | 2 | 0 |
 | script/mutation-lock | 2 | 0 |
-| script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
 | script/review-loop-closure | 2 | 2 |

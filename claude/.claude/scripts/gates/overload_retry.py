@@ -1,6 +1,6 @@
-"""The overload-retry reason of staged_claim_gate.py on Stop. Not a hook itself; raises OSError on an unreadable
-transcript. Folded from the first failure line of the turn-end state's tail (the last 8 MB), sidechain records
-skipped; a call whose tool_result is an error or reports `success: false` never counts:
+"""The overload-retry reason of staged_claim_gate.py on Stop. Not a hook itself; raises OSError when
+`state.tail_lines` cannot read the transcript. Folded from the first failure line of the turn-end state's tail (the
+last 8 MB), sidechain records skipped; a call whose tool_result is an error or reports `success: false` never counts:
 - failure: a /code (or /claude:code) notice, status `failed`, last `(error type ...)` `server_error` or HTTP 5xx,
   none after a wait; pending until a wait or relaunch.
 - wait: a background Bash with `sleep`, a Monitor or a CronCreate naming a pending id:

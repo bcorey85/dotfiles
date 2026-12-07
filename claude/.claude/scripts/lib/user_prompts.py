@@ -2,9 +2,8 @@
 expansions, reminders), a subagent record, a record with an origin other than the human (a peer message, a task
 notification), a compaction summary and a shell or command echo are not the user's words. `starts_turn` is wider: it
 marks every main-session record that begins a turn, typed or not (a shell echo, a task notification, a peer
-message). `turn_launched_background` reads whether the current turn launched background work. Not a hook itself."""
+message). `turn_launched_in` reads whether the current turn launched background work. Not a hook itself."""
 import re
-import sys
 
 import script_utils
 import tool_call_flags
@@ -114,26 +113,6 @@ def turn_launched_in(records):
     launches = TurnLaunches()
     for record in records:
         launches.read(record)
-    return launches.launched
-
-
-def turn_launched_background(transcript_path):
-    """Whether the current turn of a transcript launched a background Bash, Agent or forked Skill call. A turn start
-    clears it. False for an empty or unreadable path; a torn line is skipped."""
-    if not transcript_path:
-        return False
-
-    launches = TurnLaunches()
-    try:
-        with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
-            for line in transcript:
-                record = script_utils.transcript_record(line)
-                if record is not None:
-                    launches.read(record)
-    except OSError as error:
-        # An unreadable transcript counts as no background launch, so a progress line still blocks.
-        print(f"user_prompts: cannot read {transcript_path}: {type(error).__name__}: {error}", file=sys.stderr)
-        return False
     return launches.launched
 
 

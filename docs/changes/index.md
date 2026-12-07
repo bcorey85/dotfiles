@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1518 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1519 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [announced-step: a question in a later paragraph lets an announcement pass](notes/2026-12-06-announced-step-a-question-in-a-later-paragraph.md).
+Latest change: 2026-12-06, [Stop checks lose their per-gate transcript readers](notes/2026-12-06-stop-checks-lose-their-per-gate-transcript-readers.md).
 
 ## Top gains
 

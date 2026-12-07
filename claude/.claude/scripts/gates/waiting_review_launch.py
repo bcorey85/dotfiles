@@ -21,7 +21,7 @@ import reviewer_dispatch
 import script_utils
 
 HEADER = ("A review loop still waits on its reviewers (each loop names its age and branch). Do these "
-          "steps now, as `/review` step 1 says:")
+          "steps now, as `_shared/review-fork-run.md` says:")
 
 
 def session_start_event():

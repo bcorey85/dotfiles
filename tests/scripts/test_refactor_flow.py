@@ -197,6 +197,12 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertNotIn("Plan-required structure", done.stdout)
         self.assertNotIn("[plan-structure]` tag", done.stdout)
 
+    def test_branch_prep_says_plan_structure_not_read_when_plans_dir_is_git_ignored(self):
+        self.branch_with({".gitignore": "docs/plans/\n", "a.py": "x = 1\n"})
+        done = self.flow("branch-prep")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Plan structure was not read", done.stdout)
+
     def test_log_refuses_a_plan_structure_finding_logged_as_a_fix(self):
         payload = {"finder": "smell-reviewer", "lane": "code", "guards": {"duplication": "convention"}}
         for disposition, actioned in (("fix", "fixed"), ("ask", "fixed"), ("fix", "none")):
@@ -1832,7 +1838,7 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertIn("  iter: 0", done.stdout)
         self.assertIn("- path: a.py", done.stdout)
         self.assertIn("      change: merged parse", done.stdout)
-        self.assertIn("modifier `+fast`", done.stdout)
+        self.assertNotIn("modifier", done.stdout)
         self.assertEqual(self.last_line(done)[:5], "NEXT:")
         self.assertIn("Skill-invoke /review", self.last_line(done))
 
@@ -2235,7 +2241,7 @@ class RefactorFlowTest(unittest.TestCase):
         done = self.flow("handoff", "--input", self.log_input(with_handoff))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("handoff:", done.stdout)
-        self.assertIn("modifier `+deep`", done.stdout)
+        self.assertNotIn("modifier", done.stdout)
         self.assertEqual(self.last_line(done)[:5], "NEXT:")
         self.assertEqual(self.finding_rows(), rows_before)
         self.assertEqual(self.escape_rows(), [])

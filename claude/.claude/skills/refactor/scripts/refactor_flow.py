@@ -22,7 +22,7 @@ the value vocabulary (class, guard, result, ...); this script checks shape only,
 `miss_reason=unknown` (a model writes the input).
 
 Input file: JSON in the shape `refactor_flow.py log --help` prints; `log` reads all of it, `handoff` reads only
-`handoff` and `modifier`.
+`handoff`.
 Exit codes: 0 ok or a clean stop, 1 bad input (nothing was written), 2 a writer refused a row.
 """
 import argparse
@@ -230,6 +230,10 @@ def _print_smell_prompt(files, bound, plan_head, root):
     plan_paths = span_plans(files)
     if plan_paths:
         print_plan_structure(plan_paths, plan_head, root)
+    elif script_utils.is_git_ignored(Path(root) / "docs/plans/probe"):
+        print("## Plan-required structure")
+        print("Plan structure was not read: `docs/plans` is git-ignored so branch-prep cannot tell which plan "
+              "belongs to this branch.")
 
 
 class BranchSpan(NamedTuple):
@@ -403,7 +407,7 @@ def diff_loc_for(mode, base, targets):
     return tracked_lines + untracked_line_count(live)
 
 
-def render_handoff(root, handoff, modifier):
+def render_handoff(root, handoff):
     """The review handoff block. Its files are the ones git shows changed against HEAD in root (the refactor's edits
     are uncommitted, and no commit marks where they started), untracked files included. The `change` text of a
     handoff.files entry is kept for the path it names."""
@@ -421,13 +425,11 @@ def render_handoff(root, handoff, modifier):
         lines.append("  plan_impact: |")
         lines += ["    " + line for line in plan_impact.splitlines()]
     lines.append("  iter: 0")
-    if modifier:
-        lines.append(f"(pass modifier `{modifier}` to /review)")
     return "\n".join(lines)
 
 
 REVIEW_DISPATCH_STEP = ("tell the user you are auto-dispatching /review, then Skill-invoke /review with the "
-                        "handoff block above (plus any modifier).")
+                        "handoff block above.")
 
 
 def build_writes(mode, base, validated_log):
@@ -623,7 +625,6 @@ def log_verb(opts):
     root = require_repo()
     refactor_log = refactor_log_input.read_refactor_log(opts.input)
     validated_log = refactor_log_input.validate_log(opts.mode, refactor_log)
-    modifier = refactor_log_input.read_modifier(refactor_log)
     check_targets_match(opts.mode, validated_log)
     try:
         writes = build_writes(opts.mode, opts.base, validated_log)
@@ -654,7 +655,7 @@ def log_verb(opts):
 
     if validated_log["handoff"]:
         print()
-        print(render_handoff(root, validated_log["handoff"], modifier))
+        print(render_handoff(root, validated_log["handoff"]))
         print()
     sys.stdout.flush()
 
@@ -674,9 +675,8 @@ def handoff_verb(opts):
     if not handoff:
         raise RefactorFlowError("the input has no `handoff` key")
     refactor_log_input.validate_handoff(handoff)
-    modifier = refactor_log_input.read_modifier(refactor_log)
 
-    print(render_handoff(root, handoff, modifier))
+    print(render_handoff(root, handoff))
     print()
     print(next_line(REVIEW_DISPATCH_STEP))
     return 0

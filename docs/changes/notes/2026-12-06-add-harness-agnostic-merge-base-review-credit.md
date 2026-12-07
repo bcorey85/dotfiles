@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-- Added `claude/.claude/scripts/lib/review_credit.py` (`record_credit`, `check_credit`, `code_fingerprint`, and CLI `record`/`check`): computes a SHA-256 fingerprint of code paths against `merge-base(base_ref, HEAD)` via `reviewed_tree.tree_fingerprint`, excluding `.claude/notes-paths`, `docs/**/*.md`, and `docs/changes/`.
+- Added `claude/.claude/scripts/lib/review_credit.py` (`write_credit`, `check_credit`, `code_fingerprint`, and CLI `record`/`check`): computes a SHA-256 fingerprint of code paths against `merge-base(base_ref, HEAD)` via `reviewed_tree.tree_fingerprint`, excluding `.claude/notes-paths`, `docs/**/*.md`, and `docs/changes/`.
 - Collapsed `lib/reviewed_tree.py`'s `record_branch_review` / `branch_review_credit` onto `lib/review_credit.py` (deleting the duplicate `branch-reviews.json` store while preserving CLI/API compatibility with `merge_gate.py`), and wired `record_reviewed` to dual-write `review_credit`.
 - Added `claude/.claude/scripts/tools/push_branch.py` (harness-agnostic pull + preflight + notes-only/suites-on-GitHub/`review_credit` + `push_asks` + push CLI) and updated `skills/_shared/lane-brief.md` (`## Final report`) to call it (#46).
 - Deleted `lib/lane_push.py` (86 LOC) and `lib/notes_only_push.py` (136 LOC), moved `is_plain_name` into `lib/git_subcommand_options.py` for `lib/suites_on_github.py`, and collapsed `gates/git_discipline_gate.py` Rule 8 to drop bash-chain push exemptions while consulting `review_credit.check_credit` (#99 Slice 3).

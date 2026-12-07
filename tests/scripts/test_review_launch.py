@@ -961,8 +961,8 @@ class ReviewLaunchTest(unittest.TestCase):
 
         output = done.stdout + done.stderr
         self.assertNotEqual(done.returncode, 0, output)
-        self.assertIn("start a fresh `/review base=<ref>`", output)
-        self.assertIn("a `/review resume` launches nothing when no run is pending", output)
+        self.assertIn("start a fresh launch with `--base <ref>`", output)
+        self.assertIn("a resume launches nothing when no run is pending", output)
         self.assertEqual(self.loop_dirs(self.repo), [])
 
     def test_a_launch_moves_an_earlier_review_stop_aside_so_the_fork_writes_a_new_file(self):

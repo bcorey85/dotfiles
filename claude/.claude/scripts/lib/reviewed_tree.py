@@ -478,7 +478,7 @@ def record_reviewed(session, repo_dir, tree=None):
         script_utils.write_text_atomically(shared_target, json.dumps(shared) + "\n")
     if repo_dir is not None:
         import review_credit
-        review_credit.record_credit(repo_dir, by=session, timeout=GIT_TIMEOUT_SECONDS)
+        review_credit.write_credit(repo_dir, by=session, timeout=GIT_TIMEOUT_SECONDS)
     return True
 
 
@@ -575,7 +575,7 @@ def record_branch_review(repo_dir, base_ref):
     """Record a harness-agnostic branch review of `repo_dir` measured from `base_ref` via `review_credit`.
     Returns {"base": sha, "tree": fingerprint} on success, or None when the repo, base or tree cannot be read."""
     import review_credit
-    recorded = review_credit.record_credit(repo_dir, base_ref=base_ref, open_asks=0, by="branch-review",
+    recorded = review_credit.write_credit(repo_dir, base_ref=base_ref, open_asks=0, by="branch-review",
                                            timeout=GIT_TIMEOUT_SECONDS)
     if recorded is None:
         return None

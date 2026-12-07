@@ -42,7 +42,7 @@ Then check every claim in prose: comments, docstrings, docs, ADRs, and descripti
 
 When you find a defect, search the whole diff for every other site of the same kind (each control, each exit path, each caller, each parsed field), and report each site.
 
-Query, I/O, and harness cost — flag each of these as a `fix` when introduced in the diff:
+Query, I/O, and harness cost — check the diff for each of these, and grade each hit by the code pack (code:S1, code:S2, code:M2):
 - A query that filters, joins, or sorts on an unindexed column or only a low-selectivity prefix of a composite index.
 - A CTE or view referenced two or more times without pruning, or an outer `DISTINCT`/`UNION` over `UNION ALL` that blocks predicate pushdown.
 - A `MATERIALIZED` or full-scan query whose work scales with total table/match size instead of `LIMIT` or changed-window scope.
@@ -66,7 +66,7 @@ After the correctness pass, review the shape of the change, inside the same scop
 6. **Helper placement** — Flag logic in a feature module whose inputs and output are plain values (strings, numbers, dates, arrays, records) and that reads no module type, table or rule. Check each new helper and each new inline block, whatever its caller count. The fix moves it to a **domain-named** module in the repo's shared utility directory (e.g. `utils/date.ts`, `utils/sql.py`) — never append to a catch-all `util`/`utils`/`helpers` file that already exceeds ~400 lines or mixes unrelated domains (split a cohesive sibling module instead). If a helper mixes such steps with a module rule, flag only those steps, and keep the rule, its error codes and its limits in the module. Disposition: `fix`.
 7. **Unasked files** — When the prompt names a plan or acceptance criteria, a new doc file or test module that no plan step, criterion or prior finding asks for is a `fix` to delete it. A new doc that repeats a sibling doc or the code is a `fix` to delete it that names what it repeats.
 
-Prefix every structure finding with `[smell]`. **Disposition by consequence**: `fix` for duplication whose copies diverging would cause a bug, and for any consolidation that is a mechanical extraction. `ask` when the right shape is a design call. Dead weight and taste breaks are a `fix`: dead code, a single-use pass-through, a dense nested expression, a test that asserts only an absence, a hand-written copy of a helper the file already has. Left as a `nit`, the user catches them by hand. Naming that doesn't obscure intent and breaks no written rule → `nit`. A structure finding is never a `blocker`.
+Prefix every structure finding with `[smell]`. **Disposition by consequence**: `fix` for duplication whose copies diverging would cause a bug, and for any consolidation that is a mechanical extraction. `ask` when the right shape is a design call. Grade the rest by the smell pack: dead weight with a reference count (smell:S3) and a hand-written copy of an existing helper (smell:S2) are a `fix`; a taste break no written rule covers is a `nit`. Naming that doesn't obscure intent and breaks no written rule → `nit`. A structure finding is never a `blocker`.
 
 **Anti-churn**: _must-stay-in-sync_ (flag) vs _looks-a-bit-similar_ (suppress). Three similar lines, a repeated two-line guard, parallel test-setup blocks — never demand an abstraction for incidental similarity. If the copies diverging would change what the program outputs, it is must-stay-in-sync at any size.
 
@@ -88,12 +88,7 @@ Never audit pre-existing smells in surrounding code. The one sanctioned reach ou
 ### Fix
 [[blocker] file:line — issue — fix]
 [Each line carries the correction, not just the complaint — an item with no fix is an `ask`.]
-[A behavior defect is a `fix` only when all four hold:]
-[1. A person reaches it through normal use or a normal state.]
-[2. It is likely.]
-[3. It costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.]
-[4. You verified it.]
-[Leave out a behavior defect that misses 1, 2 or 3. One that meets them and that you cannot verify is an `ask`. This overrides the calibration section's "does not ship" and "don't flag" lines. A CI, build or test failure passes. Zero findings is a valid report. The bar never applies to a written-rule, plan-contradiction, prose-claim, query-cost or structure finding: report each one as its own rule says.]
+[Grade each finding by the severity core's impact bar and ladder. A behavior defect that misses the bar is a `nit`; one you cannot verify is an `ask`. A CI, build or test failure passes. Zero findings is a valid report.]
 
 ### Ask
 [file:line — issue — the question the human has to answer — change: the one edit an `accepted` answer makes]

@@ -26,7 +26,7 @@ Blind kappa bench, draft v3: pooled kappa 0.83 and 0.76 across the two grader pa
 
 ## Result
 
-Rule meter: unmeasured for the four read lines (no scenario grades a rubric read). Bench agreement as in Evidence.
+Rule meter: no scenario grades a rubric read. The user ruled on 2026-12-07 (relayed by agent-evals-e8) that the blind bench counts as the measurement for the four read lines: pooled kappa 0.83 / 0.76, smell lens 0.85.
 
 ## Watch
 

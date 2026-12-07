@@ -18,7 +18,7 @@ Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~
 
 ## Calibration — restraint over thoroughness
 
-Per finding: **"would a senior engineer schedule work for this?"** If not, drop it — never demote to `nit` to keep it. Empty categories omitted, never padded. Hedging ("could be stronger") is a suppress signal. Report only gaps whose absence could ship a silent regression.
+Per finding: drop what the test pack's drop_floor names; grade every other finding by the core's ladder, where a leftover is a `nit` under the nit budget. Empty categories omitted, never padded. Hedging ("could be stronger") is a suppress signal. Report only gaps whose absence could ship a silent regression.
 
 ## Target Scope
 
@@ -57,7 +57,7 @@ Leave out every other gap. A missing case, row, assertion or fixture in an exist
 
 ## Output Format
 
-Every finding MUST include the specific file path and line numbers so a coder agent can act on it without searching. Write each finding as one top-level bullet that opens with its disposition tag and a colon: `- fix: <file:line> — <finding>`, `- ask: ...`, `- nit: ...`. Put the whole finding on that bullet: no nested bullet, no bold heading per item. Write a disposition tag nowhere else in the report.
+Every finding MUST include the specific file path and line numbers so a coder agent can act on it without searching. Write each finding as one top-level bullet that opens with its disposition tag and a colon: `- fix: <file:line> — <finding>`, `- ask: ...`, `- nit: ...`; a must-fix finding opens `- fix: [blocker] <file:line>`. Put the whole finding on that bullet: no nested bullet, no bold heading per item. Write a disposition tag nowhere else in the report.
 
 ```
 ## Test Review Report

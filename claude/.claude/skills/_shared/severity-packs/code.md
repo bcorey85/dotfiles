@@ -1,7 +1,7 @@
 # Pack: code
 ## Scope
 How non-test source behaves after the diff: correctness, security, query and I/O cost, prose claims, and whether
-defensive handling is correct, and files nobody asked for. Hand-offs: the shape of the change goes to `smell`. Missing tests, weak assertions
+defensive handling is correct, and files nobody asked for. Hand-offs: the shape of the change, and a guard that cannot fire (smell:S3), go to `smell`. Missing tests, weak assertions
 and test hygiene go to `test`.
 ## max_level
 must-fix. Wrong behavior in shipped code is the harm the core's must-fix rules describe.
@@ -19,7 +19,7 @@ Check the core must-fix rules first, then these, then the core should-fix rules.
 - code:S2 A verification, timing or parity script that is not a mandatory check passes on zero samples, zero
   rows or skipped labels.
 - code:S3 A new file that no plan step or criterion asks for, or a new doc that repeats a sibling doc or the code.
-- code:N A guard that cannot fire, perf nobody measured, and a style choice no written rule covers.
+- code:N Perf nobody measured, and a style choice no written rule covers.
 ## drop_floor
 Never graded: code the diff did not add or change; a hedged claim ("might", "potential");
 a null risk from a typed or validated source; any finding the reviewer could have checked and did not.

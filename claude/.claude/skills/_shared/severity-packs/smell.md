@@ -26,5 +26,5 @@ no finding.
 Never graded: code that only looks similar; a smell in code outside the dispatched bound (except in an audit of
 existing code); an extraction asked for in a short script or in test setup.
 ## tags
-`[smell] fix` = should-fix, `[smell] nit` = nit, `[smell] ask` = should-fix routed to a human. This pack never
+`[smell] fix` = should-fix, `[smell] nit` = nit, `[smell] ask` keeps the level of the defect it asks about. This pack never
 emits `[blocker]`.

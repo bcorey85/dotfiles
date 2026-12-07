@@ -110,12 +110,7 @@ An unreachable path is not a finding at all.
 ### Fix
 [[blocker] file:line — issue — fix]
 [Each line carries the correction, not just the complaint — an item with no fix is an `ask`.]
-[A behavior defect is a `fix` only when all four hold:]
-[1. A person reaches it through normal use or a normal state.]
-[2. It is likely.]
-[3. It costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.]
-[4. You verified it.]
-[Leave out a behavior defect that misses 1, 2 or 3. One that meets them and that you cannot verify is an `ask`. This overrides the calibration section's "does not ship" and "don't flag" lines. A CI, build or test failure passes. Zero findings is a valid report. The bar never applies to a stated-convention, plan-contradiction, `[comment-noise]`, unasked-file, test-gap or unwired-configuration finding: report each one as its own rule says. The two Step 2 audits find candidates; the bar decides which ones are a `fix`.]
+[Grade each finding by the severity core's impact bar and ladder. A behavior defect that misses the bar is a `nit`; one you cannot verify is an `ask`. A CI, build or test failure passes. Zero findings is a valid report.]
 
 ### Ask
 [file:line — issue — the question the human has to answer — change: the one edit an `accepted` answer makes]

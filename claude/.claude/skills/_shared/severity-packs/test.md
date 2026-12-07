@@ -26,5 +26,5 @@ test must pin. Never run a mutation: name it. "Could be stronger" is not evidenc
 Never graded: a gap below the impact bar that no acceptance sentence names; a request for a case only to make a
 test more complete; a test that pins a detail the ticket leaves open (that is an `ask`).
 ## tags
-`fix` + `[blocker]` = must-fix, `fix` = should-fix, `nit` = nit. Cull verdicts: `CULL` = test:S4, `CULL-MINOR` = test:N.
+`fix` + `[blocker]` = must-fix, `fix` = should-fix, `nit` = nit. Cull verdicts: `CULL` and `CULL-COVERED` = test:S4, `CULL-MINOR` = test:N. `REQUIRES-MUTATION` is not graded until the mutation runs, then takes the verdict the run gives. `UNVERIFIABLE` = `ask`.
 `WEAK` on an acceptance sentence = test:M1 when it is the only test, otherwise test:S1.

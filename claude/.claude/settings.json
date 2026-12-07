@@ -2,8 +2,7 @@
   "cleanupPeriodDays": 36500,
   "skillListingBudgetFraction": 0.0001,
   "env": {
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "180000",
-    "CLAUDE_CODE_DISABLE_1M_CONTEXT": "1",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000",
     "ENABLE_LSP_TOOL": "1",
     "ENABLE_TOOL_SEARCH": "1"
   },
@@ -250,15 +249,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/review/handback.py hook ran"
-          }
-        ]
-      },
-      {
         "matcher": "(Write|Edit|MultiEdit|NotebookEdit)",
         "hooks": [
           {
@@ -408,15 +398,6 @@
         ]
       },
       {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/review/handback.py hook dispatch"
-          }
-        ]
-      },
-      {
         "matcher": "AskUserQuestion",
         "hooks": [
           {
@@ -432,10 +413,6 @@
             "type": "command",
             "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/code/coder_gate.py hook",
             "timeout": 3600
-          },
-          {
-            "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/review/handback.py hook handback"
           },
           {
             "type": "command",
@@ -544,15 +521,6 @@
             "type": "command",
             "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/tools/sweep_scratchpads.py",
             "async": true
-          }
-        ]
-      },
-      {
-        "matcher": "resume|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/waiting_review_launch.py"
           }
         ]
       },

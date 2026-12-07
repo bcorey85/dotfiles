@@ -197,6 +197,12 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertNotIn("Plan-required structure", done.stdout)
         self.assertNotIn("[plan-structure]` tag", done.stdout)
 
+    def test_branch_prep_says_plan_structure_not_read_when_plans_dir_is_git_ignored(self):
+        self.branch_with({".gitignore": "docs/plans/\n", "a.py": "x = 1\n"})
+        done = self.flow("branch-prep")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Plan structure was not read", done.stdout)
+
     def test_log_refuses_a_plan_structure_finding_logged_as_a_fix(self):
         payload = {"finder": "smell-reviewer", "lane": "code", "guards": {"duplication": "convention"}}
         for disposition, actioned in (("fix", "fixed"), ("ask", "fixed"), ("fix", "none")):

@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1018 fix notes
+1021 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -27,22 +27,22 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/coder-gate | 34 | 0 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 0 |
+| script/review-core | 24 | 24 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 2 |
-| script/review-core | 23 | 23 |
 | skill/code | 23 | 2 |
 | script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
 | script/shell-command | 21 | 2 |
+| skill/review | 20 | 2 |
 | script/code-review-start | 19 | 2 |
-| skill/review | 19 | 1 |
 | script/verify-log | 18 | 3 |
 | script/code-wait | 17 | 1 |
 | script/inline-interpreter-hint | 17 | 1 |
 | script/review-launch | 17 | 0 |
 | script/criteria-dry-run | 15 | 0 |
+| script/refactor-flow | 15 | 2 |
 | script/herdr-worktree | 14 | 0 |
-| script/refactor-flow | 14 | 1 |
 | script/log-review-finding | 13 | 0 |
 | script/verify-common | 13 | 1 |
 | script/memory-cap-scope | 12 | 2 |
@@ -51,11 +51,11 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/lane-status | 11 | 0 |
 | script/log-escape | 11 | 0 |
 | script/herdr-worktree-prune | 10 | 3 |
+| script/phase-start | 10 | 2 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 0 |
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
-| script/phase-start | 9 | 1 |
 | script/rg-path-gate | 9 | 3 |
 | script/wait-loop-gate | 9 | 2 |
 | script/check-scope | 8 | 0 |
@@ -66,12 +66,12 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/reviewed-tree | 8 | 2 |
 | script/reviewer-dispatch | 8 | 0 |
 | skill/refactor | 8 | 1 |
+| script/adr-flow | 7 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/log-review-metrics | 7 | 0 |
 | script/merge-gate | 7 | 7 |
 | script/open-child-gate | 7 | 0 |
 | script/review-loop-ruled | 7 | 1 |
-| script/adr-flow | 6 | 0 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
 | script/full-check-gate | 6 | 0 |

@@ -230,6 +230,10 @@ def _print_smell_prompt(files, bound, plan_head, root):
     plan_paths = span_plans(files)
     if plan_paths:
         print_plan_structure(plan_paths, plan_head, root)
+    elif script_utils.is_git_ignored(Path(root) / "docs/plans/probe"):
+        print("## Plan-required structure")
+        print("Plan structure was not read: `docs/plans` is git-ignored so branch-prep cannot tell which plan "
+              "belongs to this branch.")
 
 
 class BranchSpan(NamedTuple):

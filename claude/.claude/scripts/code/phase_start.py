@@ -70,8 +70,34 @@ class StartRecordError(ValueError):
 RECORD_SHAPE = '{"head": <sha>, "dirty": {<path>: <hash>}}'
 
 
+def ignored_plan_files(repo):
+    """Yield (repo-relative posix path, text) for each readable git-ignored markdown file under docs/plans/."""
+    root = pathlib.Path(repo)
+    plans_dir = root / "docs" / "plans"
+    if not plans_dir.is_dir():
+        return
+    for plan_file in sorted(plans_dir.rglob("*.md")):
+        if not plan_file.is_file() or not script_utils.is_git_ignored(plan_file):
+            continue
+        try:
+            text = plan_file.read_text()
+        except (OSError, UnicodeDecodeError):
+            continue
+        yield plan_file.relative_to(root).as_posix(), text
+
+
+def ignored_plan_done(repo):
+    """{repo-relative path: sorted done phase numbers} for git-ignored markdown files under docs/plans/."""
+    snapshot = {}
+    for rel_path, text in ignored_plan_files(repo):
+        entries, failures = plan_format.phase_status_entries(text.splitlines(), lambda title: None)
+        if not failures:
+            snapshot[rel_path] = sorted(entry["number"] for entry in entries if entry["done"])
+    return snapshot
+
+
 def start_record(repo):
-    """The start record of the repo now: head and dirty."""
+    """The start record of the repo now: head, dirty, and (when docs/plans is git-ignored) plan_done."""
     head = script_utils.head_commit(repo)
     if head is None:
         raise StartRecordError(f"{repo} has no HEAD commit, so the phase has no base")
@@ -79,14 +105,23 @@ def start_record(repo):
     root = pathlib.Path(repo)
     codes = worktree_snapshot.status_codes(root)
     dirty = {path: worktree_snapshot.file_hash(root, path) for path in sorted(codes)}
-    return {"head": head, "dirty": dirty}
+    record = {"head": head, "dirty": dirty}
+    if script_utils.is_git_ignored(root / "docs" / "plans" / "probe"):
+        record["plan_done"] = ignored_plan_done(repo)
+    return record
 
 
 def checked_record(record):
-    """The head and dirty keys of a parsed record. A key of the wrong type raises TypeError."""
+    """The head and dirty keys (plus optional plan_done) of a parsed record. A key of the wrong type raises
+    TypeError."""
     if not isinstance(record["dirty"], dict):
         raise TypeError("dirty is not an object")
-    return {"head": record["head"], "dirty": record["dirty"]}
+    checked = {"head": record["head"], "dirty": record["dirty"]}
+    if "plan_done" in record:
+        if not isinstance(record["plan_done"], dict):
+            raise TypeError("plan_done is not an object")
+        checked["plan_done"] = record["plan_done"]
+    return checked
 
 
 def read_start_record(repo):
@@ -193,6 +228,27 @@ def ticked_since(repo, kept_head):
     return first_tick
 
 
+def ticked_in_ignored_plans(repo, saved_plan_done):
+    """(path, phase number) of the first phase ticked in a git-ignored plan under docs/plans/ since `saved_plan_done`,
+    or None when none was ticked or a plan's Phase Status does not parse."""
+    if not isinstance(saved_plan_done, dict):
+        return None
+    first_tick = None
+    parse_failed = False
+    for rel_path, text in ignored_plan_files(repo):
+        entries, failures = plan_format.phase_status_entries(text.splitlines(), lambda title: None)
+        for failure in failures:
+            print(f"phase_start: {rel_path}:{failure['line']}: {failure['detail']}", file=sys.stderr)
+        if failures:
+            parse_failed = True
+            continue
+        done_now = {entry["number"] for entry in entries if entry["done"]}
+        newly_done = sorted(done_now - set(saved_plan_done.get(rel_path, ())))
+        if newly_done and first_tick is None:
+            first_tick = rel_path, newly_done[0]
+    return None if parse_failed else first_tick
+
+
 def resume_base(repo, kept):
     """The phase base of a resume: the kept record's head when it is an ancestor of HEAD and no phase was ticked since;
     else None."""
@@ -204,7 +260,7 @@ def resume_base(repo, kept):
               "HEAD.", file=sys.stderr)
         return None
 
-    ticked = ticked_since(repo, kept["head"])
+    ticked = ticked_since(repo, kept["head"]) or ticked_in_ignored_plans(repo, kept.get("plan_done"))
     if ticked is not None:
         markdown_path, number = ticked
         print(f"phase_start: phase {number} of {markdown_path} was ticked since the start record; starting a new "

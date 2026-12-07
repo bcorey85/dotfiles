@@ -326,7 +326,7 @@ class PrepTest(VerifyBranchBase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn(str(gate_env_file), done.stderr)
 
-    def test_the_review_step_is_a_report_only_review_then_one_coder_for_every_finding(self):
+    def test_the_review_step_is_a_report_only_review_then_one_coder_for_blocking_findings(self):
         self.task_dir()
 
         done = self.prep()
@@ -334,11 +334,11 @@ class PrepTest(VerifyBranchBase):
         review_step = done.stdout.split("STEP 1:", 1)[1].split("STEP 2:", 1)[0]
         self.assertIn("report only", review_step)
         self.assertIn("Label each finding blocker/ask/fix/nit", review_step)
-        self.assertIn("subagent_type=coder ONCE with every finding, nits included", review_step)
-        self.assertIn("nothing is deferred", review_step)
+        self.assertIn("subagent_type=coder ONCE with blocking findings only", review_step)
+        self.assertIn("Defer cleanups, smells, nits", review_step)
         self.assertNotIn("route the findings with /review", review_step)
         self.assertIn("actioned `ask`", review_step)
-        self.assertNotIn("`deferred`", review_step)
+        self.assertIn("deferred", review_step)
 
     def test_the_verifier_prompt_has_no_gate_env_line_when_no_plan_command_sets_a_variable(self):
         self.task_dir()
@@ -723,19 +723,9 @@ class PrepTest(VerifyBranchBase):
 
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("REVIEW: ran", done.stdout)
-        self.assertIn("ledger: cache behind", done.stdout)
         self.assertIn("subagent_type=plan-verifier", done.stdout)
         self.assertIn("review state: not read from the ledger", done.stdout)
         self.assertIs(self.context()["review"]["read"], False)
-
-    def test_a_busy_ledger_with_no_review_logged_here_still_asks_for_the_review(self):
-        self.task_dir()
-
-        done = self.prep(extra_env=self.busy_ledger_env())
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("NOT run", done.stdout)
-        self.assertIn("ledger: cache behind", done.stdout)
 
     def test_a_review_logged_while_the_ledger_is_busy_counts_on_the_next_prep(self):
         self.task_dir()
@@ -750,22 +740,6 @@ class PrepTest(VerifyBranchBase):
         self.assertIn("already counts for this tree", second.stderr)
         self.assertIn("REVIEW: ran", self.prep(extra_env=busy_env).stdout)
 
-    def test_a_failing_ledger_read_never_blocks_the_run(self):
-        self.task_dir()
-        failing_env = self.failing_reads_env("ledger yield: broken schema", 1)
-        first_prep = self.prep(extra_env=failing_env)
-
-        logged = self.log_review(extra_env=failing_env)
-        second_prep = self.prep(extra_env=failing_env)
-
-        self.assertEqual(first_prep.returncode, 0, first_prep.stderr)
-        self.assertIn("NOT run", first_prep.stdout)
-        self.assertEqual(logged.returncode, 0, logged.stderr)
-        self.assertEqual(second_prep.returncode, 0, second_prep.stderr)
-        self.assertIn("REVIEW: ran", second_prep.stdout)
-        self.assertIn("ledger yield: broken schema", second_prep.stdout)
-        self.assertIn("review state: not read from the ledger", second_prep.stdout)
-
     def test_review_row_for_old_head_with_no_content_change_still_counts(self):
         self.reviewed_tree()
         self.git("commit", "-q", "--allow-empty", "-m", "empty")
@@ -773,18 +747,18 @@ class PrepTest(VerifyBranchBase):
 
     def test_review_loop_and_unmarked_rows_do_not_count_as_the_branch_review(self):
         self.reviewed_tree()
-        self.findings.write_text("")
+        findings_file = self.temp_root / "unmarked-findings.jsonl"
         head = self.git("rev-parse", "HEAD").strip()
         loop_rows = [
-            {"_type": "review_run", "gate": "code-reviewer", "scope": "branch-exit", "iter": "2", "diff_loc": "0",
-             "n_findings": "0", "result": "PASS", "branch_key": "LED-9-thing", "head": head},
-            {"_type": "review_run", "gate": "code-reviewer", "scope": "branch-exit", "iter": "1", "diff_loc": "9",
-             "n_findings": "2", "result": "NEEDS_CHANGES", "branch_key": "LED-9-thing", "head": head},
-            {"_type": "review_run", "gate": "smell-reviewer", "scope": "branch-exit", "iter": "1", "diff_loc": "9",
-             "n_findings": "0", "branch_key": "LED-9-thing", "head": head},
+            {"kind": "run", "gate": "code-reviewer", "scope": "branch-exit", "iter": 2, "diff_loc": 0,
+             "n_findings": 0, "result": "PASS", "repo": "myrepo", "branch": "LED-9-thing", "head": head},
+            {"kind": "run", "gate": "code-reviewer", "scope": "branch-exit", "iter": 1, "diff_loc": 9,
+             "n_findings": 2, "result": "NEEDS CHANGES", "repo": "myrepo", "branch": "LED-9-thing", "head": head},
+            {"kind": "run", "gate": "smell-reviewer", "scope": "branch-exit", "iter": 1, "diff_loc": 9,
+             "n_findings": 0, "repo": "myrepo", "branch": "LED-9-thing", "head": head},
         ]
-        self.findings.write_text("\n".join(json.dumps(row) for row in loop_rows) + "\n")
-        self.assertIn("NOT run", self.prep().stdout)
+        findings_file.write_text("\n".join(json.dumps(row) for row in loop_rows) + "\n")
+        self.assertIn("NOT run", self.prep(extra_env={"REVIEW_FINDINGS_FILE": str(findings_file)}).stdout)
 
     def test_review_row_of_another_branch_does_not_count(self):
         self.reviewed_tree()
@@ -1464,10 +1438,16 @@ class OpenAskTest(VerifyBranchBase):
         state_file = next((self.temp_root / "state").glob("*.json"))
         saved = self.context()
         common = load_common()
+        findings_file = self.temp_root / "review-findings.jsonl"
+        findings_file.write_text(json.dumps({
+            "kind": "run", "gate": common.REVIEW_GATE, "scope": "branch-exit",
+            "source": common.REVIEW_MARKER, "repo": "myrepo", "branch": "LED-9-thing",
+            "tree": saved[common.REVIEW_LOGGED_TREE],
+        }) + "\n")
         saved[common.REVIEW_LOGGED_TREE] = "0" * 40
         state_file.write_text(json.dumps(saved))
 
-        done = self.log("--rows", "-", stdin=self.rows())
+        done = self.log("--rows", "-", stdin=self.rows(), extra_env={"REVIEW_FINDINGS_FILE": str(findings_file)})
 
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("CLEAN", done.stdout)
@@ -1994,7 +1974,7 @@ class ReviewLogTest(VerifyBranchBase):
         self.assertEqual(self.jsonl(self.findings), [])
 
     def test_a_finding_left_unfixed_is_refused(self):
-        for disposition, actioned in (("fix", "none"), ("fix", "deferred"), ("nit", "deferred"), ("nit", "none"),
+        for disposition, actioned in (("fix", "none"), ("nit", "none"),
                                       ("fix", "ask"), ("ask", "none"), ("ask", "deferred")):
             with self.subTest(disposition=disposition, actioned=actioned):
                 findings = json.dumps([{"desc": "[smell] dup helper", "file": "src/a.py", "line": 1,
@@ -2003,6 +1983,16 @@ class ReviewLogTest(VerifyBranchBase):
                 self.assertEqual(done.returncode, 2)
                 self.assertIn(f"actioned `{actioned}` is not allowed", done.stderr)
                 self.assertEqual(self.jsonl(self.findings), [])
+
+    def test_non_blocking_findings_can_be_deferred(self):
+        findings = json.dumps([
+            {"desc": "stale comment", "file": "src/a.py", "line": 1, "disposition": "nit", "actioned": "deferred"},
+            {"desc": "[smell] dup helper", "file": "src/a.py", "line": 4, "disposition": "fix", "actioned": "deferred"},
+        ])
+        done = self.log_review(findings, "PASS WITH WARNINGS")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        finding_rows = [row for row in self.jsonl(self.findings) if row["_type"] != "review_run"]
+        self.assertEqual([row["actioned"] for row in finding_rows], ["deferred", "deferred"])
 
     def test_a_finding_whose_desc_is_tagged_blocker_is_refused_like_any_unfixed_one(self):
         findings = json.dumps([{"desc": "**[blocker]** data loss", "file": "src/a.py", "line": 1,

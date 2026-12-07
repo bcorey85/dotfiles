@@ -2,11 +2,12 @@
 expansions, reminders), a subagent record, a record with an origin other than the human (a peer message, a task
 notification), a compaction summary and a shell or command echo are not the user's words. `starts_turn` is wider: it
 marks every main-session record that begins a turn, typed or not (a shell echo, a task notification, a peer
-message). `turn_launched_in` reads whether the current turn launched background work. Not a hook itself."""
+message). `turn_handed_off_in` reads whether the current turn messaged a peer session or started a herdr lane. Not a
+hook itself."""
 import re
 
 import script_utils
-import tool_call_flags
+from shell_command_words import command_call_arguments
 
 # Text inside a typed prompt that the user did not write: a paste, and a reminder the harness appends.
 NOT_USER_WORDS = re.compile(r"<(pasted_content|system-reminder)\b.*?</\1[^>]*>", re.S | re.I)
@@ -15,6 +16,9 @@ ECHO_PREFIXES = ("<bash-input>", "<bash-stdout>", "<bash-stderr>", "<local-comma
 # Records a user prompt never is: the echoes, a peer session's message and a task notification (old forms).
 NOT_TYPED_PREFIXES = (*ECHO_PREFIXES, "<cross-session-message", "Another Claude session sent a message",
                         "<task-notification>")
+LANE_START_SCRIPTS = ("herdr-worktree", "herdr-phase-change", "herdr-lane-resume")
+# A call with one of these starts no lane: it prints help, closes one or records a new owner.
+NO_START_OPTIONS = {"--help", "-h", "--close", "--reown"}
 
 
 def prompt_text(record):
@@ -57,63 +61,50 @@ def _record_blocks(record):
     return [block for block in content if isinstance(block, dict)]
 
 
-def _launches_in_result(record, skill_calls):
-    """Whether a user tool_result record reports a background forked Skill or an auto-backgrounded Bash task."""
-    tool_use_result = record.get("toolUseResult")
-    if not isinstance(tool_use_result, dict):
+def starts_herdr_lane(command):
+    """Whether a Bash command runs a call that starts or prompts a herdr lane."""
+    # Every Bash command of a session comes through here, so most skip the shell parse.
+    if "herdr" not in command:
         return False
-    blocks = _record_blocks(record)
-    result_ids = {block.get("tool_use_id") for block in blocks if block.get("type") == "tool_result"}
-    if not result_ids:
-        return False
-    if tool_use_result.get("backgroundTaskId"):
+    lane_calls = []
+    for script in LANE_START_SCRIPTS:
+        lane_calls += command_call_arguments(command, script)
+    for arguments in command_call_arguments(command, "herdr"):
+        if arguments[:2] == ["agent", "prompt"]:
+            lane_calls.append(arguments)
+    return any(NO_START_OPTIONS.isdisjoint(arguments) for arguments in lane_calls)
+
+
+def hands_off(block):
+    """Whether a tool_use block messages a peer session or starts a herdr lane: its reply starts a later turn."""
+    if block.get("name") == "SendMessage":
         return True
-    if not (result_ids & skill_calls):
-        return False
-    import loop_transcript
-
-    return loop_transcript.background_fork_id(tool_use_result) is not None
+    command = (block.get("input") or {}).get("command")
+    return block.get("name") == "Bash" and isinstance(command, str) and starts_herdr_lane(command)
 
 
-def _update_turn_launches(record, skill_calls):
-    """Track Skill call ids from one record and return whether the record launched background work."""
-    launched = False
-    for block in _record_blocks(record):
-        if block.get("type") != "tool_use":
-            continue
-        name = block.get("name")
-        tool_input = block.get("input") or {}
-        if tool_call_flags.launches_background(name, tool_input):
-            launched = True
-        if name == "Skill" and block.get("id"):
-            skill_calls.add(block["id"])
-    return launched or _launches_in_result(record, skill_calls)
-
-
-class TurnLaunches:
-    """Folds transcript records, oldest first, into whether the current turn launched a background Bash, Agent or
-    forked Skill call. A turn start clears it."""
+class TurnHandOffs:
+    """Folds transcript records, oldest first, into whether the current turn handed work off (`hands_off`). A turn
+    start clears it."""
 
     def __init__(self):
-        self.launched = False
-        self.skill_calls = set()
+        self.handed_off = False
 
     def read(self, record):
         if starts_turn(record):
-            self.launched = False
-            self.skill_calls.clear()
+            self.handed_off = False
         if not script_utils.makes_own_calls(record):
             return
-        if _update_turn_launches(record, self.skill_calls):
-            self.launched = True
+        if any(block.get("type") == "tool_use" and hands_off(block) for block in _record_blocks(record)):
+            self.handed_off = True
 
 
-def turn_launched_in(records):
-    """Whether the current turn launched background work, read over parsed records oldest first."""
-    launches = TurnLaunches()
+def turn_handed_off_in(records):
+    """Whether the current turn handed work off, read over parsed records oldest first."""
+    hand_offs = TurnHandOffs()
     for record in records:
-        launches.read(record)
-    return launches.launched
+        hand_offs.read(record)
+    return hand_offs.handed_off
 
 
 def user_words(prompt):

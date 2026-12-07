@@ -218,7 +218,7 @@ The folder where a code-fork keeps its state and stop files.
 
 _noun_ · `TurnEndState` in `claude/.claude/scripts/lib/turn_end_state.py`
 
-What a session's transcript says when a turn ends: the newest typed prompt, whether the turn launched background work, the open background work, its Bash commands and its tail. Every Stop check reads it once.
+What a session's transcript says when a turn ends: the newest typed prompt, whether the turn messaged a peer session or started a herdr lane, the open background work, its Bash commands and its tail. Every Stop check reads it once.
 
 ### stop file
 

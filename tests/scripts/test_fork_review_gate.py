@@ -68,6 +68,12 @@ class ForkReviewGateTests(unittest.TestCase):
 
         self.assert_passes(self.run_gate())
 
+    def test_fork_that_started_its_review_through_the_wait_script_passes(self):
+        start = "python3 ~/.claude/scripts/code/code_wait.py review /repo -- --harness claude --base abc123"
+        self.write_records(ft.skill_record(), ft.coder_record(), ft.bash_record(start), ft.text_record())
+
+        self.assert_passes(self.run_gate())
+
     def test_review_start_and_wait_in_one_call_passes(self):
         both = f"{ft.REVIEW_START_COMMAND} && {ft.WAIT_REVIEW_COMMAND}"
         self.write_records(ft.skill_record(), ft.coder_record(), ft.bash_record(both), ft.text_record())

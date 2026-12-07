@@ -340,15 +340,17 @@ def is_comment_row(row):
     return re.match(LEADING_MARKS + re.escape(plan_format.COMMENT_LABEL) + r"\d", str(row["item"])) is not None
 
 
-def normalize_line(value, where):
+def line_number_and_text(value):
+    """(the line number, "") for an integer or a range like 12-20, which keeps its first number; (0, the text) for a
+    `line` that starts with no number, such as a test name."""
     if value in (None, ""):
-        return 0
+        return 0, ""
     if isinstance(value, int) and not isinstance(value, bool):
-        return value
+        return value, ""
     match = LEADING_INT.match(str(value))
     if not match:
-        raise CriteriaError(f"{where}: line {value!r} is not an integer or a range like 12-20")
-    return int(match.group(1))
+        return 0, str(value).strip()
+    return int(match.group(1)), ""
 
 
 def ids_without_verdict_row(rows, inputs):
@@ -390,18 +392,23 @@ def reply_rows(reply):
 
 
 def normalized(rows, plan_rel):
-    """The rows with `file` and `evidence` text, `line` an integer, and a gap with no file naming the plan."""
+    """The rows with `file` and `evidence` text, `line` an integer, and a gap with no file naming the plan. A `line`
+    that holds no number becomes 0 and its text joins the evidence."""
     built = []
     for index, row in enumerate(rows):
+        line, line_text = line_number_and_text(row.get("line"))
         row = {**row, "item": str(row["item"]), "evidence": str(row.get("evidence") or ""),
-               "file": str(row.get("file") or ""), "line": normalize_line(row.get("line"), f"row {index}")}
+               "file": str(row.get("file") or ""), "line": line}
         if row["verdict"] == NO_CRITERION and not is_comment_row(row):
             raise CriteriaError(f"row {index}: `{NO_CRITERION}` is only for a ticket comment that adds no criterion "
                                 f"(`item` starting `{plan_format.COMMENT_LABEL}n`); `{log_text(row['item'], 120)}` "
-                                "needs another verdict")
+                                "needs another verdict (`overridden` with `signoff` for an item a recorded ruling "
+                                "moved out of the lane)")
         if is_done_without_output(row):
             raise CriteriaError(f"row {index}: the Agent-run item `{log_text(row['item'], 120)}` is marked done with "
                                 "no command output in `evidence`; run it and paste its output, or use another verdict")
+        if line_text:
+            row["evidence"] = f"{row['evidence']} (line given as `{line_text}`)".strip()
         if is_gap(row) and not row["file"]:
             row["file"] = plan_rel
         built.append(row)

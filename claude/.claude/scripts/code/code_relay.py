@@ -24,7 +24,6 @@ after the converged review. A bounced stop that phase_start has since moved to s
 review-stop.prev.md, relays the same way, from the moved file.
 """
 
-import json
 import os
 import pathlib
 import sys
@@ -160,15 +159,11 @@ def user_text_reply(repo, text, add_unreviewed_note):
 
 
 def findings_counts_line(folder):
-    """Applied, skipped, and open counts taken from `<folder>/review-result.json`, or None when absent or unreadable."""
-    result_file = folder / code_wait.REVIEW_RESULT_FILE
-    if not result_file.is_file():
-        return None
-    try:
-        result = json.loads(result_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(result, dict):
+    """Applied, skipped, and open counts from the `review-result.json` of the repo last reviewed from `folder`'s run,
+    or None when absent or unreadable."""
+    result_folder = code_wait.recorded_result_folder(folder)
+    result = code_wait.review_result(result_folder)
+    if result is None:
         return None
     applied = len(result.get("fixed") or [])
     skipped = (
@@ -181,7 +176,7 @@ def findings_counts_line(folder):
 
 
 def with_findings_counts(text, folder):
-    """Insert the findings counts line before `To go on:` (or at the end) when `review.out` has a valid packet."""
+    """Insert the findings counts line before `To go on:` (or at the end) when there is a review result."""
     counts_line = findings_counts_line(folder)
     if not counts_line or counts_line in text:
         return text

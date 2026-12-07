@@ -664,9 +664,11 @@ class FullCheckTest(unittest.TestCase):
         _started, rows = full_check_receipt.latest_run(self.repo)
         return next(row for row in rows if row.get("kind") == full_check_receipt.FINISHED)
 
-    def run_main_with_setting(self, text="on\n", ci_gate=None):
+    def run_main_with_setting(self, text="on\n", ci_gate=None, base=None):
         source = suites_setting_file.setting_source(self, text)
         argv = [str(self.repo), "--log", str(self.log)]
+        if base:
+            argv += ["--base", base]
         if ci_gate:
             argv += ["--ci-gate", ci_gate]
         with mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()) as printed:
@@ -726,6 +728,22 @@ class FullCheckTest(unittest.TestCase):
         self.assertIn(f"full check: {full_check.NOT_RUN_SETTING_SKIPPED}", printed)
         self.assertIn("command: none", printed)
         self.assertFalse((self.repo / "ran").exists())
+
+    @unittest.skipUnless(shutil.which("ruff"), "needs ruff")
+    def test_main_with_an_on_setting_fails_on_a_lint_error_in_a_file_changed_since_the_base(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.plant_workflow()
+        self.declare_check(f"touch {self.repo}/ran")
+        (self.repo / "ruff.toml").write_text('[lint]\nselect = ["F"]\n')
+        base = fake_gh.commit_in(self.repo)
+        (self.repo / "committed.py").write_text("import os\n")
+        fake_gh.commit_in(self.repo)
+
+        code, printed = self.run_main_with_setting(base=base)
+
+        self.assertEqual(code, 1)
+        self.assertIn("committed.py", printed)
+        self.assertFalse(self.finished_row()["satisfied"])
 
     def test_main_with_an_on_setting_does_not_credit_a_bad_ci_gate_run(self):
         head = self.committed_repo()

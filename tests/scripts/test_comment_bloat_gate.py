@@ -231,6 +231,15 @@ class CommentBloatGateTest(unittest.TestCase):
         path = self.source("agent-evals/bin/work_plan_impacts.py", "x = 1\n# phase 3 cleanup\n")
         self.assert_blocked(self.edit(path, "# phase 3 cleanup"))
 
+    def test_a_plan_path_in_an_agent_evals_string_passes_but_one_in_its_comment_blocks(self):
+        plan_path = "docs/" + "plans/x.md"
+        code = f'plant_files("{plan_path}")'
+        path = self.source("agent-evals/bin/bench.py", "x = 1\n" + code + "\n")
+        self.assertEqual(self.edit(path, code).returncode, 0)
+        comment = f"# see {plan_path}"
+        path = self.source("agent-evals/bin/bench.py", "x = 1\n" + comment + "\n")
+        self.assertEqual(self.edit(path, comment).returncode, 2)
+
     def test_domain_words_on_a_shell_code_line_pass_but_a_shell_comment_blocks(self):
         step = 'run plan-impacts "$repo"'
         path = self.source("bin/work-intake.sh", "set -e\n" + step + "\n")

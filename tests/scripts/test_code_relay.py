@@ -1,4 +1,6 @@
 """Tests for code_relay.py: the main session's word-for-word relay of the /code fork's last stop."""
+import contextlib
+import io
 import os
 import pathlib
 import subprocess
@@ -64,6 +66,26 @@ class RelayTest(unittest.TestCase):
         rule, body = result.stdout.split("-----BEGIN USER TEXT-----\n")
         self.assertIn("Make no other tool call", rule)
         self.assertEqual(body, stop_with_top(self.repo) + "\n-----END USER TEXT-----\n")
+
+    def test_the_counts_come_from_the_reviewed_repo_not_an_old_result_here(self):
+        self.write_stop(STOP)
+        (self.run_folder / "review-result.json").write_text('{"fixed": [1, 2, 3]}')
+        other_folder = tempfile.TemporaryDirectory()
+        self.addCleanup(other_folder.cleanup)
+        other = pathlib.Path(other_folder.name)
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        driver = other / "review_driver.py"
+        driver.write_text("""print('{"fixed": [1]}')\n""")
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.repo)
+        with unittest.mock.patch.object(code_relay.code_wait, "REVIEW_DRIVER", driver), \
+                unittest.mock.patch.object(code_relay.code_wait, "POLL_SECONDS", 0.05), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code_relay.code_wait.main(["code_wait.py", "review", str(other), "--", "--harness", "claude"])
+
+        result = self.relay()
+
+        self.assertIn("1 applied, 0 skipped, 0 open", result.stdout)
 
     def test_a_relayed_stop_is_recorded_for_the_session(self):
         self.write_stop(STOP)

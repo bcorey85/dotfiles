@@ -25,7 +25,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 **Run notes.** Text after the plan file or ticket id in the task text (other than `resume` and its feedback) is the run notes. A number right after the plan path picks that phase in place of the first unchecked one. It isn't a run note. Run notes are the text after it. Put the run notes, word for word, under the line `Run notes from the user. They bind this run; the plan stays the spec:` in the prompt of every coder you dispatch for the phase. When there are run notes, after `phase_start.py --new-run` write them, word for word, to `<run folder>/run-notes.txt`.
 
-**Resume.** When the task text starts with `resume`, an absolute path right after it names the plan, and that plan's git repo is the repo root for the run. The rest is the user's feedback on the last stop; none means go on. Append any feedback, word for word, to `<run folder>/run-notes.txt`: it binds the rest of the run as run notes do. When the feedback rejects a change a finding asked for, a coder also adds it to the plan's constraints as one line naming what is out of scope, the ruling, who and the date: run notes end with the phase, and the plan carries the ruling into later phases. With no path and no `<run folder>/stop.md`, go to step 0. Rebuild where the run stopped from `<run folder>/stop.md`, the plan's `## Phase Status`, `git status --short`, and `<run folder>/review-result.json`. If the last review stopped on `action: "ask"`, apply each ruling with `python3 ~/.claude/scripts/review/review_core.py rule --state <run folder>/review-core-state.json --id <id> --decision <accept|reject> --reason '<reason>'`, then rerun step 5's `review_driver.py` command with `--resume` and the same flags, and route on the new `<run folder>/review-result.json`. Otherwise apply the feedback to the stop and go on from the step that stopped. A resume whose feedback changes files runs step 3's `phase_start.py --resume` before its coder, and step 5's review before any stop, unless the diff is empty.
+**Resume.** When the task text starts with `resume`, an absolute path right after it names the plan, and that plan's git repo is the repo root for the run. The rest is the user's feedback on the last stop; none means go on. Append any feedback, word for word, to `<run folder>/run-notes.txt`: it binds the rest of the run as run notes do. When the feedback rejects a change a finding asked for, a coder also adds it to the plan's constraints as one line naming what is out of scope, the ruling, who and the date: run notes end with the phase, and the plan carries the ruling into later phases. With no path and no `<run folder>/stop.md`, go to step 0. Rebuild where the run stopped from `<run folder>/stop.md`, the plan's `## Phase Status`, `git status --short`, and `<run folder>/review-result.json`. If the last review stopped on `action: "ask"`, apply each ruling with `python3 ~/.claude/scripts/review/review_core.py rule --state <run folder>/review-core-state.json --id <id> --decision <accept|reject> --reason '<reason>'`, then rerun step 5's `code_wait.py review` command with `--resume` added, and route on the new `<run folder>/review-result.json`. Otherwise apply the feedback to the stop and go on from the step that stopped. A resume whose feedback changes files runs step 3's `phase_start.py --resume` before its coder, and step 5's review before any stop, unless the diff is empty.
 
 **Plan impacts never stop the run, except a `PLAN-IMPACT-STOP:` line from `code_wait.py`, which stops it.** Each plan-impact record `code_wait.py` prints for a coder goes on the phase-end list. At the phase end, before the phase-end block:
 
@@ -81,11 +81,13 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 4. **After the coder completes**: route on the line `code_wait.py` printed after its report. `PLAN-IMPACT-RECORDS: <json>` → put each record on the phase-end list and go on. `PLAN-IMPACT-REFUSED:` → do what its last line says. `PLAN-IMPACT-STOP:` → STOP with that line. Then summarize: what was implemented, issues flagged, follow-up items, and the coder's `WHY:` lines grouped by file as `path:start-end — <note>` (omit when every coder reported `WHY: none`).
 
-5. **Dispatch review**: run this review for every phase, a pure move or rename too. From the repo root, run with Bash `run_in_background: true`:
+5. **Dispatch review**: run this review for every phase, a pure move or rename too. Run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`. When `<repo>` is not your starting directory's repo, `review-result.json`, `review-driver.log` and `review-core-state.json`, here and on resume, are in the folder `git -C '<repo>' rev-parse --path-format=absolute --git-path code-phase` prints, not in `<run folder>`:
 
    ```bash
-   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo '<repo>' --base <phase base> --state '<run folder>/review-core-state.json' --full-check --max-rounds 2 --rule-asks [flags] > '<run folder>/review-result.json' 2> '<run folder>/review-driver.log'
+   python3 ~/.claude/scripts/code/code_wait.py review '<repo>' -- --harness claude --base <phase base> --full-check --max-rounds 2 --rule-asks [flags]
    ```
+
+   While it prints `Still working`, run the command that line names.
 
    Flags:
    - With a plan file: add `--plan '<plan path>' --phase <N>`.
@@ -93,11 +95,11 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    - When `<run folder>/run-notes.txt` exists: add `--notes-file <run folder>/run-notes.txt`.
    - When the user ruled that a CI run is the test gate: add `--ci-gate <run>`; the check step then reads `not run (CI gate: <run>)`, or reads as a run with no `--ci-gate` when the suites-on-GitHub setting is on and the run is green but behind the tree.
 
-   Make no edit in the repo until it exits. Then Read `<run folder>/review-result.json`. On a non-zero exit, STOP and report the last lines of `<run folder>/review-driver.log`.
+   Make no edit in the repo until it names the result. Then Read `<run folder>/review-result.json`. When it exits 1, STOP and report the log lines it printed.
 
    Route on `action`:
 
-   - `ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself. On `/code resume`, apply the rulings with `review_core.py rule` and rerun `review_driver.py --resume`.
+   - `ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself. On `/code resume`, apply the rulings with `review_core.py rule` and rerun step 5's command with `--resume` added.
    - `done` →
      - If `blocker` is set, `failed_check` is set, `open` is non-empty, or `credit` is not `"recorded"` (except `reason: "empty_diff"`): STOP. Report `reason`, `blocker`, `failed_check`, `open`, and `credit`; do not mark the phase done.
      - Otherwise: report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, and proceed to the phase gates.

@@ -260,6 +260,7 @@ def command_start(args):
         "repo": repo,
         "base_commit": base_commit,
         "last_fingerprint": reviewed_tree.work_tree_fingerprint(repo, base=base_commit),
+        "accepted_tree": worktree_snapshot.work_tree_tree(repo),
         "scope_files": list(summary["files"]),
         "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
         "change_at_start": change_at_start(repo) if summary["files"] else None,
@@ -434,12 +435,11 @@ def restore_pass_bytes(repo, saved, rel_paths):
         script_utils.write_text_atomically(abs_path, saved[rel_path])
 
 
-def stray_text(strays, reason):
+def stray_text(strays, reason, diff_path):
     pronoun = "it" if len(strays) == 1 else "them"
-    each = "it" if len(strays) == 1 else "each of them"
     return (
-        f"the fix pass changed {', '.join(strays)} outside the review scope and "
-        f"{reason.format(it=pronoun, each=each)}; the loop put {pronoun} back"
+        f"the fix pass changed existing lines of {', '.join(strays)} outside the review scope and "
+        f"{reason.format(it=pronoun)}; the loop put the whole pass back, and its diff is in {diff_path}"
     )
 
 
@@ -457,59 +457,81 @@ def paths_differing_from_head(repo, head, *diff_options):
     return {path for path in listing.split("\0") if path}
 
 
-def added_test_files(repo, base_commit):
-    """The test files new or grown by added lines only against the base commit, the user's untracked ones
-    included: they are kept and join the scope."""
+def grown_files(repo, base_commit):
+    """The files new or grown by added lines only against the base commit, untracked ones included: they are kept
+    and join the scope."""
     numstat_text = script_utils.git_output(
         repo, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=AM", base_commit
     )
     if numstat_text is None:
         raise script_utils.GitCallError(f"scope guard: `git diff --numstat {base_commit}` failed in {repo}")
     counts = numstat.changed_lines_by_path(numstat_text)
-    added = {path for path, (added_lines, deleted) in counts.items() if added_lines > 0 and deleted == 0}
+    grown = {path for path, (added_lines, deleted) in counts.items() if added_lines > 0 and deleted == 0}
     untracked = script_utils.untracked_paths(repo)
     if untracked is None:
         raise script_utils.GitCallError(f"scope guard: `git ls-files --others` failed in {repo}")
-    added.update(untracked)
-    return {path for path in added if source_paths.is_test_path(path)}
+    grown.update(untracked)
+    return grown
 
 
-def guard_outside_writes(repo, base_commit, allowed_files, check_cmd):
-    """Live /review's stray-file gate: a file the pass created stays. An existing file outside the scope that the
-    pass changed is put back, then judged by the check: one the fix needs (the check fails with it put back alone and
-    passes with every stray restored) is kept; any other sets the blocker that stops the loop. Returns (put back,
-    kept, blocker)."""
+def stray_files(repo, base_commit, allowed_files):
+    """The existing files outside the scope whose lines the pass changed or deleted."""
     changed = paths_differing_from_head(repo, base_commit, "--diff-filter=MDT")
-    strays = sorted(changed - allowed_files)
-    if not strays:
-        return [], [], None
+    return sorted(changed - allowed_files)
+
+
+def stray_put_back_reason(repo, base_commit, strays, check_cmd):
+    """None when the check shows the fix needs the strays as one unit: it fails with them put back and passes with
+    the pass whole. Otherwise why the whole pass goes back."""
+    if not check_cmd:
+        return "no gate ran to show that the fix needs {it}"
     saved = read_pass_bytes(repo, strays)
     put_back(repo, base_commit, strays)
-    if not check_cmd:
-        return strays, [], stray_text(strays, "no gate ran to show that the fix needs {it}")
-    if check_passes(repo, check_cmd):
-        return strays, [], stray_text(strays, "the gate passes without {it}")
+    passes_without = check_passes(repo, check_cmd)
     restore_pass_bytes(repo, saved, strays)
+    if passes_without:
+        return "the gate passes without {it}"
     if not check_passes(repo, check_cmd):
-        put_back(repo, base_commit, strays)
-        return strays, [], stray_text(strays, "the gate fails with {it} and without {it}")
-    needed = list(strays)
-    if len(strays) > 1:
-        needed = []
-        for stray in strays:
-            put_back(repo, base_commit, [stray])
-            if not check_passes(repo, check_cmd):
-                needed.append(stray)
-            restore_pass_bytes(repo, saved, [stray])
-    not_needed = [rel_path for rel_path in strays if rel_path not in needed]
-    put_back(repo, base_commit, not_needed)
-    if not needed:
-        put_back(repo, base_commit, strays)
-        reason = "the gate fails without all of {it} but passes with any one of {it} put back"
-        return strays, [], stray_text(strays, reason)
-    if not_needed:
-        return not_needed, needed, stray_text(not_needed, "the gate passes with {each} put back alone")
-    return [], needed, None
+        return "the gate fails with {it} and without {it}"
+    return None
+
+
+def put_back_pass(state, state_path):
+    """Puts the work tree back to the last tree a verify accepted: every file changed since then, new files removed.
+    Saves the diff it undoes beside the state. Returns (the paths put back, the diff path)."""
+    repo = state["repo"]
+    accepted = state.get("accepted_tree") or state["review_tree"]
+    now_tree = worktree_snapshot.work_tree_tree(repo)
+    diff_path = f"{os.path.abspath(state_path)}.round{state['round']}-put-back.diff"
+    diff_text = core_git(repo, "diff", accepted, now_tree)
+    script_utils.write_text_atomically(diff_path, diff_text + "\n")
+    listing = core_git(repo, "diff", "--name-only", "-z", "--no-renames", accepted, now_tree)
+    touched = sorted(path for path in listing.split("\0") if path)
+    if not touched:
+        return [], diff_path
+    tree_listing = core_git(repo, "--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", accepted, "--", *touched)
+    in_accepted = [path for path in tree_listing.split("\0") if path]
+    if in_accepted:
+        core_git(repo, "--literal-pathspecs", "restore", f"--source={accepted}", "--worktree", "--", *in_accepted)
+    for rel_path in sorted(set(touched) - set(in_accepted)):
+        abs_path = os.path.join(repo, rel_path)
+        if os.path.lexists(abs_path):
+            os.remove(abs_path)
+    return touched, diff_path
+
+
+def guard_outside_writes(state, state_path, allowed_files):
+    """Live /review's stray-file gate. A pass that changed existing lines outside the scope is kept whole when the
+    check shows the fix needs those files, and put back whole otherwise, so the loop never ends on a tree whose
+    in-scope edits call code the put-back removed. Returns (the verify output fields, the stop text or None)."""
+    repo, base_commit = state["repo"], state["base_commit"]
+    strays = stray_files(repo, base_commit, allowed_files)
+    reason = stray_put_back_reason(repo, base_commit, strays, state.get("check_cmd")) if strays else None
+    if reason is None:
+        return {"reverted_outside_scope": [], "kept_outside_scope": strays, "put_back_pass": []}, None
+    touched, diff_path = put_back_pass(state, state_path)
+    out = {"reverted_outside_scope": strays, "kept_outside_scope": [], "put_back_pass": touched}
+    return out, stray_text(strays, reason, diff_path)
 
 
 def restore_deleted_untracked(repo, snapshot, fix_targets):
@@ -698,13 +720,12 @@ def command_verify(args):
     repo = state["repo"]
     base_commit = state["base_commit"]
     fix_targets = {f["file"] for f in state["findings"] if f["status"] == FIX}
-    pass_tests = added_test_files(repo, base_commit)
-    allowed_files = set(state.get("scope_files", [])) | fix_targets | pass_tests
-
-    reverted, kept, stray_blocker = guard_outside_writes(repo, base_commit, allowed_files, state.get("check_cmd"))
+    grown = grown_files(repo, base_commit)
+    allowed_files = set(state.get("scope_files", [])) | fix_targets | grown
     restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), fix_targets)
-    out = {"reverted_outside_scope": reverted, "kept_outside_scope": kept, "restored_untracked": restored}
-    out["kept_test_files"] = sorted(pass_tests - set(state.get("scope_files", [])) - fix_targets)
+    out, stray_blocker = guard_outside_writes(state, args.state, allowed_files)
+    out["restored_untracked"] = restored
+    out["kept_grown_files"] = sorted(grown - set(state.get("scope_files", [])) - fix_targets)
 
     new_fp = reviewed_tree.work_tree_fingerprint(repo, base=base_commit)
     changed_since_review = new_fp != state["last_fingerprint"]
@@ -739,7 +760,9 @@ def command_verify(args):
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
         settle_fixes(state, pending_skips)
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed_files(state) | pass_tests)
+        kept = set(out["kept_outside_scope"])
+        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed_files(state) | grown | kept)
+        state["accepted_tree"] = worktree_snapshot.work_tree_tree(repo)
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp
         state["diff"] = summary

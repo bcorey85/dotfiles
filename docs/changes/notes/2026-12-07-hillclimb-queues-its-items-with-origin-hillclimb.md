@@ -1,18 +1,15 @@
 ---
 type: "Change"
-change_type: "changed"
+change_type: "fixed"
 title: "Hillclimb queues its items with origin hillclimb"
 description: "Both gh_queue.py new commands in the hillclimb skill pass --origin hillclimb, so the queue can count how many hillclimb items land."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-07T13:38:46-06:00"}
 seq: 17
-kind: "user-rule"
+kind: "fix"
 components: ["skill/hillclimb"]
 evidence: ["judgment"]
 watches: []
 test: ""
-asked: "2026-12-07: record where each queue item came from so each source can be priced"
-proof: []
-unmeasured: "A flag on a command line, not a reworded rule; agent-evals gh_queue.py new now refuses an item without --origin."
 ---
 
 ## Change

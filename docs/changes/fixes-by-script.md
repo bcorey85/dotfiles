@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1031 fix notes
+1036 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -21,23 +21,23 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/full-check | 39 | 1 |
 | script/script-utils | 39 | 6 |
 | script/git-discipline-gate | 38 | 8 |
+| script/plan-format | 36 | 3 |
 | script/review-loop | 36 | 2 |
-| script/plan-format | 35 | 2 |
+| script/coder-gate | 35 | 1 |
 | script/review-loop-gate | 35 | 0 |
-| script/coder-gate | 34 | 0 |
 | script/quality-check-cap | 26 | 1 |
+| script/review-core | 25 | 25 |
 | script/pull-keep-index | 24 | 0 |
-| script/review-core | 24 | 24 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 2 |
+| script/verify-prep | 23 | 4 |
 | skill/code | 23 | 2 |
-| script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
 | script/shell-command | 21 | 2 |
 | skill/review | 20 | 2 |
 | script/code-review-start | 19 | 2 |
+| script/verify-log | 19 | 4 |
 | script/inline-interpreter-hint | 18 | 2 |
-| script/verify-log | 18 | 3 |
 | script/code-wait | 17 | 1 |
 | script/review-launch | 17 | 0 |
 | script/criteria-dry-run | 15 | 0 |
@@ -52,6 +52,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/log-escape | 11 | 0 |
 | script/reviewed-tree | 11 | 5 |
 | script/herdr-worktree-prune | 10 | 3 |
+| script/merge-gate | 10 | 10 |
 | script/phase-start | 10 | 2 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 0 |
@@ -62,7 +63,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
 | script/hillclimb-reads | 8 | 8 |
-| script/merge-gate | 8 | 8 |
+| script/land-lane | 8 | 6 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
@@ -78,7 +79,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
 | script/herdr-worktree-watch | 6 | 0 |
-| script/land-lane | 6 | 4 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 0 |
 | script/pipe-shell-check | 6 | 0 |

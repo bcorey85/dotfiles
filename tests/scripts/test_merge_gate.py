@@ -49,6 +49,12 @@ STUB_BUILD_CHANGES = """import os, pathlib, sys
 folder = pathlib.Path(__file__).resolve().parents[1]
 lane = (folder / "expected-lane").read_text()
 (folder / "cwd-log").write_text(os.getcwd())
+if sys.argv[1:] == ["--root", lane + "/docs/changes"]:
+    rewrite = folder / "rewrite-page"
+    if rewrite.exists():
+        pathlib.Path(lane, "docs/changes").mkdir(parents=True, exist_ok=True)
+        pathlib.Path(lane, "docs/changes/index.md").write_text(rewrite.read_text())
+    sys.exit(0)
 if sys.argv[1:] != ["--check", "--root", lane + "/docs/changes"]:
     print("unexpected arguments " + repr(sys.argv[1:]))
     sys.exit(1)
@@ -290,6 +296,16 @@ class MergeGateTest(unittest.TestCase):
         self.assertIn("merge_gate: merged, script-tests.yml green on", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
         self.assertTrue((self.main / "tests/scripts/elsewhere.txt").exists())
+
+    def test_pages_rebuilt_after_merging_the_base_land_inside_the_merge_commit(self):
+        self.ready_lane()
+        write(self.agent_evals, "rewrite-page", "rebuilt\n")
+        subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e"), shell=True, check=True)
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertEqual(self.origin_master(), self.lane_head())
+        landed_page = git(self.lane, "show", "HEAD:docs/changes/index.md")
+        self.assertEqual(landed_page, "rebuilt")
 
     def test_the_lane_branch_is_on_origin_before_master_moves(self):
         self.ready_lane()
@@ -841,10 +857,10 @@ class MergeGateTest(unittest.TestCase):
         gate = importlib.import_module("merge_gate")
         default_main = pathlib.Path(gate.land_lane.DEFAULT_MAIN).expanduser()
         defaults = gate.read_gate_arguments(["lane"])
-        plain = gate.user_line("/tmp/lane", default_main, defaults)
+        plain = gate.user_line("/tmp/lane", default_main, defaults, [gate.PATHS])
         self.assertTrue(plain.endswith(": python3 ~/.claude/scripts/tools/land_lane.py /tmp/lane"), plain)
         asked = gate.read_gate_arguments(["lane", "--base", "release", "--remote", "fork"])
-        line = gate.user_line("/tmp/my lane", pathlib.Path("/tmp/other main"), asked)
+        line = gate.user_line("/tmp/my lane", pathlib.Path("/tmp/other main"), asked, [gate.PATHS])
         expected = ("python3 ~/.claude/scripts/tools/land_lane.py '/tmp/my lane' --main '/tmp/other main' "
                     "--base release --remote fork")
         self.assertTrue(line.endswith(f": {expected}"), line)

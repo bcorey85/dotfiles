@@ -91,8 +91,12 @@ class NothingToLandError(Exception):
 
 
 class GateFailed(land_lane.LandError):
-    """One or more static checks failed and were printed already. `to_user` is True when a failed check is one only
-    the user can clear."""
+    """One or more static checks failed and were printed already. `user_checks` names the failed checks that are a
+    stop the gate does not clear; `to_user` is True when there are any."""
+
+    def __init__(self, message, user_checks=()):
+        super().__init__(message, to_user=bool(user_checks))
+        self.user_checks = list(user_checks)
 
 
 class CheckResult(NamedTuple):
@@ -318,9 +322,9 @@ def static_checks(credit, credited_head, main):
         if not failed:
             return
         say(f"suite: not run ({len(failed)} checks failed)")
-        to_user = any(result.name in USER_CHECKS for result in failed)
+        user_checks = [result.name for result in failed if result.name in USER_CHECKS]
         names = ", ".join(result.name for result in failed)
-        raise GateFailed(f"{len(failed)} checks failed: {names}", to_user)
+        raise GateFailed(f"{len(failed)} checks failed: {names}", user_checks)
 
     return run_checks
 
@@ -394,8 +398,9 @@ def read_gate_arguments(argv):
     return parser.parse_args(argv)
 
 
-def user_line(lane, main, args):
-    """The land_lane.py line that lands the lane the way this run was asked to, for a stop only the user can clear."""
+def user_line(lane, main, args, user_checks):
+    """The land_lane.py line that lands the lane the way this run was asked to, for a stop the gate does not clear.
+    `user_checks` names the failed checks behind the stop."""
     command = f"python3 ~/.claude/scripts/tools/land_lane.py {shlex.quote(lane)}"
     if main.resolve() != pathlib.Path(land_lane.DEFAULT_MAIN).expanduser().resolve():
         command += f" --main {shlex.quote(str(main))}"
@@ -403,7 +408,10 @@ def user_line(lane, main, args):
         command += f" --base {shlex.quote(args.base)}"
     if args.remote != land_lane.DEFAULT_REMOTE:
         command += f" --remote {shlex.quote(args.remote)}"
-    return f"user: {lane} needs the user's approval; once the user approves, run: {command}"
+    checks = " and ".join(user_checks)
+    noun = "checks" if len(user_checks) > 1 else "check"
+    return (f"user: {lane} stopped at the {checks} {noun}, which the gate does not clear; once the user approves, "
+            f"run: {command}")
 
 
 def refused_dispatch_line(lane):
@@ -453,7 +461,7 @@ def print_stop(stop, lane, main, args):
     if isinstance(stop, land_lane.GithubRunStopError) and stop.to_user:
         say(refused_dispatch_line(lane))
     elif stop.to_user:
-        say(user_line(lane, main, args))
+        say(user_line(lane, main, args, stop.user_checks))
     say(rerun_line(lane, args))
     return EXIT_USER if stop.to_user else EXIT_FAILED
 

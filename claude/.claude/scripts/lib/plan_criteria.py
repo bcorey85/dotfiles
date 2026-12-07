@@ -1,5 +1,7 @@
 """Acceptance criteria parsing, ticket comments, and AC drift checks for lib/plan_format.py."""
 
+import dataclasses
+import functools
 import json
 import pathlib
 import re
@@ -545,7 +547,7 @@ def queue_sources_owner(ticket_path, ticket_name, queue_sources):
     return owner_record(ticket_path, first_owner, first_source)
 
 
-def criteria_owner(ticket_path):
+def criteria_owner(ticket_path, ticket_text=None):
     """{"owner", "ticket", "source", "rule"} for the ticket's criteria. A ticket that is itself a queue item
     (frontmatter `type: "QueueItem"`) takes its own `generated.by` the same way, with `source` None. A ticket with
     queue `Source:` lines, or an existing queue item path named anywhere in the text that no `Source:` line names,
@@ -553,9 +555,11 @@ def criteria_owner(ticket_path):
     any named item has a `human:` `generated.by`, else `session` with `source` the first one. Without either, a
     ticket with no criteria heading is `plan`, and any other ticket is `user`.
     A `Source:` line outside the queue folder never changes the owner. Raises PlanFormatError on a queue line the
-    item cannot back, a queue item with no readable `generated.by`, and on a ticket the criteria reader cannot parse."""
+    item cannot back, a queue item with no readable `generated.by`, and on a ticket the criteria reader cannot parse.
+    `ticket_text` is the ticket's text when the caller already holds it; None reads the file."""
     ticket_name = str(ticket_path)
-    ticket_text = pathlib.Path(ticket_path).read_text()
+    if ticket_text is None:
+        ticket_text = read_utf8(pathlib.Path(ticket_path))
     if is_queue_item_text(ticket_text):
         generated_line = script_utils.frontmatter_line_number(ticket_text, "generated")
         where = f"{ticket_name}:{generated_line}:"
@@ -636,20 +640,134 @@ def plan_author_criteria_missing(plan_path):
     return missing
 
 
-def plan_criteria_owner(plan_path):
-    """`criteria_owner` of the ticket beside the plan. With no ticket beside it, `ticket: None` and the owner is `plan`
-    when the plan is an existing file named `plan.md` and its folder holds `acceptance-criteria.md` (the plan author
-    wrote the criteria), else `user`. A plan folder stands for the plan file inside it, and its ticket is read even
-    when no plan file exists yet; only a folder with neither raises PlanFormatError."""
-    plan_path = pathlib.Path(plan_path)
-    ticket_anchor = plan_path / SPEC_FILE_NAME if plan_path.is_dir() else plan_path
-    ticket_path = ticket_beside(ticket_anchor)
-    if ticket_path is None:
-        plan_path = plan_file_of(plan_path)
-        author_wrote = not plan_author_criteria_missing(plan_path)
+def criteria_entries_as_labelled(criteria_entries):
+    """The criteria-file entries as ticket-shaped entries, each labelled by its id."""
+    return [{"number": number, "label": entry["id"], "text": entry["text"]}
+            for number, entry in enumerate(criteria_entries, 1)]
+
+
+def labelled_ticket_criteria(ticket_text, ticket_name="ticket", criteria_entries=None):
+    """The ticket's criteria, labelled `Ticket #n`. A ticket with no Acceptance, Requirements or Done when heading
+    (criteria under topical headings) takes `criteria_entries` instead (the non-manual entries parsed from
+    acceptance-criteria.md), each labelled by its id; with no entries it raises the missing-heading error."""
+    try:
+        return ticket_criteria(ticket_text, ticket_name)
+    except NoCriteriaHeadingError:
+        if not criteria_entries:
+            raise
+        return criteria_entries_as_labelled(criteria_entries)
+
+
+def run_criteria_entries(ticket_text, ticket_name, criteria_entries, criteria_name):
+    """The labelled criteria of a run. `ticket_text` None (no ticket) takes the criteria file's non-manual entries,
+    each labelled by its id, and raises when there are none; otherwise labelled_ticket_criteria."""
+    if ticket_text is None:
+        if not criteria_entries:
+            raise PlanFormatError(f"{criteria_name} holds no criterion outside its manual-only section")
+        return criteria_entries_as_labelled(criteria_entries)
+    return labelled_ticket_criteria(ticket_text, ticket_name, criteria_entries)
+
+
+def read_utf8(path):
+    """The text of the file. A file that is not UTF-8 raises a PlanFormatError whose message starts with its full
+    path; an OSError propagates naming its file."""
+    try:
+        return path.read_text()
+    except UnicodeDecodeError as error:
+        raise PlanFormatError(f"{path}: not UTF-8 ({error.reason} at byte {error.start})") from error
+
+
+@dataclasses.dataclass
+class PlanFolder:
+    """A plan folder's files, each resolved on first use and kept: `plan` is the plan file (it may not exist yet; a
+    folder with none anchors on `spec.md`), `ticket` the ticket beside it or None, `criteria` the
+    acceptance-criteria.md file or None. `criteria_text`, `criteria_entries` and `ticket_text` read the files once."""
+
+    folder: pathlib.Path
+    with_criteria: bool = True
+    plan_named: bool = False
+
+    @classmethod
+    def of(cls, path):
+        """The folder of a plan file or of a plan folder."""
+        path = pathlib.Path(path)
+        if path.is_dir():
+            return cls(path)
+        plan_folder = cls(path.parent, plan_named=True)
+        plan_folder.plan = path
+        return plan_folder
+
+    @classmethod
+    def for_run(cls, ticket, plan, with_criteria=True):
+        """The folder of a run's ticket (its plan when it has no ticket), which has the given ticket and plan."""
+        plan_folder = cls((ticket or plan).parent, with_criteria, plan_named=True)
+        plan_folder.ticket = ticket
+        plan_folder.plan = plan
+        return plan_folder
+
+    @functools.cached_property
+    def plan(self):
+        """Raises PlanFormatError on several `PLAN_GLOB` files."""
+        return find_plan_in_dir(self.folder) or self.folder / SPEC_FILE_NAME
+
+    @functools.cached_property
+    def ticket(self):
+        """Raises PlanFormatError on several `*-00-ticket.md` files."""
+        return ticket_beside(self.folder / SPEC_FILE_NAME)
+
+    @property
+    def criteria_path(self):
+        return self.folder / CRITERIA_FILE_NAME
+
+    @functools.cached_property
+    def criteria(self):
+        if not self.with_criteria or not self.criteria_path.is_file():
+            return None
+        return self.criteria_path
+
+    @functools.cached_property
+    def criteria_text(self):
+        """The criteria file's text, None with no file."""
+        if self.criteria is None:
+            return None
+        return read_utf8(self.criteria)
+
+    @functools.cached_property
+    def criteria_entries(self):
+        """(entries, manual) parsed from the criteria file; ([], []) with no file."""
+        if self.criteria is None:
+            return [], []
+        return parse_criteria_file(self.criteria_text, str(self.criteria))
+
+    @functools.cached_property
+    def ticket_text(self):
+        """The ticket's text, None with no ticket."""
+        if self.ticket is None:
+            return None
+        return read_utf8(self.ticket)
+
+    def labelled_criteria(self):
+        """`run_criteria_entries` of the ticket and the criteria file's non-manual entries."""
+        entries, _manual = self.criteria_entries
+        return run_criteria_entries(self.ticket_text, str(self.ticket), entries, str(self.criteria_path))
+
+    def owner(self):
+        """`criteria_owner` of the ticket. With no ticket, `ticket: None` and the owner is `plan` when the plan is an
+        existing file named `plan.md` and its folder holds `acceptance-criteria.md` (the plan author wrote the
+        criteria), else `user`."""
+        if self.ticket is not None:
+            return criteria_owner(self.ticket, self.ticket_text)
+        if not self.plan_named and not self.plan.is_file():
+            raise PlanFormatError(f"{self.folder}: no plan file; expected {PLAN_NAMES_TEXT}")
+        author_wrote = not plan_author_criteria_missing(self.plan)
         owner = CRITERIA_OWNER_PLAN if author_wrote else CRITERIA_OWNER_USER
         return owner_record(None, owner, None)
-    return criteria_owner(ticket_path)
+
+
+def plan_criteria_owner(plan_path):
+    """`PlanFolder.owner` of the plan file or folder. A plan folder's ticket is read even when no plan file exists
+    yet; a folder with no ticket and no plan file raises PlanFormatError."""
+    return PlanFolder.of(plan_path).owner()
 
 
 # Ticket-criteria drift. A plan or criteria file never cuts, narrows, splits or rewords a ticket criterion without the

@@ -65,45 +65,9 @@ def raising_verify_error(plan_reader):
     return read
 
 
+branch_ticket_criteria = raising_verify_error(plan_format.labelled_ticket_criteria)
 parse_criteria_file = raising_verify_error(plan_format.parse_criteria_file)
-
-
-@raising_verify_error
-def branch_ticket_criteria(ticket_text, ticket_name="ticket", criteria_entries=None):
-    """The ticket's criteria, labelled `Ticket #n`. A ticket with no Acceptance, Requirements or Done when heading
-    (criteria under topical headings) takes `criteria_entries` instead (the non-manual entries parsed from
-    acceptance-criteria.md), each labelled by its id; with no entries it raises the missing-heading error."""
-    try:
-        return plan_format.ticket_criteria(ticket_text, ticket_name)
-    except plan_format.NoCriteriaHeadingError:
-        if not criteria_entries:
-            raise
-        return criteria_entries_as_labelled(criteria_entries)
-
-
-def criteria_entries_as_labelled(criteria_entries):
-    """The criteria-file entries as ticket-shaped entries, each labelled by its id."""
-    return [{"number": number, "label": entry["id"], "text": entry["text"]}
-            for number, entry in enumerate(criteria_entries, 1)]
-
-
-def branch_criteria_entries(ticket_text, ticket_name, criteria_entries, criteria_name):
-    """The labelled criteria of a run. `ticket_text` None (plan-only run) takes the criteria file's non-manual entries,
-    each labelled by its id, and raises when there are none; otherwise branch_ticket_criteria."""
-    if ticket_text is None:
-        if not criteria_entries:
-            raise VerifyError(f"{criteria_name} holds no criterion outside its manual-only section")
-        return criteria_entries_as_labelled(criteria_entries)
-    return branch_ticket_criteria(ticket_text, ticket_name, criteria_entries)
-
-
-@raising_verify_error
-def branch_criteria_owner(ticket_path, plan_path):
-    """Who owns the criteria: plan_format.criteria_owner's record for the ticket. With no ticket (plan-only run) the
-    record is plan_format.plan_criteria_owner's for the plan."""
-    if ticket_path is None:
-        return plan_format.plan_criteria_owner(plan_path)
-    return plan_format.criteria_owner(ticket_path)
+branch_criteria_entries = raising_verify_error(plan_format.run_criteria_entries)
 
 
 def ticket_label(ticket):

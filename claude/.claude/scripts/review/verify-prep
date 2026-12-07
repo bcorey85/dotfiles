@@ -16,7 +16,6 @@ resolver run from the repo top level.
 """
 import os
 import pathlib
-import shutil
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
@@ -25,6 +24,7 @@ import notes_paths
 import numstat
 import plan_format
 import script_utils
+import verifier_rows as vr
 import verify_common as vc
 import verify_prep_scope as vps
 
@@ -33,35 +33,9 @@ REVIEW_PROMPT = ("Branch-wide peer review, report only: review the whole branch 
                  "{base}...HEAD), backend and frontend together. This is the only review of cross-phase interactions. "
                  "Label each finding blocker/ask/fix/nit, with file:line, a concrete failure scenario and a proposed "
                  "change; each blocker states its firing precondition and reproduction. Do not edit files.")
-VERIFIER_RUN_RULES = (
-    "Run each Automated Verification command the plan lists, as written. Beyond those, run only the file of a "
-    "covering test that the plan's commands do not run. Run no other test and no suite sweep of your own.",
-    "Outside the plan's own commands, never run a test or command that snapshots, edits, creates or deletes files "
-    "outside this checkout (the home config folders, sibling repos). A tool reading its own config (git, npm) is "
-    "fine. A covering test file this forbids is not run: its criterion can still be covered by reading the test; "
-    "note that it was not run. A Manual Verification item whose command does this is human-only: do not run it.",
-    "Run every command in the foreground and read its output from the call. Start no background run, and leave "
-    "no process running when you report. A Manual Verification item that needs a process left running (a "
-    "server, a watcher) is human-only: do not start it.",
-    "Delete, move or kill nothing. Create no file yourself: your only write is a Manual Verification "
-    "checkbox line, and command output you redirect to a file, which goes only under {output_dir}. Test runs "
-    "keep the default TMPDIR: never set TMPDIR.",
-    "An `Agent-run` item is yours: run it as its text says and record pass/fail with its output; never mark it "
-    "human-only. Start that row's `item` with the plan line's words from the tag on, for example "
-    "`**Agent-run**: time the import`.",
-)
+VERIFIER_RUN_RULES = vr.VERIFIER_RUN_RULES
 UNTRACKED_LISTED = 20
-VERIFIER_OUTPUT_FOLDER = "verify-output"
-
-
-def fresh_verifier_output_dir(top):
-    """An empty folder in this checkout's git dir for the plan-verifier's command output. The git dir keeps it out
-    of `git status`, the diff and the tree fingerprint; each prep empties it so no run's output outlives the next."""
-    git_dir = vc.run(["git", "rev-parse", "--absolute-git-dir"], cwd=top, check=True).stdout.strip()
-    output_dir = pathlib.Path(git_dir) / VERIFIER_OUTPUT_FOLDER
-    shutil.rmtree(output_dir, ignore_errors=True)
-    output_dir.mkdir(parents=True)
-    return output_dir
+fresh_verifier_output_dir = vc.raising_verify_error(vr.fresh_output_dir)
 
 
 def parse_args(argv):
@@ -99,19 +73,10 @@ def against_original_cwd(value, original_cwd, must_exist):
 PLAN_ONLY_MODE = "plan-only"
 FOLDER_MODES = ("dir", PLAN_ONLY_MODE)
 
-def folder_of_plan_file(target, top):
-    """The plan folder when `target` is an existing file named `spec.md` or `plan.md`; else `target` unchanged."""
-    if not target:
-        return target
-    candidate = pathlib.Path(target)
-    if not candidate.is_absolute():
-        candidate = top / candidate
-    if candidate.is_file() and candidate.name in plan_format.PLAN_FILE_NAMES:
-        return str(candidate.parent)
-    return target
+folder_of_plan_file = vr.folder_of_plan_file
 
 
-def ticket_only_steps(ticket_path, location_note=""):
+def prep_ticket_steps(ticket_path, location_note=""):
     """The exit-4 steps that put a ticket at `ticket_path`, from queue items or from a tracker."""
     return ("no plan or task dir found. Ticket-only: when the ticket is one or more ~/agent-evals/queue items, run "
             f"`python3 ~/.claude/scripts/tools/queue_ticket.py {ticket_path} <slug>...`; for any other ticket, fetch "
@@ -119,23 +84,11 @@ def ticket_only_steps(ticket_path, location_note=""):
             f"with --ticket-file {ticket_path}.")
 
 
-def ticket_file_advice(resolver, top):
-    """The exit-4 instruction for a ticket-only run: put the ticket where the resolver's `--home` puts a plan folder
-    for `<KEY>`, the name the caller fills in (the key note says which)."""
-    home = vc.run(["bash", resolver, "--home", "<KEY>"], cwd=top)
-    if home.returncode != 0:
-        return (ticket_only_steps("<ticket file>") + f" The resolver could not name a folder for it "
-                f"(exit {home.returncode}): {home.stderr.strip()}")
-    ticket_path = f"{home.stdout.strip()}/00-ticket.md"
-    git_dir = vc.run(["git", "rev-parse", "--absolute-git-dir"], cwd=top, check=True).stdout.strip()
-    reboot_note = ""
-    if pathlib.Path(ticket_path).is_relative_to(git_dir):
-        reboot_note = " (that folder is in the git dir, so it survives a reboot)"
-    key_note = " (<KEY>: the ticket key, or the area plus the date when there is none)"
-    return ticket_only_steps(ticket_path, reboot_note + key_note)
+ticket_file_advice = vc.raising_verify_error(
+    lambda resolver, top: vr.ticket_file_advice(resolver, top, prep_ticket_steps))
 
 
-def resolve_inputs(target, ticket_file, top):
+def prep_resolve_inputs(target, ticket_file, top):
     """(mode, ticket_path|None, plan_path|None, note). The ticket is None only in `plan-only` mode. Raises VerifyError
     for the ask / ticket-only exits. The resolver runs from the repo top level; a relative `target` or `ticketFile` has
     been made absolute by the caller."""
@@ -168,25 +121,20 @@ def resolve_inputs(target, ticket_file, top):
     except plan_format.PlanFormatError as error:
         raise vc.VerifyError(str(error)) from error
     if ticket is None:
-        return plan_only_inputs(task_dir, output)
+        return prep_plan_only_inputs(task_dir, output)
     if not spec.is_file():
         return "dir", ticket, None, f"{task_dir.name} has no {plan_format.PLAN_NAMES_TEXT}: ticket-only (plan: none)"
     return "dir", ticket, spec, f"task dir {output}"
 
 
-def plan_only_inputs(task_dir, output):
-    """The `plan-only` inputs of a folder with `plan.md` and `acceptance-criteria.md` and no ticket. Raises
-    VerifyError naming each missing file when the folder has no ticket and lacks either."""
+def prep_plan_only_inputs(task_dir, output):
+    """The `plan-only` inputs of a folder with `plan.md` and `acceptance-criteria.md` and no ticket."""
+    mode, ticket, plan = vc.raising_verify_error(vr.plan_only_inputs)(task_dir)
     criteria_name = plan_format.CRITERIA_FILE_NAME
-    plan = task_dir / plan_format.PLAN_ONLY_PLAN_NAME
-    missing = plan_format.plan_author_criteria_missing(plan)
-    if missing:
-        raise vc.VerifyError(f"{task_dir}: no 00-ticket.md or *-00-ticket.md; missing for a plan-only run: "
-                             + " and ".join(missing))
-    return PLAN_ONLY_MODE, None, plan, f"plan-only task dir {output}: no ticket, criteria from {criteria_name}"
+    return mode, ticket, plan, f"plan-only task dir {output}: no ticket, criteria from {criteria_name}"
 
 
-def read_criteria(mode, ticket_path, plan_path):
+def prep_read_criteria(mode, ticket_path, plan_path):
     """(counts, criteriaPath|None). Every source is parsed here so a bad file fails at prep; verify-log reads them
     again when it prints the checklist, so it keeps the counts, the ids, and the ticket labels and lines."""
     plan_folder = plan_format.PlanFolder.for_run(ticket_path, plan_path, mode in FOLDER_MODES)
@@ -407,8 +355,8 @@ def main(argv):
 
     target = against_original_cwd(options["target"], original_cwd, must_exist=True)
     ticket_file = against_original_cwd(options["ticketFile"], original_cwd, must_exist=False)
-    mode, ticket_path, plan_path, note = resolve_inputs(target, ticket_file, top)
-    criteria, criteria_path = read_criteria(mode, ticket_path, plan_path)
+    mode, ticket_path, plan_path, note = prep_resolve_inputs(target, ticket_file, top)
+    criteria, criteria_path = prep_read_criteria(mode, ticket_path, plan_path)
     base_ref, merge_base = vc.find_base(top, options["base"])
     repo = vc.script_utils.repo_name(top)
     diff = measure_diff(top, merge_base)

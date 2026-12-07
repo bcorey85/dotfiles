@@ -13,8 +13,8 @@ import full_check_receipt
 import plan_format
 import reviewed_tree
 import script_utils
+import verifier_rows
 
-TOOLKIT_DIR = pathlib.Path(__file__).resolve().parents[2]
 STATE_ROOT = pathlib.Path.home() / ".claude" / "state"
 REVIEW_MARKER = "verify-branch"
 REVIEW_GATE = "code-reviewer"
@@ -46,19 +46,15 @@ tree_fingerprint = functools.partial(reviewed_tree.tree_fingerprint, error_type=
                                      exclude_prefixes=REVIEW_NEUTRAL_FOLDERS)
 
 
-def script_path(env_name, installed_relative):
-    return os.environ.get(env_name) or str(TOOLKIT_DIR / installed_relative)
-
-
 # ---------- markdown parsing ----------
 
 def raising_verify_error(plan_reader):
-    """The reader, with the PlanFormatError it raises raised as a VerifyError."""
+    """The reader, with the PlanFormatError or CriteriaError it raises raised as a VerifyError."""
     @functools.wraps(plan_reader)
     def read(*args):
         try:
             return plan_reader(*args)
-        except plan_format.PlanFormatError as error:
+        except (plan_format.PlanFormatError, verifier_rows.CriteriaError) as error:
             raise VerifyError(str(error)) from error
     return read
 
@@ -68,42 +64,16 @@ parse_criteria_file = raising_verify_error(plan_format.parse_criteria_file)
 branch_criteria_entries = raising_verify_error(plan_format.run_criteria_entries)
 
 
-def ticket_label(ticket):
-    """The ticket as printed: its path, or `none (plan-only)` when the run has no ticket."""
-    return ticket if ticket else "none (plan-only)"
-
-
 @raising_verify_error
 def branch_ticket_comments(ticket_text, ticket_name="ticket"):
     """The ticket's comments, labelled `Comment #n`."""
     return plan_format.ticket_comments(ticket_text, ticket_name)
 
 
-@raising_verify_error
-def manual_items(plan_text, name):
-    """Unchecked Manual Verification items in a plan, tagged human-only from the heading or the item.
-
-    The items of a phase moved to another ticket (`[-]` in Phase Status) are not listed: this branch does not owe them.
-    The section grammar is plan_format's; a line it does not parse, and a moved line with no ticket key or no Plan
-    Deviations line, raise VerifyError with `name:line`."""
-    parsed = plan_format.manual_verification(plan_text, name)
-    moved_ids = {entry["number"] for entry in plan_format.moved_phases(plan_text, name)}
-    return [{"text": item["text"], "humanOnly": item["humanOnly"]} for item in parsed
-            if not item["checked"] and item["phase"] not in moved_ids]
-
-
-@raising_verify_error
-def moved_phase_notes(plan_text, name):
-    """One line per phase moved to another ticket: `Phase <id> moved to <KEY>`, with the count of its unchecked Manual
-    Verification items, which move with it. [] when no phase is moved."""
-    parsed = plan_format.manual_verification(plan_text, name)
-    moved_entries = plan_format.moved_phases(plan_text, name)
-    notes = []
-    for entry in moved_entries:
-        unchecked = sum(1 for item in parsed if item["phase"] == entry["number"] and not item["checked"])
-        notes.append(f"Phase {entry['number']} moved to {entry['movedTo']}: {unchecked} unchecked Manual Verification "
-                     "item(s) go with it")
-    return notes
+script_path = verifier_rows.script_path
+ticket_label = verifier_rows.ticket_label
+manual_items = raising_verify_error(verifier_rows.manual_items)
+moved_phase_notes = raising_verify_error(verifier_rows.moved_phase_notes)
 
 
 # ---------- git ----------

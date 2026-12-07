@@ -19,6 +19,7 @@ from toolkit_paths import CLAUDE_DIR, LIB_DIR, REVIEW_DIR, TOOLS_DIR
 
 sys.path.insert(0, str(LIB_DIR))
 import fake_gh
+import fake_ledger
 import full_check_receipt
 import receipt_repo
 import reviewed_tree
@@ -49,6 +50,18 @@ import json, os, sys
 args = sys.argv[1:]
 if "--json-schema" not in args:
     print(json.dumps({"result": os.environ.get("FAKE_CODER_REPLY", "done")}))
+    sys.exit(0)
+print(json.dumps({"structured_output": {"findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]"))}}))
+"""
+
+VERDICT_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+if "--json-schema" not in args:
+    print(json.dumps({"result": "done"}))
+    sys.exit(0)
+if "not_applicable" in args[args.index("--json-schema") + 1]:
+    print(json.dumps({"structured_output": json.loads(os.environ["FAKE_VERDICT"])}))
     sys.exit(0)
 print(json.dumps({"structured_output": {"findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]"))}}))
 """
@@ -563,6 +576,76 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(paused["action"], "ask")
         self.assertEqual([item["file"] for item in paused["asks"]], ["CLAUDE.md"])
         self.assertFalse(os.path.exists(marker))
+
+    def test_a_verdict_reply_missing_a_label_logs_a_missing_gap_and_a_needs_changes_run_row(self):
+        root, repo = self.make_repo()
+        ticket = os.path.join(repo, "docs", "plans", "T-1-thing", "00-ticket.md")
+        write_text(ticket, "# T-1: Thing\n\n## Acceptance\n\n- First thing works\n- Second thing works\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "ticket"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        verdict = {"rows": [{"item": "Ticket #1: First thing works", "verdict": "done", "file": "app.py", "line": 2,
+                             "evidence": "app.py:2"}]}
+        ledger_env = fake_ledger.install(root)
+        env = self.scripted_env(root, FAKE_VERDICT=json.dumps(verdict), CLAUDE_TOOLKIT_TELEMETRY="1", **ledger_env)
+        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        write_text(os.path.join(root, "bin", "claude"), VERDICT_CLAUDE)
+        os.chmod(os.path.join(root, "bin", "claude"), 0o755)
+        receipt_repo.plant_receipt(repo)
+
+        proc = self.run_driver(root, repo, env, "--criteria", os.path.dirname(ticket))
+
+        result = json.loads(proc.stdout)
+        criteria = result["criteria"]
+        self.assertEqual(criteria["result"], "NEEDS CHANGES")
+        self.assertIsNone(criteria["error"])
+        self.assertEqual([row["item"] for row in criteria["gaps"]], ["Ticket #2"])
+        self.assertEqual(criteria["gaps"][0]["evidence"], "not verdicted by plan-verifier")
+        self.assertEqual(result["credit"], "recorded")
+        rows = fake_ledger.recorded_rows(ledger_env)
+        run = [row for row in rows if row["_type"] == "review_run" and row["gate"] == "plan-verifier"]
+        self.assertEqual([(row["result"], row["n_findings"]) for row in run], [("NEEDS_CHANGES", "1")])
+        self.assertEqual([row["class"] for row in rows if row["_type"] != "review_run"], ["plan-drift"])
+
+    def run_criteria_driver(self, **fake_replies):
+        """(process, ledger rows) of one --criteria run on a two-criterion ticket."""
+        root, repo = self.make_repo()
+        ticket = os.path.join(repo, "docs", "plans", "T-1-thing", "00-ticket.md")
+        write_text(ticket, "# T-1: Thing\n\n## Acceptance\n\n- First thing works\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "ticket"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        ledger_env = fake_ledger.install(root)
+        env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **fake_replies, **ledger_env)
+        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        write_text(os.path.join(root, "bin", "claude"), VERDICT_CLAUDE)
+        os.chmod(os.path.join(root, "bin", "claude"), 0o755)
+
+        proc = self.run_driver(root, repo, env, "--criteria", os.path.dirname(ticket))
+
+        rows = fake_ledger.recorded_rows(ledger_env)
+        return proc, [row for row in rows if row.get("gate") == "plan-verifier"]
+
+    def test_a_malformed_verdict_reply_sets_the_criteria_error_and_logs_nothing(self):
+        proc, verifier_run_rows = self.run_criteria_driver(FAKE_VERDICT='{"rows": []}')
+
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        criteria = json.loads(proc.stdout)["criteria"]
+        self.assertTrue(criteria["error"])
+        self.assertFalse(criteria["logged"])
+        self.assertEqual(verifier_run_rows, [])
+
+    def test_a_loop_that_ends_on_ask_skips_the_criteria_stage(self):
+        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+
+        proc, verifier_run_rows = self.run_criteria_driver(FAKE_FINDINGS=json.dumps([ask]))
+
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["action"], "ask")
+        self.assertEqual(result["criteria"]["skipped"], "the loop ended ask")
+        self.assertIsNone(result["criteria"]["error"])
+        self.assertEqual(verifier_run_rows, [])
 
 
 if __name__ == "__main__":

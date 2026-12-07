@@ -16,7 +16,7 @@ You run at branch end, after `/review` converged every phase — correctness is 
 
 ## Your scope
 
-`scope: branch`, dispatched by `/close-branch`. It is the only scope you have.
+`scope: branch`, run by `review_driver.py --criteria` for `/close-branch`. It is the only scope you have.
 
 | Oracle                 | **the ticket's ACs, always** + every phase's criteria               |
 | ---------------------- | ------------------------------------------------------------------- |
@@ -99,31 +99,12 @@ Execute what a terminal can drive and record by editing the item's line **in the
 
 ## Output Format
 
-```
-## Plan Reconciliation — branch — <plan path>
+Return one JSON object matching the dispatch's schema:
 
-**Job 1 — Reconcile**: CLEAN (<n> of <n> items done) | GAPS FOUND | N/A — no criteria in scope
-**Job 2**: <n> automated checks ✓, <n> ✗ | <n> agent-verified, <n> human-only | SKIPPED — gaps
-
-### Verdicts
-| Source item | Verdict | Evidence |
-|-------------|---------|----------|
-| Ticket #n: <ticket AC> / <plan criterion> | done / partial / missing / needs-manual / overridden (sign-off or ruling recorded) | `file:line` or cmd result |
-
-### Acceptance criteria
-[Per id: covered (test `file:line`) | manual (on the smoke checklist) | bar-exempt (diff `file:line`) | ⚠️ MISSING — quote the criterion. Or "no acceptance-criteria.md".]
-
-### Evidence  (omit when Job 2 did not run)
-- automated: `<cmd>` → ✓ | ✗ <output>
-- agent-verified: <item> — `<command>` → <observed output>
-- human-only: <item> — <why>
-
-### Out of scope (skipped)
-[Items under `What We're NOT Doing`, one line each.]
-
-### Plan edits made
-[The exact checkbox lines you edited, or "none".]
-```
+- one row per verdicted item: `item` starts with its label (`Ticket #n`, `ACn`, `Comment #n`); `verdict`; `file`; `line`; `evidence`; `signoff` for `overridden`.
+- one `failed-check` row per failing Automated Verification command: `item` is the command, `evidence` its failing output.
+- one `missing` row per MISSING id.
+- `not_applicable: true` with no rows when no criteria are in scope.
 
 ## What this is not
 

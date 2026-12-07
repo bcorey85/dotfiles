@@ -39,6 +39,7 @@ import script_utils
 import session_registry
 import suite_receipt
 import suites_on_github
+import verifier_rows
 
 
 class LaunchError(ValueError):
@@ -694,6 +695,71 @@ def record_review_credit(action, repo, base_ref, harness):
     return CREDIT_RECORDED
 
 
+def criteria_inputs(repo, target):
+    """The CriteriaInputs for --criteria, or a LaunchError naming what cannot be read."""
+    try:
+        return verifier_rows.resolve_inputs(repo, target)
+    except verifier_rows.CriteriaError as error:
+        raise LaunchError(f"--criteria {target}: {error}") from error
+
+
+def verifier_harness_reply(harness, repo, prompt, opts):
+    """The plan-verifier's reply object: a harness run of its role file with the verdict schema, not read-only."""
+    role_text = read_role_file(opts.get("agents_dir"), "plan-verifier")
+    return invoke_harness(
+        harness,
+        repo,
+        prompt,
+        schema_json=json.dumps(verifier_rows.VERDICT_SCHEMA),
+        model=opts.get("review_model") or script_utils.frontmatter_value(role_text, "model"),
+        effort=opts.get("effort"),
+        tools=load_role_tools(opts.get("agents_dir"), "plan-verifier"),
+        skip_permissions=opts.get("skip_permissions", False),
+        system_append=script_utils.FRONTMATTER.sub("", role_text, count=1).strip(),
+    )
+
+
+def verified_criteria(harness, repo, base, inputs, opts, entry):
+    """Fill `entry` from one plan-verifier run against `base`, and log its rows. Raises CriteriaError, RuntimeError,
+    ValueError or OSError. A failure before the writes start logs nothing; a logger failure during them names the rows
+    not logged."""
+    branch = script_utils.current_branch(repo)
+    if not branch:
+        raise verifier_rows.CriteriaError("detached HEAD: check out the branch")
+    if not base:
+        raise verifier_rows.CriteriaError("the review state holds no base commit to verify against")
+    head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
+    prompt = verifier_rows.verifier_prompt(inputs, repo, head, base)
+    reply = verifier_harness_reply(harness, repo, prompt, opts)
+    rows, deferred = verifier_rows.checked_rows(reply, inputs, verifier_rows.plan_lines_of(inputs))
+    not_applicable = not rows and not deferred
+    result = verifier_rows.verdict_result(rows, not_applicable)
+    entry["checklist"] = [] if not_applicable else verifier_rows.checklist(
+        inputs, rows, verifier_rows.hotspots(repo, base))
+    verifier_rows.log_rows(repo, branch, base, inputs, rows, result)
+    entry.update(result=result, rows=rows, gaps=[row for row in rows if verifier_rows.is_gap(row)],
+                 deferred=deferred, logged=True)
+
+
+def run_criteria_stage(harness, repo, base, inputs, opts):
+    """The result's `criteria` entry. The plan-verifier runs only when the loop ended `done` with no blocker (opts
+    carries that `action`). A failed run sets `error` and prints it to stderr. A failure before the ledger writes
+    start logs nothing; a logger failure during them names the rows not logged."""
+    entry = {"result": None, "rows": [], "gaps": [], "deferred": [], "checklist": [], "logged": False,
+             "skipped": None, "error": None}
+    action = opts["action"]
+    blocker = action.get("blocker")
+    if action["action"] != "done" or blocker:
+        entry["skipped"] = f"the loop ended {action['action']}" + (" on a blocker" if blocker else "")
+        return entry
+    try:
+        verified_criteria(harness, repo, base, inputs, opts, entry)
+    except (verifier_rows.CriteriaError, RuntimeError, ValueError, OSError) as error:
+        entry["error"] = str(error)
+        print(f"review_driver: criteria stage failed: {error}", file=sys.stderr)
+    return entry
+
+
 def default_base(repo):
     """(base, reason) for a launch with no --base in a clean work tree, or None when HEAD needs no review."""
     state = reviewed_tree.push_credit_state(repo)
@@ -842,6 +908,11 @@ def main(argv=None):
         default=None,
         help="JSON findings file matching review_core schema to seed round one (fix before review, for /fix)",
     )
+    parser.add_argument(
+        "--criteria",
+        default=None,
+        help="a ticket, task dir or plan: after a clean loop, plan-verifier checks its criteria and logs its verdicts",
+    )
     args = parser.parse_args(argv)
     if args.max_rounds < review_core.MIN_ROUNDS:
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
@@ -858,6 +929,7 @@ def main(argv=None):
         plan = launch_plan(pathlib.Path(repo), args.plan) or None
         if not (args.resume and os.path.isfile(state_path)):
             base = start_base(repo, args.base, plan)
+        criteria = None if args.criteria is None else criteria_inputs(repo, args.criteria)
     except LaunchError as error:
         print(f"review_driver: {error}", file=sys.stderr)
         return 2
@@ -885,8 +957,14 @@ def main(argv=None):
         resume=args.resume,
         findings_path=args.findings,
     )
-    credit = record_review_credit(result, repo, review_base(state_path), args.harness)
-    print(json.dumps({**result, "credit": credit}, indent=2))
+    reviewed_base = review_base(state_path)
+    payload = dict(result)
+    if criteria is not None:
+        stage_opts = {"action": result, "review_model": args.review_model, "effort": args.effort,
+                      "agents_dir": args.agents_dir, "skip_permissions": args.skip_permissions}
+        payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, stage_opts)
+    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness)
+    print(json.dumps(payload, indent=2))
     return 0
 
 

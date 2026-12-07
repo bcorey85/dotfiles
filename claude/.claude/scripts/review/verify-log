@@ -49,20 +49,19 @@ import os
 import pathlib
 import re
 import sys
+import types
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
 import close_pass_boxes
 import plan_format
 import reviewed_tree
 import script_utils
+import verifier_rows as vr
 import verify_common as vc
-from review_scope_names import SCOPE_BRANCH_EXIT
 
-NO_CRITERION = "no-criterion"
-VERDICTS = ("done", "partial", "missing", "failed-check", "needs-manual", "overridden", NO_CRITERION)
-LEADING_MARKS = r"[\s*_`]*"
+NO_CRITERION = vr.NO_CRITERION
+VERDICTS = vr.VERDICTS
 REVIEW_RESULTS = ("PASS", "PASS WITH WARNINGS", "NEEDS CHANGES")
-LEADING_INT = re.compile(r"^\s*(\d+)")
 REVIEW_OUTCOMES = ("fixed", "skipped_fp")
 DEFERRED = "deferred"
 ASK = "ask"
@@ -71,46 +70,26 @@ BLOCKER_TAG = re.compile(r"\[blocker\]", re.IGNORECASE)
 REVIEW_SESSION = "verify-branch"
 
 
-def log_text(text, limit=200):
-    # A log argument holds no double quote.
-    return script_utils.one_line(text or "", limit).replace('"', "'")
+log_text = vr.log_text
+is_gap = vr.is_gap
+is_done_without_output = vr.is_done_without_output
+is_comment_row = vr.is_comment_row
+normalize_line = vc.raising_verify_error(vr.normalize_line)
+read_source = vc.raising_verify_error(vr.read_source)
+call_logger = vr.call_logger
+check_all = vc.raising_verify_error(vr.check_all)
+write_all = vc.raising_verify_error(vr.write_all)
 
 
-def is_gap(row):
-    if row["verdict"] in ("partial", "missing", "failed-check"):
-        return True
-    return row["verdict"] == "overridden" and not str(row.get("signoff") or "").strip()
-
-
-def is_done_without_output(row):
-    """True for a `done` row of an Agent-run item whose `evidence` is empty: such a row is never logged without output.
-    Fail-closed: the run stops before anything is written."""
-    if row["verdict"] != "done":
-        return False
-    is_agent_run = plan_format.deferred_verification_tag(f"- [ ] {row['item']}") == plan_format.AGENT_RUN_TAG
-    return is_agent_run and not str(row.get("evidence") or "").strip()
-
-
-def ids_without_verdict_row(rows, context):
+def unnamed_ids(rows, context):
     """The criteria-file ids prep saved that no verdict row names, in file order."""
-    covered = set()
-    for row in rows:
-        covered.update(plan_format.criterion_ids_in(str(row["item"])))
-    return [ac_id for ac_id in context["criteria"].get("ids", []) if ac_id not in covered]
+    return vr.ids_without_verdict_row(rows, types.SimpleNamespace(ids=context["criteria"].get("ids", [])))
 
 
-def ticket_labels_without_verdict_row(rows, context):
-    """The ticket criterion labels (`Ticket #2`, or `AC2` when the criteria file supplies them) prep saved that no
-    verdict row names, in ticket order. A label matches at the start of the row, at a word boundary, so `Ticket #1`
-    is not found inside `Ticket #12` or mid-text."""
-    item_texts = [str(row["item"]) for row in rows]
-    return [label for label in context["criteria"].get("ticketLabels", [])
-            if not any(re.match(LEADING_MARKS + re.escape(label) + r"\b", text) for text in item_texts)]
-
-
-def is_comment_row(row):
-    """True when the row's `item` starts with a ticket comment label (`Comment #2`)."""
-    return re.match(LEADING_MARKS + re.escape(plan_format.COMMENT_LABEL) + r"\d", str(row["item"])) is not None
+def unnamed_labels(rows, context):
+    """The ticket criterion labels prep saved that no verdict row names, in ticket order."""
+    return vr.ticket_labels_without_verdict_row(
+        rows, types.SimpleNamespace(labels=context["criteria"].get("ticketLabels", [])))
 
 
 def parse_options(args, valued, flag_names=()):
@@ -132,17 +111,6 @@ def parse_options(args, valued, flag_names=()):
             known = ", ".join([*valued, *flag_names])
             raise vc.VerifyError(f"unknown argument {arg!r}; this command takes {known}")
     return options, flags
-
-
-def normalize_line(value, where):
-    if value in (None, ""):
-        return 0
-    if isinstance(value, int) and not isinstance(value, bool):
-        return value
-    match = LEADING_INT.match(str(value))
-    if not match:
-        raise vc.VerifyError(f"{where}: line {value!r} is not an integer or a range like 12-20")
-    return int(match.group(1))
 
 
 def read_json_list(source, what):
@@ -196,38 +164,8 @@ def load_review_findings(source):
     return findings
 
 
-def call_logger(argv, cwd):
-    """None when the logger exited 0, else a neutral failure text. The caller says whether that blocks."""
-    done = vc.run(argv, cwd=cwd)
-    if done.returncode == 0:
-        return None
-    detail = (done.stderr.strip() or done.stdout.strip())[:400]
-    return f"logger failed (exit {done.returncode}): {detail}"
-
-
-def check_all(writes, cwd):
-    """Run every logger call once with `--check` first. Nothing is written; one refusal stops the run."""
-    for write in writes:
-        argv = write["argv"]
-        failure = call_logger([*argv[:2], "--check", *argv[2:]], cwd)
-        if failure:
-            raise vc.VerifyError(f"{failure}\n  rejected row: {write['label']}\n  nothing was written")
-
-
-def write_all(writes, cwd, after_write=None):
-    """Run every logger call in order. A failure stops the run and names the rows that were not logged."""
-    for position, write in enumerate(writes):
-        failure = call_logger(write["argv"], cwd)
-        if failure:
-            not_logged = "\n".join(f"  NOT logged: {pending['label']}" for pending in writes[position:])
-            raise vc.VerifyError(f"{failure}\n{not_logged}")
-        if after_write:
-            after_write(write)
-
-
-def finding_prefix(context, gate):
-    return ["repo=" + context["repo"], "branch=" + context["branch"], "lane=verify", "scope=" + SCOPE_BRANCH_EXIT,
-            "phase=-", "iter=0", "gate=" + gate]
+def context_finding_prefix(context, gate):
+    return vr.finding_prefix(context["repo"], context["branch"], gate)
 
 
 def require_current_review(context, top):
@@ -285,7 +223,7 @@ def log_review(args, context, top):
                              "review.")
 
     logger = vc.script_path("LOG_REVIEW_FINDING_SCRIPT", "skills/review/log-review-finding")
-    prefix = finding_prefix(context, vc.REVIEW_GATE)
+    prefix = context_finding_prefix(context, vc.REVIEW_GATE)
     writes = [{"label": "code-reviewer run row",
                "argv": ["bash", logger, "kind=run", *prefix, f"n_findings={len(findings)}",
                         f"diff_loc={context['diff']['diffLoc']}", f"result={result}",
@@ -311,66 +249,17 @@ def log_review(args, context, top):
     return 0
 
 
-def read_source(path, what):
-    try:
-        return pathlib.Path(path).read_text()
-    except OSError as error:
-        raise vc.VerifyError(f"{what} {path} cannot be read now: {error}") from error
-
-
-def _plan_checklist_lines(context):
-    if not context["plan"]:
-        return [], []
-    plan_text = read_source(context["plan"], "plan")
-    manual_lines = [
-        f"- [ ] (human-only) {item['text']}\n      steps: <model>"
-        for item in vc.manual_items(plan_text, context["plan"])
-        if item["humanOnly"]
-    ]
-    return manual_lines, vc.moved_phase_notes(plan_text, context["plan"])
-
-
-def checklist(context, rows):
-    """The review-packet skeleton. The ticket, the criteria file and the plan are read again here, so an edit since
-    verify-prep reaches the checklist."""
-    ticket_path = context["ticket"]
-    criteria_entries, manual_entries = [], []
-    if context.get("criteriaPath"):
-        criteria_text = read_source(context["criteriaPath"], "criteria file")
-        criteria_entries, manual_entries = vc.parse_criteria_file(criteria_text, context["criteriaPath"])
-    ticket_text = None if ticket_path is None else read_source(ticket_path, "ticket")
-    ticket_entries = vc.branch_criteria_entries(ticket_text, ticket_path, criteria_entries,
-                                                context.get("criteriaPath"))
-
-    lines = ["## Smoke-test checklist (fill each steps: with concrete steps)"]
-    for entry in ticket_entries:
-        lines.append(f"- [ ] {entry['label']}: {entry['text']}\n      steps: <model>")
-    for entry in manual_entries:
-        lines.append(f"- [ ] (manual-only) {entry['id']}: {entry['text']}\n      steps: <model>")
-    plan_manual_lines, moved_notes = _plan_checklist_lines(context)
-    lines.extend(plan_manual_lines)
-    for row in rows:
-        if row["verdict"] == "needs-manual":
-            lines.append(f"- [ ] (needs-manual) {log_text(row['item'], 300)}\n      steps: <model>")
-    if moved_notes:
-        lines.append("")
-        lines.append("## Moved phases (another ticket owns them; not checked on this branch)")
-        lines.extend(f"- {note}" for note in moved_notes)
-    lines.append("")
-    lines.append("## Diff hotspots (read these first, skim the rest)")
-    hotspots = context["diff"]["hotspots"]
-    lines.extend(f"- {name}" for name in hotspots or ["none"])
-    evidence = [row for row in rows if row["verdict"] == "done" and row.get("file")]
-    if evidence:
-        lines.append("")
-        lines.append("## Evidence to post (hunk-notes, table order)")
-        for row in evidence:
-            lines.append(f"- {row['file']}:{row['line']}  {log_text(row['item'], 120)}")
+def context_checklist(context, rows):
+    """The review-packet skeleton for the saved context, read again so an edit since prep reaches it."""
+    inputs = vr.CriteriaInputs(mode="", ticket=context["ticket"], plan=context["plan"], plan_rel=context["planRel"],
+                               criteria_path=context.get("criteriaPath"), labels=[], ticket_lines=[], owner={},
+                               ids=[], manual_count=0)
+    lines = vc.raising_verify_error(vr.checklist)(inputs, rows, context["diff"]["hotspots"])
     return "\n".join(lines)
 
 
-def escape_key(row, context):
-    return f"{log_text(row['item'])}\t{row.get('file') or context['planRel']}"
+def context_escape_key(row, context):
+    return vr.escape_key({**row, "file": row.get("file") or context["planRel"]})
 
 
 def plan_row_writes(rows, context, not_applicable, escapes_only):
@@ -382,7 +271,7 @@ def plan_row_writes(rows, context, not_applicable, escapes_only):
     writes = []
 
     if not escapes_only:
-        prefix = finding_prefix(context, "plan-verifier")
+        prefix = context_finding_prefix(context, "plan-verifier")
         run_argv = [
             "bash",
             finder,
@@ -406,7 +295,7 @@ def plan_row_writes(rows, context, not_applicable, escapes_only):
         if not row.get("guard"):
             need_guard.append(row)
             continue
-        key = escape_key(row, context)
+        key = context_escape_key(row, context)
         if key in context["escapes"]:
             already_recorded += 1
             continue
@@ -489,8 +378,8 @@ def _load_and_check_rows(rows_arg, context, not_applicable):
         raise vc.VerifyError("--result NA takes empty rows: the gate had nothing to check")
     if not rows and not not_applicable:
         raise vc.VerifyError("rows are empty: pass --result NA if the plan gave the gate nothing to check")
-    absent_ids = [] if not_applicable else ids_without_verdict_row(rows, context)
-    absent_labels = [] if not_applicable else ticket_labels_without_verdict_row(rows, context)
+    absent_ids = [] if not_applicable else unnamed_ids(rows, context)
+    absent_labels = [] if not_applicable else unnamed_labels(rows, context)
     if absent_ids or absent_labels:
         absent = [*absent_ids, *absent_labels]
         raise vc.VerifyError(
@@ -513,7 +402,7 @@ def _print_open_asks_block(open_asks):
 
 def _print_need_guard(need_guard):
     for row in need_guard:
-        print(f"  NEEDS GUARD (ratchet, escape-ratchet.md): {log_text(row['item'], 120)}")
+        print(f"  NEEDS GUARD (ratchet): {log_text(row['item'], 120)}")
 
 
 def _print_full_log_summary(rows, gaps, need_guard, already_recorded, not_applicable, asks_ruled, open_asks, packet,
@@ -542,13 +431,13 @@ def _print_full_log_summary(rows, gaps, need_guard, already_recorded, not_applic
     return 0
 
 
-def log_rows(args, context, top):
+def log_plan_rows(args, context, top):
     rows_arg, asks_ruled, not_applicable, escapes_only = _parse_log_rows_options(args, context)
     require_current_review(context, top)
     rows = _load_and_check_rows(rows_arg, context, not_applicable)
 
     writes, gaps, need_guard, already_recorded = plan_row_writes(rows, context, not_applicable, escapes_only)
-    packet = checklist(context, rows) if not gaps and not not_applicable and not escapes_only else None
+    packet = context_checklist(context, rows) if not gaps and not not_applicable and not escapes_only else None
     open_asks = open_review_asks(context) if packet is not None else []
     if open_asks and asks_ruled is None:
         _print_open_asks_block(open_asks)
@@ -597,7 +486,7 @@ def main(argv):
 
     if argv[0] == "review":
         return log_review(argv[1:], context, top)
-    return log_rows(argv, context, top)
+    return log_plan_rows(argv, context, top)
 
 
 if __name__ == "__main__":

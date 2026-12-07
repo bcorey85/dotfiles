@@ -16,7 +16,7 @@ unmeasured: "The four read lines: the rule meter has no scenario that grades a w
 
 ## Change
 
-- New `skills/_shared/severity-core.md` (gate, impact bar, three-level ladder, routing, consumer mapping) and `skills/_shared/severity-packs/{code,test,smell}.md`, copied verbatim from the bench kit (draft v3).
+- New `skills/_shared/severity-core.md` (gate, impact bar, three-level ladder, routing, consumer mapping) and `skills/_shared/severity-packs/{code,test,smell}.md`, copied verbatim from the bench kit (draft v3); the 2026-12-07 change then edits pack lines the bench did not grade.
 - One read line in `agents/code-reviewer.md` (code pack, plus the smell pack for its `[smell]` findings), `agents/test-reviewer.md` and `agents/test-intent-reviewer.md` (test pack), `agents/smell-reviewer.md` (smell pack), and in their opencode ports (the opencode code-reviewer hands structure to smell-reviewer, so it reads the code pack only). test-intent-reviewer tags by the test pack's `tags` line, since its report uses CULL and WEAK sections.
 - The old severity prose in the agents, `reviewer-calibration.md` and `close-branch` stays until the next bench ends.
 

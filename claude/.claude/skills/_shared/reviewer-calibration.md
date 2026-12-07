@@ -34,7 +34,7 @@ The most common false positive is a finding **wrong about the code, the rule, or
 
 - **Confirm the diff baseline is your assigned scope.** Before calling anything a regression, "not a pure move", or "introduced by this change", verify it was introduced in the diff under review — not pre-existing or committed earlier on the branch.
 - **When you cite a project rule/convention, re-read the rule's own qualifier.** Most conventions have an exemption clause ("components that render a root DOM element", "render-independent values"). Confirm the code isn't inside that exemption, and that you're applying the codebase's dominant precedent, not a literal reading of the rule text.
-- **Verify the failing premise against actual types/state, not code shape.** Before "this could be null/crash/diverge", trace it: is the value typed to exclude null? Is one expression literally derived from the other so it structurally cannot diverge? Has the store/middleware that would make the state reachable actually been configured? If you can't complete the trace, don't flag.
+- **Verify the failing premise against actual types/state, not code shape.** Before "this could be null/crash/diverge", trace it: is the value typed to exclude null? Is one expression literally derived from the other so it structurally cannot diverge? Has the store/middleware that would make the state reachable actually been configured? If you can't complete the trace, it is an `ask`.
 - **Do not trust stale tool state.** LSP diagnostics and TS-server snapshots can reference deleted files, unfinished mid-edit state, or imports that actually resolve. Before flagging a type/import error, reconcile against the filesystem and a fresh typecheck of the files in question — a green typecheck beats a red cached diagnostic. Never run the full suite or a long gate; the review loop runs it once, at the end.
 
 If you cannot verify the premise, the finding is an `ask`, never a `fix`.
@@ -100,4 +100,4 @@ For each issue you're about to flag, run the calibration question one more time:
 2. Is this a stated project convention, or my preference? If I'm citing a convention, did I re-read its exemption clause and confirm the code isn't exempt?
 3. Is the premise verified — right diff baseline, actual types/state, fresh typecheck, and a bad path that is actually reachable, not just theoretically possible?
 
-Score mechanically: #1 no rule matches → `nit`; #2 preference/exempt → remove; #3 unaffirmative → remove.
+Score mechanically: #1 no rule matches → `nit`, except in an agent with no pack, which keeps each finding that clears its own floors; #2 preference/exempt → remove; #3 a check you cannot finish → `ask`, one you could finish but did not → finish it, shown false → remove.

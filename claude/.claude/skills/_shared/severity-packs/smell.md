@@ -20,6 +20,8 @@ no finding.
 - smell:S4 Misplaced logic, where the fix is a mechanical move: business logic in a handler or component; a
   plain-value helper inside a feature module; or one new function doing several jobs.
 - smell:S5 A new name misleads about what the thing does, or breaks the vocabulary of its siblings.
+- smell:S6 A comment the diff adds that a busy engineer new to the code would not need, or a doc block that
+  catalogs callers, test names, timings or refusals.
 - smell:N Naming that hides nothing, and a consolidation that would change a public
   contract (route it as `ask`).
 ## drop_floor

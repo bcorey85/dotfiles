@@ -17,10 +17,10 @@ unmeasured: "The reworded lines defer to the bench-graded core; the rule meter h
 ## Change
 
 - `reviewer-calibration.md`: the Anchor grades by the core and pack; an unconfirmed premise is an `ask` (core Gate); Disposition takes its level from the core's ladder; `blocker` = must-fix on that ladder; Self-Check question 1 asks which ladder rule sets the level.
-- `code-reviewer.md` (and its opencode port's four-line bar): the four-line bar becomes the core's impact bar, a miss is a `nit`; Step 2's query-cost list is graded by the code pack; Step 3 grades dead weight and taste by the smell pack.
+- `code-reviewer.md` (and its opencode port's four-line bar): the four-line bar becomes the core's impact bar, a miss that no should-fix rule in the core or pack matches is left out, never a `nit`; Step 2's query-cost list is graded by the code pack; Step 3 grades dead weight and taste by the smell pack.
 - `test-reviewer.md` (and port): drop what the test pack's drop_floor names, a leftover is a `nit`; a must-fix finding carries `[blocker]`.
 - `close-branch`: blocking = must-fix by the core; non-blocking = every should-fix and nit.
-- Packs: a guard that cannot fire is smell:S3 only (code:N drops it, code hands it to smell); `[smell] ask` keeps its defect's level; the test pack maps `CULL-COVERED`, `REQUIRES-MUTATION` and `UNVERIFIABLE`.
+- Packs: a guard that cannot fire is smell:S3 only (code:N drops it, code hands it to smell); `[smell] ask` keeps its defect's level; the test pack maps `CULL-COVERED`, `REQUIRES-MUTATION`, `UNVERIFIABLE`, `PINS-BUG` and a non-acceptance `WEAK`, and test:S4 covers a standalone test binary; smell:S6 grades comment noise (the opencode code-reviewer reads the smell pack for `[comment-noise]`); an unverified premise is an `ask` throughout reviewer-calibration, and the Self-Check score line exempts an agent with no pack (complexity-reviewer keeps each finding that clears its own floors); audit/review.md checks `[blocker]` against the core's must-fix rules.
 - opencode smell-reviewer port: dead weight with a reference count is a `fix`.
 
 ## Evidence

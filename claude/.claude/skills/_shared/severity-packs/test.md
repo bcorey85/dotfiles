@@ -18,7 +18,7 @@ test must pin. Never run a mutation: name it. "Could be stronger" is not evidenc
 - test:S3 A test is stale (no longer matches the source) or brittle (a harmless refactor breaks it), or its
   isolation leaks so that run order changes the result.
 - test:S4 Added tests carry a cost each run pays: a subprocess inside an assertion loop or for in-process logic, or
-  an append to a shared helper file over 500 lines instead of a domain fixture; or a branch-added test that a
+  an append to a shared helper file over 500 lines instead of a domain fixture, or a new standalone test binary where the repo groups tests by domain; or a branch-added test that a
   sibling with the same input shape already covers (a cull, naming the survivor's `file:line`).
 - test:N A minor cull, an unclear name or setup, and a
   parameterize suggestion.
@@ -26,5 +26,5 @@ test must pin. Never run a mutation: name it. "Could be stronger" is not evidenc
 Never graded: a gap below the impact bar that no acceptance sentence names; a request for a case only to make a
 test more complete; a test that pins a detail the ticket leaves open (that is an `ask`).
 ## tags
-`fix` + `[blocker]` = must-fix, `fix` = should-fix, `nit` = nit. Cull verdicts: `CULL` and `CULL-COVERED` = test:S4, `CULL-MINOR` = test:N. `REQUIRES-MUTATION` is not graded until the mutation runs, then takes the verdict the run gives. `UNVERIFIABLE` = `ask`.
+`fix` + `[blocker]` = must-fix, `fix` = should-fix, `nit` = nit. Cull verdicts: `CULL` and `CULL-COVERED` = test:S4, `CULL-MINOR` = test:N. `REQUIRES-MUTATION` is not graded until the mutation runs, then takes the verdict the run gives. `UNVERIFIABLE` = `ask`. `PINS-BUG` = test:S2 (the code half goes to `code`). `WEAK` on a plan line that is not an acceptance sentence = test:S1.
 `WEAK` on an acceptance sentence = test:M1 when it is the only test, otherwise test:S1.

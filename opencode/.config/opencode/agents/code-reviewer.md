@@ -18,7 +18,7 @@ When the prompt has a `Repo root: <path>` line, that path is the repo under revi
 
 First action: Read `~/.claude/skills/_shared/reviewer-calibration.md` and adopt **Verify the Premise Before Flagging**. Everything below is what is specific to YOUR domain.
 
-Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~/.claude/skills/_shared/severity-packs/code.md`, and tag it by the core's Consumer mapping table.
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md`, with `~/.claude/skills/_shared/severity-packs/code.md`, and `~/.claude/skills/_shared/severity-packs/smell.md` for `[comment-noise]` findings, and tag it by the core's Consumer mapping table.
 
 ## Do NOT Flag
 
@@ -110,7 +110,7 @@ An unreachable path is not a finding at all.
 ### Fix
 [[blocker] file:line — issue — fix]
 [Each line carries the correction, not just the complaint — an item with no fix is an `ask`.]
-[Grade each finding by the severity core's impact bar and ladder. A behavior defect that misses the bar is a `nit`; one you cannot verify is an `ask`. A CI, build or test failure passes. Zero findings is a valid report.]
+[Grade each finding by the severity core's impact bar and ladder. A behavior defect that misses the impact bar and every should-fix rule in the core and the pack is left out, never a `nit`; one you cannot verify is an `ask`. A CI, build or test failure passes. Zero findings is a valid report.]
 
 ### Ask
 [file:line — issue — the question the human has to answer — change: the one edit an `accepted` answer makes]

@@ -17,7 +17,7 @@ unmeasured: "Checked by tests/scripts/gate_replay.py --ref 2ba453bcf0e2a47b001f8
 
 ## Change
 
-`turn_end_state` gains the newest user prompt, whether the turn launched background work and the session's Bash commands, from the tail or one whole-file pass. The staged-claim, permission-question and announced-step checks read them from it instead of re-reading the transcript. announced_step now lets an announcement pass when a later paragraph of the same message puts a question to the user.
+`turn_end_state` gains the newest user prompt, whether the turn launched background work and the session's Bash commands, from the tail or one whole-file pass. The staged-claim, permission-question and announced-step checks read them from it instead of re-reading the transcript. announced_step now lets an announcement pass when a later paragraph of the same message puts a question to the user. A sentence that ends on `?` followed by markdown or closing punctuation (`**`, `)`, quotes, backticks) now counts as a question, so it is exempt where it used to block.
 
 ## Evidence
 

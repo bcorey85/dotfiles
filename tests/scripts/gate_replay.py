@@ -9,7 +9,8 @@ fresh-process latency.
     python3 tests/scripts/gate_replay.py [--ref <git ref>]
 
 --ref replays the gates as they stand at that ref beside the working tree and prints one `differs:` line per call the
-two sides decide differently. Exits 1 when the working tree bypasses a must-deny call or decides a call against its
+two sides decide differently and one `not compared:` line per gate the ref has no file for (the run then exits 1).
+Exits 1 when the working tree bypasses a must-deny call or decides a call against its
 label, and names each such call.
 """
 import argparse
@@ -30,14 +31,16 @@ import toolkit_paths
 
 CORPUS = pathlib.Path(os.environ.get("GATE_REPLAY_CORPUS")
                       or pathlib.Path(__file__).resolve().with_name("gate_replay_corpus.json"))
-# Each gate's file name, found in whichever folder under the scripts folder holds it, and how it reads a call: `hook`
+# Each gate's file names, tried in order and found in whichever folder under the scripts folder holds each, and how it
+# reads a call. A later name is the file the gate had before a rename, so a --ref older than the rename still replays
+# the old gate. `hook`
 # reads the PreToolUse JSON and denies with decision JSON on stdout; `command` reads the bare command and denies with
 # exit 1; `stop` reads the Stop or SubagentStop JSON and blocks with `decision: block` on stdout.
 GATES = {
-    "git-discipline-gate": ("git_discipline_gate.py", "hook"),
-    "inline-interpreter-hint": ("inline_interpreter_hint.py", "hook"),
-    "pipe-shell-check": ("pipe_shell_check.py", "command"),
-    "turn-end-gate": ("turn_end_gate.py", "stop"),
+    "git-discipline-gate": (("git_discipline_gate.py",), "hook"),
+    "inline-interpreter-hint": (("inline_interpreter_hint.py",), "hook"),
+    "pipe-shell-check": (("pipe_shell_check.py",), "command"),
+    "turn-end-gate": (("turn_end_gate.py", "staged_claim_gate.py"), "stop"),
 }
 FIXTURE_REPOS = ("feature", "main", "clean")
 REQUIRED_KEYS = {"id": str, "gate": str, "command": str, "expect": str, "mustDeny": bool, "redundant": bool,
@@ -284,13 +287,22 @@ def run_call(gate_script, reads, call, repos, environment):
     return Outcome(call, denied, reason, elapsed_ms)
 
 
+def first_gate_script(scripts_dir, file_names):
+    """The first of file_names that scripts_dir holds, or None when it holds none."""
+    for file_name in file_names:
+        try:
+            return toolkit_paths.script_in(scripts_dir, file_name)
+        except FileNotFoundError:
+            continue
+    return None
+
+
 def replay(scripts_dir, calls, repos, environment):
     """{gate: [Outcome]} for every corpus call, or {gate: None} for a gate whose file scripts_dir lacks."""
     outcomes_by_gate = {}
-    for gate, (file_name, reads) in GATES.items():
-        try:
-            gate_script = toolkit_paths.script_in(scripts_dir, file_name)
-        except FileNotFoundError:
+    for gate, (file_names, reads) in GATES.items():
+        gate_script = first_gate_script(scripts_dir, file_names)
+        if gate_script is None:
             outcomes_by_gate[gate] = None
             continue
         gate_calls = [call for call in calls if call["gate"] == gate]
@@ -389,11 +401,13 @@ def metrics_table(results_by_side):
 
 
 def differing_decisions(ref, ref_results, working_tree_results):
-    """One line per call the ref and the working tree decide differently."""
+    """One line per call the ref and the working tree decide differently, and one `not compared:` line per gate the ref
+    has no file for."""
     lines = []
     for gate, ref_outcomes in ref_results.items():
         tree_outcomes = working_tree_results[gate]
         if ref_outcomes is None or tree_outcomes is None:
+            lines.append(f"not compared: {gate} (absent at {ref})")
             continue
         for ref_outcome, tree_outcome in zip(ref_outcomes, tree_outcomes, strict=True):
             if ref_outcome.denied == tree_outcome.denied:
@@ -440,6 +454,10 @@ def main(argv=None):
         differences = differing_decisions(arguments.ref, results_by_side[arguments.ref], results_by_side[WORKING_TREE])
         if differences:
             print("\n".join(differences))
+        not_compared = [line for line in differences if line.startswith("not compared:")]
+        if not_compared:
+            print(f"{arguments.ref}: {len(not_compared)} gates not compared", file=sys.stderr)
+            return 1
     if working_tree_problems:
         print(f"working tree: {len(working_tree_problems)} calls against their labels", file=sys.stderr)
         print("\n".join(working_tree_problems), file=sys.stderr)

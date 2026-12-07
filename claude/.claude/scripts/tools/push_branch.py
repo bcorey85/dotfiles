@@ -87,7 +87,7 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
     unreviewed = review_credit.unreviewed_push(top, remote=remote, base_ref=base_ref)
     if unreviewed.problem:
         return PushDecision(False, unreviewed.problem)
-    return PushDecision(True, "no-code-change")
+    return PushDecision(True, unreviewed.allowed_by or "no-code-change")
 
 
 def _integrate_remote_branch(top, remote, branch):

@@ -26,6 +26,7 @@ from typing import NamedTuple
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
 import file_lock
 import iso_time
+import local_check
 import notes_paths
 import reviewed_tree
 import script_utils
@@ -40,6 +41,7 @@ FALLBACK_BASE_REFS = ("origin/master", "origin/main", "master", "main")
 CREDIT_NO_RECORD = "no-record"
 CREDIT_MATCHED = "matched"
 CREDIT_CHANGED = "changed"
+LISTED_UNREVIEWED_BRANCH = "listed-unreviewed-branch"
 
 
 class ReviewCreditError(Exception):
@@ -56,9 +58,11 @@ class CreditFingerprint(NamedTuple):
 
 class UnreviewedPush(NamedTuple):
     """Whether a push from a repo with no credit row may go: `problem` is None when it may, else the refusal
-    reason; `readable` is False when no base ref resolves or the tree cannot be fingerprinted."""
+    reason; `readable` is False when no base ref resolves or the tree cannot be fingerprinted; `allowed_by` names
+    the setting that let it go without a code check, such as LISTED_UNREVIEWED_BRANCH."""
     problem: str | None
     readable: bool
+    allowed_by: str | None = None
 
 
 class CreditCheck(NamedTuple):
@@ -159,7 +163,8 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
     """The UnreviewedPush decision for a push from a repo with no review credit row. The default branch with no
     `base_ref`, and a push that adds no code, may go. A branch with a `<remote>/<branch>` tracking ref is judged on
     what the push adds over it; one without, or any branch with `over_upstream` False (a pull request), is judged
-    against `base_ref` (None: the default base ref)."""
+    against `base_ref` (None: the default base ref). A branch the repo's `Push without review` entry in the
+    machine-local CLAUDE.local.md lists (lib/local_check.py) may go too."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return UnreviewedPush("no review is recorded and the folder is not a git repository", False)
@@ -167,6 +172,9 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
     branch = script_utils.current_branch(top, timeout=timeout)
     if branch and not base_ref and pushes_default_branch(top, remote, branch, timeout=timeout):
         return UnreviewedPush(None, True)
+    listed_branches = local_check.local_unreviewed_push_branches(top)
+    if branch and branch in listed_branches:
+        return UnreviewedPush(None, True, LISTED_UNREVIEWED_BRANCH)
     tracking_ref = f"refs/remotes/{remote}/{branch}"
     has_upstream = over_upstream and bool(branch) and _ref_exists(top, tracking_ref, timeout=timeout)
     judged_ref = tracking_ref if has_upstream else base_ref

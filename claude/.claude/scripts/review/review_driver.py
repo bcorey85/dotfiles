@@ -809,7 +809,7 @@ def record_driver_pid(repo):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--harness", required=True, choices=("agy", "claude"))
+    parser.add_argument("--harness", required=True, choices=sorted(HARNESS_PROTECTED_FILES))
     parser.add_argument("--repo", default=".")
     parser.add_argument(
         "--base",

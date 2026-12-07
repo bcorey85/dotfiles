@@ -682,8 +682,9 @@ def command_verify(args):
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
         settle_fixes(state, pending_skips)
-        kept = set(out["kept_outside_scope"]) | {item["file"] for item in state["findings"] if item["status"] == FIXED}
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown | kept)
+        fixed = {item["file"] for item in state["findings"] if item["status"] == FIXED}
+        kept = set(out["kept_outside_scope"])
+        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed | grown | kept)
         state["accepted_tree"] = worktree_snapshot.work_tree_tree(repo)
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp

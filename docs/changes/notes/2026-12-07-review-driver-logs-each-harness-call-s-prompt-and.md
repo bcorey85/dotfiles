@@ -23,7 +23,7 @@ work incident
 
 ## Result
 
-On a mid-size diff (11 files, +238/-127) a code-reviewer call starts at about 18k tokens; the driver's own prompt is 12.7k chars and reviewers get no system append.
+Same mid-size diff (c652b7fa0^..138037d6f, 11 files, +238/-127), first-turn input of one reviewer call: code-reviewer 18,136 tokens before and 18,136 after; test-reviewer 16,661 before and 16,661 after. The driver's own prompt is 12.7k chars (code-reviewer) and reviewers get no system append, so on this machine no driver part explains a 166k start; the new stderr line names each part on the work machine.
 
 ## Watch
 

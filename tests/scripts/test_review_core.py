@@ -262,7 +262,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(ver["next"]["reason"], "check_still_failing")
         self.assertEqual(ver["next"]["open"], [])
-        self.assertEqual(len(ver["next"]["fixed"]), 1)
+        self.assertEqual([item["title"] for item in ver["next"]["fixed"]], ["Wrong op"])
 
     def test_fix_pass_test_file_for_its_finding_is_kept_and_joins_the_scope(self):
         root, repo = self.make_repo({"tests/test_app.py": "def test_add():\n    pass\n"})

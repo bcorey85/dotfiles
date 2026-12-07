@@ -23,7 +23,7 @@ census
 
 ## Result
 
-Before, two lanes saw the verifier verdict the Ticket rows only and the AC ids come back missing. Replay result is in the lane report.
+Before, two lanes saw the verifier verdict the Ticket rows only and the AC ids come back missing. Replay: a live plan-verifier run on this branch's own plan folder (five Done-when items, AC1-AC5) returned a row for every Ticket label and every AC id; no row came back `not verdicted by plan-verifier`.
 
 ## Watch
 

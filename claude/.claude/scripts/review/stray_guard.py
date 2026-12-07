@@ -138,8 +138,10 @@ def accepted_tree(state):
 
 
 def changed_paths(repo, from_tree, to_tree):
-    listing = core_git(repo, "diff", "--name-only", "-z", "--no-renames", from_tree, to_tree)
-    return sorted(path for path in listing.split("\0") if path)
+    paths = script_utils.diff_paths(repo, from_tree, to_tree)
+    if paths is None:
+        raise script_utils.GitCallError(f"git diff {from_tree} {to_tree} failed in {repo}")
+    return sorted(paths)
 
 
 def put_back_pass(state, state_path):

@@ -19,7 +19,7 @@ import stray_guard
 GUARD_WORD = re.compile(
     r"transaction\.(?:atomic|non_atomic_requests|on_commit|commit|rollback|savepoint\w*|begin\w*)"
     r"|(?-i:(?<!\w)\$?transaction(?=\s*\(|\s+do\b))|\.begin\(\)|^begin(?: transaction)?;"
-    r"|(?<![a-z_])atomic(?![a-z])|transactional|select_for_update|for update|savepoint|begin_nested"
+    r"|(?<![a-z_])atomic(?![a-z])|transactional|for_update|for update|savepoint|begin_nested|begintx"
     r"|mutex|semaphore|synchronized|flock|(?<![a-z])lock|(?-i:(?<=[a-zR])Lock)",
     re.IGNORECASE,
 )
@@ -34,13 +34,16 @@ def guard_words(line):
 
 
 def prose_lines(text, rel_path):
-    """The stripped comment and triple-quoted lines of a source file, those with an SQL row lock left out."""
+    """The stripped comment and triple-quoted lines of a source file. A Python triple-quoted line with an SQL row lock
+    is left out: it can be a query."""
     style = source_text.comment_style_of(rel_path)
     if style is None:
         return set()
     lines = text.splitlines()
     numbers = source_text.comment_line_numbers(lines, style)
     prose = {lines[number - 1].strip() for number in numbers}
+    if style != "hash_triple":
+        return prose
     return {line for line in prose if line.startswith("#") or not SQL_LOCK_FORM.search(line)}
 
 

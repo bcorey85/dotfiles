@@ -14,6 +14,7 @@ import contextlib
 import json
 import os
 import pathlib
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -44,6 +45,8 @@ class LaunchError(ValueError):
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
+FULL_CHECK = os.path.join(HERE, "full_check.py")
+FULL_CHECK_LOG_NAME = "review-full-check.log"
 DEFAULT_AGENTS_DIR = str(pathlib.Path(__file__).resolve().parents[2] / "agents")
 CREDITED_REASONS = (
     review_core.NO_ACTIONABLE_FINDINGS,
@@ -746,6 +749,20 @@ def start_base(repo, base, plan):
     return resolved_base(repo, base).used
 
 
+def full_check_command(repo, state_path, base, plan, phase, ci_gate):
+    """The shell command that runs full_check.py for this review. `base` is the folded base, or None when the caller
+    gave no --base."""
+    log_file = os.path.join(os.path.dirname(state_path), FULL_CHECK_LOG_NAME)
+    argv = [sys.executable, FULL_CHECK, repo, "--log", log_file]
+    if base:
+        argv += ["--base", base]
+    if plan and phase:
+        argv += ["--plan", plan, "--phase", phase]
+    if ci_gate:
+        argv += ["--ci-gate", ci_gate]
+    return shlex.join(argv)
+
+
 def record_driver_pid(repo):
     """Write this process's pid to <git dir>/code-phase/pid, where fork_children.py finds a running review to stop."""
     folder = code_wait.phase_dir_or_none(repo)
@@ -766,7 +783,14 @@ def main(argv=None):
               "as live /review"),
     )
     parser.add_argument("--state", required=True)
-    parser.add_argument("--check", default=None)
+    check_group = parser.add_mutually_exclusive_group()
+    check_group.add_argument("--check", default=None)
+    check_group.add_argument(
+        "--full-check",
+        action="store_true",
+        help="run full_check.py as the check command, with this run's base, plan and phase",
+    )
+    parser.add_argument("--ci-gate", default=None, help="with --full-check: a CI run the user ruled is the test gate")
     notes_group = parser.add_mutually_exclusive_group()
     notes_group.add_argument("--notes", default=None)
     notes_group.add_argument("--notes-file", default=None, help="a file whose text is the caller notes")
@@ -801,6 +825,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.max_rounds < review_core.MIN_ROUNDS:
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
+    if args.ci_gate and not args.full_check:
+        parser.error("--ci-gate needs --full-check")
     repo = os.path.abspath(args.repo)
     state_path = os.path.abspath(args.state)
     record_driver_pid(repo)
@@ -815,12 +841,16 @@ def main(argv=None):
     except LaunchError as error:
         print(f"review_driver: {error}", file=sys.stderr)
         return 2
+    check_cmd = args.check
+    if args.full_check:
+        folded_base = base if args.base else None
+        check_cmd = full_check_command(repo, state_path, folded_base, plan, args.phase, args.ci_gate)
     result = drive_review(
         args.harness,
         repo,
         base,
         state_path,
-        check_cmd=args.check,
+        check_cmd=check_cmd,
         notes=notes,
         plan=plan,
         phase=args.phase,

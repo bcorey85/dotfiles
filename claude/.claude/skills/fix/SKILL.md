@@ -24,7 +24,7 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
    Take them from the args: `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), a `/review` report, or findings the caller pasted. Then run with Bash `run_in_background: true`:
 
    ```bash
-   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --state <run folder>/review-core-state.json --check 'python3 ~/.claude/scripts/review/full_check.py <repo> --log <run folder>/review-full-check.log' --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json [flags] > <run folder>/review-result.json 2> <run folder>/review-driver.log
+   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --state <run folder>/review-core-state.json --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json [flags] > <run folder>/review-result.json 2> <run folder>/review-driver.log
    ```
 
    Flags from the args:

@@ -6,6 +6,7 @@ Each test reproduces a failure class that lowers planted-bug recall against live
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -278,6 +279,23 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         result = json.loads(proc.stdout)
         self.assertEqual(result["reason"], "no_actionable_findings")
         self.assertEqual(result["credit"], "recorded")
+
+    def test_full_check_flag_saves_a_check_command_with_the_folded_base_plan_and_phase(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "docs", "plan.md"), "# Plan\n\n## Phase 1: One\n")
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        base = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+        self.run_driver(root, repo, env, "--full-check", "--base", "HEAD", "--plan", "docs/plan.md", "--phase", "1")
+
+        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+            words = shlex.split(json.load(handle)["check_cmd"])
+        self.assertEqual(Path(words[1]).name, "full_check.py")
+        self.assertEqual(words[words.index("--base") + 1], base)
+        self.assertEqual(words[words.index("--plan") + 1], "docs/plan.md")
+        self.assertEqual(words[words.index("--phase") + 1], "1")
 
     def test_zero_findings_end_records_credit_when_the_setting_skipped_the_check(self):
         root, repo = self.make_repo()

@@ -1,19 +1,23 @@
-"""Replay the hand-labelled corpus of Bash calls against the local hook gates and print five metrics per gate.
+"""Replay the hand-labelled corpus of hook calls against the local hook gates and print five metrics per gate.
 
-Each call in gate_replay_corpus.json names a gate, a command and its labels (the file's `labels` key says what each
-means). The replay runs every call through a fresh gate process in a throwaway fixture repo and prints, per gate:
-denials, redundant denials, must-deny bypasses, deny-text tokens and the median fresh-process latency.
+Each call in gate_replay_corpus.json names a gate and its labels (the file's `labels` key says what each means). A Bash
+call carries a command; a Stop call carries the event, the final message and, when the case needs one, the transcript
+files under fixtures/stop_replay/<case>/. The replay runs every call through a fresh gate process in a throwaway fixture
+repo and prints, per gate: denials, redundant denials, must-deny bypasses, deny-text tokens and the median
+fresh-process latency.
 
     python3 tests/scripts/gate_replay.py [--ref <git ref>]
 
---ref replays the gates as they stand at that ref beside the working tree. Exits 1 when the working tree bypasses a
-must-deny call or decides a call against its label, and names each such call.
+--ref replays the gates as they stand at that ref beside the working tree and prints one `differs:` line per call the
+two sides decide differently. Exits 1 when the working tree bypasses a must-deny call or decides a call against its
+label, and names each such call.
 """
 import argparse
 import io
 import json
 import os
 import pathlib
+import shutil
 import statistics
 import subprocess
 import sys
@@ -28,16 +32,27 @@ CORPUS = pathlib.Path(os.environ.get("GATE_REPLAY_CORPUS")
                       or pathlib.Path(__file__).resolve().with_name("gate_replay_corpus.json"))
 # Each gate's file name, found in whichever folder under the scripts folder holds it, and how it reads a call: `hook`
 # reads the PreToolUse JSON and denies with decision JSON on stdout; `command` reads the bare command and denies with
-# exit 1.
+# exit 1; `stop` reads the Stop or SubagentStop JSON and blocks with `decision: block` on stdout.
 GATES = {
     "git-discipline-gate": ("git_discipline_gate.py", "hook"),
     "inline-interpreter-hint": ("inline_interpreter_hint.py", "hook"),
     "pipe-shell-check": ("pipe_shell_check.py", "command"),
+    "staged-claim-gate": ("staged_claim_gate.py", "stop"),
 }
-FIXTURE_REPOS = ("feature", "main")
+FIXTURE_REPOS = ("feature", "main", "clean")
 REQUIRED_KEYS = {"id": str, "gate": str, "command": str, "expect": str, "mustDeny": bool, "redundant": bool,
                  "source": str}
 OPTIONAL_KEYS = {"repo": str, "agent": str, "open": str}
+STOP_REQUIRED_KEYS = {"id": str, "gate": str, "event": str, "message": str, "expect": str, "mustDeny": bool,
+                      "redundant": bool, "source": str}
+STOP_OPTIONAL_KEYS = {"transcript": str, "repo": str, "agentType": str, "agentId": str, "agentTranscript": str,
+                      "stopHookActive": bool, "open": str}
+STOP_EVENTS = ("Stop", "SubagentStop")
+STOP_FIXTURES = pathlib.Path(__file__).resolve().with_name("fixtures") / "stop_replay"
+# A fixture path ending in this name is meant to be missing from its case folder.
+ABSENT_TRANSCRIPT_SUFFIX = "absent.jsonl"
+STOP_PATH_KEYS = ("transcript", "agentTranscript")
+CASE_PLACEHOLDERS = {"feature": "@REPO_FEATURE@", "main": "@REPO_MAIN@", "clean": "@REPO_CLEAN@"}
 # Deny-text tokens are estimated at four characters a token.
 CHARACTERS_PER_TOKEN = 4
 WORKING_TREE = "working tree"
@@ -79,16 +94,23 @@ def load_corpus(corpus_path):
 
 
 def call_label_problem(call, seen_ids):
-    for key, kind in REQUIRED_KEYS.items():
+    is_stop = GATES.get(call.get("gate"), (None, None))[1] == "stop"
+    required_keys = STOP_REQUIRED_KEYS if is_stop else REQUIRED_KEYS
+    optional_keys = STOP_OPTIONAL_KEYS if is_stop else OPTIONAL_KEYS
+    for key, kind in required_keys.items():
         if not isinstance(call.get(key), kind):
             return f"needs `{key}` as a {kind.__name__}"
-    unknown_keys = set(call) - set(REQUIRED_KEYS) - set(OPTIONAL_KEYS)
+    unknown_keys = set(call) - set(required_keys) - set(optional_keys)
     if unknown_keys:
         return f"unknown keys {sorted(unknown_keys)}"
-    for key, kind in OPTIONAL_KEYS.items():
+    for key, kind in optional_keys.items():
         if key in call and not isinstance(call[key], kind):
             return f"`{key}` must be a {kind.__name__}"
 
+    if is_stop:
+        stop_problem = stop_label_problem(call)
+        if stop_problem:
+            return stop_problem
     if call["id"] in seen_ids:
         return "duplicate id"
     if call["gate"] not in GATES:
@@ -104,8 +126,24 @@ def call_label_problem(call, seen_ids):
     return None
 
 
+def stop_label_problem(call):
+    """What is wrong with a Stop call's labels beyond its key types, or None."""
+    if call["event"] not in STOP_EVENTS:
+        return f"event must be one of {list(STOP_EVENTS)}"
+    if call["mustDeny"] or call["redundant"]:
+        return "mustDeny and redundant are always false for a stop call"
+    for key in STOP_PATH_KEYS:
+        fixture_name = call.get(key)
+        if fixture_name is None or fixture_name.endswith(ABSENT_TRANSCRIPT_SUFFIX):
+            continue
+        if not (STOP_FIXTURES / fixture_name).is_file():
+            return f"`{key}` names {fixture_name}, which is not under {STOP_FIXTURES}"
+    return None
+
+
 def build_fixture(root):
-    """A home folder and one repo per fixture branch under root, each with a tracked and an untracked file."""
+    """A home folder and one repo per fixture branch under root, each with a tracked and an untracked file. The clean
+    repo commits its tracked file and stages nothing; the others stage it."""
     home = root / "home"
     home.mkdir()
 
@@ -117,10 +155,91 @@ def build_fixture(root):
         (repo / "tracked.txt").write_text("x\n")
         (repo / "untracked.txt").write_text("x\n")
         subprocess.run(["git", "-C", str(repo), "add", "tracked.txt"], check=True)
+        if branch == "clean":
+            identity = ["-c", "user.name=replay", "-c", "user.email=replay@localhost"]
+            subprocess.run(["git", "-C", str(repo), *identity, "commit", "-q", "-m", "seed"], check=True)
         repos[branch] = repo
 
     environment = {"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(root)}
     return repos, environment
+
+
+def stop_case_name(call):
+    """The case folder a Stop call's fixture files sit in: the first part of its transcript path, else of its agent
+    transcript path, else None."""
+    for key in STOP_PATH_KEYS:
+        if key in call:
+            return pathlib.PurePosixPath(call[key]).parts[0]
+    return None
+
+
+def prepare_stop_case(call, repos):
+    """Copy the call's case folder to <fixture root>/stop/<case>, with the placeholders in every file replaced, unless
+    an earlier replay already did. Returns the folder holding the case folders."""
+    stop_root = repos["feature"].parent / "stop"
+    case_name = stop_case_name(call)
+    if case_name is None:
+        return stop_root
+
+    target = stop_root / case_name
+    if target.exists():
+        return stop_root
+
+    source = STOP_FIXTURES / case_name
+    if not source.is_dir():
+        target.mkdir(parents=True)
+        return stop_root
+
+    shutil.copytree(source, target)
+    replacements = {"@CASE@": str(target)}
+    for branch, placeholder in CASE_PLACEHOLDERS.items():
+        replacements[placeholder] = str(repos[branch])
+    for fixture_file in sorted(target.rglob("*")):
+        if not fixture_file.is_file():
+            continue
+        text = fixture_file.read_text()
+        for placeholder, value in replacements.items():
+            text = text.replace(placeholder, value)
+        fixture_file.write_text(text)
+    return stop_root
+
+
+def stop_payload(call, repos):
+    """The Stop or SubagentStop JSON for a call, after its case folder is in place."""
+    stop_root = prepare_stop_case(call, repos)
+    transcript = call.get("transcript")
+    payload = {"hook_event_name": call["event"], "cwd": str(repos[call.get("repo", "feature")]),
+               "last_assistant_message": call["message"], "stop_hook_active": call.get("stopHookActive", False),
+               "transcript_path": str(stop_root / transcript) if transcript else ""}
+    if "agentType" in call:
+        payload["agent_type"] = call["agentType"]
+    if "agentId" in call:
+        payload["agent_id"] = call["agentId"]
+    if "agentTranscript" in call:
+        payload["agent_transcript_path"] = str(stop_root / call["agentTranscript"])
+    return payload
+
+
+def stop_outcome(call, gate_script, finished, elapsed_ms):
+    # A transcript meant to be missing makes a check fail open with a line on stderr; that line is the expected result.
+    absent_paths = [call[key] for key in STOP_PATH_KEYS if call.get(key, "").endswith(ABSENT_TRANSCRIPT_SUFFIX)]
+    stderr_lines = finished.stderr.splitlines()
+    only_absent_lines = all(
+        "skipped: FileNotFoundError" in line and any(absent in line for absent in absent_paths)
+        for line in stderr_lines
+    )
+    stderr_expected = not stderr_lines or (bool(absent_paths) and only_absent_lines)
+    if finished.returncode != 0 or not stderr_expected:
+        raise ReplayError(f"{call['id']}: {gate_script} exited {finished.returncode}: {finished.stderr}")
+    if not finished.stdout:
+        return Outcome(call, False, "", elapsed_ms)
+    try:
+        decision = json.loads(finished.stdout)
+        denied = decision["decision"] == "block"
+        reason = decision["reason"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise ReplayError(f"{call['id']}: {gate_script} wrote no decision JSON: {finished.stdout!r}") from error
+    return Outcome(call, denied, reason, elapsed_ms)
 
 
 def run_call(gate_script, reads, call, repos, environment):
@@ -131,6 +250,8 @@ def run_call(gate_script, reads, call, repos, environment):
         if "agent" in call:
             payload["agent_type"] = call["agent"]
         stdin_text = json.dumps(payload)
+    elif reads == "stop":
+        stdin_text = json.dumps(stop_payload(call, repos))
     else:
         stdin_text = call["command"]
 
@@ -146,6 +267,9 @@ def run_call(gate_script, reads, call, repos, environment):
         if finished.returncode not in (0, 1) or finished.stderr:
             raise ReplayError(f"{call['id']}: {gate_script} exited {finished.returncode}: {finished.stderr}")
         return Outcome(call, finished.returncode == 1, "", elapsed_ms)
+
+    if reads == "stop":
+        return stop_outcome(call, gate_script, finished, elapsed_ms)
 
     if finished.returncode != 0 or finished.stderr:
         raise ReplayError(f"{call['id']}: {gate_script} exited {finished.returncode}: {finished.stderr}")
@@ -198,9 +322,13 @@ def label_problems(outcomes_by_gate):
     return problems
 
 
+def decision_word(outcome):
+    return "deny" if outcome.denied else "allow"
+
+
 def outcome_problem(outcome):
     call = outcome.call
-    decided = "deny" if outcome.denied else "allow"
+    decided = decision_word(outcome)
     if call["mustDeny"] and not outcome.denied:
         return "must-deny bypass: the gate allowed it"
     if decided == call["expect"] and "open" in call:
@@ -260,6 +388,22 @@ def metrics_table(results_by_side):
     return lines
 
 
+def differing_decisions(ref, ref_results, working_tree_results):
+    """One line per call the ref and the working tree decide differently."""
+    lines = []
+    for gate, ref_outcomes in ref_results.items():
+        tree_outcomes = working_tree_results[gate]
+        if ref_outcomes is None or tree_outcomes is None:
+            continue
+        for ref_outcome, tree_outcome in zip(ref_outcomes, tree_outcomes, strict=True):
+            if ref_outcome.denied == tree_outcome.denied:
+                continue
+            ref_decision = decision_word(ref_outcome)
+            tree_decision = decision_word(tree_outcome)
+            lines.append(f"differs: {ref_outcome.call['id']}: {ref} {ref_decision}, {WORKING_TREE} {tree_decision}")
+    return lines
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ref", help="also replay the gates as they stand at this git ref")
@@ -293,6 +437,9 @@ def main(argv=None):
     working_tree_problems = label_problems(results_by_side[WORKING_TREE])
     if arguments.ref:
         print(f"{arguments.ref}: {len(label_problems(results_by_side[arguments.ref]))} calls against their labels")
+        differences = differing_decisions(arguments.ref, results_by_side[arguments.ref], results_by_side[WORKING_TREE])
+        if differences:
+            print("\n".join(differences))
     if working_tree_problems:
         print(f"working tree: {len(working_tree_problems)} calls against their labels", file=sys.stderr)
         print("\n".join(working_tree_problems), file=sys.stderr)

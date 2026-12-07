@@ -27,7 +27,8 @@
                                   after it (fork_review.py), or a close pass its coders ticked with no /close-branch
                                   call in the run or with a counted criteria box open (fork_close_pass.py), and reads
                                   no gate file.
-  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses a coder's whole-package check
+  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses a coder's whole-package check, and a coder's
+                                  redirect, heredoc or tee that writes a file inside the work tree
 
 A command may hold {files}, or {files:.ts,.tsx} to keep only those suffixes, and {tests} or {tests:.ts,.tsx} to keep
 only test-named files; {jest-tests} also keeps the script files under __tests__/, which jest runs. At every hand-back
@@ -104,6 +105,7 @@ from check_output import (
     tail_with_failing_tests,
 )
 from check_scope import names_django_test_run, scanned_command
+from repo_file_writes import repo_file_writes
 from script_utils import changed_files
 from source_paths import is_runnable_test_file
 
@@ -132,6 +134,8 @@ SESSION_POINTER_DIR = ".claude/coder-gate-sessions"
 WHOLE_PACKAGE_REASON = ("This command runs a whole test suite, lints a whole package or runs a build. Run the "
                         "typecheck, and lint and tests for only the files you changed. The review loop runs the full "
                         "check once, at its end.")
+SHELL_WRITE_REASON = ("This command writes {paths} through the shell, which skips the Write and Edit gates. Write "
+                      "or change a repo file with Write or Edit; put a scratch file in your scratchpad.")
 FILES_PLACEHOLDER = re.compile(r"\{(files|tests|jest-tests)(?::([^{}]*))?\}")
 # What a command did at the gate. A coder's stored "commands" map holds {command: {"outcome": ..., "detail": ...}} for
 # each command that did not pass: the detail is the output tail of a timeout or setup fault, the missing-path line of a
@@ -799,15 +803,25 @@ def run_bash_hook():
 
     command = str((event.get("tool_input") or {}).get("command", ""))
     cwd = event.get("cwd") or "."
+    # Fail-open: a crash here exits non-zero without a decision, and the harness runs the call.
+    written_paths = repo_file_writes(command, cwd)
+    if written_paths:
+        log_bash_deny(cwd, "shell-write-deny")
+        hook_input.emit_decision("deny", SHELL_WRITE_REASON.format(paths=", ".join(written_paths)))
+        return
+
     reason = whole_package_reason(command, cwd)
     if reason is None:
         return
 
-    repo_name = pathlib.Path(cwd).name
-    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "repo": repo_name, "result": "whole-package-deny"}
-    append_gate_log(row)
-
+    log_bash_deny(cwd, "whole-package-deny")
     hook_input.emit_decision("deny", reason)
+
+
+def log_bash_deny(cwd, result):
+    repo_name = pathlib.Path(cwd).name
+    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "repo": repo_name, "result": result}
+    append_gate_log(row)
 
 
 def _parse_set_arguments(set_arguments):

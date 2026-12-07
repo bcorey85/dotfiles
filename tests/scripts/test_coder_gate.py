@@ -1458,6 +1458,22 @@ class CommandCheckScopeTests(unittest.TestCase):
         self.assertEqual(0, done.returncode)
         self.assertEqual("", done.stderr)
 
+    def test_the_bash_hook_refuses_a_coders_heredoc_into_a_repo_file_and_not_the_main_sessions(self):
+        subprocess.run(["git", "init", "-q", str(self.project)], check=True)
+        environment = {**os.environ, "CLAUDE_TOOLKIT_TELEMETRY": "0"}
+        command = "cd src && cat >> app.py <<'EOF'\nx = 1\nEOF"
+        outcomes = {}
+        for agent_type in ("coder", None):
+            event = {"agent_type": agent_type, "cwd": str(self.project), "tool_input": {"command": command}}
+            done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
+                                  env=environment, capture_output=True, text=True)
+            outcomes[agent_type] = done.stdout
+
+        decision = json.loads(outcomes["coder"])["hookSpecificOutput"]
+        self.assertEqual("deny", decision["permissionDecision"])
+        self.assertIn("src/app.py", decision["permissionDecisionReason"])
+        self.assertEqual("", outcomes[None])
+
 
 class PackageFolderFlagTests(unittest.TestCase):
     def setUp(self):

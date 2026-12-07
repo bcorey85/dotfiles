@@ -6,6 +6,7 @@ import typing
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
+import shell_options
 import shell_statements
 import tree_sitter_xml
 
@@ -261,6 +262,70 @@ def ast_simple_commands(command):
         return None
     out = []
     _walk_simple_commands(root, out)
+    return out
+
+
+class FileWrite(typing.NamedTuple):
+    target: str
+    raw_target: str
+    directory: str
+
+
+def _redirect_write(node, directory):
+    destination = next((child for child in node.children if child.field == "destination"), None)
+    if destination is None:
+        return None
+    operator = node.text[:destination.start - node.start].strip().lstrip("0123456789")
+    target = unquote_word(destination)
+    if not shell_options.redirection_writes_file(operator, target):
+        return None
+    return FileWrite(target, destination.text, directory)
+
+
+def _tee_writes(words, raw_words, directory):
+    writes, options_done = [], False
+    for word, raw_word in zip(words[1:], raw_words[1:], strict=True):
+        if word == "--" and not options_done:
+            options_done = True
+            continue
+        if word.startswith("-") and not options_done:
+            continue
+        writes.append(FileWrite(word, raw_word, directory))
+    return writes
+
+
+def _walk_writes(node, state, out):
+    if node.kind in SCOPE_ISOLATING_KINDS:
+        child_state = [state[0]]
+        for child in node.children:
+            _walk_writes(child, child_state, out)
+        return
+    if node.kind == "redirect":
+        write = _redirect_write(node, state[0])
+        if write:
+            out.append(write)
+        return
+    if node.kind == "command":
+        for child in node.children:
+            _walk_writes(child, state, out)
+        words, raw_words = _command_words(node)
+        if words and words[0] == "tee":
+            out.extend(_tee_writes(words, raw_words, state[0]))
+        if words and words[0] == "cd":
+            state[0] = _cd_target(words, raw_words, state[0])
+        return
+    for child in node.children:
+        _walk_writes(child, state, out)
+
+
+def ast_file_writes(command, start_dir="."):
+    """Return the `FileWrite` of each output redirect (`>`, `>>`, `&>`, a heredoc's `> file`) and each `tee` file
+    argument in `command`, with the folder it runs in after scoped `cd` tracking; None if the parser is unavailable."""
+    root = parse_bash(command)
+    if root is None:
+        return None
+    out = []
+    _walk_writes(root, [start_dir], out)
     return out
 
 

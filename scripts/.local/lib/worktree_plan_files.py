@@ -16,6 +16,49 @@ def plan_folder(tree):
     return f"{PLAN_ROOT}{lane}/"
 
 
+def folder_of(name):
+    """The plan folder (the plan root plus one segment and `/`) that the listed name sits in, or None for a name
+    directly under the plan root."""
+    segment, slash, _ = name.removeprefix(PLAN_ROOT).partition("/")
+    if not slash:
+        return None
+    return f"{PLAN_ROOT}{segment}/"
+
+
+def tip_commit_time(tree):
+    """The commit time (epoch seconds) of the tree's HEAD, or None when git cannot read it."""
+    shown = git(tree.path, "log", "-1", "--format=%ct", "HEAD")
+    if shown.returncode != 0 or not shown.stdout.strip().isdigit():
+        return None
+    return int(shown.stdout.strip())
+
+
+def written_before(tree, names, moment):
+    """True when every listed name was last modified no later than `moment` (epoch seconds)."""
+    tree_root = pathlib.Path(tree.path)
+    try:
+        return all((tree_root / name).stat().st_mtime <= moment for name in names)
+    except OSError:
+        return False
+
+
+def own_plan_folder(tree, names):
+    """The plan folder of the tree's lane among the listed names: the folder named for the branch, or else the only
+    folder they sit in when no file in it changed after the tip commit. A plan named for a ticket, not the branch,
+    is then still the lane's own."""
+    named = plan_folder(tree)
+    folders = {folder_of(name) for name in names}
+    if named in folders or len(folders) != 1:
+        return named
+    only = folders.pop()
+    if only is None:
+        return named
+    tip_time = tip_commit_time(tree)
+    if tip_time is None or not written_before(tree, names, tip_time):
+        return named
+    return only
+
+
 def is_plan_file_entry(entry):
     """A `git status` entry for one untracked file under the plan root; plan_root_files lists it. An entry
     ending in `/` is a nested repository, not one."""
@@ -31,9 +74,10 @@ def plan_root_files(tree):
     return [name for name in listed.stdout.split("\0") if name]
 
 
-def is_lane_plan_file(tree, name):
-    """True for a listed file inside the tree's own plan folder; a name ending in `/` is a nested repository."""
-    return name.startswith(plan_folder(tree)) and not name.endswith("/")
+def lane_plan_files(tree, names):
+    """The listed files inside the tree's own plan folder; a name ending in `/` is a nested repository."""
+    folder = own_plan_folder(tree, names)
+    return [name for name in names if name.startswith(folder) and not name.endswith("/")]
 
 
 def untracked_plan_files(tree):
@@ -42,7 +86,7 @@ def untracked_plan_files(tree):
     names = plan_root_files(tree)
     if isinstance(names, str):
         return names
-    folder = plan_folder(tree)
+    folder = own_plan_folder(tree, names)
     return [name for name in names if name.startswith(folder)]
 
 

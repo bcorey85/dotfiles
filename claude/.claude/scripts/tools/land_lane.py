@@ -1,4 +1,4 @@
-"""Usage: land_lane.py <lane worktree> [--main <main checkout>] [--base master] [--remote origin]
+"""Usage: land_lane.py <lane worktree> [--main <main checkout>] [--base master] [--remote origin] [--local-tests]
        land_lane.py --help
 
 Lands a lane branch on <remote>/<base> in one run. --main defaults to ~/dotfiles; for another repo, name its
@@ -18,8 +18,8 @@ Steps, in order:
      <remote> and the run waits for a green run of the lane repo's test workflow on GitHub for that exact commit
      (github_run.py); a
      failed, cancelled, missing or pending run stops the run before the push to <base>. A caller may add checks
-     between the merge and this step. Setting TEST_SOURCE to LOCAL_SUITE in this file restores the local suite: it
-     is skipped only when a green suite receipt covers the tree (suite_receipt.py check); else it runs
+     between the merge and this step. With --local-tests (fast-track hotfix lanes only) the local suite replaces the
+     GitHub run: it is skipped only when a green suite receipt covers the tree (suite_receipt.py check); else it runs
      (`bash tests/run.sh`, under a memory cap when the machine can run one); a corrupt receipt row stops the run and
      a failing suite stops the run before the push.
   5. The main-on-<base> check and the preflight run again, since <main> may have changed during the wait for the test
@@ -67,8 +67,7 @@ GITHUB_RUN = "github-run"
 LOCAL_SUITE = "local-suite"
 LANE_PULL = ("pull", "--rebase=merges", "--no-autostash")
 MAIN_PULL = ("pull", "--no-rebase", "--ff-only")
-# Where the test result comes from. Set LOCAL_SUITE to run the suite on this machine instead.
-TEST_SOURCE = GITHUB_RUN
+LOCAL_TESTS_FLAG = "--local-tests"
 
 
 class LandError(Exception):
@@ -202,10 +201,11 @@ def test_or_skip(lane, remote_base):
     return "suite ran"
 
 
-def tests_pass(lane, remote, remote_base, vouched):
+def tests_pass(lane, remote, remote_base, vouched, test_source=GITHUB_RUN):
     """The one test result for a lane commit, for land_lane and the merge gate alike: the summary phrase, or a
-    LandError. TEST_SOURCE picks a green GitHub run on the exact commit or the local suite."""
-    if TEST_SOURCE == LOCAL_SUITE:
+    LandError. `test_source` picks a green GitHub run on the exact commit (GITHUB_RUN) or the local suite
+    (LOCAL_SUITE)."""
+    if test_source == LOCAL_SUITE:
         return test_or_skip(lane, remote_base)
     base = remote_base.removeprefix(f"{remote}/")
     try:
@@ -297,11 +297,12 @@ def stop_on_tracked_plan_files(lane, base_ref):
     )
 
 
-def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None):
+def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None,
+              test_source=GITHUB_RUN):
     """One pass of steps 0 to 6; the LandedPass. `check_pass(lane, remote_base, vouched)` runs between the merge
     and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller.
     `push_guard`, when given, returns a context manager held across the post-test checks and push; `before_push` runs
-    inside it before the push."""
+    inside it before the push. `test_source` is GITHUB_RUN or LOCAL_SUITE (see tests_pass)."""
     remote_base = f"{remote}/{base}"
     base_ref = remote_base_ref(remote_base)
     stop_on_dirty_lane(lane)
@@ -319,7 +320,8 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
         if merge_phrase == "merged":
             land_git(lane, "reset", "--hard", pre_merge_head)
         raise
-    outcome = f"{merge_phrase}, {tests_pass(lane, remote, remote_base, vouched)}"
+    test_phrase = tests_pass(lane, remote, remote_base, vouched, test_source)
+    outcome = f"{merge_phrase}, {test_phrase}"
     guard = push_guard() if push_guard is not None else contextlib.nullcontext()
     with guard:
         if before_push is not None:
@@ -348,12 +350,13 @@ def hold_land_lock(main):
         raise LandError(str(error)) from error
 
 
-def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None):
+def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None, test_source=GITHUB_RUN):
     """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
     with hold_land_lock(main):
         for _attempt in range(MAX_ATTEMPTS):
             try:
-                return land_once(lane, main, remote, base, check_pass, before_push=before_push, push_guard=push_guard)
+                return land_once(lane, main, remote, base, check_pass, before_push=before_push,
+                                 push_guard=push_guard, test_source=test_source)
             except PushRejectedError as rejected:
                 last_cause = str(rejected)
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
@@ -393,7 +396,13 @@ def read_land_lane_arguments(argv):
     parser.add_argument("--main", default=DEFAULT_MAIN)
     parser.add_argument("--base", default=DEFAULT_BASE)
     parser.add_argument("--remote", default=DEFAULT_REMOTE)
+    parser.add_argument(LOCAL_TESTS_FLAG, action="store_true")
     return parser.parse_args(argv)
+
+
+def test_source_for(local_tests):
+    """LOCAL_SUITE when the run was asked to use the local suite, else GITHUB_RUN."""
+    return LOCAL_SUITE if local_tests else GITHUB_RUN
 
 
 def main(argv):
@@ -408,10 +417,13 @@ def main(argv):
     lane = str(pathlib.Path(args.lane).expanduser().resolve())
     main_checkout = str(pathlib.Path(args.main).expanduser().resolve())
     script_path = str(pathlib.Path(__file__).resolve())
-    rerun_command = shlex.join(["python3", script_path, lane, "--main", main_checkout, "--base", args.base,
-                                "--remote", args.remote])
+    rerun_words = ["python3", script_path, lane, "--main", main_checkout, "--base", args.base,
+                   "--remote", args.remote]
+    if args.local_tests:
+        rerun_words.append(LOCAL_TESTS_FLAG)
+    rerun_command = shlex.join(rerun_words)
     try:
-        landed = land(lane, main_checkout, args.remote, args.base)
+        landed = land(lane, main_checkout, args.remote, args.base, test_source=test_source_for(args.local_tests))
     except LandError as stop:
         print(f"land_lane: {stop_message(stop, lane, main_checkout)}")
         print(f"rerun: {rerun_command}")

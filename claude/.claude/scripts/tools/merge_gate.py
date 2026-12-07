@@ -1,4 +1,4 @@
-"""Usage: merge_gate.py <lane worktree> [--base master] [--remote origin]
+"""Usage: merge_gate.py <lane worktree> [--base master] [--remote origin] [--local-tests]
        merge_gate.py --help
 
 Lands a lane branch on <remote>/<base> with no user step when every check passes. The main checkout is the top of the
@@ -24,7 +24,8 @@ repo that holds this script. Steps, in order:
                       kind: fix wiring edit)
        rule-anchors   `rule-anchors.sh check` passes in the lane
      When any check fails the test result is not asked for and nothing is pushed to <base>.
-  6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit.
+  6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit;
+     with --local-tests (fast-track hotfix lanes only) the local suite stands in for that run, as in land_lane.py.
   7. `git pull --no-rebase --ff-only` runs on `<main>` after the push.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
 (`paths` or `excluded` failed: the output names the land_lane.py command the session runs; or
@@ -387,6 +388,7 @@ def read_gate_arguments(argv):
     parser.add_argument("lane")
     parser.add_argument("--base", default=land_lane.DEFAULT_BASE)
     parser.add_argument("--remote", default=land_lane.DEFAULT_REMOTE)
+    parser.add_argument(land_lane.LOCAL_TESTS_FLAG, action="store_true")
     return parser.parse_args(argv)
 
 
@@ -400,6 +402,8 @@ def user_line(lane, main, args, user_checks):
         command += f" --base {shlex.quote(args.base)}"
     if args.remote != land_lane.DEFAULT_REMOTE:
         command += f" --remote {shlex.quote(args.remote)}"
+    if args.local_tests:
+        command += f" {land_lane.LOCAL_TESTS_FLAG}"
     checks = " and ".join(user_checks)
     noun = "checks" if len(user_checks) > 1 else "check"
     return (f"user: {lane} stopped at the {checks} {noun}, which the gate does not clear; run: {command}")
@@ -429,7 +433,10 @@ def main_gate_path():
 def rerun_line(lane, args):
     """The line that reruns the gate on the lane, the way this run was asked to."""
     script_path = main_gate_path()
-    command = shlex.join(["python3", script_path, lane, "--base", args.base, "--remote", args.remote])
+    words = ["python3", script_path, lane, "--base", args.base, "--remote", args.remote]
+    if args.local_tests:
+        words.append(land_lane.LOCAL_TESTS_FLAG)
+    command = shlex.join(words)
     return f"rerun: {command}"
 
 
@@ -512,8 +519,9 @@ def land_with_checks(lane, args):
         credited_head = land_lane.land_git_text(lane, "rev-parse", "HEAD")
         credit = read_branch_credit(lane)
         checks = static_checks(credit, credited_head, main)
+        test_source = land_lane.test_source_for(args.local_tests)
         landed = land_lane.land(lane, str(main), args.remote, args.base, check_pass=checks,
-                                before_push=stop_if_paused, push_guard=hold_gate_lock)
+                                before_push=stop_if_paused, push_guard=hold_gate_lock, test_source=test_source)
     except NothingToLandError as nothing:
         say(str(nothing))
         return EXIT_LANDED

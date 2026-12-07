@@ -11,7 +11,7 @@ import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from gh_stub import FAILED, GIT_ENV, GREEN, GhStub, listing, run_entry
-from toolkit_paths import LAND_LANE_SCRIPT, LIB_DIR, SCRIPTS_DIR, TOOLS_DIR
+from toolkit_paths import LAND_LANE_SCRIPT, LIB_DIR, TOOLS_DIR
 
 if str(LIB_DIR) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))
@@ -23,8 +23,6 @@ import land_lane
 import suite_receipts
 
 SUITE_RECEIPT_SCRIPT = TOOLS_DIR / "suite_receipt.py"
-TEST_SOURCE_LINE = "TEST_SOURCE = GITHUB_RUN\n"
-LOCAL_SOURCE_LINE = "TEST_SOURCE = LOCAL_SUITE\n"
 
 
 class LandLaneFixture(unittest.TestCase):
@@ -112,22 +110,10 @@ class LandLaneFixture(unittest.TestCase):
 
 
 class LandLaneTest(LandLaneFixture):
-    """The local-suite behavior: the script runs from a copy of the scripts folder whose TEST_SOURCE is LOCAL_SUITE."""
+    """The local-suite behavior: every land in this class passes --local-tests."""
 
-    @classmethod
-    def setUpClass(cls):
-        temp = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(temp.cleanup)
-        scripts_copy = pathlib.Path(temp.name) / "scripts"
-        shutil.copytree(SCRIPTS_DIR, scripts_copy, ignore=shutil.ignore_patterns("__pycache__"))
-        copied = scripts_copy / "tools" / "land_lane.py"
-        source = copied.read_text()
-        assert TEST_SOURCE_LINE in source, "land_lane.py has no TEST_SOURCE line to switch"
-        copied.write_text(source.replace(TEST_SOURCE_LINE, LOCAL_SOURCE_LINE, 1))
-        cls.local_suite_script = copied
-
-    def land_script(self):
-        return self.local_suite_script
+    def land(self, suite=None, extra_env=None, extra_arguments=()):
+        return super().land(suite, extra_env, (*extra_arguments, "--local-tests"))
 
     def test_origin_ahead_lands_in_one_run(self):
         self.lane_commit("lane.txt", "lane\n")
@@ -568,9 +554,8 @@ class HookAndSourceTest(LandLaneFixture):
         self.addCleanup(patcher.stop)
 
     def land_in_process(self, check_pass):
-        local_source = unittest.mock.patch.object(land_lane, "TEST_SOURCE", land_lane.LOCAL_SUITE)
-        with local_source:
-            return land_lane.land(str(self.lane), str(self.main), "origin", "master", check_pass=check_pass)
+        return land_lane.land(str(self.lane), str(self.main), "origin", "master", check_pass=check_pass,
+                              test_source=land_lane.LOCAL_SUITE)
 
     def test_check_pass_runs_once_per_pass_with_the_lane_state(self):
         self.lane_commit("lane.txt", "lane\n")

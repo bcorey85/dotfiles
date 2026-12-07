@@ -12,6 +12,10 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
   check-final --state FILE
   status  --state FILE
   schema
+  escape  --state FILE --escape "file=<p>|class=<c>|severity=<s>|gate_missed=<g>|guard=<r>|desc=<one line>"...
+          [--lane LANE]        (/fix) log an escape row per fixed file, once
+  reply   --state FILE --aikido "<path>:<line>=<comment id>"... [--pr N]
+                               (/fix) reply to each Aikido PR comment on the finished loop's outcome, once
 """
 
 import argparse
@@ -66,6 +70,9 @@ VALID_SEVERITIES = (FIX, ASK, ADVISORY)
 ACCEPT = "accept"
 REJECT = "reject"
 VALID_DECISIONS = (ACCEPT, REJECT)
+ESCAPE_KEYS = ("file", "class", "severity", "gate_missed", "guard", "desc")
+LOG_ESCAPE = pathlib.Path(__file__).resolve().parents[1] / "telemetry" / "log-escape"
+DEFAULT_ESCAPE_LANE = "code"
 
 FINDINGS_SCHEMA = {
     "type": "object",
@@ -748,6 +755,137 @@ def command_schema(args):
     return 0
 
 
+def escape_spec(spec):
+    """The fields of one --escape value: |-separated key=value parts, every ESCAPE_KEYS key given, plus `lane`."""
+    fields = {}
+    for part in spec.split("|"):
+        name, separator, value = part.partition("=")
+        if not separator:
+            raise argparse.ArgumentTypeError(f"--escape part {part!r} is not key=value (separate parts with |)")
+        fields[name.strip()] = value.strip()
+    missing = [name for name in ESCAPE_KEYS if not fields.get(name)]
+    if missing:
+        raise argparse.ArgumentTypeError(f"--escape {spec!r} lacks {', '.join(missing)}")
+    extra = sorted(set(fields) - {*ESCAPE_KEYS, "lane"})
+    if extra:
+        raise argparse.ArgumentTypeError(f"--escape has unknown keys: {', '.join(extra)}")
+    return fields
+
+
+def aikido_target(spec):
+    """{path, line, comment_id} of one --aikido value `<path>:<line>=<numeric comment id>`."""
+    target, separator, comment_id = spec.rpartition("=")
+    path, _, line = target.rpartition(":")
+    comment_id = comment_id.strip()
+    if not separator or not path or not line.strip().isdigit() or not comment_id.isdigit():
+        raise argparse.ArgumentTypeError(f"--aikido {spec!r} is not <path>:<line>=<numeric comment id>")
+    return {"path": script_utils.normalize_path(path), "line": int(line), "comment_id": comment_id}
+
+
+def log_escape(state, fields, lane):
+    """One note on the escape row for a fixed file: logged, already logged, not fixed, or the log failure."""
+    named_file = script_utils.normalize_path(fields["file"])
+    fixed = {item["file"] for item in state["findings"] if item["status"] == FIXED}
+    if named_file not in fixed:
+        return f"escape for {named_file} not logged: no fixed finding names that file (not applied)."
+    logged = state.setdefault("escapes_logged", [])
+    if named_file in logged:
+        return f"escape for {named_file} already logged: skipped."
+    repo = state["repo"]
+    command = [
+        "bash", str(LOG_ESCAPE), f"repo={script_utils.repo_name(repo)}", "stage_found=walkthrough",
+        f"gate_missed={fields['gate_missed']}", f"class={fields['class']}", f"severity={fields['severity']}",
+        f"lane={fields.get('lane') or lane}", f"guard={fields['guard']}", "miss_reason=unknown",
+        f"desc={script_utils.one_line(fields['desc'])}", f"file={named_file}",
+    ]
+    code, output = script_utils.run_command(command, cwd=repo)
+    if code != 0:
+        return f"escape log FAILED for {named_file}: {output}. Mention it and continue."
+    logged.append(named_file)
+    return f"escape logged for {named_file} (guard={fields['guard']})"
+
+
+def command_escape(args):
+    state = load_state(args.state)
+    if state.get("blocker"):
+        notes = ["escape rows skipped: the loop stopped on a blocker, so no fix was applied."]
+    else:
+        notes = [log_escape(state, fields, args.lane) for fields in args.escape]
+    save_state(args.state, state)
+    print(json.dumps({"notes": notes}, indent=2))
+    return 0
+
+
+def aikido_reply(state, target):
+    """The reply text for one Aikido comment: fixed, ignored with the skip or ruling reason, or not fixed."""
+    loop_end = state.get("done_reason") or state["phase"]
+    for item in state["findings"]:
+        if (item["file"], item["line"]) != (target["path"], target["line"]):
+            continue
+        if item["status"] == FIXED:
+            return f"Fixed — {script_utils.one_line(item['title'], 160)}"
+        if item["status"] == REJECTED:
+            reason = item.get("ruling_reason") or "ruled reject"
+            return f"@AikidoSec ignore: {script_utils.one_line(reason, 200)}"
+        if item["status"] == SKIPPED:
+            return f"@AikidoSec ignore: {script_utils.one_line(item['skip_reason'], 200)}"
+        return f"Not fixed in this pass: {loop_end} — {script_utils.one_line(item['title'], 160)}"
+    return f"Not fixed in this pass: {loop_end} — no matching finding"
+
+
+def pr_number_arg(value):
+    if not value.isdigit():
+        raise argparse.ArgumentTypeError(f"--pr {value!r} is not a PR number")
+    return value
+
+
+def pr_slug_and_number(gh, repo, pr_number):
+    """(repo slug, PR number, failure text or ""). With no --pr, gh asks the current branch for its PR."""
+    code, slug = script_utils.run_command(
+        [gh, "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], cwd=repo
+    )
+    if code != 0:
+        return "", "", f"gh could not name the repo: {script_utils.one_line(slug, 160)}"
+    if pr_number:
+        return slug, pr_number, ""
+    code, number = script_utils.run_command([gh, "pr", "view", "--json", "number", "--jq", ".number"], cwd=repo)
+    if code != 0:
+        return "", "", f"gh could not name the PR: {script_utils.one_line(number, 160)}"
+    return slug, number, ""
+
+
+def command_reply(args):
+    state = load_state(args.state)
+    if next_action(state)["action"] != "done":
+        print("reply: the loop has not ended; reply once review_driver.py ends on action done", file=sys.stderr)
+        return 2
+    posted = state.setdefault("aikido_posted", {})
+    replies = [f"{posted[t['comment_id']]} (already posted)" for t in args.aikido if t["comment_id"] in posted]
+    pending = [target for target in args.aikido if target["comment_id"] not in posted]
+    failures = []
+    if pending:
+        gh = os.environ.get("REVIEW_CORE_GH", "gh")
+        slug, pr_number, failure = pr_slug_and_number(gh, state["repo"], args.pr)
+        if failure:
+            pending = []
+            failures.append(f"Aikido replies NOT posted: {failure}. Report it and continue.")
+        for target in pending:
+            reply = aikido_reply(state, target)
+            where = f"{target['path']}:{target['line']}"
+            endpoint = f"repos/{slug}/pulls/{pr_number}/comments/{target['comment_id']}/replies"
+            code, output = script_utils.run_command(
+                [gh, "api", "--method", "POST", endpoint, "-f", f"body={reply}"], cwd=state["repo"]
+            )
+            if code != 0:
+                failures.append(f"{where} reply FAILED: {script_utils.one_line(output, 160)}")
+                continue
+            posted[target["comment_id"]] = f"{where}: {reply}"
+            replies.append(posted[target["comment_id"]])
+    save_state(args.state, state)
+    print(json.dumps({"replies": replies, "failures": failures}, indent=2))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -796,6 +934,18 @@ def main(argv=None):
 
     p_schema = sub.add_parser("schema", help="print strict findings JSON Schema")
     p_schema.set_defaults(func=command_schema)
+
+    p_escape = sub.add_parser("escape", help="/fix: log an escape row for each fixed file the user reported")
+    p_escape.add_argument("--state", required=True)
+    p_escape.add_argument("--escape", action="append", required=True, type=escape_spec)
+    p_escape.add_argument("--lane", default=DEFAULT_ESCAPE_LANE)
+    p_escape.set_defaults(func=command_escape)
+
+    p_reply = sub.add_parser("reply", help="/fix: reply to each Aikido PR comment on the loop's outcome")
+    p_reply.add_argument("--state", required=True)
+    p_reply.add_argument("--aikido", action="append", required=True, type=aikido_target)
+    p_reply.add_argument("--pr", default=None, type=pr_number_arg, help="the comments' PR; default: the branch's")
+    p_reply.set_defaults(func=command_reply)
 
     args = parser.parse_args(argv)
     return args.func(args)

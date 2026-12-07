@@ -101,6 +101,7 @@ A coder makes every code edit and structural plan edit; use `python3 ~/.claude/s
    - With a plan file: add `--plan '<plan path>' --phase <N>` (and `--plan '<plan path>' --phase <N>` inside `--check`).
    - When the run dispatches coders on a model (`+fast`, or run notes that name one): add `--fix-model <model>` (`haiku` for `+fast`).
    - When `<run folder>/run-notes.txt` exists: add `--notes-file <run folder>/run-notes.txt`.
+   - When the user ruled that a CI run is the test gate: add `--ci-gate <run>` inside `--check`; the check step then reads `not run (CI gate: <run>)`.
 
    Make no edit in the repo until it exits. Then Read `<run folder>/review-result.json`. On a non-zero exit, STOP and report the last lines of `<run folder>/review-driver.log`.
 

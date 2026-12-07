@@ -10,7 +10,7 @@ Make no edit in the repo until `review_driver.py` exits.
 
 - Non-zero exit: write the last lines of `<run folder>/review-driver.log` to `<run folder>/review-stop.md` and STOP.
 - `action: "ask"`: write each ask (`id`, `file:line`, `title`, `detail`) to `<run folder>/review-stop.md` and STOP. Never rule a user-handed ask yourself.
-- `action: "done"`: write `reason`, each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit` to `<run folder>/review-stop.md`. When `credit` is not `recorded`, say that the push check will refuse this tree and why.
+- `action: "done"`: run the `/fix` skill's step 2 `escape` and `reply` commands that apply, then write their notes, replies and failures, `reason`, each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit` to `<run folder>/review-stop.md`. When `credit` is not `recorded`, say that the push check will refuse this tree and why.
 
 ## Ending the run hands back
 

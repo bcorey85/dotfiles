@@ -9,6 +9,7 @@ This shell holds zero loop state of its own; review_core.py owns all state trans
 """
 
 import argparse
+import concurrent.futures
 import contextlib
 import json
 import os
@@ -386,9 +387,13 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
 
 
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
+    roles = action["reviewers"]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(len(roles), 1)) as pool:
+        futures = [pool.submit(reviewer_findings, harness, repo, role, action, schema_json, opts) for role in roles]
+        results = [future.result() for future in futures]
     combined = []
-    for role in action["reviewers"]:
-        for item in reviewer_findings(harness, repo, role, action, schema_json, opts):
+    for role, findings in zip(roles, results, strict=True):
+        for item in findings:
             item.setdefault("reviewer", role)
             combined.append(item)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1514 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1519 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [pre-commit drops the dead toolkit_drift check](notes/2026-12-06-pre-commit-drops-the-dead-toolkit-drift-check.md).
+Latest change: 2026-12-06, [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md).
 
 ## Top gains
 

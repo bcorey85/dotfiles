@@ -62,7 +62,7 @@ Ask outcome: accepted, and the change is already made.
 
 ### protected file
 
-_noun_ · `HARNESS_PROTECTED_FILES` in `claude/.claude/scripts/review/review_driver.py`
+_noun_ · `HARNESS_PROTECTED_FILES` in `claude/.claude/scripts/review/harness_call.py`
 
 A file a coder edits only after the user's own ruling, such as a CLAUDE.md or `settings.json`.
 

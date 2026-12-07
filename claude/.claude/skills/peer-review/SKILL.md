@@ -113,6 +113,19 @@ Main-agent, over the held diff + findings (no new dispatch). The frame is descri
 
 Merge survivors into step 5's tiers tagged `(surprise-lens)` (Blocking ones state preconditions, as in step 4). Drop refuted candidates silently.
 
+### 4d. Verify every finding (always, before step 5)
+
+Every finding goes to the user only after you check it yourself in the worktree: each reviewer finding, each AC verdict, your own surprise-lens findings, and your read of each prior-reviewer thread. A reviewer's report is a claim, not evidence.
+
+For each one:
+
+- Read the cited lines and the code around them. Look for a guard, test, doc or PR-body line that already answers it.
+- For a question that the source settles (Centerbase, the ticket, the PR body, a rule file), read the source and settle it. Ask only what the source leaves open.
+- Check each number and count the finding states.
+- Set a verdict: **CONFIRMED** (keep), **REFUTED** (drop it, and list it in one line under "Dropped after checking"), or **PLAUSIBLE** (keep it as a question and name what would settle it).
+
+Downgrade a finding whose effect turns out smaller than the reviewer said. Never present an unchecked finding.
+
 ### 5. Present findings, tiered
 
 **Never a markdown table for a finding** — terminals collapse wide tables. One finding = short heading + prose. Tables only where every cell is a few words.

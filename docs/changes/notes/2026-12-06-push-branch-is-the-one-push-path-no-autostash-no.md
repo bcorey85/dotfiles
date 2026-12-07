@@ -14,7 +14,7 @@ test: "tests/scripts/test_push_branch.py::PushBranchCli.test_a_tracked_edit_with
 
 ## Change
 
-- `scripts/tools/push_branch.py`: the pull is `git pull --rebase=merges --no-autostash`, after the preflight fetch; a tree with tracked edits and a moved remote stops with "commit your work, then rerun".
+- `scripts/tools/push_branch.py`: the integrate step is `git rebase --rebase-merges --no-autostash` onto the ref the preflight fetched (no second fetch); a tree with tracked edits and a moved remote stops with "commit your work, then rerun".
 - The notes-only push exemption is deleted.
 - A direct-edit repo pushes master; the `worktree-` refusal stays.
 - Credit comes from `review_credit.check_credit`.

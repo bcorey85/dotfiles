@@ -25,7 +25,7 @@ Steps, in order:
      else the run stops, since the test result is not for what would be pushed.
   6. `git push <remote> <commit after the merge>:<base>`. A push rejected because <base> moved goes back to step 0;
      three attempts at most.
-  7. `git -C <main> pull --rebase=merges --autostash` runs and its exit code is the exit code of this run.
+  7. `git -C <main> pull --no-rebase --ff-only` runs and its exit code is the exit code of this run.
 Every stop in steps 0 to 6 prints the state, then `rerun: <command>` on its own line. A failure in step 7 prints
 none.
 Exit 0 prints one summary line, then the output of the pull. Bad arguments print this text to stderr and
@@ -64,6 +64,8 @@ LOG_TAIL_LINES = 20
 REJECTED_WORDS = ("non-fast-forward", "fetch first", "[rejected]")
 GITHUB_RUN = "github-run"
 LOCAL_SUITE = "local-suite"
+LANE_PULL = ("pull", "--rebase=merges", "--no-autostash")
+MAIN_PULL = ("pull", "--no-rebase", "--ff-only")
 # Where the test result comes from. Set LOCAL_SUITE to run the suite on this machine instead.
 TEST_SOURCE = GITHUB_RUN
 
@@ -410,8 +412,9 @@ def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
 
 
-def pull_checkout(checkout):
-    """Run `git pull --rebase=merges --autostash` on a checkout when it tracks an upstream; its exit code."""
+def pull_checkout(checkout, pull_arguments=LANE_PULL):
+    """Run `git pull <pull_arguments>` (the lane form `--rebase=merges --no-autostash` by default) on a checkout when
+    it tracks an upstream; its exit code."""
     sys.stdout.flush()
     has_upstream = subprocess.run(
         ["git", "-C", str(checkout), "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
@@ -419,15 +422,13 @@ def pull_checkout(checkout):
     )
     if has_upstream.returncode != 0:
         return 0
-    pulled = subprocess.run(
-        ["git", "-C", str(checkout), "pull", "--rebase=merges", "--autostash"], check=False
-    )
+    pulled = subprocess.run(["git", "-C", str(checkout), *pull_arguments], check=False)
     return pulled.returncode
 
 
 def pull_main(main_checkout):
-    """Step 7: run `git pull --rebase=merges --autostash` on <main>; its exit code."""
-    return pull_checkout(main_checkout)
+    """Step 7: run `git pull --no-rebase --ff-only` on <main>; its exit code."""
+    return pull_checkout(main_checkout, MAIN_PULL)
 
 
 def stop_message(stop, lane, main_checkout):

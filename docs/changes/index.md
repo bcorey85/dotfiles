@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1541 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1542 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [push_branch is the one push path: no autostash, no notes-only pass, credit from check_credit](notes/2026-12-06-push-branch-is-the-one-push-path-no-autostash-no.md).
+Latest change: 2026-12-06, [land_lane and merge_gate pull without autostash](notes/2026-12-06-land-lane-and-merge-gate-pull-without-autostash.md).
 
 ## Top gains
 

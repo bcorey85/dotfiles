@@ -72,8 +72,8 @@ jobs:
               && tree-sitter parse --help 2>&1 | grep -q -- --lang-name; then
             exit 0
           fi
-          cli_version="v0.25.10"
-          cli_sha256="8283ddba69253c698f6e987ba0e2f9285e079c8db4d36ebe1394b5bb3a0ebdfd"
+          cli_version="v0.26.9"
+          cli_sha256="9ce82137caa65864e7ca8b869fd391cef88c9bd2a01c4371b9c4dd26c2585efb"
           curl -fsSL -o "$RUNNER_TEMP/ts.gz" \
             "https://github.com/tree-sitter/tree-sitter/releases/download/${cli_version}/tree-sitter-linux-x64.gz"
           echo "${cli_sha256}  $RUNNER_TEMP/ts.gz" | sha256sum -c -

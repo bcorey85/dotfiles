@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/review-loop-plan"]
 evidence: ["transcript read"]
 watches: []
-test: ""
+test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest.test_round_one_smell_prompt_lists_each_function_of_a_new_source_file"
 queue: "255"
 ---
 

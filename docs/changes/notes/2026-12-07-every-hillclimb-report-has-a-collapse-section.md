@@ -11,7 +11,7 @@ evidence: ["user rule"]
 watches: []
 test: ""
 asked: "2026-12-06: the user asked that every hillclimb run answer whether the session touched any collapse candidate"
-proof: ["first /hillclimb run after landing (pending)"]
+proof: ["hillclimb run d624bb0a7e29 (2026-12-07): report has the Collapse section, 3 touched files, queued #197"]
 ---
 
 ## Change

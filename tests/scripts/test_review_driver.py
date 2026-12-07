@@ -48,6 +48,17 @@ else:
     print(json.dumps({"result": "Edited the comment."}))
 """
 
+ARGV_RECORDING_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["ARGV_LOG"], "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(args) + "\\n")
+if "--json-schema" not in args:
+    print(json.dumps({"result": "done"}))
+    sys.exit(0)
+print(json.dumps({"structured_output": {"findings": []}}))
+"""
+
 SCRIPTED_CLAUDE = """#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
@@ -150,6 +161,33 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
             [sys.executable, str(CORE), "status", "--state", state], capture_output=True, text=True
         )
         self.assertEqual(json.loads(status.stdout)["next"]["action"], "review")
+
+    def test_every_reviewer_call_starts_claude_with_no_mcp_servers_and_no_skills(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, ARGV_RECORDING_CLAUDE)
+        os.chmod(fake, 0o755)
+        argv_log = os.path.join(root, "argv.jsonl")
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "ARGV_LOG": argv_log}
+
+        subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
+             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        with open(argv_log, encoding="utf-8") as handle:
+            calls = [json.loads(line) for line in handle]
+        reviewer_calls = [args for args in calls if "--json-schema" in args]
+        self.assertTrue(reviewer_calls)
+        for args in reviewer_calls:
+            self.assertIn("--strict-mcp-config", args)
+            self.assertEqual(json.loads(args[args.index("--mcp-config") + 1]), {"mcpServers": {}})
+            self.assertIn("--disable-slash-commands", args)
 
     def test_every_fix_prompt_carries_the_comment_rule(self):
         root, repo = self.make_repo()

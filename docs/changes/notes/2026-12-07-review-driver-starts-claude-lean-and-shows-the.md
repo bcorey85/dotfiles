@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/review-driver"]
 evidence: ["tests"]
 watches: []
-test: ""
+test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest.test_every_reviewer_call_starts_claude_with_no_mcp_servers_and_no_skills"
 ---
 
 ## Change

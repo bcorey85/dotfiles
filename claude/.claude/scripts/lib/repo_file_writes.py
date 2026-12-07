@@ -1,4 +1,4 @@
-"""The files a Bash command writes inside its git work tree: output redirects, a heredoc's `> file` and `tee` files."""
+"""The files a Bash command writes inside its git work tree, as `bash_ast.ast_file_writes` reads them."""
 import os
 
 import bash_ast
@@ -9,7 +9,17 @@ _HOME_PREFIXES = ("~/", "$HOME/", "${HOME}/")
 
 
 def _target_path(write):
-    # The absolute path of the write, or None when its target, or the folder of a relative target, cannot be read.
+    # The absolute path of the write, or None when its target, or the folder of a relative target, cannot be read. A
+    # copy into a folder writes the source's name inside it.
+    path = _named_path(write)
+    if path is None or not write.source_name:
+        return path
+    if write.target.endswith("/") or os.path.isdir(path):
+        return os.path.join(path, write.source_name)
+    return path
+
+
+def _named_path(write):
     raw_target = write.raw_target
     for prefix in _HOME_PREFIXES:
         if raw_target.startswith(prefix):
@@ -22,8 +32,8 @@ def _target_path(write):
 
 
 def repo_file_writes(command, cwd):
-    """The work-tree-relative paths `command`, run in cwd, writes through a redirect or `tee`. A path inside the git
-    directory, outside the work tree, or under an expansion is left out; outside a work tree the list is empty."""
+    """The work-tree-relative paths `command`, run in cwd, writes (see `bash_ast.ast_file_writes`). A path inside the
+    git directory, outside the work tree, or under an expansion is left out; outside a work tree the list is empty."""
     writes = bash_ast.ast_file_writes(command, cwd) or []
     target_paths = [path for path in map(_target_path, writes) if path]
     if not target_paths:

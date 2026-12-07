@@ -135,7 +135,8 @@ WHOLE_PACKAGE_REASON = ("This command runs a whole test suite, lints a whole pac
                         "typecheck, and lint and tests for only the files you changed. The review loop runs the full "
                         "check once, at its end.")
 SHELL_WRITE_REASON = ("This command writes {paths} through the shell, which skips the Write and Edit gates. Write "
-                      "or change a repo file with Write or Edit; put a scratch file in your scratchpad.")
+                      "or change a repo file with Write or Edit, and move a tracked one with git mv; put a scratch "
+                      "file in your scratchpad.")
 FILES_PLACEHOLDER = re.compile(r"\{(files|tests|jest-tests)(?::([^{}]*))?\}")
 # What a command did at the gate. A coder's stored "commands" map holds {command: {"outcome": ..., "detail": ...}} for
 # each command that did not pass: the detail is the output tail of a timeout or setup fault, the missing-path line of a

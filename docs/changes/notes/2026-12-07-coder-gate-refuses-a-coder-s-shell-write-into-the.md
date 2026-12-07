@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/coder-gate"]
 evidence: ["census"]
 watches: []
-test: "tests/scripts/test_coder_gate.py::CommandCheckScopeTests.test_the_bash_hook_refuses_a_coders_heredoc_into_a_repo_file_and_not_the_main_sessions"
+test: "tests/scripts/test_coder_gate.py::CommandCheckScopeTests.test_the_bash_hook_refuses_a_coders_shell_write_into_a_repo_file_and_not_the_main_sessions"
 queue: "coder-writes-files-via-heredoc-after-a-hook-block"
 ---
 

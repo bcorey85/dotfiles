@@ -1,8 +1,9 @@
 """bash_opened_paths.py: the files that the reader steps of a Bash command open (`cat`, `head`, `tail`, `sed`, `less`,
-`bat`, `nl`). Reads no transcript. Needs `shell_command`, `shell_command_words`, `shell_expansion`,
-`shell_statements` and `shell_steps`."""
+`bat`, `nl`). Reads no transcript. Needs `command_file_writes`, `shell_command`, `shell_command_words`,
+`shell_expansion`, `shell_statements` and `shell_steps`."""
 import os
 
+import command_file_writes
 import shell_command
 import shell_command_words
 import shell_expansion
@@ -43,7 +44,10 @@ def _reader_operands(name, raw_operands, directory):
     words = [shell_command_words.unquoted_word(raw) for raw in raw_operands]
     value_options = VALUE_OPTIONS[name]
     value_letters = shell_command.one_letter_options(value_options)
-    skip_script = name == "sed" and not any(_gives_script(word, value_options) for word in _option_words(words))
+    option_words = command_file_writes.option_words(words)
+    if name == "sed" and any(command_file_writes.sed_is_in_place(word) for word in option_words):
+        return []
+    skip_script = name == "sed" and not any(command_file_writes.sed_gives_script(word) for word in option_words)
     operands = []
     skip_next = False
     options_end = False
@@ -55,8 +59,6 @@ def _reader_operands(name, raw_operands, directory):
             options_end = True
             continue
         if not options_end and word.startswith("-") and word != "-":
-            if name == "sed" and _is_in_place(word, value_letters):
-                return []
             skip_next = word in value_options or shell_command.value_letter_ends_cluster(word, value_letters)
             continue
         if skip_script:
@@ -71,25 +73,3 @@ def _reader_operands(name, raw_operands, directory):
             word = os.path.join(directory, word)
         operands.append(os.path.normpath(word))
     return operands
-
-
-def _option_words(words):
-    """The words before a `--` that start with `-`, a lone `-` left out."""
-    before_separator = shell_command.options_before_separator(words)
-    return [word for word in before_separator if word.startswith("-") and word != "-"]
-
-
-def _is_in_place(word, value_letters):
-    """True for a sed option that edits in place: `--in-place[=SUFFIX]`, or `i` in a short cluster before any letter
-    that takes a value."""
-    if word.startswith("--"):
-        return word.partition("=")[0] == "--in-place"
-    return "i" in shell_command.flags_before_value(word, value_letters)
-
-
-def _gives_script(word, value_options):
-    """True for a sed option that gives the script: `--expression` or `--file` (with or without `=`), or a short
-    cluster that holds `e` or `f`."""
-    if word.startswith("--"):
-        return word.partition("=")[0] in value_options
-    return shell_command.first_value_letter(word, value_options) is not None

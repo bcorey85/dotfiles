@@ -49,6 +49,9 @@ max-complexity = 10
 "tests/scripts/test_shell_command_words.py" = ["E402"]
 "tests/scripts/test_shell_quoting.py" = ["E402"]
 "tests/scripts/test_git_alias_commits.py" = ["E402"]
+# script_utils re-exports script_core and script_state_io names for its callers; its import list is that surface, and
+# F401's fix would delete it.
+"claude/.claude/scripts/lib/script_utils.py" = ["F401"]
 # A failed open() is reported on its own and the hook then exits 0, so open() stays outside the with block that
 # covers the writes.
 "claude/.claude/scripts/telemetry/log_agent_usage.py" = ["SIM115"]

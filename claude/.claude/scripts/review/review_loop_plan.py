@@ -6,6 +6,7 @@ from collections import Counter
 
 import change_removal
 import fix_churn
+import harness_call
 import numstat
 import path_summary
 import plan_format
@@ -328,21 +329,6 @@ def finding_text(item):
     return f"{text}\n{plan_impact.records_line([record])}"
 
 
-def read_role_file(agents_dir, role):
-    """The raw text of the role's agent file, or "" with no agents dir or no such file."""
-    if not agents_dir:
-        return ""
-    role_path = pathlib.Path(agents_dir) / f"{role}.md"
-    if not role_path.is_file():
-        return ""
-    return role_path.read_text(encoding="utf-8")
-
-
-def role_body(agents_dir, role):
-    """The role file's text without its frontmatter."""
-    return script_utils.FRONTMATTER.sub("", read_role_file(agents_dir, role), count=1)
-
-
 def base_role(role):
     return role.split("@", 1)[0]
 
@@ -452,7 +438,7 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     lens = action.get("lenses", {}).get(role)
     lens_line = f"\n{lens}\n" if lens else ""
     agent = base_role(role)
-    instructions = role_body(agents_dir, agent)
+    instructions = harness_call.role_body(agents_dir, agent)
     prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {agent}. "
     return (
         f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}."
@@ -469,7 +455,7 @@ def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
     """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
     out-of-scope rule), with the coder role text and the comment rule."""
     brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "")
-    instructions = strip_output_format(role_body(agents_dir, "coder"))
+    instructions = strip_output_format(harness_call.role_body(agents_dir, "coder"))
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
     return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"
 

@@ -14,11 +14,11 @@ test: ""
 
 ## Change
 
-Dead code is deleted: hand-back rows with no reader, the old round planner, the full_check re-export block, and fallbacks for trees that are always written. The driver passes its run options once. Reviewer, fixer and ask-ruler prompt text moves from review_driver.py to review_loop_plan.py, its named owner. The /fix escape and reply commands move from review_core.py to review/fix_loop_end.py with the same arguments and output; its main loads, saves and prints the state once. run_fix_step reads agents_dir from opts only, and the verifier reads its role body through review_loop_plan.role_body. /fix's SKILL.md names the new script.
+Dead code is deleted: hand-back rows with no reader, the old round planner, the full_check re-export block, and fallbacks for trees that are always written. The driver passes its run options once. Reviewer, fixer and ask-ruler prompt text moves from review_driver.py to review_loop_plan.py, its named owner. The /fix escape and reply commands move from review_core.py to review/fix_loop_end.py with the same arguments and output; its main loads, saves and prints the state once. run_fix_step reads agents_dir from opts only, and every role file is read through harness_call.py (merged from master), which the prompt builders in review_loop_plan.py import. /fix's SKILL.md names the new script.
 
 ## Evidence
 
-census: review/ folder 4455 lines before, 3820 after; review_core 929 to 771, review_driver 921 to 742.
+census: review/ folder 4455 lines before, 3840 after with master's harness_call.py; review_core 929 to 771, review_driver 921 to 637.
 
 ## Result
 

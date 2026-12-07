@@ -40,7 +40,7 @@ FIXED_FORM_RULE = ("The header alone on its line with no bold, backticks, list d
                    "line, indented two spaces; one block per impact. With no plan impact, write the line "
                    "`PLAN-IMPACT: none`.")
 
-MARKED_LINE = re.compile(r"^[ \t>#*`_-]*PLAN[-_ ]IMPACT\b")
+MARKED_LINE = re.compile(r"^[ \t>#*`_-]*PLAN[-_ ]IMPACT(?![-_][A-Z])\b")
 BODY_LINE = re.compile(r"^  (?! )([a-z_]+): (\S.*?)\s*$")
 TEXT_KEYS = ("assumed", "found", "changes", "acceptance_criteria")
 LINE_SNIPPET_CHARS = 100

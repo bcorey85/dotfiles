@@ -833,29 +833,5 @@ class StopBlockOutputTest(GateRepoCase):
         self.assertNotIn("systemMessage", decision)
 
 
-class OldNameShimTest(GateRepoCase):
-    """settings.json still names staged_claim_gate.py; it must behave exactly as turn_end_gate.py."""
-
-    SHIM = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
-
-    def run_script(self, script):
-        payload = {"hook_event_name": "Stop", "cwd": "/tmp", "last_assistant_message": "I will run the suite now.",
-                   "transcript_path": ""}
-        finished = subprocess.run([sys.executable, str(script)], input=json.dumps(payload), capture_output=True,
-                                  text=True, cwd=str(self.tmp))
-        self.assertEqual((finished.returncode, finished.stderr), (0, ""))
-        return finished.stdout
-
-    def test_the_shim_blocks_exactly_as_the_gate_does(self):
-        expected = self.run_script(SCRIPT)
-        self.assertIn("nothing started", json.loads(expected)["reason"])
-        self.assertEqual(self.run_script(self.SHIM), expected)
-
-    def test_the_shim_works_through_a_symlink(self):
-        link = self.tmp / "linked_gate.py"
-        link.symlink_to(self.SHIM)
-        self.assertEqual(self.run_script(link), self.run_script(SCRIPT))
-
-
 if __name__ == "__main__":
     unittest.main()

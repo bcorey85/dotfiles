@@ -20,9 +20,8 @@ class AnnouncedStepTest(unittest.TestCase):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
-    def write_turn(self, *, launches=True, later_turn=False, plain_agent_only=False):
-        """A transcript: a turn start, then a background Bash and Agent launch with their results and no report yet,
-        optionally a later turn start."""
+    def write_turn(self, *, launches=True, plain_agent_only=False):
+        """A transcript: a turn start, then a background Bash and Agent launch with their results and no report yet."""
         def record(content):
             return {"type": "assistant", "message": {"role": "assistant", "content": [
                 {"type": "tool_use", "id": f"tu-{content[0]}", "name": content[0], "input": content[1]}]}}
@@ -40,8 +39,6 @@ class AnnouncedStepTest(unittest.TestCase):
             records += [record(("Bash", {"command": "make test", "run_in_background": True})),
                         result("Bash", "started", backgroundTaskId="bg-1"),
                         record(("Agent", {"prompt": "label", "run_in_background": "true"})), agent_result]
-        if later_turn:
-            records.append({"type": "user", "message": {"role": "user", "content": "<bash-input>pwd</bash-input>"}})
         transcript = self.tmp / "turn.jsonl"
         transcript.write_text("".join(json.dumps(entry) + "\n" for entry in records))
         return transcript
@@ -261,6 +258,42 @@ class AnnouncedStepTest(unittest.TestCase):
         self.assert_passes(message, transcript_path=transcript)
         self.assert_passes("I'll report the results.", transcript_path=transcript)
         self.assert_blocks("I'll report the results.", transcript_path=self.write_turn(launches=False))
+
+    def test_only_a_hand_off_in_the_current_turn_excuses_a_promise(self):
+        def turn_start(text):
+            return {"type": "user", "message": {"role": "user", "content": f"<bash-input>{text}</bash-input>"}}
+
+        def tool_call(name, tool_input):
+            return {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": f"tu-{name}", "name": name, "input": tool_input}]}}
+
+        def bash(command):
+            return tool_call("Bash", {"command": command})
+
+        send_message = tool_call("SendMessage", {"to": "lane", "message": "go"})
+        passing_rows = {
+            "SendMessage": [turn_start("ls"), send_message],
+            "herdr-worktree": [turn_start("ls"), bash("herdr-worktree --prompt-file b.md lane")],
+            "herdr-phase-change": [turn_start("ls"), bash('herdr-phase-change lane "go"')],
+            "herdr agent prompt": [turn_start("ls"), bash('herdr agent prompt p1 "go"')],
+            "herdr-lane-resume": [turn_start("ls"), bash("herdr-lane-resume lane")],
+        }
+        blocking_rows = {
+            "herdr-lane-resume --close": [turn_start("ls"), bash("herdr-lane-resume --close lane")],
+            "herdr-worktree-prune": [turn_start("ls"), bash("herdr-worktree-prune --apply")],
+            "herdr-worktree-watch": [turn_start("ls"), bash("herdr-worktree-watch")],
+            "SendMessage in an earlier turn": [turn_start("ls"), send_message, turn_start("pwd")],
+        }
+        message = "I'll fix the parser."
+        for expect_pass, rows in ((True, passing_rows), (False, blocking_rows)):
+            for label, records in rows.items():
+                with self.subTest(label=label):
+                    transcript = self.tmp / "hand_off.jsonl"
+                    transcript.write_text("".join(json.dumps(entry) + "\n" for entry in records))
+                    if expect_pass:
+                        self.assert_passes(message, transcript_path=transcript)
+                    else:
+                        self.assert_blocks(message, transcript_path=transcript)
 
     def test_background_bash_build_passes_and_blocks_without_launch(self):
         self.assert_passes("I'm building the app.", transcript_path=self.write_turn())

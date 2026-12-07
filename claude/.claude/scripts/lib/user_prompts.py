@@ -16,7 +16,8 @@ ECHO_PREFIXES = ("<bash-input>", "<bash-stdout>", "<bash-stderr>", "<local-comma
 NOT_TYPED_PREFIXES = (*ECHO_PREFIXES, "<cross-session-message", "Another Claude session sent a message",
                         "<task-notification>")
 # A Bash command that starts or prompts a herdr lane; closing one is no start.
-HERDR_LANE_START = re.compile(r"\bherdr-(?:worktree|phase-change)\b|\bherdr-lane-resume\b(?!\s+--close)"
+HERDR_LANE_START = re.compile(r"\bherdr-(?:worktree|phase-change)(?![\w-])"
+                              r"|\bherdr-lane-resume(?![\w-])(?!\s+--close)"
                               r"|\bherdr\s+agent\s+prompt\b")
 
 

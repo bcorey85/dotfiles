@@ -15,15 +15,17 @@ import source_paths
 import source_text
 import stray_guard
 
-# Transaction control and lock words. A bare `transaction` is left out: it is a common model name.
+# Transaction control and lock words. A `transaction` that is not called is left out: it is a common model name.
 GUARD_WORD = re.compile(
     r"transaction\.(?:atomic|non_atomic_requests|on_commit|commit|rollback|savepoint\w*|begin\w*)"
+    r"|(?-i:(?<!\w)\$?transaction(?=\s*\(|\s+do\b))|\.begin\(\)|^begin(?: transaction)?;"
     r"|(?<![a-z_])atomic(?![a-z])|transactional|select_for_update|for update|savepoint|begin_nested"
     r"|mutex|semaphore|synchronized|flock|(?<![a-z])lock|(?-i:(?<=[a-zR])Lock)",
     re.IGNORECASE,
 )
 
 
+SQL_LOCK_FORM = re.compile(r"for update|savepoint", re.IGNORECASE)
 IMPORT_LINE = re.compile(r"(?:import|from\s+\S+\s+import)\s")
 
 
@@ -31,17 +33,15 @@ def guard_words(line):
     return Counter(match.group(0).lower().removeprefix("transaction.") for match in GUARD_WORD.finditer(line))
 
 
-def comment_texts(text, rel_path):
-    """The stripped comment-only lines of a source file, none for an unknown suffix."""
+def prose_lines(text, rel_path):
+    """The stripped comment and triple-quoted lines of a source file, those with an SQL row lock left out."""
     style = source_text.comment_style_of(rel_path)
     if style is None:
         return set()
-    # A triple-quoted string can hold SQL that locks rows, so only `#` lines count as comments in Python.
-    if style == "hash_triple":
-        style = "hash"
     lines = text.splitlines()
     numbers = source_text.comment_line_numbers(lines, style)
-    return {lines[number - 1].strip() for number in numbers}
+    prose = {lines[number - 1].strip() for number in numbers}
+    return {line for line in prose if line.startswith("#") or not SQL_LOCK_FORM.search(line)}
 
 
 def tree_text(repo, tree, rel_path):
@@ -50,7 +50,8 @@ def tree_text(repo, tree, rel_path):
 
 def removed_guards(repo, from_tree, to_tree):
     """The (path, line) source lines of `from_tree` that `to_tree` no longer holds and that name a transaction or
-    a lock, tests left out. A word the pass also wrote, in any file, is a move or a rewrite, and is not counted."""
+    a lock, tests left out. A word the pass also wrote in a code line, in any file, is a move or a rewrite, and is
+    not counted."""
     removed_lines = []
     written_words = Counter()
     for rel_path in stray_guard.changed_paths(repo, from_tree, to_tree):
@@ -58,11 +59,14 @@ def removed_guards(repo, from_tree, to_tree):
             continue
         before_text = tree_text(repo, from_tree, rel_path)
         after_text = tree_text(repo, to_tree, rel_path)
+        added_prose = prose_lines(after_text, rel_path)
         for line in change_removal.added_lines(before_text, after_text, rel_path).elements():
+            if line in added_prose:
+                continue
             written_words += guard_words(line)
-        comments = comment_texts(before_text, rel_path)
+        removed_prose = prose_lines(before_text, rel_path)
         for line in change_removal.added_lines(after_text, before_text, rel_path).elements():
-            if line in comments or IMPORT_LINE.match(line):
+            if line in removed_prose or IMPORT_LINE.match(line):
                 continue
             removed_lines.append((rel_path, line))
 

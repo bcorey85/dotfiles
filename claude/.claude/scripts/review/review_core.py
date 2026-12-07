@@ -81,6 +81,9 @@ LOG_ESCAPE = pathlib.Path(__file__).resolve().parents[1] / "telemetry" / "log-es
 DEFAULT_ESCAPE_LANE = "code"
 # Two findings make the same claim when their titles are at least this much alike (`text_similarity`).
 SAME_CLAIM_RATIO = 0.6
+# The statuses of an earlier round's finding that a repeat of each status merges into: an advisory already shown, an
+# ask still open or already ruled out. A fixed finding is never one: its repeat says the fix did not hold.
+CARRIED_STATUSES = {ADVISORY: (ADVISORY,), ASK: (ASK, REJECTED)}
 
 FINDINGS_SCHEMA = {
     "type": "object",
@@ -162,8 +165,8 @@ def finding_id(item):
 
 def earlier_copy(entry, findings):
     """The saved finding `entry` repeats, or None: one of the same round on the same file and line with the same
-    claim, or for an advisory, an advisory of an earlier round on the same file with the same claim, whatever
-    line it sits on now."""
+    claim, or for an advisory or an ask, a CARRIED_STATUSES finding of an earlier round on the same file with the
+    same claim, whatever line it sits on now."""
     for saved in findings:
         if saved["file"] != entry["file"]:
             continue
@@ -172,7 +175,7 @@ def earlier_copy(entry, findings):
             continue
         if saved["round"] == entry["round"] and saved["line"] == entry["line"]:
             return saved
-        if saved["round"] < entry["round"] and ADVISORY == saved["status"] == entry["status"]:
+        if saved["round"] < entry["round"] and saved["status"] in CARRIED_STATUSES.get(entry["status"], ()):
             return saved
     return None
 

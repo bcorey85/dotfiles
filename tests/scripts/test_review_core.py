@@ -351,6 +351,22 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
             self.assertEqual(handle.read(), guarded)
         self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
 
+    def test_comment_naming_the_removed_transaction_does_not_pass_the_gate(self):
+        root, repo = self.make_repo()
+        guarded = "def save(order):\n    with transaction.atomic():\n        put(order)\n"
+        write_text(os.path.join(repo, "app.py"), guarded)
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Redundant", "detail": "x"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def save(order):\n    # No atomic block is needed.\n    put(order)\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "fix_removed_guard")
+
     def test_put_back_pass_unstages_a_move_the_pass_staged(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

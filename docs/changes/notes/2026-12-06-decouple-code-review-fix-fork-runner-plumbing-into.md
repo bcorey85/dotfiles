@@ -8,9 +8,9 @@ seq: 6
 kind: "user-rule"
 components: ["skill/code", "skill/fix"]
 evidence: ["judgment"]
-watches: []
-asked: "2026-12-06: decouple duplicated runner plumbing out of /code and /fix skills into a shared runner doc"
-unmeasured: "prose consolidation only; no workflow or script behavior changed"
+watches: ["fork-runner-extraction-stop-share"]
+asked: "2026-12-06: decouple duplicated runner plumbing out of /code and /fix skills into a shared runner doc; user ruled it ships unmeasured, with a watch on code-fork stops and hand-backs"
+unmeasured: "plumbing text moved behind a pointer to fork-runner.md; the rule meter scenarios append only SKILL.md, so they cannot grade the pointer. User ruled 2026-12-06 it ships unmeasured."
 ---
 
 ## Change

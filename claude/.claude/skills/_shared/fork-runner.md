@@ -12,4 +12,4 @@ An `Agent` call returns at once with an `agentId`. Run `python3 ~/.claude/script
 
 ## Ending the run hands back
 
-Write the final stop text to the skill's stop file (`<run folder>/stop.md` for `/code`, `<run folder>/review-stop.md` for `/fix`) with the Write tool, then make it your final reply. A stop states what stopped and what happens next, ends with the skill's `To go on:` line, never ends on a question, and never calls `AskUserQuestion`.
+Write the final stop text to the skill's stop file (`<run folder>/stop.md` for `/code`, `<run folder>/review-stop.md` for `/fix`) with the Write tool, then make it your final reply. A stop states what stopped and what happens next, ends with the skill's `To go on:` line when the skill's rules call for one, never ends on a question, and never calls `AskUserQuestion`.

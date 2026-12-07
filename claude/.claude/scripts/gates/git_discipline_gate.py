@@ -30,7 +30,7 @@
   8. git push, and gh pr create in the hook's cwd, when the repo's HEAD tree differs, notes paths left out, from
      every tree a converged review recorded for that repo (reviewed_tree.push_credit_state); a repo with no review
      record passes. Notes-only pushes and suites-on-GitHub lane pushes go through `tools/push_branch.py`
-     instead of raw `git push`. A denied push the gate could not place says which folder it judged
+     instead of raw `git push`. A denied push the gate could not place says which folder it judged.
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass

@@ -156,7 +156,7 @@ def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS):
     return base_ref
 
 
-def record_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=None,
+def write_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=None,
                   timeout=GIT_TIMEOUT_SECONDS):
     """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
@@ -256,7 +256,7 @@ def main(argv=None):
     args = _build_parser().parse_args(argv)
     if args.command == "record":
         target = "HEAD" if args.committed else None
-        recorded = record_credit(args.repo, base_ref=args.base, open_asks=args.open_asks, by=args.by, target=target)
+        recorded = write_credit(args.repo, base_ref=args.base, open_asks=args.open_asks, by=args.by, target=target)
         if recorded is None:
             print(json.dumps({"recorded": False}))
             return 1

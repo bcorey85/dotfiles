@@ -1,0 +1,689 @@
+#!/usr/bin/env python3
+"""Plan-verifier verdict rows: the inputs a verifier is given, the checks on what it returns, and the ledger rows.
+
+Library: resolve_inputs, verifier_prompt, checked_rows, log_rows, checklist; review/review_driver.py --criteria
+calls them.
+CLI: verifier_rows.py escapes --repo <repo> --rows <file|->
+  Logs a drift-gate escape row for each gap row that carries a `guard` (and optionally a `severity`). A gap already
+  logged for this repo and branch is not logged again. Prints {"logged": n, "skipped_duplicates": m}.
+  Exit 0 done, 2 bad input with nothing logged.
+"""
+import argparse
+import datetime
+import functools
+import json
+import os
+import pathlib
+import re
+import shutil
+import sys
+import typing
+
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
+import close_pass_boxes
+import gate_env
+import iso_time
+import numstat
+import plan_format
+import script_utils
+import verifier_report
+from review_scope_names import SCOPE_BRANCH_EXIT
+
+TOOLKIT_DIR = pathlib.Path(__file__).resolve().parents[2]
+STATE_DIR_ENV = "TOOLKIT_STATE_DIR"
+STATE_FOLDER = "verifier-rows"
+VERIFIER_OUTPUT_FOLDER = "verify-output"
+NO_CRITERION = verifier_report.NO_CRITERION
+VERDICTS = verifier_report.VERDICTS
+VERDICT_SCHEMA = {
+    "type": "object",
+    "required": ["rows"],
+    "properties": {
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["item", "verdict", "evidence"],
+                "properties": {
+                    "item": {"type": "string"},
+                    "verdict": {"enum": list(VERDICTS)},
+                    "file": {"type": "string"},
+                    "line": {"type": ["integer", "string"]},
+                    "evidence": {"type": "string"},
+                    "signoff": {"type": "string"},
+                },
+            },
+        },
+        "not_applicable": {"type": "boolean"},
+    },
+}
+RESULT_PASS = "PASS"
+RESULT_NEEDS_CHANGES = "NEEDS CHANGES"
+RESULT_NA = "NA"
+NOT_VERDICTED = "not verdicted by plan-verifier"
+LEADING_MARKS = r"[\s*_`]*"
+LEADING_INT = re.compile(r"^\s*(\d+)")
+HOTSPOT_COUNT = 5
+PLAN_ONLY_MODE = "plan-only"
+FOLDER_MODES = ("dir", PLAN_ONLY_MODE)
+VERIFIER_RUN_RULES = (
+    "Run each Automated Verification command the plan lists, as written. Beyond those, run only the file of a "
+    "covering test that the plan's commands do not run. Run no other test and no suite sweep of your own.",
+    "Outside the plan's own commands, never run a test or command that snapshots, edits, creates or deletes files "
+    "outside this checkout (the home config folders, sibling repos). A tool reading its own config (git, npm) is "
+    "fine. A covering test file this forbids is not run: its criterion can still be covered by reading the test; "
+    "note that it was not run. A Manual Verification item whose command does this is human-only: do not run it.",
+    "Run every command in the foreground and read its output from the call. Start no background run, and leave "
+    "no process running when you report. A Manual Verification item that needs a process left running (a "
+    "server, a watcher) is human-only: do not start it.",
+    "Delete, move or kill nothing. Create no file yourself: your only write is a Manual Verification "
+    "checkbox line, and command output you redirect to a file, which goes only under {output_dir}. Test runs "
+    "keep the default TMPDIR: never set TMPDIR.",
+    "An `Agent-run` item is yours: run it as its text says and record pass/fail with its output; never mark it "
+    "human-only. Start that row's `item` with the plan line's words from the tag on, for example "
+    "`**Agent-run**: time the import`.",
+)
+
+
+class CriteriaError(Exception):
+    """A criteria input or a plan-verifier reply that cannot be used; the message says what and where."""
+
+
+class CriteriaInputs(typing.NamedTuple):
+    """What a plan-verifier run is given. `ticket` and `plan` are paths (None when absent); `labels` are the ticket
+    criterion and comment labels; `ids` the criteria-file ids; `manual_count` the plan's open Manual Verification
+    items."""
+
+    mode: str
+    ticket: str | None
+    plan: str | None
+    plan_rel: str
+    criteria_path: str | None
+    labels: list
+    ticket_lines: list
+    owner: dict
+    ids: list
+    manual_count: int
+
+
+run = functools.partial(script_utils.run_or_raise, error_type=CriteriaError)
+
+
+def script_path(env_name, installed_relative):
+    """The script an environment variable names, else its installed place under the toolkit folder."""
+    return os.environ.get(env_name) or str(TOOLKIT_DIR / installed_relative)
+
+
+def ticket_label(ticket):
+    """The ticket as printed: its path, or `none (plan-only)` when the run has no ticket."""
+    return ticket if ticket else "none (plan-only)"
+
+
+def manual_items(plan_text, name):
+    """Unchecked Manual Verification items in a plan, tagged human-only from the heading or the item.
+
+    The items of a phase moved to another ticket (`[-]` in Phase Status) are not listed: this branch does not owe them.
+    Raises plan_format.PlanFormatError with `name:line` for a line the section grammar does not parse, and for a moved
+    line with no ticket key or no Plan Deviations line."""
+    parsed = plan_format.manual_verification(plan_text, name)
+    moved_ids = {entry["number"] for entry in plan_format.moved_phases(plan_text, name)}
+    return [{"text": item["text"], "humanOnly": item["humanOnly"]} for item in parsed
+            if not item["checked"] and item["phase"] not in moved_ids]
+
+
+def moved_phase_notes(plan_text, name):
+    """One line per phase moved to another ticket: `Phase <id> moved to <KEY>`, with the count of its unchecked Manual
+    Verification items, which move with it. [] when no phase is moved."""
+    parsed = plan_format.manual_verification(plan_text, name)
+    moved_entries = plan_format.moved_phases(plan_text, name)
+    notes = []
+    for entry in moved_entries:
+        unchecked = sum(1 for item in parsed if item["phase"] == entry["number"] and not item["checked"])
+        notes.append(f"Phase {entry['number']} moved to {entry['movedTo']}: {unchecked} unchecked Manual Verification "
+                     "item(s) go with it")
+    return notes
+
+
+def log_text(text, limit=200):
+    """One line of `text` with no double quote, for a logger argument."""
+    return script_utils.one_line(text or "", limit).replace('"', "'")
+
+
+# ---------- inputs ----------
+
+def against_cwd(value):
+    """`value` as an absolute path when it is relative and names something in the current directory; else as given
+    (a ticket id or a repo-relative name for the resolver)."""
+    if not value or pathlib.Path(value).is_absolute():
+        return value
+    candidate = pathlib.Path.cwd() / value
+    return str(candidate) if candidate.exists() else value
+
+
+def folder_of_plan_file(target, top):
+    """The plan folder when `target` is an existing file named `spec.md` or `plan.md`; else `target` unchanged."""
+    if not target:
+        return target
+    candidate = pathlib.Path(target)
+    if not candidate.is_absolute():
+        candidate = top / candidate
+    if candidate.is_file() and candidate.name in plan_format.PLAN_FILE_NAMES:
+        return str(candidate.parent)
+    return target
+
+
+def ticket_only_steps(ticket_path, location_note=""):
+    """The exit-4 steps that put a ticket at `ticket_path`: GitHub issues through queue_ticket.py, any other ticket
+    through the Jira ticket file."""
+    return ("no plan or task dir found. Ticket-only: for GitHub issues run "
+            f"`python3 ~/.claude/scripts/tools/queue_ticket.py {ticket_path} <issue>...`; for any other ticket, fetch "
+            f"it per _shared/jira-ticket.md and write its raw fields to {ticket_path}{location_note}. Then rerun "
+            "with the task dir.")
+
+
+def ticket_file_advice(resolver, top, steps_for=ticket_only_steps):
+    """The exit-4 instruction: put the ticket where the resolver's `--home` puts a plan folder for `<KEY>`.
+    `steps_for(ticket_path, location_note)` words the steps."""
+    home = run(["bash", resolver, "--home", "<KEY>"], cwd=top)
+    if home.returncode != 0:
+        return (steps_for("<ticket file>") + f" The resolver could not name a folder for it "
+                f"(exit {home.returncode}): {home.stderr.strip()}")
+    ticket_path = f"{home.stdout.strip()}/00-ticket.md"
+    git_dir = run(["git", "rev-parse", "--absolute-git-dir"], cwd=top, check=True).stdout.strip()
+    reboot_note = ""
+    if pathlib.Path(ticket_path).is_relative_to(git_dir):
+        reboot_note = " (that folder is in the git dir, so it survives a reboot)"
+    key_note = " (<KEY>: the ticket key, or the area plus the date when there is none)"
+    return steps_for(ticket_path, reboot_note + key_note)
+
+
+def plan_only_inputs(task_dir):
+    """(mode, ticket, plan) of a folder with `plan.md` and `acceptance-criteria.md` and no ticket."""
+    plan = task_dir / plan_format.PLAN_ONLY_PLAN_NAME
+    missing = plan_format.plan_author_criteria_missing(plan)
+    if missing:
+        raise CriteriaError(f"{task_dir}: no 00-ticket.md or *-00-ticket.md; missing for a plan-only run: "
+                            + " and ".join(missing))
+    return PLAN_ONLY_MODE, None, plan
+
+
+def resolve_files(top, target):
+    """(mode, ticket path|None, plan path|None) for `target`. Exit 3 of the resolver asks which; exit 4 gives the
+    ticket-only steps."""
+    resolver = script_path("RESOLVE_TASK_DIR_SCRIPT", "scripts/tools/resolve-task-dir.sh")
+    done = run(["bash", resolver, folder_of_plan_file(against_cwd(target), top)], cwd=top)
+    output = done.stdout.strip()
+    code = done.returncode
+    if code == 3:
+        raise CriteriaError("several matches; ask which, and rerun with the answer:\n" + output)
+    if code == 4:
+        raise CriteriaError(ticket_file_advice(resolver, top) + "\n" + done.stderr.strip())
+    if code not in (0, 5):
+        raise CriteriaError(f"resolve-task-dir.sh exited {code}: {done.stderr.strip()}")
+    if code == 5:
+        flat = top / output
+        return "flat", flat, flat
+
+    task_dir = top / output
+    plan_folder = plan_format.PlanFolder.of(task_dir)
+    ticket = plan_folder.ticket
+    if ticket is None:
+        return plan_only_inputs(task_dir)
+    spec = plan_folder.plan
+    return "dir", ticket, spec if spec.is_file() else None
+
+
+def resolve_inputs(repo, target):
+    """The CriteriaInputs for `target` (a ticket id, a task dir, or a plan file; empty means the branch's ticket).
+    Every source is read here, so a bad file fails before any model runs. Raises CriteriaError."""
+    top = pathlib.Path(repo)
+    try:
+        mode, ticket_path, plan_path = resolve_files(top, target)
+        return read_criteria(top, mode, ticket_path, plan_path)
+    except plan_format.PlanFormatError as error:
+        raise CriteriaError(str(error)) from error
+
+
+def read_criteria(top, mode, ticket_path, plan_path):
+    plan_folder = plan_format.PlanFolder.for_run(ticket_path, plan_path, mode in FOLDER_MODES)
+    criteria_path = plan_folder.criteria
+    entries, manual_entries = plan_folder.criteria_entries
+    labelled = plan_folder.labelled_criteria()
+    if plan_folder.ticket_text is not None:
+        labelled = [*labelled, *plan_format.ticket_comments(plan_folder.ticket_text, str(ticket_path))]
+    ids = []
+    if criteria_path is not None:
+        if not entries and not manual_entries:
+            raise CriteriaError(plan_format.no_criteria_message(criteria_path))
+        ids = sorted({entry["id"] for entry in [*entries, *manual_entries]}, key=plan_format.criterion_id_order)
+    manual_count = 0
+    if plan_path is not None:
+        manual_count = len(manual_items(plan_path.read_text(), str(plan_path)))
+    plan_file = plan_path or ticket_path
+    return CriteriaInputs(
+        mode=mode,
+        ticket=str(ticket_path) if ticket_path else None,
+        plan=str(plan_path) if plan_path else None,
+        plan_rel=script_utils.repo_relative(top.resolve(), plan_file) or str(plan_file),
+        criteria_path=None if criteria_path is None else str(criteria_path),
+        labels=[entry["label"] for entry in labelled],
+        ticket_lines=[f"{entry['label']}: {entry['text']}" for entry in labelled],
+        owner=plan_folder.owner(),
+        ids=ids,
+        manual_count=manual_count,
+    )
+
+
+# ---------- the verifier's prompt ----------
+
+def fresh_output_dir(repo):
+    """An empty folder in this checkout's git dir for the plan-verifier's command output. The git dir keeps it out of
+    `git status`, the diff and the tree fingerprint; each call empties it so no run's output outlives the next."""
+    git_dir = run(["git", "rev-parse", "--absolute-git-dir"], cwd=repo, check=True).stdout.strip()
+    output_dir = pathlib.Path(git_dir) / VERIFIER_OUTPUT_FOLDER
+    shutil.rmtree(output_dir, ignore_errors=True)
+    output_dir.mkdir(parents=True)
+    return output_dir
+
+
+def verifier_prompt(inputs, repo, head, base):
+    """The plan-verifier's dispatch: scope, repo, head, ticket, plan, diff scope, the criteria it must verdict, the
+    owner of the criteria and the run rules."""
+    output_dir = fresh_output_dir(repo)
+    plan_rel_for_env = script_utils.repo_relative(pathlib.Path(repo).resolve(), inputs.plan) if inputs.plan else None
+    try:
+        env_text = plan_format.gate_env_text(gate_env.repo_gate_env(repo, plan_rel_for_env))
+    except ValueError as error:
+        raise CriteriaError(str(error)) from error
+    lines = [
+        "scope: branch",
+        f"repo: {repo}",
+        f"head: {head}",
+        f"ticket: {ticket_label(inputs.ticket)}",
+        f"plan: {inputs.plan or 'none'}",
+        f"diff scope: base {base}; `git diff {base}` covers committed and uncommitted changes",
+        *env_text.splitlines(),
+        *inputs.ticket_lines,
+        f"criteria owner: {inputs.owner['owner']} — {inputs.owner['rule']}",
+        "run rules:",
+        *[f"- {rule.format(output_dir=output_dir)}" for rule in VERIFIER_RUN_RULES],
+    ]
+    return "\n".join(lines)
+
+
+def hotspots(repo, base):
+    """The top paths of the diff against `base` by lines added plus removed."""
+    raw = run(["git", "diff", "--numstat", "-z", base], cwd=repo, check=True).stdout
+    churn = [((added or 0) + (removed or 0), name) for added, removed, name in numstat.numstat_rows(raw)]
+    return [name for _, name in sorted(churn, key=lambda pair: (-pair[0], pair[1]))[:HOTSPOT_COUNT]]
+
+
+# ---------- the verifier's rows ----------
+
+def is_gap(row):
+    """True for a row that is a plan gap: partial, missing, failed-check, or overridden with no sign-off."""
+    if row["verdict"] in ("partial", "missing", "failed-check"):
+        return True
+    return row["verdict"] == "overridden" and not str(row.get("signoff") or "").strip()
+
+
+def is_done_without_output(row):
+    """True for a `done` row of an Agent-run item whose `evidence` is empty: such a row is never accepted."""
+    if row["verdict"] != "done":
+        return False
+    is_agent_run = plan_format.deferred_verification_tag(f"- [ ] {row['item']}") == plan_format.AGENT_RUN_TAG
+    return is_agent_run and not str(row.get("evidence") or "").strip()
+
+
+def is_comment_row(row):
+    """True when the row's `item` starts with a ticket comment label (`Comment #2`)."""
+    return re.match(LEADING_MARKS + re.escape(plan_format.COMMENT_LABEL) + r"\d", str(row["item"])) is not None
+
+
+def normalize_line(value, where):
+    if value in (None, ""):
+        return 0
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    match = LEADING_INT.match(str(value))
+    if not match:
+        raise CriteriaError(f"{where}: line {value!r} is not an integer or a range like 12-20")
+    return int(match.group(1))
+
+
+def ids_without_verdict_row(rows, inputs):
+    """The criteria-file ids no verdict row names, in file order."""
+    covered = set()
+    for row in rows:
+        covered.update(plan_format.criterion_ids_in(str(row["item"])))
+    return [ac_id for ac_id in inputs.ids if ac_id not in covered]
+
+
+def ticket_labels_without_verdict_row(rows, inputs):
+    """The ticket criterion labels no verdict row names, in ticket order. A label matches at the start of a row, at a
+    word boundary, so `Ticket #1` is not found inside `Ticket #12` or mid-text."""
+    item_texts = [str(row["item"]) for row in rows]
+    return [label for label in inputs.labels
+            if not any(re.match(LEADING_MARKS + re.escape(label) + r"\b", text) for text in item_texts)]
+
+
+def reply_rows(reply):
+    """(rows, not_applicable) from a harness reply: a schema object, or {"text": report} parsed as the markdown report.
+    Raises CriteriaError for any other shape."""
+    if not isinstance(reply, dict):
+        raise CriteriaError("the plan-verifier reply is not a JSON object")
+    if isinstance(reply.get("rows"), list):
+        rows = [dict(row) if isinstance(row, dict) else row for row in reply["rows"]]
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict) or row.get("verdict") not in VERDICTS or not row.get("item"):
+                raise CriteriaError(f"row {index} needs `item` and a verdict in {', '.join(VERDICTS)}")
+            row["item"] = str(row["item"])
+        collapsed =verifier_report.collapse_split_labels(rows)
+        return collapsed, reply.get("not_applicable") is True
+    if isinstance(reply.get("text"), str):
+        try:
+            rows = verifier_report.parse_report_rows(reply["text"])
+        except ValueError as error:
+            raise CriteriaError(f"the plan-verifier report cannot be read: {error}") from error
+        return rows, not rows
+    raise CriteriaError("the plan-verifier reply has neither `rows` nor `text`")
+
+
+def normalized(rows, plan_rel):
+    """The rows with `file` and `evidence` text, `line` an integer, and a gap with no file naming the plan."""
+    built = []
+    for index, row in enumerate(rows):
+        row = {**row, "item": str(row["item"]), "evidence": str(row.get("evidence") or ""),
+               "file": str(row.get("file") or ""), "line": normalize_line(row.get("line"), f"row {index}")}
+        if row["verdict"] == NO_CRITERION and not is_comment_row(row):
+            raise CriteriaError(f"row {index}: `{NO_CRITERION}` is only for a ticket comment that adds no criterion "
+                                f"(`item` starting `{plan_format.COMMENT_LABEL}n`); `{log_text(row['item'], 120)}` "
+                                "needs another verdict")
+        if is_done_without_output(row):
+            raise CriteriaError(f"row {index}: the Agent-run item `{log_text(row['item'], 120)}` is marked done with "
+                                "no command output in `evidence`; run it and paste its output, or use another verdict")
+        if is_gap(row) and not row["file"]:
+            row["file"] = plan_rel
+        built.append(row)
+    return built
+
+
+def open_close_pass_rows(rows, plan_lines, plan_rel):
+    """The `done` rows that name a close-pass phase of the plan whose criteria boxes are open. Raises CriteriaError
+    when such a row exists and the plan does not parse. No plan, or no such row, gives []."""
+    rows_by_number = {}
+    for row in rows:
+        if row["verdict"] != "done":
+            continue
+        number = close_pass_boxes.close_pass_row_number(row["item"])
+        if number is not None:
+            rows_by_number[number] = row
+    if not rows_by_number or plan_lines is None:
+        return []
+    try:
+        phases = close_pass_boxes.close_pass_phases(plan_lines, plan_rel)
+    except plan_format.PlanFormatError as error:
+        raise CriteriaError(str(error)) from error
+    deferred = []
+    for entry in phases:
+        row = rows_by_number.get(entry["number"])
+        if row is not None and close_pass_boxes.open_criteria_boxes(plan_lines, entry):
+            deferred.append(row)
+    return deferred
+
+
+def checked_rows(reply, inputs, plan_lines):
+    """(rows, deferred) from a plan-verifier reply, or ([], []) when it says no criteria are in scope.
+
+    An id or ticket label with no row becomes a `missing` row. A `done` row for the plan's open close pass moves from
+    `rows` to `deferred`. Raises CriteriaError for a malformed reply, rows beside `not_applicable`, or rows that
+    break a row rule."""
+    rows, not_applicable = reply_rows(reply)
+    if not_applicable and rows:
+        raise CriteriaError("the plan-verifier sent `not_applicable` with rows: the gate had nothing to check")
+    if not_applicable:
+        return [], []
+    if not rows:
+        raise CriteriaError("the plan-verifier sent no rows and did not say no criteria are in scope")
+    rows = normalized(rows, inputs.plan_rel)
+    deferred = open_close_pass_rows(rows, plan_lines, inputs.plan_rel)
+    covered = [*rows]
+    for absent in [*ids_without_verdict_row(covered, inputs), *ticket_labels_without_verdict_row(covered, inputs)]:
+        rows.append({"item": absent, "verdict": "missing", "file": inputs.plan_rel, "line": 0,
+                     "evidence": NOT_VERDICTED})
+    kept = [row for row in rows if not any(row is skipped for skipped in deferred)]
+    return kept, deferred
+
+
+def plan_lines_of(inputs):
+    """The plan's lines, or None when the run has no plan. Raises CriteriaError when it cannot be read."""
+    if not inputs.plan:
+        return None
+    return read_source(inputs.plan, "plan").splitlines()
+
+
+def read_source(path, what):
+    try:
+        return pathlib.Path(path).read_text()
+    except OSError as error:
+        raise CriteriaError(f"{what} {path} cannot be read now: {error}") from error
+
+
+def verdict_result(rows, not_applicable):
+    if not_applicable:
+        return RESULT_NA
+    return RESULT_NEEDS_CHANGES if any(is_gap(row) for row in rows) else RESULT_PASS
+
+
+# ---------- the ledger ----------
+
+def state_path(repo_name, branch):
+    folder = pathlib.Path(os.environ.get(STATE_DIR_ENV) or pathlib.Path.home() / ".claude" / "state") / STATE_FOLDER
+    return script_utils.state_file_path(folder, f"{repo_name}-{branch}", ".json")
+
+
+def load_rows_state(path):
+    state = script_utils.read_json_object(path)
+    escapes = state.get("escapes")
+    state["escapes"] = escapes if isinstance(escapes, list) else []
+    return state
+
+
+def save_rows_state(path, state, head, rows=None):
+    state["head"] = head
+    state["at"] = iso_time.utc_millisecond_text(datetime.datetime.now(datetime.timezone.utc))
+    if rows is not None:
+        state["lastRows"] = [{"item": row["item"], "verdict": row["verdict"], "evidence": row["evidence"]}
+                             for row in rows]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    script_utils.write_text_atomically(path, json.dumps(state, indent=1))
+
+
+def call_logger(argv, cwd):
+    """None when the logger exited 0, else a neutral failure text."""
+    done = run(argv, cwd=cwd)
+    if done.returncode == 0:
+        return None
+    detail = (done.stderr.strip() or done.stdout.strip())[:400]
+    return f"logger failed (exit {done.returncode}): {detail}"
+
+
+def check_all(writes, cwd):
+    """Run every logger call once with `--check` first. Nothing is written; one refusal stops the run."""
+    for write in writes:
+        argv = write["argv"]
+        failure = call_logger([*argv[:2], "--check", *argv[2:]], cwd)
+        if failure:
+            raise CriteriaError(f"{failure}\n  rejected row: {write['label']}\n  nothing was written")
+
+
+def write_all(writes, cwd, after_write=None):
+    """Run every logger call in order. A failure stops the run and names the rows that were not logged."""
+    for position, write in enumerate(writes):
+        failure = call_logger(write["argv"], cwd)
+        if failure:
+            not_logged = "\n".join(f"  NOT logged: {pending['label']}" for pending in writes[position:])
+            raise CriteriaError(f"{failure}\n{not_logged}")
+        if after_write:
+            after_write(write)
+
+
+def finding_prefix(repo_name, branch, gate="plan-verifier"):
+    """The logger arguments every verify-lane row carries."""
+    return [f"repo={repo_name}", f"branch={branch}", "lane=verify", f"scope={SCOPE_BRANCH_EXIT}", "phase=-",
+            "iter=0", f"gate={gate}"]
+
+
+def log_rows(repo, branch, base, inputs, rows, result):
+    """Log the plan-verifier run row (`diff_base=<base>`, no result for NA) and one plan-drift finding per gap, each
+    call checked with `--check` first so a refusal writes nothing. Saves the rows to the state. Raises CriteriaError."""
+    repo_name = script_utils.repo_name(pathlib.Path(repo))
+    finder = script_path("LOG_REVIEW_FINDING_SCRIPT", "skills/review/log-review-finding")
+    gaps = [row for row in rows if is_gap(row)]
+    prefix = finding_prefix(repo_name, branch)
+    run_argv = ["bash", finder, "kind=run", *prefix, f"n_findings={len(gaps)}", f"diff_base={base}"]
+    if result != RESULT_NA:
+        run_argv.append(f"result={result}")
+    writes = [{"label": "plan-verifier run row", "argv": run_argv}]
+    for row in gaps:
+        writes.append({"label": f"plan-drift finding: {log_text(row['item'], 80)}",
+                       "argv": ["bash", finder, "kind=finding", *prefix, "disposition=fix", "class=plan-drift",
+                                f"file={row['file'] or inputs.plan_rel}", f"line={row['line']}", "actioned=none",
+                                f"desc={log_text(row['item'])}"]})
+    check_all(writes, repo)
+    write_all(writes, repo)
+    head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
+    path = state_path(repo_name, branch)
+    save_rows_state(path, load_rows_state(path), head, rows)
+
+
+def checklist(inputs, rows, hotspot_paths):
+    """The review-packet skeleton as lines. The ticket, the criteria file and the plan are read again here, so an edit
+    since resolve_inputs reaches the checklist. Raises CriteriaError."""
+    try:
+        return checklist_lines(inputs, rows, hotspot_paths)
+    except plan_format.PlanFormatError as error:
+        raise CriteriaError(str(error)) from error
+
+
+def checklist_lines(inputs, rows, hotspot_paths):
+    criteria_entries, manual_entries = [], []
+    if inputs.criteria_path:
+        criteria_text = read_source(inputs.criteria_path, "criteria file")
+        criteria_entries, manual_entries = plan_format.parse_criteria_file(criteria_text, inputs.criteria_path)
+    ticket_text = None if inputs.ticket is None else read_source(inputs.ticket, "ticket")
+    ticket_entries = plan_format.run_criteria_entries(ticket_text, inputs.ticket, criteria_entries,
+                                                      inputs.criteria_path)
+    lines = ["## Smoke-test checklist (fill each steps: with concrete steps)"]
+    for entry in ticket_entries:
+        lines.append(f"- [ ] {entry['label']}: {entry['text']}\n      steps: <model>")
+    for entry in manual_entries:
+        lines.append(f"- [ ] (manual-only) {entry['id']}: {entry['text']}\n      steps: <model>")
+    moved_notes = []
+    if inputs.plan:
+        plan_text = read_source(inputs.plan, "plan")
+        lines.extend(f"- [ ] (human-only) {item['text']}\n      steps: <model>"
+                     for item in manual_items(plan_text, inputs.plan) if item["humanOnly"])
+        moved_notes = moved_phase_notes(plan_text, inputs.plan)
+    for row in rows:
+        if row["verdict"] == "needs-manual":
+            lines.append(f"- [ ] (needs-manual) {log_text(row['item'], 300)}\n      steps: <model>")
+    if moved_notes:
+        lines.append("")
+        lines.append("## Moved phases (another ticket owns them; not checked on this branch)")
+        lines.extend(f"- {note}" for note in moved_notes)
+    lines.append("")
+    lines.append("## Diff hotspots (read these first, skim the rest)")
+    lines.extend(f"- {name}" for name in hotspot_paths or ["none"])
+    evidence = [row for row in rows if row["verdict"] == "done" and row.get("file")]
+    if evidence:
+        lines.append("")
+        lines.append("## Evidence to post (hunk-notes, table order)")
+        lines.extend(f"- {row['file']}:{row['line']}  {log_text(row['item'], 120)}" for row in evidence)
+    return lines
+
+
+# ---------- escapes ----------
+
+def escape_key(row):
+    return f"{log_text(row['item'])}\t{row['file']}"
+
+
+def read_gap_rows(source):
+    text = sys.stdin.read() if source == "-" else read_source(source, "rows file")
+    try:
+        found = json.loads(text)
+    except ValueError as error:
+        raise CriteriaError(f"rows are not valid JSON: {error}") from error
+    if isinstance(found, dict):
+        found = found.get("gaps", found.get("rows"))
+    if not isinstance(found, list) or not found:
+        raise CriteriaError("rows must be a non-empty JSON list of gap rows (or an object with `gaps`)")
+    for index, row in enumerate(found):
+        if not isinstance(row, dict) or row.get("verdict") not in VERDICTS or not row.get("item"):
+            raise CriteriaError(f"row {index} needs `item` and a verdict in {', '.join(VERDICTS)}")
+        if not is_gap(row):
+            raise CriteriaError(f"row {index}: `{log_text(row['item'], 80)}` is not a gap")
+        if not row.get("guard"):
+            raise CriteriaError(f"row {index}: `{log_text(row['item'], 80)}` needs a `guard` "
+                                "(see escape-ratchet.md)")
+        if not row.get("file"):
+            raise CriteriaError(f"row {index}: `{log_text(row['item'], 80)}` needs a `file`")
+    return found
+
+
+def log_escapes(repo, rows):
+    """{"logged": n, "skipped_duplicates": m}: one drift-gate escape row per gap with a guard, none already logged for
+    this repo and branch. Raises CriteriaError with nothing logged on a refusal."""
+    top = pathlib.Path(repo).resolve()
+    branch = script_utils.current_branch(top)
+    if not branch:
+        raise CriteriaError("detached HEAD: check out the branch")
+    repo_name = script_utils.repo_name(top)
+    path = state_path(repo_name, branch)
+    state = load_rows_state(path)
+    escaper = script_path("LOG_ESCAPE_SCRIPT", "scripts/telemetry/log-escape")
+    writes = []
+    skipped = 0
+    seen = set(state["escapes"])
+    for row in rows:
+        key = escape_key(row)
+        if key in seen:
+            skipped += 1
+            continue
+        seen.add(key)
+        argv = ["bash", escaper, f"repo={repo_name}", "stage_found=verify", "gate_missed=drift-gate",
+                "class=plan-drift", "lane=eng-spec", f"guard={row['guard']}", "miss_reason=unknown",
+                f"desc={log_text(row['item'])}", f"file={row['file']}"]
+        if row.get("severity"):
+            argv.append(f"severity={row['severity']}")
+        writes.append({"label": f"drift-gate escape: {log_text(row['item'], 80)}", "argv": argv, "key": key})
+    check_all(writes, top)
+    head = script_utils.git_output(top, "rev-parse", "HEAD") or ""
+
+    def record(write):
+        state["escapes"].append(write["key"])
+        save_rows_state(path, state, head)
+
+    write_all(writes, top, record)
+    return {"logged": len(writes), "skipped_duplicates": skipped}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    verbs = parser.add_subparsers(dest="verb", required=True)
+    escapes = verbs.add_parser("escapes", help="log the escape rows of gap rows that carry a guard")
+    escapes.add_argument("--repo", required=True)
+    escapes.add_argument("--rows", required=True, help="a JSON file of gap rows, or - for stdin")
+    args = parser.parse_args(argv)
+    try:
+        counts = log_escapes(args.repo, read_gap_rows(args.rows))
+    except CriteriaError as error:
+        print(f"verifier_rows: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(counts))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,6 +6,7 @@ Each test reproduces a failure class that lowers planted-bug recall against live
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -17,9 +18,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from toolkit_paths import CLAUDE_DIR, LIB_DIR, REVIEW_DIR, TOOLS_DIR
 
 sys.path.insert(0, str(LIB_DIR))
+import fake_gh
+import fake_ledger
 import full_check_receipt
 import receipt_repo
 import review_credit
+
+sys.path.insert(0, str(REVIEW_DIR))
+import round_cap_coverage
 
 SCRIPT = os.environ.get("REVIEW_DRIVER_SCRIPT", str(REVIEW_DIR / "review_driver.py"))
 CORE = Path(SCRIPT).with_name("review_core.py")
@@ -47,6 +53,18 @@ import json, os, sys
 args = sys.argv[1:]
 if "--json-schema" not in args:
     print(json.dumps({"result": os.environ.get("FAKE_CODER_REPLY", "done")}))
+    sys.exit(0)
+print(json.dumps({"structured_output": {"findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]"))}}))
+"""
+
+VERDICT_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+if "--json-schema" not in args:
+    print(json.dumps({"result": "done"}))
+    sys.exit(0)
+if "not_applicable" in args[args.index("--json-schema") + 1]:
+    print(json.dumps({"structured_output": json.loads(os.environ["FAKE_VERDICT"])}))
     sys.exit(0)
 print(json.dumps({"structured_output": {"findings": json.loads(os.environ.get("FAKE_FINDINGS", "[]"))}}))
 """
@@ -228,12 +246,10 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(json.loads(self.run_driver(root, repo, env).stdout)["credit"], "recorded")
         subprocess.run(["git", "-C", repo, "commit", "-q", "-a", "-m", "reviewed"], check=True)
 
-        for folder in (TOOLS_DIR, REVIEW_DIR):
-            sys.path.insert(0, str(folder))
+        sys.path.insert(0, str(TOOLS_DIR))
         import merge_gate
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
             credit = merge_gate.read_branch_credit(repo)
-        self.assertTrue(credit.covers)
         head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
                               text=True).stdout.strip()
         checked = merge_gate.check_verify_branch(credit, head, repo, "origin/master", head)
@@ -253,6 +269,65 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
             checked = review_credit.check_credit(repo, target=None)
         self.assertEqual(checked.status, review_credit.CREDIT_NO_RECORD)
+
+    def test_an_agy_review_with_no_session_id_records_credit_by_the_driver(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]", REVIEW_GATE_DIR=os.path.join(root, "gate"))
+        env.pop("CLAUDE_CODE_SESSION_ID")
+        agy = os.path.join(root, "bin", "agy")
+        write_text(agy, SCRIPTED_CLAUDE)
+        os.chmod(agy, 0o755)
+        receipt_repo.plant_receipt(repo)
+
+        proc = subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "agy", "--repo", repo, "--state", os.path.join(root, "state.json"),
+             "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True, text=True, env=env,
+        )
+
+        self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
+        with open(os.path.join(root, "gate", "credits.json"), encoding="utf-8") as handle:
+            rows = [row for group in json.load(handle).values() for row in group]
+        self.assertEqual([row["by"] for row in rows], ["review-driver/agy"])
+
+    def credit_refusal_with_ci_runs(self, runs, criteria_run=True):
+        """credit_refusal for a clean loop end whose full check deferred to CI, with `runs` as the gh run list."""
+        _, repo = self.make_repo()
+        receipt_repo.plant_receipt(repo, result="not run (CI)")
+        head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+        entries = [fake_gh.run_list_entry(1, conclusion=conclusion, sha=head) for conclusion in runs]
+        fake_gh.patch_path(self, stdout=json.dumps(entries))
+        action = {"action": "done", "blocker": None, "open": [], "reason": "no_actionable_findings"}
+        return driver_module().credit_refusal(action, repo, criteria_run)
+
+    def test_a_check_deferred_to_ci_earns_no_credit_while_a_run_on_the_tree_failed(self):
+        refusal = self.credit_refusal_with_ci_runs(["failure"])
+        self.assertIn("the full check defers to CI", refusal)
+
+    def test_a_check_deferred_to_ci_earns_credit_when_the_runs_on_the_tree_are_green(self):
+        self.assertIsNone(self.credit_refusal_with_ci_runs(["success"]))
+
+    def test_a_check_deferred_to_ci_earns_credit_without_criteria_and_is_refused_with_them(self):
+        self.assertIsNone(self.credit_refusal_with_ci_runs([], criteria_run=False))
+        refusal = self.credit_refusal_with_ci_runs([], criteria_run=True)
+        self.assertIn("the full check defers to CI", refusal)
+
+    def test_a_ticket_only_criteria_target_stops_the_launch_with_exit_2_before_any_run(self):
+        root, repo = self.make_repo()
+        marker = os.path.join(root, "claude-called")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        write_text(os.path.join(root, "bin", "claude"), f"#!/bin/sh\ntouch {shlex.quote(marker)}\n")
+        os.chmod(os.path.join(root, "bin", "claude"), 0o755)
+
+        proc = self.run_driver(root, repo, env, "--criteria", "LED-77")
+
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("queue_ticket.py", proc.stderr)
+        self.assertIn("<issue>", proc.stderr)
+        self.assertFalse(os.path.exists(os.path.join(root, "state.json")))
+        self.assertFalse(os.path.exists(marker))
 
     def fake_full_check(self, root, repo, skipped_by_setting=False):
         """A --check command that writes the receipt full_check.py writes, with no receipt planted beforehand."""
@@ -281,6 +356,23 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         result = json.loads(proc.stdout)
         self.assertEqual(result["reason"], "no_actionable_findings")
         self.assertEqual(result["credit"], "recorded")
+
+    def test_full_check_flag_saves_a_check_command_with_the_folded_base_plan_and_phase(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "docs", "plan.md"), "# Plan\n\n## Phase 1: One\n")
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        base = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+        self.run_driver(root, repo, env, "--full-check", "--base", "HEAD", "--plan", "docs/plan.md", "--phase", "1")
+
+        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+            words = shlex.split(json.load(handle)["check_cmd"])
+        self.assertEqual(Path(words[1]).name, "full_check.py")
+        self.assertEqual(words[words.index("--base") + 1], base)
+        self.assertEqual(words[words.index("--plan") + 1], "docs/plan.md")
+        self.assertEqual(words[words.index("--phase") + 1], "1")
 
     def test_zero_findings_end_records_credit_when_the_setting_skipped_the_check(self):
         root, repo = self.make_repo()
@@ -369,6 +461,23 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
         self.assertEqual(credited["credit"], "recorded")
+
+    def round_cap_problem_with_ci_runs(self, runs):
+        """round_cap_coverage_problem for a check deferred to CI, with `runs` as the gh run list."""
+        _, repo = self.make_repo()
+        receipt_repo.plant_receipt(repo, result="not run (CI)")
+        head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+        entries = [fake_gh.run_list_entry(1, conclusion=conclusion, sha=head) for conclusion in runs]
+        fake_gh.patch_path(self, stdout=json.dumps(entries))
+        return round_cap_coverage.round_cap_coverage_problem(repo)
+
+    def test_round_cap_on_a_check_deferred_to_ci_is_refused_while_a_run_on_the_tree_failed(self):
+        problem = self.round_cap_problem_with_ci_runs(["failure"])
+        self.assertEqual(problem, round_cap_coverage.NO_PASSED_CHECK)
+
+    def test_round_cap_on_a_check_deferred_to_ci_is_covered_when_the_runs_on_the_tree_are_green(self):
+        self.assertIsNone(self.round_cap_problem_with_ci_runs(["success"]))
 
     def test_coder_skipping_every_finding_ends_credited_with_a_passed_check(self):
         root, repo = self.make_repo()
@@ -550,6 +659,76 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(paused["action"], "ask")
         self.assertEqual([item["file"] for item in paused["asks"]], ["CLAUDE.md"])
         self.assertFalse(os.path.exists(marker))
+
+    def test_a_verdict_reply_missing_a_label_logs_a_missing_gap_and_a_needs_changes_run_row(self):
+        root, repo = self.make_repo()
+        ticket = os.path.join(repo, "docs", "plans", "T-1-thing", "00-ticket.md")
+        write_text(ticket, "# T-1: Thing\n\n## Acceptance\n\n- First thing works\n- Second thing works\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "ticket"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        verdict = {"rows": [{"item": "Ticket #1: First thing works", "verdict": "done", "file": "app.py", "line": 2,
+                             "evidence": "app.py:2"}]}
+        ledger_env = fake_ledger.install(root)
+        env = self.scripted_env(root, FAKE_VERDICT=json.dumps(verdict), CLAUDE_TOOLKIT_TELEMETRY="1", **ledger_env)
+        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        write_text(os.path.join(root, "bin", "claude"), VERDICT_CLAUDE)
+        os.chmod(os.path.join(root, "bin", "claude"), 0o755)
+        receipt_repo.plant_receipt(repo)
+
+        proc = self.run_driver(root, repo, env, "--criteria", os.path.dirname(ticket))
+
+        result = json.loads(proc.stdout)
+        criteria = result["criteria"]
+        self.assertEqual(criteria["result"], "NEEDS CHANGES")
+        self.assertIsNone(criteria["error"])
+        self.assertEqual([row["item"] for row in criteria["gaps"]], ["Ticket #2"])
+        self.assertEqual(criteria["gaps"][0]["evidence"], "not verdicted by plan-verifier")
+        self.assertEqual(result["credit"], "recorded")
+        rows = fake_ledger.recorded_rows(ledger_env)
+        run = [row for row in rows if row["_type"] == "review_run" and row["gate"] == "plan-verifier"]
+        self.assertEqual([(row["result"], row["n_findings"]) for row in run], [("NEEDS_CHANGES", "1")])
+        self.assertEqual([row["class"] for row in rows if row["_type"] != "review_run"], ["plan-drift"])
+
+    def run_criteria_driver(self, **fake_replies):
+        """(process, ledger rows) of one --criteria run on a two-criterion ticket."""
+        root, repo = self.make_repo()
+        ticket = os.path.join(repo, "docs", "plans", "T-1-thing", "00-ticket.md")
+        write_text(ticket, "# T-1: Thing\n\n## Acceptance\n\n- First thing works\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "ticket"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        ledger_env = fake_ledger.install(root)
+        env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **fake_replies, **ledger_env)
+        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        write_text(os.path.join(root, "bin", "claude"), VERDICT_CLAUDE)
+        os.chmod(os.path.join(root, "bin", "claude"), 0o755)
+
+        proc = self.run_driver(root, repo, env, "--criteria", os.path.dirname(ticket))
+
+        rows = fake_ledger.recorded_rows(ledger_env)
+        return proc, [row for row in rows if row.get("gate") == "plan-verifier"]
+
+    def test_a_malformed_verdict_reply_sets_the_criteria_error_and_logs_nothing(self):
+        proc, verifier_run_rows = self.run_criteria_driver(FAKE_VERDICT='{"rows": []}')
+
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        criteria = json.loads(proc.stdout)["criteria"]
+        self.assertTrue(criteria["error"])
+        self.assertFalse(criteria["logged"])
+        self.assertEqual(verifier_run_rows, [])
+
+    def test_a_loop_that_ends_on_ask_skips_the_criteria_stage(self):
+        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+
+        proc, verifier_run_rows = self.run_criteria_driver(FAKE_FINDINGS=json.dumps([ask]))
+
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["action"], "ask")
+        self.assertEqual(result["criteria"]["skipped"], "the loop ended ask")
+        self.assertIsNone(result["criteria"]["error"])
+        self.assertEqual(verifier_run_rows, [])
 
 
 if __name__ == "__main__":

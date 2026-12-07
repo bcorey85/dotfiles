@@ -4,9 +4,9 @@ Every `/eng-spec` plan ends with ONE closing phase after the last feature phase 
 
 ## The phase
 
-**Close pass** (risk: high) — `/close-branch`: scripts first, then four report-only reviewers in parallel on the whole branch diff (correctness, structure, test intent, plan and acceptance-criteria reconciliation), ONE `coder` that fixes every finding and writes every owed test, then a report-only gate on the fix diff alone, then a coder round for the gate's findings, then the recap sheet. **Root-cause rule:** a cast/`?? default` papering a fixable wide type or loose structure is a finding; fix the source.
+**Close pass** (risk: high) — `/close-branch`: scripts first, then two report-only reviewers in parallel on the whole branch diff (structure, test intent), ONE `coder` that fixes their blocking findings, then `review_driver.py` over the whole branch (review and fix rounds, full check, review credit, and plan-verifier verdicts on the ticket's and plan's criteria), then the recap sheet. **Root-cause rule:** a cast/`?? default` papering a fixable wide type or loose structure is a finding; fix the source.
 
-Success Criteria: quality checks green; every reviewer finding fixed, shown wrong, or (an ask that changes a ticket AC) put to the user; the fix-diff gate passed; every acceptance criterion mapped to a test or explicitly retired; concentration counts stated; recap and smoke-test checklist delivered.
+Success Criteria: quality checks green; every reviewer finding fixed, shown wrong, or (an ask that changes a ticket AC) put to the user; the driver's review converged with credit recorded; every acceptance criterion mapped to a test or explicitly retired; concentration counts stated; recap and smoke-test checklist delivered.
 
 A scope box diffs two recorded commit ids, never a branch name (`main...HEAD` is empty once the branch merges), and fails on an empty diff: `test -n "$(git diff --name-only <base-sha>..<head-sha>)"`. `plan check` fails a box that diffs a branch name.
 
@@ -19,5 +19,5 @@ Nothing after this is a phase. `/adr` runs at branch end, after the PR is open (
 ## Phase Status line (copy verbatim, renumbering)
 
 ```markdown
-- [ ] Phase N: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [ ] Phase N: Close pass — /close-branch review, full check and criteria through review_driver, recap (risk: high)
 ```

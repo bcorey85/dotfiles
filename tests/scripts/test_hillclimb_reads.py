@@ -96,7 +96,7 @@ class HillclimbReadsCase(unittest.TestCase):
         self.state = root / "state"
         self.project = self.config / "projects" / "-proj"
         self.project.mkdir(parents=True)
-        self.env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.config), "XDG_STATE_HOME": str(self.state)}
+        self.env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.config), "XDG_CACHE_HOME": str(self.state)}
         self.env.pop(SESSION_ENV, None)
 
     def write(self, name, rows, raw=None, project=None):

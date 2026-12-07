@@ -5,7 +5,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 import toolkit_paths
 
@@ -436,14 +435,6 @@ class CriteriaOwnerTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
-        self.queue_dir = self.folder / "home" / "agent-evals" / "queue"
-        self.queue_dir.mkdir(parents=True)
-        home_patch = mock.patch.dict(os.environ, {"HOME": str(self.folder / "home")})
-        home_patch.start()
-        self.addCleanup(home_patch.stop)
-
-    def queue_item(self, frontmatter_body, slug="item"):
-        (self.queue_dir / f"{slug}.md").write_text(f"---\ntype: \"QueueItem\"\n{frontmatter_body}---\n\nbody\n")
 
     def ticket(self, source_line, criteria=True):
         text = f"# T-1: Thing\n\n{source_line}\n\n"
@@ -453,174 +444,36 @@ class CriteriaOwnerTest(unittest.TestCase):
         path.write_text(text)
         return path
 
-    def test_a_ticket_copied_from_a_queue_item_a_session_wrote_is_session_owned(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        owner = plan_format.criteria_owner(self.ticket("Source: ~/agent-evals/queue/item.md"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-        self.assertEqual(owner["rule"], plan_format.CRITERIA_OWNER_RULES[plan_format.CRITERIA_OWNER_SESSION])
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_a_crlf_queue_file_a_session_wrote_is_session_owned(self):
-        crlf_text = ('---\r\ntype: "QueueItem"\r\n'
-                     'generated: {"by": "claude-code/x", "at": "2026-11-01"}\r\n---\r\n\r\nbody\r\n')
-        (self.queue_dir / "item.md").write_bytes(crlf_text.encode())
-        owner = plan_format.criteria_owner(self.ticket("Source: ~/agent-evals/queue/item.md"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-
-    def test_markdown_marks_and_trailing_text_on_the_source_line_are_allowed(self):
-        self.queue_item('generated: {"by": "process:nightly", "at": "2026-11-01"}\n')
-        owner = plan_format.criteria_owner(self.ticket("**Source:** `~/agent-evals/queue/item.md` (copied)"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-
-    def test_a_ticket_that_is_not_a_queue_item_takes_its_owner_from_the_source_line(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        own_frontmatter = '---\ntype: "Plan"\ngenerated: {"by": "human:x", "at": "2026-11-01"}\n---\n\n'
-        ticket_path = self.ticket("Source: ~/agent-evals/queue/item.md")
-        ticket_path.write_text(own_frontmatter + ticket_path.read_text())
-        owner = plan_format.criteria_owner(ticket_path)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-
-    def test_a_queue_item_a_human_wrote_is_user_owned(self):
-        self.queue_item('generated: {"by": "human:x", "at": "2026-11-01"}\n')
-        owner = plan_format.criteria_owner(self.ticket("Source: ~/agent-evals/queue/item.md"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_USER)
-
-    def test_a_missing_queue_file_raises_and_names_it(self):
-        ticket = self.ticket("Source: ~/agent-evals/queue/missing.md")
-
-        with self.assertRaises(plan_format.PlanFormatError) as raised:
-            plan_format.criteria_owner(ticket)
-        self.assertIn(f"{ticket}:3:", str(raised.exception))
-        self.assertIn("queue/missing.md", str(raised.exception))
-
-    def test_a_queue_file_with_no_generated_key_raises_and_names_it(self):
-        self.queue_item('kind: "chore"\n')
-        ticket = self.ticket("Source: ~/agent-evals/queue/item.md")
-
-        with self.assertRaises(plan_format.PlanFormatError) as raised:
-            plan_format.criteria_owner(ticket)
-        self.assertIn("queue/item.md", str(raised.exception))
-        self.assertIn("generated:", str(raised.exception))
-
-    def test_a_queue_file_whose_generated_value_has_no_readable_by_raises_and_names_it(self):
-        cases = {
-            "no frontmatter": None,
-            "generated is not JSON": 'generated: not json\n',
-            "generated is not an object": 'generated: ["claude-code/x"]\n',
-            "by missing": 'generated: {"at": "2026-11-01"}\n',
-            "by empty": 'generated: {"by": "  ", "at": "2026-11-01"}\n',
-            "by not a string": 'generated: {"by": 7}\n',
-        }
-        for label, frontmatter_body in cases.items():
-            with self.subTest(label):
-                if frontmatter_body is None:
-                    (self.queue_dir / "item.md").write_text("body only\n")
-                else:
-                    self.queue_item(frontmatter_body)
-                ticket = self.ticket("Source: ~/agent-evals/queue/item.md")
-
-                with self.assertRaises(plan_format.PlanFormatError) as raised:
-                    plan_format.criteria_owner(ticket)
-                self.assertIn("queue/item.md", str(raised.exception))
-                self.assertIn(f"{ticket}:3:", str(raised.exception))
-
-    def test_a_queue_source_that_is_not_the_queue_form_raises(self):
-        for source in ("~/agent-evals/queue/Bad_Slug.md", "~/agent-evals/queue/sub/x.md"):
-            with self.subTest(source):
-                ticket = self.ticket(f"Source: {source}")
-
-                with self.assertRaises(plan_format.PlanFormatError) as raised:
-                    plan_format.criteria_owner(ticket)
-                self.assertIn("not the queue form", str(raised.exception))
-
-    def test_the_human_check_is_the_exact_prefix_of_the_stripped_author(self):
-        cases = {"humanoid": plan_format.CRITERIA_OWNER_SESSION, " human:x": plan_format.CRITERIA_OWNER_USER}
-        for author, expected in cases.items():
-            with self.subTest(author):
-                self.queue_item(f'generated: {{"by": "{author}", "at": "2026-11-01"}}\n')
-                owner = plan_format.criteria_owner(self.ticket("Source: ~/agent-evals/queue/item.md"))
-
-                self.assertEqual(owner["owner"], expected)
-
-    def test_a_queue_item_takes_its_own_generated_by_over_a_source_line(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        own_item = self.folder / "own.md"
-        own_item.write_text('---\ntype: "QueueItem"\ngenerated: {"by": "human:x", "at": "2026-11-01"}\n---\n\n'
-                            "Source: ~/agent-evals/queue/item.md\n")
-
-        owner = plan_format.criteria_owner(own_item)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_USER)
-        self.assertIsNone(owner["source"])
-
-    def test_a_human_item_named_after_a_session_item_keeps_the_user_as_owner(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n', slug="session-item")
-        self.queue_item('generated: {"by": "human:x", "at": "2026-11-01"}\n', slug="human-item")
-        ticket = self.ticket("Source: ~/agent-evals/queue/session-item.md\nSource: ~/agent-evals/queue/human-item.md")
-
-        owner = plan_format.criteria_owner(ticket)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_USER)
-        self.assertEqual(owner["source"], "~/agent-evals/queue/human-item.md")
-
-    def test_a_later_queue_source_line_that_names_no_item_is_an_error(self):
-        self.queue_item('generated: {"by": "human:x", "at": "2026-11-01"}\n')
-        ticket = self.ticket("Source: ~/agent-evals/queue/item.md\nSource: ~/agent-evals/queue/missing.md")
-
-        with self.assertRaisesRegex(plan_format.PlanFormatError, r"00-ticket\.md:4: queue file .*missing\.md"):
-            plan_format.criteria_owner(ticket)
-
-    def test_an_unquoted_queue_item_type_is_read_as_a_queue_item(self):
-        own_item = self.folder / "own.md"
-        own_item.write_text('---\ntype: QueueItem\ngenerated: {"by": "claude-code/x", "at": "2026-11-01"}\n---\n\n'
-                            "body\n")
-
-        owner = plan_format.criteria_owner(own_item)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-
-    def test_a_non_queue_source_line_before_the_queue_one_is_skipped(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        owner = plan_format.criteria_owner(
-            self.ticket("Source: user\nSource: ~/agent-evals/queue/item.md"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_a_pasted_brief_lane_ticket_with_one_source_line_per_item_is_session_owned(self):
-        # The ticket mirrors the real pasted-brief lane ticket shape: one Source line per queue item, each item
-        # pasted verbatim under its own heading.
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n', slug="a")
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n', slug="b")
-        pasted_item = '---\ntype: "QueueItem"\ngenerated: {"by": "human:x", "at": "2026-11-01"}\n---\n'
-        ticket = self.folder / "00-ticket.md"
-        ticket.write_text(
-            "# Lane brief: x\n\n"
-            "Source: ~/agent-evals/queue/a.md\n"
-            "Source: ~/agent-evals/queue/b.md\n\n"
-            "## Brief (verbatim)\n\n"
-            "Do items a and b.\n"
-            "git -C ~/agent-evals show origin/bench-base:queue/a.md\n\n"
-            f"## Queue item 1 (verbatim)\n\n{pasted_item}\n## Done when\n\n- {CRITERION_TEXT}\n\n"
-            f"## Queue item 2 (verbatim)\n\n{pasted_item}\n## Done when\n\n- {CRITERION_TEXT}\n")
-
-        owner = plan_format.criteria_owner(ticket)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-        self.assertEqual(owner["source"], "~/agent-evals/queue/a.md")
-
-    def test_a_source_outside_the_queue_folder_never_changes_the_owner(self):
+    def test_a_source_that_is_not_an_issue_never_changes_the_owner(self):
         owner = plan_format.criteria_owner(self.ticket("Source: product-specs/a.md"))
 
         self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_USER)
 
     def test_a_ticket_with_no_criteria_heading_is_plan_owned(self):
         owner = plan_format.criteria_owner(self.ticket("Source: user, 2026-11-01", criteria=False))
+
+        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_PLAN)
+
+    def test_a_ticket_from_issues_is_user_owned_when_any_issue_carries_hitl_else_session(self):
+        issue = "Source: https://github.com/acme/widgets/issues/{n}{labels}"
+        cases = {
+            "hitl": (issue.format(n=1, labels=" labels: hitl, method"), plan_format.CRITERIA_OWNER_USER),
+            "no hitl": (issue.format(n=1, labels=" labels: chore"), plan_format.CRITERIA_OWNER_SESSION),
+            "no labels": (issue.format(n=1, labels=""), plan_format.CRITERIA_OWNER_SESSION),
+            "one hitl among several": (issue.format(n=1, labels=" labels: chore") + "\n"
+                                       + issue.format(n=2, labels=" labels: hitl") + "\n"
+                                       + issue.format(n=3, labels=""), plan_format.CRITERIA_OWNER_USER),
+        }
+        for name, (source_lines, expected) in cases.items():
+            with self.subTest(name):
+                owner = plan_format.criteria_owner(self.ticket(source_lines))
+
+                self.assertEqual(owner["owner"], expected)
+
+    def test_a_ticket_from_issues_with_no_criteria_is_plan_owned_even_with_hitl(self):
+        source = "Source: https://github.com/acme/widgets/issues/1 labels: hitl"
+
+        owner = plan_format.criteria_owner(self.ticket(source, criteria=False))
 
         self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_PLAN)
 
@@ -752,8 +605,7 @@ class CriteriaOwnerTest(unittest.TestCase):
         self.assertEqual(len(failures), 1)
 
     def test_spec_ac_failures_reads_the_owner_of_the_ticket_beside_the_spec(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        self.ticket("Source: ~/agent-evals/queue/item.md")
+        self.ticket("Source: https://github.com/acme/widgets/issues/1 labels: chore")
         (self.folder / "acceptance-criteria.md").write_text(CRITERIA_WITH_TICKET_NOT_CARRIED)
         spec = self.folder / "spec.md"
         spec.write_text(SPEC_WITH_RULING)
@@ -1572,6 +1424,128 @@ class SignoffLinesTest(unittest.TestCase):
                     self.assertIn(index + 1, found)
         self.assertGreater(entries, 0)
         print(f"checked {entries} marked deviation entries of {len(plans)} repo plans", file=sys.stderr)
+
+
+class CriteriaReaderStopsTest(unittest.TestCase):
+    def test_a_done_when_heading_with_a_suffix_stops_beside_a_real_criteria_heading(self):
+        text = "# T\n\n## Done when (narrowed by ruling)\n\n- one\n\n## Acceptance Criteria\n\n- two\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertIn("t.md:3:", str(raised.exception))
+        self.assertIn("## Done when (narrowed by ruling)", str(raised.exception))
+
+    def test_a_sub_heading_inside_a_prose_done_when_stops_naming_the_line(self):
+        text = "## Done when\n\nThe thing works.\n\n#### Detail\n\nMore.\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertIn("t.md:5:", str(raised.exception))
+        self.assertIn("sub-heading", str(raised.exception))
+
+    def test_a_blockquote_inside_a_prose_done_when_stops_naming_the_line(self):
+        text = "## Done when\n\nThe thing works.\n> quoted ruling\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertIn("t.md:4:", str(raised.exception))
+        self.assertIn("blockquote", str(raised.exception))
+
+    def test_a_level_2_done_when_wins_over_an_earlier_level_3_acceptance_criteria(self):
+        text = "# T\n\n### Acceptance Criteria\n\n- sub one\n\n## Done when\n\n- top one\n- top two\n"
+
+        criteria = plan_format.ticket_criteria(text, "t.md")
+
+        self.assertEqual([item["text"] for item in criteria], ["top one", "top two"])
+
+
+class CriteriaSectionsTest(unittest.TestCase):
+    def read(self, text):
+        return [(item["number"], item["label"], item["text"]) for item in plan_format.ticket_criteria(text, "t.md")]
+
+    def assert_stops_at_line(self, text, line_number):
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertIn(f"t.md:{line_number}:", str(raised.exception))
+
+    def test_every_same_level_section_yields_its_items_numbered_in_document_order(self):
+        level_2 = ("# T\n\n## Done when\n\n- a1\n- a2\n\n## Context\n\nWords here.\n\n## Done when\n\n- b1\n\n---\n\n"
+                   "After the rule.\n\n## Done when\n\n- c1\n")
+        level_3 = ("# T\n\n## Item A\n\n### Done when\n\n- a1\n- a2\n\n### Notes\n\nWords here.\n\n## Item B\n\n"
+                   "### Done when\n\n- b1\n\n---\n\n## Item C\n\n### Done when\n\n- c1\n")
+        expected = [(1, "Ticket #1", "a1"), (2, "Ticket #2", "a2"), (3, "Ticket #3", "b1"), (4, "Ticket #4", "c1")]
+        for level, text in (("level 2", level_2), ("level 3", level_3)):
+            with self.subTest(level=level):
+                self.assertEqual(expected, self.read(text))
+
+    def test_a_prose_section_beside_a_bullet_section_is_read_by_its_own_rule(self):
+        text = "# T\n\n## Done when\n\nA prose criterion\nover two lines.\n\n## Acceptance Criteria\n\n- bullet one\n"
+
+        self.assertEqual([(1, "Ticket #1", "A prose criterion over two lines."), (2, "Ticket #2", "bullet one")],
+                         self.read(text))
+
+    def test_a_level_3_section_under_another_level_2_heading_is_not_read_beside_a_level_2_section(self):
+        text = ("# T\n\n## Done when\n\n- top one\n\n## Other\n\n### Acceptance Criteria\n\n- sub one\n\n"
+                "## Requirements\n\n- top two\n")
+
+        self.assertEqual([(1, "Ticket #1", "top one"), (2, "Ticket #2", "top two")], self.read(text))
+
+    def test_text_before_the_first_top_level_item_stops_naming_its_line(self):
+        sections = {
+            "later section of indented items": ("## Done when\n\n- a\n\n## Acceptance Criteria\n\n  - b\n  - c\n", 7),
+            "later section of indented prose": ("## Done when\n\n- a\n\n## Acceptance Criteria\n\n  prose\n", 7),
+            "later section of indented bullet before a top-level one": (
+                "## Done when\n\n- a\n\n## Acceptance Criteria\n\n  - b\n- c\n", 7),
+            "later section of indented prose before a top-level item": (
+                "## Done when\n\n- a\n\n## Acceptance Criteria\n\n  prose\n- c\n", 7),
+            "middle section between filled ones": ("## Done when\n\n- a\n\n## Done when\n\n  - b\n\n"
+                                                   "## Acceptance Criteria\n\n- c\n", 7),
+        }
+        for shape, (text, line_number) in sections.items():
+            with self.subTest(shape=shape):
+                self.assert_stops_at_line(text, line_number)
+
+    def test_a_criteria_heading_nested_in_a_criteria_section_stops_naming_its_line(self):
+        outer_sections = {
+            "bullets": "## Done when\n\n- one\n\n### Acceptance Criteria\n\n- two\n",
+            "prose": "## Done when\n\nProse.\n\n### Acceptance Criteria\n",
+        }
+        for shape, text in outer_sections.items():
+            with self.subTest(outer=shape):
+                self.assert_stops_at_line(text, 5)
+
+    def test_a_level_with_no_items_falls_through_to_the_next_lower_level(self):
+        text = "# T\n\n## Done when\n\n## Item A\n\n### Done when\n\n- a1\n\n## Item B\n\n### Done when\n\n- b1\n"
+
+        self.assertEqual([(1, "Ticket #1", "a1"), (2, "Ticket #2", "b1")], self.read(text))
+
+    def test_a_lower_level_is_not_parsed_when_a_higher_level_holds_items(self):
+        text = "# T\n\n## Done when\n\n- top one\n\n## Other\n\n### Acceptance Criteria\n\nstray prose\n"
+
+        self.assertEqual([(1, "Ticket #1", "top one")], self.read(text))
+
+    def test_a_heading_with_no_items_beside_a_lower_empty_one_is_not_a_missing_heading(self):
+        text = "# T\n\n### Requirements\n\n## Done when\n\n## Acceptance Criteria\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertNotIsInstance(raised.exception, plan_format.NoCriteriaHeadingError)
+        self.assertIn("heading `## Done when` has no criteria", str(raised.exception))
+
+    def test_an_empty_section_beside_a_filled_one_is_skipped(self):
+        text = "# T\n\n## Done when\n\n## Acceptance Criteria\n\n- a\n\n## Requirements\n\n- b\n"
+
+        self.assertEqual([(1, "Ticket #1", "a"), (2, "Ticket #2", "b")], self.read(text))
+
+    def test_a_bad_later_section_stops_naming_its_line(self):
+        text = "# T\n\n## Done when\n\n- a\n\n## Acceptance Criteria\n\nstray prose\n"
+
+        self.assert_stops_at_line(text, 9)
 
 
 if __name__ == "__main__":

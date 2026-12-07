@@ -34,7 +34,7 @@ class HillclimbWasteTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = pathlib.Path(self.tmp.name)
-        self.env = {**os.environ, "XDG_STATE_HOME": str(self.root / "state")}
+        self.env = {**os.environ, "XDG_CACHE_HOME": str(self.root / "state")}
 
     def make_run(self, files, since_epoch=None):
         items = [{"item": f"t{number}", "kind": "transcript", "path": str(file), "session": "s",

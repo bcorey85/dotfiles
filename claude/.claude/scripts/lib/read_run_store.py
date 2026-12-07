@@ -1,4 +1,4 @@
-"""read_run_store.py: the state files of one hillclimb read run, `<state home>/hillclimb-reads/<run id>/`.
+"""read_run_store.py: the state files of one hillclimb read run, `<cache home>/hillclimb-reads/<run id>/`.
 
 `run.json` holds the run's transcripts, groups and frozen shared hashes; `reads.jsonl` holds one row per page print,
 per accepted quote and per lost print. Those two files hold ids, print ids, session ids, paths, sizes, offsets,
@@ -47,7 +47,7 @@ def run_dir(run_id):
     """The folder of a run. Raises RunStoreError for text that is no run id."""
     if not RUN_ID_PATTERN.fullmatch(str(run_id)):
         raise RunStoreError(f"{run_id!r} is not a run id ({RUN_ID_LENGTH} hex characters)")
-    return script_utils.xdg_state_home() / "hillclimb-reads" / run_id
+    return script_utils.xdg_cache_home() / "hillclimb-reads" / run_id
 
 
 def _reads_file(run_id):

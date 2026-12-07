@@ -93,7 +93,7 @@ Header links: whichever upstream artifacts exist. Do not invent links.
 
 <!-- Mandatory closing phase (closing-phases.md), numbered after the last feature phase: -->
 
-- [ ] Phase N: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [ ] Phase N: Close pass — /close-branch review, full check and criteria through review_driver, recap (risk: high)
 
 ## Current State Analysis
 

@@ -27,8 +27,6 @@ MERGE_GATE_PATHS_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_PATHS_SCRIPT")
 MERGE_GATE_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_SCRIPT") or TOOLS_DIR / "merge_gate.py")
 MERGE_GATE_REVERT_SCRIPT = pathlib.Path(
     os.environ.get("MERGE_GATE_REVERT_SCRIPT") or TOOLS_DIR / "merge_gate_revert.py")
-FIX_DIFF_SCRIPT = pathlib.Path(os.environ.get("FIX_DIFF_PATH")
-                               or CLAUDE_DIR / "skills" / "close-branch" / "scripts" / "fix_diff.py")
 CODE_SKILL_FILE = CLAUDE_DIR / "skills" / "code" / "SKILL.md"
 CODE_PHASE_END_FILE = CLAUDE_DIR / "skills" / "code" / "phase-end-block.md"
 CODE_FORK_AGENT_FILE = CLAUDE_DIR / "agents" / "code-fork.md"

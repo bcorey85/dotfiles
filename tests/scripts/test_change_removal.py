@@ -8,7 +8,7 @@ from collections import Counter
 
 import toolkit_paths
 
-sys.path[:0] = [str(toolkit_paths.REVIEW_DIR), str(toolkit_paths.LIB_DIR)]
+sys.path[:0] = [str(toolkit_paths.REVIEW_DIR), str(toolkit_paths.LIB_DIR), str(toolkit_paths.CODE_DIR)]
 review_loop_plan = importlib.import_module("review_loop_plan")
 
 module_spec = importlib.util.spec_from_file_location("change_removal", toolkit_paths.LIB_DIR / "change_removal.py")

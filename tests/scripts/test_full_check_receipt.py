@@ -19,7 +19,6 @@ import full_check
 import full_check_receipt
 import reviewed_tree
 import script_utils
-import verify_common
 
 SCRIPT = pathlib.Path(os.environ.get("FULL_CHECK_SCRIPT") or toolkit_paths.REVIEW_DIR / "full_check.py")
 PASSING_SUITE = "echo '3 passed in 0.1s'"
@@ -596,8 +595,6 @@ class CallerSkippedReceiptTest(ReceiptTestCase):
         self.run_skipped()
 
         self.assertEqual(full_check_receipt.receipt_problem(self.repo), "the caller skipped the full check")
-        self.assertEqual(verify_common.full_check_state(self.repo),
-                         {"valid": False, "reason": "the caller skipped the full check"})
 
     def test_the_review_driver_accepts_a_skipped_run(self):
         self.run_skipped()
@@ -636,28 +633,11 @@ class SettingSkippedReceiptTest(ReceiptTestCase):
 
     def test_every_reader_but_the_review_driver_refuses_it_with_its_own_text(self):
         self.assertEqual(full_check_receipt.receipt_problem(self.repo), self.SETTING_PROBLEM)
-        self.assertEqual(verify_common.full_check_state(self.repo), {"valid": False, "reason": self.SETTING_PROBLEM})
 
     def test_the_review_driver_alone_accepts_it(self):
         reason = full_check_receipt.receipt_problem(self.repo, accepts_skipped=True)
 
         self.assertIsNone(reason)
-
-
-class ReaderTest(ReceiptTestCase):
-    def test_verify_prep_state_names_the_reason_when_no_receipt_is_valid_and_is_valid_after_a_run(self):
-        absent = verify_common.full_check_state(self.repo)
-        self.assertEqual(absent, {"valid": False, "reason": "no full check has run in this work tree"})
-
-        receipt_repo.plant_receipt(self.repo)
-
-        self.assertEqual(verify_common.full_check_state(self.repo),
-                         {"valid": True, "reason": "latest full check: passed"})
-
-        self.edit()
-
-        self.assertEqual(verify_common.full_check_state(self.repo),
-                         {"valid": False, "reason": "the work tree changed after the latest full check run"})
 
 
 if __name__ == "__main__":

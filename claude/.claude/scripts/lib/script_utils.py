@@ -182,6 +182,7 @@ from script_state_io import (
     transcript_record,
     without_paths,
     write_session_state,
+    xdg_cache_home,
     xdg_state_home,
 )
 
@@ -702,5 +703,6 @@ __all__ = [
     "work_tree_blob",
     "write_session_state",
     "write_text_atomically",
+    "xdg_cache_home",
     "xdg_state_home",
 ]

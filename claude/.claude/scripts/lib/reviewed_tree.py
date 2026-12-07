@@ -14,7 +14,7 @@ taken against the merge base, with the context's `excludeRel` and the notes path
 saved `notesEntries`; notes_paths.py) left out of both parts; a context with no `notesEntries` key leaves out only
 `excludeRel`.
 A tree whose added paths are all untracked regular files keeps its old value; a tree that adds a file through the
-index or a commit since base hashes differently, so verify-prep and the branch review rerun once there.
+index or a commit since base hashes differently, so the branch review reruns once there.
 
 The review credit record itself lives in review_credit.py; `review_gate_dir` names its state folder.
 """

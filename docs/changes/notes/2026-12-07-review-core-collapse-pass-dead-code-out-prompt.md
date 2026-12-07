@@ -18,11 +18,11 @@ Dead code is deleted: hand-back rows with no reader, the old round planner, the 
 
 ## Evidence
 
-census: review/ folder 4455 lines before, 3840 after with master's harness_call.py; review_core 929 to 771, review_driver 921 to 637.
+census: review/ folder 4455 lines before, 3835 after with master's harness_call.py; review_core 929 to 771, review_driver 921 to 632.
 
 ## Result
 
-The review suite passes unchanged apart from import paths. One review_driver run on the same mid-size diff before and after ends the same way.
+The review suite passes. The escape and reply tests moved to test_fix_loop_end.py, the run_fix_step test call passes agents_dir through opts, and test_review_core.py gains a test for a mostly-UI mixed diff. The other test edits are import paths. One review_driver run on the same mid-size diff before and after ends the same way.
 
 ## Watch
 

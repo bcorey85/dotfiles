@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Thin dual-harness shell over review_core.py for Claude Code and Antigravity (agy).
-
-Both harnesses share the same headless interface:
-  <claude|agy> -p <prompt> --output-format json [--json-schema <schema>] [--model <model>] [--effort <effort>]
-claude alone also takes [--tools <names>] and [--append-system-prompt <text>].
-claude runs lean: no MCP servers and no skills.
+"""Thin dual-harness shell over review_core.py for Claude Code and Antigravity (agy); harness_call.py makes each call.
 
 This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
 """

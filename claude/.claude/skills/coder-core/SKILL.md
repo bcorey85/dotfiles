@@ -35,7 +35,7 @@ Never put a command prefix or file list in a plain string variable (`$N cargo te
 
 ## Read the plan phase-scoped
 
-For one phase of a multi-phase plan, read shared sections before Phase 1, your `## Phase N:`, and `## Testing Strategy`. Skip sibling phases; needing a sibling's internals is a `PLAN-IMPACT` — report it, do not widen the read. If your brief includes a packet, read what it lists instead and follow its rules.
+For one phase of a multi-phase plan, read shared sections before Phase 1, your `## Phase N:`, and `## Testing Strategy` onward. Skip sibling phases; needing a sibling's internals is a `PLAN-IMPACT` — report it, do not widen the read. If your brief includes a packet, read what it lists instead and follow its rules.
 
 ## Check the plan against the code it names
 
@@ -89,7 +89,7 @@ PLAN-IMPACT:
 ```
 
 - The header alone on its line, unmarked; each key on one line, indented two spaces; one block per impact.
-- `acceptance_criteria: none`: build to the code; the plan change is adopted without asking. Any other value asks the user — build only what the finding does not touch.
+- `acceptance_criteria: none`: build to the code; the plan impact is adopted without asking. Any other value asks the user — build only what the finding does not touch.
 - `cause`: `toolkit` when a toolkit gate/hook/script is wrong (halts the run; no plan rewrite); else `plan`.
 
 ## Review handoff (last lines of your report)

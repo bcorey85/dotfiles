@@ -72,7 +72,7 @@ Make no repo edit until it exits. Then read the result JSON and act:
 
 ## Step 5: log the smell review
 
-Log the smell-reviewer's run: write its findings to the input path `branch-prep` printed, in the shape `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py log --help` prints, with no `handoff` key; read `~/.claude/skills/_shared/escape-ratchet.md` for each escape's `miss_reason` and `guards`; then run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py log --mode branch --base <base> --input <that path>`. Skip the `NEXT:` line `log` prints and go on to Step 6.
+Log the smell-reviewer's run per `~/.claude/skills/_shared/refactor-rows.md`: the run row `branch-prep` printed, one finding row per smell-reviewer finding, and one escape row per escape (read `~/.claude/skills/_shared/escape-ratchet.md` for each `miss_reason` and `guard`). Then go on to Step 6.
 
 ## Step 6: recap
 

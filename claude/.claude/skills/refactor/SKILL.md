@@ -21,7 +21,7 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
 ## Script
 
-`python3 ~/.claude/skills/refactor/scripts/refactor_flow.py <verb>`. Each verb prints its report and ends with a `NEXT:` line (what you still do) or a `STOP:` line (say why and stop; a repository with no commits ends in `STOP:` too). Exit 1 = bad input: fix the input and re-run; nothing was written.
+`python3 ~/.claude/skills/refactor/scripts/refactor_flow.py <verb>`. Each verb prints its report and ends with a `NEXT:` line (what you still do) or a `STOP:` line (say why and stop; a repository with no commits ends in `STOP:` too). Exit 1 = a bad argument or a git failure: report it.
 
 ## Instructions
 
@@ -37,11 +37,11 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
 3. **Branch audit (default)**: target = entire branch diff. Do NOT ask focus, do NOT read changed files.
 
-   a. Run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py branch-prep` and read `~/.claude/skills/_shared/escape-ratchet.md` in the same response. It prints the base it chose (the `branch-base` helper picks it; pass `--base REF` to override), the mechanical-sweep matches, a one-line count of the jscpd clone pairs (markdown and text pairs left out) that have a site on a changed line (work tree only; a note says when detection is skipped or fails), a one-line count of the renamed-copy pairs (same body once names, attribute names and literals are stripped) and near-match pairs (a few tokens apart) between each changed Python, TypeScript, Rust function or SQL CTE and every function/CTE in the repo (a note says when TypeScript is not read), and the finder prompt with the changed-file list: committed, uncommitted and untracked changes against the merge base (deleted, renamed, binary and untracked files marked), followed by those pairs, the shape pairs, and each added function's nearest other functions. `STOP:` when the branch diff, the uncommitted changes and the untracked files are all empty, a base with no shared history, or no base found.
+   a. Run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py branch-prep` and read `~/.claude/skills/_shared/escape-ratchet.md` in the same response. It prints a `Run row:` command, the base it chose (the `branch-base` helper picks it; pass `--base REF` to override), the mechanical-sweep matches, a one-line count of the jscpd clone pairs (markdown and text pairs left out) that have a site on a changed line (work tree only; a note says when detection is skipped or fails), a one-line count of the renamed-copy pairs (same body once names, attribute names and literals are stripped) and near-match pairs (a few tokens apart) between each changed Python, TypeScript, Rust function or SQL CTE and every function/CTE in the repo (a note says when TypeScript is not read), and the finder prompt with the changed-file list: committed, uncommitted and untracked changes against the merge base (deleted, renamed, binary and untracked files marked), followed by those pairs, the shape pairs, and each added function's nearest other functions. `STOP:` when the branch diff, the uncommitted changes and the untracked files are all empty, a base with no shared history, or no base found.
 
    b. **Finder dispatch**: ONE `smell-reviewer` (pinned; omit `model` unless `+fast`) with the prompt the script printed. Every finding must carry `file:line` (and the sibling/prior-art `file:line` for duplication).
 
-   c. **Work list** = finder findings + the sweep matches; present as a statement, not a question. `[design-decision]` and every `### Ask` finding → user, never coder list. Log a `[plan-structure]` ask with `"disposition": "ask"`, `"plan_structure": true`; `log` refuses it as `fixed` unless it carries `"ruled_by": "user"` or `"session"`. Nothing found → say so, run step 5's `log` (empty-handed), and stop.
+   c. **Work list** = finder findings + the sweep matches; present as a statement, not a question. `[design-decision]` and every `### Ask` finding → user, never coder list. Log a `[plan-structure]` ask per `~/.claude/skills/_shared/refactor-rows.md`; step 5 logs only its ruling row: `actioned=fixed ask_decided_by=<user|session>` with the `finding_id` the ask row printed (`refactor-rows.md`). Nothing found → say so, log the run row empty-handed, and stop.
 
 4. **Targeted mode** — when the argument names specific code or a specific goal:
    - Read the referenced files; name the goal (structure, readability, perf, maintainability, pattern alignment)
@@ -61,14 +61,9 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
    **Test audit (conditional)**: dispatch `test-reviewer` (pinned; omit `model`) when the refactor could change test guarantees (moved/split/merged logic, behavior-adjacent paths, touched test files, coder uncertainty). SKIP for purely mechanical refactors with green checks. Weakened/altered tests flagged → test-rule violation: stop, alert the user.
 
-   **Log and hand off — one call.** Write the JSON file at the path the prep script's `NEXT:` line named (a fresh path for each invocation), in the shape `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py log --help` prints, and run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py log --mode <branch|targeted|simplify> --input <file> [--base REF]`. Use one input file per /refactor invocation; re-run `log` on that file (the script skips rows already written for it). In branch mode pass `--base` with the base `branch-prep` printed in its `NEXT:` line. It writes the escape rows, the finder rows and prints the `/review` handoff block. Fill these with judgment (the rest of the shape is in `log --help`):
-   - `lane` (required whenever there is a finder; from conversation/planning artifacts).
-   - `findings`: one entry per finder finding. Add `escape: true` plus `severity` and `miss_reason` (a label from `escape-ratchet.md`; not `unknown`) for each distinct smell in branch-loop code (branch-audit: `duplication` for scope-item-1, `smell` otherwise; simplify: `complexity`). One entry per smell, not per file. Never `escape` mechanical-sweep matches or legacy targets — old debt is not an escape.
-   - `guards`: one guard per escape `class` group, from the ratchet (`escape-ratchet.md`, read in step 3a; read it now in simplify mode). The script refuses an escape class with no guard.
+   **Log.** Read `~/.claude/skills/_shared/refactor-rows.md` (and `escape-ratchet.md` in simplify mode). Run the run row the prep printed, one finding row per finder finding and one escape row per escape; `lane` from conversation or planning artifacts; targeted mode has no finder and logs nothing.
 
-   If it prints no handoff and code changed, add `handoff` to the file and run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py handoff --input <file>`; that prints the block and writes nothing. If `log` exits 2 (a writer refused a row), still follow its `NEXT:` and tell the user which row failed.
-
-   **Auto-dispatch review**: tell the user you're auto-dispatching `/review`, then Skill-invoke `/review` with the handoff block the script printed.
+   **Auto-dispatch review**: tell the user you're auto-dispatching `/review`, then Skill-invoke `/review` with a `handoff:` block holding `tests-run:` (the test command and result from the coder report) and `flagged:` (the coder's concerns, or `none`).
 
 6. **Audit mode — global DRY / pattern sweep of pre-existing code. Report-only: no coders, no `/review`, no code changes.**
 
@@ -78,7 +73,7 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
    c. **Report the work list.** For each surviving finding: the sites, the proposed consolidation, and its route — small single-module extraction → a follow-up **targeted `/refactor`** invocation; `[design-decision]` / cross-module / public-contract → **`/eng-spec`**.
 
-   d. **No escape logging.** Log the finder with `log --mode audit` (the shape `log --help` prints, with `target`: `["<target-dir>"]`, no `escape`, no `handoff`).
+   d. **No escape rows.** Log the run row `audit-prep` printed and one finding row per finding (`~/.claude/skills/_shared/refactor-rows.md`).
 
 7. **Simplify mode — what could be DELETED if this module were shaped differently.** Fixes are opt-in per finding, never wholesale.
 
@@ -90,9 +85,9 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
    d. **Triage before offering**: drop oracle-failures, under-floor, and irreducible-complexity collapses. `[design-decision]` (contracts, cross-module, migrations, test-assertion changes) → user, never a coder list.
 
-   e. **Present survivors for the user to choose** (sites, quantified disappearance, enabling change, cost). Nothing found → say so, run `log --mode simplify` (empty-handed, with `target`), and stop. The user picks none → log every finder finding anyway (declined survivors `actioned=none`, triage drops `actioned=skipped_fp`) with `target`, and stop. Empty-handed means the finder returned nothing.
+   e. **Present survivors for the user to choose** (sites, quantified disappearance, enabling change, cost). Nothing found → say so, log the run row empty-handed, and stop. The user picks none → log the run row and every finder finding anyway (declined survivors `actioned=none`, triage drops `actioned=skipped_fp`), and stop. Empty-handed means the finder returned nothing.
 
-   f. **Dispatch chosen findings** via step 5 with two changes: test audit **mandatory**, escape `class=complexity` for branch-loop code only. The `log` call in step 5 carries `--mode simplify` and `target` = the files listed in the printed prompt (the slice that ran). `log --mode simplify` prints the branch diff recorded at prep and at log. When it ends in `STOP:` (added lines rose), tell the user the files it names and the before and after counts, and do not call the pass a simplification until they rule.
+   f. **Dispatch chosen findings** via step 5 with three changes: test audit **mandatory**; escape `class=complexity` for branch-loop code only; after the coder and test audit, before `/review`, run the `Growth check` command `simplify-prep` printed. On `STOP:` tell the user the files and counts and do not call the pass a simplification until they rule. No growth command printed (no base) → skip it.
 
 ## Code to refactor
 

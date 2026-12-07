@@ -66,7 +66,7 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
 
 ## Reading a plan
 
-Rule and mechanics: the `## Reading a plan` section of `~/.claude/skills/code/SKILL.md`.
+Rule: the `## Read the plan phase-scoped` section of `~/.claude/skills/coder-core/SKILL.md`.
 
 ## Template
 

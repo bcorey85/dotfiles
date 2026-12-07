@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1021 fix notes
+1022 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -169,6 +169,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/user-prompts | 2 | 0 |
 | script/verify-branch | 2 | 0 |
 | script/waiting-review-launch | 2 | 0 |
+| shared/review-loop | 2 | 1 |
 | skill/branch-recap | 2 | 0 |
 | skill/close-branch | 2 | 0 |
 | skill/test-audit | 2 | 0 |
@@ -301,7 +302,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | shared/cut-off-turn | 1 | 0 |
 | shared/herdr-agents | 1 | 0 |
 | shared/review-fork-run | 1 | 0 |
-| shared/review-loop | 1 | 0 |
 | shared/reviewer-calibration | 1 | 0 |
 | skill/adr | 1 | 0 |
 | skill/architect-core | 1 | 0 |

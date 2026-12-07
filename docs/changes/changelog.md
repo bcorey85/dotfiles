@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1516 changes
+1517 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -98,6 +98,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Review core keeps test files a fix pass adds or grows](notes/2026-12-06-review-core-keeps-test-files-a-fix-pass-adds-or.md) [shared/review-loop] The review loop keeps a test file a fix pass adds or grows, and reviews it next round.
 * [review_driver resolves or refuses the plan path as the run starts](notes/2026-12-06-review-driver-resolves-or-refuses-the-plan-path-as.md) [script/review-core] review_driver reads the plan through review_launch.launch_plan once, inside the launch error guard, so a bad plan path stops the run with the launch error.
 * [review_core reads renamed files as plain paths](notes/2026-12-06-review-core-reads-renamed-files-as-plain-paths.md) [script/review-core] review_core reads the changed files through review_loop_plan.base_scope and review_loop_scope_guard.paths_differing_from_head, which pass --no-renames -z, so a renamed file reads as a delete and an add with plain paths.
 * [review_core applies an ask accepted after the round cap](notes/2026-12-06-review-core-applies-an-ask-accepted-after-the.md) [script/review-core] An ask accepted after the loop stopped at its round cap now runs the fix pass, then stops again as max_rounds_reached; an accept after any other stop is only recorded.

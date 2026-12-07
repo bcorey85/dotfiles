@@ -10,7 +10,7 @@ One pass over the finished branch: every reviewer reads the same tree at once, o
 
 ## Step 1: scripts first
 
-When the task dir has a `00-ticket.md`, first refetch the ticket per `~/.claude/skills/_shared/jira-ticket.md` and rewrite that file's `## Comments` section from it.
+When the task dir has a `00-ticket.md`, first refetch the ticket per `~/.claude/skills/_shared/jira-ticket.md` and rewrite that file's `## Comments` section from it. When the task dir holds `prior-work.md`, run `/escape prod`.
 
 Run these from the repo root, in one response (pass the ticket, dir, plan or spec from `## Arguments` below to `verify-prep`, or omit it when empty):
 

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1517 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1539 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [One strict PLAN-IMPACT reader replaces the prose regexes](notes/2026-12-06-one-strict-plan-impact-reader-replaces-the-prose.md).
+Latest change: 2026-12-06, [a review credits only the base it measured from, and push checks share one decision](notes/2026-12-06-a-review-credits-only-the-base-it-measured-from.md).
 
 ## Top gains
 

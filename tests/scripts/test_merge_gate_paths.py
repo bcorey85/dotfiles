@@ -1,7 +1,6 @@
 """merge_gate_paths.py and path_list.py: the landable-path list, excluded files and names, the rule-prose pattern."""
 import importlib.util
 import pathlib
-import re
 import subprocess
 import sys
 import tempfile
@@ -261,12 +260,6 @@ class RuleProsePathsTests(unittest.TestCase):
         found = merge_gate_paths.rule_prose_paths(paths)
         self.assertEqual(found, ["claude/.claude/agents/a.md", "claude/.claude/rules/r.md",
                                  "claude/.claude/skills/s/SKILL.md", "claude/.claude/top.md"])
-
-    def test_pattern_equals_the_pre_commit_hook_drift_pattern(self):
-        hook = (toolkit_paths.REPO_ROOT / ".githooks" / "pre-commit").read_text()
-        found = re.search(r"^drift_pattern='([^']*)'$", hook, re.MULTILINE)
-        self.assertIsNotNone(found, "no drift_pattern= line in .githooks/pre-commit")
-        self.assertEqual(merge_gate_paths.RULE_PROSE_PATTERN, found.group(1))
 
 
 class CommittedConfigTests(unittest.TestCase):

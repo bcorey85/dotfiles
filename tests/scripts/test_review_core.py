@@ -239,6 +239,70 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(ver["next"]["reason"], "check_still_failing")
         self.assertEqual(ver["next"]["failed_check"]["cmd"], "exit 3")
 
+    def test_fix_pass_test_file_for_its_finding_is_kept_and_joins_the_scope(self):
+        root, repo = self.make_repo({"tests/test_app.py": "def test_add():\n    pass\n"})
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        write_text(os.path.join(repo, "tests/test_new.py"), "def test_sum():\n    pass\n")
+        grown = "def test_add():\n    pass\n\n\ndef test_more():\n    pass\n"
+        write_text(os.path.join(repo, "tests/test_app.py"), grown)
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertNotEqual(ver["next"].get("reason"), "stray_files")
+        self.assertEqual(ver["reverted_outside_scope"], [])
+        self.assertEqual(ver["kept_test_files"], ["tests/test_app.py", "tests/test_new.py"])
+        self.assertTrue(os.path.exists(os.path.join(repo, "tests/test_new.py")))
+        with open(state, encoding="utf-8") as handle:
+            scope = json.load(handle)["scope_files"]
+        self.assertIn("tests/test_new.py", scope)
+        self.assertIn("tests/test_app.py", scope)
+
+    def test_fix_pass_that_deletes_lines_of_an_existing_test_file_is_put_back(self):
+        original = "def test_add():\n    assert add(1, 1) == 2\n"
+        root, repo = self.make_repo({"tests/test_app.py": original})
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        write_text(os.path.join(repo, "tests/test_app.py"), "def test_add():\n    pass\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["reverted_outside_scope"], ["tests/test_app.py"])
+        with open(os.path.join(repo, "tests/test_app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), original)
+        with open(state, encoding="utf-8") as handle:
+            scope = json.load(handle)["scope_files"]
+        self.assertNotIn("tests/test_app.py", scope)
+
+    def test_fix_pass_that_deletes_an_empty_test_file_has_it_put_back(self):
+        root, repo = self.make_repo({"tests/__init__.py": ""})
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        os.remove(os.path.join(repo, "tests/__init__.py"))
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["reverted_outside_scope"], ["tests/__init__.py"])
+        self.assertTrue(os.path.exists(os.path.join(repo, "tests/__init__.py")))
+
     def test_round_one_fix_outside_the_diff_survives_round_two(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

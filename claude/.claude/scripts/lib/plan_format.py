@@ -72,6 +72,7 @@ from plan_criteria import (
     SOURCE_LINE,
     TEST_STRATEGY_HEADING,
     TICKET_FILE_NAME,
+    PlanFolder,
     _ac_reference_failure,
     _fold_item_line,
     ac_drift_failures,
@@ -90,6 +91,7 @@ from plan_criteria import (
     heading_level,
     home_queue_prefix,
     is_queue_item_text,
+    labelled_ticket_criteria,
     named_queue_items,
     names_ticket_criterion,
     no_criteria_message,
@@ -102,10 +104,11 @@ from plan_criteria import (
     plan_file_of,
     queue_item_author,
     queue_path_mentions,
-    queue_source_lines,
     queue_source_path,
     queue_sources_owner,
     queue_text_author,
+    read_utf8,
+    run_criteria_entries,
     section_body,
     sign_off_names,
     test_strategy_range,
@@ -424,29 +427,19 @@ def ac_quotes(text, backticks=True):
     return spans
 
 
-def _read_utf8(file_path):
-    """The text of the file. A file that is not UTF-8 raises a PlanFormatError whose message starts with its full
-    path; an OSError propagates naming its file."""
-    try:
-        return file_path.read_text()
-    except UnicodeDecodeError as error:
-        raise PlanFormatError(f"{file_path}: not UTF-8 ({error.reason} at byte {error.start})") from error
-
-
 def plan_ac_quotes(plan_path):
     """{span: [labels]} for the quoted spans of the criteria beside the plan: `AC<n>` for each criterion of its
     acceptance-criteria.md and `Ticket #n` for each criterion of the ticket beside it. A missing file, and a ticket
     with no criteria heading, add nothing. Any other PlanFormatError propagates, its message starting with the file's
     full path and the line (a file that is not UTF-8 has no line); an OSError propagates naming its file."""
-    plan_path = pathlib.Path(plan_path)
+    plan_folder = PlanFolder.of(plan_path)
     labelled = []
-    criteria_path = plan_path.parent / CRITERIA_FILE_NAME
-    if criteria_path.is_file():
-        criteria = criteria_by_id(_read_utf8(criteria_path), name=str(criteria_path))
+    if plan_folder.criteria is not None:
+        criteria_text = plan_folder.criteria_text
+        criteria = criteria_by_id(criteria_text, name=str(plan_folder.criteria))
         labelled += list(criteria.items())
-    ticket_path = ticket_beside(plan_path)
-    if ticket_path is not None:
-        labelled += _ticket_labelled_texts(ticket_path)
+    if plan_folder.ticket is not None:
+        labelled += _ticket_labelled_texts(plan_folder)
     quotes = {}
     for label, text in labelled:
         for span in ac_quotes(text):
@@ -456,28 +449,30 @@ def plan_ac_quotes(plan_path):
     return quotes
 
 
-def _ticket_labelled_texts(ticket_path):
+def _ticket_labelled_texts(plan_folder):
     """[(label, text)] of the ticket's criteria, or [] for a ticket with no criteria heading."""
+    ticket_text = plan_folder.ticket_text
     try:
-        items = ticket_criteria(_read_utf8(ticket_path), name=str(ticket_path))
+        items = ticket_criteria(ticket_text, name=str(plan_folder.ticket))
     except NoCriteriaHeadingError:
         return []
     return [(item["label"], item["text"]) for item in items]
-
-
 
 
 def missing_criteria_failure(spec_path):
     """The one row for a spec with an Acceptance Criteria section whose acceptance-criteria.md beside it is missing
     or empty, else None. Run by `plan check --final` and by `/code` start; plain `plan check` skips it because the
     criteria file is written after the spec."""
-    has_criteria_section = any(ACCEPTANCE_HEADING.match(line) for line in spec_path.read_text().splitlines())
+    spec_lines = read_utf8(spec_path).splitlines()
+    has_criteria_section = any(ACCEPTANCE_HEADING.match(line) for line in spec_lines)
     if not has_criteria_section:
         return None
 
-    criteria_path = spec_path.with_name(CRITERIA_FILE_NAME)
-    if criteria_path.is_file() and criteria_path.read_text().strip():
-        return criteria_file_failure(criteria_path.read_text(), str(criteria_path))
+    plan_folder = PlanFolder.of(spec_path)
+    criteria_path = plan_folder.criteria_path
+    criteria_text = plan_folder.criteria_text
+    if criteria_text and criteria_text.strip():
+        return criteria_file_failure(criteria_text, str(criteria_path))
     return (f"{criteria_path}: missing or empty, and the spec has an Acceptance Criteria section. The spec-criteria "
             "step never ran: dispatch spec-criteria (eng-spec Phase 6, step 17), never write the file yourself.")
 
@@ -490,16 +485,17 @@ def spec_ac_failures(spec_path, rewords_ruled=False):
     `rewords_ruled` is passed on to ac_drift_failures."""
     if spec_path.name != SPEC_FILE_NAME:
         return []
-    spec_text = spec_path.read_text()
+    spec_text = read_utf8(spec_path)
     failures = []
-    criteria_path = spec_path.with_name(CRITERIA_FILE_NAME)
-    criteria_text = criteria_path.read_text() if criteria_path.is_file() else None
+    plan_folder = PlanFolder.of(spec_path)
+    criteria_path = plan_folder.criteria_path
+    criteria_text = plan_folder.criteria_text
     try:
-        ticket_path = ticket_beside(spec_path)
+        ticket_path = plan_folder.ticket
         failures += ac_reference_failures(spec_text, criteria_text, str(spec_path), str(criteria_path))
         if criteria_text is not None and ticket_path is not None:
-            owner = criteria_owner(ticket_path)["owner"]
-            failures += ac_drift_failures(ticket_path.read_text(), criteria_text, spec_text, str(ticket_path),
+            owner = plan_folder.owner()["owner"]
+            failures += ac_drift_failures(plan_folder.ticket_text, criteria_text, spec_text, str(ticket_path),
                                           str(criteria_path), owner, rewords_ruled)
     except PlanFormatError as error:
         failures.append(str(error))
@@ -625,6 +621,7 @@ __all__ = [
     "TOP_LEVEL_BULLET",
     "TOP_LEVEL_LIST_ITEM",
     "NoCriteriaHeadingError",
+    "PlanFolder",
     "PlanFormatError",
     "_ac_reference_failure",
     "_collect_entry_paths",
@@ -660,6 +657,7 @@ __all__ = [
     "heading_level",
     "home_queue_prefix",
     "is_queue_item_text",
+    "labelled_ticket_criteria",
     "manual_heading_step",
     "manual_level_after",
     "manual_line_step",
@@ -686,11 +684,11 @@ __all__ = [
     "plan_file_of",
     "queue_item_author",
     "queue_path_mentions",
-    "queue_source_lines",
     "queue_source_path",
     "queue_sources_owner",
     "queue_text_author",
     "required_structure",
+    "run_criteria_entries",
     "runs_no_command",
     "section_body",
     "sign_off_names",

@@ -57,7 +57,7 @@ When you fix a review finding, update every comment, docstring, doc file and use
 
 ## Tests are yours
 
-Write a test only for an acceptance criterion, a plan/test-strategy test, a review-finding test, the two async tests above, or a failure that is (1) reached in normal use, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow). Every new case, row, assertion, or fixture meets the same bar. A test checks one behavior — never grow one for another fix.
+Write a test only for a ticket acceptance criterion, a plan/test-strategy test, a review-finding test, the two async tests above, or a failure that is (1) reached in normal use, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow). Non-ticket criteria follow that bar. Every new case, row, assertion, or fixture meets the same bar. A test checks one behavior — never grow one for another fix.
 
 - Follow the project's test layout and assert plan/AC behavior, not implementation details. Keep test and helper modules cohesive (split >600–800-line god files by domain; in Rust use submodules under `tests/<domain>/main.rs`). Prefer in-process calls over CLI subprocesses unless testing CLI parsing, exit codes, or process lifecycle.
 - Search the suite at every layer before adding a test. Delete any test that duplicates an existing catch, only checks/self-mocks its unit, calls a private helper directly, pins verbatim markdown/message wording, tests the framework, restates code, or copies a constant/registry value no AC names.

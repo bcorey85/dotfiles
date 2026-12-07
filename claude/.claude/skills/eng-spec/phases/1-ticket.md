@@ -20,3 +20,7 @@
    ticket is one or more files under `~/agent-evals/queue/`, run
    `python3 ~/.claude/scripts/tools/queue_ticket.py <task dir>/00-ticket.md <slug>...`
    in place of that `Write`; a ticket already there stays as it is.
+
+4. **Prior work** (Jira tickets only; skip a queue ticket). Run `python3 ~/.claude/skills/escape/scripts/prod_escape.py candidate <task dir>/00-ticket.md --kind <Jira issuetype> --self <ticket key>`
+   and write its output to `<task dir>/prior-work.md`. No output or `no prior work found`: write no file and say that
+   one line. Never put it in `00-ticket.md`, and never give it to the goal-blind research.

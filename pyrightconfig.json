@@ -10,6 +10,7 @@
     "claude/.claude/skills/adr/scripts",
     "claude/.claude/skills/close-branch/scripts",
     "claude/.claude/skills/eng-spec/scripts",
+    "claude/.claude/skills/escape/scripts",
     "claude/.claude/skills/refactor/scripts",
     "tests/scripts"
   ]

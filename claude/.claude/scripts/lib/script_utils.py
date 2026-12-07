@@ -448,14 +448,6 @@ def first_lines_holding(text, needles):
     return first_lines
 
 
-def write_command_outputs(output_file, command_outputs):
-    """Write each (command, outcome, output) to the file as `$ <command>`, the outcome line and the whole output, one
-    section per command, making the file's folder."""
-    sections = [f"$ {command}\n{outcome}\n{output}" for command, outcome, output in command_outputs]
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    write_text_atomically(output_file, "\n\n".join(sections))
-
-
 def pop_option(arguments, flag):
     """(the arguments without the first `flag` and its value, that value). The value is None when `flag` is not
     given and "" when `flag` is the last word."""

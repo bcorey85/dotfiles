@@ -2,13 +2,14 @@
 still run locally with it on (`may_run_locally`). The setting is a root-owned file; this module only reads it. Fails
 closed: any doubt about the file reads as off, and a command that `may_run_locally` does not let through is left out."""
 import os
+import shlex
 import stat
 import sys
 from typing import NamedTuple
 
 import check_scope
+import git_subcommand_options
 import memory_cap_scope
-import notes_only_push
 import shell_command
 import shell_expansion
 import shell_steps
@@ -29,6 +30,9 @@ LAUNCHERS = (["npx"], ["pnpm", "exec"])
 FLAGS_BEFORE_THE_FILE = ("-q", "-v", "-x")
 # A flag that holds one of these runs the rest of the suite.
 LEAVES_OUT_FLAG_PARTS = ("ignore", "exclude", "deselect")
+
+
+PUSH_BRANCH_COMMAND = "python3 ~/.claude/scripts/tools/push_branch.py {quoted}"
 
 
 class Source(NamedTuple):
@@ -88,7 +92,7 @@ def is_branch_line(line):
     """True for one plain branch name that a checked-out branch can carry: no `refs/` or `origin/` prefix, and none
     that git refuses (`HEAD`, a trailing `/`, `.` or `.lock`, `//`, a component that starts with `.` or ends in
     `.lock`)."""
-    if not notes_only_push.is_plain_name(line) or line.startswith(REMOTE_PREFIX):
+    if not git_subcommand_options.is_plain_name(line) or line.startswith(REMOTE_PREFIX):
         return False
     if line == "HEAD" or line.endswith(REFUSED_BRANCH_ENDINGS) or "//" in line:
         return False
@@ -202,3 +206,9 @@ def skips_check(setting, in_ci, command, cwd):
     if not in_ci:
         return True
     return bool(command) and not may_run_locally(command, cwd)
+
+
+def push_branch_command(directory):
+    """The command a lane branch pushes through with the setting on, for `directory`'s repo."""
+    quoted = shlex.quote(os.path.abspath(directory))
+    return PUSH_BRANCH_COMMAND.format(quoted=quoted)

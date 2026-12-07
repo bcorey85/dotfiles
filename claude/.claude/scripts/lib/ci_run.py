@@ -2,7 +2,10 @@
 
 `unverified_reason(repo, text, log)` returns "" when GitHub reports the named run completed, successful and on the
 commit HEAD names, and the work tree equals HEAD apart from `log` and the notes paths. Otherwise it returns a one-line
-reason. It is read-only: one `gh run view` call in the repo and git reads, no credential file, no token.
+reason.
+`head_run_reason(repo, workflow)` finds the run itself: the newest push or workflow_dispatch run of the workflow on
+HEAD, through `gh run list`, and returns "" when that run is green. Both are read-only: one `gh run view` or
+`gh run list` call in the repo and git reads, no credential file, no token.
 """
 import itertools
 import json
@@ -13,6 +16,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import full_check_receipt
+import github_run
 import reviewed_tree
 import script_utils
 
@@ -110,11 +114,49 @@ def unverified_reason(repo, text, log):
     if fields_reason:
         return fields_reason
 
+    return _work_tree_reason(repo, head, ids[0], log)
+
+
+def _work_tree_reason(repo, head, run_id, log):
+    """"" when the work tree equals HEAD apart from the log and the notes paths, else one line that says why not."""
     tree = full_check_receipt.notes_free_tree(repo, head, log)
     if tree is None:
         return "the work tree cannot be read"
 
     if tree != reviewed_tree.NO_CHANGE_FINGERPRINT:
-        return f"the work tree differs from HEAD {head}, so CI run {ids[0]} did not run on it"
+        return f"the work tree differs from HEAD {head}, so CI run {run_id} did not run on it"
 
     return ""
+
+
+def head_run_reason(repo, workflow):
+    """"" when the newest push or workflow_dispatch `workflow` run on the commit HEAD names is completed and successful
+    and verifies the tree of `repo` now (`unverified_reason`), else one line that says why not. The run rule is
+    github_run's: a pull_request run never counts and a newer failed run is not skipped for an older green one."""
+    head = full_check_receipt.current_head(repo)
+    if head is None:
+        return "HEAD cannot be read"
+
+    arguments = ["run", "list", "--workflow", workflow, "--commit", head, "--json", github_run.RUN_FIELDS]
+    runs, why = read_gh_json(repo, arguments, GH_TIMEOUT_SECONDS)
+    if why:
+        return why
+
+    if not isinstance(runs, list):
+        return f"gh run list printed no list of {workflow} runs"
+
+    try:
+        counted = github_run.counted_runs(runs, head)
+    except (KeyError, TypeError) as error:
+        return f"gh run list printed {workflow} runs that are not the expected JSON ({error!r})"
+
+    if not counted:
+        return f"no {'/'.join(github_run.COUNTED_EVENTS)} {workflow} run on HEAD {head}"
+
+    newest = counted[0]
+    run_id = newest["databaseId"]
+    fields_reason = _run_fields_reason(str(run_id), newest, head)
+    if fields_reason:
+        return fields_reason
+
+    return _work_tree_reason(repo, head, str(run_id), None)

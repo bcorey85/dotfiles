@@ -30,6 +30,7 @@ from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
+import numstat
 import plan_impact
 import review_loop_plan
 import reviewed_tree
@@ -464,6 +465,23 @@ def paths_differing_from_head(repo, head, *diff_options):
     return {path for path in listing.split("\0") if path}
 
 
+def added_test_files(repo, base_commit):
+    """The test files new or grown by added lines only against the base commit, the user's untracked ones
+    included: they are kept and join the scope."""
+    numstat_text = script_utils.git_output(
+        repo, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=AM", base_commit
+    )
+    if numstat_text is None:
+        raise script_utils.GitCallError(f"scope guard: `git diff --numstat {base_commit}` failed in {repo}")
+    counts = numstat.changed_lines_by_path(numstat_text)
+    added = {path for path, (added_lines, deleted) in counts.items() if added_lines > 0 and deleted == 0}
+    untracked = script_utils.untracked_paths(repo)
+    if untracked is None:
+        raise script_utils.GitCallError(f"scope guard: `git ls-files --others` failed in {repo}")
+    added.update(untracked)
+    return {path for path in added if source_paths.is_test_path(path)}
+
+
 def guard_outside_writes(repo, base_commit, allowed_files, check_cmd):
     """Live /review's stray-file gate: a file the pass created stays. An existing file outside the scope that the
     pass changed is put back, then judged by the check: one the fix needs (the check fails with it put back alone and
@@ -688,11 +706,13 @@ def command_verify(args):
     repo = state["repo"]
     base_commit = state["base_commit"]
     fix_targets = {f["file"] for f in state["findings"] if f["status"] == FIX}
-    allowed_files = set(state.get("scope_files", [])) | fix_targets
+    pass_tests = added_test_files(repo, base_commit)
+    allowed_files = set(state.get("scope_files", [])) | fix_targets | pass_tests
 
     reverted, kept, stray_blocker = guard_outside_writes(repo, base_commit, allowed_files, state.get("check_cmd"))
     restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), fix_targets)
     out = {"reverted_outside_scope": reverted, "kept_outside_scope": kept, "restored_untracked": restored}
+    out["kept_test_files"] = sorted(pass_tests - set(state.get("scope_files", [])) - fix_targets)
 
     new_fp = reviewed_tree.work_tree_fingerprint(repo, base=base_commit)
     changed_since_review = new_fp != state["last_fingerprint"]
@@ -727,7 +747,7 @@ def command_verify(args):
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
         settle_fixes(state, pending_skips)
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed_files(state))
+        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed_files(state) | pass_tests)
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp
         state["diff"] = summary

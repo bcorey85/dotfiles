@@ -41,6 +41,13 @@ class LocalCheckTest(unittest.TestCase):
 
         self.assertEqual("make check", local_check.local_check_command(self.repo))
 
+    def test_the_full_suite_entry_counts_only_for_the_repo_it_names(self):
+        self.write_local("Full suite (other): CI\n")
+        self.assertFalse(local_check.local_full_suite_in_ci(self.repo))
+
+        self.write_local("Full suite (other): CI\n- Full suite (shop-api): CI\n")
+        self.assertTrue(local_check.local_full_suite_in_ci(self.repo))
+
     def test_a_list_item_entry_is_read_too(self):
         self.write_local("- Quality check (shop-api): `pnpm run check`\n")
 

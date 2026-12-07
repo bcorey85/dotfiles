@@ -33,7 +33,7 @@ def main_checkout_name(repo):
     return main_dir.folder.name
 
 
-def local_file_text(repo):
+def _local_file_text(repo):
     """(the text of the home folder's CLAUDE.local.md, the repo's entry name), or (None, None) with no such file."""
     home = pathlib.Path(os.environ.get("HOME") or pathlib.Path.home())
     local_file = home / LOCAL_FILE
@@ -46,7 +46,7 @@ def local_file_text(repo):
 def local_check_command(repo):
     """The command of the repo's entry in the home folder's CLAUDE.local.md, or None when the file or the entry is
     missing."""
-    text, repo_name = local_file_text(repo)
+    text, repo_name = _local_file_text(repo)
     if text is None:
         return None
 
@@ -58,7 +58,7 @@ def local_check_command(repo):
 
 def local_full_suite_in_ci(repo):
     """True when the home folder's CLAUDE.local.md holds the repo's `Full suite (<repo name>): CI` entry."""
-    text, repo_name = local_file_text(repo)
+    text, repo_name = _local_file_text(repo)
     if text is None:
         return False
 

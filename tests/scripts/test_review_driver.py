@@ -463,6 +463,13 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(credited["credit"], "recorded")
 
+    def test_round_cap_on_a_passed_check_is_refused_once_the_tree_moved_past_it(self):
+        _, repo = self.make_repo()
+        receipt_repo.plant_receipt(repo)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+
+        self.assertIsNotNone(round_cap_coverage.round_cap_coverage_problem(repo))
+
     def round_cap_problem_with_ci_runs(self, runs):
         """round_cap_coverage_problem for a check deferred to CI, with `runs` as the gh run list."""
         _, repo = self.make_repo()

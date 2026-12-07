@@ -15,7 +15,7 @@ queue: "226"
 
 ## Change
 
-A setting-skipped receipt checked no tree, so round_cap_coverage no longer needs it to match the tree: it goes to the local suite receipt or the green GitHub run on the tree. A refusal for an invalid receipt now carries the receipt's problem after the fixed text. The setting-skip refusal also names the local suite run, the way out where push_branch refuses the push.
+A setting-skipped receipt checked no tree, so round_cap_coverage no longer needs it to match the tree: it goes to the local suite receipt or the green GitHub run on the tree. A refusal for an invalid receipt now carries the receipt's problem after the fixed text. The setting-skip refusal also names the local suite receipt, the way out where push_branch refuses the push.
 
 ## Evidence
 

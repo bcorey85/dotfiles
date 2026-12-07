@@ -166,7 +166,11 @@ def _counted_workflow_runs(repo, workflow, selector):
         return None, f"gh run list printed no list of {workflow} runs"
 
     try:
-        return github_run.counted_event_runs(runs), ""
+        counted = github_run.counted_event_runs(runs)
+        # Every later read of a run: a row without one of them is refused here, not raised there.
+        for run in counted:
+            _read = run["headSha"], run["status"], run["conclusion"]
+        return counted, ""
     except (KeyError, TypeError) as error:
         return None, f"gh run list printed {workflow} runs that are not the expected JSON ({error!r})"
 

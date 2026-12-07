@@ -12,10 +12,11 @@ what to do instead. An error while reading the input or judging the command exit
 the scoped-run check is reported on stderr and the call goes on to the later answers.
 
 The same hook also handles a test run that is not inside a memory-capped systemd scope (lib/memory_cap_scope.py) on a
-machine that can run one: a command that is one plain step whose program word is a test runner is rewritten with the
-capped prefix added through updatedInput (other tool_input keys kept), with no permission decision, so the normal
-permission flow still judges the rewritten command; any other uncapped test command (wrapped, chained, or a runner
-word only among arguments) is denied with the capped form to run. A full-suite test run in the foreground of a main
+machine that can run one: a command whose uncapped test steps are each a plain step whose program word is a test
+runner, in any list, loop or pipe, is rewritten with the capped prefix added to each through updatedInput (other
+tool_input keys kept), with no permission decision, so the normal permission flow still judges the rewritten command;
+any other uncapped test command (wrapped, in a subshell, or a runner word only among arguments) is denied with the
+capped form to run. A full-suite test run in the foreground of a main
 session (no agent_id, run_in_background not true) is denied with the way to background it, never rewritten. A plain
 runner step that the inline check blocks is denied, even when the auto-mode pilot lets it pass. Any other error there
 passes the call. The answers come in this order: the inline deny, the scoped-run deny (a full suite while the

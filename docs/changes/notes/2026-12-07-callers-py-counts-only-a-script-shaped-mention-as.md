@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/callers", "script/pre-commit"]
 evidence: ["work incident"]
 watches: []
-test: ""
+test: "tests/scripts/test_pre_commit_hook.py::PreCommitHookTests.test_deleting_a_script_another_file_imports_is_refused_naming_the_caller"
 ---
 
 ## Change

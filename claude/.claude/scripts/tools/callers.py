@@ -101,7 +101,9 @@ def stem_pattern(target):
     imported = f"(^|[^A-Za-z0-9_])import{space}+([A-Za-z0-9_.]+{space}*,{space}*)*"
     named_as_script = f"(/|{imported}|(^|{space})-m{space}+){spelled}{word_end}"
     from_import = f"(^|[^A-Za-z0-9_])from{space}+{spelled}{space}+import([^A-Za-z0-9_]|$)"
-    with_suffix = f"(^|[^A-Za-z0-9_-]){spelled}\\.(py|sh)([^A-Za-z0-9_]|$)"
+    escaped_suffixes = [re.escape(suffix.lstrip(".")) for suffix in SCRIPT_SUFFIXES]
+    suffixes = "|".join(escaped_suffixes)
+    with_suffix = f"(^|[^A-Za-z0-9_-]){spelled}\\.({suffixes})([^A-Za-z0-9_]|$)"
     return f"{named_as_script}|{from_import}|{with_suffix}"
 
 

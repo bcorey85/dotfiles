@@ -2,7 +2,6 @@
 
 import dataclasses
 import functools
-import json
 import pathlib
 import re
 
@@ -424,9 +423,8 @@ def ticket_comments(ticket_text, name="ticket"):
     return comment_entries([" ".join(parts) for parts in comments])
 
 
-# Who owns a ticket's criteria, and so who may cut or reword one. A ticket that is itself a queue item carries its own
-# `generated.by`. A ticket copied from a queue item names the item in a `Source:` line, or as a queue path in its
-# free text, and takes that item's `generated.by`. Either way it says whether a person or a session wrote the criteria.
+# Who owns a ticket's criteria, and so who may cut or reword one. A ticket copied from GitHub issues names each in a
+# `Source:` line; a `hitl` label there means a person wrote the criteria.
 CRITERIA_OWNER_USER = "user"
 CRITERIA_OWNER_PLAN = "plan"
 CRITERIA_OWNER_SESSION = "session"
@@ -439,9 +437,6 @@ CRITERIA_OWNER_RULES = {
     CRITERIA_OWNER_SESSION: "a session wrote this ticket's criteria: the session may rule on a change to one and "
                             "records the ruling; no user sign-off is needed",
 }
-QUEUE_SOURCE_PREFIX = "~/agent-evals/queue/"
-QUEUE_SLUG_FORM = r"[a-z0-9-]+\.md"
-QUEUE_SOURCE_FORM = re.compile(rf"^{re.escape(QUEUE_SOURCE_PREFIX)}{QUEUE_SLUG_FORM}(?: .*)?$")
 ISSUE_URL_PREFIX = "https://github.com/"
 ISSUE_URL_PATTERN = rf"{re.escape(ISSUE_URL_PREFIX)}(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)/issues/(?P<number>\d+)"
 ISSUE_URL_REF = re.compile(rf"^{ISSUE_URL_PATTERN}$")
@@ -460,40 +455,6 @@ def issue_source_text(url, label_names):
         return url
     return f"{url} labels: {', '.join(label_names)}"
 SOURCE_LINE = re.compile(r"^(?:-\s+)?source:\s*(.*)$", re.I)
-GENERATED_FORM = 'generated: {"by": "<author>", ...}'
-HUMAN_AUTHOR_PREFIX = "human:"
-QUEUE_ITEM_TYPE = "QueueItem"
-
-
-def home_queue_prefix():
-    """The queue folder spelled with the home folder, which a lane's brief may carry in place of `~`."""
-    return str(pathlib.Path.home()) + QUEUE_SOURCE_PREFIX[1:]
-
-
-def tilde_queue_path(value):
-    """The value with a leading home-folder queue spelling turned into `~`; any other value unchanged."""
-    home_prefix = home_queue_prefix()
-    if value.startswith(home_prefix):
-        return QUEUE_SOURCE_PREFIX + value[len(home_prefix):]
-    return value
-
-
-def queue_source_lines(ticket_lines):
-    """(line number, value) of each of the ticket's `Source:` lines whose value starts with the queue folder (spelled
-    `~/agent-evals/queue/` or with the home folder), in ticket order, with markdown marks stripped from its ends and
-    the home spelling turned into `~`; empty when no line does. Marks are stripped only from the ends of the path
-    word, never inside it: a path may hold an underscore."""
-    queue_sources = []
-    for number, line in enumerate(ticket_lines, 1):
-        if not SOURCE_LINE.match(MARKDOWN_MARKS.sub("", line).strip()):
-            continue
-        after_label = line.split(":", 1)[1].strip().lstrip("*_`").strip()
-        path_word, _, trailing_text = after_label.partition(" ")
-        path = path_word.strip("*_`")
-        value = tilde_queue_path(f"{path} {trailing_text}".strip())
-        if value.startswith(QUEUE_SOURCE_PREFIX):
-            queue_sources.append((number, value))
-    return queue_sources
 
 
 def issue_source_lines(ticket_lines):
@@ -515,108 +476,9 @@ def issue_source_lines(ticket_lines):
     return issue_sources
 
 
-def queue_path_mentions(ticket_lines):
-    """(line number, value) of each existing queue item path named anywhere in the ticket's text, in ticket order,
-    spelled `~/agent-evals/queue/<slug>.md` or with the home folder (turned into `~`). A path whose file does not
-    exist is left out: free text may name an item that was never queued here."""
-    prefix_forms = f"(?:{re.escape(QUEUE_SOURCE_PREFIX)}|{re.escape(home_queue_prefix())})"
-    mention_form = re.compile(rf"(?<![\w/~.-]){prefix_forms}{QUEUE_SLUG_FORM}(?![\w-]|\.\w)")
-    mentions = []
-    for number, line in enumerate(ticket_lines, 1):
-        for found in mention_form.finditer(line):
-            value = tilde_queue_path(found.group(0))
-            if pathlib.Path(value).expanduser().is_file():
-                mentions.append((number, value))
-    return mentions
-
-
-def queue_source_path(source_value):
-    """The path word of a queue `Source:` value: the text before the first space."""
-    return source_value.split(" ")[0]
-
-
-def named_queue_items(ticket_lines):
-    """(line number, value) of every queue item the ticket names, in order: its queue `Source:` lines, then each
-    existing queue path named in free text that no `Source:` line names."""
-    queue_sources = queue_source_lines(ticket_lines)
-    source_paths = {queue_source_path(value) for _number, value in queue_sources}
-    new_mentions = [(number, value) for number, value in queue_path_mentions(ticket_lines)
-                    if value not in source_paths]
-    return queue_sources + new_mentions
-
-
-def queue_item_author(ticket_name, number, source_value):
-    """The `generated.by` author of the queue item a `Source:` line or a free-text queue path names. Raises
-    PlanFormatError (`ticket_name:line:`) naming the queue file and the expected form when the line, the file or its
-    frontmatter breaks the form."""
-    where = f"{ticket_name}:{number}:"
-    if not QUEUE_SOURCE_FORM.match(source_value):
-        raise PlanFormatError(f"{where} Source line `{source_value}` is not the queue form; expected "
-                              f"`Source: {QUEUE_SOURCE_PREFIX}<slug>.md`, optionally followed by a space and text")
-
-    queue_file = pathlib.Path(queue_source_path(source_value)).expanduser()
-    if not queue_file.is_file():
-        raise PlanFormatError(f"{where} queue file {queue_file} does not exist; the Source line must name an "
-                              "existing queue item (pull ~/agent-evals if the item was queued on another machine)")
-
-    return queue_text_author(where, f"queue file {queue_file}", queue_file.read_text())
-
-
-def queue_text_author(where, subject, queue_text):
-    """The `generated.by` author in a queue item's frontmatter text. Raises PlanFormatError (`where subject ...`)
-    when the key is missing, is not a JSON object, or has no non-empty `by`."""
-    generated_value = script_utils.frontmatter_value(queue_text, "generated")
-    if generated_value is None:
-        raise PlanFormatError(f"{where} {subject} has no `generated:` frontmatter key; expected "
-                              f"`{GENERATED_FORM}`")
-
-    try:
-        generated_object = json.loads(generated_value)
-    except json.JSONDecodeError as error:
-        raise PlanFormatError(f"{where} {subject} `generated:` is not a JSON object ({error}); "
-                              f"expected `{GENERATED_FORM}`") from error
-    author = generated_object.get("by") if isinstance(generated_object, dict) else None
-    if not isinstance(author, str) or not author.strip():
-        raise PlanFormatError(f"{where} {subject} `generated:` has no non-empty `by`; expected "
-                              f"`{GENERATED_FORM}`")
-    return author.strip()
-
-
-def is_queue_item_text(text):
-    """True when the text's frontmatter says `type: "QueueItem"`, quoted or not."""
-    type_value = script_utils.frontmatter_value(text, "type")
-    if type_value is None:
-        return False
-    return type_value.strip().strip('"') == QUEUE_ITEM_TYPE
-
-
-def author_owner(author):
-    """`user` for a `human:` author; `session` for any other (a model, or a `process:` script: not the user)."""
-    if author.startswith(HUMAN_AUTHOR_PREFIX):
-        return CRITERIA_OWNER_USER
-    return CRITERIA_OWNER_SESSION
-
-
 def owner_record(ticket_path, owner, source):
     return {"owner": owner, "ticket": str(ticket_path) if ticket_path is not None else None, "source": source,
             "rule": CRITERIA_OWNER_RULES[owner]}
-
-
-def queue_sources_owner(ticket_path, ticket_name, queue_sources):
-    """The owner record for (line number, queue path) pairs from `Source:` lines or free-text mentions. Every pair
-    is checked first, so a broken later line raises even when an earlier one names a human item:
-    the user owns the criteria when any named item has a `human:` author."""
-    owners = []
-    for number, source_value in queue_sources:
-        author = queue_item_author(ticket_name, number, source_value)
-        owners.append((author_owner(author), source_value))
-
-    for owner, source_value in owners:
-        if owner == CRITERIA_OWNER_USER:
-            return owner_record(ticket_path, owner, source_value)
-
-    first_owner, first_source = owners[0]
-    return owner_record(ticket_path, first_owner, first_source)
 
 
 def issue_sources_owner(ticket_path, ticket_text, issue_sources):
@@ -637,41 +499,18 @@ def issue_sources_owner(ticket_path, ticket_text, issue_sources):
 
 
 def criteria_owner(ticket_path, ticket_text=None):
-    """{"owner", "ticket", "source", "rule"} for the ticket's criteria. A ticket that is itself a queue item
-    (frontmatter `type: "QueueItem"`) takes its own `generated.by` the same way, with `source` None. A ticket with
-    queue `Source:` lines, or an existing queue item path named anywhere in the text that no `Source:` line names,
-    checks every one, `Source:` lines first: it is `user`, with `source` the first one a `human:` author wrote, when
-    any named item has a `human:` `generated.by`, else `session` with `source` the first one. A ticket with GitHub
-    issue `Source:` lines is read by issue_sources_owner; when both kinds appear, `user` wins. Without either, a
-    ticket with no criteria heading is `plan`, and any other ticket is `user`.
-    A `Source:` line that is neither a queue path nor an ISSUE_SOURCE_FORM url never changes the owner.
-    Raises PlanFormatError on a queue line the item cannot back, a queue item with no readable `generated.by`, and on
-    a ticket the criteria reader cannot parse.
+    """{"owner", "ticket", "source", "rule"} for the ticket's criteria. A ticket with GitHub issue `Source:` lines is
+    read by issue_sources_owner. Without one, a ticket with no criteria heading is `plan`, and any other ticket is
+    `user`. A `Source:` line that is not an ISSUE_SOURCE_FORM url never changes the owner.
+    Raises PlanFormatError on a ticket the criteria reader cannot parse.
     `ticket_text` is the ticket's text when the caller already holds it; None reads the file."""
     ticket_name = str(ticket_path)
     if ticket_text is None:
         ticket_text = read_utf8(pathlib.Path(ticket_path))
-    if is_queue_item_text(ticket_text):
-        generated_line = script_utils.frontmatter_line_number(ticket_text, "generated")
-        where = f"{ticket_name}:{generated_line}:"
-        author = queue_text_author(where, "queue item", ticket_text)
-        return owner_record(ticket_path, author_owner(author), None)
 
-    ticket_lines = ticket_text.splitlines()
-    queue_record = None
-    named_items = named_queue_items(ticket_lines)
-    if named_items:
-        queue_record = queue_sources_owner(ticket_path, ticket_name, named_items)
-    if queue_record is not None and queue_record["owner"] == CRITERIA_OWNER_USER:
-        return queue_record
-
-    issue_sources = issue_source_lines(ticket_lines)
+    issue_sources = issue_source_lines(ticket_text.splitlines())
     if issue_sources:
-        issue_record = issue_sources_owner(ticket_path, ticket_text, issue_sources)
-        if queue_record is None or issue_record["owner"] == CRITERIA_OWNER_USER:
-            return issue_record
-    if queue_record is not None:
-        return queue_record
+        return issue_sources_owner(ticket_path, ticket_text, issue_sources)
 
     try:
         ticket_criteria(ticket_text, ticket_name)

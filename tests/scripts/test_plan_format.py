@@ -5,7 +5,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 import toolkit_paths
 
@@ -436,14 +435,6 @@ class CriteriaOwnerTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
-        self.queue_dir = self.folder / "home" / "agent-evals" / "queue"
-        self.queue_dir.mkdir(parents=True)
-        home_patch = mock.patch.dict(os.environ, {"HOME": str(self.folder / "home")})
-        home_patch.start()
-        self.addCleanup(home_patch.stop)
-
-    def queue_item(self, frontmatter_body, slug="item"):
-        (self.queue_dir / f"{slug}.md").write_text(f"---\ntype: \"QueueItem\"\n{frontmatter_body}---\n\nbody\n")
 
     def ticket(self, source_line, criteria=True):
         text = f"# T-1: Thing\n\n{source_line}\n\n"
@@ -453,168 +444,7 @@ class CriteriaOwnerTest(unittest.TestCase):
         path.write_text(text)
         return path
 
-    def test_a_ticket_copied_from_a_queue_item_a_session_wrote_is_session_owned(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        owner = plan_format.criteria_owner(self.ticket("Source: ~/agent-evals/queue/item.md"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-        self.assertEqual(owner["rule"], plan_format.CRITERIA_OWNER_RULES[plan_format.CRITERIA_OWNER_SESSION])
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_a_crlf_queue_file_a_session_wrote_is_session_owned(self):
-        crlf_text = ('---\r\ntype: "QueueItem"\r\n'
-                     'generated: {"by": "claude-code/x", "at": "2026-11-01"}\r\n---\r\n\r\nbody\r\n')
-        (self.queue_dir / "item.md").write_bytes(crlf_text.encode())
-        owner = plan_format.criteria_owner(self.ticket("Source: ~/agent-evals/queue/item.md"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-
-    def test_markdown_marks_and_trailing_text_on_the_source_line_are_allowed(self):
-        self.queue_item('generated: {"by": "process:nightly", "at": "2026-11-01"}\n')
-        owner = plan_format.criteria_owner(self.ticket("**Source:** `~/agent-evals/queue/item.md` (copied)"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-
-    def test_a_ticket_that_is_not_a_queue_item_takes_its_owner_from_the_source_line(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        own_frontmatter = '---\ntype: "Plan"\ngenerated: {"by": "human:x", "at": "2026-11-01"}\n---\n\n'
-        ticket_path = self.ticket("Source: ~/agent-evals/queue/item.md")
-        ticket_path.write_text(own_frontmatter + ticket_path.read_text())
-        owner = plan_format.criteria_owner(ticket_path)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-
-    def test_a_queue_item_a_human_wrote_is_user_owned(self):
-        self.queue_item('generated: {"by": "human:x", "at": "2026-11-01"}\n')
-        owner = plan_format.criteria_owner(self.ticket("Source: ~/agent-evals/queue/item.md"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_USER)
-
-    def test_a_missing_queue_file_raises_and_names_it(self):
-        ticket = self.ticket("Source: ~/agent-evals/queue/missing.md")
-
-        with self.assertRaises(plan_format.PlanFormatError) as raised:
-            plan_format.criteria_owner(ticket)
-        self.assertIn(f"{ticket}:3:", str(raised.exception))
-        self.assertIn("queue/missing.md", str(raised.exception))
-
-    def test_a_queue_file_with_no_generated_key_raises_and_names_it(self):
-        self.queue_item('kind: "chore"\n')
-        ticket = self.ticket("Source: ~/agent-evals/queue/item.md")
-
-        with self.assertRaises(plan_format.PlanFormatError) as raised:
-            plan_format.criteria_owner(ticket)
-        self.assertIn("queue/item.md", str(raised.exception))
-        self.assertIn("generated:", str(raised.exception))
-
-    def test_a_queue_file_whose_generated_value_has_no_readable_by_raises_and_names_it(self):
-        cases = {
-            "no frontmatter": None,
-            "generated is not JSON": 'generated: not json\n',
-            "generated is not an object": 'generated: ["claude-code/x"]\n',
-            "by missing": 'generated: {"at": "2026-11-01"}\n',
-            "by empty": 'generated: {"by": "  ", "at": "2026-11-01"}\n',
-            "by not a string": 'generated: {"by": 7}\n',
-        }
-        for label, frontmatter_body in cases.items():
-            with self.subTest(label):
-                if frontmatter_body is None:
-                    (self.queue_dir / "item.md").write_text("body only\n")
-                else:
-                    self.queue_item(frontmatter_body)
-                ticket = self.ticket("Source: ~/agent-evals/queue/item.md")
-
-                with self.assertRaises(plan_format.PlanFormatError) as raised:
-                    plan_format.criteria_owner(ticket)
-                self.assertIn("queue/item.md", str(raised.exception))
-                self.assertIn(f"{ticket}:3:", str(raised.exception))
-
-    def test_a_queue_source_that_is_not_the_queue_form_raises(self):
-        for source in ("~/agent-evals/queue/Bad_Slug.md", "~/agent-evals/queue/sub/x.md"):
-            with self.subTest(source):
-                ticket = self.ticket(f"Source: {source}")
-
-                with self.assertRaises(plan_format.PlanFormatError) as raised:
-                    plan_format.criteria_owner(ticket)
-                self.assertIn("not the queue form", str(raised.exception))
-
-    def test_the_human_check_is_the_exact_prefix_of_the_stripped_author(self):
-        cases = {"humanoid": plan_format.CRITERIA_OWNER_SESSION, " human:x": plan_format.CRITERIA_OWNER_USER}
-        for author, expected in cases.items():
-            with self.subTest(author):
-                self.queue_item(f'generated: {{"by": "{author}", "at": "2026-11-01"}}\n')
-                owner = plan_format.criteria_owner(self.ticket("Source: ~/agent-evals/queue/item.md"))
-
-                self.assertEqual(owner["owner"], expected)
-
-    def test_a_queue_item_takes_its_own_generated_by_over_a_source_line(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        own_item = self.folder / "own.md"
-        own_item.write_text('---\ntype: "QueueItem"\ngenerated: {"by": "human:x", "at": "2026-11-01"}\n---\n\n'
-                            "Source: ~/agent-evals/queue/item.md\n")
-
-        owner = plan_format.criteria_owner(own_item)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_USER)
-        self.assertIsNone(owner["source"])
-
-    def test_a_human_item_named_after_a_session_item_keeps_the_user_as_owner(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n', slug="session-item")
-        self.queue_item('generated: {"by": "human:x", "at": "2026-11-01"}\n', slug="human-item")
-        ticket = self.ticket("Source: ~/agent-evals/queue/session-item.md\nSource: ~/agent-evals/queue/human-item.md")
-
-        owner = plan_format.criteria_owner(ticket)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_USER)
-        self.assertEqual(owner["source"], "~/agent-evals/queue/human-item.md")
-
-    def test_a_later_queue_source_line_that_names_no_item_is_an_error(self):
-        self.queue_item('generated: {"by": "human:x", "at": "2026-11-01"}\n')
-        ticket = self.ticket("Source: ~/agent-evals/queue/item.md\nSource: ~/agent-evals/queue/missing.md")
-
-        with self.assertRaisesRegex(plan_format.PlanFormatError, r"00-ticket\.md:4: queue file .*missing\.md"):
-            plan_format.criteria_owner(ticket)
-
-    def test_an_unquoted_queue_item_type_is_read_as_a_queue_item(self):
-        own_item = self.folder / "own.md"
-        own_item.write_text('---\ntype: QueueItem\ngenerated: {"by": "claude-code/x", "at": "2026-11-01"}\n---\n\n'
-                            "body\n")
-
-        owner = plan_format.criteria_owner(own_item)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-
-    def test_a_non_queue_source_line_before_the_queue_one_is_skipped(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        owner = plan_format.criteria_owner(
-            self.ticket("Source: user\nSource: ~/agent-evals/queue/item.md"))
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_a_pasted_brief_lane_ticket_with_one_source_line_per_item_is_session_owned(self):
-        # The ticket mirrors the real pasted-brief lane ticket shape: one Source line per queue item, each item
-        # pasted verbatim under its own heading.
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n', slug="a")
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n', slug="b")
-        pasted_item = '---\ntype: "QueueItem"\ngenerated: {"by": "human:x", "at": "2026-11-01"}\n---\n'
-        ticket = self.folder / "00-ticket.md"
-        ticket.write_text(
-            "# Lane brief: x\n\n"
-            "Source: ~/agent-evals/queue/a.md\n"
-            "Source: ~/agent-evals/queue/b.md\n\n"
-            "## Brief (verbatim)\n\n"
-            "Do items a and b.\n"
-            "git -C ~/agent-evals show origin/bench-base:queue/a.md\n\n"
-            f"## Queue item 1 (verbatim)\n\n{pasted_item}\n## Done when\n\n- {CRITERION_TEXT}\n\n"
-            f"## Queue item 2 (verbatim)\n\n{pasted_item}\n## Done when\n\n- {CRITERION_TEXT}\n")
-
-        owner = plan_format.criteria_owner(ticket)
-
-        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_SESSION)
-        self.assertEqual(owner["source"], "~/agent-evals/queue/a.md")
-
-    def test_a_source_outside_the_queue_folder_never_changes_the_owner(self):
+    def test_a_source_that_is_not_an_issue_never_changes_the_owner(self):
         owner = plan_format.criteria_owner(self.ticket("Source: product-specs/a.md"))
 
         self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_USER)
@@ -636,25 +466,6 @@ class CriteriaOwnerTest(unittest.TestCase):
         }
         for name, (source_lines, expected) in cases.items():
             with self.subTest(name):
-                owner = plan_format.criteria_owner(self.ticket(source_lines))
-
-                self.assertEqual(owner["owner"], expected)
-
-    def test_a_ticket_with_queue_and_issue_sources_is_user_owned_when_either_kind_is(self):
-        queue_source = "Source: ~/agent-evals/queue/item.md"
-        issue_source = "Source: https://github.com/acme/widgets/issues/1"
-        cases = {
-            "session queue item beside hitl issue": (
-                "claude-code/x", f"{queue_source}\n{issue_source} labels: hitl", plan_format.CRITERIA_OWNER_USER),
-            "human queue item beside plain issue": (
-                "human:x", f"{queue_source}\n{issue_source}", plan_format.CRITERIA_OWNER_USER),
-            "session queue item beside plain issue": (
-                "claude-code/x", f"{queue_source}\n{issue_source}", plan_format.CRITERIA_OWNER_SESSION),
-        }
-        for name, (author, source_lines, expected) in cases.items():
-            with self.subTest(name):
-                self.queue_item(f'generated: {{"by": "{author}", "at": "2026-11-01"}}\n')
-
                 owner = plan_format.criteria_owner(self.ticket(source_lines))
 
                 self.assertEqual(owner["owner"], expected)
@@ -794,8 +605,7 @@ class CriteriaOwnerTest(unittest.TestCase):
         self.assertEqual(len(failures), 1)
 
     def test_spec_ac_failures_reads_the_owner_of_the_ticket_beside_the_spec(self):
-        self.queue_item('generated: {"by": "claude-code/x", "at": "2026-11-01"}\n')
-        self.ticket("Source: ~/agent-evals/queue/item.md")
+        self.ticket("Source: https://github.com/acme/widgets/issues/1 labels: chore")
         (self.folder / "acceptance-criteria.md").write_text(CRITERIA_WITH_TICKET_NOT_CARRIED)
         spec = self.folder / "spec.md"
         spec.write_text(SPEC_WITH_RULING)

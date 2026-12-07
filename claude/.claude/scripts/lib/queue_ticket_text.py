@@ -1,8 +1,6 @@
-"""queue_ticket_text.py: the text of a lane ticket built from GitHub issues or agent-evals queue items, and the
-read-back that checks it. Owner of that layout. An item, an issue or a ticket that breaks the form raises
-plan_format.PlanFormatError."""
+"""queue_ticket_text.py: the text of a lane ticket built from GitHub issues, and the read-back that checks it. Owner of
+that layout. An issue or a ticket that breaks the form raises plan_format.PlanFormatError."""
 import dataclasses
-import json
 import os
 import pathlib
 import re
@@ -12,7 +10,6 @@ import ci_run
 import plan_format
 import script_utils
 
-TITLE_FORM = 'title: "<text>"'
 TICKET_CRITERIA_HEADING = "## Done when"
 # Line 1 is the title, line 2 is blank, so the first Source line is line 3.
 FIRST_SOURCE_LINE = 3
@@ -88,23 +85,6 @@ def parse_issue_ref(ticket_path, line_number, arg, default_repo):
     return IssueRef(default_repo, int(arg))
 
 
-def queue_item_title(item_path, item_text):
-    """The item's `title:` frontmatter value, JSON-decoded and joined to one line. Raises PlanFormatError naming the
-    file and the form `title: "<text>"` when the key is missing, is not JSON, or holds no text."""
-    expected = f"expected `{TITLE_FORM}`"
-    raw_title = script_utils.frontmatter_value(item_text, "title")
-    if raw_title is None:
-        raise plan_format.PlanFormatError(f"{item_path}: no `title:` frontmatter key; {expected}")
-
-    try:
-        title = json.loads(raw_title)
-    except json.JSONDecodeError as error:
-        raise plan_format.PlanFormatError(f"{item_path}: `title:` is not JSON ({error}); {expected}") from error
-    if not isinstance(title, str) or not title.split():
-        raise plan_format.PlanFormatError(f"{item_path}: `title:` holds no text; {expected}")
-    return " ".join(title.split())
-
-
 def criteria_span(item_path, lines):
     """(start, end) line indexes of the first criteria section `ticket_criteria` reads: the heading to the next heading
     of the same or a higher level, or a `---` rule. `item_context` refuses any other criteria heading."""
@@ -153,28 +133,6 @@ def refuse_reserved_title(item_path, title):
         raise plan_format.PlanFormatError(
             f"{item_path}: the title `{title}` would read as a criteria or comments heading in the ticket; "
             "rename the item")
-
-
-def read_queue_item(ticket_path, line_number, slug):
-    """The queue item `slug` names, for the Source line it gets at `line_number` of the ticket at `ticket_path`.
-    Raises PlanFormatError naming the file when the slug, the item's author, title, criteria or context break the
-    form."""
-    file_name = f"{slug}.md"
-    if not re.fullmatch(plan_format.QUEUE_SLUG_FORM, file_name):
-        raise plan_format.PlanFormatError(
-            f"{ticket_path}:{line_number}: slug `{slug}` is not the queue form "
-            f"`{plan_format.QUEUE_SLUG_FORM}` once `.md` is added")
-
-    source = f"{plan_format.QUEUE_SOURCE_PREFIX}{file_name}"
-    plan_format.queue_item_author(ticket_path, line_number, source)
-
-    item_path = pathlib.Path(source).expanduser()
-    item_text = item_path.read_text()
-    title = queue_item_title(item_path, item_text)
-    refuse_reserved_title(item_path, title)
-    entries = plan_format.ticket_criteria(item_text, str(item_path))
-    criteria = tuple(entry["text"] for entry in entries)
-    return QueueItem(source, title, item_context(item_path, item_text), criteria)
 
 
 def issue_shape_problem(issue):
@@ -316,18 +274,9 @@ def check_comments(ticket_path, text, items):
 
 def check_sources(ticket_path, text, items):
     """Raises PlanFormatError naming each source the ticket text names that no item given owns, and each item's
-    source that it does not name. Issue items are read through plan_format.issue_source_lines (url and labels); queue
-    items through plan_format.named_queue_items."""
-    lines = text.splitlines()
-    is_issue_ticket = all(item.source.startswith(plan_format.ISSUE_URL_PREFIX) for item in items)
-    if is_issue_ticket:
-        source_lines = plan_format.issue_source_lines(lines)
-        found = {plan_format.issue_source_text(url, labels) for _number, url, labels in source_lines}
-        advice = ""
-    else:
-        named_items = plan_format.named_queue_items(lines)
-        found = {plan_format.queue_source_path(value) for _number, value in named_items}
-        advice = " (an item's text may name a queue item only when that item is given too)"
+    source that it does not name. Sources are read through plan_format.issue_source_lines (url and labels)."""
+    source_lines = plan_format.issue_source_lines(text.splitlines())
+    found = {plan_format.issue_source_text(url, labels) for _number, url, labels in source_lines}
     expected = {item.source for item in items}
     if found == expected:
         return
@@ -335,7 +284,7 @@ def check_sources(ticket_path, text, items):
     problems = [f"extra source {source}" for source in sorted(found - expected)]
     problems += [f"missing source {source}" for source in sorted(expected - found)]
     raise plan_format.PlanFormatError(
-        f"{ticket_path}: the sources the ticket names differ from the items given: " + "; ".join(problems) + advice)
+        f"{ticket_path}: the sources the ticket names differ from the items given: " + "; ".join(problems))
 
 
 def checked_owner(ticket_path, text, items):
@@ -349,17 +298,6 @@ def checked_owner(ticket_path, text, items):
         script_utils.write_text_atomically(written, text)
         owner = plan_format.criteria_owner(written)
     return {**owner, "ticket": str(pathlib.Path(ticket_path).resolve())}
-
-
-def read_queue_items(ticket_path, slugs):
-    """The queue items for `slugs`, in the order given. A slug given twice raises PlanFormatError."""
-    seen = set()
-    for slug in slugs:
-        if slug in seen:
-            raise plan_format.PlanFormatError(f"{ticket_path}: slug `{slug}` is given twice")
-        seen.add(slug)
-
-    return [read_queue_item(ticket_path, FIRST_SOURCE_LINE + index, slug) for index, slug in enumerate(slugs)]
 
 
 def read_issue_items(ticket_path, issue_refs, default_repo):
@@ -377,16 +315,13 @@ def read_issue_items(ticket_path, issue_refs, default_repo):
 
 
 def build_ticket(ticket_path, refs, default_repo=None):
-    """(text, owner record) of the ticket for `refs`, in the order given. The refs are all GitHub issues or all queue
-    slugs; mixed kinds, or a ref given twice, raise PlanFormatError."""
-    kinds = {is_issue_ref(ref) for ref in refs}
-    if len(kinds) > 1:
-        raise plan_format.PlanFormatError(
-            f"{ticket_path}: the refs mix GitHub issues and queue slugs; give one kind")
+    """(text, owner record) of the ticket for `refs`, in the order given. A ref that is not a GitHub issue, or an
+    issue given twice, raises PlanFormatError."""
+    for ref in refs:
+        if not is_issue_ref(ref):
+            raise plan_format.PlanFormatError(
+                f"{ticket_path}: `{ref}` is not a GitHub issue; give an issue number, an issue url or `owner/name#n`")
 
-    if kinds == {True}:
-        items = read_issue_items(ticket_path, refs, default_repo)
-    else:
-        items = read_queue_items(ticket_path, refs)
+    items = read_issue_items(ticket_path, refs, default_repo)
     text = ticket_text(items)
     return text, checked_owner(ticket_path, text, items)

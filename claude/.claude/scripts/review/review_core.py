@@ -107,7 +107,7 @@ def diff_summary(scope):
     """The files of a `base_scope` result, the untracked ones, the new ones (untracked or added) and the lines added."""
     return {
         "files": sorted(scope),
-        "new_files": sorted(path for path, entry in scope.items() if entry[1] in ("??", "A")),
+        "new_files": sorted(path for path, entry in scope.items() if entry[1] in review_loop_plan.NEW_FILE_STATUSES),
         "untracked": sorted(path for path, entry in scope.items() if entry[1] == "??"),
         "added_lines": sum(entry[0] for entry in scope.values()),
     }

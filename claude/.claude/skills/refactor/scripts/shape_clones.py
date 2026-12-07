@@ -282,6 +282,11 @@ def read_functions(root_dir):
     paths = script_utils.repo_file_paths(root_dir)
     if paths is None:
         return None
+    return read_path_functions(root_dir, paths)
+
+
+def read_path_functions(root_dir, paths):
+    """FunctionsRead for the Python, TypeScript, Rust and SQL files among `paths`, relative to root_dir."""
     # A tracked file deleted in the work tree is still listed; tree-sitter stops on a missing path.
     paths = [path for path in paths if (Path(root_dir) / path).is_file()]
     shapes, notes = read_python_files(root_dir, [path for path in paths if path.endswith(".py")])

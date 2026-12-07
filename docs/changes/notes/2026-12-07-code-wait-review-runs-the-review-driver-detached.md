@@ -23,6 +23,8 @@ A start while a driver of the repo runs only waits, and says that its flags star
 with the last 20 log lines when the result holds no JSON object, or when the call did not start the driver and the
 result file is older than the pid file.
 
+`scripts/CLAUDE.md` names the owners of the start call: `lib/code_run_names.py` and `lib/fork_review.py` `starts_review`.
+
 `/code` step 5, `/fix` step 1 and `_shared/review-fork-run.md` name that command in place of
 `run_in_background: true` on `review_driver.py`. `/review`, which the main session runs, is unchanged.
 

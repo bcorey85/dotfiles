@@ -46,6 +46,8 @@ NOT_RUN_NO_CHECK = "not run (no check found; the coder's scoped tests stand)"
 # The caller turned the full check off (--skip-gate full-check): no command runs.
 NOT_RUN_CALLER_SKIPPED = "not run (skipped by the caller)"
 NOT_RUN_SETTING_SKIPPED = "not run (skipped by the suites-on-GitHub setting)"
+# The setting skipped the check, and the lint of the changed files, which still runs, failed.
+FAILED_LINT_SETTING_SKIPPED = "failed (lint of the changed files; the suites-on-GitHub setting skipped the rest)"
 # The repo's files give a check, but the changed paths touch none of its parts: nothing to run, nothing missing.
 NOT_RUN_NO_PART = "not run (the change touches no part of the discovered check)"
 NOT_RUN_WRONG_PART_PREFIX = "not run (the check covers "

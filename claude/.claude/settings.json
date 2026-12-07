@@ -181,6 +181,7 @@
     ],
     "defaultMode": "auto"
   },
+  "model": "opus",
   "skillOverrides": {
     "artifact-capabilities": "user-invocable-only",
     "artifact-design": "user-invocable-only",
@@ -283,16 +284,6 @@
           {
             "type": "command",
             "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/stale_citation_gate.py"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|Read|Grep|Glob",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/batch_reads_nudge.py",
-            "timeout": 5
           }
         ]
       },

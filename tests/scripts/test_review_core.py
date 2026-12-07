@@ -15,6 +15,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from toolkit_paths import LIB_DIR, REVIEW_DIR
 
+sys.path.insert(0, str(REVIEW_DIR))
+import guard_removal
+
 SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(REVIEW_DIR / "review_core.py"))
 
 
@@ -325,6 +328,86 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
             self.assertEqual(handle.read(), broken)
         self.assertFalse(os.path.exists(os.path.join(repo, "moved.py")))
         self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
+
+    def test_fix_pass_that_removes_a_transaction_is_put_back_and_stops(self):
+        root, repo = self.make_repo()
+        guarded = (
+            "from django.db import transaction\n\nfrom ledger import write_entry\n\n\n"
+            "def save_order(order):\n    with transaction.atomic():\n        write_entry(order)\n"
+        )
+        write_text(os.path.join(repo, "app.py"), guarded)
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        finding = {"file": "app.py", "line": 7, "severity": "fix", "title": "[smell] transaction.atomic() is redundant",
+                   "detail": "It wraps a single INSERT."}
+        write_findings(fpath, [finding])
+        run_core("record", "--state", state, "--in", fpath)
+
+        unguarded = "from ledger import write_entry\n\n\ndef save_order(order):\n    write_entry(order)\n"
+        write_text(os.path.join(repo, "app.py"), unguarded)
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "fix_removed_guard")
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), guarded)
+        self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
+
+    def test_comment_naming_the_removed_transaction_does_not_pass_the_gate(self):
+        root, repo = self.make_repo()
+        guarded = "def save(order):\n    with transaction.atomic():\n        put(order)\n"
+        write_text(os.path.join(repo, "app.py"), guarded)
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Redundant", "detail": "x"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def save(order):\n    # No atomic block is needed.\n    put(order)\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "fix_removed_guard")
+
+    def test_fix_pass_that_rewrites_a_transaction_passes_the_gate(self):
+        root, repo = self.make_repo()
+        guarded = "def save(order):\n    with transaction.atomic():\n        put(order)\n"
+        write_text(os.path.join(repo, "app.py"), guarded)
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong db", "detail": "x"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        rewritten = 'def save(order):\n    with transaction.atomic(using="ledger"):\n        put(order)\n'
+        write_text(os.path.join(repo, "app.py"), rewritten)
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertNotEqual(ver["next"].get("reason"), "fix_removed_guard")
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), rewritten)
+
+    def test_fix_pass_that_deletes_a_comment_naming_a_row_lock_passes_the_gate(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.ts"), "// select ... for update below\nexport const rows = load();\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.ts", "line": 1, "severity": "fix", "title": "Stale", "detail": "x"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.ts"), "export const rows = load();\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertNotEqual(ver["next"].get("reason"), "fix_removed_guard")
+
+    def test_sqlalchemy_row_lock_and_go_transaction_are_guard_words(self):
+        for line in ("stmt = select(User).with_for_update()", "tx, err := db.BeginTx(ctx, nil)"):
+            with self.subTest(line=line):
+                self.assertTrue(guard_removal.guard_words(line))
 
     def test_put_back_pass_unstages_a_move_the_pass_staged(self):
         root, repo = self.make_repo()

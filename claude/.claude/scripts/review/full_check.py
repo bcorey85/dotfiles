@@ -33,7 +33,9 @@ limit, `not run (CI)` when the machine-local CLAUDE.local.md holds the repo's `F
 the repo's CLAUDE.md the line `Full suite: CI`, and there is no check command,
 or there is one whose every step stays in folders the change does not touch (without that entry or line the result is
 `not run (the check covers <folders>, not <parts>)` and the receipt is not satisfied),
-`not run (skipped by the suites-on-GitHub setting)` when the user's setting leaves the check out, `not run (the change
+`not run (skipped by the suites-on-GitHub setting)` when the user's setting leaves the check out, or `failed (lint of
+the changed files; the suites-on-GitHub setting skipped the rest)` with each linter's output when the repo's linters
+(format_files.lint_problems) fail on the files changed against `--base` in that skipped run, `not run (the change
 touches no part of the discovered check)` when `--base` is given and the paths changed against it touch none of the
 discovered check's parts (no `note:` line follows), `passed (check only; CI runs the full suite)` when that repo's check
 exits 0 with no runner summary or ran no test. A `passed` or `unverified` result is followed by `summary: <the runner
@@ -82,6 +84,7 @@ import check_parts
 import check_scope
 import collision_retry
 import expected_red
+import format_files
 import full_check_receipt
 import gate_env
 import github_run
@@ -106,6 +109,7 @@ from full_check_base import (
     DEFAULT_TIMEOUT_SECONDS,
     ENVIRONMENT_GAP_PREFIX,
     FAILED_EXIT_ZERO,
+    FAILED_LINT_SETTING_SKIPPED,
     FAILED_STEPS_LINE,
     FAULT_NOTES,
     FULL_SUITE_HEADING,
@@ -326,7 +330,9 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     the run is green but behind the tree: then the run goes on as one with no `ci_run` and `details["ci_gate"]` is
     False. With `skipped` (the caller turned the check
     off) or `setting_skipped` no command runs either: a satisfied receipt marked `skipped` (only the review loop's
-    hand-back gate accepts it) and NOT_RUN_CALLER_SKIPPED, or NOT_RUN_SETTING_SKIPPED with `skipped_by: setting`.
+    hand-back gate accepts it) and NOT_RUN_CALLER_SKIPPED, or NOT_RUN_SETTING_SKIPPED with `skipped_by: setting`. A
+    `setting_skipped` run still lints the files changed against `base`: a lint failure is
+    FAILED_LINT_SETTING_SKIPPED with an unsatisfied receipt.
 
     Returns (result, the log's last lines, details). The details hold `summaries` (the
     runner's own summary lines), `changed` (tracked files the command rewrote) and `created` (files it created), all
@@ -366,6 +372,11 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     early = pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, setting_skipped)
     if early is not None:
         early_result, satisfied, is_skipped, skipped_by = early
+        lint_output = ""
+        if skipped_by == full_check_receipt.SKIPPED_BY_SETTING:
+            lint_output = changed_files_lint_output(repo, base)
+        if lint_output:
+            return finish(FAILED_LINT_SETTING_SKIPPED, lint_output, 1)
         return finish(early_result, "", satisfied=satisfied, is_skipped=is_skipped, skipped_by=skipped_by)
 
     if run_id:
@@ -392,6 +403,14 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
 
     result, failure_lines = failed_run_result(repo, base or DEFAULT_DIFF_BASE, exit_code, output, tail)
     return finish(result, failure_lines, exit_code)
+
+
+def changed_files_lint_output(repo, base):
+    """Each failing linter's command and output for the files changed against `base` (HEAD with none), or "" when
+    the repo's linters pass or none applies."""
+    changed = script_utils.changed_files(repo, base or DEFAULT_DIFF_BASE)
+    problems = format_files.lint_problems(str(repo), changed)
+    return "\n".join(f"$ {command}\n{output}" for command, output in problems)
 
 
 def clean_exit_result(verdict, output, tail, has_summaries, in_ci):
@@ -640,6 +659,7 @@ __all__ = [
     "DEFAULT_TIMEOUT_SECONDS",
     "ENVIRONMENT_GAP_PREFIX",
     "FAILED_EXIT_ZERO",
+    "FAILED_LINT_SETTING_SKIPPED",
     "FAILED_STEPS_LINE",
     "FAULT_NOTES",
     "FULL_SUITE_HEADING",

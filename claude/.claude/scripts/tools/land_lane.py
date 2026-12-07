@@ -280,15 +280,20 @@ class LandedPass(NamedTuple):
 
 
 def stop_on_tracked_plan_files(lane, base_ref):
-    """Stop when the lane adds a tracked file under docs/plans/ that `base_ref` lacks, printing the line that removes
-    it from the index. A repo whose base already tracks its plans (agent-evals) lands its plan files."""
-    tracked = land_git_text(lane, "diff", "--name-only", "--diff-filter=A", base_ref, "HEAD", "--", TRACKED_PLANS_DIR)
-    if not tracked:
+    """Stop when the lane adds a tracked file under docs/plans/ and `base_ref` tracks none there, printing the line
+    that removes only the added files from the index. A repo whose base already tracks its plans (agent-evals) lands
+    its plan files."""
+    base_plans = land_git_text(lane, "ls-tree", base_ref, "--", TRACKED_PLANS_DIR)
+    if base_plans:
+        return
+    listed = land_git(lane, "diff", "--name-only", "-z", "--diff-filter=A", base_ref, "HEAD", "--", TRACKED_PLANS_DIR)
+    added = [name for name in listed.stdout.split("\0") if name]
+    if not added:
         return
     quoted = shlex.quote(str(lane))
     raise LandError(
         f"{lane} tracks files under {TRACKED_PLANS_DIR}/; remove them before landing: "
-        f"git -C {quoted} rm -r --cached {TRACKED_PLANS_DIR} && git -C {quoted} commit -m 'untrack {TRACKED_PLANS_DIR}'"
+        f"git -C {quoted} rm -r --cached {shlex.join(added)} && git -C {quoted} commit -m 'untrack {TRACKED_PLANS_DIR}'"
     )
 
 

@@ -633,13 +633,13 @@ class CheckedRowsTest(RowsBase):
 
         self.assertEqual(12, kept[0]["line"])
 
-    def test_an_unparseable_line_stops(self):
-        rows = self.covering({**done_row("AC1"), "line": "abc"})
+    def test_a_line_that_names_a_test_keeps_the_row_at_line_zero(self):
+        rows = self.covering({**done_row("AC1"), "line": "test_a_promise_passes"})
 
-        with self.assertRaises(verifier_rows.CriteriaError) as caught:
-            self.checked(rows)
+        _, (kept, _) = self.checked(rows)
 
-        self.assertIn("is not an integer or a range", str(caught.exception))
+        self.assertEqual(0, kept[0]["line"])
+        self.assertIn("test_a_promise_passes", kept[0]["evidence"])
 
     def test_no_criterion_on_a_ticket_criterion_stops(self):
         rows = self.covering({**done_row("Ticket #1"), "verdict": "no-criterion"})

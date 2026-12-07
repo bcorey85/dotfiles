@@ -309,6 +309,20 @@ class LandLaneTest(LandLaneFixture):
         self.assertIn("rerun: ", finished.stdout)
         self.assertNotIn("Traceback", finished.stderr)
 
+    def test_a_lane_plan_lands_beside_the_plans_the_base_tracks(self):
+        other = self.clone("plans")
+        (other / "docs/plans/other").mkdir(parents=True)
+        self.write(other, "docs/plans/other/plan.md", "# other plan\n")
+        self.git(other, "add", "-A")
+        self.git(other, "commit", "-qm", "other plan")
+        self.git(other, "push", "-q", "origin", "HEAD:master")
+        (self.lane / "docs/plans/mine").mkdir(parents=True)
+        self.lane_commit("docs/plans/mine/plan.md", "# my plan\n")
+        finished = self.land()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        landed_plans = self.git(self.remote, "ls-tree", "-r", "--name-only", "master", "--", "docs/plans")
+        self.assertEqual(landed_plans.splitlines(), ["docs/plans/mine/plan.md", "docs/plans/other/plan.md"])
+
     def test_rejected_push_retries_and_lands_both_commits(self):
         self.lane_commit("lane.txt", "lane\n")
         self.push_from_elsewhere("first.txt", "1\n")

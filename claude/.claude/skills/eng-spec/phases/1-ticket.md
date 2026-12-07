@@ -17,8 +17,8 @@
    **area** touched plus the date, never the change (`invoice-export-0808`, not
    `fix-slow-invoice-export`). `Write` the ticket **verbatim** to
    `00-ticket.md` per the persistence rule in `jira-ticket.md`. When the
-   ticket is one or more files under `~/agent-evals/queue/`, run
-   `python3 ~/.claude/scripts/tools/queue_ticket.py <task dir>/00-ticket.md <slug>...`
+   ticket is one or more GitHub issues, run
+   `python3 ~/.claude/scripts/tools/queue_ticket.py <task dir>/00-ticket.md <issue>...`
    in place of that `Write`; a ticket already there stays as it is.
 
 4. **Prior work** (Jira tickets only; skip a queue ticket). Run `python3 ~/.claude/skills/escape/scripts/prod_escape.py candidate <task dir>/00-ticket.md --kind <Jira issuetype> --self <ticket key>`

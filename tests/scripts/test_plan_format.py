@@ -767,6 +767,48 @@ class CriteriaOwnerTest(unittest.TestCase):
 
         self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_PLAN)
 
+    def test_a_ticket_from_issues_is_user_owned_when_any_issue_carries_hitl_else_session(self):
+        issue = "Source: https://github.com/acme/widgets/issues/{n}{labels}"
+        cases = {
+            "hitl": (issue.format(n=1, labels=" labels: hitl, method"), plan_format.CRITERIA_OWNER_USER),
+            "no hitl": (issue.format(n=1, labels=" labels: chore"), plan_format.CRITERIA_OWNER_SESSION),
+            "no labels": (issue.format(n=1, labels=""), plan_format.CRITERIA_OWNER_SESSION),
+            "one hitl among several": (issue.format(n=1, labels=" labels: chore") + "\n"
+                                       + issue.format(n=2, labels=" labels: hitl") + "\n"
+                                       + issue.format(n=3, labels=""), plan_format.CRITERIA_OWNER_USER),
+        }
+        for name, (source_lines, expected) in cases.items():
+            with self.subTest(name):
+                owner = plan_format.criteria_owner(self.ticket(source_lines))
+
+                self.assertEqual(owner["owner"], expected)
+
+    def test_a_ticket_with_queue_and_issue_sources_is_user_owned_when_either_kind_is(self):
+        queue_source = "Source: ~/agent-evals/queue/item.md"
+        issue_source = "Source: https://github.com/acme/widgets/issues/1"
+        cases = {
+            "session queue item beside hitl issue": (
+                "claude-code/x", f"{queue_source}\n{issue_source} labels: hitl", plan_format.CRITERIA_OWNER_USER),
+            "human queue item beside plain issue": (
+                "human:x", f"{queue_source}\n{issue_source}", plan_format.CRITERIA_OWNER_USER),
+            "session queue item beside plain issue": (
+                "claude-code/x", f"{queue_source}\n{issue_source}", plan_format.CRITERIA_OWNER_SESSION),
+        }
+        for name, (author, source_lines, expected) in cases.items():
+            with self.subTest(name):
+                self.queue_item(f'generated: {{"by": "{author}", "at": "2026-11-01"}}\n')
+
+                owner = plan_format.criteria_owner(self.ticket(source_lines))
+
+                self.assertEqual(owner["owner"], expected)
+
+    def test_a_ticket_from_issues_with_no_criteria_is_plan_owned_even_with_hitl(self):
+        source = "Source: https://github.com/acme/widgets/issues/1 labels: hitl"
+
+        owner = plan_format.criteria_owner(self.ticket(source, criteria=False))
+
+        self.assertEqual(owner["owner"], plan_format.CRITERIA_OWNER_PLAN)
+
     def test_a_ticket_with_a_misnamed_criteria_heading_still_raises(self):
         ticket = self.folder / "00-ticket.md"
         ticket.write_text("# T-1\n\n## Acceptance notes\n\n- x\n")

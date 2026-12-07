@@ -91,7 +91,7 @@ def _ac_reference_failure(criterion_id, where, criteria, criteria_name, nearby):
             f"`ticket {criterion_id}`, or name the criterion's behavior beside it")
 
 
-# The ticket's acceptance criteria. verify-prep, verify-log and the plan check all read them through ticket_criteria.
+# The ticket's acceptance criteria. The plan check and lib/verifier_rows.py read them through ticket_criteria.
 # `Done when` is the heading a queue item writes its criteria under, as bullets or as prose paragraphs.
 DONE_WHEN = r"done\s+when"
 # The criteria headings as the errors name them; keep in step with AC_HEADING.
@@ -100,6 +100,42 @@ AC_HEADING = re.compile(rf"^(#{{2,3}})\s+(?:acceptance(?:\s+criteria)?|requireme
 DONE_WHEN_HEADING = re.compile(rf"^#{{2,3}}\s+{DONE_WHEN}\s*:?\s*$", re.I)
 AC_HEADING_LOOSE = re.compile(rf"^(#{{2,3}})\s+(?:acceptance|requirements|{DONE_WHEN})\b", re.I)
 LISTITEM = re.compile(r"^(\s*)(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$")
+DONE_WHEN_LINE = re.compile(rf"^(?:-\s+)?(?:\*\*{DONE_WHEN}:\*\*|{DONE_WHEN}:)\s*(.*)$", re.I)
+LIFTED_HEADING = "## Done when"
+
+
+def lift_done_when(body_text):
+    """The body with each line that starts `Done when:` or `**Done when:**` (after an optional `- `) turned into a
+    `## Done when` heading. The text after the colon becomes the first `- ` item and the `- ` items that directly
+    follow stay under it; the block ends at the first other non-blank line, and each block moves after the rest of the
+    body so later prose stays in the context. A body that already has a criteria heading comes back unchanged."""
+    lines = body_text.splitlines()
+    if any(AC_HEADING.match(line) for line in lines):
+        return body_text
+
+    rest = []
+    blocks = []
+    position = 0
+    while position < len(lines):
+        line = lines[position]
+        position += 1
+        match = DONE_WHEN_LINE.match(line)
+        if not match:
+            rest.append(line)
+            continue
+        block = [LIFTED_HEADING]
+        first_item = match.group(1).strip()
+        if first_item:
+            block.append(f"- {first_item}")
+        while position < len(lines) and lines[position].startswith("- "):
+            block.append(lines[position])
+            position += 1
+        blocks.append(block)
+
+    lifted = list(rest)
+    for block in blocks:
+        lifted.extend(["", *block])
+    return "\n".join(lifted)
 
 
 # The plan-wide test rules. The review loop hands this section to the test reviewer beside the phase.
@@ -161,7 +197,7 @@ def no_criteria_message(name):
 
 def criteria_file_failure(text, name=CRITERIA_FILE_NAME):
     """Why acceptance-criteria.md text does not parse, or None when parse_criteria_file reads at least one id from
-    it. The check the plan check and verify-prep both stand on: a numbered or unbolded list holds no id."""
+    it. The check the plan check and lib/verifier_rows.py both stand on: a numbered or unbolded list holds no id."""
     try:
         entries, manual_entries = parse_criteria_file(text, name)
     except PlanFormatError as error:
@@ -329,7 +365,7 @@ def ticket_criteria(ticket_text, name="ticket"):
     return [{"number": n, "label": f"Ticket #{n}", "text": text} for n, text in enumerate(items, 1)]
 
 
-# The ticket's comments. A comment can add or change a criterion, so verify-prep lists each one as a label.
+# The ticket's comments. A comment can add or change a criterion, so the verifier's dispatch lists each one as a label.
 COMMENTS_HEADING = re.compile(r"^(#{2,3})\s+comments\s*:?\s*$", re.I)
 COMMENTS_FIELD = re.compile(r"^[*_]*comments:?[*_]*:?\s*(.*)$", re.I)
 COMMENT_LABEL = "Comment #"
@@ -406,6 +442,23 @@ CRITERIA_OWNER_RULES = {
 QUEUE_SOURCE_PREFIX = "~/agent-evals/queue/"
 QUEUE_SLUG_FORM = r"[a-z0-9-]+\.md"
 QUEUE_SOURCE_FORM = re.compile(rf"^{re.escape(QUEUE_SOURCE_PREFIX)}{QUEUE_SLUG_FORM}(?: .*)?$")
+ISSUE_URL_PREFIX = "https://github.com/"
+ISSUE_URL_PATTERN = rf"{re.escape(ISSUE_URL_PREFIX)}(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)/issues/(?P<number>\d+)"
+ISSUE_URL_REF = re.compile(rf"^{ISSUE_URL_PATTERN}$")
+ISSUE_SOURCE_FORM = re.compile(rf"^{ISSUE_URL_PATTERN}(?: labels: (?P<labels>.+))?$")
+ISSUE_HITL_LABEL = "hitl"
+
+
+def issue_url(repo, number):
+    """The url of issue `number` in `repo` (`owner/name`)."""
+    return f"{ISSUE_URL_PREFIX}{repo}/issues/{number}"
+
+
+def issue_source_text(url, label_names):
+    """The text after `Source: ` for an issue: its url, then `labels: a, b` when it has labels."""
+    if not label_names:
+        return url
+    return f"{url} labels: {', '.join(label_names)}"
 SOURCE_LINE = re.compile(r"^(?:-\s+)?source:\s*(.*)$", re.I)
 GENERATED_FORM = 'generated: {"by": "<author>", ...}'
 HUMAN_AUTHOR_PREFIX = "human:"
@@ -441,6 +494,25 @@ def queue_source_lines(ticket_lines):
         if value.startswith(QUEUE_SOURCE_PREFIX):
             queue_sources.append((number, value))
     return queue_sources
+
+
+def issue_source_lines(ticket_lines):
+    """(line number, issue url, label names) of each of the ticket's `Source:` lines that holds a GitHub issue url in
+    the ISSUE_SOURCE_FORM, in ticket order; the labels come from the trailing `labels: a, b`, and are empty without
+    it."""
+    issue_sources = []
+    for number, line in enumerate(ticket_lines, 1):
+        source = SOURCE_LINE.match(line.strip())
+        if not source:
+            continue
+        form = ISSUE_SOURCE_FORM.match(source.group(1).strip())
+        if not form:
+            continue
+        url = issue_url(f"{form['owner']}/{form['repo']}", form["number"])
+        label_text = form["labels"] or ""
+        labels = tuple(name.strip() for name in label_text.split(",") if name.strip())
+        issue_sources.append((number, url, labels))
+    return issue_sources
 
 
 def queue_path_mentions(ticket_lines):
@@ -547,15 +619,33 @@ def queue_sources_owner(ticket_path, ticket_name, queue_sources):
     return owner_record(ticket_path, first_owner, first_source)
 
 
+def issue_sources_owner(ticket_path, ticket_text, issue_sources):
+    """The owner record for a ticket with GitHub issue `Source:` lines: `plan` when the ticket holds no criteria
+    heading, else `user` (with `source` the first issue that carries the `hitl` label) when any issue carries it,
+    else `session` (with `source` the first issue)."""
+    try:
+        ticket_criteria(ticket_text, str(ticket_path))
+    except NoCriteriaHeadingError:
+        return owner_record(ticket_path, CRITERIA_OWNER_PLAN, None)
+
+    for _number, url, labels in issue_sources:
+        if ISSUE_HITL_LABEL in labels:
+            return owner_record(ticket_path, CRITERIA_OWNER_USER, url)
+
+    first_url = issue_sources[0][1]
+    return owner_record(ticket_path, CRITERIA_OWNER_SESSION, first_url)
+
+
 def criteria_owner(ticket_path, ticket_text=None):
     """{"owner", "ticket", "source", "rule"} for the ticket's criteria. A ticket that is itself a queue item
     (frontmatter `type: "QueueItem"`) takes its own `generated.by` the same way, with `source` None. A ticket with
     queue `Source:` lines, or an existing queue item path named anywhere in the text that no `Source:` line names,
     checks every one, `Source:` lines first: it is `user`, with `source` the first one a `human:` author wrote, when
-    any named item has a `human:` `generated.by`, else `session` with `source` the first one. Without either, a
+    any named item has a `human:` `generated.by`, else `session` with `source` the first one. A ticket with GitHub
+    issue `Source:` lines is read by issue_sources_owner; when both kinds appear, `user` wins. Without either, a
     ticket with no criteria heading is `plan`, and any other ticket is `user`.
-    A `Source:` line outside the queue folder never changes the owner. Raises PlanFormatError on a queue line the
-    item cannot back, a queue item with no readable `generated.by`, and on a ticket the criteria reader cannot parse.
+    A `Source:` line that is neither a queue path nor an ISSUE_SOURCE_FORM url never changes the owner.
+    Raises PlanFormatError on a queue line the item cannot back, a queue item with no readable `generated.by`, and on a ticket the criteria reader cannot parse.
     `ticket_text` is the ticket's text when the caller already holds it; None reads the file."""
     ticket_name = str(ticket_path)
     if ticket_text is None:
@@ -566,9 +656,21 @@ def criteria_owner(ticket_path, ticket_text=None):
         author = queue_text_author(where, "queue item", ticket_text)
         return owner_record(ticket_path, author_owner(author), None)
 
-    named_items = named_queue_items(ticket_text.splitlines())
+    ticket_lines = ticket_text.splitlines()
+    queue_record = None
+    named_items = named_queue_items(ticket_lines)
     if named_items:
-        return queue_sources_owner(ticket_path, ticket_name, named_items)
+        queue_record = queue_sources_owner(ticket_path, ticket_name, named_items)
+    if queue_record is not None and queue_record["owner"] == CRITERIA_OWNER_USER:
+        return queue_record
+
+    issue_sources = issue_source_lines(ticket_lines)
+    if issue_sources:
+        issue_record = issue_sources_owner(ticket_path, ticket_text, issue_sources)
+        if queue_record is None or issue_record["owner"] == CRITERIA_OWNER_USER:
+            return issue_record
+    if queue_record is not None:
+        return queue_record
 
     try:
         ticket_criteria(ticket_text, ticket_name)

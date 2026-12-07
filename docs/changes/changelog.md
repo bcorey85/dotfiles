@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1522 changes
+1523 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -88,6 +88,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Drop the git commit -n deny globs that git-discipline-gate already covers](notes/2026-12-06-drop-the-git-commit-n-deny-globs-that-git.md) [script/git-discipline-gate] settings.json no longer denies `git commit -n` by glob; git-discipline-gate denies skipped hooks in a main checkout and judges a linked worktree by its skips_hooks rule.
 * [pre-commit drops the dead toolkit_drift check](notes/2026-12-06-pre-commit-drops-the-dead-toolkit-drift-check.md) [script/pre-commit] The dotfiles pre-commit hook drops its toolkit_drift.py block, which printed not found on every rule-text commit since agent-evals archived the script.
 * [land_queue_close.py is deleted with the MD queue it closed](notes/2026-12-06-land-queue-close-py-is-deleted-with-the-md-queue.md) [script/land-lane, script/merge-gate] land_queue_close.py is deleted: land_lane.py and merge_gate.py no longer try to close agent-evals queue items after a landing, because the MD queue and build_queue.py it called are archived.
 * [Delete the old review loop modules, tests, and dead gate imports](notes/2026-12-06-delete-old-review-loop-modules-and-update-callers.md) [script/review-core, script/code-wait, script/code-relay, script/git-discipline-gate, script/fork-write-scope] Deletes 63 unreachable old-loop modules (61 under review/, code_review_start.py, waiting_review_launch.py) and their 35 test files, and updates surviving callers and gates.

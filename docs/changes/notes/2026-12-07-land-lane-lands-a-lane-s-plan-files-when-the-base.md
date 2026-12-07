@@ -23,7 +23,7 @@ session report
 
 ## Result
 
-A lane in a repo whose base tracks plans lands its plan beside the others. The printed line can no longer untrack another lane's plan.
+A lane in a repo whose base tracks plans lands its plan beside the others. The stop, and so its untrack line, no longer shows in a repo whose base tracks plans, which is where the line untracked other work's plans.
 
 ## Watch
 

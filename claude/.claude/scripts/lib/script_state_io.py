@@ -566,6 +566,14 @@ def xdg_state_home():
     return pathlib.Path(state_home)
 
 
+def xdg_cache_home():
+    """`$XDG_CACHE_HOME` as a path, or `~/.cache` when it is unset, empty or relative."""
+    cache_home = os.environ.get("XDG_CACHE_HOME")
+    if not cache_home or not os.path.isabs(cache_home):
+        return pathlib.Path.home() / ".cache"
+    return pathlib.Path(cache_home)
+
+
 def state_file_path(state_dir, name, suffix):
     """`name` plus `suffix` in `state_dir`, with every character outside letters, digits, dot, dash and underscore in
     `name` replaced by an underscore, so an id from a hook event or a branch name is one safe file name."""

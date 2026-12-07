@@ -40,7 +40,7 @@ class StoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        patch = mock.patch.dict(os.environ, {"XDG_STATE_HOME": self.tmp.name})
+        patch = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": self.tmp.name})
         patch.start()
         self.addCleanup(patch.stop)
         self.run_id = store.new_run_id()

@@ -1,0 +1,46 @@
+#!/bin/bash
+# agy replaces its settings.json symlink with a real file on every save; fold that file back into
+# the dotfiles copy, dropping $HOME entries and trustedWorkspaces, and re-link it.
+set -e
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+print_success() { echo -e "${GREEN}✓${NC} $1"; }
+print_error() { echo -e "${RED}✗${NC} $1"; }
+print_info() { echo -e "${YELLOW}→${NC} $1"; }
+
+DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
+REPO_FILE="$DOTFILES_DIR/gemini/.gemini/antigravity-cli/settings.json"
+LIVE_FILE="$HOME/.gemini/antigravity-cli/settings.json"
+
+if [ -L "$LIVE_FILE" ] || [ ! -e "$LIVE_FILE" ]; then
+    exit 0
+fi
+
+if ! command -v jq &>/dev/null; then
+    print_error "agy-settings-fold needs jq; $LIVE_FILE stays a real file"
+    exit 1
+fi
+
+print_info "Folding the live agy settings.json into $REPO_FILE..."
+
+merged="$(jq --slurp --arg home "$HOME" '
+    .[0] as $repo
+    | .[1] as $live
+    | ($repo * $live)
+    | del(.trustedWorkspaces)
+    | reduce ("allow", "deny", "ask") as $list (.;
+        . as $settings
+        | (($repo.permissions[$list] // []) + ($live.permissions[$list] // []))
+        | map(select(contains($home) | not))
+        | unique as $rules
+        | if $rules == [] then $settings | del(.permissions[$list]) else $settings | .permissions[$list] = $rules end)
+' "$REPO_FILE" "$LIVE_FILE")"
+
+printf '%s\n' "$merged" > "$REPO_FILE"
+mv "$LIVE_FILE" "$LIVE_FILE.backup.$(date +%Y%m%d_%H%M%S)"
+stow -d "$DOTFILES_DIR" -t "$HOME" -R gemini
+print_success "agy settings.json folded and re-linked; review the diff in $DOTFILES_DIR"

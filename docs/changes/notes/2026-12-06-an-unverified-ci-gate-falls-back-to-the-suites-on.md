@@ -22,7 +22,7 @@ transcript read: a lane's /code review with `--ci-gate` ended twice on `no passe
 
 ## Result
 
-The review's check step reads `not run (suites-on-GitHub setting)` once the tree moves past the named run, and credit follows the setting's path: recorded on a clean end, and at the round cap after a green GitHub run on the pushed head.
+The review's check step reads `not run (skipped by the suites-on-GitHub setting)` once the tree moves past the named run, and credit follows the setting's path: recorded on a clean end, and at the round cap after a green GitHub run on the pushed head.
 
 ## Watch
 

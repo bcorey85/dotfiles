@@ -519,6 +519,8 @@ def drive_review(
     resume=False,
     findings_path=None,
 ):
+    if resume and notes and os.path.exists(state_path):
+        run_core("set-notes", "--state", state_path, "--notes", notes)
     action = start_action(
         harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path
     )

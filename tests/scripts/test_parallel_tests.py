@@ -214,7 +214,7 @@ CRASHING_TEST = RECORDING_TEST.replace("    def test_c(self):\n        self.reco
 STALLING_TEST = RECORDING_TEST.replace("    def test_c(self):\n        self.record()",
                                        "    def test_c(self):\n        if type(self).__name__ == 'SecondTest':\n"
                                        "            import time\n            time.sleep(60)\n        self.record()")
-# Two tests: with four processes, two of them take no test.
+# Two tests: with three processes, one of them takes no test.
 TWO_TESTS = """import unittest
 
 
@@ -237,7 +237,7 @@ else:
         def test_only_one_process_sees(self):
             pass
 """
-SHARDED_NAME = "test_review_loop_script.py"
+SHARDED_NAME = "test_git_discipline_gate.py"
 
 
 class ShardedFileTest(unittest.TestCase):
@@ -263,52 +263,52 @@ class ShardedFileTest(unittest.TestCase):
         self.assertEqual(0, finished.returncode, finished.stdout + finished.stderr)
         return finished.stdout, test_ids, process_ids
 
-    def assert_all_eight_ran_once_in_four_processes(self, stdout, test_ids, process_ids):
-        expected_ids = sorted(f"test_review_loop_script.{class_name}.test_{letter}"
+    def assert_all_eight_ran_once_in_three_processes(self, stdout, test_ids, process_ids):
+        expected_ids = sorted(f"test_git_discipline_gate.{class_name}.test_{letter}"
                               for class_name in ("FirstTest", "SecondTest") for letter in "abcd")
         self.assertEqual(expected_ids, test_ids)
-        self.assertEqual(4, len(process_ids), "the file did not run as four processes")
-        self.assertRegex(stdout, r"test_review_loop_script\.py +8 tests .* OK")
+        self.assertEqual(3, len(process_ids), "the file did not run as three processes")
+        self.assertRegex(stdout, r"test_git_discipline_gate\.py +8 tests .* OK")
         self.assertIn("8 tests in 1 files", stdout)
 
-    def test_the_review_loop_test_file_runs_in_several_processes_and_each_test_runs_once(self):
+    def test_the_sharded_test_file_runs_in_several_processes_and_each_test_runs_once(self):
         stdout, test_ids, process_ids = self.run_suite(SHARDED_NAME)
 
-        self.assert_all_eight_ran_once_in_four_processes(stdout, test_ids, process_ids)
+        self.assert_all_eight_ran_once_in_three_processes(stdout, test_ids, process_ids)
 
     def test_a_run_that_names_only_the_sharded_file_still_runs_every_test_of_it(self):
         stdout, test_ids, process_ids = self.run_suite(SHARDED_NAME, arguments=[SHARDED_NAME])
 
-        self.assert_all_eight_ran_once_in_four_processes(stdout, test_ids, process_ids)
+        self.assert_all_eight_ran_once_in_three_processes(stdout, test_ids, process_ids)
 
     def test_one_process_that_crashes_fails_the_file(self):
         finished, test_ids, _ = self.run_runner(SHARDED_NAME, CRASHING_TEST)
 
         self.assertEqual(1, finished.returncode, finished.stdout)
-        self.assertRegex(finished.stdout, r"test_review_loop_script\.py .* FAIL")
-        self.assertNotIn("test_review_loop_script.SecondTest.test_c", test_ids)
+        self.assertRegex(finished.stdout, r"test_git_discipline_gate\.py .* FAIL")
+        self.assertNotIn("test_git_discipline_gate.SecondTest.test_c", test_ids)
         self.assertIn("1 failed", finished.stdout)
 
     def test_one_process_past_the_limit_fails_the_file_and_names_the_process(self):
         finished, _, _ = self.run_runner(SHARDED_NAME, STALLING_TEST, limit_seconds=10)
 
         self.assertEqual(1, finished.returncode, finished.stdout)
-        self.assertRegex(finished.stdout, r"test_review_loop_script\.py .* FAIL")
-        self.assertIn("test_review_loop_script.py timed out after 10s and was killed (process 3 of 4)",
+        self.assertRegex(finished.stdout, r"test_git_discipline_gate\.py .* FAIL")
+        self.assertIn("test_git_discipline_gate.py timed out after 10s and was killed (process 1 of 3)",
                       finished.stdout)
 
     def test_a_process_that_takes_no_test_fails_the_file(self):
         finished, _, _ = self.run_runner(SHARDED_NAME, TWO_TESTS)
 
         self.assertEqual(1, finished.returncode, finished.stdout)
-        self.assertRegex(finished.stdout, r"test_review_loop_script\.py +2 tests .* FAIL")
+        self.assertRegex(finished.stdout, r"test_git_discipline_gate\.py +2 tests .* FAIL")
         self.assertIn("ran no test", finished.stdout)
 
     def test_processes_that_load_different_numbers_of_tests_fail_the_file(self):
         finished, _, _ = self.run_runner(SHARDED_NAME, UNEVEN_TEST)
 
         self.assertEqual(1, finished.returncode, finished.stdout)
-        self.assertRegex(finished.stdout, r"test_review_loop_script\.py .* FAIL")
+        self.assertRegex(finished.stdout, r"test_git_discipline_gate\.py .* FAIL")
         self.assertIn("its processes loaded different numbers of tests: [8, 9]", finished.stdout)
 
     def test_a_file_with_no_shard_entry_runs_in_one_process(self):

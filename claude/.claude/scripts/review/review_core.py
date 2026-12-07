@@ -6,8 +6,9 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
 
   start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
           [--plan PATH --phase N]
+  set-notes --state FILE --notes TEXT      replace the saved run notes (a resumed run's new feedback)
   record  --state FILE --in FINDINGS_JSON
-  rule    --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT]
+  rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT]
   verify  --state FILE [--skipped SKIPS_JSON]
   check-final --state FILE
   status  --state FILE
@@ -836,6 +837,14 @@ def command_escape(args):
     return 0
 
 
+def command_set_notes(args):
+    state = load_state(args.state)
+    state["notes"] = args.notes
+    save_state(args.state, state)
+    print(json.dumps({"notes": args.notes}, indent=2))
+    return 0
+
+
 def aikido_reply(state, target):
     """The reply text for one Aikido comment: fixed, ignored with the skip or ruling reason, or not fixed."""
     loop_end = state.get("done_reason") or state["phase"]
@@ -926,6 +935,11 @@ def main(argv=None):
     p_start.add_argument("--plan", default=None, help="repo-relative plan path: reviewers get its brief and rulings")
     p_start.add_argument("--phase", default=None, help="the plan phase under review")
     p_start.set_defaults(func=command_start)
+
+    p_notes = sub.add_parser("set-notes", help="replace the run notes the reviewers and fixers read")
+    p_notes.add_argument("--state", required=True)
+    p_notes.add_argument("--notes", required=True)
+    p_notes.set_defaults(func=command_set_notes)
 
     p_record = sub.add_parser("record", help="validate and record reviewer findings JSON")
     p_record.add_argument("--state", required=True)

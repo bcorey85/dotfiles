@@ -298,8 +298,9 @@ def skip_outcome(skipped, setting_skipped):
 def pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped):
     """(result, satisfied, is_skipped, skipped_by) when no check command should run, else None."""
     if ci_run:
-        # Fail closed: the receipt is satisfied only when lib/ci_run.py finds that the run verifies the tree. A fix
-        # round leaves the named run behind the tree; with the setting on, that tree gets the setting's skip.
+        # With the suites-on-GitHub setting off this fails closed: the receipt is satisfied only when lib/ci_run.py
+        # finds that the run verifies the tree. With it on, an unverified run (a fix round leaves it behind the tree)
+        # falls back to the setting's skip.
         not_verified = unverified_reason(repo, ci_run, log)
         if not not_verified or not setting_skipped:
             return caller_ci_result(ci_run, not_verified), not not_verified, False, ""

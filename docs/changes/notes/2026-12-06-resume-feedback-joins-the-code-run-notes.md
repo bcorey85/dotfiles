@@ -6,7 +6,7 @@ description: "A /code resume appends its feedback to run-notes.txt, so the revie
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-06T21:50:40-06:00"}
 seq: 39
 kind: "fix"
-components: ["skill/code"]
+components: ["skill/code", "script/review-core", "script/review-driver"]
 evidence: ["transcript read", "rule meter"]
 watches: []
 test: ""
@@ -15,7 +15,7 @@ unmeasured: "One run per cell, Opus only, a reply-graded scenario (the fork list
 
 ## Change
 
-The Resume paragraph of `skills/code/SKILL.md` now appends any resume feedback, word for word, to `<run folder>/run-notes.txt`. Step 5 already passes that file to `review_driver.py --notes-file`, so the `--rule-asks` ruler sees it as caller notes.
+The Resume paragraph of `skills/code/SKILL.md` now appends any resume feedback, word for word, to `<run folder>/run-notes.txt`. Step 5 passes that file to `review_driver.py --notes-file`; a `--resume` run now writes those notes into the review state (`review_core.py set-notes`), so the `--rule-asks` ruler, reviewers and fixers see them on a resumed review too.
 
 ## Evidence
 

@@ -13,6 +13,7 @@ from unittest import mock
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import plan_impact
 
 module_spec = importlib.util.spec_from_file_location("code_wait", toolkit_paths.CODE_DIR / "code_wait.py")
 code_wait = importlib.util.module_from_spec(module_spec)
@@ -75,13 +76,19 @@ class WaitAgentTest(unittest.TestCase):
         cwd_patcher.start()
         self.addCleanup(cwd_patcher.stop)
 
-    def write_transcript(self, records, finished=None):
+    def write_transcript(self, records, finished=None, agent_type=None):
         subagents = self.projects / "proj/session/subagents"
         subagents.mkdir(parents=True)
         transcript = subagents / f"agent-{AGENT_ID}.jsonl"
         transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
+        if finished is None and agent_type is None:
+            return
+        meta = {}
         if finished is not None:
-            transcript.with_suffix(".meta.json").write_text(json.dumps({"finished": finished}))
+            meta["finished"] = finished
+        if agent_type is not None:
+            meta["agentType"] = agent_type
+        transcript.with_suffix(".meta.json").write_text(json.dumps(meta))
 
     def append_records(self, records):
         transcript = self.projects / f"proj/session/subagents/agent-{AGENT_ID}.jsonl"
@@ -231,7 +238,45 @@ class WaitAgentTest(unittest.TestCase):
 
         self.assertEqual(self.wait().strip(), later_text)
 
+    def test_a_non_coder_report_that_only_says_yes_prints_as_before(self):
+        yes_report = f"{REPORT}\nPLAN-IMPACT: yes"
+        self.write_transcript(handback_records(yes_report), agent_type="reviewer")
 
+        output = self.wait()
+
+        self.assertEqual(output.strip(), yes_report)
+        self.assertNotIn(code_wait.PLAN_IMPACT_REFUSED, output)
+
+    def test_a_coder_report_that_only_says_yes_is_asked_once_then_stops(self):
+        yes_report = f"{REPORT}\nPLAN-IMPACT: yes"
+        self.write_transcript(handback_records(yes_report), agent_type="coder")
+
+        first = self.wait()
+
+        self.assertIn(code_wait.PLAN_IMPACT_REFUSED, first)
+        self.assertIn(plan_impact.FIXED_FORM, first)
+        self.assertNotIn(code_wait.PLAN_IMPACT_STOP, first)
+        resume = {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "Send the block."}}
+        self.append_records([resume, *handback_records(yes_report, "toolu_2")])
+
+        second = self.wait()
+
+        stop_lines = [line for line in second.splitlines() if line.startswith(code_wait.PLAN_IMPACT_STOP)]
+        self.assertEqual(len(stop_lines), 1)
+        self.assertIn(f"agent-{AGENT_ID}.jsonl", stop_lines[0])
+        self.assertNotIn("PLAN-IMPACT-RECORDS:", second)
+
+    def test_a_coder_report_that_reads_prints_the_records_line_and_is_not_marked_asked(self):
+        none_report = f"{REPORT}\nPLAN-IMPACT: none"
+        self.write_transcript(handback_records(none_report), agent_type="coder")
+
+        output = self.wait()
+
+        record_lines = [line for line in output.splitlines() if line.startswith("PLAN-IMPACT-RECORDS:")]
+        self.assertEqual(record_lines, [plan_impact.records_line(plan_impact.read(none_report))])
+        self.assertNotIn(code_wait.PLAN_IMPACT_REFUSED, output)
+        record = json.loads(code_wait.printed_report_file(AGENT_ID).read_text())
+        self.assertIs(record[code_wait.PLAN_IMPACT_ASKED_KEY], False)
 
 
 if __name__ == "__main__":

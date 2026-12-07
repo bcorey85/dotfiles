@@ -1,0 +1,33 @@
+---
+type: "Change"
+change_type: "changed"
+title: "One strict PLAN-IMPACT reader replaces the prose regexes"
+description: "One strict PLAN-IMPACT reader; code_wait asks a coder once for a missing block, then stops."
+generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-06T19:53:15-06:00"}
+seq: 32
+kind: "fix"
+components: ["shared/plan-impact", "script/code-wait", "script/coder-report", "skill/code", "skill/coder-core"]
+evidence: ["census"]
+watches: []
+test: "tests/scripts/test_code_wait.py::WaitAgentTest.test_a_coder_report_that_only_says_yes_is_asked_once_then_stops"
+---
+
+## Change
+
+`lib/plan_impact.py` reads a PLAN-IMPACT block with fixed keys and refuses any other shape, quoting the fixed form. `code_wait.py agent` reads each coder report with it: records print as `PLAN-IMPACT-RECORDS:`, an unreadable report is sent back to the coder once (`PLAN-IMPACT-REFUSED:`), and a second refusal prints `PLAN-IMPACT-STOP:` and records nothing. The /code and coder-core prompts teach the one form. The old readers in coder_report.py stay until a later phase.
+
+## Evidence
+
+census: 6892 coder hand-back reports in the local transcripts, old `coder_report.plan_impact_block` against new `plan_impact.read`. Old block and new records 151; old block and new refuses 40; old fallback and new refuses 73; old None and new records 0; old None and new refuses 472; old None and new `[]` 6156. The first ten old-None refusals are lines that open with `PLAN-IMPACT:` and read `none.`, `none found.` or `none` followed by prose; none is a mid-sentence mention.
+
+## Result
+
+A coder report holding only `PLAN-IMPACT: yes` is asked once for its block; a second such report stops the run.
+
+## Watch
+
+unmeasured: the prompt wording only states the fixed format; no intake metric reads it.
+
+## Back-out
+
+-

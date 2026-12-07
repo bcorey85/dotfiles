@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1021 fix notes
+1022 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -36,8 +36,8 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/shell-command | 21 | 2 |
 | skill/review | 20 | 2 |
 | script/code-review-start | 19 | 2 |
+| script/code-wait | 18 | 2 |
 | script/verify-log | 18 | 3 |
-| script/code-wait | 17 | 1 |
 | script/inline-interpreter-hint | 17 | 1 |
 | script/review-launch | 17 | 0 |
 | script/criteria-dry-run | 15 | 0 |
@@ -206,6 +206,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/code-run-names | 1 | 0 |
 | script/code-step-gates | 1 | 0 |
 | script/code-stop-record | 1 | 0 |
+| script/coder-report | 1 | 1 |
 | script/commit-pathspec | 1 | 0 |
 | script/cut-off-turn | 1 | 0 |
 | script/deny-rule-check | 1 | 0 |

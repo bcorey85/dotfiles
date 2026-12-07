@@ -80,15 +80,15 @@ Lead your report with:
 
 ```
 PLAN-IMPACT:
-  assumed: <what the plan/design says>
-  found: <what the code actually does — file:line>
-  changes: <what in the plan this invalidates and the options you see>
+  assumed: <what the plan or design says>
+  found: <what the code does, with file:line>
+  changes: <what in the plan this invalidates, and the options>
   acceptance_criteria: <none, or the criteria this changes>
-  cause: <plan, or toolkit>
-  kind: <optional: reword, cut, or narrow>
+  cause: <plan or toolkit>
+  kind: <reword, cut or narrow; leave the line out when none fits>
 ```
 
-- `kind`: `reword` only when the criterion holds with new wording; else `cut`, `narrow`, or omit.
+- The header alone on its line with no bold, backticks, list dash or heading mark; each key on one line, indented two spaces; one block per impact. With no plan impact, write the line `PLAN-IMPACT: none`.
 - `acceptance_criteria: none`: build to the code; the plan change is adopted under Plan Deviations without asking the user. Any other value asks the user — build only what the finding does not touch.
 - `cause`: `toolkit` when a toolkit gate/hook/script is wrong (halts for main session, no plan rewrite); else `plan`.
 
@@ -97,5 +97,5 @@ PLAN-IMPACT:
 - `BEHAVIOR: <what changed>`, 1–3 lines, no paths, or `BEHAVIOR: none`.
 - `WHY: <path> <startLine>-<endLine> — <why>`, one line per non-obvious choice (new-file lines), or `WHY: none`.
 - `OPEN QUESTIONS: <JSON list of strings>`, only items the user or plan must settle, or `OPEN QUESTIONS: []`.
-- End with `PLAN-IMPACT: yes` if your report includes a `PLAN-IMPACT:` block.
+- End with `PLAN-IMPACT: yes` when your report holds a `PLAN-IMPACT:` block, else `PLAN-IMPACT: none`.
 - End with `RECOMMEND: eng-spec` only to escalate an architectural task.

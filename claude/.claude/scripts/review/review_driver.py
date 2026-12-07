@@ -590,8 +590,9 @@ def setting_skip_coverage_problem(repo):
     if not ci_problem:
         return None
     return (f"{NO_PASSED_CHECK}: the suites-on-GitHub setting skipped it, {local_problem}, and {ci_problem}. "
-            f"Commit and push the branch, wait for the green {github_run.WORKFLOW} run on HEAD, then rerun "
-            "review_driver.py with the same arguments and --resume to record the credit")
+            f"Commit the branch and push it with `python3 ~/.claude/scripts/tools/push_branch.py {repo}`, wait for "
+            f"the green {github_run.WORKFLOW} run on HEAD, then rerun review_driver.py with the same arguments and "
+            "--resume to record the credit")
 
 
 def round_cap_coverage_problem(repo):
@@ -631,15 +632,21 @@ def credit_refusal(action, repo):
     return None
 
 
-def record_review_credit(action, repo):
-    """'recorded', or the reason no credit was recorded."""
+def review_base(state_path):
+    """The base commit the loop's state file says the review measured from, or None when it holds none."""
+    base = script_utils.read_json_object(state_path).get("base_commit")
+    return base if isinstance(base, str) and base else None
+
+
+def record_review_credit(action, repo, base_ref=None):
+    """'recorded', or the reason no credit was recorded. `base_ref` is the base the review measured from."""
     refusal = credit_refusal(action, repo)
     if refusal:
         return refusal
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not session:
         return "no CLAUDE_CODE_SESSION_ID to credit"
-    if not reviewed_tree.record_reviewed(session, repo):
+    if not reviewed_tree.record_reviewed(session, repo, base_ref=base_ref):
         return "the tree could not be fingerprinted"
     return CREDIT_RECORDED
 
@@ -804,7 +811,7 @@ def main(argv=None):
         resume=args.resume,
         findings_path=args.findings,
     )
-    credit = record_review_credit(result, repo)
+    credit = record_review_credit(result, repo, review_base(state_path))
     print(json.dumps({**result, "credit": credit}, indent=2))
     return 0
 

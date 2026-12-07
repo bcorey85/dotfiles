@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1525 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1526 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [merge_gate names the land command the session runs after approval](notes/2026-12-06-merge-gate-names-the-land-command-the-session-runs.md).
+Latest change: 2026-12-06, [a review credits only the base it measured from, and push checks share one decision](notes/2026-12-06-a-review-credits-only-the-base-it-measured-from.md).
 
 ## Top gains
 

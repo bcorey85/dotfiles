@@ -140,6 +140,22 @@ def _utc_now_text():
     return iso_time.utc_millisecond_text(datetime.datetime.now(datetime.timezone.utc))
 
 
+def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS):
+    """The ref a credit is recorded against for a review measured from `base_ref`: the default base ref when the
+    review started at or before the branch's merge-base with it (a whole-branch review, so a later clean merge of
+    the base keeps the credit), else `base_ref` itself, so a narrower review never credits the commits before it."""
+    default_ref = default_base_ref(top, timeout=timeout)
+    if not base_ref or not default_ref:
+        return base_ref or default_ref
+    reviewed_from = compute_merge_base(top, base_ref, timeout=timeout)
+    branch_start = compute_merge_base(top, default_ref, timeout=timeout)
+    if reviewed_from is None or branch_start is None:
+        return base_ref
+    if script_utils.is_ancestor(top, reviewed_from, branch_start, timeout=timeout):
+        return default_ref
+    return base_ref
+
+
 def record_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=None,
                   timeout=GIT_TIMEOUT_SECONDS):
     """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None."""
@@ -147,7 +163,7 @@ def record_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=N
     if top is None:
         return None
     top = top.resolve()
-    resolved_base = base_ref or default_base_ref(top, timeout=timeout)
+    resolved_base = whole_branch_base_ref(top, base_ref, timeout=timeout)
     if not resolved_base:
         return None
     computed = code_fingerprint(top, resolved_base, target=target, timeout=timeout)

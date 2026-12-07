@@ -121,14 +121,7 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
     if _is_suites_on_github_lane(top, remote, branch, suites_source):
         return PushDecision(True, "suites-on-github-lane")
 
-    credit = review_credit.check_credit(top, base_ref=base_ref, timeout=GIT_TIMEOUT_SECONDS)
-    if credit.status == review_credit.CREDIT_MATCHED:
-        state = reviewed_tree.PUSH_REVIEWED
-    elif credit.status == review_credit.CREDIT_CHANGED:
-        state = reviewed_tree.PUSH_CHANGED
-    else:
-        state = reviewed_tree.push_review_state(top)
-
+    state = reviewed_tree.push_credit_state(top, base_ref=base_ref, timeout=GIT_TIMEOUT_SECONDS)
     if state == reviewed_tree.PUSH_CHANGED:
         return PushDecision(False, "code paths changed since the last recorded review; re-run review before pushing")
 

@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import full_check_receipt
+import github_run
 import reviewed_tree
 import script_utils
 
@@ -121,13 +122,14 @@ def unverified_reason(repo, text, log):
 
 
 def head_run_reason(repo, workflow):
-    """"" when the newest completed, successful `workflow` run on the commit HEAD names verifies the tree of `repo` now
-    (`unverified_reason`), else one line that says why none does."""
+    """"" when the newest push or workflow_dispatch `workflow` run on the commit HEAD names is completed and successful
+    and verifies the tree of `repo` now (`unverified_reason`), else one line that says why not. The run rule is
+    github_run's: a pull_request run never counts and a newer failed run is not skipped for an older green one."""
     head = full_check_receipt.current_head(repo)
     if head is None:
         return "HEAD cannot be read"
 
-    arguments = ["run", "list", "--workflow", workflow, "--commit", head, "--json", "databaseId,status,conclusion"]
+    arguments = ["run", "list", "--workflow", workflow, "--commit", head, "--json", github_run.RUN_FIELDS]
     runs, why = read_gh_json(repo, arguments, GH_TIMEOUT_SECONDS)
     if why:
         return why
@@ -135,10 +137,16 @@ def head_run_reason(repo, workflow):
     if not isinstance(runs, list):
         return f"gh run list printed no list of {workflow} runs"
 
-    green_ids = [run.get("databaseId") for run in runs if isinstance(run, dict)
-                 and run.get("status") == "completed" and run.get("conclusion") == "success"]
-    green_ids = sorted((run_id for run_id in green_ids if isinstance(run_id, int)), reverse=True)
-    if not green_ids:
-        return f"no successful {workflow} run on HEAD {head}"
+    counted = [run for run in runs if isinstance(run, dict) and run.get("headSha") == head
+               and run.get("event") in github_run.COUNTED_EVENTS and isinstance(run.get("databaseId"), int)]
+    if not counted:
+        return f"no {'/'.join(github_run.COUNTED_EVENTS)} {workflow} run on HEAD {head}"
 
-    return unverified_reason(repo, str(green_ids[0]), None)
+    newest = max(counted, key=lambda run: run["databaseId"])
+    run_id = newest["databaseId"]
+    if newest.get("status") != github_run.COMPLETED:
+        return f"CI run {run_id} is {newest.get('status')}, not completed"
+    if newest.get("conclusion") != github_run.SUCCESS:
+        return f"CI run {run_id} concluded {newest.get('conclusion') or 'with no conclusion'}, not success"
+
+    return unverified_reason(repo, str(run_id), None)

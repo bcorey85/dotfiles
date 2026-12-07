@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1525 changes
+1526 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -105,6 +105,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [a review credits only the base it measured from, and push checks share one decision](notes/2026-12-06-a-review-credits-only-the-base-it-measured-from.md) [script/review-credit, script/reviewed-tree, script/push-branch, script/git-discipline-gate, script/review-driver, script/ci-run] Branch review credit records the review's real base (the default ref for a whole-branch review), the gate and push_branch.py share one push decision, head_run_reason follows github_run's rule, and refusals name push_branch.py.
 * [Ask for review from the upstream merge base, not a stale saved HEAD](notes/2026-12-06-ask-for-review-from-the-upstream-merge-base-not-a.md) [script/reviewed-tree, script/git-discipline-gate, script/review-driver] The push denial and review_driver's default base name the merge base with the branch's upstream when it is newer than every saved reviewed base.
 * [Credit a round-capped review whose suite runs on GitHub](notes/2026-12-06-credit-a-round-capped-review-whose-suite-runs-on.md) [script/review-driver] review_driver credits a round-capped review when a green local suite run or GitHub test run covers the tree the suites-on-GitHub setting kept from a local check.
 * [review_driver resolves or refuses the plan path as the run starts](notes/2026-12-06-review-driver-resolves-or-refuses-the-plan-path-as.md) [script/review-core] review_driver reads the plan through review_launch.launch_plan once, inside the launch error guard, so a bad plan path stops the run with the launch error.

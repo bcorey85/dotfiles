@@ -30,7 +30,9 @@ def write(top, name, content):
     (pathlib.Path(top) / name).write_text(content)
 
 
-class SplitCommitCredit(unittest.TestCase):
+class RepoCase(unittest.TestCase):
+    """A two-file repo with one commit and a home folder of its own."""
+
     def setUp(self):
         self.directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
@@ -48,6 +50,8 @@ class SplitCommitCredit(unittest.TestCase):
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-q", "-m", "base")
 
+
+class SplitCommitCredit(RepoCase):
     def record_two_file_change(self):
         write(self.repo, "a.txt", "a edited\n")
         write(self.repo, "b.txt", "b edited\n")
@@ -178,6 +182,44 @@ class SplitCommitCredit(unittest.TestCase):
         git(self.repo, "commit", "-q", "-am", "later commit")
         self.assertFalse(reviewed_tree.is_reviewed(SESSION, self.repo))
         self.assertFalse(reviewed_tree.is_reviewed("other-session", self.repo))
+
+
+class ReviewableBaseTest(RepoCase):
+    """newest_reviewable_base starts a review where the unpushed commits start, not at a stale recorded base."""
+
+    def head(self):
+        found = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True, capture_output=True, text=True)
+        return found.stdout.strip()
+
+    def push_to_upstream(self):
+        upstream = pathlib.Path(self.directory) / "upstream.git"
+        git(self.directory, "init", "--bare", "-q", str(upstream))
+        git(self.repo, "branch", "-M", "work")
+        git(self.repo, "remote", "add", "origin", str(upstream))
+        git(self.repo, "push", "-q", "-u", "origin", "work")
+
+    def test_upstream_merge_base_wins_over_an_older_recorded_base(self):
+        recorded_base = self.head()
+        write(self.repo, "a.txt", "a reviewed\n")
+        self.assertTrue(reviewed_tree.record_reviewed(SESSION, self.repo))
+        git(self.repo, "commit", "-q", "-am", "reviewed change")
+        pushed = self.head()
+        self.push_to_upstream()
+        write(self.repo, "b.txt", "b unpushed\n")
+        git(self.repo, "commit", "-q", "-am", "unpushed")
+
+        found = reviewed_tree.newest_reviewable_base(self.repo)
+
+        self.assertEqual(found, pushed)
+        self.assertNotEqual(found, recorded_base)
+
+    def test_upstream_merge_base_is_the_base_when_no_review_recorded_one(self):
+        pushed = self.head()
+        self.push_to_upstream()
+        write(self.repo, "b.txt", "b unpushed\n")
+        git(self.repo, "commit", "-q", "-am", "unpushed")
+
+        self.assertEqual(reviewed_tree.newest_reviewable_base(self.repo), pushed)
 
 
 if __name__ == "__main__":

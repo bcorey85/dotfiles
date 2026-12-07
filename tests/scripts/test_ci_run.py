@@ -1,4 +1,5 @@
 """Checks for lib/ci_run.py: whether a CI run a caller names verifies the reviewed tree. A fake gh is the GitHub."""
+import json
 import pathlib
 import subprocess
 import sys
@@ -166,6 +167,33 @@ class WorkTreeTest(CiRunTestCase):
         (self.repo / "docs" / "plan.md").write_text("notes\n")
         self.log.write_text("log\n")
         self.assertEqual(self.reason(), "")
+
+
+class HeadRunTest(CiRunTestCase):
+    def use_runs(self, runs):
+        """A gh that lists `runs` for `run list` and shows the green run of the HEAD commit for `run view`."""
+        view = fake_gh.run_json(head_sha=self.head)
+        prefix = f"if [ \"$2\" = view ]; then printf '%s' '{view}'; exit 0; fi\n"
+        self.use_gh(stdout=json.dumps(runs), body_prefix=prefix)
+
+    def run_entry(self, run_id, event="push", conclusion="success"):
+        return {"databaseId": run_id, "headSha": self.head, "event": event, "status": "completed",
+                "conclusion": conclusion}
+
+    def reason(self):
+        return ci_run.head_run_reason(self.repo, "script-tests.yml")
+
+    def test_the_newest_green_push_run_verifies_the_tree(self):
+        self.use_runs([self.run_entry(7), self.run_entry(9)])
+        self.assertEqual(self.reason(), "")
+
+    def test_a_newer_failed_run_is_not_skipped_for_an_older_green_one(self):
+        self.use_runs([self.run_entry(7), self.run_entry(9, conclusion="failure")])
+        self.assertIn("CI run 9 concluded failure", self.reason())
+
+    def test_a_green_pull_request_run_alone_is_a_reason(self):
+        self.use_runs([self.run_entry(7, event="pull_request")])
+        self.assertIn("no push/workflow_dispatch", self.reason())
 
 
 if __name__ == "__main__":

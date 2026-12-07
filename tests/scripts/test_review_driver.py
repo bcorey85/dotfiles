@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from toolkit_paths import CLAUDE_DIR, LIB_DIR, REVIEW_DIR
+from toolkit_paths import CLAUDE_DIR, LIB_DIR, REVIEW_DIR, TOOLS_DIR
 
 sys.path.insert(0, str(LIB_DIR))
 import full_check_receipt
@@ -215,6 +215,29 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
             self.assertTrue(reviewed_tree.is_reviewed("driver-test", repo))
 
+    def test_a_review_measured_from_head_gives_the_merge_gate_no_branch_credit(self):
+        root, repo = self.make_repo()
+        subprocess.run(["git", "-C", repo, "update-ref", "refs/remotes/origin/master", "HEAD"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-a", "-m", "unreviewed"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
+        self.assertEqual(json.loads(self.run_driver(root, repo, env).stdout)["credit"], "recorded")
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-a", "-m", "reviewed"], check=True)
+
+        for folder in (TOOLS_DIR, REVIEW_DIR):
+            sys.path.insert(0, str(folder))
+        import merge_gate
+        with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
+            credit = reviewed_tree.branch_review_credit(repo)
+        head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+        self.assertTrue(credit.covers)
+        checked = merge_gate.check_verify_branch(credit, head, repo, "origin/master", head)
+        self.assertEqual(len(checked.details), 1)
+        self.assertIn("does not contain", checked.details[0])
+
     def test_clean_end_with_no_passed_full_check_records_no_credit(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
@@ -266,7 +289,8 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
 
-    def test_round_cap_on_a_setting_skipped_check_is_credited_only_once_a_suite_run_covers_the_tree(self):
+    def round_capped_setting_skipped_repo(self):
+        """(root, repo) of a loop that hit its round cap on a check the suites-on-GitHub setting skipped."""
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         state = os.path.join(root, "state.json")
@@ -283,6 +307,10 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         tree = full_check_receipt.current_tree(repo)
         full_check_receipt.write_finished_row(repo, run_id, "not run (skipped by the suites-on-GitHub setting)", 0,
                                               False, False, True, tree, "", skipped=True, skipped_by="setting")
+        return root, repo
+
+    def test_round_cap_on_a_setting_skipped_check_is_credited_only_once_a_suite_run_covers_the_tree(self):
+        root, repo = self.round_capped_setting_skipped_repo()
         env = self.scripted_env(root)
         write_text(os.path.join(root, "bin", "gh"), "#!/bin/sh\necho 'no GitHub here' >&2\nexit 1\n")
         os.chmod(os.path.join(root, "bin", "gh"), 0o755)
@@ -298,6 +326,25 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         write_text(summary, json.dumps({"tests": 3, "failed_files": []}))
         subprocess.run([sys.executable, suite_receipt, "record", repo, "--tree", suite_tree, "--exit", "0",
                         "--scope", "full", "--summary", summary], check=True, capture_output=True)
+
+        credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
+
+        self.assertEqual(credited["credit"], "recorded")
+
+    def test_round_cap_on_a_setting_skipped_check_is_credited_when_a_green_github_run_covers_head(self):
+        root, repo = self.round_capped_setting_skipped_repo()
+        subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
+                        "the fix"], check=True, capture_output=True)
+        head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+        listed = [{"databaseId": 42, "headSha": head, "event": "push", "status": "completed",
+                   "conclusion": "success", "url": "https://example.test/runs/42"}]
+        viewed = {"status": "completed", "conclusion": "success", "headSha": head}
+        env = self.scripted_env(root)
+        write_text(os.path.join(root, "bin", "gh"),
+                   f"#!/bin/sh\ncase \"$2\" in\n  list) echo '{json.dumps(listed)}' ;;\n"
+                   f"  view) echo '{json.dumps(viewed)}' ;;\n  *) exit 1 ;;\nesac\n")
+        os.chmod(os.path.join(root, "bin", "gh"), 0o755)
 
         credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 

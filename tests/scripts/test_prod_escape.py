@@ -161,6 +161,24 @@ class ProdEscapeTest(unittest.TestCase):
         self.assertEqual(0, ran.returncode, ran.stderr)
         self.assertEqual("", ran.stdout)
 
+    def test_candidate_names_the_trunk_merge_of_earlier_work_and_writes_nothing(self):
+        self.start_branch()
+        self.write("feature.txt", "validated\n")
+        self.commit("ABC-1 add export")
+        merge = self.merge_branch("Merge ABC-1 export")
+        self.write("app.py", "other\n")
+        self.commit("ABC-12 unrelated")
+        ticket = self.repo.parent / "ticket.md"
+        ticket.write_text("ABC-9: export broke after ABC-1 shipped\n")
+
+        ran = self.run_script("candidate", str(ticket), "--kind", "Bug", "--self", "ABC-9")
+
+        self.assertEqual(0, ran.returncode, ran.stderr)
+        self.assertEqual(f"prior work: ABC-1 {merge} (ticket text; 1 commits name it, newest {merge[:9]})\n",
+                         ran.stdout)
+        self.assertFalse(self.verdicts.exists())
+        self.assertFalse(self.findings.exists())
+
     def test_candidate_with_no_earlier_work_says_so(self):
         ticket = self.repo.parent / "ticket.md"
         ticket.write_text("ABC-9 export is broken\n")

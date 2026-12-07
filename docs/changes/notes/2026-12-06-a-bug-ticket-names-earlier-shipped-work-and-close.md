@@ -33,6 +33,9 @@ merge; a review of uncommitted edits is compared at its snapshot commit; `pre-ex
 in a clean worktree, else undetermined; with `--self`, a key outside its prefix needs a task dir or review-row branch;
 a failed worktree add rules undetermined and still writes its row; `/escape prod` passes `--branch`.
 
+Test rulings, by agent-evals-e9 on 2026-12-06: the positive `candidate` path (AC1) gets one test, because it is the run
+that leads to a prod row; the no-evidence and exit-125 paths (AC6) get none, because that exit writes no record.
+
 Rulings by agent-evals-e9 on 2026-12-06: Jira issuetype Bug only and queue tickets skip the step, so a Bug filed as a
 Task is missed; `/fix` and `/debug` stay out.
 

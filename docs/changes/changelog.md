@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1518 changes
+1521 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -42,6 +42,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 * [review_driver runs a round's reviewers in parallel](notes/2026-12-06-review-driver-runs-a-round-s-reviewers-in-parallel.md) [script/review-core] review_driver.run_review_step dispatches a round's reviewers at once and records their findings in reviewer order.
 * [/code --ci-gate passes a ruled CI run to full_check as the test gate](notes/2026-12-06-code-ci-gate-passes-a-ruled-ci-run-to-full-check.md) [skill/code, script/full-check] full_check.py takes --ci-gate <run>; /code passes it in its review's --check when the user ruled a CI run is the test gate.
 * [/fix replies to Aikido PR comments through review_core.py reply](notes/2026-12-06-fix-replies-to-aikido-pr-comments-through-review.md) [skill/fix, script/review-core] /fix replies to each Aikido PR comment on the loop's outcome, once, through review_core.py reply.
+* [hillclimb queues through gh_queue.py](notes/2026-12-06-hillclimb-queues-through-gh-queue-py.md) [skill/hillclimb] hillclimb's queue commands name gh_queue.py (GitHub Issues) in place of the archived build_queue.py: new, progress for a sighting, the gated hotfix subcommand, and prior.
 * [/fix logs escape rows through review_core.py escape](notes/2026-12-06-fix-logs-escape-rows-through-review-core-py-escape.md) [skill/fix, script/review-core] /fix logs a user-reported escape for each fixed file once, through review_core.py escape, and states a proposed guard.
 * [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md) [script/review-core] review_core's first round picks reviewers by the rule it was benched with, written out in review_core.py, and reads each role's model from its agent file.
 * [review_driver picks and resolves the base as live /review](notes/2026-12-06-review-driver-picks-and-resolves-the-base-as-live.md) [script/review-core] With no --base, review_driver reviews against HEAD, or with no change in scope against the last reviewed base, and resolves any base to its merge-free form, through live review_launch; it also takes --notes-file.
@@ -85,6 +86,8 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [pre-commit drops the dead toolkit_drift check](notes/2026-12-06-pre-commit-drops-the-dead-toolkit-drift-check.md) [script/pre-commit] The dotfiles pre-commit hook drops its toolkit_drift.py block, which printed not found on every rule-text commit since agent-evals archived the script.
+* [land_queue_close.py is deleted with the MD queue it closed](notes/2026-12-06-land-queue-close-py-is-deleted-with-the-md-queue.md) [script/land-lane, script/merge-gate] land_queue_close.py is deleted: land_lane.py and merge_gate.py no longer try to close agent-evals queue items after a landing, because the MD queue and build_queue.py it called are archived.
 * [Delete the old review loop modules, tests, and dead gate imports](notes/2026-12-06-delete-old-review-loop-modules-and-update-callers.md) [script/review-core, script/code-wait, script/code-relay, script/git-discipline-gate, script/fork-write-scope] Deletes 63 unreachable old-loop modules (61 under review/, code_review_start.py, waiting_review_launch.py) and their 35 test files, and updates surviving callers and gates.
 * [Retire agent-ledger readers warnings and audit queries](notes/2026-12-06-retire-agent-ledger-readers-warnings-and-audit.md) [script/ledger-deferred, script/verify-common, script/review-fix, skill/audit] Remove ledger_cli.py and switch ledger_deferred.py, verify_common.py, review_fix.py, claude-doctor.sh, and /audit lanes to read flat ~/.claude/*.jsonl directly.
 * [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md) [skill/orient] Remove the unused orient skill (0 work uses in 104 days) and drop its reference in _shared/nvim-jump.md.

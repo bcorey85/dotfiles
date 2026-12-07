@@ -9,6 +9,7 @@ import shell_options
 SED_PROGRAMS = ("sed", "gsed")
 SED_VALUE_OPTIONS = ("-e", "-f", "-l", "--expression", "--file", "--line-length")
 SED_SCRIPT_OPTIONS = ("-e", "-f", "--expression", "--file")
+SED_CLUSTER_STOPS = (*SED_VALUE_OPTIONS, "-i")
 PERL_VALUE_LETTERS = "IMCxF"
 PERL_CODE_LETTERS = "eE"
 COPY_PROGRAMS = ("cp", "mv", "install")
@@ -18,12 +19,13 @@ WRITING_PROGRAMS = ("tee", *SED_PROGRAMS, "perl", *COPY_PROGRAMS)
 
 
 class OperandWrite(typing.NamedTuple):
-    """A written file named by the operand at `position`; for a `--target-directory=DIR` word, the text after `=`.
-    `source_name` is the base name a copy takes inside the destination when the destination is a folder;
-    `into_folder` says the words alone make it one."""
+    """A written file named by the operand at `position`, or by the text after its `=` when `after_equals` is set
+    (`--target-directory=DIR`). `source_name` is the base name a copy takes inside the destination when the
+    destination is a folder; `into_folder` says the words alone make it one."""
     position: int
     source_name: str = ""
     into_folder: bool = False
+    after_equals: bool = False
 
 
 def launched_program(words):
@@ -38,10 +40,7 @@ def launched_program(words):
         return program, peeled[1:]
     if program not in shell_options.LAUNCHER_PROGRAMS:
         return None
-    for position, word in enumerate(peeled[1:], start=1):
-        if os.path.basename(word) in WRITING_PROGRAMS:
-            return os.path.basename(word), peeled[position + 1:]
-    return None
+    return shell_command.launched_command(peeled[1:], WRITING_PROGRAMS)
 
 
 def operand_writes(program, operands):
@@ -95,11 +94,7 @@ def sed_gives_script(word):
 def _sed_cluster_stop(word):
     # The first letter of a short sed cluster that takes the rest of the word or the next one: `i` (its backup
     # suffix) or a value letter; None when none does.
-    value_letters = shell_command.one_letter_options(SED_VALUE_OPTIONS)
-    for letter in word[1:]:
-        if letter == "i" or letter in value_letters:
-            return letter
-    return None
+    return shell_command.first_value_letter(word, SED_CLUSTER_STOPS)
 
 
 def option_words(operands):
@@ -178,13 +173,14 @@ def _perl_cluster_stop(word):
 def _copy_writes(program, operands):
     # A copy writes into the `-t` folder, or else into its last operand. `install -d` makes folders, no file.
     target_position = None
+    after_equals = False
     for position, word in enumerate(shell_command.options_before_separator(operands)):
         if program == "install" and word.startswith("-") and not word.startswith("--") and "d" in word[1:]:
             return []
         if word in COPY_TARGET_OPTIONS and position + 1 < len(operands):
             target_position = position + 1
         elif word.partition("=")[0] == "--target-directory" and "=" in word:
-            target_position = position
+            target_position, after_equals = position, True
         elif word.startswith("-t") and len(word) > 2 and not word.startswith("--"):
             return []
     positions = _operand_positions(operands, _copy_takes_next)
@@ -195,5 +191,5 @@ def _copy_writes(program, operands):
     else:
         return []
     into_folder = target_position not in positions or len(sources) > 1
-    return [OperandWrite(target_position, os.path.basename(operands[source].rstrip("/")), into_folder)
+    return [OperandWrite(target_position, os.path.basename(operands[source].rstrip("/")), into_folder, after_equals)
             for source in sources]

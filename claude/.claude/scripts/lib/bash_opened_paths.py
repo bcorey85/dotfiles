@@ -13,7 +13,7 @@ import shell_steps
 # The options of each reader that take the next word as their value.
 VALUE_OPTIONS = {
     "cat": (), "head": ("-n", "-c", "--lines", "--bytes"), "tail": ("-n", "-c", "--lines", "--bytes"),
-    "sed": ("-e", "-f", "--expression", "--file"), "less": ("-p", "-b", "-h", "-j", "-t", "-x", "-y", "-z"),
+    "sed": command_file_writes.SED_VALUE_OPTIONS, "less": ("-p", "-b", "-h", "-j", "-t", "-x", "-y", "-z"),
     "bat": ("-l", "--language", "-r", "--line-range", "--theme", "--style", "-H", "--highlight-line"),
     "nl": ("-b", "-d", "-f", "-h", "-i", "-l", "-n", "-s", "-v", "-w"),
 }

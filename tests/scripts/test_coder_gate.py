@@ -1466,9 +1466,13 @@ class CommandCheckScopeTests(unittest.TestCase):
             "sed -i 's/a/b/' src/app.py && sed -n 1p src/app.py": "src/app.py",
             "cp /tmp/app.py.bak src/app.py": "src/app.py",
             "python3 - <<'EOF'\np = 'src/app.py'\nopen(p, 'w').write('x')\nEOF": "src/app.py",
+            "python3 -c \"open('src/app.py', 'w').write('x')\"": "src/app.py",
+            "perl -pi -e 's/a/b/' src/app.py": "src/app.py",
+            "mv /tmp/app.py src/app.py": "src/app.py",
         }
-        scratch_copy = "S=/tmp/scratch; for n in 1 2; do cp $S/base.db $S/run$n.db; done"
-        for command, written_path in [*writes.items(), (scratch_copy, None)]:
+        reads = ["S=/tmp/scratch; for n in 1 2; do cp $S/base.db $S/run$n.db; done", "sed -n 1p src/app.py",
+                 "cp src/app.py /tmp/app.py.bak"]
+        for command, written_path in [*writes.items(), *((command, None) for command in reads)]:
             outcomes = {}
             for agent_type in ("coder", None):
                 event = {"agent_type": agent_type, "cwd": str(self.project), "tool_input": {"command": command}}

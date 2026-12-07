@@ -328,7 +328,7 @@ def _command_writes(words, raw_words, directory, stdin_text):
     writes = []
     for operand in command_file_writes.operand_writes(program, operands):
         target, raw_target = operands[operand.position], raw_operands[operand.position]
-        if target.startswith("--"):
+        if operand.after_equals:
             target, raw_target = target.partition("=")[2], raw_target.partition("=")[2]
         if operand.into_folder and not target.endswith("/"):
             target, raw_target = target + "/", raw_target + "/"

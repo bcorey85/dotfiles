@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "changed"
 title: "Decouple code/fix fork-runner plumbing into _shared/fork-runner.md"
-description: "Extract duplicated run-folder, code_wait.py agent wait, and stop hand-back plumbing out of /code and review-fork-run.md into _shared/fork-runner.md."
+description: "Share the run-folder and stop hand-back rules of /code and /fix, and move /code's code_wait.py agent wait, into _shared/fork-runner.md."
 generated: {"by": "antigravity/gemini-4-neon", "at": "2026-12-06T14:26:25-06:00"}
 seq: 6
 kind: "user-rule"
@@ -19,7 +19,7 @@ Extracted shared Claude Code fork-runner mechanics (`<run folder>`, `code_wait.p
 
 ## Evidence
 
-GitHub Issue #8 (TAO convergent refactor): `/code` and `/fix` duplicated the same Claude Code runner/wait/hand-back plumbing across multiple files.
+GitHub Issue #8 (TAO convergent refactor): `/code` and `/fix` each carried their own run-folder and stop hand-back rules, and the `code_wait.py agent` wait lived only in `/code`.
 
 ## Result
 

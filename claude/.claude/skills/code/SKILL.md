@@ -17,7 +17,7 @@ Dispatch coder subagent(s) to implement code directly without architectural plan
 
 ## Instructions
 
-Read `~/.claude/skills/_shared/fork-runner.md` for `<run folder>`, `code_wait.py` waits, and stop hand-back mechanics.
+Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 **End the run only at a STOP below.** Everywhere else, take the next reversible step that follows from the task (a dispatch, a re-run, a read, a coder edit in scope) and report it afterward. Never end the run to ask leave for such a step or only to report progress: a coder dispatch, a re-run, a write and a confirmation are all reversible. Before a step that cannot be undone or that leaves this machine, STOP: name the step and say that `/code resume` runs it. When two paths are both defensible, take the one closer to the plan and name it in the report.
 

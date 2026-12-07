@@ -1,10 +1,10 @@
 # The /fix fork run
 
-Read `~/.claude/skills/_shared/fork-runner.md` for `<run folder>`, `code_wait.py` waits, and stop hand-back mechanics.
+Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 ## The run folder
 
-`<repo>` is the repo's absolute root. Write only `<run folder>/fix-findings.json` and `<run folder>/review-stop.md`, each with the Write tool. A coder makes every other edit.
+`<repo>` is the repo's absolute root. Your run-folder files are `fix-findings.json` and `review-stop.md`.
 
 ## Reading `<run folder>/review-result.json`
 
@@ -16,8 +16,7 @@ Make no edit in the repo until `review_driver.py` exits.
 
 ## Ending the run hands back
 
-Per `fork-runner.md`, write `<run folder>/review-stop.md` and make it your final reply. A STOP that waits on the user (an `ask`, a non-zero exit, a `blocker`, a `failed_check`, or `open` findings) ends with `To go on: /fix resume <your feedback>`; a finished run with `credit: "recorded"` has no `To go on:` line. Never end the run while a background command or agent you dispatched works.
-
+Per `fork-runner.md`, write `<run folder>/review-stop.md` and make it your final reply. A STOP that waits on the user (an `ask`, a non-zero exit, a `blocker`, a `failed_check`, or `open` findings) ends with `To go on: /fix resume <your feedback>`; a finished run with `credit: "recorded"` has no `To go on:` line.
 ## Resume
 
 When the task text starts with `resume`, the rest is the user's reply to `<run folder>/review-stop.md`. Read `<run folder>/review-stop.md` and `<run folder>/review-result.json`.

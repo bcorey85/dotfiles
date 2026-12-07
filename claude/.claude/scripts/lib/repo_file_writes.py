@@ -1,11 +1,10 @@
 """The files a Bash command writes inside its git work tree: output redirects, a heredoc's `> file` and `tee` files."""
 import os
-import re
 
 import bash_ast
 import script_utils
+import shell_directory
 
-_UNRESOLVED_TARGET = re.compile(r"[$`*?\[{]")
 _HOME_PREFIXES = ("~/", "$HOME/", "${HOME}/")
 
 
@@ -15,7 +14,7 @@ def _target_path(write):
     for prefix in _HOME_PREFIXES:
         if raw_target.startswith(prefix):
             return os.path.realpath(os.path.join(os.path.expanduser("~"), raw_target[len(prefix):]))
-    if _UNRESOLVED_TARGET.search(raw_target) or raw_target.startswith("~"):
+    if shell_directory.UNREAD_FOLDER.search(raw_target):
         return None
     if bash_ast.UNREAD_DIRECTORY in write.directory:
         return None
@@ -35,7 +34,7 @@ def repo_file_writes(command, cwd):
     git_dir = os.path.join(top, ".git")
     inside = []
     for path in target_paths:
-        if not path.startswith(top + os.sep) or path == git_dir or path.startswith(git_dir + os.sep):
+        if path == top or not script_utils.path_is_under(path, top) or script_utils.path_is_under(path, git_dir):
             continue
         inside.append(os.path.relpath(path, top))
     return list(dict.fromkeys(inside))

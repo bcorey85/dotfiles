@@ -253,7 +253,7 @@ def reads_heredoc_as_data(words, redirections):
     program = os.path.basename(words[0])
     if program in {"cat", "tee"}:
         writes_file = any(shell_command.redirection_writes_file(operator, target) for operator, target in redirections)
-        tee_file = program == "tee" and any(not word.startswith("-") for word in words[1:])
+        tee_file = program == "tee" and bool(shell_command.tee_file_operands(words[1:]))
         return writes_file or tee_file
     is_interpreter = shell_command.INTERPRETER.fullmatch(program)
     if is_interpreter and shell_command.reads_code_from_stdin(words, redirections, False):

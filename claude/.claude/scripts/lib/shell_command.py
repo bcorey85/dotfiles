@@ -322,6 +322,24 @@ def contains_word_run(words, run):
     return any(words[start:start + len(run)] == run for start in range(len(words) - len(run) + 1))
 
 
+def tee_file_positions(operands):
+    """The positions in the words after `tee` of the files it writes: the words that do not start with `-`, where
+    the first `--` ends the options and is not a file."""
+    positions = []
+    options_done = False
+    for position, word in enumerate(operands):
+        if word == "--" and not options_done:
+            options_done = True
+        elif options_done or not word.startswith("-"):
+            positions.append(position)
+    return positions
+
+
+def tee_file_operands(operands):
+    """The words after `tee` that name the files it writes (see `tee_file_positions`)."""
+    return [operands[position] for position in tee_file_positions(operands)]
+
+
 def command_after_wrappers(words, peel_containers=True):
     """The words of the command that a simple command finally runs, with the wrapper words, their flags and their
     values dropped: each WRAPPER_VALUE_OPTIONS word (env, sudo, timeout, setsid, detach, ...) with its flags and

@@ -38,6 +38,7 @@ from code_run_names import (
     WAIT_SCRIPT,
     review_start_flags,
 )
+from shell_command import tee_file_operands
 from shell_command_words import command_call_arguments, script_call_arguments, unquoted_word, variable_assignments
 from shell_expansion import redirect_target_words
 from shell_statements import shell_code
@@ -119,7 +120,7 @@ def writes_stop_file(command):
     code = shell_code(command)
     targets = [unquoted_word(word) for word in redirect_target_words(code)]
     for operands in command_call_arguments(command, "tee"):
-        targets += [operand for operand in operands if not operand.startswith("-")]
+        targets += tee_file_operands(operands)
     return any(is_stop_target(target, assigned) for target in targets)
 
 

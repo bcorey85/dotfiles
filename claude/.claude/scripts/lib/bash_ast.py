@@ -6,6 +6,7 @@ import typing
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
+import shell_command
 import shell_options
 import shell_statements
 import tree_sitter_xml
@@ -200,33 +201,26 @@ def _cd_target(words, raw_words, current_dir):
     return os.path.normpath(os.path.join(current_dir, expanded) if not os.path.isabs(expanded) else expanded)
 
 
-def _walk_placed(node, state, in_subshell, out):
+def _walk_scoped(node, state, in_subshell, on_node):
+    # Visit the nodes in source order. A subshell or substitution gets its own copy of the folder; a `cd` command moves
+    # it for what follows. on_node(node, directory, in_subshell, words, raw_words) runs for each command (before its
+    # `cd` moves the folder) and each redirect; a redirect has no words.
     if node.kind in SCOPE_ISOLATING_KINDS:
         child_state = [state[0]]
         for child in node.children:
-            _walk_placed(child, child_state, True, out)
-        return
-    if node.kind == "command":
-        for child in node.children:
-            _walk_nested_substitutions(child, state[0], out)
-        words, raw_words = _command_words(node)
-        if words:
-            out.append(PlacedCommand(words, raw_words, state[0], in_subshell, node.start, node.end))
-            if words[0] == "cd":
-                state[0] = _cd_target(words, raw_words, state[0])
+            _walk_scoped(child, child_state, True, on_node)
         return
     for child in node.children:
-        _walk_placed(child, state, in_subshell, out)
-
-
-def _walk_nested_substitutions(node, parent_dir, out):
-    if node.kind in SCOPE_ISOLATING_KINDS:
-        child_state = [parent_dir]
-        for child in node.children:
-            _walk_placed(child, child_state, True, out)
+        _walk_scoped(child, state, in_subshell, on_node)
+    if node.kind == "redirect":
+        on_node(node, state[0], in_subshell, (), ())
         return
-    for child in node.children:
-        _walk_nested_substitutions(child, parent_dir, out)
+    if node.kind != "command":
+        return
+    words, raw_words = _command_words(node)
+    on_node(node, state[0], in_subshell, words, raw_words)
+    if words and words[0] == "cd":
+        state[0] = _cd_target(words, raw_words, state[0])
 
 
 def has_substitution(node):
@@ -283,39 +277,8 @@ def _redirect_write(node, directory):
 
 
 def _tee_writes(words, raw_words, directory):
-    writes, options_done = [], False
-    for word, raw_word in zip(words[1:], raw_words[1:], strict=True):
-        if word == "--" and not options_done:
-            options_done = True
-            continue
-        if word.startswith("-") and not options_done:
-            continue
-        writes.append(FileWrite(word, raw_word, directory))
-    return writes
-
-
-def _walk_writes(node, state, out):
-    if node.kind in SCOPE_ISOLATING_KINDS:
-        child_state = [state[0]]
-        for child in node.children:
-            _walk_writes(child, child_state, out)
-        return
-    if node.kind == "redirect":
-        write = _redirect_write(node, state[0])
-        if write:
-            out.append(write)
-        return
-    if node.kind == "command":
-        for child in node.children:
-            _walk_writes(child, state, out)
-        words, raw_words = _command_words(node)
-        if words and words[0] == "tee":
-            out.extend(_tee_writes(words, raw_words, state[0]))
-        if words and words[0] == "cd":
-            state[0] = _cd_target(words, raw_words, state[0])
-        return
-    for child in node.children:
-        _walk_writes(child, state, out)
+    positions = shell_command.tee_file_positions(words[1:])
+    return [FileWrite(words[1:][position], raw_words[1:][position], directory) for position in positions]
 
 
 def ast_file_writes(command, start_dir="."):
@@ -325,7 +288,16 @@ def ast_file_writes(command, start_dir="."):
     if root is None:
         return None
     out = []
-    _walk_writes(root, [start_dir], out)
+
+    def collect(node, directory, _in_subshell, words, raw_words):
+        if node.kind == "redirect":
+            write = _redirect_write(node, directory)
+            if write:
+                out.append(write)
+        elif words and os.path.basename(words[0]) == "tee":
+            out.extend(_tee_writes(words, raw_words, directory))
+
+    _walk_scoped(root, [start_dir], False, collect)
     return out
 
 
@@ -335,5 +307,10 @@ def ast_placed_commands(command, start_dir="."):
     if root is None:
         return None
     out = []
-    _walk_placed(root, [start_dir], False, out)
+
+    def collect(node, directory, in_subshell, words, raw_words):
+        if words:
+            out.append(PlacedCommand(words, raw_words, directory, in_subshell, node.start, node.end))
+
+    _walk_scoped(root, [start_dir], False, collect)
     return out

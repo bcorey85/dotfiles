@@ -27,7 +27,7 @@ $ARGUMENTS
 
 1. Run `python3 ~/.claude/scripts/tools/hillclimb_reads.py list`, with the session ids when you have them. Pass `--until $(date -u +%Y-%m-%dT%H:%M:%SZ)` when a session you read is still open: the run reads only rows up to that time, so it can finish. It prints the run id, every item that has a page or is gone, a count of the rest, and the groups.
 2. Run `python3 ~/.claude/scripts/tools/hillclimb_waste.py <run>`. Each line is a moment, saved in the run's moments file as a `mechanical` row; its file, row and target stand for its quote. You decide whether a repeat was needed. A question about a line goes to each reader that holds pages of that transcript. Keep the harness lines apart. When it exits above 0, report its message and go on with the readers.
-3. Launch one `general-purpose` agent with `model: sonnet` for each group (or `invoke_subagent` with `TypeName: self` and `Model: flash` or `inherit` in `agy`), up to 6 at a time. Its prompt is one line naming the brief file, the run id and the group: `Read ~/.claude/skills/hillclimb/reader-brief.md and follow it for run <run> group <group>.`
+3. Run `python3 ~/agent-evals/bin/tao_scoreboard.py` and take the paths under `Collapse candidates`. Launch one `general-purpose` agent with `model: sonnet` for each group (or `invoke_subagent` with `TypeName: self` and `Model: flash` or `inherit` in `agy`), up to 6 at a time. Its prompt is one line naming the brief file, the run id, the group and those paths: `Read ~/.claude/skills/hillclimb/reader-brief.md and follow it for run <run> group <group>. Collapse files: <paths>.`
 4. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, launch one new reader on that group. When it says an item is new or a page is in group `none`, run `list --run <run>` and launch a reader on each new group. For each group it says has no moments list, ask that group's reader to save it with `SendMessage` (`send_message` in `agy`); when the reader is gone, launch a new one on the group. Then run `check` again.
 5. Done when `check` exits 0. When it still exits 1 after one round of new readers, the run is incomplete.
 
@@ -139,6 +139,14 @@ On the work machine, write only the toolkit part: no work code, paths, ticket te
 The first line is the first line that `check` printed, unchanged. Under it goes one line when the run was cut off: `cutoff <the time>`, the `--until` you passed or the time `list` printed for the current session. Under it goes the first line that `steering` printed, unchanged, then one line for each marked file: the file, the lines a check or reviewer rule could hold and the no-ops, or `none`. Under that goes one line from `python3 ~/.claude/scripts/tools/moment_price.py run-cost <run>`, unchanged, giving the run's own tokens by model for the readers and the main session. A report with no steering lines, or with N short of M, says it is incomplete and queues nothing. A run whose `check` exited 1 says it is incomplete, names each unread transcript, and queues nothing.
 
 Before the log, write the waste check: the moments file's path, then one line for each waste kind of `~/.claude/skills/hillclimb/reader-brief.md` and each other kind the `kinds` line names but `defect`. Each line: the kind, its count from the `kinds` line of `check`, and up to three moments from the file with file, row and quote, or `none`. For a `mechanical` row, its line stands for the quote. Harness rows get one line with their count. On the line for corrections, each moment also names the steering line that failed, or `no steering line`.
+
+The `Collapse` section, before the log: one line for each file of the `collapse` moments, with its fix count from `tao_scoreboard.py` and the open collapse item `gh_queue.py prior "Collapse <file name>"` names, or the issue number of the item you queue:
+
+```bash
+python3 ~/agent-evals/bin/gh_queue.py new "Collapse <file name>" --kind method --direction convergent --source <repo-relative path> --body "<fix count> fix commits in 90 days; this run touched it at <file, row>."
+```
+
+With no `collapse` moment, the section is the line `Collapse: none touched`. A `collapse` moment is no waste kind and no defect: leave it out of the waste check and the log.
 
 The log:
 

@@ -54,6 +54,13 @@ class CreditFingerprint(NamedTuple):
     fingerprint: str
 
 
+class UnreviewedPush(NamedTuple):
+    """Whether a push from a repo with no credit row may go: `problem` is None when it may, else the refusal
+    reason; `readable` is False when no base ref resolves or the tree cannot be fingerprinted."""
+    problem: str | None
+    readable: bool
+
+
 class CreditCheck(NamedTuple):
     """Result of checking a repo against recorded review credits."""
     status: str
@@ -124,9 +131,10 @@ def code_fingerprint(repo_dir, base_ref, *, target="HEAD", exclude_prefixes=DEFA
     return CreditFingerprint(str(top), base_ref, merge_base, tree_hash)
 
 
-def changes_code(repo_dir, *, base_ref=None, timeout=GIT_TIMEOUT_SECONDS):
-    """True when HEAD changes a code path against its merge base with `base_ref` (None: the default base ref),
-    False when it changes none, None when no base ref resolves or the tree cannot be fingerprinted."""
+def changes_code(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
+    """True when `target` (None: the work tree) changes a code path against its merge base with `base_ref` (None:
+    the default base ref), False when it changes none, None when no base ref resolves or the tree cannot be
+    fingerprinted."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return None
@@ -134,10 +142,40 @@ def changes_code(repo_dir, *, base_ref=None, timeout=GIT_TIMEOUT_SECONDS):
     resolved_base = base_ref or default_base_ref(top, timeout=timeout)
     if not resolved_base:
         return None
-    computed = code_fingerprint(top, resolved_base, timeout=timeout)
+    computed = code_fingerprint(top, resolved_base, target=target, timeout=timeout)
     if computed is None:
         return None
     return computed.fingerprint != reviewed_tree.NO_CHANGE_FINGERPRINT
+
+
+def pushes_default_branch(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
+    """True when `branch` is the default base ref's own branch: it has no branch diff for a review to credit."""
+    default_ref = default_base_ref(top, timeout=timeout)
+    return bool(default_ref) and default_ref.removeprefix(f"{remote}/") == branch
+
+
+def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
+    """The UnreviewedPush decision for a push from a repo with no review credit row. The default branch with no
+    `base_ref`, and a push that adds no code, may go. A branch with a `<remote>/<branch>` tracking ref is judged on
+    what the push adds over it; one without is judged against `base_ref` (None: the default base ref)."""
+    top = script_utils.repo_root(repo_dir, timeout=timeout)
+    if top is None:
+        return UnreviewedPush("no review is recorded and the folder is not a git repository", False)
+    top = top.resolve()
+    branch = script_utils.current_branch(top, timeout=timeout)
+    if branch and not base_ref and pushes_default_branch(top, remote, branch, timeout=timeout):
+        return UnreviewedPush(None, True)
+    tracking_ref = f"refs/remotes/{remote}/{branch}"
+    has_upstream = bool(branch) and _ref_exists(top, tracking_ref, timeout=timeout)
+    judged_ref = tracking_ref if has_upstream else base_ref
+    adds_code = changes_code(top, base_ref=judged_ref, target=target, timeout=timeout)
+    if adds_code is None:
+        return UnreviewedPush("no review is recorded for this branch and its code change cannot be read: no base ref "
+                              "resolves, or the tree cannot be fingerprinted; rerun with --base <ref>", False)
+    if adds_code:
+        return UnreviewedPush("no review is recorded for this branch and it changes code against its base: run "
+                              "/review on the branch, then push", True)
+    return UnreviewedPush(None, True)
 
 
 def review_base(repo_dir, timeout=GIT_TIMEOUT_SECONDS):

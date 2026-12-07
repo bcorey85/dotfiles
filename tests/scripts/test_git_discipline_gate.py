@@ -1049,11 +1049,12 @@ class PushReviewedTreeTest(GateCaseBase):
         self.commit("notes")
         self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
 
-    def test_push_passes_in_a_repo_with_no_review_record(self):
+    def test_push_is_denied_in_a_repo_with_no_review_record_when_it_changes_code(self):
         self.write("app.py", "print('never reviewed')\n")
         self.commit("work")
-        self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
-        self.assert_allowed("gh pr create --fill", cwd=self.repo)
+        denied = "[git-discipline-gate] no review is recorded for this branch and it changes code"
+        self.assert_denied("git push -u origin HEAD", denied, cwd=self.repo)
+        self.assert_denied("gh pr create --fill", denied, cwd=self.repo)
 
 
 class DirectoryEmptyingGateTest(GateCaseBase):

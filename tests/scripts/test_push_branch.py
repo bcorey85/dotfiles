@@ -160,6 +160,20 @@ class PushBranchCli(PushBranchBase):
         self.assertEqual(code, 0)
         self.assertEqual(res["reason"], "no-code-change")
 
+    def test_an_unreviewed_branch_is_judged_on_what_the_push_adds_over_its_upstream(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "bench-base")
+        self.write_file("app.py", "already on the remote\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "code pushed earlier")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "bench-base")
+        self.write_file("docs/notes.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "docs only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "no-code-change")
+
     def test_a_branch_that_changes_no_code_is_pushed_in_a_repo_with_a_credit_row(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/reviewed")
         self.write_file("app.py", "reviewed\n")

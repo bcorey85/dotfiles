@@ -17,7 +17,7 @@ if [[ ! -f "$build_changes" ]]; then
     exit 0
 fi
 
-if ! python3 "$build_changes" --check --root docs/changes; then
+if ! python3 "$build_changes" --check --notes-only --root docs/changes; then
     echo "pre-commit: docs/changes failed build_changes.py --check; fix the change files above and stage them" >&2
     exit 1
 fi

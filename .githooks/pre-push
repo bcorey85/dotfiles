@@ -109,7 +109,7 @@ def check_change_ledger(repo, local_sha):
         files_z = git(repo, "ls-files", "-z", "--", "docs/changes", env=env).stdout
         git(repo, "checkout-index", "-z", "--stdin", f"--prefix={export_dir}/", env=env, input_bytes=files_z)
         finished = subprocess.run(
-            [sys.executable, str(build_changes), "--check", "--root", str(export_dir / "docs" / "changes")],
+            [sys.executable, str(build_changes), "--check", "--notes-only", "--root", str(export_dir / "docs" / "changes")],
             cwd=repo,
             env=clean_child_env(),
             capture_output=True,

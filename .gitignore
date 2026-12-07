@@ -4,6 +4,13 @@ __pycache__/
 
 # Plan folders never ship: this repo is public.
 /docs/plans/
+# Generated change-log rollups: derived from docs/changes/notes/*.md via agent-evals/bin/build_changes.py.
+/docs/changes/index.md
+/docs/changes/what-worked.md
+/docs/changes/ruled-out.md
+/docs/changes/changelog.md
+/docs/changes/in-progress.md
+/docs/changes/fixes-by-script.md
 nvim/.config/nvim/lazy-lock.json
 
 # theme-mode template contract: the stowed *.template is tracked, the generated

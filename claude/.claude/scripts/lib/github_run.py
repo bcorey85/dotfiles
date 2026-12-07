@@ -126,6 +126,27 @@ def dispatch_run(lane, repo, branch):
                              f"({started.stderr.strip()})", to_user=True)
 
 
+TRANSIENT_GH_PATTERNS = ("HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "Bad Gateway", "Service Unavailable",
+                         "connection reset", "timed out")
+MAX_TRANSIENT_POLL_ERRORS = 5
+
+
+def is_transient_gh_error(error):
+    """True when `error` is a transient GitHub API 5xx or network error worth retrying on the next poll."""
+    text = str(error)
+    return any(pattern in text for pattern in TRANSIENT_GH_PATTERNS)
+
+
+def poll_kept_runs(lane, repo, sha, consecutive_errors):
+    """Return (runs, consecutive_errors), retrying transient 5xx/network errors up to MAX_TRANSIENT_POLL_ERRORS."""
+    try:
+        return kept_runs(lane, repo, sha), 0
+    except GithubRunError as error:
+        if not is_transient_gh_error(error) or consecutive_errors + 1 >= MAX_TRANSIENT_POLL_ERRORS:
+            raise
+        return None, consecutive_errors + 1
+
+
 def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
     """Push the commit, wait for its script-tests run and return the summary phrase of a green one."""
     if not branch:
@@ -138,9 +159,13 @@ def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
 
     waited_from = clock.now()
     dispatched = False
+    transient_errors = 0
     while True:
         waited = clock.now() - waited_from
-        runs = kept_runs(lane, repo, sha)
+        runs, transient_errors = poll_kept_runs(lane, repo, sha, transient_errors)
+        if runs is None:
+            clock.sleep(POLL_SECONDS)
+            continue
         if runs and runs[0].status == COMPLETED:
             if runs[0].conclusion == SUCCESS:
                 return f"{WORKFLOW} green on {sha[:7]}"

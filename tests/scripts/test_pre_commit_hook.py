@@ -105,7 +105,7 @@ class PreCommitHookTests(unittest.TestCase):
         self.stage("README.md")
         result = self.run_hook()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("'--check', '--root', 'docs/changes'", result.stdout)
+        self.assertIn("'--check', '--notes-only', '--root', 'docs/changes'", result.stdout)
 
     def test_missing_checker_warns_once_and_allows(self):
         self.stage("README.md")

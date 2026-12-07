@@ -15,7 +15,7 @@ queue: "227"
 
 ## Change
 
-A push that changes none of a workflow's paths starts no run. head_run_reason now lists the branch's runs of the workflow when HEAD has none and takes the newest push or workflow_dispatch run whose commit equals the work tree apart from notes paths. A newer failed run on such a commit still refuses. github_run gains `counted_event_runs`.
+A push that changes none of a workflow's paths starts no run. head_run_reason now lists the branch's runs of the workflow when HEAD has none and takes the newest push or workflow_dispatch run whose commit equals the work tree apart from notes paths. A newer failed run on such a commit still refuses. A skipped run on such a commit is left out, as head_tree_run_state leaves it out. github_run gains `counted_event_runs`.
 
 ## Evidence
 

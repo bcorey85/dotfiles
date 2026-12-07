@@ -105,17 +105,23 @@ def parse_run(item):
                url=item["url"])
 
 
+def counted_runs(items, sha):
+    """The `gh run list` entries on `sha` for a counted event, newest first. An entry missing a field raises KeyError
+    or TypeError."""
+    kept = [item for item in items if item["headSha"] == sha and item["event"] in COUNTED_EVENTS]
+    return sorted(kept, key=lambda item: item["databaseId"], reverse=True)
+
+
 def kept_runs(lane, repo, sha):
     """The runs on `sha` for a counted event, newest first. Output that is not the expected JSON raises."""
     listed = gh_call(lane, "run", "list", "--repo", repo, "--workflow", WORKFLOW, "--commit", sha, "--json",
                      RUN_FIELDS)
     try:
         items = json.loads(listed.stdout)
-        kept = [parse_run(item) for item in items if item["headSha"] == sha and item["event"] in COUNTED_EVENTS]
+        return [parse_run(item) for item in counted_runs(items, sha)]
     except (ValueError, KeyError, TypeError) as error:
         raise GithubRunError(f"`gh run list` printed output that is not the expected JSON ({error!r}): "
                              f"{listed.stdout[:200]!r}") from error
-    return sorted(kept, key=lambda run: run.number, reverse=True)
 
 
 def dispatch_run(lane, repo, branch):

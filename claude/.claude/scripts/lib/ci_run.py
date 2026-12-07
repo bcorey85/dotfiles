@@ -111,12 +111,17 @@ def unverified_reason(repo, text, log):
     if fields_reason:
         return fields_reason
 
+    return _work_tree_reason(repo, head, ids[0], log)
+
+
+def _work_tree_reason(repo, head, run_id, log):
+    """"" when the work tree equals HEAD apart from the log and the notes paths, else one line that says why not."""
     tree = full_check_receipt.notes_free_tree(repo, head, log)
     if tree is None:
         return "the work tree cannot be read"
 
     if tree != reviewed_tree.NO_CHANGE_FINGERPRINT:
-        return f"the work tree differs from HEAD {head}, so CI run {ids[0]} did not run on it"
+        return f"the work tree differs from HEAD {head}, so CI run {run_id} did not run on it"
 
     return ""
 
@@ -137,16 +142,18 @@ def head_run_reason(repo, workflow):
     if not isinstance(runs, list):
         return f"gh run list printed no list of {workflow} runs"
 
-    counted = [run for run in runs if isinstance(run, dict) and run.get("headSha") == head
-               and run.get("event") in github_run.COUNTED_EVENTS and isinstance(run.get("databaseId"), int)]
+    try:
+        counted = github_run.counted_runs(runs, head)
+    except (KeyError, TypeError) as error:
+        return f"gh run list printed {workflow} runs that are not the expected JSON ({error!r})"
+
     if not counted:
         return f"no {'/'.join(github_run.COUNTED_EVENTS)} {workflow} run on HEAD {head}"
 
-    newest = max(counted, key=lambda run: run["databaseId"])
+    newest = counted[0]
     run_id = newest["databaseId"]
-    if newest.get("status") != github_run.COMPLETED:
-        return f"CI run {run_id} is {newest.get('status')}, not completed"
-    if newest.get("conclusion") != github_run.SUCCESS:
-        return f"CI run {run_id} concluded {newest.get('conclusion') or 'with no conclusion'}, not success"
+    fields_reason = _run_fields_reason(str(run_id), newest, head)
+    if fields_reason:
+        return fields_reason
 
-    return unverified_reason(repo, str(run_id), None)
+    return _work_tree_reason(repo, head, str(run_id), None)

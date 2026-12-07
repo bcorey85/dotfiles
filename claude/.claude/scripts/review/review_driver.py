@@ -653,7 +653,7 @@ def record_review_credit(action, repo, base_ref=None):
 
 def default_base(repo):
     """(base, reason) for a launch with no --base in a clean work tree, or None when HEAD needs no review."""
-    state = reviewed_tree.push_review_state(repo)
+    state = reviewed_tree.push_credit_state(repo)
     if state == reviewed_tree.PUSH_REVIEWED:
         return None
     if state == reviewed_tree.PUSH_CHANGED:

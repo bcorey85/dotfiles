@@ -14,7 +14,7 @@ asked: "2026-12-06 close-branch review of #99: a review measured from HEAD gave 
 
 ## Change
 
-- record_credit stores the default base ref for a review that started at or before the branch's merge base, and the review's own base otherwise, so a narrow review gives merge_gate no branch credit and a clean merge of master keeps whole-branch credit.
+- review_credit.write_credit (through whole_branch_base_ref) stores the default base ref for a review that started at or before the branch's merge base, and the review's own base otherwise, so a narrow review gives merge_gate no branch credit and a clean merge of master keeps whole-branch credit.
 - reviewed_tree.push_credit_state is the one push decision for the gate and push_branch.py.
 - ci_run.head_run_reason counts only push and workflow_dispatch runs on HEAD and judges the newest.
 - The round-cap refusal and, under the suites-on-GitHub setting, the gate's push denial name push_branch.py.

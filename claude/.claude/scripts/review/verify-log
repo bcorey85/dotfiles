@@ -249,8 +249,8 @@ def require_current_review(context, top):
 
 def credit_reviewed_tree(top, context):
     """Credit the current tree, which a branch review covers, so the push check needs no new review. The branch credit
-    is measured from the base the saved context's review measured from."""
-    credited = reviewed_tree.record_reviewed(REVIEW_SESSION, top, base_ref=context["baseRef"])
+    is measured from the merge-base commit the saved context's review measured from."""
+    credited = reviewed_tree.record_reviewed(REVIEW_SESSION, top, base_ref=context["mergeBase"])
     if not credited:
         print("verify-log: the reviewed tree could not be fingerprinted, so the push check will ask for /review",
               file=sys.stderr)

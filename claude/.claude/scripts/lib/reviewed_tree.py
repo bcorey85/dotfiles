@@ -468,7 +468,7 @@ def push_credit_state(repo_dir, base_ref=None, timeout=GIT_TIMEOUT_SECONDS):
     """The push check's verdict for the HEAD of repo_dir's repo, PUSH_NO_RECORD, PUSH_REVIEWED or PUSH_CHANGED, from
     both records: PUSH_REVIEWED when `push_review_state` says so or a recorded branch credit still covers HEAD (a clean
     merge of the base, notes-only commits); PUSH_CHANGED when either record exists and neither covers HEAD;
-    PUSH_NO_RECORD when neither exists. Every push path reads the credit through here."""
+    PUSH_NO_RECORD when neither exists."""
     import review_credit
     state = push_review_state(repo_dir)
     if state == PUSH_REVIEWED:

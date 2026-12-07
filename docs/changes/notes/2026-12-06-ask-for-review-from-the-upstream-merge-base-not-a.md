@@ -7,9 +7,9 @@ generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-06T19:27:53-06:0
 seq: 34
 kind: "fix"
 components: ["script/reviewed-tree", "script/git-discipline-gate", "script/review-driver"]
-evidence: ["sighting"]
+evidence: ["test"]
 watches: []
-test: ""
+test: "tests/scripts/test_reviewed_tree.py::test_upstream_merge_base_wins_over_an_older_recorded_base"
 ---
 
 ## Change
@@ -18,11 +18,11 @@ test: ""
 
 ## Evidence
 
-sighting
+test_reviewed_tree: test_upstream_merge_base_wins_over_an_older_recorded_base, test_upstream_merge_base_is_the_base_when_no_review_recorded_one.
 
 ## Result
 
-A branch whose saved base is far behind gets a review request that spans only its unpushed commits. No test: a refused push loses no work and writes no wrong record.
+A branch whose saved base is far behind gets a review request that spans only its unpushed commits.
 
 ## Watch
 

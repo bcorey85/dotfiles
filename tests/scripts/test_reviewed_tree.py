@@ -222,5 +222,49 @@ class ReviewableBaseTest(RepoCase):
         self.assertEqual(reviewed_tree.newest_reviewable_base(self.repo), pushed)
 
 
+class WholeBranchBaseRefTest(RepoCase):
+    def setUp(self):
+        super().setUp()
+        import review_credit
+        self.review_credit = review_credit
+        git(self.repo, "branch", "-M", "master")
+        git(self.repo, "checkout", "-q", "-b", "feature")
+        write(self.repo, "a.txt", "one\n")
+        git(self.repo, "commit", "-q", "-am", "first")
+        write(self.repo, "a.txt", "two\n")
+        git(self.repo, "commit", "-q", "-am", "second")
+
+    def test_a_base_at_the_branch_start_gives_the_default_ref(self):
+        found = self.review_credit.whole_branch_base_ref(self.repo, "HEAD~2")
+        self.assertEqual(found, "master")
+
+    def test_a_base_after_the_branch_start_gives_itself(self):
+        found = self.review_credit.whole_branch_base_ref(self.repo, "HEAD~1")
+        self.assertEqual(found, "HEAD~1")
+
+    def test_no_base_gives_the_default_ref(self):
+        found = self.review_credit.whole_branch_base_ref(self.repo, None)
+        self.assertEqual(found, "master")
+
+
+class PushCreditStateTest(unittest.TestCase):
+    def state_for(self, push_state, credit_status):
+        import review_credit
+        credit = review_credit.CreditCheck(status=credit_status, record=None, problem=None)
+        with mock.patch.object(reviewed_tree, "push_review_state", return_value=push_state), \
+                mock.patch.object(review_credit, "check_credit", return_value=credit):
+            return reviewed_tree.push_credit_state("/unused")
+
+    def test_a_changed_credit_with_no_push_record_is_changed(self):
+        import review_credit
+        found = self.state_for(reviewed_tree.PUSH_NO_RECORD, review_credit.CREDIT_CHANGED)
+        self.assertEqual(found, reviewed_tree.PUSH_CHANGED)
+
+    def test_no_credit_and_no_push_record_is_no_record(self):
+        import review_credit
+        found = self.state_for(reviewed_tree.PUSH_NO_RECORD, review_credit.CREDIT_NO_RECORD)
+        self.assertEqual(found, reviewed_tree.PUSH_NO_RECORD)
+
+
 if __name__ == "__main__":
     unittest.main()

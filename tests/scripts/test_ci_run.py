@@ -191,6 +191,15 @@ class HeadRunTest(CiRunTestCase):
         self.use_runs([self.run_entry(7), self.run_entry(9, conclusion="failure")])
         self.assertIn("CI run 9 concluded failure", self.reason())
 
+    def test_a_newest_run_still_in_progress_is_a_reason(self):
+        running = {**self.run_entry(9), "status": "in_progress", "conclusion": ""}
+        self.use_runs([self.run_entry(7), running])
+        self.assertIn("is in_progress, not completed", self.reason())
+
+    def test_a_run_on_another_sha_is_a_reason(self):
+        self.use_runs([{**self.run_entry(9), "headSha": "0" * 40}])
+        self.assertIn("no push/workflow_dispatch", self.reason())
+
     def test_a_green_pull_request_run_alone_is_a_reason(self):
         self.use_runs([self.run_entry(7, event="pull_request")])
         self.assertIn("no push/workflow_dispatch", self.reason())

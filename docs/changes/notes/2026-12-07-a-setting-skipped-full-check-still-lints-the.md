@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/full-check", "script/review-driver"]
 evidence: ["census"]
 watches: []
-test: "tests/scripts/test_full_check.py::FullCheckTest.test_main_with_an_on_setting_fails_on_a_lint_error_in_a_changed_file"
+test: "tests/scripts/test_full_check.py::FullCheckTest.test_main_with_an_on_setting_fails_on_a_lint_error_in_a_file_changed_since_the_base"
 ---
 
 ## Change

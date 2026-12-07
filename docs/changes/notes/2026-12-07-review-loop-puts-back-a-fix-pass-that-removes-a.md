@@ -32,3 +32,5 @@ A planted run (a write path that needs a surrounding transaction, a fix finding 
 ## Back-out
 
 Revert the commit; `guard_removal.py` has no other caller.
+
+`scripts/CLAUDE.md` names the owners: `review/guard_removal.py`, `review/stray_guard.py` `accepted_tree` and `changed_paths`, and `review/review_core.py` `merge_finding`.

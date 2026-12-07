@@ -1,7 +1,7 @@
 """loop_transcript.py: one read of a transcript for its open background work (dispatches, resumes, shell calls and
 forked Skill runs that have not reported back), its SubagentHandback calls and its last text; the subagent meta files
-beside a transcript; the text of a record, the background fork a Skill result started, and whether a subagent was
-interrupted. Not a hook itself."""
+beside a transcript; the text of a record, the tool calls a hook refused, the background fork a Skill result
+started, and whether a subagent was interrupted. Not a hook itself."""
 import json
 import pathlib
 import re
@@ -294,6 +294,15 @@ def agent_finished(transcript_path):
 
 
 WRITE_TOOL_NAMES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
+
+def refused_call_ids(line):
+    """The tool_use ids whose tool_result blocks on this transcript line have `is_error` true."""
+    record = script_utils.transcript_record(line) if '"tool_result"' in line else None
+    if not record or not script_utils.makes_own_calls(record):
+        return []
+    results = script_utils.record_blocks(record, "tool_result")
+    return [block.get("tool_use_id") for block in results if block.get("is_error")]
 
 
 def input_paths(tool_input):

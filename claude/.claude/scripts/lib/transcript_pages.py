@@ -1,12 +1,13 @@
 """transcript_pages.py: a transcript as text, and that text as pages. Pure: it reads no file and keeps no state.
 
 `render_transcript` turns the bytes of a transcript into one text stream and its pages (`Rendering`). Apart from image
-data, which prints as its media type and size, and the rows of `LEFT_OUT_TRANSPORT_KINDS` and `LEFT_OUT_ATTACHMENTS`,
-which print a header line only and are counted in `left_out` (the system prompt and tool schemas included), nothing a
-model saw or wrote is cut: a repeat of a block of 400 characters or more prints as a pointer that `Rendering.blocks`
-can print whole. `check_quote` is the one test of a reader's quote against a page body. Standard library,
-`api_error_stop`, `script_utils`, `steering_files`, `stored_result` and `transcript_lines`. It owns `escape_text`,
-`text_hash` and `utf8_size`."""
+data, which prints as its media type and size, the rows of `LEFT_OUT_TRANSPORT_KINDS`, `LEFT_OUT_ATTACHMENTS` and
+silent hook successes (exit 0, nothing shown to the model), which print a header line only and are counted in
+`left_out` (the system prompt and tool schemas included), and the rows a caller leaves out of `shown_rows`, which
+print as one gap line per run, nothing a model saw or wrote is cut: a repeat of a block of 400 characters or more
+prints as a pointer that `Rendering.blocks` can print whole. `check_quote` is the one test of a reader's quote against
+a page body. Standard library, `api_error_stop`, `script_utils`, `steering_files`, `stored_result` and
+`transcript_lines`. It owns `escape_text`, `text_hash` and `utf8_size`."""
 import bisect
 import dataclasses
 import hashlib
@@ -24,7 +25,6 @@ UNSAFE_CHARACTER = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
 PAGE_CHARS = 24000
 PAGE_BYTES = 27000
 REPEAT_MIN_CHARS = 400
-SHARED_MIN_TRANSCRIPTS = 5
 TRANSPORT_STRING_MIN = 60
 FULL_LENGTH_FIELDS = ("wireToolInputs", "planContent")
 QUOTE_MIN_CHARS = 30
@@ -32,7 +32,6 @@ QUOTE_TAIL_CHARS = 2000
 PAGE_SLOT_WIDTH = 5
 FIRST_LINE_CAP = 200
 REF_LENGTH = 12
-SHARED_ITEM_PREFIX = "shared"
 
 TEXT_FIELD_KINDS = ("system", "queue-operation")
 PRINTING_TRANSPORT_KINDS = ("api-request", "last-prompt", "ai-title", "custom-title", "file-history-snapshot",
@@ -41,6 +40,9 @@ LEFT_OUT_TRANSPORT_KINDS = ("data-flow-records", "data-flow-incomplete", "sessio
                             "permission-mode", "agent-name", "agent-setting", "cost-state", "derived-from",
                             "tools-used", "api-request-blob", "api-request-shape")
 LEFT_OUT_ATTACHMENTS = ("prompt_snapshot", "deferred_tools_record")
+SILENT_HOOK_KIND = "silent hook_success"
+SILENT_HOOK_STDOUTS = ("", "{}")
+NO_ANCHOR_KIND = "no anchor near"
 HEADER_META_KEYS = ("type", "timestamp", "isSidechain", "isMeta", "isCompactSummary")
 UNSHOWN_META_KEYS = ("cwd", "version", "gitBranch", "userType", "entrypoint", "slug")
 ROW_META_KEYS = (*HEADER_META_KEYS, *UNSHOWN_META_KEYS)
@@ -88,11 +90,6 @@ def utf8_size(text):
 def ref_of(digest):
     """The short name of a block or a row: the first characters of its hash."""
     return digest[:REF_LENGTH]
-
-
-def shared_item_id(digest):
-    """The item id of the shared block with this hash."""
-    return f"{SHARED_ITEM_PREFIX}:{ref_of(digest)}"
 
 
 def page_spans(text):
@@ -248,21 +245,17 @@ OPEN_WINDOW = Window()
 class Rendering:
     """One transcript as text. `row_starts` is (stream offset, line number) per row in the window; `left_out` maps a
     kind to [rows, bytes]; `blocks` maps a ref to the whole text a pointer names (a row's text has its own pointers
-    written out); `block_hashes` holds every block of REPEAT_MIN_CHARS or more; `shared_texts` holds the text of each
-    block named in `shared_hashes`; `named_stored` holds the stored files its rows name, in the window or out of it;
-    `steering_named` holds the steering file names its rows load, rows after the window's `until` left out."""
+    written out); `named_stored` holds the stored files its rows name, in the window or out of it; `steering_named`
+    holds the steering file names its rows load, rows after the window's `until` left out."""
     text: str
     spans: list
     row_starts: list
     left_out: dict
     blocks: dict
-    block_hashes: set
-    shared_texts: dict
     named_stored: set
     steering_named: set
     first_time: str | None
     last_time: str | None
-    turn_pages: tuple = ()
     body_cache: list | None = None
 
     def bodies(self):
@@ -283,10 +276,10 @@ class Rendering:
 
 
 def plain_rendering(text, undecodable=False):
-    """A Rendering of text that has no rows: a stored file, a shared block, a repeat printed in parts. `undecodable`
+    """A Rendering of text that has no rows: a stored file or a repeat printed in parts. `undecodable`
     is escape_text's."""
     text = escape_text(text, undecodable)
-    return Rendering(text, page_spans(text), [], {}, {}, set(), {}, set(), set(), None, None)
+    return Rendering(text, page_spans(text), [], {}, {}, set(), set(), None, None)
 
 
 def no_stored_files(name):
@@ -294,9 +287,11 @@ def no_stored_files(name):
     return None
 
 
-def render_transcript(raw, window=OPEN_WINDOW, shared_hashes=frozenset(), stored_text=no_stored_files):
-    """The Rendering of transcript bytes. `stored_text(name)` gives a stored result's text by file name, or None."""
-    renderer = _Renderer(window, shared_hashes, stored_text)
+def render_transcript(raw, window=OPEN_WINDOW, stored_text=no_stored_files, shown_rows=None):
+    """The Rendering of transcript bytes. `stored_text(name)` gives a stored result's text by file name, or None.
+    `shown_rows` holds the row numbers to print (None: every row); each run of other rows prints as one gap line and
+    counts as left out."""
+    renderer = _Renderer(window, stored_text, shown_rows)
     renderer.read(raw)
     draft_text = renderer.joined(lambda offset: "0" * PAGE_SLOT_WIDTH)
     starts = [start for start, _end in page_spans(draft_text)]
@@ -308,42 +303,8 @@ def render_transcript(raw, window=OPEN_WINDOW, shared_hashes=frozenset(), stored
     spans = page_spans(text)
     blocks = {ref: text[start:end] for ref, (start, end) in renderer.spans.items()}
     blocks.update(renderer.row_texts)
-    turns = _turn_pages(spans, renderer.human_turn_offsets, renderer.turn_offsets)
-    return Rendering(text, spans, renderer.row_starts, renderer.left_out, blocks, renderer.block_hashes,
-                     renderer.shared_texts, renderer.named_stored, renderer.steering_named, renderer.first_time,
-                     renderer.last_time, turns)
-
-
-def _has_human_text(record):
-    """Whether a `user` row carries human text rather than only `tool_result` blocks."""
-    message = record.get("message")
-    if not isinstance(message, dict):
-        return False
-    content = message.get("content")
-    if isinstance(content, str):
-        return bool(content.strip())
-    if isinstance(content, list):
-        return any(not (isinstance(part, dict) and part.get("type") == "tool_result") for part in content)
-    return False
-
-
-def _offsets_to_pages(starts, offsets):
-    """Sorted distinct 1-based page numbers > 1 where any offset in `offsets` lands."""
-    pages = set()
-    for offset in offsets:
-        if offset <= 0:
-            continue
-        page = bisect.bisect_right(starts, offset)
-        if page > 1:
-            pages.add(page)
-    return tuple(sorted(pages))
-
-
-def _turn_pages(spans, human_offsets, all_offsets):
-    """1-based page numbers where a turn starts: human turns when present, else any user/assistant turn."""
-    starts = [start for start, _end in spans]
-    human = _offsets_to_pages(starts, human_offsets)
-    return human if human else _offsets_to_pages(starts, all_offsets)
+    return Rendering(text, spans, renderer.row_starts, renderer.left_out, blocks, renderer.named_stored,
+                     renderer.steering_named, renderer.first_time, renderer.last_time)
 
 
 class _PageSlot:
@@ -354,24 +315,47 @@ class _PageSlot:
         self.offset = offset
 
 
+@dataclasses.dataclass(frozen=True)
+class TranscriptRow:
+    """One line of a transcript: its 1-based number, bytes, parsed record (None when malformed or unfinished), time
+    text and epoch, and whether it is the unfinished last line."""
+    number: int
+    line: bytes
+    record: object
+    time_text: object
+    epoch: object
+    unfinished: bool
+
+
+def transcript_rows(raw):
+    """Each row of a transcript's bytes, numbered as the pages print them; an unfinished last line is never parsed."""
+    lines = raw.split(b"\n")
+    unfinished = lines[-1] != b""
+    if not unfinished:
+        lines.pop()
+    clock = RowClock(first_timestamp(lines))
+    for number, line in enumerate(lines, 1):
+        is_unfinished = unfinished and number == len(lines)
+        record = None if is_unfinished else transcript_lines.parse_object(line)
+        time_text, epoch = clock.time_of(record)
+        yield TranscriptRow(number, line, record, time_text, epoch, is_unfinished)
+
+
 class _Renderer:
-    def __init__(self, window, shared_hashes, stored_text):
+    def __init__(self, window, stored_text, shown_rows=None):
         self.window = window
-        self.shared_hashes = shared_hashes
+        self.shown_rows = shown_rows
+        self.gap = None
         self.stored_text = stored_text
         self.parts = []
         self.length = 0
         self.expanded = []
         self.row_starts = []
-        self.human_turn_offsets = []
-        self.turn_offsets = []
         self.left_out = {}
         self.counted = set()
         self.spans = {}
         self.row_texts = {}
         self.first_offsets = {}
-        self.block_hashes = set()
-        self.shared_texts = {}
         self.named_stored = set()
         self.steering_named = set()
         self.seen_texts = set()
@@ -381,7 +365,6 @@ class _Renderer:
         self.held_hits = set()
         self.seen_rows = {}
         self.row_number = 0
-        self.clock = RowClock(None)
         self.first_time = None
         self.last_time = None
 
@@ -390,13 +373,16 @@ class _Renderer:
         return "".join(page_number(part.offset) if isinstance(part, _PageSlot) else part for part in self.parts)
 
     def read(self, raw):
-        lines = raw.split(b"\n")
-        unfinished = lines[-1] != b""
-        if not unfinished:
-            lines.pop()
-        self.clock = RowClock(first_timestamp(lines))
-        for number, line in enumerate(lines, 1):
-            self._row(number, line, unfinished and number == len(lines))
+        for row in transcript_rows(raw):
+            self._row(row)
+        self._close_gap()
+
+    def _close_gap(self):
+        if self.gap is None:
+            return
+        first, last = self.gap
+        self.gap = None
+        self._emit(f"[rows #{first}-#{last}: no anchor near, not shown]\n")
 
     def _emit(self, text, expanded=None):
         """Print `text` escaped. `expanded` is what stands for it in the whole text of the row (a pointer stands for
@@ -417,12 +403,13 @@ class _Renderer:
             entry[0] += 1
         entry[1] += size
 
-    def _row(self, number, line, unfinished):
+    def _row(self, row):
+        number, line, record, time_text = row.number, row.line, row.record, row.time_text
+        unfinished = row.unfinished
+        row_epoch = row.epoch
         self.row_number = number
-        record = None if unfinished else transcript_lines.parse_object(line)
         if record is not None:
             self.named_stored.update(stored_result.stored_names(record))
-        time_text, row_epoch = self.clock.time_of(record)
         if not self.window.is_after(row_epoch):
             self.steering_named.update(steering_files.names_in_row(record))
         if not self.window.holds(row_epoch):
@@ -430,14 +417,13 @@ class _Renderer:
             return
         self.first_time = self.first_time or time_text
         self.last_time = time_text or self.last_time
+        if self.shown_rows is not None and number not in self.shown_rows:
+            self._count_left_out(NO_ANCHOR_KIND, len(line))
+            first = number if self.gap is None else self.gap[0]
+            self.gap = (first, number)
+            return
+        self._close_gap()
         self.row_starts.append((self.length, number))
-        if record is not None and not record.get("isMeta"):
-            row_kind = record.get("type")
-            if (row_kind == "user" and _has_human_text(record)) or row_kind == "USER_INPUT":
-                self.human_turn_offsets.append(self.length)
-                self.turn_offsets.append(self.length)
-            elif row_kind in ("assistant", "PLANNER_RESPONSE"):
-                self.turn_offsets.append(self.length)
         self._rendered_row(number, line, record, time_text, unfinished)
 
     def _rendered_row(self, number, line, record, time_text, unfinished):
@@ -759,14 +745,8 @@ class _Renderer:
             return
         digest = text_hash(text)
         ref = ref_of(digest)
-        self.block_hashes.add(digest)
         description = f"first line: {_first_line(text)!r} · {len(text)} characters · {kind} · ref {ref}"
-        if digest in self.shared_hashes:
-            self.shared_texts.setdefault(digest, text)
-            self._remember(text)
-            self._emit(f"[shared block: {description} · printed once in the shared groups, item "
-                       f"{shared_item_id(digest)}]\n", expanded=text + "\n")
-        elif digest in self.first_offsets:
+        if digest in self.first_offsets:
             self._emit(f"[repeat: {description} · first printed on page ", expanded=text + "\n")
             self._emit_page_slot(self.first_offsets[digest])
             self._emit("]\n", expanded="")
@@ -831,7 +811,17 @@ def _left_out_attachment_type(record):
     attachment_type = attachment.get("type")
     if attachment_type in LEFT_OUT_ATTACHMENTS:
         return attachment_type
+    if attachment_type == "hook_success" and is_silent_hook(attachment):
+        return SILENT_HOOK_KIND
     return None
+
+
+def is_silent_hook(attachment):
+    """Whether a hook_success attachment told the model nothing: exit 0, no content, no stderr, and a stdout that is
+    empty or an empty JSON object."""
+    if attachment.get("exitCode") != 0 or attachment.get("content") or attachment.get("stderr"):
+        return False
+    return str(attachment.get("stdout") or "").strip() in SILENT_HOOK_STDOUTS
 
 
 def _prints_at_any_length(path):

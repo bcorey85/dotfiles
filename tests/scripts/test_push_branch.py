@@ -149,6 +149,29 @@ class PushBranchCli(PushBranchBase):
         listed = self.run_git(self.remote, "branch", "--list", "sprint/unreviewed").stdout
         self.assertEqual(listed, "")
 
+    def test_an_entry_lets_only_its_own_repos_listed_branch_push_unreviewed(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/listed")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+        local_file = self.home / ".claude" / "CLAUDE.local.md"
+        local_file.parent.mkdir(parents=True, exist_ok=True)
+
+        local_file.write_text("Push without review (some-other-repo): sprint/listed\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 1, res)
+        self.assertFalse(res["allowed"])
+
+        local_file.write_text(f"Push without review ({self.repo.name}): sprint/other\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 1, res)
+        self.assertFalse(res["allowed"])
+
+        local_file.write_text(f"Push without review ({self.repo.name}): sprint/listed\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["allowed"])
+        self.assertEqual(res["reason"], "listed-unreviewed-branch")
+
     def test_an_unreviewed_branch_that_changes_no_code_is_pushed(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "sprint/notes")
         self.write_file("docs/changes/notes/a-note.md", "a note\n")
@@ -158,6 +181,20 @@ class PushBranchCli(PushBranchBase):
         code, res = self.run_push(str(self.repo))
 
         self.assertEqual(code, 0)
+        self.assertEqual(res["reason"], "no-code-change")
+
+    def test_an_unreviewed_branch_is_judged_on_what_the_push_adds_over_its_upstream(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "bench-base")
+        self.write_file("app.py", "already on the remote\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "code pushed earlier")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "bench-base")
+        self.write_file("docs/notes.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "docs only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
         self.assertEqual(res["reason"], "no-code-change")
 
     def test_a_branch_that_changes_no_code_is_pushed_in_a_repo_with_a_credit_row(self):

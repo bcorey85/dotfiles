@@ -17,6 +17,7 @@ from toolkit_paths import LIB_DIR
 
 sys.path.insert(0, str(LIB_DIR))
 import test_hillclimb_reads as reads
+import transcript_anchors
 import transcript_pages
 import transcript_time
 
@@ -102,32 +103,7 @@ class OneRenderingAtATimeTests(RunRenderingCase):
             run = output.getvalue().split()[1]
             with contextlib.redirect_stdout(io.StringIO()):
                 module.cmd_check(parser.parse_args(["check", run]))
-        self.assertGreaterEqual(len(spy.refs), 3 * len(sessions), "two list passes and one check pass")
-        self.assertEqual(spy.alive_at_next_render, [])
-
-    def test_next_with_a_quote_renders_one_transcript_at_a_time_and_the_shared_holder_once(self):
-        sessions = [reads.session_id(number) for number in range(1, 6)]
-        blocks = [f"shared block {number} line\n" * 30 for number in range(4)]
-        for number, session in enumerate(sessions, 1):
-            rows = [reads.user_row(f"own {number}", reads.stamp_at(0))]
-            rows += [reads.assistant_row(block, reads.stamp_at(index + 1)) for index, block in enumerate(blocks)]
-            self.write(f"{session}.jsonl", rows)
-        run, _text = self.listed(*sessions)
-        saved = json.loads((self.state / "hillclimb-reads" / run / "run.json").read_text())
-        shared = [entry for entry in saved["items"] if entry["kind"] == "shared block"]
-        self.assertEqual(len(shared), len(blocks))
-        spy = RenderSpy()
-        with mock.patch.dict(os.environ, self.env, clear=True), \
-                mock.patch.object(transcript_pages, "render_transcript", spy):
-            printed = self.next_page(run, "shared1")
-            renders_of_first_call = len(spy.refs)
-            block_line = re.search(r"^shared block \d line$", printed, re.MULTILINE).group()
-            quote = f"{block_line}\n{block_line}"
-            self.assertGreaterEqual(len(quote), 30)
-            quoted = self.next_page(run, "shared1", "--quote", quote)
-        self.assertNotIn("NEEDS A QUOTE", quoted)
-        self.assertLessEqual(renders_of_first_call, 2, "one render to collect the group's texts, one to print")
-        self.assertLessEqual(len(spy.refs) - renders_of_first_call, 2)
+        self.assertGreaterEqual(len(spy.refs), 2 * len(sessions), "one list pass and one check pass")
         self.assertEqual(spy.alive_at_next_render, [])
 
     def test_next_without_and_with_a_quote_keeps_no_transcript_rendering_alive_in_a_transcript_group(self):
@@ -144,17 +120,22 @@ class OneRenderingAtATimeTests(RunRenderingCase):
         self.assertNotIn("NEEDS A QUOTE", quoted)
         self.assertEqual(spy.alive_at_next_render, [])
 
-    def test_five_transcripts_that_share_a_block_give_one_shared_item_held_by_the_smallest_item_id(self):
-        sessions = [reads.session_id(number) for number in (3, 1, 2, 5, 4)]
-        for session in sessions:
-            rows = [reads.user_row(f"own {session}", reads.stamp_at(0)),
-                    reads.assistant_row(SHARED_BLOCK, reads.stamp_at(1))]
-            self.write(f"{session}.jsonl", rows)
-        run, _text = self.listed(*sessions)
-        saved = json.loads((self.state / "hillclimb-reads" / run / "run.json").read_text())
-        shared = [entry for entry in saved["items"] if entry["kind"] == "shared block"]
-        self.assertEqual(len(shared), 1)
-        self.assertEqual(shared[0]["holder"], f"transcript:-proj/{reads.session_id(1)}.jsonl")
+
+class SavedShownRowsTests(RunRenderingCase):
+    def test_a_print_scans_a_transcript_for_anchors_only_after_the_file_changed(self):
+        session = reads.session_id(1)
+        file = self.write(f"{session}.jsonl", self.in_window_rows())
+        run, _text = self.listed(session)
+        real = transcript_anchors.shown_rows
+        with mock.patch.dict(os.environ, self.env, clear=True), \
+                mock.patch.object(transcript_anchors, "shown_rows", wraps=real) as scan:
+            self.next_page(run, "t1")
+            self.assertEqual(scan.call_count, 0)
+            with file.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(reads.user_row("more", "2026-11-29T12:00:02.000Z")) + "\n")
+            self.next_page(run, "t1")
+            self.next_page(run, "t1")
+        self.assertEqual(scan.call_count, 1)
 
 
 class StaleFileTests(RunRenderingCase):

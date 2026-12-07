@@ -325,7 +325,7 @@ def new_run(args):
     if since_epoch is not None and since_epoch > window_end:
         raise StopError(f"--since {args.since} is later than the end of the window; the run would read nothing")
     started_epoch = datetime.datetime.now(datetime.timezone.utc).timestamp()
-    run = {"run_id": read_run_store.new_run_id(), "scope": scope, "items": [], "groups": {}, "shared_hashes": [],
+    run = {"run_id": read_run_store.new_run_id(), "scope": scope, "items": [], "groups": {},
            "until": args.until, "since_epoch": since_epoch, "until_epoch": until_epoch,
            "started_epoch": started_epoch, "until_recorded": False, "stored_files": []}
     files, notes = discover(run)
@@ -364,10 +364,10 @@ def cmd_list(args):
         run = read_run_store.load_run(args.run)
         files, notes = discover(run)
         add_discovered(run, files)
-        summaries = run_rendering.settle(run, freeze_shared=False)
+        summaries = run_rendering.settle(run)
     else:
         run, notes = new_run(args)
-        summaries = run_rendering.settle(run, freeze_shared=True)
+        summaries = run_rendering.settle(run)
         require_pages(args, run, summaries)
     read_run_store.write_run(run["run_id"], run)
     if emit(list_text(run, summaries, notes)):
@@ -406,10 +406,9 @@ def read_quote(argument):
     return text.removesuffix("\n")
 
 
-def require_rendering(run, entry, collected=None):
-    """The Rendering of one item, rendered now, or a stop that names it when its file or text is gone. `collected` is
-    the shared block texts already read."""
-    rendering = run_rendering.render_one(run, entry, collected)
+def require_rendering(run, entry):
+    """The Rendering of one item, rendered now, or a stop that names it when its file or text is gone."""
+    rendering = run_rendering.render_one(run, entry)
     if rendering is None:
         raise StopError(f"{run_rendering.entry_label(entry)} is gone from the disk; `check {run['run_id']}` names it")
     return rendering
@@ -445,32 +444,13 @@ class GroupPage(NamedTuple):
     body: str
 
 
-def group_shared_texts(run, group):
-    """{digest: text} of every shared block that the holder transcripts of a group's shared items hold, rendering each
-    distinct holder once, one at a time. A holder that lost its file adds nothing."""
-    wanted = set()
-    for item, _first_page, _last_page in run["groups"][group]:
-        entry = require_item(run, item)
-        if entry["kind"] == run_rendering.SHARED:
-            wanted.add(entry["holder"])
-    holders = [entry for entry in run_rendering.transcript_entries(run) if entry["item"] in wanted]
-    facts = run_rendering.PassFacts()
-    for _entry, rendering in run_rendering.iter_transcripts(run, holders, facts):
-        del rendering
-    return facts.shared_texts
-
-
 def group_pages(run, group):
     """The GroupPage of each page the group holds, rendering each item once, one at a time, and keeping only the
     bodies."""
-    shared_texts = group_shared_texts(run, group)
     pages = []
     for item, first_page, last_page in run["groups"][group]:
         entry = require_item(run, item)
-        collected = None
-        if entry["kind"] == run_rendering.SHARED and entry["digest"] in shared_texts:
-            collected = shared_texts
-        rendering = require_rendering(run, entry, collected)
+        rendering = require_rendering(run, entry)
         bodies = rendering.bodies()
         del rendering
         end_page = min(last_page, len(bodies))
@@ -600,17 +580,12 @@ def show_repeat(run, args):
 def find_ref_text(run, ref):
     """The whole text of the block or row that `ref` names, by rendering the run's transcripts one at a time until one
     holds it."""
-    shared_digest = next((digest for digest in run["shared_hashes"] if transcript_pages.ref_of(digest) == ref), None)
     for _entry, rendering in run_rendering.iter_transcripts(run, run_rendering.transcript_entries(run)):
         if rendering is None:
             continue
         if ref in rendering.blocks:
             return rendering.blocks[ref]
-        if shared_digest in rendering.shared_texts:
-            return rendering.shared_texts[shared_digest]
         del rendering
-    if shared_digest is not None:
-        raise StopError(f"no transcript of run {run['run_id']} holds the shared block {ref} any more")
     raise StopError(f"{ref} is neither a transcript of run {run['run_id']} nor a ref of one of its repeats")
 
 
@@ -817,20 +792,8 @@ class ItemJudgment(NamedTuple):
     not_looked_up: int
 
 
-def is_shared_group(run, group):
-    """Whether `group` holds only shared prompt-block items, which `check` does not require a reader to open."""
-    ranges = run["groups"].get(group)
-    if not ranges:
-        return False
-    prefix = f"{transcript_pages.SHARED_ITEM_PREFIX}:"
-    return all(item.startswith(prefix) for item, _first, _last in ranges)
-
-
 def judge_rendered_item(run, entry, rendering, covered, rows, verdicts, not_held):
-    """The ItemJudgment of one item's rendering (None: the item is gone). Shared prompt-block items are boilerplate
-    and need no reader."""
-    if entry["kind"] == run_rendering.SHARED:
-        return ItemJudgment([], 0, 0, 0)
+    """The ItemJudgment of one item's rendering (None: the item is gone)."""
     if rendering is None:
         line = f"{run_rendering.entry_label(entry)} ({entry['agent_type']}): gone from the disk since it was listed"
         return ItemJudgment([line], 0, 0, 0)
@@ -864,10 +827,9 @@ def assemble_tally(run, known, judgments):
 
 
 def missing_moment_lists(run, moment_rows):
-    """The problem line of each non-shared group of the run that has no done row."""
+    """The problem line of each group of the run that has no done row."""
     done = reader_moments.done_groups(moment_rows)
-    return [f"group {group}: no moments list is saved" for group in run["groups"]
-            if not is_shared_group(run, group) and group not in done]
+    return [f"group {group}: no moments list is saved" for group in run["groups"] if group not in done]
 
 
 def check_text(run, tally, transcripts, notes, moment_lines):
@@ -917,8 +879,7 @@ def cmd_check(args):
     moment_rows = reader_moments.load_moments(args.run)
     tally.problems.extend(missing_moment_lists(run, moment_rows))
     listed = run_rendering.counted_transcripts(run, summaries)
-    reader_groups = {group: ranges for group, ranges in run["groups"].items() if not is_shared_group(run, group)}
-    counts_line = reader_moments.counts_text(args.run, reader_groups, moment_rows)
+    counts_line = reader_moments.counts_text(args.run, run["groups"], moment_rows)
     kinds_line = reader_moments.kinds_text(moment_rows)
     moment_lines = [counts_line, kinds_line]
     if not tally.problems:

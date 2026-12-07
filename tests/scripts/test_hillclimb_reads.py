@@ -275,91 +275,17 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("`list --run` takes no session ids, --since or --until", result.stderr)
 
-    def test_subagent_pages_pack_into_groups_of_at_most_eight_pages(self):
+    def test_subagent_pages_pack_into_groups_of_at_most_four_pages(self):
         # Packing follows the first row time, not the file name: agent-c started first, agent-a last.
         for number, letter in enumerate("cba", 1):
-            self.write(f"{SESSION}/subagents/agent-{letter}.jsonl", [user_row(letter * 120000, stamp_at(number))])
+            self.write(f"{SESSION}/subagents/agent-{letter}.jsonl", [user_row(letter * 60000, stamp_at(number))])
         result = self.start()[1]
-        expected = [r"^group s1: 7 pages, items 1$", r"^group s2: 7 pages, items 1$", r"^group s3: 7 pages, items 1$",
+        expected = [r"^group s1: 4 pages, items 1$", r"^group s2: 4 pages, items 1$", r"^group s3: 4 pages, items 1$",
                     r"agent-c\.jsonl unknown agent type .* group s1$",
                     r"agent-b\.jsonl unknown agent type .* group s2$",
                     r"agent-a\.jsonl unknown agent type .* group s3$"]
         for pattern in expected:
             self.assertRegex(result.stdout, re.compile(pattern, re.MULTILINE))
-
-    def test_block_held_by_five_transcripts_prints_once_in_the_shared_group(self):
-        run, _saved, sessions = self.shared_run()
-        listed = self.run_script("list", "--run", run)
-        shared_line = r"^6\. - shared:[0-9a-f]{12} shared block - 600 chars 1 pages group shared1$"
-        self.assertRegex(listed.stdout, re.compile(shared_line, re.MULTILINE))
-        page = self.run_script("show", run, f"{sessions[0]}.jsonl", "1").stdout
-        self.assertEqual(page.count("a shared block line"), 1)
-        self.assertIn("[shared block: first line: 'a shared block line'", page)
-        self.assertIn("a shared block line\n" * 30, self.run_script("next", run, "shared1").stdout)
-
-    def test_block_held_by_four_transcripts_is_not_shared(self):
-        run, saved, sessions = self.shared_run(count=4)
-        self.assertNotIn("shared block", {entry["kind"] for entry in saved["items"]})
-        page = self.run_script("show", run, f"{sessions[0]}.jsonl", "1").stdout
-        self.assertEqual(page.count("a shared block line"), 30)
-
-    def test_a_fifth_holder_after_the_list_does_not_make_a_block_shared(self):
-        run, _saved, sessions = self.shared_run(count=4)
-        late_rows = [user_row("late text", stamp_at(0)), assistant_row("a shared block line\n" * 30, stamp_at(1))]
-        self.write(f"{sessions[0]}/subagents/agent-late.jsonl", late_rows)
-        again = self.run_script("list", "--run", run)
-        self.assertEqual(again.returncode, 0, again.stderr)
-        self.assertNotIn("group shared1", again.stdout)
-        saved = json.loads((self.run_dir(run) / "run.json").read_text())
-        self.assertEqual(saved["shared_hashes"], [])
-        page = self.run_script("show", run, f"{sessions[0]}.jsonl", "1").stdout
-        self.assertEqual(page.count("a shared block line"), 30)
-
-    def shared_run(self, count=5):
-        """A run of `count` transcripts that hold one block: (run id, run.json as a dict, the session ids)."""
-        block = "a shared block line\n" * 30
-        sessions = [session_id(number) for number in range(1, count + 1)]
-        for number, session in enumerate(sessions, 1):
-            rows = [user_row(f"own text {number}", stamp_at(0)), assistant_row(block, stamp_at(1))]
-            self.write(f"{session}.jsonl", rows)
-        listed = self.run_script("list", *sessions)
-        self.assertEqual(listed.returncode, 0, listed.stderr)
-        run = listed.stdout.split()[1]
-        saved = json.loads((self.run_dir(run) / "run.json").read_text())
-        return run, saved, sessions
-
-    def test_shared_page_prints_without_reading_a_transcript_that_is_no_holder(self):
-        run, saved, sessions = self.shared_run()
-        shared = [entry for entry in saved["items"] if entry["kind"] == "shared block"]
-        self.assertEqual(len(shared), 1)
-        holder = shared[0]["holder"]
-        self.assertIn(holder, {entry["item"] for entry in saved["items"] if entry["kind"] == "transcript"})
-        for session in sessions:
-            if holder != f"transcript:-proj/{session}.jsonl":
-                file = self.project / f"{session}.jsonl"
-                file.unlink()
-                os.mkfifo(file)
-        shown = self.run_script("next", run, "shared1")
-        self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn("a shared block line\n" * 30, shown.stdout)
-
-    def test_shared_page_renders_the_run_when_the_holder_is_gone(self):
-        run, saved, _sessions = self.shared_run()
-        for entry in saved["items"]:
-            if entry["kind"] == "shared block":
-                entry["holder"] = "transcript:-proj/missing.jsonl"
-        (self.run_dir(run) / "run.json").write_text(json.dumps(saved))
-        shown = self.run_script("next", run, "shared1")
-        self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn("a shared block line\n" * 30, shown.stdout)
-
-    def test_shared_page_renders_the_run_when_the_holder_no_longer_holds_the_block(self):
-        run, saved, _sessions = self.shared_run()
-        holder = next(entry["holder"] for entry in saved["items"] if entry["kind"] == "shared block")
-        self.write(pathlib.Path(holder).name, [user_row("rewritten")])
-        shown = self.run_script("next", run, "shared1")
-        self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn("a shared block line\n" * 30, shown.stdout)
 
     def test_page_one_prints_the_left_out_line_and_no_other_page_does(self):
         rows = [user_row("early", "2026-11-29T09:00:00.000Z"), *self.big_rows()]
@@ -546,6 +472,16 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn(f"#3 {stamp_at(0)} brand-new-kind\n", page)
         self.assertIn(f"#4 {stamp_at(0)} unfinished\n", page)
 
+    def test_a_page_prints_rows_near_an_anchor_and_one_gap_line_for_the_rest(self):
+        fillers = [assistant_row(f"filler line {number}", stamp_at(number)) for number in range(2, 21)]
+        run, _ = self.start([user_row("hello"), *fillers])
+        page = self.run_script("show", run, f"{SESSION}.jsonl", "1").stdout
+        self.assertIn("filler line 4\n", page)
+        self.assertIn("[rows #5-#13: no anchor near, not shown]\n", page)
+        self.assertNotIn("filler line 13\n", page)
+        self.assertIn("filler line 14\n", page)
+        self.assertIn("filler line 20\n", page)
+
     def test_page_range_and_bad_run_stop(self):
         run, _ = self.start()
         cases = {
@@ -723,17 +659,20 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("is not a session id", result.stderr)
 
     def test_show_of_something_that_is_neither_a_transcript_nor_a_ref_stops(self):
-        run, saved, _sessions = self.shared_run()
-        digest = saved["shared_hashes"][0]
-        for target in (digest[:1], ""):
+        block = "a repeated block line\n" * 30
+        run, _ = self.start([user_row("own text", stamp_at(0)), assistant_row(block, stamp_at(1)),
+                             assistant_row(block, stamp_at(2))])
+        page = self.run_script("show", run, f"{SESSION}.jsonl", "1").stdout
+        ref = re.search(r"\[repeat: .* ref ([0-9a-f]{12}) ", page).group(1)
+        for target in (ref[:1], ""):
             with self.subTest(target):
                 result = self.run_script("show", run, target)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("is neither a transcript of run", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
-        full = self.run_script("show", run, digest[:12])
+        full = self.run_script("show", run, ref)
         self.assertEqual(full.returncode, 0, full.stderr)
-        self.assertIn("a shared block line", full.stdout)
+        self.assertIn("a repeated block line", full.stdout)
 
     def test_show_with_a_superscript_digit_is_a_usage_error_not_a_traceback(self):
         run, _ = self.start()
@@ -764,11 +703,11 @@ class HillclimbReadsCase(unittest.TestCase):
 
     def test_a_new_subagent_after_the_list_gets_its_own_group_and_leaves_the_others_alone(self):
         for number, letter in enumerate("cba", 1):
-            self.write(f"{SESSION}/subagents/agent-{letter}.jsonl", [user_row(letter * 120000, stamp_at(number))])
+            self.write(f"{SESSION}/subagents/agent-{letter}.jsonl", [user_row(letter * 60000, stamp_at(number))])
         run, _ = self.start()
         self.write(f"{SESSION}/subagents/agent-d.jsonl", [user_row("d" * 10, stamp_at(4))])
         again = self.run_script("list", "--run", run).stdout
-        for name, pages, items in (("s1", 7, 1), ("s2", 7, 1), ("s3", 7, 1), ("s4", 1, 1)):
+        for name, pages, items in (("s1", 4, 1), ("s2", 4, 1), ("s3", 4, 1), ("s4", 1, 1)):
             self.assertRegex(again, re.compile(rf"^group {name}: {pages} pages, items {items}$", re.MULTILINE))
         self.assertRegex(again, re.compile(r"agent-d\.jsonl unknown agent type .* group s4$", re.MULTILINE))
 
@@ -1319,22 +1258,6 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertIn("mid-transcript group: starts at page ", second.stdout)
         self.assertIn("earlier pages 1-", second.stdout)
-
-    def test_check_passes_without_opening_shared_group(self):
-        run, saved, _sessions = self.shared_run()
-        self.assertIn("shared1", saved["groups"])
-        for group, ranges in saved["groups"].items():
-            if group.startswith("shared"):
-                continue
-            pages = sum(last - first + 1 for _item, first, last in ranges)
-            shown = self.run_script("next", run, group)
-            for _page in range(pages):
-                body_lines = [line for line in shown.stdout.splitlines() if not line.startswith("===")]
-                shown = self.run_script("next", run, group, "--quote", body_lines[-1][-40:])
-                self.assertEqual(shown.returncode, 0, shown.stderr)
-            self.save_done(run, group)
-        checked = self.run_script("check", run)
-        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
 
     def test_next_prints_group_done_only_after_last_page_and_check_flags_unprinted(self):
         rows = [user_row(f"page-marker-{index}-" + ("y" * 100 + "\n") * 230, stamp=stamp_at(index))

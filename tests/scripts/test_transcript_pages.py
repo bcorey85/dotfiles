@@ -370,15 +370,12 @@ class AttachmentTests(unittest.TestCase):
         self.assertIn("rendered words\n", text)
         self.assertIn("note: a string that no printed text holds\n", text)
 
-    def test_raw_copies_of_a_shared_block_print_the_pointer_only(self):
+    def test_raw_copies_of_a_rendered_block_are_left_out(self):
         block = "shared instruction line\n" * 40
         row = {"type": "attachment", "timestamp": STAMP, "rendered": [{"content": block}],
                "attachment": {"type": "instructions", "files": [block[:300], block[100:500]]}}
-        raw = rows_bytes(row)
-        shared = frozenset(pages.render_transcript(raw).block_hashes)
-        rendering = pages.render_transcript(raw, shared_hashes=shared)
-        self.assertEqual(rendering.text.count("shared instruction line"), 1, rendering.text)
-        self.assertIn("[shared block: first line: 'shared instruction line'", rendering.text)
+        rendering = pages.render_transcript(rows_bytes(row))
+        self.assertEqual(rendering.text.count("shared instruction line"), 40, rendering.text)
         self.assertNotIn("files[0]", rendering.text)
         self.assertEqual(rendering.left_out["attachment copy"], [1, 300 + 400])
 
@@ -396,6 +393,33 @@ class AttachmentTests(unittest.TestCase):
         raw = rows_bytes(row)
         text = pages.render_transcript(raw).text
         self.assertIn('"other": "value"', text)
+
+
+class SilentHookTests(unittest.TestCase):
+    def render_hook(self, fields):
+        attachment = {"type": "hook_success", "exitCode": 0, **fields}
+        row = {"type": "attachment", "timestamp": STAMP, "attachment": attachment}
+        return pages.render_transcript(rows_bytes(row))
+
+    def test_a_hook_that_told_the_model_nothing_is_left_out(self):
+        for label, fields in {"empty stdout": {"stdout": ""}, "empty object": {"stdout": "{}\n"}}.items():
+            with self.subTest(label):
+                rendering = self.render_hook({**fields, "command": "quiet-command"})
+                self.assertNotIn("quiet-command", rendering.text)
+                self.assertIn("silent hook_success", rendering.left_out)
+
+    def test_a_hook_that_said_something_prints(self):
+        cases = {
+            "nonzero exit": {"exitCode": 1},
+            "content": {"content": "said words"},
+            "stderr": {"stderr": "said words"},
+            "stdout": {"stdout": "said words"},
+        }
+        for label, fields in cases.items():
+            with self.subTest(label):
+                rendering = self.render_hook({**fields, "command": "loud-command"})
+                self.assertIn("loud-command", rendering.text)
+                self.assertNotIn("silent hook_success", rendering.left_out)
 
 
 class RowFieldTests(unittest.TestCase):
@@ -620,17 +644,6 @@ class RowRuleTests(unittest.TestCase):
             self.assertNotIn("block text", earlier)
         self.assertIn(match.group(0), bodies[-1])
         self.assertLess(page, len(bodies))
-
-    def test_shared_hash_prints_pointer_only(self):
-        block = "shared text line\n" * 40
-        raw = rows_bytes(user(block))
-        shared = frozenset(pages.render_transcript(raw).block_hashes)
-        digest = pages.text_hash(block)
-        again = pages.render_transcript(raw, shared_hashes=shared)
-        self.assertEqual(again.text.count("shared text line"), 1)
-        self.assertIn("[shared block: first line: 'shared text line'", again.text)
-        self.assertIn(f"printed once in the shared groups, item {pages.shared_item_id(digest)}]", again.text)
-        self.assertEqual(again.shared_texts, {digest: block})
 
 
 class TimeAndWindowTests(unittest.TestCase):

@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/land-lane", "script/merge-gate"]
 evidence: ["census"]
 watches: []
-test: "tests/scripts/test_github_run.py::GithubRunTest.test_a_github_5xx_on_run_list_is_tried_again_until_the_run_reads_green"
+test: "tests/scripts/test_github_run.py::GithubRunTest.test_a_5xx_or_network_failure_on_run_list_is_tried_again_until_green"
 ---
 
 ## Change

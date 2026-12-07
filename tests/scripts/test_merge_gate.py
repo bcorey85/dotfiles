@@ -50,8 +50,12 @@ folder = pathlib.Path(__file__).resolve().parents[1]
 lane = (folder / "expected-lane").read_text()
 (folder / "cwd-log").write_text(os.getcwd())
 if sys.argv[1:] == ["--root", lane + "/docs/changes"]:
+    rewrite = folder / "rewrite-page"
+    if rewrite.exists():
+        pathlib.Path(lane, "docs/changes").mkdir(parents=True, exist_ok=True)
+        pathlib.Path(lane, "docs/changes/index.md").write_text(rewrite.read_text())
     sys.exit(0)
-if sys.argv[1:] !=["--check", "--root", lane + "/docs/changes"]:
+if sys.argv[1:] != ["--check", "--root", lane + "/docs/changes"]:
     print("unexpected arguments " + repr(sys.argv[1:]))
     sys.exit(1)
 code = int((folder / "exit-code").read_text())
@@ -292,6 +296,16 @@ class MergeGateTest(unittest.TestCase):
         self.assertIn("merge_gate: merged, script-tests.yml green on", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
         self.assertTrue((self.main / "tests/scripts/elsewhere.txt").exists())
+
+    def test_pages_rebuilt_after_merging_the_base_land_inside_the_merge_commit(self):
+        self.ready_lane()
+        write(self.agent_evals, "rewrite-page", "rebuilt\n")
+        subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e"), shell=True, check=True)
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertEqual(self.origin_master(), self.lane_head())
+        landed_page = git(self.lane, "show", "HEAD:docs/changes/index.md")
+        self.assertEqual(landed_page, "rebuilt")
 
     def test_the_lane_branch_is_on_origin_before_master_moves(self):
         self.ready_lane()

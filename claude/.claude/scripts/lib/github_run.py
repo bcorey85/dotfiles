@@ -30,7 +30,8 @@ SUCCESS = "success"
 RUN_FIELDS = "databaseId,headSha,event,status,conclusion,url"
 GH_RETRY_SECONDS = (15, 30, 60)
 TRANSIENT_GH_FAILURE = re.compile(r"HTTP 5\d\d|status code:? 5\d\d|connection reset|connection refused|i/o timeout"
-                                  r"|TLS handshake timeout|unexpected EOF", re.IGNORECASE)
+                                  r"|TLS handshake timeout|unexpected EOF"
+                                  r"|error connecting to|no such host|network is unreachable", re.IGNORECASE)
 
 
 class GithubRunError(Exception):

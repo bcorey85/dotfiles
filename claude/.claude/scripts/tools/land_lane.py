@@ -10,8 +10,9 @@ Steps, in order:
      into <main> brings in, read against <main>'s own HEAD (the lane HEAD and <remote>/<base>, so commits <main> has
      not pulled count), stops the run, exit 1, before the merge, the lane push, the test result or the push.
   4. When <remote>/<base> is not an ancestor of the lane HEAD, merge it in the lane. When the lane has docs/changes
-     and ~/agent-evals (or $AGENT_EVALS_DIR) has bin/build_changes.py, the docs/changes pages are rebuilt after the
-     merge and committed when they changed; a conflict that lies only in those pages is settled by that rebuild. Any
+     and ~/agent-evals (or $AGENT_EVALS_DIR) has bin/build_changes.py, the docs/changes pages are rebuilt after a
+     merge commit and folded into it when they changed (a fast-forward is never rewritten); a conflict that lies only
+     in those pages is settled by that rebuild. Any
      other conflict is aborted and listed; a merge that fails for another reason is reported as that. Merged or not,
      the lane branch is then pushed to <remote> and the run waits for a green script-tests run on GitHub for that
      exact commit (github_run.py); a failed, cancelled, missing or pending run stops the run before the push to
@@ -168,12 +169,22 @@ def rebuild_change_pages(lane, builder, undo):
     land_git(lane, "add", "-A", "--", CHANGES_DIR)
 
 
-def commit_rebuilt_pages(lane, remote_base):
-    """Commit the staged docs/changes pages when the rebuild changed any."""
+def amend_rebuilt_pages_into_merge(lane):
+    """Fold the staged docs/changes pages into the merge commit when the rebuild changed any."""
     staged = land_git(lane, "diff", "--cached", "--quiet", check=False)
     if staged.returncode == 0:
         return
-    land_git(lane, "commit", "--no-verify", "-qm", f"Rebuild {CHANGES_DIR} after merging {remote_base}")
+    land_git(lane, "commit", "--amend", "--no-edit", "--no-verify", "-q")
+
+
+def made_merge_commit(lane, pre_merge_head):
+    """True when the merge just made a merge commit, not a fast-forward to a base commit or a no-op."""
+    head, *parents = land_git_text(lane, "rev-list", "--parents", "-n", "1", "HEAD").split()
+    if head == pre_merge_head:
+        return False
+    if len(parents) != 2:
+        return False
+    return parents[0] == pre_merge_head
 
 
 def conflicted_paths(lane):
@@ -189,9 +200,9 @@ def merge_base_into_lane(lane, base_ref, remote_base):
     merged = land_git(lane, "merge", "--no-edit", base_ref, check=False)
     builder = change_pages_builder(lane)
     if merged.returncode == 0:
-        if builder is not None:
+        if builder is not None and made_merge_commit(lane, pre_merge_head):
             rebuild_change_pages(lane, builder, ("reset", "--hard", pre_merge_head))
-            commit_rebuilt_pages(lane, remote_base)
+            amend_rebuilt_pages_into_merge(lane)
         return
     conflicted = conflicted_paths(lane)
     if not conflicted:

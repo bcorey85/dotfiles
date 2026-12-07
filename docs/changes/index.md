@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1520 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1521 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Fork checks read the fork transcript once](notes/2026-12-06-fork-checks-read-the-fork-transcript-once.md).
+Latest change: 2026-12-06, [loop_transcript loses its review-loop ledger code](notes/2026-12-06-loop-transcript-loses-its-review-loop-ledger-code.md).
 
 ## Top gains
 

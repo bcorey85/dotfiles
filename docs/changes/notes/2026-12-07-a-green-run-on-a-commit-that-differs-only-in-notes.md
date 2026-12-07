@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/ci-run", "script/github-run"]
 evidence: ["incident"]
 watches: []
-test: ""
+test: "tests/scripts/test_ci_run.py::HeadRunTest.test_a_newer_failed_run_refuses_a_head_that_differs_only_in_notes_from_its_commit"
 queue: "227"
 ---
 

@@ -149,6 +149,43 @@ class PushBranchCli(PushBranchBase):
         listed = self.run_git(self.remote, "branch", "--list", "sprint/unreviewed").stdout
         self.assertEqual(listed, "")
 
+    def test_an_unreviewed_branch_that_changes_no_code_is_pushed(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/notes")
+        self.write_file("docs/changes/notes/a-note.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "notes only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(res["reason"], "no-code-change")
+
+    def test_a_branch_that_changes_no_code_is_pushed_in_a_repo_with_a_credit_row(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/reviewed")
+        self.write_file("app.py", "reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "reviewed code")
+        self.record_credit()
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/notes", "master")
+        self.write_file("docs/changes/notes/a-note.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "notes only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "no-code-change")
+
+    def test_an_unreviewed_branch_whose_base_does_not_resolve_is_refused(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/bad-base")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+
+        code, _res = self.run_push(str(self.repo), "--base", "no-such-ref")
+
+        self.assertEqual(code, 1)
+        listed = self.run_git(self.remote, "branch", "--list", "sprint/bad-base").stdout
+        self.assertEqual(listed, "")
+
     def push_feature_x(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/x")
         self.write_file("app.py", "v1\n")

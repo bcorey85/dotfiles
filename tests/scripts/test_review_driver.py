@@ -445,6 +445,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
     def test_round_cap_on_a_setting_skipped_check_is_credited_when_a_green_github_run_covers_head(self):
         root, repo = self.round_capped_setting_skipped_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # moved past the receipt\n")
         subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
                         "the fix"], check=True, capture_output=True)
         head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,

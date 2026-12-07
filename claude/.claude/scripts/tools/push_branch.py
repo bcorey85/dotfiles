@@ -96,6 +96,9 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
 
     credit = review_credit.check_credit(top, base_ref=base_ref)
     if credit.status == review_credit.CREDIT_CHANGED:
+        changes_code = review_credit.changes_code(top, base_ref=base_ref)
+        if changes_code is False:
+            return PushDecision(True, "no-code-change")
         return PushDecision(False, "code paths changed since the last recorded review; re-run review before pushing")
     if credit.status == review_credit.CREDIT_MATCHED:
         return PushDecision(True, "reviewed")

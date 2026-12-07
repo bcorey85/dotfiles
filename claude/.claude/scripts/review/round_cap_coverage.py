@@ -50,7 +50,9 @@ def setting_skip_coverage_problem(repo):
     return (f"{NO_PASSED_CHECK}: the suites-on-GitHub setting skipped it, {local_problem}, and {ci_problem}. "
             f"Commit the branch and push it with `{push_command}`, wait for "
             f"the green {workflow} run on HEAD, then rerun review_driver.py with the same arguments and "
-            "--resume to record the credit")
+            "--resume to record the credit. Outside a lane worktree that push is refused until a review is "
+            "credited: run the full suite locally (`bash tests/run.sh` records its receipt), then rerun with "
+            "--resume")
 
 
 def round_cap_coverage_problem(repo):

@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-`review_core.finding_text` owns the one text form of a finding. When the finding carries `plan_impact`, the text adds the `PLAN-IMPACT-RECORDS:` line from `lib/plan_impact.py`. The fix coder's issue list and the ask ruler's bullets read it, replacing two copies of the format. `run_fix_checks_step` folds into `run_fix_step`.
+`review_core.finding_text` owns the one text form of a finding. When the finding carries `plan_impact`, the text adds the `PLAN-IMPACT-RECORDS:` line from `lib/plan_impact.py`. The fix coder's issue list and the ask ruler's bullets read it, replacing two copies of the format. `run_fix_checks_step` folds into `run_fix_step`. `scripts/CLAUDE.md` names `finding_text` as the owner (ruled by agent-evals-66, 2026-12-07).
 
 ## Evidence
 

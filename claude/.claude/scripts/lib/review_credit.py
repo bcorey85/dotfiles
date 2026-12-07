@@ -124,6 +124,22 @@ def code_fingerprint(repo_dir, base_ref, *, target="HEAD", exclude_prefixes=DEFA
     return CreditFingerprint(str(top), base_ref, merge_base, tree_hash)
 
 
+def changes_code(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
+    """True when `target` changes a code path against its merge base with `base_ref` (None: the default base ref),
+    False when it changes none, None when no base ref resolves or the tree cannot be fingerprinted."""
+    top = script_utils.repo_root(repo_dir, timeout=timeout)
+    if top is None:
+        return None
+    top = top.resolve()
+    resolved_base = base_ref or default_base_ref(top, timeout=timeout)
+    if not resolved_base:
+        return None
+    computed = code_fingerprint(top, resolved_base, target=target, timeout=timeout)
+    if computed is None:
+        return None
+    return computed.fingerprint != reviewed_tree.NO_CHANGE_FINGERPRINT
+
+
 def review_base(repo_dir, timeout=GIT_TIMEOUT_SECONDS):
     """The sha of `merge-base(default base ref, HEAD)`; None with no repo, no default ref or no merge base."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)

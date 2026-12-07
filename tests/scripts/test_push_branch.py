@@ -137,6 +137,18 @@ class PushBranchCli(PushBranchBase):
         self.assertTrue(res["pushed"])
         self.assertEqual(res["reason"], "reviewed")
 
+    def test_a_branch_that_changes_code_with_no_review_record_is_refused(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/unreviewed")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 1)
+        self.assertFalse(res["pushed"])
+        listed = self.run_git(self.remote, "branch", "--list", "sprint/unreviewed").stdout
+        self.assertEqual(listed, "")
+
     def push_feature_x(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/x")
         self.write_file("app.py", "v1\n")
@@ -213,19 +225,21 @@ class PushBranchCli(PushBranchBase):
         peer = pathlib.Path(self.directory) / "peer"
         self.run_git(self.directory, "clone", "-q", str(self.remote), str(peer))
         self.run_git(peer, "checkout", "-q", "feature/shared")
-        (peer / "peer.py").write_text("from peer\n", encoding="utf-8")
-        self.run_git(peer, "add", "peer.py")
+        (peer / "docs").mkdir()
+        (peer / "docs" / "peer.md").write_text("from peer\n", encoding="utf-8")
+        self.run_git(peer, "add", "docs/peer.md")
         self.run_git(peer, "commit", "-q", "-m", "peer commit")
         self.run_git(peer, "push", "-q", "origin", "feature/shared")
 
         self.write_file("local.py", "from local\n")
         self.run_git(self.repo, "add", "local.py")
         self.run_git(self.repo, "commit", "-q", "-m", "local commit")
+        self.record_credit()
 
         code, res = self.run_push(str(self.repo))
         self.assertEqual(code, 0)
         self.assertTrue(res["pushed"])
-        self.assertTrue((self.repo / "peer.py").exists())
+        self.assertTrue((self.repo / "docs" / "peer.md").exists())
 
 
 class SuitesOnGithubLaneTest(PushBranchBase):

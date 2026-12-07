@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1538 changes
+1539 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -112,6 +112,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [Automated Verification items are read under a heading of any level](notes/2026-12-06-automated-verification-items-are-read-under-a.md) [script/plan-format, script/plan-check, script/criteria-dry-run] plan_check, criteria_dry_run and the gate readers now read Automated Verification items under the heading at any level (`##### Automated Verification:` included), and plan_check and criteria_dry_run refuse a misworded verification heading at any level with its file line and phase. Before, a level 5 heading gave zero items and both commands exited 0 with no output.
 * [a review credits only the base it measured from, and push checks share one decision](notes/2026-12-06-a-review-credits-only-the-base-it-measured-from.md) [script/review-credit, script/reviewed-tree, script/push-branch, script/git-discipline-gate, script/review-driver, script/ci-run] Branch review credit records the review's real base (the default ref for a whole-branch review), the gate and push_branch.py share one push decision, head_run_reason follows github_run's rule, and refusals name push_branch.py.
 * [Memory-cap rewrite caps every plain test step in a chained command](notes/2026-12-06-memory-cap-rewrite-caps-every-plain-test-step-in-a.md) [script/memory-cap-scope, script/inline-interpreter-hint] The memory-cap hook now adds the cap in front of each plain test step of a chained, looped, piped or multi-line command, in place of denying the whole call.
 * [land_lane rebuilds the docs/changes pages after merging the base](notes/2026-12-06-land-lane-rebuilds-the-docs-changes-pages-after.md) [script/land-lane, script/merge-gate] land_lane.py rebuilds the docs/changes pages with build_changes.py after it merges the base into a lane, folds them into the merge commit when they changed, and settles a merge conflict that lies only in those pages, so a stale or conflicted page no longer stops a landing.

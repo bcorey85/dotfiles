@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1036 fix notes
+1037 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -21,7 +21,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/full-check | 39 | 1 |
 | script/script-utils | 39 | 6 |
 | script/git-discipline-gate | 38 | 8 |
-| script/plan-format | 36 | 3 |
+| script/plan-format | 37 | 4 |
 | script/review-loop | 36 | 2 |
 | script/coder-gate | 35 | 1 |
 | script/review-loop-gate | 35 | 0 |
@@ -40,7 +40,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/inline-interpreter-hint | 18 | 2 |
 | script/code-wait | 17 | 1 |
 | script/review-launch | 17 | 0 |
-| script/criteria-dry-run | 15 | 0 |
+| script/criteria-dry-run | 16 | 1 |
 | script/refactor-flow | 15 | 2 |
 | script/herdr-worktree | 14 | 0 |
 | script/log-review-finding | 13 | 0 |
@@ -72,6 +72,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-phase-change | 7 | 0 |
 | script/log-review-metrics | 7 | 0 |
 | script/open-child-gate | 7 | 0 |
+| script/plan-check | 7 | 1 |
 | script/review-loop-ruled | 7 | 1 |
 | skill/hillclimb | 7 | 7 |
 | script/agent-model-guard | 6 | 0 |
@@ -82,7 +83,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 0 |
 | script/pipe-shell-check | 6 | 0 |
-| script/plan-check | 6 | 0 |
 | script/shell-statements | 6 | 0 |
 | skill/eng-spec | 6 | 0 |
 | script/code-relay | 5 | 0 |

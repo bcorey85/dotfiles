@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1538 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1539 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [a review credits only the base it measured from, and push checks share one decision](notes/2026-12-06-a-review-credits-only-the-base-it-measured-from.md).
+Latest change: 2026-12-06, [Automated Verification items are read under a heading of any level](notes/2026-12-06-automated-verification-items-are-read-under-a.md).
 
 ## Top gains
 

@@ -154,10 +154,12 @@ def pushes_default_branch(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
     return bool(default_ref) and default_ref.removeprefix(f"{remote}/") == branch
 
 
-def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
+def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", over_upstream=True,
+                    timeout=GIT_TIMEOUT_SECONDS):
     """The UnreviewedPush decision for a push from a repo with no review credit row. The default branch with no
     `base_ref`, and a push that adds no code, may go. A branch with a `<remote>/<branch>` tracking ref is judged on
-    what the push adds over it; one without is judged against `base_ref` (None: the default base ref)."""
+    what the push adds over it; one without, or any branch with `over_upstream` False (a pull request), is judged
+    against `base_ref` (None: the default base ref)."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return UnreviewedPush("no review is recorded and the folder is not a git repository", False)
@@ -166,7 +168,7 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
     if branch and not base_ref and pushes_default_branch(top, remote, branch, timeout=timeout):
         return UnreviewedPush(None, True)
     tracking_ref = f"refs/remotes/{remote}/{branch}"
-    has_upstream = bool(branch) and _ref_exists(top, tracking_ref, timeout=timeout)
+    has_upstream = over_upstream and bool(branch) and _ref_exists(top, tracking_ref, timeout=timeout)
     judged_ref = tracking_ref if has_upstream else base_ref
     adds_code = changes_code(top, base_ref=judged_ref, target=target, timeout=timeout)
     if adds_code is None:

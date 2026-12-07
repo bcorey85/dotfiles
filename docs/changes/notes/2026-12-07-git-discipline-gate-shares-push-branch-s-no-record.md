@@ -15,7 +15,7 @@ queue: "230"
 
 ## Change
 
-Rule 8 no longer passes every push from a repo with no credit row. It asks `review_credit.unreviewed_push`, the decision push_branch uses, and denies with its reason when the push adds code. A push chained after a commit is judged on the work tree; one chained after merge, rebase, pull or cherry-pick is denied in every repo. An unreadable base (no base ref resolves) passes in the gate, which fails open there; push_branch still refuses it. The pinned test that expected a pass in a repo with no record now expects a denial.
+Rule 8 no longer passes every push from a repo with no credit row. It asks `review_credit.unreviewed_push`, the decision push_branch uses, and denies with its reason when the push adds code. A push that does not send the checked-out branch (a deletion, tags only, another branch) passes there. `gh pr create` is judged against the base, not the tracking ref, so a pushed branch with unreviewed code is denied. A push chained after a commit is judged on the work tree; one chained after merge, rebase, pull or cherry-pick is denied in every repo. An unreadable base (no base ref resolves) passes in the gate, which fails open there; push_branch still refuses it. The pinned test that expected a pass in a repo with no record now expects a denial.
 
 ## Evidence
 

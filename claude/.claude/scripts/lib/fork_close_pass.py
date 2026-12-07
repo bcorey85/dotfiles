@@ -180,15 +180,15 @@ def note_missing_transcript(hook):
 def close_pass_reason(hook):
     """The reason text when the hook's agent is a /code run that ticked a close pass it did not run /close-branch for,
     or ticked with a counted box open, else None. It does not check the event name."""
-    fork_transcript = fork_review.code_fork_transcript(hook)
-    if fork_transcript is None:
-        note_missing_transcript(hook)
-        return None
-
     try:
-        if not fork_review.read_fork_review(fork_transcript).is_code_run:
+        fork = fork_review.read_hook_fork(hook)
+        if fork is None:
+            note_missing_transcript(hook)
             return None
-        return reason_for_run(fork_transcript, fork_id_of(hook, fork_transcript))
+        if not fork.review.is_code_run:
+            return None
+        return reason_for_run(fork.transcript_path, fork_id_of(hook, fork.transcript_path))
     except OSError as error:
-        print(f"fork-close-pass: skipped, cannot read {fork_transcript}: {error}", file=sys.stderr)
+        transcript_path = fork_review.transcript_path_of(hook)
+        print(f"fork-close-pass: skipped, cannot read {transcript_path}: {error}", file=sys.stderr)
         return None

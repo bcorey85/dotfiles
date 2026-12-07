@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import fork_transcript as ft
 import toolkit_paths
@@ -28,6 +29,8 @@ class ForkReviewGateTests(unittest.TestCase):
         self.addCleanup(temp_directory.cleanup)
         self.root = pathlib.Path(temp_directory.name)
         self.transcript = self.root / f"agent-{AGENT_ID}.jsonl"
+        fork_review.HOOK_FORK_READS.clear()
+        self.addCleanup(fork_review.HOOK_FORK_READS.clear)
 
     def write_records(self, *records, torn_tail=""):
         self.transcript.write_text(ft.jsonl_text(records, torn_tail))
@@ -349,6 +352,35 @@ class ForkReviewGateTests(unittest.TestCase):
         self.transcript.write_text(ft.FIXTURE.read_text() + '{"type": "assistant", "message": {"rol')
 
         self.assert_sent_back(self.run_gate())
+
+    def in_process_hook(self):
+        return {"agent_type": "code-fork", "agent_id": AGENT_ID, "agent_transcript_path": str(self.transcript)}
+
+    def test_the_fork_is_read_once_for_every_call_with_the_same_transcript(self):
+        self.transcript.write_text(ft.FIXTURE.read_text())
+        hook = self.in_process_hook()
+
+        with mock.patch.object(fork_review, "read_fork_review", wraps=fork_review.read_fork_review) as reader:
+            first = fork_review.read_hook_fork(hook)
+            second = fork_review.read_hook_fork(hook)
+            reason = fork_review.missing_review_reason(hook)
+
+        self.assertEqual(1, reader.call_count)
+        self.assertIs(first.review, second.review)
+        self.assertEqual(str(self.transcript), first.transcript_path)
+        self.assertEqual(fork_review.REASON, reason)
+
+    def test_a_failed_read_is_kept_and_raised_on_each_call(self):
+        self.transcript.write_text(ft.FIXTURE.read_text())
+        hook = self.in_process_hook()
+
+        with mock.patch.object(fork_review, "read_fork_review", side_effect=OSError("denied")) as reader:
+            for _call in range(2):
+                with self.assertRaises(OSError):
+                    fork_review.read_hook_fork(hook)
+            self.assertIsNone(fork_review.missing_review_reason(hook))
+
+        self.assertEqual(1, reader.call_count)
 
 
 if __name__ == "__main__":

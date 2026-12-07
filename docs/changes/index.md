@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1519 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1520 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Stop checks lose their per-gate transcript readers](notes/2026-12-06-stop-checks-lose-their-per-gate-transcript-readers.md).
+Latest change: 2026-12-06, [Fork checks read the fork transcript once](notes/2026-12-06-fork-checks-read-the-fork-transcript-once.md).
 
 ## Top gains
 

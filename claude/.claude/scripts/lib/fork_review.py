@@ -11,8 +11,9 @@ line is skipped. `missing_review_reason` has two callers; this module never chec
 - gates/staged_claim_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
 - code/coder_gate.py `hook` checks no event name: its settings.json registration on the SubagentHandback matcher
   limits it to PreToolUse SubagentHandback (a fork that ends through the hand-back).
-lib/fork_close_pass.py reads the fork's transcript through `transcript_path_of`, `code_fork_transcript` and
-`read_fork_review`.
+Both checks read the fork through `read_hook_fork`, which reads a transcript once per process, so the two calls of a
+SubagentStop or of a SubagentHandback share one `read_fork_review` parse.
+lib/fork_close_pass.py also uses `transcript_path_of`.
 
 Fields each event supplies: PreToolUse SubagentHandback `agent_type` and `agent_transcript_path` are `exercised`
 (test_open_child_gate.py, test_coder_gate.py). The SubagentStop field names come from no captured event; when the event
@@ -62,6 +63,15 @@ class Segment(NamedTuple):
 class ForkReview(NamedTuple):
     is_code_run: bool
     segments: list
+
+
+class HookFork(NamedTuple):
+    transcript_path: str
+    review: ForkReview
+
+
+# Per transcript path: the ForkReview read, or the OSError the read raised.
+HOOK_FORK_READS = {}
 
 
 def new_segment():
@@ -211,18 +221,34 @@ def code_fork_transcript(hook):
     return transcript_path
 
 
-def missing_review_reason(hook):
-    """REASON when the hook's agent is a /code fork that dispatched a coder for a phase and ran no review of it and
-    wrote no stop, else None. It does not check the event name."""
+def read_hook_fork(hook):
+    """The HookFork of the hook's agent when it is a code-fork whose transcript exists, else None. The transcript is
+    read once per process: a read that raised OSError raises the same error on each later call."""
     transcript_path = code_fork_transcript(hook)
     if transcript_path is None:
         return None
 
+    if transcript_path not in HOOK_FORK_READS:
+        try:
+            HOOK_FORK_READS[transcript_path] = read_fork_review(transcript_path)
+        except OSError as error:
+            HOOK_FORK_READS[transcript_path] = error
+    result = HOOK_FORK_READS[transcript_path]
+    if isinstance(result, OSError):
+        raise result
+    return HookFork(transcript_path, result)
+
+
+def missing_review_reason(hook):
+    """REASON when the hook's agent is a /code fork that dispatched a coder for a phase and ran no review of it and
+    wrote no stop, else None. It does not check the event name."""
     try:
-        fork_review = read_fork_review(transcript_path)
+        fork = read_hook_fork(hook)
     except OSError as error:
-        print(f"fork-review: cannot read {transcript_path}: {error}", file=sys.stderr)
+        print(f"fork-review: cannot read {transcript_path_of(hook)}: {error}", file=sys.stderr)
         return None
-    if not fork_review.is_code_run or reviewed(fork_review):
+    if fork is None:
+        return None
+    if not fork.review.is_code_run or reviewed(fork.review):
         return None
     return REASON

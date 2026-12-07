@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import fork_transcript as ft
 import toolkit_paths
@@ -272,6 +273,24 @@ class ForkClosePassTests(unittest.TestCase):
 
         listed = [line.strip() for line in reason.splitlines() if line.startswith(f"  {self.plan}:")]
         self.assertEqual([f"{self.plan}:{number} {text}" for number, text in shared_boxes], listed)
+
+    def test_both_fork_checks_share_one_read_of_the_fork(self):
+        sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+        import fork_close_pass
+        import fork_review
+        fork_review.HOOK_FORK_READS.clear()
+        self.addCleanup(fork_review.HOOK_FORK_READS.clear)
+        self.write_plan()
+        self.write_coder(tick_edit(self.plan))
+        self.write_fork()
+        hook = self.hook()
+
+        with mock.patch.object(fork_review, "read_fork_review", wraps=fork_review.read_fork_review) as reader:
+            fork_review.missing_review_reason(hook)
+            reason = fork_close_pass.close_pass_reason(hook)
+
+        self.assertEqual(1, reader.call_count)
+        self.assertIn("never ran /close-branch", reason)
 
     def test_an_unreadable_input_passes_with_a_line_naming_the_check(self):
         self.write_plan()

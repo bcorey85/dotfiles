@@ -200,6 +200,11 @@ class HeadRunTest(CiRunTestCase):
         self.use_runs([{**self.run_entry(9), "headSha": "0" * 40}])
         self.assertIn("no push/workflow_dispatch", self.reason())
 
+    def test_a_dirty_tree_under_a_green_head_run_is_a_reason(self):
+        self.use_runs([self.run_entry(9)])
+        (self.repo / "seed.txt").write_text("changed\n")
+        self.assertIn("work tree differs from HEAD", self.reason())
+
     def test_a_green_pull_request_run_alone_is_a_reason(self):
         self.use_runs([self.run_entry(7, event="pull_request")])
         self.assertIn("no push/workflow_dispatch", self.reason())

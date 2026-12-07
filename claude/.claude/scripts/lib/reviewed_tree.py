@@ -373,6 +373,15 @@ def newest_reviewable_base(repo_dir):
     newest `base` in the repo's shared bases record that is a strict ancestor of HEAD, or the merge base with the
     branch's upstream (HEAD itself when nothing is unpushed) when that is newer or no recorded base is one; None when
     repo_dir is in no work tree or neither exists."""
+    found = reviewable_base(repo_dir)
+    if found is None:
+        return None
+    return found[0]
+
+
+def reviewable_base(repo_dir):
+    """(base, recorded) as `newest_reviewable_base` picks the base; `recorded` is True when a review recorded the
+    base and False when it is the merge base with the branch's upstream. None when there is no base."""
     top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
     if top is None:
         return None
@@ -389,9 +398,11 @@ def newest_reviewable_base(repo_dir):
         if not script_utils.is_ancestor(top, base, "HEAD", timeout=GIT_TIMEOUT_SECONDS):
             continue
         if upstream_base and script_utils.is_ancestor(top, base, upstream_base, timeout=GIT_TIMEOUT_SECONDS):
-            return upstream_base
-        return base
-    return upstream_base
+            return upstream_base, False
+        return base, True
+    if upstream_base:
+        return upstream_base, False
+    return None
 
 
 def _head_commit_in_shared_record(top, notes_entries):

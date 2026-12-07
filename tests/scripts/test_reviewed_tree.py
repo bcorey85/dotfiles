@@ -217,6 +217,7 @@ class ReviewableBaseTest(RepoCase):
 
         self.assertEqual(found, pushed)
         self.assertNotEqual(found, recorded_base)
+        self.assertEqual(reviewed_tree.reviewable_base(self.repo), (pushed, False))
 
     def test_upstream_merge_base_is_the_base_when_no_review_recorded_one(self):
         pushed = self.head()
@@ -225,6 +226,21 @@ class ReviewableBaseTest(RepoCase):
         git(self.repo, "commit", "-q", "-am", "unpushed")
 
         self.assertEqual(reviewed_tree.newest_reviewable_base(self.repo), pushed)
+        self.assertEqual(reviewed_tree.reviewable_base(self.repo), (pushed, False))
+
+    def test_recorded_base_newer_than_the_upstream_merge_base_wins_and_is_flagged_recorded(self):
+        self.push_to_upstream()
+        write(self.repo, "c.txt", "c unpushed\n")
+        git(self.repo, "add", "c.txt")
+        git(self.repo, "commit", "-q", "-m", "unpushed before review")
+        recorded_base = self.head()
+        write(self.repo, "a.txt", "a reviewed\n")
+        self.assertTrue(reviewed_tree.record_reviewed(SESSION, self.repo))
+        git(self.repo, "commit", "-q", "-am", "reviewed change")
+        write(self.repo, "b.txt", "b unpushed\n")
+        git(self.repo, "commit", "-q", "-am", "unpushed")
+
+        self.assertEqual(reviewed_tree.reviewable_base(self.repo), (recorded_base, True))
 
 
 class WholeBranchBaseRefTest(RepoCase):

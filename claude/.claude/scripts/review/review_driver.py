@@ -659,9 +659,12 @@ def default_base(repo):
     if state == reviewed_tree.PUSH_REVIEWED:
         return None
     if state == reviewed_tree.PUSH_CHANGED:
-        reviewed_base = reviewed_tree.newest_reviewable_base(repo)
-        if reviewed_base:
-            return reviewed_base, "the last reviewed base"
+        found = reviewed_tree.reviewable_base(repo)
+        if found:
+            base, recorded = found
+            if recorded:
+                return base, "the last reviewed base"
+            return base, "the merge base with the branch's upstream"
     parents = script_utils.commit_parents(repo, "HEAD")
     if parents is None or len(parents) < 2:
         return None
@@ -741,7 +744,8 @@ def main(argv=None):
     parser.add_argument(
         "--base",
         default=None,
-        help="default: HEAD, or with no change in scope the last reviewed base, as live /review",
+        help=("default: HEAD, or with no change in scope the last reviewed base or the branch's upstream merge base, "
+              "as live /review"),
     )
     parser.add_argument("--state", required=True)
     parser.add_argument("--check", default=None)

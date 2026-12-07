@@ -19,6 +19,7 @@ asked: "2026-12-06 close-branch review of #99: a review measured from HEAD gave 
 - ci_run.head_run_reason counts only push and workflow_dispatch runs on HEAD and judges the newest.
 - The round-cap refusal and, under the suites-on-GitHub setting, the gate's push denial name push_branch.py.
 - suites_on_github.push_branch_command owns that printed command.
+- With no change in scope, review_driver says whether its default base is the last reviewed base or the upstream merge base.
 - A credit row whose stored merge base is not in HEAD's history is skipped when no base is given.
 - A narrow base folded with a later master merge has several merge bases with HEAD; every one must predate the branch start for whole-branch credit.
 

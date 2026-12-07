@@ -33,7 +33,7 @@ import script_utils
 CREDIT_FILE_NAME = "credits.json"
 CREDIT_LIMIT = 50
 GIT_TIMEOUT_SECONDS = reviewed_tree.GIT_TIMEOUT_SECONDS
-LOCK_TIMEOUT_SECONDS = reviewed_tree.LOCK_TIMEOUT_SECONDS
+LOCK_TIMEOUT_SECONDS = 5
 DEFAULT_EXCLUDE_PREFIXES = ("docs/changes/",)
 FALLBACK_BASE_REFS = ("origin/master", "origin/main", "master", "main")
 

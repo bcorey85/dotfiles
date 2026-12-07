@@ -7,10 +7,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import toolkit_paths
 
 SCRIPT = pathlib.Path(os.environ.get("REVIEW_CREDIT_SCRIPT") or toolkit_paths.LIB_DIR / "review_credit.py")
+sys.path.insert(0, str(SCRIPT.parent))
+import review_credit  # noqa: E402
 
 
 class ReviewCreditCli(unittest.TestCase):
@@ -181,6 +184,65 @@ class ReviewCreditCli(unittest.TestCase):
         code, chk = self.run_cli("check", str(self.repo))
         self.assertEqual(code, 0)
         self.assertEqual(chk["status"], "matched")
+
+
+class WholeBranchBaseRefTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+        home = pathlib.Path(self.directory) / "home"
+        home.mkdir()
+        self.repo = pathlib.Path(self.directory) / "repo"
+        self.repo.mkdir()
+        self.env = {**os.environ, "HOME": str(home), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        patched = mock.patch.dict(os.environ, self.env)
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.git("init", "-q")
+        self.write("a.txt", "a\n")
+        self.write("b.txt", "b\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "base")
+        self.git("branch", "-M", "master")
+        self.git("checkout", "-q", "-b", "feature")
+        self.write("a.txt", "one\n")
+        self.git("commit", "-q", "-am", "first")
+        self.write("a.txt", "two\n")
+        self.git("commit", "-q", "-am", "second")
+
+    def git(self, *args):
+        finished = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                                  cwd=self.repo, check=True, capture_output=True, text=True)
+        return finished.stdout.strip()
+
+    def write(self, name, content):
+        (self.repo / name).write_text(content)
+
+    def test_a_base_at_the_branch_start_gives_the_default_ref(self):
+        found = review_credit.whole_branch_base_ref(self.repo, "HEAD~2")
+        self.assertEqual(found, "master")
+
+    def test_a_base_after_the_branch_start_gives_itself(self):
+        found = review_credit.whole_branch_base_ref(self.repo, "HEAD~1")
+        self.assertEqual(found, "HEAD~1")
+
+    def test_no_base_gives_the_default_ref(self):
+        found = review_credit.whole_branch_base_ref(self.repo, None)
+        self.assertEqual(found, "master")
+
+    def test_a_narrow_base_folded_with_a_later_master_merge_gives_itself(self):
+        self.git("checkout", "-q", "master")
+        self.write("m.txt", "master\n")
+        self.git("add", "m.txt")
+        self.git("commit", "-q", "-m", "master moves")
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-edit", "master")
+        narrow_tree = self.git("rev-parse", "HEAD~1^{tree}")
+        folded = self.git("commit-tree", narrow_tree, "-p", "HEAD~2", "-p", "master", "-m", "folded")
+
+        found = review_credit.whole_branch_base_ref(self.repo, folded)
+
+        self.assertEqual(found, folded)
 
 
 if __name__ == "__main__":

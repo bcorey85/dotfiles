@@ -1,65 +1,61 @@
 #!/usr/bin/env python3
-"""ledger_deferred.py: print the deferred-findings queue of the current repo and branch (`ledger yield --deferred`).
+"""ledger_deferred.py: print the deferred-findings queue of the current repo and branch from review-findings.jsonl.
 
-Waits while the ledger cache is behind its shards, the same way every ledger read does. When it stays behind, runs
-`ledger worker --once` itself and reads once more, with one try and no wait. Exit codes: 0 when the queue was printed
-or the ledger is not installed, 75 when the ledger stayed busy or the worker failed (the output says the worker ran),
-and the ledger's own code when it fails."""
+Reads REVIEW_FINDINGS_FILE (default ~/.claude/review-findings.jsonl) and prints deferred finding rows
+(`kind == "finding"`, `actioned == "deferred"`) for the current git checkout's repo and branch.
+"""
+import os
 import pathlib
-import subprocess
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
-import ledger_cli
-
-READ_ARGS = ["yield", "--deferred"]
-WORKER_TIMEOUT_SECONDS = 120
+import script_utils
 
 
-def run_worker_once():
-    """Run `ledger worker --once` to bring the cache up to date. Returns None when it finished with exit 0, else the
-    reason it did not."""
-    ledger = ledger_cli.ledger_bin()
-    try:
-        worker = subprocess.run([ledger, "worker", "--once"], capture_output=True, text=True,
-                                errors="replace", timeout=WORKER_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired:
-        return f"ledger worker --once: no answer within {WORKER_TIMEOUT_SECONDS} s"
-    if worker.returncode != 0:
-        return f"ledger worker --once: {ledger_cli.ledger_failure_reason(worker)}"
-    return None
+def findings_path():
+    override = os.environ.get("REVIEW_FINDINGS_FILE")
+    if override:
+        return pathlib.Path(override)
+    return pathlib.Path(os.environ.get("HOME", "")) / ".claude" / "review-findings.jsonl"
 
 
-def read_after_worker(first_error):
-    """Run the worker once after a busy read, then read once more. Returns (done, None) on an answer, or
-    (None, reason) when the worker failed or the ledger is still busy; the reason names that the worker ran."""
-    worker_problem = run_worker_once()
-    if worker_problem:
-        return None, f"{first_error}; the worker ran and failed: {worker_problem}"
-    try:
-        return ledger_cli.read_ledger(READ_ARGS, wait_seconds=0), None
-    except ledger_cli.LedgerBusyError as error:
-        return None, f"{first_error}; {error}; the worker already ran"
+def read_deferred_rows(path, repo, branch):
+    return [
+        row for row in script_utils.read_jsonl(path)
+        if isinstance(row, dict) and row.get("kind") == "finding" and row.get("actioned") == "deferred"
+        and row.get("repo") == repo and row.get("branch") == branch
+    ]
 
 
 def main():
-    try:
-        done = ledger_cli.read_ledger(READ_ARGS)
-    except ledger_cli.LedgerNotInstalledError:
-        print("deferred: not tracked (ledger not installed)")
+    top = script_utils.repo_root(os.getcwd())
+    if not top:
+        print("deferred: not inside a git repository")
         return 0
-    except ledger_cli.LedgerBusyError as first_error:
-        done, reason = read_after_worker(first_error)
-        if done is None:
-            print(f"deferred: not read ({reason})")
-            return ledger_cli.LEDGER_BUSY_EXIT
-
-    if done.returncode != 0:
-        print(done.stderr, end="", file=sys.stderr)
-        print(f"deferred: not read ({ledger_cli.ledger_failure_reason(done)})")
-        return done.returncode
-
-    print(done.stdout, end="")
+    branch = script_utils.current_branch(top)
+    if not branch:
+        print("deferred: detached HEAD")
+        return 0
+    repo = script_utils.repo_name(top)
+    path = findings_path()
+    if not path.is_file():
+        print("deferred: none (no review-findings.jsonl)")
+        return 0
+    rows = read_deferred_rows(path, repo, branch)
+    if not rows:
+        print(f"deferred: none for {repo}@{branch}")
+        return 0
+    print("# deferred")
+    for row in rows:
+        cols = [
+            str(row.get("finding_id") or row.get("date") or ""),
+            str(row.get("gate") or ""),
+            str(row.get("class") or ""),
+            str(row.get("file") or ""),
+            str(row.get("line") or ""),
+            str(row.get("desc") or ""),
+        ]
+        print("\t".join(cols))
     return 0
 
 

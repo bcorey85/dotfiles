@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1509 changes
+1511 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -80,7 +80,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Removed
 
 * [Delete the old review loop modules, tests, and dead gate imports](notes/2026-12-06-delete-old-review-loop-modules-and-update-callers.md) [script/review-core, script/code-wait, script/code-relay, script/git-discipline-gate, script/fork-write-scope] Deletes 63 unreachable old-loop modules (61 under review/, code_review_start.py, waiting_review_launch.py) and their 35 test files, and updates surviving callers and gates.
+* [Retire agent-ledger readers warnings and audit queries](notes/2026-12-06-retire-agent-ledger-readers-warnings-and-audit.md) [script/ledger-deferred, script/verify-common, script/review-fix, skill/audit] Remove ledger_cli.py and switch ledger_deferred.py, verify_common.py, review_fix.py, claude-doctor.sh, and /audit lanes to read flat ~/.claude/*.jsonl directly.
 * [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md) [skill/orient] Remove the unused orient skill (0 work uses in 104 days) and drop its reference in _shared/nvim-jump.md.
+* [Cut unused ledger MCP server and synchronous ledger-hook entries](notes/2026-12-06-cut-unused-ledger-mcp-server-and-synchronous.md) [script/ledger-hook, script/mcp-ledger, skill/hillclimb] Remove scripts/mcp_ledger, claude/.claude/scripts/telemetry/ledger-hook, all 9 ledger-hook entries from settings.json, and mcp__ledger__search from hillclimb/SKILL.md.
 * [Remove redundant unread_overwrite check from fork_write_scope](notes/2026-12-06-remove-redundant-unread-overwrite-check-from-fork.md) [script/fork-write-scope] Delete lib/unread_overwrite.py (269 LOC) and its call in fork_write_scope.py; Claude Code's built-in Write guard already blocks unread and modified-since-read overwrites.
 * [Delete facade_module.py and patch script_core directly in tests](notes/2026-12-06-delete-facade-module-py-and-patch-script-core.md) [script/script-utils] Delete lib/facade_module.py runtime module-subclassing glue and update tests to patch script_core directly.
 * [Remove claudemd_linecount PostToolUse hook and record 2026-12-06 docs-kind rulings](notes/2026-12-06-remove-claudemd-linecount-posttooluse-hook-and.md) [script/claudemd-linecount] Remove the claudemd_linecount.py PostToolUse Write|Edit hook after the work hook census showed 93,565 fires, 34 spoke, and only 2 of 29 warnings followed by an edit to the same file.

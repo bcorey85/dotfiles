@@ -24,7 +24,7 @@ user rule: the orchestrating session relayed the user's approval to ship these c
 
 ## Result
 
-Unmeasured. The four files fall from 775 to 680 lines together.
+Unmeasured. The four files the lane measures (loop_transcript.py, code/SKILL.md, coder-core/SKILL.md, fork_write_scope.py) fall from 775 to 689 lines together.
 
 ## Watch
 

@@ -3,7 +3,7 @@
 **B — Stop for sign-off** (any phase but the last):
 
 ```
-Phase <N> complete. Risk: <the phase's risk tag, or none>. Stopped for your review.
+Phase <N> complete. Risk: <the phase's risk tag; high when untagged>. Stopped for your review.
 
 Behavior delta (observable change + its proof, max 3 — no internals, no paths):
 - <before → after, user-visible>. See it: <test name / command / UI flow>.

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1508 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1517 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md).
+Latest change: 2026-12-06, [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md).
 
 ## Top gains
 

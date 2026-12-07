@@ -24,16 +24,15 @@ after the converged review. A bounced stop that phase_start has since moved to s
 review-stop.prev.md, relays the same way, from the moved file.
 """
 
+import json
 import os
 import pathlib
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent),
-                str(pathlib.Path(__file__).resolve().parent.parent / "lib"),
-                str(pathlib.Path(__file__).resolve().parent.parent / "review")]
+                str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import code_stop_record
 import code_wait
-import handback
 import reviewed_tree
 import script_utils
 from stop_file_names import (
@@ -101,9 +100,9 @@ def with_resume_path(text, repo_top):
 
 
 def edited_after_clean_review(repo):
-    """True when the session's latest hand-back for `repo` is clean, was stored after the HEAD commit, and the work
-    tree is not a reviewed one. Fail-open on purpose: no session id, no repo, no commit, no hand-back or a tree that
-    cannot be fingerprinted means the stop relays as it always has."""
+    """True when the session's reviewed record for `repo` was written after the HEAD commit, and the work tree is not
+    a reviewed one. Fail-open on purpose: no session id, no repo, no commit, no reviewed record or a tree that cannot
+    be fingerprinted means the stop relays as it always has."""
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not session:
         return False
@@ -115,9 +114,12 @@ def edited_after_clean_review(repo):
     committed_at = script_utils.head_commit_time(top)
     if committed_at is None:
         return False
-    # `%ct` is whole seconds and a hand-back's `ts` is a float: a hand-back stored just before the commit has a `ts`
-    # above `committed_at`, so a second is added. Failing the other way only means a relay.
-    if not handback.clean_handback_since(session, top, committed_at + 1):
+    record_file = reviewed_tree.reviewed_file(session)
+    try:
+        recorded_at = record_file.stat().st_mtime
+    except OSError:
+        return False
+    if recorded_at < committed_at + 1 or top not in reviewed_tree.read_reviewed(session):
         return False
     # record_reviewed records nothing without a fingerprint, so every stop there would read as edited and bounce
     # once before reaching the user.
@@ -142,17 +144,23 @@ def user_text_reply(repo, text, add_unreviewed_note):
 
 
 def findings_counts_line(folder):
-    """Applied, skipped, and open counts taken from `<folder>/review.out`, or None when absent or unreadable."""
-    review_out = folder / code_wait.REVIEW_OUTPUT
-    if not review_out.is_file():
+    """Applied, skipped, and open counts taken from `<folder>/review-result.json`, or None when absent or unreadable."""
+    result_file = folder / code_wait.REVIEW_RESULT_FILE
+    if not result_file.is_file():
         return None
-    packet, error = handback.stored_packet(review_out.read_text())
-    if error or packet is None:
+    try:
+        result = json.loads(result_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
-    applied = len(packet["fixed"])
-    skipped = len(packet["skipped_fp"]) + len(packet["nit"])
-    open_asks = sum(1 for entry in packet["ask"] if "drop_reason" not in entry)
-    open_count = len(packet["findings_remaining"]) + len(packet["held_unfixed"]) + open_asks
+    if not isinstance(result, dict):
+        return None
+    applied = len(result.get("fixed") or [])
+    skipped = (
+        len(result.get("skipped") or [])
+        + len(result.get("advisory") or [])
+        + len(result.get("rejected") or [])
+    )
+    open_count = len(result.get("open") or []) + len(result.get("asks") or [])
     return f"Findings (from review record): {applied} applied, {skipped} skipped, {open_count} open"
 
 

@@ -9,6 +9,7 @@ This shell holds zero loop state of its own; review_core.py owns all state trans
 """
 
 import argparse
+import concurrent.futures
 import contextlib
 import json
 import os
@@ -18,17 +19,22 @@ import sys
 import tempfile
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
-import capped_review
+import code_wait
 import coder_report
 import format_files
+import full_check
 import full_check_receipt
+import merge_free_base
 import plan_format
 import review_core
-import review_launch
-import review_loop_prompt_file
+import review_loop_plan
 import review_loop_prompts
 import reviewed_tree
 import script_utils
+
+
+class LaunchError(ValueError):
+    """A launch flag (--base, --plan) that cannot be resolved against the repo."""
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
@@ -207,6 +213,53 @@ def plan_lines(action, repo):
         return handle.read().splitlines()
 
 
+def plan_read_line(repo, plan, phase):
+    """The brief line naming the phase's section in the plan on disk, or None."""
+    if not phase:
+        return None
+    plan_file = pathlib.Path(repo) / plan
+    if not plan_file.is_file():
+        return None
+    lines = plan_file.read_text(errors="replace").splitlines()
+    line_range = plan_format.phase_line_range(lines, phase)
+    if line_range is None:
+        return None
+    first, last = line_range
+    heading = lines[first - 1].strip()
+    return (
+        f"Phase {phase} is the `{heading}` section of the plan, lines {first}-{last} at the run's start. "
+        "Read only that section of it."
+    )
+
+
+def reviewer_brief(header, handoff, repo):
+    """The plan brief every reviewer of the run gets, keeping plan documents out of review scope."""
+    plan = header.get("plan", "")
+    lines = [f"{key}: {header[key]}" for key in ("plan", "phase") if header.get(key)]
+    plan_folder = plan_format.plan_folder(plan)
+    read_line = plan_read_line(repo, plan, header.get("phase"))
+    if read_line:
+        lines.append(read_line)
+    if plan_folder:
+        plan_part = "the plan section named here" if read_line else f"`{plan}`"
+        has_decisions = (pathlib.Path(repo) / plan_folder / plan_format.DECISION_LOG_NAME).is_file()
+        names = [plan_part, f"`{plan_format.CRITERIA_FILE_NAME}`", f"`{plan_format.TICKET_FILE_NAME}`"]
+        if has_decisions:
+            names.append(f"`{plan_format.DECISION_LOG_NAME}`")
+        openable = ", ".join(names[:-1]) + " and " + names[-1]
+        lines.append(
+            f"The files under {plan_folder} are plan documents, not the change: do not review them, and "
+            f"open none of them but {openable}."
+        )
+        if has_decisions:
+            lines.append(
+                f"A question that a ruling recorded in `{plan_format.DECISION_LOG_NAME}` or in the plan "
+                "answers is not an ask: do not file it."
+            )
+    lines += ["Handoff:", handoff]
+    return "\n".join(lines)
+
+
 def context_block(role, action, repo):
     """Live /review's reviewer context: prior issues, the plan brief with the notes as its handoff, and the plan's
     test strategy for the test-reviewer."""
@@ -223,7 +276,7 @@ def context_block(role, action, repo):
             parts.append(f"Caller notes: {notes}")
         return parts
     header = {"plan": action["plan"], "phase": action.get("phase")}
-    parts.append(review_loop_prompt_file.reviewer_brief(header, notes or "", repo))
+    parts.append(reviewer_brief(header, notes or "", repo))
     if base_role(role) == "test-reviewer":
         strategy = plan_format.test_strategy_section(plan_lines(action, repo))
         if strategy:
@@ -273,6 +326,17 @@ def skipped_fixes(report, fixes):
     return {fixes[number - 1]["id"]: line for number, line in skips.items()}
 
 
+def format_review_files(repo, state_path):
+    """Run the repo's configured formatters on the files changed since the review base, so the check sees the tree
+    already formatted, as the old loop did before each check."""
+    with open(state_path, encoding="utf-8") as state_file:
+        state = json.load(state_file)
+    paths = script_utils.changed_files(repo, state["base_commit"])
+    format_files.run_formatters(
+        repo, paths, include_python=True, configured_only=True, check_command=state.get("check_cmd") or ""
+    )
+
+
 def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_dir):
     list_dir = os.path.join(tmpdir, f"fix-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
@@ -282,6 +346,7 @@ def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_d
     report_text = report if isinstance(report, str) else json.dumps(report)
     skips_file = os.path.join(list_dir, "skipped.json")
     script_utils.write_text_atomically(skips_file, json.dumps({"skipped": skipped_fixes(report_text, action["fixes"])}))
+    format_review_files(repo, state_path)
     _, ver = run_core("verify", "--state", state_path, "--skipped", skips_file)
     return ver["next"]
 
@@ -322,13 +387,18 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
 
 
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
+    roles = action["reviewers"]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(len(roles), 1)) as pool:
+        futures = [pool.submit(reviewer_findings, harness, repo, role, action, schema_json, opts) for role in roles]
+        results = [future.result() for future in futures]
     combined = []
-    for role in action["reviewers"]:
-        for item in reviewer_findings(harness, repo, role, action, schema_json, opts):
+    for role, findings in zip(roles, results, strict=True):
+        for item in findings:
             item.setdefault("reviewer", role)
             combined.append(item)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
     script_utils.write_text_atomically(findings_file, json.dumps({"findings": combined}))
+    format_review_files(repo, state_path)
     _, rec = run_core("record", "--state", state_path, "--in", findings_file)
     return rec["next"]
 
@@ -389,9 +459,13 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     return last_next
 
 
-def start_action(harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume):
-    """The first action of the run: the saved run's next action on a resume, else a new run's."""
+def start_action(
+    harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None
+):
+    """The first action of the run: the saved run's next action on a resume, else a new run's (seeded with
+    `findings_path` as round-one findings when given)."""
     if resume and os.path.isfile(state_path):
+        format_review_files(repo, state_path)
         _, step = run_core("check-final", "--state", state_path)
         return step["next"]
     start_args = ["start", "--repo", repo, "--base", base_ref, "--state", state_path, "--max-rounds", str(max_rounds)]
@@ -403,6 +477,9 @@ def start_action(harness, repo, base_ref, state_path, max_rounds, check_cmd, not
     if protected:
         start_args += ["--protected-files", *protected]
     _, step = run_core(*start_args)
+    if findings_path:
+        _, rec = run_core("record", "--state", state_path, "--in", os.path.abspath(findings_path))
+        return rec["next"]
     return step["next"]
 
 
@@ -412,6 +489,7 @@ def run_fix_checks_step(harness, repo, action, coder_opts, state_path, tmpdir, a
     issue = f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"
     prompt = fix_prompt(repo, [issue], action, list_dir, agents_dir=agents_dir)
     invoke_harness(harness, repo, prompt, **coder_opts)
+    format_review_files(repo, state_path)
     _, ver = run_core("verify", "--state", state_path)
     return ver["next"]
 
@@ -434,8 +512,11 @@ def drive_review(
     skip_permissions=False,
     rule_asks=False,
     resume=False,
+    findings_path=None,
 ):
-    action = start_action(harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume)
+    action = start_action(
+        harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path
+    )
     opts = {
         "model": model,
         "review_model": review_model,
@@ -477,6 +558,14 @@ def drive_review(
     return action
 
 
+def passed_receipt_covers(repo):
+    """True when a valid full-check receipt whose result is `passed` covers the tree at `repo` now."""
+    if not repo:
+        return False
+    receipt = full_check_receipt.valid_receipt(repo)
+    return receipt is not None and receipt["result"] == full_check.PASSED
+
+
 def credit_refusal(action, repo):
     """None when the loop's last action earns the reviewed-tree credit, else why it does not. Every credited ending
     needs a valid full-check receipt for the final tree: a passed one at the round cap, else any the live loop's
@@ -491,7 +580,7 @@ def credit_refusal(action, repo):
     if reason not in CREDITED_REASONS:
         return f"the loop ended {reason}"
     if reason == review_core.MAX_ROUNDS_REACHED:
-        if not capped_review.passed_receipt_covers(repo):
+        if not passed_receipt_covers(repo):
             return "no passed full check covers the final tree"
         return None
     problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
@@ -513,15 +602,85 @@ def record_credit(action, repo):
     return CREDIT_RECORDED
 
 
+def default_base(repo):
+    """(base, reason) for a launch with no --base in a clean work tree, or None when HEAD needs no review."""
+    state = reviewed_tree.push_review_state(repo)
+    if state == reviewed_tree.PUSH_REVIEWED:
+        return None
+    if state == reviewed_tree.PUSH_CHANGED:
+        reviewed_base = reviewed_tree.newest_reviewable_base(repo)
+        if reviewed_base:
+            return reviewed_base, "the last reviewed base"
+    parents = script_utils.commit_parents(repo, "HEAD")
+    if parents is None or len(parents) < 2:
+        return None
+    return parents[0], (
+        "the first parent of the HEAD merge commit; only the merge's own change is reviewed, "
+        "merged-in commits folded out"
+    )
+
+
+def clean_tree_base(repo, plan):
+    """The --base when the work tree has no change in scope against HEAD (plan-folder files do not count), else None."""
+    changed = sorted(review_loop_plan.base_scope(repo, "HEAD"))
+    if plan_format.outside_plan_folder(changed, plan):
+        return None
+    picked = default_base(repo)
+    if picked is None:
+        return None
+    base, reason = picked
+    print(
+        f"No --base was given and the work tree has no change in scope: reviewing every change since {base} ({reason})."
+    )
+    return base
+
+
+def resolved_base(repo, base):
+    """BaseResolution(given, commit, used) with later merge commits folded out."""
+    commit = script_utils.git_output(repo, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+    if not commit:
+        raise LaunchError(f"--base {base} names no commit in {repo}")
+    try:
+        resolution = merge_free_base.resolve_base(repo, commit.strip(), base)
+        folded = merge_free_base.merge_free_base(repo, resolution.used)
+        return resolution._replace(used=folded)
+    except merge_free_base.MergeConflictError as error:
+        raise LaunchError(
+            f"--base {base}: {str(error).rstrip('.')}. Resolve or revert merge {error.merge}, or "
+            "pass a --base that comes after it. Nothing was launched."
+        ) from error
+    except (merge_free_base.NoMergeBaseError, merge_free_base.MergeBaseGitError) as error:
+        raise LaunchError(f"--base {base}: {str(error).rstrip('.')}. Nothing was launched.") from error
+
+
+def launch_plan(repo, given):
+    """The plan path relative to the repo root, or '' for no plan."""
+    if not given:
+        return ""
+    relative = script_utils.repo_relative(repo, given)
+    if relative is None or not (repo / relative).is_file():
+        raise LaunchError(f"--plan {given} is not a file inside the repo {repo}")
+    return relative
+
+
 def start_base(repo, base, plan):
-    """The commit a new review diffs against: the given base, else live /review's clean-tree default, else HEAD; then
-    resolved as live /review resolves it (merge base with HEAD, merged-in commits folded out)."""
+    """The commit a new review diffs against: the given base, else the clean-tree default, else HEAD; then
+    resolved with merge commits folded out."""
     if base is None:
         with contextlib.redirect_stdout(sys.stderr):
-            base = review_launch.clean_tree_base(pathlib.Path(repo), plan or "", [])
+            base = clean_tree_base(pathlib.Path(repo), plan or "")
     if base is None:
         return "HEAD"
-    return review_launch.resolved_base(repo, base).used
+    return resolved_base(repo, base).used
+
+
+def record_driver_pid(repo):
+    """Write this process's pid to <git dir>/code-phase/pid, where fork_children.py finds a running review to stop."""
+    folder = code_wait.phase_dir_or_none(repo)
+    if folder is None:
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    script_utils.write_text_atomically(folder / code_wait.PID_FILE, f"{os.getpid()}\n")
 
 
 def main(argv=None):
@@ -561,20 +720,26 @@ def main(argv=None):
         help="headless mode: a model rules each ask; an ask it hands to the user pauses the loop",
     )
     parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
+    parser.add_argument(
+        "--findings",
+        default=None,
+        help="JSON findings file matching review_core schema to seed round one (fix before review, for /fix)",
+    )
     args = parser.parse_args(argv)
     if args.max_rounds < review_core.MIN_ROUNDS:
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
     repo = os.path.abspath(args.repo)
     state_path = os.path.abspath(args.state)
+    record_driver_pid(repo)
     notes = args.notes
     if args.notes_file:
         notes = pathlib.Path(args.notes_file).read_text(encoding="utf-8")
     base = args.base
     try:
-        plan = review_launch.launch_plan(pathlib.Path(repo), args.plan) or None
+        plan = launch_plan(pathlib.Path(repo), args.plan) or None
         if not (args.resume and os.path.isfile(state_path)):
             base = start_base(repo, args.base, plan)
-    except review_launch.LaunchError as error:
+    except LaunchError as error:
         print(f"review_driver: {error}", file=sys.stderr)
         return 2
     result = drive_review(
@@ -595,6 +760,7 @@ def main(argv=None):
         skip_permissions=args.skip_permissions,
         rule_asks=args.rule_asks,
         resume=args.resume,
+        findings_path=args.findings,
     )
     credit = record_credit(result, repo)
     print(json.dumps({**result, "credit": credit}, indent=2))

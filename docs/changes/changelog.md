@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1508 changes
+1517 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -38,8 +38,14 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md) [skill/review] /review maps +fast to review_driver --review-model haiku --fix-model haiku; +deep, --ruled-out and /fix +deep, iter=N stay dropped.
+* [review_driver runs a round's reviewers in parallel](notes/2026-12-06-review-driver-runs-a-round-s-reviewers-in-parallel.md) [script/review-core] review_driver.run_review_step dispatches a round's reviewers at once and records their findings in reviewer order.
+* [/code --ci-gate passes a ruled CI run to full_check as the test gate](notes/2026-12-06-code-ci-gate-passes-a-ruled-ci-run-to-full-check.md) [skill/code, script/full-check] full_check.py takes --ci-gate <run>; /code passes it in its review's --check when the user ruled a CI run is the test gate.
+* [/fix replies to Aikido PR comments through review_core.py reply](notes/2026-12-06-fix-replies-to-aikido-pr-comments-through-review.md) [skill/fix, script/review-core] /fix replies to each Aikido PR comment on the loop's outcome, once, through review_core.py reply.
+* [/fix logs escape rows through review_core.py escape](notes/2026-12-06-fix-logs-escape-rows-through-review-core-py-escape.md) [skill/fix, script/review-core] /fix logs a user-reported escape for each fixed file once, through review_core.py escape, and states a proposed guard.
 * [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md) [script/review-core] review_core's first round picks reviewers by the rule it was benched with, written out in review_core.py, and reads each role's model from its agent file.
 * [review_driver picks and resolves the base as live /review](notes/2026-12-06-review-driver-picks-and-resolves-the-base-as-live.md) [script/review-core] With no --base, review_driver reviews against HEAD, or with no change in scope against the last reviewed base, and resolves any base to its merge-free form, through live review_launch; it also takes --notes-file.
+* [/code and /fix run review_driver.py in place of the old review loop](notes/2026-12-06-code-and-fix-run-review-driver-in-place-of-old-loop.md) [skill/code, skill/fix, script/review-core] /code step 5 and /fix now invoke review_driver.py (with --findings for /fix), dropping old-loop-only features and deleting handoff-block.md.
 * [/review runs review_core's driver in place of the live loop](notes/2026-12-06-review-runs-review-core-s-driver-in-place-of-the.md) [skill/review, script/review-core] /review runs review_driver.py inline from the main session, with --rule-asks and the full check, and puts the asks the ruler hands back to the user; /code and /fix stay on the live loop.
 * [Close-branch fix pass takes blocking findings only and drops the medium/low gate rerun loop](notes/2026-12-06-close-branch-fix-pass-takes-blocking-findings-only.md) [skill/close-branch, script/verify-log, script/verify-prep] Scope /close-branch Step 3 to blocking findings only (deferring non-blocking items to one follow-up item), restrict Step 4's fix-diff gate to checking whether those fixes hold, and allow verify-log to log non-blocking findings as deferred.
 * [Decouple merge_gate verify-branch from Claude-only close-branch receipts](notes/2026-12-06-decouple-merge-gate-verify-branch-from-claude-only.md) [script/merge-gate, script/reviewed-tree] Accept harness-agnostic branch-review credit from lib/reviewed_tree.py in merge_gate.py check_verify_branch, preserving credit across post-review doc, change-note, and rule-anchors commits.
@@ -79,7 +85,10 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Delete the old review loop modules, tests, and dead gate imports](notes/2026-12-06-delete-old-review-loop-modules-and-update-callers.md) [script/review-core, script/code-wait, script/code-relay, script/git-discipline-gate, script/fork-write-scope] Deletes 63 unreachable old-loop modules (61 under review/, code_review_start.py, waiting_review_launch.py) and their 35 test files, and updates surviving callers and gates.
+* [Retire agent-ledger readers warnings and audit queries](notes/2026-12-06-retire-agent-ledger-readers-warnings-and-audit.md) [script/ledger-deferred, script/verify-common, script/review-fix, skill/audit] Remove ledger_cli.py and switch ledger_deferred.py, verify_common.py, review_fix.py, claude-doctor.sh, and /audit lanes to read flat ~/.claude/*.jsonl directly.
 * [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md) [skill/orient] Remove the unused orient skill (0 work uses in 104 days) and drop its reference in _shared/nvim-jump.md.
+* [Cut unused ledger MCP server and synchronous ledger-hook entries](notes/2026-12-06-cut-unused-ledger-mcp-server-and-synchronous.md) [script/ledger-hook, script/mcp-ledger, skill/hillclimb] Remove scripts/mcp_ledger, claude/.claude/scripts/telemetry/ledger-hook, all 9 ledger-hook entries from settings.json, and mcp__ledger__search from hillclimb/SKILL.md.
 * [Remove redundant unread_overwrite check from fork_write_scope](notes/2026-12-06-remove-redundant-unread-overwrite-check-from-fork.md) [script/fork-write-scope] Delete lib/unread_overwrite.py (269 LOC) and its call in fork_write_scope.py; Claude Code's built-in Write guard already blocks unread and modified-since-read overwrites.
 * [Delete facade_module.py and patch script_core directly in tests](notes/2026-12-06-delete-facade-module-py-and-patch-script-core.md) [script/script-utils] Delete lib/facade_module.py runtime module-subclassing glue and update tests to patch script_core directly.
 * [Remove claudemd_linecount PostToolUse hook and record 2026-12-06 docs-kind rulings](notes/2026-12-06-remove-claudemd-linecount-posttooluse-hook-and.md) [script/claudemd-linecount] Remove the claudemd_linecount.py PostToolUse Write|Edit hook after the work hook census showed 93,565 fires, 34 spoke, and only 2 of 29 warnings followed by an edit to the same file.

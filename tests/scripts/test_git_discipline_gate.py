@@ -1191,7 +1191,8 @@ class UnnamedDockerRunGateTest(GateCaseBase):
 
 
 class LandLaneGateTest(GateCaseBase):
-    """Rule 12: a step running land_lane.py in any but the plain form is denied; a mention that runs nothing passes."""
+    """Rule 12: a step that runs land_lane.py in any but the plain form is denied; a mention that runs nothing
+    passes."""
 
     DENIED = "[git-discipline-gate] land_lane.py runs only as"
 

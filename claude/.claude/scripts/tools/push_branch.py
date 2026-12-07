@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Harness-agnostic branch push primitive: pull + preflight + review-credit/asks check + push.
+"""Harness-agnostic branch push primitive: pull + preflight + review-credit check + push.
 
 Replaces hand-assembled `pull && git push` shell chains so both Claude Code and Antigravity (`agy`)
 run one deterministic push path with zero bash-string parsing.
@@ -20,7 +20,6 @@ import git_raw_diff
 import git_subcommand_options
 import lane_entries
 import notes_paths
-import push_asks
 import review_credit
 import reviewed_tree
 import script_utils
@@ -39,7 +38,6 @@ class PushDecision(NamedTuple):
     """Eligibility result for pushing a branch."""
     allowed: bool
     reason: str
-    note: str | None = None
 
 
 def _is_linked_worktree(top):
@@ -134,12 +132,8 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
     if state == reviewed_tree.PUSH_CHANGED:
         return PushDecision(False, "code paths changed since the last recorded review; re-run review before pushing")
 
-    standing = push_asks.asks_against_push(str(top))
-    if standing.denial:
-        return PushDecision(False, standing.denial, standing.note)
-
     reason = "reviewed" if state == reviewed_tree.PUSH_REVIEWED else "no-review-record"
-    return PushDecision(True, reason, standing.note)
+    return PushDecision(True, reason)
 
 
 def _pull_upstream_if_present(top, remote, branch):
@@ -174,8 +168,6 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
         _pull_upstream_if_present(top, remote, branch)
 
     decision = judge_push(top, remote, branch, base_ref=base_ref, suites_source=suites_source)
-    if decision.note:
-        print(decision.note, file=sys.stderr)
     head = script_utils.head_commit(top, timeout=GIT_TIMEOUT_SECONDS)
     payload = {
         "allowed": decision.allowed,
@@ -198,7 +190,7 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
 
 
 def _push_branch_parser():
-    parser = argparse.ArgumentParser(description="Pull, check review credit/asks, and push a branch.")
+    parser = argparse.ArgumentParser(description="Pull, check review credit, and push a branch.")
     parser.add_argument("repo", help="Path inside the git repository or worktree.")
     parser.add_argument("--remote", default=DEFAULT_REMOTE, help="Remote name (default: origin).")
     parser.add_argument("--base", default=None, help="Base ref for merge-base review credit.")

@@ -11,7 +11,6 @@ from toolkit_paths import LIB_DIR, REVIEW_DIR
 
 sys.path.insert(0, str(REVIEW_DIR))
 sys.path.insert(0, str(LIB_DIR))
-import review_loop_calls
 import run_transcripts
 
 PARENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -71,22 +70,6 @@ class RunTranscriptsTests(unittest.TestCase):
         self.assertIn("worker: coder pass fix-agent", agent_types)
         self.assertEqual(files.bench_count, 1)
         self.assertGreater(files.bench_bytes, 0)
-
-    def test_the_review_loop_names_its_child_session_with_the_worker_title_start(self):
-        commands = []
-
-        def replying_process(command, *_args, **_kwargs):
-            commands.append(command)
-            return 0, json.dumps({"result": "done"}), ""
-
-        out = pathlib.Path(self.tmp.name)
-        self.addCleanup(review_loop_calls.CALLS.clear)
-        with mock.patch.multiple(review_loop_calls.script_utils, run_process=replying_process,
-                                 preloaded_skills_prompt=lambda _agent: ""):
-            review_loop_calls.claude_call_reply("coder1", "prompt", self.project, out, guarded=False)
-
-        title = commands[0][commands[0].index("--name") + 1]
-        self.assertTrue(title.startswith(run_transcripts.WORKER_TITLE_START), title)
 
     def test_worker_of_worker_found(self):
         self.put(f"{PARENT}.jsonl", '{"type": "user"}\n')

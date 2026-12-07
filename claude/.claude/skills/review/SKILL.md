@@ -1,40 +1,36 @@
 ---
 name: review
-description: Review recent changes using the code-reviewer subagent — the inner-loop reviewer for OUR working diff. Use for "review my changes", "review this diff", "check before I commit". Others' PRs go to /peer-review; this is not the built-in PR-review skill. When it hands back, run `python3 ~/.claude/scripts/code/code_relay.py` in the same directory and do what it prints. When the user replies to a stop, run the stop's `To go on:` line with their reply as its feedback.
-context: fork
-agent: code-fork
-model: sonnet
-allowed-tools: [Agent, Bash, Read]
+description: Review recent changes with review_core's reviewers and fixer — the inner-loop reviewer for OUR working diff. Use for "review my changes", "review this diff", "check before I commit". Others' PRs go to /peer-review; this is not the built-in PR-review skill.
+allowed-tools: [Bash, Read, Write]
 ---
 
 # Code Review
 
 ## Instructions
 
-Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **End the run only at a STOP or at the end of the run.**
+`<run folder>` is the path `git rev-parse --path-format=absolute --git-path code-phase` prints in the repo; create it with `mkdir -p`. `<repo>` is the repo's absolute root.
 
-1. **Start the loop**, unless the task text starts with `resume`:
-
-   ```bash
-   python3 ~/.claude/scripts/review/review_fix.py launch --detach [flags]
-   ```
-
-   Flags from `$ARGUMENTS`:
-   - a `handoff:` block (schema: `~/.claude/skills/_shared/handoff-block.md`): write it verbatim to `<run folder>/review-handoff.txt`, then `--handoff <that file>`; `--lane <lane>` when it names one
+1. **Start**, unless `$ARGUMENTS` starts with `resume`. Map `$ARGUMENTS` to flags:
+   - a `handoff:` block or a brief file in the session scratchpad: Write its text to `<run folder>/review-notes.txt`, then `--notes-file <run folder>/review-notes.txt`
+   - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
    - `base=<ref>`: `--base <ref>`
-   - a file path, with no handoff block: `--file <path>`, once per file
-   - a brief file in the session scratchpad, with or without a handoff block: `--file <path>` (read as a brief for every reviewer)
    - `plan=<path>`: `--plan <path>`
-   - each file the user ruled out of scope: `--ruled-out <path>`
-   - the caller ruled that a CI run is the test gate (`ci-gate=<run>`): `--ci-gate <run>`
-   - `+fast`: `--fast`; `+deep`: `--deep`; `iter=N`: `--iter N`
+   - `+fast`: `--review-model haiku --fix-model haiku`
    - `--repo <absolute path>` when the work lives outside your cwd's repo
 
-   If it printed `ACTION: stop-usage` (a clean tree), end the run with its lines; never report a clean review.
+   Run with Bash `run_in_background: true`:
 
-2. **Run the packet command** the wait printed. If it stops with a saved-packet error (no dispatch on record), end the run with it.
+   ```bash
+   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --state <run folder>/review-core-state.json --check 'python3 ~/.claude/scripts/review/full_check.py <repo> --log <run folder>/review-full-check.log' --max-rounds 2 --rule-asks [flags] > <run folder>/review-result.json 2> <run folder>/review-driver.log
+   ```
 
-3. **Do what its `ACTION:` lines say.**
+   Make no edit in the repo until it exits.
+
+2. **Read `<run folder>/review-result.json`** when it exits. On a non-zero exit, report the last lines of `review-driver.log` and stop.
+   - `action: done`: report `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit`. When `credit` is not `recorded`, say that the push check will refuse this tree and why.
+   - `action: ask`: put each ask to the user (id, file:line, title, detail) and stop. Never rule an ask yourself. Once the user rules, go on at step 3: `/review resume <ruling>`, or run its `review_core.py rule` commands and rerun with `--resume`.
+
+3. **Resume** (`$ARGUMENTS` starts with `resume`; the rest is the user's ruling): for each ask, run `python3 ~/.claude/scripts/review/review_core.py rule --state <run folder>/review-core-state.json --id <id> --decision <accept|reject> --reason '<the user's reason>'`. Then rerun step 1's command with `--resume` and the same flags, and go on at step 2.
 
 ## Arguments
 

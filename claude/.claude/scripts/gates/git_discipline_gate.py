@@ -31,11 +31,7 @@
      every tree a converged review recorded for that repo (reviewed_tree.push_review_state or
      review_credit.check_credit); a repo with no review record passes. Notes-only pushes and suites-on-GitHub lane
      pushes go through `tools/push_branch.py` instead of raw `git push`. A denied push the gate could not place says
-     which folder it judged. A placed `git push` of the checked-out branch (no refspec, or a source of HEAD, @ or that
-     branch) is also denied while that branch holds an unruled phase ask (push_asks.py); `gh pr create`, a push the
-     gate could not place and a push after a `switch` or HEAD-moving `checkout` earlier in the command and folder are
-     not checked for asks. A batch that holds a user-only ask passes with a note to the model, and an unreadable store
-     with a line on stderr
+     which folder it judged
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -144,7 +140,8 @@ AUTOSTASH_KEYS = {"rebase.autostash", "merge.autostash"}
 # The path the stash and autostash denies name for bringing a base into unfinished work.
 MERGE_WITH_WORK_UNCOMMITTED = ("To bring a base into unfinished work, run `git merge <base>` with the work "
                                "uncommitted: git stops and changes nothing when the merge touches an edited file. If "
-                               "it stops, commit the work once /review hands back converged or deferred, then merge.")
+                               "it stops, commit the work once the review run ends done with "
+                               "credit: recorded, then merge.")
 REPO_OPTIONS = {"-C", "--git-dir", "--work-tree"}
 REPO_OPTION_PREFIXES = ("--git-dir=", "--work-tree=")
 REPO_ENV_PREFIXES = tuple(name + "=" for name in REPO_ENVIRONMENT_NAMES)
@@ -547,13 +544,9 @@ def run(raw):
     check_land_lane(payload, command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
     check_push_reviewed(calls, judged_pushes)
-    push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
     check_masked_commit(command)
-    if push_notes:
-        # Every rule has passed, so no denial follows this JSON line.
-        hook_input.emit_added_context("PreToolUse", "\n".join(push_notes))
 
 
 def check_land_lane(payload, command):
@@ -644,8 +637,7 @@ def opens_pull_request(command):
 
 def judged_push_folders(command, calls, payload_cwd):
     """The (folder, call) pairs the review half of rule 8 judges, computed once per command: each `git push` call with
-    its folder, and a `gh pr create` at the hook's cwd with no call. `check_push_asks` re-resolves each folder with
-    `repo_folder_of_call`, which honours `--git-dir`."""
+    its folder, and a `gh pr create` at the hook's cwd with no call."""
     judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
     if opens_pull_request(command):
         judged.append((payload_cwd, None))
@@ -750,39 +742,6 @@ def moved_head_before(call, calls, folder):
         if git_destructive_calls.moves_head(earlier, names_tracked_path):
             return True
     return False
-
-
-def check_push_asks(command, calls, judged_pushes, payload_cwd):
-    """Rule 8, second part: a `git push` that sends the checked-out branch, when that branch holds an unruled phase
-    ask (push_asks.py). `gh pr create`, a push the gate could not place, a push after a `switch` or HEAD-moving
-    `checkout` earlier in the command and folder, and any other push form pass unchecked. A denial raises, except for
-    a `git push` that `push_is_notes_only` passes. Returns the notes of batches that hold a user-only ask, for the
-    caller to hand on. push_asks is imported only when the command sends the branch."""
-    judged = []
-    for directory, call in judged_pushes:
-        if call is None or not call.placed:
-            continue
-        folder = repo_folder_of_call(call, directory)
-        if moved_head_before(call, calls, folder):
-            continue
-        if push_sends_checked_out_branch(call, folder):
-            judged.append((folder, call))
-    if not judged:
-        return []
-    gate_file = os.path.realpath(__file__)
-    gates_dir = os.path.dirname(gate_file)
-    scripts_dir = os.path.dirname(gates_dir)
-    sys.path.insert(0, os.path.join(scripts_dir, "review"))
-    import push_asks
-    notes = []
-    for folder, _call in judged:
-        standing = push_asks.asks_against_push(folder)
-        if standing.note and standing.note not in notes:
-            notes.append(standing.note)
-        if not standing.denial:
-            continue
-        raise DenyError(standing.denial)
-    return notes
 
 
 def _word_has_shell_expansion(raw_word):

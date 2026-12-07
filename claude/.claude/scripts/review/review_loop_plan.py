@@ -105,6 +105,16 @@ class ChangeUnderReview:
         self.added = lines_added_since(repo, changes)
         self.start_texts = counted_texts(repo, changes[0])
 
+    @classmethod
+    def from_saved(cls, repo, start, added, start_texts):
+        """The change as a loop measured it at its start and saved it, read back without measuring again."""
+        change = cls.__new__(cls)
+        change.repo = repo
+        change.start = start
+        change.added = added
+        change.start_texts = start_texts
+        return change
+
     def start_text(self, path):
         """The text `path` held when the loop started; a file the start commit lacks reads as empty."""
         before_text = self.start_texts.get(path)

@@ -84,31 +84,6 @@ class PhaseStartTest(unittest.TestCase):
     def recorded_dirty(self):
         return sorted(json.loads((self.repo / ".git/code-phase/start.json").read_text())["dirty"])
 
-    def test_a_review_start_that_exits_early_leaves_no_earlier_phase_packet_for_the_wait(self):
-        phase_dir = self.repo / ".git/code-phase"
-        phase_dir.mkdir()
-        earlier_loop = self.repo.parent / "earlier-loop"
-        earlier_loop.mkdir()
-        (earlier_loop / "packet.txt").write_text("status: converged\n")
-        (phase_dir / "loop-dir").write_text(f"{earlier_loop}\n")
-        (phase_dir / "review.out").write_text("status: converged\n")
-        (phase_dir / "run.json").write_text(json.dumps({"lane": "lane-a", "phase": "1", "loop_dir": str(earlier_loop)}))
-        self.phase_start()
-        env = {**ENV, "CLAUDE_CONFIG_DIR": str(self.config_dir)}
-        refused = subprocess.run([sys.executable, str(REVIEW_START), "lane-a", "-", "2", str(self.handoff), "--base",
-                                  "no-such-ref", "--detach"], cwd=self.repo, capture_output=True, text=True,
-                                 check=False, env=env)
-
-        waited = subprocess.run([sys.executable, str(REVIEW_START.parent / "code_wait.py"), "review"], cwd=self.repo,
-                                capture_output=True, text=True, check=False, env=env)
-
-        self.assertNotEqual(refused.returncode, 0)
-        self.assertIn("no-such-ref", refused.stderr)
-        self.assertFalse((phase_dir / "loop-dir").exists())
-        self.assertEqual((phase_dir / "loop-dir.prev").read_text().strip(), str(earlier_loop))
-        self.assertEqual(waited.returncode, 1)
-        self.assertIn("Run this phase's `code_review_start.py ... --detach` line again", waited.stdout)
-        self.assertNotIn("status: converged", waited.stdout)
 
     def test_a_second_phase_start_at_the_same_head_keeps_the_first_record(self):
         (self.repo / "theirs.py").write_text("# another session's edit\n")
@@ -257,10 +232,6 @@ class PhaseStartTest(unittest.TestCase):
         self.assertIn("phase_start: could not move", done.stderr)
         self.assertEqual(done.stdout.strip(), git(self.repo, "rev-parse", "HEAD"))
 
-    def review_prompt(self, base):
-        return subprocess.run([sys.executable, str(REVIEW_START), "lane-a", "-", "1", str(self.handoff), "--base", base,
-                               "--dry-run"], cwd=self.repo, capture_output=True, text=True, check=False,
-                              env={**ENV, "CLAUDE_CONFIG_DIR": str(self.config_dir)})
 
     def register_live_session(self, session_id, cwd, name="lane-b", wrote=("theirs.py", "shared.py", "mine.py"),
                               timestamp=edit_transcripts.AFTER_HEAD):
@@ -386,44 +357,9 @@ class PhaseStartTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "unrelated")
         return git(self.repo, "rev-parse", "HEAD")
 
-    def test_a_base_unrelated_to_the_recorded_head_stops_the_review_start_naming_the_flag(self):
-        recorded = self.phase_start().stdout.strip()
-        unrelated = self.unrelated_commit()
 
-        done = self.review_prompt(unrelated)
 
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn(f"--base {recorded}", done.stderr)
-        self.assertIn("ancestor", done.stderr)
 
-    def test_a_base_that_is_an_ancestor_of_the_recorded_head_is_accepted(self):
-        merge_base = git(self.repo, "rev-parse", "HEAD")
-        git(self.repo, "commit", "-q", "--allow-empty", "-m", "phase one")
-        self.phase_start()
-
-        done = self.review_prompt(merge_base)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-
-    def test_a_resume_base_the_recorded_head_is_an_ancestor_of_is_accepted(self):
-        recorded = self.phase_start().stdout.strip()
-        git(self.repo, "commit", "-q", "--allow-empty", "-m", "the phase, committed by the user")
-
-        done = self.review_prompt(git(self.repo, "rev-parse", "HEAD"))
-
-        self.assertEqual(recorded, git(self.repo, "rev-parse", "HEAD~"))
-        self.assertEqual(done.returncode, 0, done.stderr)
-
-    def test_a_descendant_base_that_is_not_head_is_refused(self):
-        self.phase_start()
-        git(self.repo, "commit", "-q", "--allow-empty", "-m", "first commit after the start")
-        descendant = git(self.repo, "rev-parse", "HEAD")
-        git(self.repo, "commit", "-q", "--allow-empty", "-m", "second commit after the start")
-
-        done = self.review_prompt(descendant)
-
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("phase_start.py did not run", done.stderr)
 
     def test_resume_after_the_phase_was_committed_prints_the_head_the_run_started_from(self):
         started_from = self.phase_start().stdout.strip()
@@ -449,6 +385,28 @@ class PhaseStartTest(unittest.TestCase):
         self.commit_plan(" ", "the plan")
         self.phase_start()
         self.commit_plan("x", "phase 1, committed and ticked")
+
+        done = self.phase_start_with("--resume")
+
+        head = git(self.repo, "rev-parse", "HEAD")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), head)
+        self.assertEqual(self.start_json()["head"], head)
+        self.assertIn("phase 1 of docs/plans/x/plan.md was ticked since the start record; starting a new record at "
+                      "HEAD", done.stderr)
+
+    def test_resume_after_ticking_a_git_ignored_plan_starts_a_new_record_at_head(self):
+        (self.repo / ".gitignore").write_text("docs/plans/\n")
+        git(self.repo, "add", ".gitignore")
+        git(self.repo, "commit", "-q", "-m", "ignore plans")
+        plan_file = self.repo / "docs/plans/x/plan.md"
+        plan_file.parent.mkdir(parents=True)
+        plan_file.write_text("## Phase Status\n\n- [ ] Phase 1: first (risk: low)\n")
+        self.phase_start()
+        (self.repo / "mine.py").write_text("# change\n")
+        git(self.repo, "add", "mine.py")
+        git(self.repo, "commit", "-q", "-m", "phase 1 code")
+        plan_file.write_text("## Phase Status\n\n- [x] Phase 1: first (risk: low)\n")
 
         done = self.phase_start_with("--resume")
 

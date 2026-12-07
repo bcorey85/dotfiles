@@ -30,8 +30,9 @@ ruled and when, in your own words.
 
 When the lane edits files under `claude/.claude/` in dotfiles:
 
-- Give each behavior change a change file: `python3 ~/agent-evals/bin/build_changes.py new "<title>" --by
-  claude-code/<model id> --root <worktree>/docs/changes`, then rerun `build_changes.py` with the same `--root`.
+- Give each behavior change a change file in one call: `python3 ~/agent-evals/bin/build_changes.py new "<title>" --by
+  claude-code/<model id> --root <worktree>/docs/changes --body - <<'EOF' ... EOF` (checks, writes and rebuilds the
+  bundle; see `new --help` for the note shape).
 - A new or reworded rule in a skill, agent, rule file or CLAUDE.md needs rule-meter runs before it is committed:
   `~/agent-evals/bin/rule_meter.py run-all --rule <id>`. Put the per-arm counts in the change file's Result.
 - For an anchored prompt file, update its row with `rule-anchors.sh list <file>`, then run `rule-anchors.sh check`.

@@ -5,7 +5,7 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1526 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1530 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
 Latest change: 2026-12-06, [a review credits only the base it measured from, and push checks share one decision](notes/2026-12-06-a-review-credits-only-the-base-it-measured-from.md).
 

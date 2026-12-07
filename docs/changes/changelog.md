@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1526 changes
+1530 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -40,6 +40,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Changed
 
 * [merge_gate names the land command the session runs after approval](notes/2026-12-06-merge-gate-names-the-land-command-the-session-runs.md) [script/merge-gate] merge_gate's user line names the land_lane.py command the session runs once the user approves, not a line to hand over.
+* [Lane rules stop handing the user a land line for approved work](notes/2026-12-06-lane-rules-stop-handing-the-user-a-land-line-for.md) [rule/global-claude-md, rule/orchestration] The global CLAUDE.md lane-command rule drops 'merge lines included', and orchestration.md's main-push line says the session lands a lane (merge_gate.py, or land_lane.py after the user approves the work) and never hands the user a land line.
 * [The session lands an approved lane with land_lane.py itself](notes/2026-12-06-the-session-lands-an-approved-lane-with-land-lane.md) [script/git-discipline-gate] git-discipline-gate Rule 12 no longer denies every land_lane.py call and tells the session to hand the user a ! line; land_lane.py now passes in the same plain, trusted form as merge_gate.py, and never for a coder.
 * [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md) [skill/review] /review maps +fast to review_driver --review-model haiku --fix-model haiku; +deep, --ruled-out and /fix +deep, iter=N stay dropped.
 * [review_driver runs a round's reviewers in parallel](notes/2026-12-06-review-driver-runs-a-round-s-reviewers-in-parallel.md) [script/review-core] review_driver.run_review_step dispatches a round's reviewers at once and records their findings in reviewer order.
@@ -89,6 +90,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Drop the git commit -n deny globs that git-discipline-gate already covers](notes/2026-12-06-drop-the-git-commit-n-deny-globs-that-git.md) [script/git-discipline-gate] settings.json no longer denies `git commit -n` by glob; git-discipline-gate denies skipped hooks in a main checkout and judges a linked worktree by its skips_hooks rule.
 * [pre-commit drops the dead toolkit_drift check](notes/2026-12-06-pre-commit-drops-the-dead-toolkit-drift-check.md) [script/pre-commit] The dotfiles pre-commit hook drops its toolkit_drift.py block, which printed not found on every rule-text commit since agent-evals archived the script.
 * [land_queue_close.py is deleted with the MD queue it closed](notes/2026-12-06-land-queue-close-py-is-deleted-with-the-md-queue.md) [script/land-lane, script/merge-gate] land_queue_close.py is deleted: land_lane.py and merge_gate.py no longer try to close agent-evals queue items after a landing, because the MD queue and build_queue.py it called are archived.
 * [Delete the old review loop modules, tests, and dead gate imports](notes/2026-12-06-delete-old-review-loop-modules-and-update-callers.md) [script/review-core, script/code-wait, script/code-relay, script/git-discipline-gate, script/fork-write-scope] Deletes 63 unreachable old-loop modules (61 under review/, code_review_start.py, waiting_review_launch.py) and their 35 test files, and updates surviving callers and gates.
@@ -106,7 +108,9 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Fixed
 
 * [a review credits only the base it measured from, and push checks share one decision](notes/2026-12-06-a-review-credits-only-the-base-it-measured-from.md) [script/review-credit, script/reviewed-tree, script/push-branch, script/git-discipline-gate, script/review-driver, script/ci-run] Branch review credit records the review's real base (the default ref for a whole-branch review), the gate and push_branch.py share one push decision, head_run_reason follows github_run's rule, and refusals name push_branch.py.
+* [Memory-cap rewrite caps every plain test step in a chained command](notes/2026-12-06-memory-cap-rewrite-caps-every-plain-test-step-in-a.md) [script/memory-cap-scope, script/inline-interpreter-hint] The memory-cap hook now adds the cap in front of each plain test step of a chained, looped, piped or multi-line command, in place of denying the whole call.
 * [Ask for review from the upstream merge base, not a stale saved HEAD](notes/2026-12-06-ask-for-review-from-the-upstream-merge-base-not-a.md) [script/reviewed-tree, script/git-discipline-gate, script/review-driver] The push denial and review_driver's default base name the merge base with the branch's upstream when it is newer than every saved reviewed base.
+* [Hillclimb reader-brief drops --quote heredoc and agy settings allows hillclimb tools](notes/2026-12-06-hillclimb-reader-brief-drops-quote-heredoc-and-agy.md) [skill/hillclimb] Switches hillclimb reader-brief next --quote from a heredoc to an inline argument so agy prefix-allow matches, and allows the remaining hillclimb tools in agy settings.json.
 * [Credit a round-capped review whose suite runs on GitHub](notes/2026-12-06-credit-a-round-capped-review-whose-suite-runs-on.md) [script/review-driver] review_driver credits a round-capped review when a green local suite run or GitHub test run covers the tree the suites-on-GitHub setting kept from a local check.
 * [review_driver resolves or refuses the plan path as the run starts](notes/2026-12-06-review-driver-resolves-or-refuses-the-plan-path-as.md) [script/review-core] review_driver reads the plan through review_launch.launch_plan once, inside the launch error guard, so a bad plan path stops the run with the launch error.
 * [review_core reads renamed files as plain paths](notes/2026-12-06-review-core-reads-renamed-files-as-plain-paths.md) [script/review-core] review_core reads the changed files through review_loop_plan.base_scope and review_loop_scope_guard.paths_differing_from_head, which pass --no-renames -z, so a renamed file reads as a delete and an add with plain paths.

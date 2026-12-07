@@ -9,10 +9,11 @@ slice. Heredoc bodies and comments are not read (shell_statements.shell_code). A
 `-h`, `--version`, `-V`) runs nothing and is not one. A command text that shlex cannot split is not one either.
 cap_available says whether this machine can run the scope: Linux, systemd-run on PATH and a user bus.
 
-is_rewritable_test_run names the one case the hook fixes itself: the whole command is a single plain step that runs
-a test runner or the repo's tests/run.sh, and capped_command puts CAPPED_PREFIX (which carries the shared slice) in
-front of its program, after any leading literal NAME=value words (script_utils.ENV_ASSIGNMENTS). The hook denies
-other uncapped test runs with DENY_TEXT; gates/inline_interpreter_hint.py says which deny answers first.
+is_rewritable_test_run names the case the hook fixes itself: each uncapped test step of the command is a plain
+step that runs a test runner or the repo's tests/run.sh, and capped_command puts CAPPED_PREFIX (which carries the
+shared slice) in front of the program of each, after any leading reserved word and literal NAME=value words
+(script_utils.ENV_ASSIGNMENTS). The hook denies other uncapped test runs with DENY_TEXT;
+gates/inline_interpreter_hint.py says which deny answers first.
 
 foreground_full_suite names a command with a full-suite step (tests/run.sh, `unittest discover`, a bare runner),
 capped or not: a main session's tool call must run it with run_in_background so the conversation stays open. A run
@@ -24,7 +25,8 @@ import sys
 import uuid
 
 import shell_command
-from shell_statements import shell_code
+import shell_quoting
+from shell_statements import outside_heredoc_bodies, shell_code
 
 MEMORY_MAX = "8G"
 TEST_SLICE = "tests.slice"
@@ -45,6 +47,8 @@ RUN_SCRIPT = re.compile(r"(^|/)tests/" + re.escape(RUN_SCRIPT_NAME) + "$")
 # A command that holds none of these words runs no test: skip the heavy check_scope import for it.
 TEST_WORDS = re.compile(r"test|jest|mocha|run\.sh", re.I)
 HELP_FLAGS = {"--help", "-h", "--version", "-V"}
+# Reserved words a step may open with, before the command it runs.
+LEADING_LIST_KEYWORDS = re.compile(r"^\s*(?:(?:do|then|else|if|elif|while|until)\s+)*")
 # The log every check deny text names; gates import it, never a second copy.
 CHECK_LOG = "/tmp/check.log"
 LOG_REDIRECT = f"> {CHECK_LOG} 2>&1"
@@ -195,16 +199,65 @@ def _cap_single_step(command):
     return f"{assignments.group(0)}{CAPPED_PREFIX} {stripped[assignments.end():]}"
 
 
+def _capped_step(step_text):
+    """The step text with the capped prefix in front of its test program, after any leading LIST_KEYWORDS and
+    NAME=value words; the text unchanged when it is no uncapped test step; None when it is one that is no plain step
+    (_is_rewritable_step)."""
+    if not TEST_WORDS.search(step_text):
+        return step_text
+    try:
+        simple_commands = shell_command.split_simple_commands(step_text)
+    except ValueError:
+        return None
+    if not any(step_is_uncapped_test_run(words) for words in simple_commands):
+        return step_text
+
+    opening = LEADING_LIST_KEYWORDS.match(step_text).group()
+    test_step = step_text[len(opening):]
+    if not _is_rewritable_step(test_step):
+        return None
+    return opening + _cap_single_step(test_step)
+
+
+def _capped_lines(text):
+    """Lines that hold no heredoc body with each test step capped (_capped_step), or None when one cannot be or the
+    text holds a comment."""
+    if shell_quoting.strip_comments(text) != text:
+        return None
+
+    pieces = []
+    position = 0
+    for _operator, step_text in shell_command.split_command_steps(text):
+        start = text.index(step_text, position)
+        capped_step = _capped_step(step_text)
+        if capped_step is None:
+            return None
+        pieces += [text[position:start], capped_step]
+        position = start + len(step_text)
+    return "".join(pieces) + text[position:]
+
+
 def capped_command(command):
-    """The command with the capped prefix in front of its test program, after any leading `cd <dir> &&|;` step and
-    leading literal NAME=value words."""
-    steps = shell_command.split_command_steps(command)
-    if len(steps) == 2:
-        (_first_op, first_step), (operator, second_step) = steps
-        stripped_second = second_step.lstrip()
-        leading_space = second_step[:len(second_step) - len(stripped_second)]
-        return f"{first_step}{operator}{leading_space}{_cap_single_step(stripped_second)}"
-    return _cap_single_step(command)
+    """The command with the capped prefix in front of the program of each uncapped test step, or None when the hook
+    cannot cap them all in place (see is_rewritable_test_run). Blanks before the first step are dropped."""
+    if not TEST_WORDS.search(command) or shell_command.substitution_spans(command):
+        return None
+
+    command = command.lstrip()
+
+    refused = []
+
+    def cap_lines(text):
+        capped_text = _capped_lines(text)
+        if capped_text is None:
+            refused.append(text)
+            return text
+        return capped_text
+
+    capped = outside_heredoc_bodies(command, cap_lines)
+    if refused or capped == command or uncapped_test_run(capped):
+        return None
+    return capped
 
 
 def has_only_literal_assignments(command, assignment_count):
@@ -248,26 +301,6 @@ def _has_only_output_redirections(redirections):
     return all("<" not in operator for operator, _target in redirections)
 
 
-def _is_plain_cd_step(step_text):
-    """True when `step_text` is one plain `cd <literal folder>` step with no redirections or group markers."""
-    try:
-        parsed_commands = shell_command.parse_piped_commands(step_text)
-    except ValueError:
-        return False
-    if len(parsed_commands) != 1:
-        return False
-    words, redirections, _piped = parsed_commands[0]
-    if redirections or not words or words[0] != "cd":
-        return False
-
-    import shell_directory  # pylint: disable=import-outside-toplevel
-    import shell_steps  # pylint: disable=import-outside-toplevel
-
-    if shell_steps.group_closes(step_text)[0] or shell_steps.group_depth_change(step_text) != 0:
-        return False
-    return shell_directory.cd_folder(words) is not None
-
-
 def _is_rewritable_step(step_text):
     """True when one step is a plain test runner command (with optional leading literal NAME=value assignments and
     plain output/fd redirections)."""
@@ -299,30 +332,17 @@ def _is_rewritable_step(step_text):
 
 
 def is_rewritable_test_run(command):
-    """True when the command is one plain test runner step, optionally preceded by a plain `cd <literal folder> &&` or
-    `cd <literal folder>;` step, so putting the capped prefix in front of the test program changes nothing else: no
-    wrapper word (`sudo`, `exec`, `time`, `env`), pipe, newline, subshell, brace group, substitution, input redirection
-    or heredoc, and no usage flag. Plain output and fd-merge redirections (`> log`, `2>&1`) and leading literal
-    NAME=value words (none setting PATH or zsh's `path`) are accepted; capped_command puts the prefix after `cd` and
-    assignments. A path is accepted only for the repo's own tests/run.sh (`tests/run.sh` or `./tests/run.sh`, alone or
-    after a shell) and tests/parallel_tests.py (`tests/parallel_tests.py` or `./tests/parallel_tests.py`, after a
-    python program): any other path is False. The caller sends the rewritten command back for the normal permission
-    check, so any doubt is False."""
-    if not TEST_WORDS.search(command) or "\n" in command:
-        return False
-    if shell_command.substitution_spans(command):
-        return False
-
-    try:
-        steps = shell_command.split_command_steps(command)
-    except ValueError:
-        return False
-    if len(steps) == 1:
-        return _is_rewritable_step(steps[0][1])
-    if len(steps) == 2:
-        (_first_op, first_step), (operator, second_step) = steps
-        return operator in ("&&", ";") and _is_plain_cd_step(first_step) and _is_rewritable_step(second_step)
-    return False
+    """True when the hook can cap the command itself: it has an uncapped test step, and each one is a plain step that
+    putting the capped prefix in front of its program changes nothing else in. A plain step may open with
+    LEADING_LIST_KEYWORDS (`do pytest` in a loop) and NAME=value words (none setting PATH or zsh's `path`), and carry
+    output and fd-merge redirections (`> log`, `2>&1`); it has no wrapper word (`sudo`, `exec`, `time`, `env`),
+    subshell, brace group, input redirection or heredoc, and no usage flag. Steps that run no tests are left as they
+    are, in any list, loop or pipe, and so are heredoc bodies. A path is accepted only for the repo's own tests/run.sh
+    (`tests/run.sh` or `./tests/run.sh`, alone or after a shell) and tests/parallel_tests.py
+    (`tests/parallel_tests.py` or `./tests/parallel_tests.py`, after a python program). A command with a
+    substitution or a comment, or one whose capped form still holds an uncapped test run, is False. The caller sends
+    the rewritten command back for the normal permission check, so any doubt is False."""
+    return capped_command(command) is not None
 
 
 def systemd_run_options_end(words):

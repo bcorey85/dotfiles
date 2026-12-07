@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-Deleted from coder_gate.py: scoped_run, run_hit_check, scoped_result, unnamed_result_lines, scoped_test_failure, is_stale_prose_check, ScopedRun, HitCheck, the summaries field and collect_summaries argument of run_commands, and their constants. Deleted from check_output.py: failing_test_quote, failing_test_errors and the helpers only they used. Deleted from script_utils.py: write_command_outputs. Their tests and two fixture files with no reader go with them, by the user's ruling. coder_gate.py goes from 985 to 852 lines; 740 lines deleted in all.
+Deleted from coder_gate.py: scoped_run, run_hit_check, scoped_result, unnamed_result_lines, scoped_test_failure, is_stale_prose_check, ScopedRun, HitCheck, the summaries field and collect_summaries argument of run_commands, and their constants. Deleted from check_output.py: failing_test_quote, failing_test_errors and the helpers only they used. Deleted from script_utils.py: write_command_outputs. Deleted from test_run_output.py: command_summaries_text. Their tests and two fixture files with no reader go with them, by the user's ruling. coder_gate.py goes from 985 to 852 lines; 740 lines deleted in all.
 
 ## Evidence
 

@@ -1458,21 +1458,52 @@ class CommandCheckScopeTests(unittest.TestCase):
         self.assertEqual(0, done.returncode)
         self.assertEqual("", done.stderr)
 
-    def test_the_bash_hook_refuses_a_coders_heredoc_into_a_repo_file_and_not_the_main_sessions(self):
+    def test_the_bash_hook_refuses_a_coders_shell_write_into_a_repo_file_and_not_the_main_sessions(self):
         subprocess.run(["git", "init", "-q", str(self.project)], check=True)
         environment = {**os.environ, "CLAUDE_TOOLKIT_TELEMETRY": "0"}
-        command = "cd src && cat >> app.py <<'EOF'\nx = 1\nEOF"
-        outcomes = {}
-        for agent_type in ("coder", None):
-            event = {"agent_type": agent_type, "cwd": str(self.project), "tool_input": {"command": command}}
-            done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
-                                  env=environment, capture_output=True, text=True)
-            outcomes[agent_type] = done.stdout
+        writes = {
+            "cd src && cat >> app.py <<'EOF'\nx = 1\nEOF": "src/app.py",
+            "sed -i 's/a/b/' src/app.py && sed -n 1p src/app.py": "src/app.py",
+            "cp /tmp/app.py.bak src/app.py": "src/app.py",
+            "python3 - <<'EOF'\np = 'src/app.py'\nopen(p, 'w').write('x')\nEOF": "src/app.py",
+            "python3 -c \"open('src/app.py', 'w').write('x')\"": "src/app.py",
+            "perl -pi -e 's/a/b/' src/app.py": "src/app.py",
+            "mv /tmp/app.py src/app.py": "src/app.py",
+            "install -m 644 /tmp/app.py src/app.py": "src/app.py",
+            "cp -rt src /tmp/x.py": "src/x.py",
+            "mv -vt src /tmp/x.py": "src/x.py",
+            "cp -tsrc /tmp/x.py": "src/x.py",
+            "cp --target=src /tmp/x.py": "src/x.py",
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/app.py')\np.write_text('x')\nEOF":
+                "src/app.py",
+            "python3 -c \"from pathlib import Path; Path('src/app.py').open('w')\"": "src/app.py",
+            "f=src/app.py && sed -i 's/a/b/' \"$f\"": "src/app.py",
+            "python3 - <<'EOF'\ndef sub(p, a, b):\n    open(p, 'w').write(a + b)\nsub('src/app.py', 'a', 'b')\nEOF":
+                "src/app.py",
+        }
+        reads = ["S=/tmp/scratch; for n in 1 2; do cp $S/base.db $S/run$n.db; done", "sed -n 1p src/app.py",
+                 "cp src/app.py /tmp/app.py.bak", "git mv src/app.py src/main.py", "python3 -m pytest src/app.py",
+                 "npx prettier --write src/app.py", "python3 -c \"print(open('src/app.py', 'r').read())\"",
+                 "sed -i '' 's/a/b/' /tmp/app.py",
+                 "python3 -c \"p = 'src/app.py'\nfor p in ['/tmp/q']: open(p, 'w')\""]
+        for command, written_path in [*writes.items(), *((command, None) for command in reads)]:
+            outcomes = {}
+            for agent_type in ("coder", None):
+                event = {"agent_type": agent_type, "cwd": str(self.project), "tool_input": {"command": command}}
+                done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
+                                      env=environment, capture_output=True, text=True)
+                outcomes[agent_type] = done.stdout
 
-        decision = json.loads(outcomes["coder"])["hookSpecificOutput"]
-        self.assertEqual("deny", decision["permissionDecision"])
-        self.assertIn("src/app.py", decision["permissionDecisionReason"])
-        self.assertEqual("", outcomes[None])
+            with self.subTest(command=command):
+                self.assertEqual("", outcomes[None])
+                if written_path is None:
+                    self.assertEqual("", outcomes["coder"])
+                    continue
+
+                decision = json.loads(outcomes["coder"])["hookSpecificOutput"]
+                self.assertEqual("deny", decision["permissionDecision"])
+                self.assertIn(written_path, decision["permissionDecisionReason"])
+                self.assertIn("with Write or Edit", decision["permissionDecisionReason"])
 
 
 class PackageFolderFlagTests(unittest.TestCase):

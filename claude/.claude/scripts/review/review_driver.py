@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Thin dual-harness shell over review_core.py for Claude Code and Antigravity (agy).
-
-Both harnesses share the same headless interface:
-  <claude|agy> -p <prompt> --output-format json [--json-schema <schema>] [--model <model>] [--effort <effort>]
-claude alone also takes [--tools <names>] and [--append-system-prompt <text>].
-claude runs lean: no MCP servers and no skills.
+"""Thin dual-harness shell over review_core.py for Claude Code and Antigravity (agy); harness_call.py makes each call.
 
 This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
 """
@@ -28,6 +23,7 @@ import coder_report
 import format_files
 import full_check_base
 import full_check_receipt
+import harness_call
 import merge_free_base
 import plan_format
 import review_core
@@ -37,6 +33,7 @@ import round_cap_coverage
 import script_utils
 import session_registry
 import verifier_rows
+from harness_call import invoke_harness
 
 
 class LaunchError(ValueError):
@@ -54,20 +51,6 @@ CREDITED_REASONS = (
     review_core.MAX_ROUNDS_REACHED,
 )
 CREDIT_RECORDED = "recorded"
-
-HARNESS_PROTECTED_FILES = {
-    "claude": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json"),
-    "agy": ("AGENTS.md", "GEMINI.md"),
-}
-
-
-HARNESS_REVIEW_FLAGS = {
-    "agy": ("--mode", "plan"),
-}
-
-HARNESS_LEAN_FLAGS = {
-    "claude": ("--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands"),
-}
 
 COMMENT_FINDING_RULE = (
     "When an issue says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. "
@@ -97,105 +80,11 @@ RULINGS_SCHEMA = {
 }
 
 
-def read_role_file(agents_dir, role):
-    """The raw text of the role's agent file, or "" with no agents dir or no such file."""
-    if not agents_dir:
-        return ""
-    role_path = os.path.join(agents_dir, f"{role}.md")
-    if not os.path.isfile(role_path):
-        return ""
-    with open(role_path, encoding="utf-8") as handle:
-        return handle.read()
-
-
-def load_role_tools(agents_dir, role):
-    tools_value = script_utils.frontmatter_value(read_role_file(agents_dir, role), "tools")
-    if not tools_value:
-        return None
-    names = [part.strip() for part in tools_value.split(",") if part.strip()]
-    return ",".join(names) if names else None
-
-
 def run_core(*args):
     proc = subprocess.run([sys.executable, CORE, *args], capture_output=True, text=True)
     if proc.returncode != 0 and not proc.stdout.strip():
         raise RuntimeError(f"review_core.py {' '.join(args)} failed: {proc.stderr.strip()}")
     return proc.returncode, json.loads(proc.stdout)
-
-
-def invoke_harness(
-    harness,
-    repo,
-    prompt,
-    schema_json=None,
-    model=None,
-    effort=None,
-    tools=None,
-    skip_permissions=False,
-    read_only=False,
-    system_append="",
-):
-    if system_append and harness != "claude":
-        prompt = f"{system_append}\n\n---\n\n{prompt}"
-    cmd = [harness, "-p", prompt, "--output-format", "json", *HARNESS_LEAN_FLAGS.get(harness, ())]
-    if system_append and harness == "claude":
-        cmd += ["--append-system-prompt", system_append]
-    cmd += option_flags(harness, schema_json, model, effort, tools)
-    if read_only:
-        cmd += list(HARNESS_REVIEW_FLAGS.get(harness, ()))
-    if skip_permissions:
-        cmd += ["--dangerously-skip-permissions"]
-    print(f"review_driver: {harness} call: prompt {len(prompt)} chars, system append {len(system_append)} chars",
-          file=sys.stderr, flush=True)
-    proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
-    if proc.returncode != 0:
-        stdout_error = harness_error_text(proc.stdout)
-        raise RuntimeError(f"{harness} failed (rc={proc.returncode}): {proc.stderr.strip()} {stdout_error}".strip())
-    raw = json.loads(proc.stdout)
-    return harness_reply(raw, schema_json)
-
-
-def harness_error_text(stdout):
-    """What a failed harness run printed to stdout: its JSON reply's errors and result, else the raw tail."""
-    try:
-        raw = json.loads(stdout)
-    except json.JSONDecodeError:
-        return stdout.strip()[-2000:]
-    if not isinstance(raw, dict):
-        return stdout.strip()[-2000:]
-    errors = raw.get("errors") if isinstance(raw.get("errors"), list) else []
-    parts = [*errors, raw.get("result")]
-    return "; ".join(str(part) for part in parts if part)
-
-
-def option_flags(harness, schema_json, model, effort, tools):
-    flags = []
-    if schema_json:
-        flags += ["--json-schema", schema_json]
-    if model:
-        flags += ["--model", model]
-    if effort:
-        flags += ["--effort", effort]
-    if harness == "claude" and tools:
-        flags += ["--tools", tools]
-    return flags
-
-
-def harness_reply(raw, schema_json):
-    """The structured output of a harness reply, else its result text: as text with no schema, else parsed as JSON."""
-    if not isinstance(raw, dict):
-        return raw
-    if isinstance(raw.get("structured_output"), dict):
-        return raw["structured_output"]
-    result = raw.get("result")
-    if not isinstance(result, str):
-        return raw
-    if not schema_json:
-        return result
-    try:
-        return json.loads(result)
-    except json.JSONDecodeError:
-        return {"text": result}
 
 
 def strip_output_format(text):
@@ -219,14 +108,6 @@ def strip_output_format(text):
 
 def base_role(role):
     return role.split("@", 1)[0]
-
-
-def preloaded_skills(agents_dir, role):
-    """The skills the agent's frontmatter preloads, as live hands them to `claude -p --agent`."""
-    if not agents_dir:
-        return ""
-    claude_home = pathlib.Path(agents_dir).resolve().parent
-    return script_utils.preloaded_skills_prompt(role, claude_home=claude_home)
 
 
 def plan_lines(action, repo):
@@ -318,8 +199,7 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     lens = action.get("lenses", {}).get(role)
     lens_line = f"\n{lens}\n" if lens else ""
     agent = base_role(role)
-    role_text = read_role_file(agents_dir, agent)
-    instructions = script_utils.FRONTMATTER.sub("", role_text, count=1)
+    instructions = harness_call.role_body(agents_dir, agent)
     prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {agent}. "
     return (
         f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}."
@@ -338,9 +218,7 @@ def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
     brief = review_loop_plan.coder_prompt(
         repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
     )
-    coder_text = read_role_file(agents_dir, "coder")
-    coder_body = script_utils.FRONTMATTER.sub("", coder_text, count=1)
-    instructions = strip_output_format(coder_body)
+    instructions = strip_output_format(harness_call.role_body(agents_dir, "coder"))
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
     return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"
 
@@ -399,7 +277,7 @@ def model_for_role(role, opts):
         return opts["fix_model"]
     if role != "coder" and opts.get("review_model"):
         return opts["review_model"]
-    role_text = read_role_file(opts.get("agents_dir"), role)
+    role_text = harness_call.read_role_file(opts.get("agents_dir"), role)
     return script_utils.frontmatter_value(role_text, "model")
 
 
@@ -416,10 +294,10 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
             schema_json=schema_json,
             model=model_for_role(agent, opts),
             effort=opts["effort"],
-            tools=load_role_tools(opts.get("agents_dir"), agent),
+            tools=harness_call.load_role_tools(opts.get("agents_dir"), agent),
             skip_permissions=opts["skip_permissions"],
             read_only=True,
-            system_append=preloaded_skills(opts.get("agents_dir"), agent),
+            system_append=harness_call.preloaded_skills(opts.get("agents_dir"), agent),
         )
         findings = reply.get("findings") if isinstance(reply, dict) else None
         if isinstance(findings, list):
@@ -459,7 +337,7 @@ def rule_asks_prompt(asks, notes=None):
 def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     """Rules each ask not yet handed to the user; an ask on a protected file and each id the ruler hands to the user go
     to `user_asks`."""
-    protected = HARNESS_PROTECTED_FILES.get(harness, ())
+    protected = harness_call.HARNESS_PROTECTED_FILES.get(harness, ())
     for ask in action["asks"]:
         if review_core.is_protected_file(ask["file"], protected):
             user_asks.add(ask["id"])
@@ -516,7 +394,7 @@ def start_action(
     for flag, value in optional:
         if value:
             start_args += [flag, value]
-    protected = HARNESS_PROTECTED_FILES.get(harness, ())
+    protected = harness_call.HARNESS_PROTECTED_FILES.get(harness, ())
     if protected:
         start_args += ["--protected-files", *protected]
     _, step = run_core(*start_args)
@@ -562,9 +440,9 @@ def drive_review(
     coder_opts = {
         "model": model_for_role("coder", opts),
         "effort": effort,
-        "tools": load_role_tools(agents_dir, "coder"),
+        "tools": harness_call.load_role_tools(agents_dir, "coder"),
         "skip_permissions": skip_permissions,
-        "system_append": preloaded_skills(agents_dir, "coder"),
+        "system_append": harness_call.preloaded_skills(agents_dir, "coder"),
     }
     user_asks = set()
 
@@ -637,11 +515,7 @@ def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
     if refusal:
         return refusal
     credit_args = {"base_ref": base_ref, "target": None}
-    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
-    if session:
-        credit_args["by"] = session
-    else:
-        credit_args["by"] = f"review-driver/{harness}"
+    credit_args["by"] = os.environ.get("CLAUDE_CODE_SESSION_ID") or f"review-driver/{harness}"
     if review_credit.write_credit(repo, **credit_args) is None:
         return "no credit was recorded: no default base ref, or the tree could not be fingerprinted"
     return CREDIT_RECORDED
@@ -657,7 +531,7 @@ def criteria_inputs(repo, target):
 
 def verifier_harness_reply(harness, repo, prompt, opts):
     """The plan-verifier's reply object: a harness run of its role file with the verdict schema, not read-only."""
-    role_text = read_role_file(opts.get("agents_dir"), "plan-verifier")
+    role_text = harness_call.read_role_file(opts.get("agents_dir"), "plan-verifier")
     return invoke_harness(
         harness,
         repo,
@@ -665,9 +539,9 @@ def verifier_harness_reply(harness, repo, prompt, opts):
         schema_json=json.dumps(verifier_rows.VERDICT_SCHEMA),
         model=opts.get("review_model") or script_utils.frontmatter_value(role_text, "model"),
         effort=opts.get("effort"),
-        tools=load_role_tools(opts.get("agents_dir"), "plan-verifier"),
+        tools=harness_call.load_role_tools(opts.get("agents_dir"), "plan-verifier"),
         skip_permissions=opts.get("skip_permissions", False),
-        system_append=script_utils.FRONTMATTER.sub("", role_text, count=1).strip(),
+        system_append=harness_call.role_body(opts.get("agents_dir"), "plan-verifier").strip(),
     )
 
 
@@ -809,7 +683,7 @@ def record_driver_pid(repo):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--harness", required=True, choices=sorted(HARNESS_PROTECTED_FILES))
+    parser.add_argument("--harness", required=True, choices=sorted(harness_call.HARNESS_PROTECTED_FILES))
     parser.add_argument("--repo", default=".")
     parser.add_argument(
         "--base",

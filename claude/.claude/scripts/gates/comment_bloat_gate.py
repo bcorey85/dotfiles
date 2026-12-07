@@ -303,7 +303,7 @@ def comment_lines_of(file_path, file_lines):
     regions = source_text.string_data_regions(file_lines, style)
     data_numbers = regions.numbers | set(regions.closing_tails)
     if SHELL_FILE.search(file_path):
-        data_numbers |= shell_statements.heredoc_body_line_numbers("\n".join(file_lines))
+        data_numbers |= shell_statements.legacy_heredoc_body_line_numbers("\n".join(file_lines))
     numbers = comment_numbers_of(file_lines, style) - data_numbers - set(regions.openings)
     return CommentLines(numbers, data_numbers)
 

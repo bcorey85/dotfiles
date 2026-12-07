@@ -16,8 +16,8 @@ from shell_statements import (
     blank_script_run_quotes,
     clean,
     decode_ansi_c,
-    heredoc_body_line_numbers,
     is_arithmetic_span,
+    legacy_heredoc_body_line_numbers,
     open_statement_word_pair,
     opens_shell_heredoc,
     resolved_word,
@@ -198,7 +198,7 @@ class HeredocBodyLineNumbersTest(unittest.TestCase):
         }
         for name, (script, expected) in cases.items():
             with self.subTest(name=name):
-                self.assertEqual(expected, heredoc_body_line_numbers(script))
+                self.assertEqual(expected, legacy_heredoc_body_line_numbers(script))
 
 
 class StripHeredocsTest(unittest.TestCase):

@@ -64,14 +64,8 @@ jobs:
       - name: Install rg, zsh and stow, which the script tests call
         run: sudo apt-get update && sudo apt-get install -y ripgrep zsh stow build-essential
 
-      - name: Install a tree-sitter CLI that can build and parse with --lang-name
+      - name: Install the pinned tree-sitter CLI, which can build and parse with --lang-name
         run: |
-          sudo apt-get install -y tree-sitter-cli || true
-          if command -v tree-sitter >/dev/null \
-              && tree-sitter build --help >/dev/null 2>&1 \
-              && tree-sitter parse --help 2>&1 | grep -q -- --lang-name; then
-            exit 0
-          fi
           cli_version="v0.26.9"
           cli_sha256="9ce82137caa65864e7ca8b869fd391cef88c9bd2a01c4371b9c4dd26c2585efb"
           curl -fsSL -o "$RUNNER_TEMP/ts.gz" \

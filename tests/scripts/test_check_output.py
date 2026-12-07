@@ -392,6 +392,12 @@ class CheckOutputTest(unittest.TestCase):
         self.assertEqual(("fatal: ambiguous argument 'x': unknown revision or path not in the working tree", "x"),
                          check_output.missing_path([line]))
 
+    def test_a_macos_framework_python_missing_script_line_stops_the_check(self):
+        line = ("/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: "
+                "can't open file '/x/missing/manage.py': [Errno 2] No such file or directory")
+
+        self.assertEqual((line, "/x/missing/manage.py"), check_output.missing_path([line]))
+
     def test_failing_step_lines_returns_plain_lines_for_coloured_failures(self):
         log_lines = ["\x1b[31mFAIL: test_x\x1b[0m", "\x1b[1m\x1b[91mE501\x1b[0m line too long",
                      "  \x1b[34m--> a.py:1:2\x1b[0m", "\x1b[31mFAILED: lint x\x1b[0m"]

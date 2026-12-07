@@ -331,9 +331,9 @@ def read_step(steps, index, block_depth, previous_is_cd):
     parts = shell_statements.split_on_pipe_both(step)
     next_operator = steps[index + 1][0] if index + 1 < len(steps) else ""
     runs_in_subshell = (len(parts) > 1 or operator in SUBSHELL_OPERATORS or next_operator == "|"
-                        or shell_steps.step_runs_in_background(steps, index))
+                        or shell_steps.legacy_step_runs_in_background(steps, index))
     runs_after_other = operator == "&&" and not previous_is_cd
-    may_not_run = (runs_in_subshell or runs_after_other or shell_steps.step_may_be_skipped(steps, index))
+    may_not_run = (runs_in_subshell or runs_after_other or shell_steps.legacy_step_may_be_skipped(steps, index))
     for part in parts:
         reading = read_part(part, block_depth)
         if reading is None:

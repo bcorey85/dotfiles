@@ -1139,7 +1139,7 @@ class DirectoryEmptyingGateTest(GateCaseBase):
 
     def setUp(self):
         super().setUp()
-        self.root = pathlib.Path(tempfile.mkdtemp(dir=str(self.tmp)))
+        self.root = pathlib.Path(tempfile.mkdtemp(dir=str(self.tmp))).resolve()
         # The gate never reports a folder under a temp root, and the fixture is under one. A sitecustomize on the
         # gate's PYTHONPATH empties the temp roots in the gate process so the fixture reads as an ordinary folder.
         hook_dir = self.tmp / "no_temp_roots"

@@ -153,7 +153,7 @@ MISSING_PATH_LINES = (
     re.compile(r"^\S*sh: (?:line \d+: )?(?:cd: )?(?P<path>\S+): No such file or directory"),
     re.compile(r"^\S*sh: \d+: cd: can't cd to (?P<path>\S+)"),
     re.compile(r"^ERROR: file or directory not found: (?P<path>\S+)"),
-    re.compile(r"^\S*python[\d.]*: can't open file '(?P<path>[^']+)': \[Errno 2\] No such file or directory"),
+    re.compile(r"^\S*[Pp]ython[\d.]*: can't open file '(?P<path>[^']+)': \[Errno 2\] No such file or directory"),
 )
 # A lint or type check that stopped on a path it was given that does not exist: ruff's E902 (with the path on the
 # same line or on the `-->` line after it) and mypy's `can't read file`.

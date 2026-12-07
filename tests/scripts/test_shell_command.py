@@ -64,7 +64,7 @@ from shell_command import (
     words_without_redirections,
 )
 from shell_directory import cd_folder, path_word
-from shell_steps import group_depth_change, runs_only_after_success, step_surely_ran
+from shell_steps import group_depth_change, legacy_runs_only_after_success, legacy_step_surely_ran
 
 
 def plain_commit_call(words, _directory):
@@ -724,32 +724,32 @@ class SplitCommandStepsTest(unittest.TestCase):
 class RunsOnlyAfterSuccessTest(unittest.TestCase):
     def test_steps_chained_by_and_run_only_after_the_earlier_step_succeeded(self):
         steps = split_command_steps("a && b && c")
-        self.assertTrue(runs_only_after_success(steps, 0, 1))
-        self.assertTrue(runs_only_after_success(steps, 0, 2))
-        self.assertTrue(runs_only_after_success(steps, 1, 2))
+        self.assertTrue(legacy_runs_only_after_success(steps, 0, 1))
+        self.assertTrue(legacy_runs_only_after_success(steps, 0, 2))
+        self.assertTrue(legacy_runs_only_after_success(steps, 1, 2))
 
     def test_semicolon_newline_or_and_pipe_let_the_later_step_run_after_a_failure(self):
         for command in ("a ; b", "a\nb", "a || b", "a | b"):
             steps = split_command_steps(command)
-            self.assertFalse(runs_only_after_success(steps, 0, 1), command)
+            self.assertFalse(legacy_runs_only_after_success(steps, 0, 1), command)
 
     def test_one_loose_operator_anywhere_between_the_steps_breaks_the_chain(self):
         steps = split_command_steps("a && b; c")
-        self.assertTrue(runs_only_after_success(steps, 0, 1))
-        self.assertFalse(runs_only_after_success(steps, 0, 2))
-        self.assertFalse(runs_only_after_success(steps, 1, 2))
+        self.assertTrue(legacy_runs_only_after_success(steps, 0, 1))
+        self.assertFalse(legacy_runs_only_after_success(steps, 0, 2))
+        self.assertFalse(legacy_runs_only_after_success(steps, 1, 2))
 
     def test_a_step_is_not_gated_by_itself_or_by_a_later_step(self):
         steps = split_command_steps("a && b && c")
-        self.assertFalse(runs_only_after_success(steps, 1, 1))
-        self.assertFalse(runs_only_after_success(steps, 2, 0))
+        self.assertFalse(legacy_runs_only_after_success(steps, 1, 1))
+        self.assertFalse(legacy_runs_only_after_success(steps, 2, 0))
 
     def test_a_group_opened_on_the_line_after_an_operator_keeps_the_chain_inside_it(self):
         for command in ("a &&\n{ b; c; }", "a &&\n(b; c)"):
             steps = split_command_steps(command)
             with self.subTest(command=command):
                 self.assertEqual(1, group_depth_change(steps[1][1]))
-                self.assertTrue(runs_only_after_success(steps, 0, 2), command)
+                self.assertTrue(legacy_runs_only_after_success(steps, 0, 2), command)
 
     def test_a_brace_group_after_an_operator_and_a_newline_opens_a_group(self):
         self.assertEqual(1, group_depth_change("\n{ cd x"))
@@ -758,64 +758,64 @@ class RunsOnlyAfterSuccessTest(unittest.TestCase):
 
     def test_pipes_after_the_first_and_keep_the_chain(self):
         steps = split_command_steps("a && b 2>&1 | tail && c | tail")
-        self.assertEqual([runs_only_after_success(steps, 0, later) for later in (1, 2, 3, 4)], [True] * 4)
+        self.assertEqual([legacy_runs_only_after_success(steps, 0, later) for later in (1, 2, 3, 4)], [True] * 4)
 
     def test_a_pipe_right_after_the_earlier_step_breaks_the_chain(self):
         steps = split_command_steps("a | cat && b")
-        self.assertFalse(runs_only_after_success(steps, 0, 2))
+        self.assertFalse(legacy_runs_only_after_success(steps, 0, 2))
 
     def test_a_group_entered_through_and_holds_the_chain_until_it_closes(self):
         steps = split_command_steps("a && { b; c; }; d")
-        self.assertTrue(runs_only_after_success(steps, 0, 1))
-        self.assertTrue(runs_only_after_success(steps, 0, 2))
-        self.assertFalse(runs_only_after_success(steps, 0, 4))
+        self.assertTrue(legacy_runs_only_after_success(steps, 0, 1))
+        self.assertTrue(legacy_runs_only_after_success(steps, 0, 2))
+        self.assertFalse(legacy_runs_only_after_success(steps, 0, 4))
         steps = split_command_steps("a && (b; c); d")
-        self.assertTrue(runs_only_after_success(steps, 0, 2))
-        self.assertFalse(runs_only_after_success(steps, 0, 3))
+        self.assertTrue(legacy_runs_only_after_success(steps, 0, 2))
+        self.assertFalse(legacy_runs_only_after_success(steps, 0, 3))
 
     def test_a_group_that_is_not_entered_through_and_gives_no_chain(self):
         steps = split_command_steps("a; { b; c; }")
-        self.assertFalse(runs_only_after_success(steps, 0, 2))
+        self.assertFalse(legacy_runs_only_after_success(steps, 0, 2))
 
     def test_an_or_before_the_earlier_step_can_skip_it(self):
-        self.assertFalse(runs_only_after_success(split_command_steps("t || a && b"), 1, 2))
-        self.assertFalse(runs_only_after_success(split_command_steps("x && t || a && b"), 2, 3))
-        self.assertTrue(runs_only_after_success(split_command_steps("t || x; a && b"), 2, 3))
-        self.assertTrue(runs_only_after_success(split_command_steps("t || x\na && b"), 2, 3))
-        self.assertTrue(runs_only_after_success(split_command_steps("t & a && b"), 1, 2))
+        self.assertFalse(legacy_runs_only_after_success(split_command_steps("t || a && b"), 1, 2))
+        self.assertFalse(legacy_runs_only_after_success(split_command_steps("x && t || a && b"), 2, 3))
+        self.assertTrue(legacy_runs_only_after_success(split_command_steps("t || x; a && b"), 2, 3))
+        self.assertTrue(legacy_runs_only_after_success(split_command_steps("t || x\na && b"), 2, 3))
+        self.assertTrue(legacy_runs_only_after_success(split_command_steps("t & a && b"), 1, 2))
 
     def test_a_lone_ampersand_ends_the_chain(self):
-        self.assertFalse(runs_only_after_success(split_command_steps("a & b"), 0, 1))
-        self.assertFalse(runs_only_after_success(split_command_steps("a && b & c"), 0, 2))
+        self.assertFalse(legacy_runs_only_after_success(split_command_steps("a & b"), 0, 1))
+        self.assertFalse(legacy_runs_only_after_success(split_command_steps("a && b & c"), 0, 2))
 
 
 class StepSurelyRanTest(unittest.TestCase):
     def test_after_success_only_or_hides_a_step(self):
         steps = split_command_steps("a && b || c")
-        self.assertEqual([step_surely_ran(steps, i, True) for i in range(3)], [True, True, False])
+        self.assertEqual([legacy_step_surely_ran(steps, i, True) for i in range(3)], [True, True, False])
 
     def test_after_failure_setup_steps_do_not_hide_the_next_step(self):
         steps = split_command_steps("cd x && source v && FOO=1 && export A=1 && pytest && eslint")
-        self.assertEqual([step_surely_ran(steps, i, False) for i in range(6)],
+        self.assertEqual([legacy_step_surely_ran(steps, i, False) for i in range(6)],
                          [True, True, True, True, True, False])
 
     def test_after_failure_a_setup_step_before_a_newline_continuation_does_not_hide_the_next_step(self):
         steps = split_command_steps("cd /r &&\nsource env &&\nmake test")
-        self.assertEqual([step_surely_ran(steps, i, False) for i in range(3)], [True, True, True])
+        self.assertEqual([legacy_step_surely_ran(steps, i, False) for i in range(3)], [True, True, True])
 
     def test_after_failure_and_or_both_hide_a_step(self):
         steps = split_command_steps("a && b; c")
-        self.assertEqual([step_surely_ran(steps, i, False) for i in range(3)], [True, False, False])
+        self.assertEqual([legacy_step_surely_ran(steps, i, False) for i in range(3)], [True, False, False])
 
     def test_after_failure_semicolon_and_pipe_steps_ran(self):
         steps = split_command_steps("a; b | c")
-        self.assertEqual([step_surely_ran(steps, i, False) for i in range(3)], [True, True, True])
+        self.assertEqual([legacy_step_surely_ran(steps, i, False) for i in range(3)], [True, True, True])
 
     def test_a_step_sent_to_the_background_never_surely_ran(self):
         steps = split_command_steps("a & b")
-        self.assertEqual([step_surely_ran(steps, i, True) for i in range(2)], [False, True])
+        self.assertEqual([legacy_step_surely_ran(steps, i, True) for i in range(2)], [False, True])
         steps = split_command_steps("x; a && b | c &")
-        self.assertEqual([step_surely_ran(steps, i, True) for i in range(4)], [True, False, False, False])
+        self.assertEqual([legacy_step_surely_ran(steps, i, True) for i in range(4)], [True, False, False, False])
 
 
 class UnwrapDockerTest(unittest.TestCase):

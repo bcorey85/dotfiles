@@ -158,6 +158,14 @@ NESTED_REFUSED = (
     "zsh --pipefail -c 'a | tail && git commit'",
     "x |& bash -c 'a | tail && git commit'",
 )
+UNREADABLE_NESTED_PASSED = (
+    "make | tail && bash -c 'echo git commit; echo \"oops'",
+    "make | tail && bash -c 'cat >! f <<< \"git commit\"'",
+)
+UNREADABLE_NESTED_REFUSED = (
+    "a | tail && bash -c 'git commit; echo \"oops'",
+    "a | tail && bash -c 'cat >! f; git commit'",
+)
 PIPEFAIL_OFF_PREFIXES = (
     "set -o pipefail; set +o pipefail; ",
     "(set -o pipefail; b); ",
@@ -358,6 +366,10 @@ class MaskedCommitPipelinesTest(unittest.TestCase):
                 self.assertTrue(masked_commit_pipelines.has_masked_commit("a | tail && " + commit))
         too_deep = "bash -c " + shlex.quote(commit)
         self.assertFalse(masked_commit_pipelines.has_masked_commit("a | tail && " + too_deep))
+
+    def test_unreadable_nested_text_names_a_commit_only_when_a_command_runs_it(self):
+        self.assert_all(UNREADABLE_NESTED_PASSED, False)
+        self.assert_all(UNREADABLE_NESTED_REFUSED, True)
 
     def test_the_caller_can_start_with_pipefail_on(self):
         command = "a | tail && " + COMMIT

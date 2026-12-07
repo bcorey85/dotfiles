@@ -76,7 +76,7 @@ def group_depth_change(step):
     return change - (trailing.group().count("}") if trailing else 0)
 
 
-def step_may_be_skipped(steps, index):
+def legacy_step_may_be_skipped(steps, index):
     """True when an `||` before the step, in the same list (after the last `;`, newline or `&`), can skip it."""
     for position in range(index, 0, -1):
         operator = steps[position][0]
@@ -87,12 +87,12 @@ def step_may_be_skipped(steps, index):
     return False
 
 
-def runs_only_after_success(steps, earlier, later):
+def legacy_runs_only_after_success(steps, earlier, later):
     """True when the step at `later` comes after the step at `earlier`, which itself is not skipped by an `||`, and
     runs only if `earlier` succeeded. The step right after `earlier` must be joined by `&&`; after that `&&` and `|`
     keep the chain (a pipe binds tighter than `&&`). A `;`, newline, `||` or `&` ends it, except inside a `( )` or
     `{ }` group that the chain entered. Limit: a group closed and another one opened in one step is not tracked."""
-    if later <= earlier or step_may_be_skipped(steps, earlier):
+    if later <= earlier or legacy_step_may_be_skipped(steps, earlier):
         return False
     depth = 0
     for position in range(earlier + 1, later + 1):
@@ -105,7 +105,7 @@ def runs_only_after_success(steps, earlier, later):
     return True
 
 
-def step_runs_in_background(steps, index):
+def legacy_step_runs_in_background(steps, index):
     """True when the `&&`/`||`/`|` list holding the step at `index` is ended by a lone `&`: bash runs that whole
     list in the background."""
     for position in range(index + 1, len(steps)):
@@ -115,13 +115,13 @@ def step_runs_in_background(steps, index):
     return False
 
 
-def step_surely_ran(steps, index, succeeded):
+def legacy_step_surely_ran(steps, index, succeeded):
     """True when the step at `index` must have run, given only whether the whole command succeeded. After a
     success every `&&` step ran, but a step behind `||` may have been skipped. After a failure the command stopped
     somewhere unknown, so a step behind `&&` or `||` may never have started, unless every step before that
     operator only sets up the shell (cd, source, export, a bare assignment), which is taken to succeed. A step sent
     to the background with `&` never counts: the command's result says nothing about it."""
-    if step_runs_in_background(steps, index):
+    if legacy_step_runs_in_background(steps, index):
         return False
     skipping = ("||",) if succeeded else ("&&", "||")
     for position in range(index + 1):

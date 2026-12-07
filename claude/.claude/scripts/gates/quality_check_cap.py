@@ -71,7 +71,7 @@ from shell_command import (
 )
 from shell_directory import path_word
 from shell_statements import shell_code
-from shell_steps import runs_only_after_success, step_surely_ran
+from shell_steps import legacy_runs_only_after_success, legacy_step_surely_ran
 
 SIGNAL_EXIT_CODES = range(129, 193)
 # 126 (not executable) and 127 (command not found): the shell never started the check.
@@ -343,7 +343,7 @@ def run_gave_no_result(error_text, cwd):
 def record_runs(checks, steps, succeeded, state_dir, has_formatter, failure_text=None):
     """Record each check that surely ran. `failure_text` is the error text of a failed run, None after a success."""
     for check in checks:
-        if not step_surely_ran(steps, check.index, succeeded):
+        if not legacy_step_surely_ran(steps, check.index, succeeded):
             continue
         if redirect_failed(check):
             continue
@@ -466,7 +466,7 @@ def state_dir_for(root, session):
 
 def follows_a_formatter(steps, format_indexes, check_index):
     """True when some formatter step is one the check at `check_index` runs only after."""
-    return any(runs_only_after_success(steps, format_index, check_index) for format_index in format_indexes)
+    return any(legacy_runs_only_after_success(steps, format_index, check_index) for format_index in format_indexes)
 
 
 def run_file_for(state_dir, key, agent_id):

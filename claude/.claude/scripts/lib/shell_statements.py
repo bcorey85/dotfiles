@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 import shell_command
 import shell_quoting
+from bash_ast import decode_ansi_c
 
 SKIP_WORDS = {"do", "then", "else", "elif", "if", "!", "time"}
 # More programs that run their argument or stdin as code, or are git itself, so a path to one is no script run.
@@ -132,7 +133,7 @@ def shell_code(command):
     return shell_quoting.join_line_continuations(uncommented)
 
 
-def heredoc_body_line_numbers(text):
+def legacy_heredoc_body_line_numbers(text):
     """The 1-based numbers of the lines of a script that are a heredoc body or the terminator line of one, whether the
     body is data or code. A heredoc with no terminator line has none."""
     body_lines = set()
@@ -153,7 +154,7 @@ def heredoc_body_line_numbers(text):
 def outside_heredoc_bodies(command, transform):
     """The command with transform(text) applied to each run of lines that are no heredoc body or terminator line;
     those lines stay as written, so a quote in a body does not change the quote state of the lines after it."""
-    body_lines = heredoc_body_line_numbers(command)
+    body_lines = legacy_heredoc_body_line_numbers(command)
     pieces = []
     open_lines = []
     for number, line in enumerate(command.split("\n"), 1):
@@ -622,29 +623,6 @@ def open_statement_word_pair(prefix):
     pieces = STATEMENT_SPLIT.split(clean(prefix, quotes))
     words = without_leading_noise(pieces[-1].split())
     return word_pair(words, quotes)
-
-
-ANSI_C_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|.)", re.DOTALL)
-MAX_CODE_POINT = 0x10FFFF
-ANSI_C_SINGLE = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r", "t": "\t",
-                 "v": "\v"}
-
-
-def decode_ansi_c_escape(found):
-    body = found.group(1)
-    if body[0] in "xuU" and len(body) > 1:
-        code_point = int(body[1:], 16)
-        if code_point > MAX_CODE_POINT:
-            return found.group(0)
-        return chr(code_point)
-    if body[0] in "01234567":
-        return chr(int(body, 8) & 0xFF)
-    return ANSI_C_SINGLE.get(body, body)
-
-
-def decode_ansi_c(content):
-    # The text of a `$'...'` string as bash reads it: \xHH, \NNN, \uHHHH, \n and the like become their characters.
-    return ANSI_C_ESCAPE.sub(decode_ansi_c_escape, content)
 
 
 ANSI_C_STRING = re.compile(r"\$'((?:[^'\\]|\\.)*)'", re.DOTALL)

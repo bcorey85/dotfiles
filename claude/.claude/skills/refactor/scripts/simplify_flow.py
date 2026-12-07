@@ -3,7 +3,8 @@ branch diff measured before the pass) and `simplify-growth`, the check that runs
 
 The branch diff is the work tree plus untracked files against the merge base of HEAD and the base. The prep takes
 the work tree as a git tree object and prints its id in the growth command; `simplify-growth` measures the work tree
-again, compares added lines per file against that tree, and ends in STOP when added lines rose. Nothing is saved
+again, compares it with that tree, and ends in STOP when the branch's net lines (added minus deleted) rose. The
+files it names are those whose added lines rose, leaving out lines git's move detection marks as moved. Nothing is saved
 outside git's object store.
 """
 import os
@@ -11,6 +12,7 @@ from typing import NamedTuple
 
 import change_added_ranges
 import diff_ranges
+import moved_lines
 import numstat
 import simplify_slices
 import worktree_snapshot
@@ -56,6 +58,7 @@ class SpanBase(NamedTuple):
 class BranchStat(NamedTuple):
     merge_base: str
     files: dict  # root-relative path -> (added lines, deleted lines)
+    moved: dict  # root-relative path -> added lines git marks as moved
 
 
 def read_span_base(requested):
@@ -81,10 +84,19 @@ def snapshot_tree(root):
         raise RefactorFlowError(f"cannot snapshot the work tree: {error}") from error
 
 
-def tree_stat(merge_base, tree):
-    """Added and deleted lines per file of a tree against the merge base. A binary file is left out."""
-    numstat_text = diff_output(f"{merge_base}..{tree}", "--numstat", "-z")
-    return BranchStat(merge_base, numstat.changed_lines_by_path(numstat_text))
+def tree_stat(root, merge_base, tree):
+    """Added and deleted lines per file of a tree against the merge base, and the added lines git marks as moved. A
+    binary file is left out."""
+    span = f"{merge_base}..{tree}"
+    numstat_text = diff_output(span, "--numstat", "-z")
+    moved = moved_lines.moved_added_lines(root, span)
+    if moved is None:
+        raise RefactorFlowError(f"`git diff --color-moved {span}` failed")
+    return BranchStat(merge_base, numstat.changed_lines_by_path(numstat_text), moved)
+
+
+def unmoved_added(stat, name):
+    return stat.files.get(name, (0, 0))[0] - stat.moved.get(name, 0)
 
 
 def stat_totals(stat):
@@ -93,26 +105,32 @@ def stat_totals(stat):
     return added, deleted
 
 
+def net_lines(stat):
+    added, deleted = stat_totals(stat)
+    return added - deleted
+
+
 def stat_summary(stat):
     added, deleted = stat_totals(stat)
-    return f"{len(stat.files)} file(s) changed, {added} insertion(s)(+), {deleted} deletion(s)(-)"
+    moved = sum(stat.moved.values())
+    return (f"{len(stat.files)} file(s) changed, {added} insertion(s)(+), {deleted} deletion(s)(-), net "
+            f"{added - deleted:+d}, {moved} of the insertions moved")
 
 
 def grown_files(before, after):
-    """(path, added lines gained) for each file whose added lines rose, in path order."""
+    """(path, added lines gained) for each file whose added lines, leaving out moved ones, rose, in path order."""
     grown = []
     for name in sorted(after.files):
-        gained = after.files[name][0] - before.files.get(name, (0, 0))[0]
+        gained = unmoved_added(after, name) - unmoved_added(before, name)
         if gained > 0:
             grown.append((name, gained))
     return grown
 
 
 def growth_stop_line(before, after):
-    added_before, _ = stat_totals(before)
-    added_after, _ = stat_totals(after)
     grown = ", ".join(f"{name} (+{gained})" for name, gained in grown_files(before, after))
-    return (f"STOP: the pass raised added lines on the branch diff from {added_before} to {added_after}; files that "
+    return (f"STOP: the pass raised net lines on the branch diff from {net_lines(before)} to "
+            f"{net_lines(after)}; files that "
             f"grew: {grown}. Tell the user, name those files, and do not report the pass as a simplification "
             f"until they rule. {AFTER_RULING}")
 
@@ -128,16 +146,14 @@ def simplify_growth(opts):
                                 f"it); re-run simplify-prep")
 
     after_tree = snapshot_tree(root)
-    before = tree_stat(opts.merge_base, opts.before_tree)
-    after = tree_stat(opts.merge_base, after_tree)
+    before = tree_stat(root, opts.merge_base, opts.before_tree)
+    after = tree_stat(root, opts.merge_base, after_tree)
     print(f"Branch diff against merge base `{opts.merge_base}`:")
     print(f"- at prep: {stat_summary(before)}")
     print(f"- now:     {stat_summary(after)}")
 
-    added_before, _ = stat_totals(before)
-    added_after, _ = stat_totals(after)
-    if added_after <= added_before:
-        print(next_line("added lines did not rise; go on with step 5: log the rows, then hand off to /review."))
+    if net_lines(after) <= net_lines(before):
+        print(next_line("net lines did not rise; go on with step 5: log the rows, then hand off to /review."))
         return 0
     print(growth_stop_line(before, after))
     return 0
@@ -280,7 +296,7 @@ def print_branch_diff_record(span_base, base_note, root):
         print(f"Branch diff: not recorded ({base_note}); this run has no growth check.")
         return
     tree = snapshot_tree(root)
-    stat = tree_stat(span_base.merge_base, tree)
+    stat = tree_stat(root, span_base.merge_base, tree)
     print(f"Branch diff at prep, against merge base `{span_base.merge_base}` (base `{span_base.ref}` from "
           f"{span_base.source}): {stat_summary(stat)}")
     print(f"Growth check after the fixes: {GROWTH_COMMAND} --merge-base {span_base.merge_base} "

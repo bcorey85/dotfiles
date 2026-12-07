@@ -2,10 +2,10 @@
 """concentration.py <base-sha>: the concentration gate of the refactor closing phase.
 
 Prints the added source lines of the branch's largest module and of the whole branch (`git diff <base-sha>...HEAD`),
-then either the module to run `/refactor simplify` on and why, or that the gate does not trigger. A module is a
-directory; tests, lockfiles, generated files (migration snapshots and journals included) and anything under a docs
-folder do not count. Only committed work counts: uncommitted and untracked changes are left out, so commit the finished
-phase before running the gate.
+leaving out the lines git's move detection marks as moved, then either the module to run `/refactor simplify` on and
+why, or that the gate does not trigger. A module is a directory; tests, lockfiles, generated files (migration
+snapshots and journals included) and anything under a docs folder do not count. Only committed work
+counts: uncommitted and untracked changes are left out, so commit the finished phase before running the gate.
 
 A second line splits the same committed diff's added lines into docs, tests and code:
 `Diff split: docs <n> (<p>%), tests <n> (<p>%), code <n> (<p>%) of <total> added lines.` A test file is tests, any other
@@ -15,8 +15,8 @@ adds are over 40% of that total, the line ends with `OVERSIZED: new <part> files
 part, docs first; otherwise with `No part over 40%.` Lines added to a file that already exists never make a part
 oversized.
 
-Then the churn lines of `fix_churn.py` for the files the branch touches: fix commits per file in the last 90 days, for
-the files the gate counts.
+Then the churn lines of `fix_churn.py` for the files the branch touches: fix commits per file in the last 90 days since
+the file's last collapse pass, for the files the gate counts.
 
   concentration.py churn [<path>...]   only the churn lines: for the given paths, or with none for the repo's files
                                        with 5 or more fix commits. Prints that no file qualifies when none does.
@@ -27,6 +27,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 from fix_churn import COLLAPSE_THRESHOLD, churn_summary, fix_commit_counts
+from moved_lines import moved_added_lines
 from numstat import added_lines_by_group, changed_lines_by_path
 from script_utils import git_output, rounded_percent
 from source_paths import is_doc_path, is_gate_counted, is_test_path, is_uncounted_path, module_of
@@ -46,15 +47,17 @@ USAGE = "usage: concentration.py <base-sha>\n       concentration.py churn [<pat
 
 def concentration_gate(repo_dir, base):
     """{"module", "largest", "branch", "trigger", "split", "new_split"} for the diff `base...HEAD`, or None when git
-    cannot read it. `trigger` is "concentrated", "distributed" or None. `split` is the added-line counts
+    cannot read it. `largest` and `branch` leave out the added lines git marks as moved. `trigger` is "concentrated",
+    "distributed" or None. `split` is the added-line counts
     {"docs": n, "tests": n, "code": n}; `new_split` counts only the files the branch adds."""
     numstat_text = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", f"{base}...HEAD")
     new_files_numstat = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=A",
                                    f"{base}...HEAD")
-    if numstat_text is None or new_files_numstat is None:
+    moved = moved_added_lines(repo_dir, "--no-renames", f"{base}...HEAD")
+    if numstat_text is None or new_files_numstat is None or moved is None:
         return None
 
-    by_module = added_lines_by_group(numstat_text, module_of, lambda path: not is_gate_counted(path))
+    by_module = added_lines_by_group(numstat_text, module_of, lambda path: not is_gate_counted(path), moved)
     module, largest = max(by_module.items(), key=lambda pair: pair[1], default=("-", 0))
     branch = sum(by_module.values())
     trigger = None
@@ -165,7 +168,7 @@ def split_line(split, new_split):
 
 def gate_line(gate):
     counts = (f"largest module {gate['module']} {gate['largest']} added lines (trigger {MODULE_TRIGGER_LINES}), "
-              f"branch {gate['branch']} added lines (trigger {BRANCH_TRIGGER_LINES})")
+              f"branch {gate['branch']} added lines (trigger {BRANCH_TRIGGER_LINES}), moved lines left out")
     if gate["trigger"] is None:
         return f"Concentration gate: {counts}. Not triggered: no simplify run needed."
     return (f"Concentration gate: {counts}. TRIGGERED ({gate['trigger']}): run `/refactor simplify {gate['module']}` "

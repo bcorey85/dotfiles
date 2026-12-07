@@ -1,8 +1,10 @@
 """Tests for concentration.py: the added-line counts of the concentration gate of the refactor closing phase."""
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import toolkit_paths
@@ -226,6 +228,51 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("TEST-FANOUT: tests/ac7_check.rs", done.stdout)
         self.assertNotIn("tests/worker/coalesce.rs", done.stdout)
+
+    def test_a_move_only_split_does_not_trigger(self):
+        body = "".join(f"value_number_{number} = compute_the_value({number})\n" for number in range(150))
+        self.write("src/a/big.py", body)
+        self.git("add", "-A")
+        self.git(*GIT_IDENTITY, "commit", "-q", "-m", "big")
+        self.base = self.git("rev-parse", "HEAD").stdout.strip()
+        self.write("src/a/big.py", "")
+        self.write("src/a/part.py", body)
+        self.git("add", "-A")
+        self.git(*GIT_IDENTITY, "commit", "-q", "-m", "split")
+
+        done = self.run_gate(self.base)
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Not triggered", done.stdout)
+
+    def test_churn_counts_only_fix_commits_after_the_last_collapse_merge(self):
+        day_ago = int(time.time()) - 86_400
+        moment = iter(range(day_ago, day_ago + 3_600, 60))
+
+        def commit(message, name, text):
+            self.write(name, text)
+            self.git("add", "-A")
+            stamp = f"{next(moment)} +0000"
+            subprocess.run(["git", *GIT_IDENTITY, "commit", "-q", "-m", message], cwd=self.repo, check=True,
+                           env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+
+        trunk = self.git("branch", "--show-current").stdout.strip()
+        for number in range(6):
+            commit(f"fix: patch {number}", "src/a/one.py", lines(number + 1))
+        self.git("switch", "-q", "-c", "collapse/a")
+        commit("collapse one.py", "src/a/one.py", lines(2))
+        self.git("switch", "-q", trunk)
+        commit("other work", "src/b/two.py", lines(1))
+        self.git("switch", "-q", "collapse/a")
+        stamp = f"{next(moment)} +0000"
+        subprocess.run(["git", *GIT_IDENTITY, "merge", "-q", "--no-edit", trunk], cwd=self.repo, check=True,
+                       env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+        commit("fix: after the collapse", "src/a/one.py", lines(3))
+
+        done = self.run_gate("churn", "src/a/one.py")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("    1  src/a/one.py", done.stdout)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Checks for tools/push_branch.py: protected-branch refusal, review credit, clean merge, notes-only, and pull+push."""
+import importlib.util
 import json
 import os
 import pathlib
@@ -7,14 +8,24 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 import toolkit_paths
+from suites_setting_file import setting_source
 
 PUSH_SCRIPT = pathlib.Path(os.environ.get("PUSH_BRANCH_SCRIPT") or toolkit_paths.TOOLS_DIR / "push_branch.py")
 CREDIT_SCRIPT = pathlib.Path(os.environ.get("REVIEW_CREDIT_SCRIPT") or toolkit_paths.LIB_DIR / "review_credit.py")
 
+spec = importlib.util.spec_from_file_location("push_branch", PUSH_SCRIPT)
+push_branch = importlib.util.module_from_spec(spec)
+sys.path.insert(0, str(PUSH_SCRIPT.parent))
+spec.loader.exec_module(push_branch)
+lane_entries = push_branch.lane_entries
 
-class PushBranchCli(unittest.TestCase):
+
+class PushBranchBase(unittest.TestCase):
+    """A clone of a bare remote with a committed master, and the helpers that drive git and the credit script."""
+
     def setUp(self):
         self.directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
@@ -72,9 +83,9 @@ class PushBranchCli(unittest.TestCase):
         )
         return finished.returncode, json.loads(finished.stdout)
 
-    def record_credit(self):
+    def record_credit(self, folder=None):
         finished = subprocess.run(
-            [sys.executable, str(CREDIT_SCRIPT), "record", str(self.repo), "--committed"],
+            [sys.executable, str(CREDIT_SCRIPT), "record", str(folder or self.repo), "--committed"],
             env=self.env,
             capture_output=True,
             text=True,
@@ -82,6 +93,8 @@ class PushBranchCli(unittest.TestCase):
         )
         return json.loads(finished.stdout)
 
+
+class PushBranchCli(PushBranchBase):
     def test_refuses_protected_and_worktree_prefix_branches(self):
         code, res = self.run_push(str(self.repo), "--dry-run")
         self.assertEqual(code, 1)
@@ -167,6 +180,52 @@ class PushBranchCli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(res["pushed"])
         self.assertTrue((self.repo / "peer.py").exists())
+
+
+class SuitesOnGithubLaneTest(PushBranchBase):
+    """With the setting on, a lane branch whose credit is stale still pushes from its own linked worktree."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = unittest.mock.patch.dict(os.environ, {**self.env, "XDG_STATE_HOME": str(self.home / "state")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("SUITES_ON_GITHUB_OFF")
+        self.source = setting_source(self)
+
+    def commit_stale_credit(self, folder, name):
+        """Commit a change in `folder`, credit it, then commit a second change the credit does not cover."""
+        for version in ("reviewed", "unreviewed"):
+            (pathlib.Path(folder) / "app.py").write_text(f"{version}\n", encoding="utf-8")
+            self.run_git(folder, "commit", "-q", "-a", "-m", f"{name} {version}")
+            if version == "reviewed":
+                self.record_credit(folder)
+
+    def lane_worktree(self, entry_branch):
+        worktree = pathlib.Path(self.directory) / "lane-wt"
+        self.run_git(self.repo, "worktree", "add", "-q", "-b", "lane/a", str(worktree))
+        self.commit_stale_credit(worktree, "lane")
+        lane_entries.add_entry("lane-a", str(worktree), str(self.repo), entry_branch, "brief", "")
+        return worktree
+
+    def judge(self, folder, branch):
+        return push_branch.judge_push(folder, "origin", branch, suites_source=self.source)
+
+    def test_a_linked_worktree_whose_lane_entry_names_its_branch_may_push(self):
+        worktree = self.lane_worktree("lane/a")
+        decision = self.judge(worktree, "lane/a")
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.reason, "suites-on-github-lane")
+
+    def test_the_main_checkout_may_not_push_on_the_lane_exemption(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "lane/a")
+        self.commit_stale_credit(self.repo, "main")
+        lane_entries.add_entry("lane-a", str(self.repo), str(self.repo), "lane/a", "brief", "")
+        self.assertFalse(self.judge(self.repo, "lane/a").allowed)
+
+    def test_a_lane_entry_that_names_another_branch_does_not_exempt_the_push(self):
+        worktree = self.lane_worktree("lane/other")
+        self.assertFalse(self.judge(worktree, "lane/a").allowed)
 
 
 if __name__ == "__main__":

@@ -28,10 +28,9 @@
      --no-pager, --git-dir and --work-tree. Rule 7 passes a linked worktree; bash-safety-gate.sh still denies the
      plain spellings (`git push --force`, `git reset --hard`, ...) everywhere, linked worktrees included
   8. git push, and gh pr create in the hook's cwd, when the repo's HEAD tree differs, notes paths left out, from
-     every tree a converged review recorded for that repo (reviewed_tree.push_review_state or
-     review_credit.check_credit); a repo with no review record passes. Notes-only pushes and suites-on-GitHub lane
-     pushes go through `tools/push_branch.py` instead of raw `git push`. A denied push the gate could not place says
-     which folder it judged.
+     every tree a converged review recorded for that repo (reviewed_tree.push_credit_state); a repo with no review
+     record passes. Notes-only pushes and suites-on-GitHub lane pushes go through `tools/push_branch.py`
+     instead of raw `git push`. A denied push the gate could not place says which folder it judged.
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -95,12 +94,12 @@ import git_destructive_calls
 import hook_input
 import land_lane_calls
 import masked_commit_pipelines
-import review_credit
 import reviewed_tree
 import script_utils
 import shell_command
 import shell_quoting
 import shell_statements
+import suites_on_github
 import user_prompts
 from git_calls import REPO_ENVIRONMENT_NAMES, git_calls, git_dir_holder, is_linked_worktree
 from git_destructive_calls import (
@@ -171,6 +170,8 @@ PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last rev
                           "then push")
 PUSH_UNREVIEWED_DENIED_WITH_BASE = ("[git-discipline-gate] code changed since the last review: run /review "
                                     "base={base} on this branch, then push")
+PUSH_BRANCH_HINT = ("With the suites-on-GitHub setting on, a lane branch pushes through "
+                    "`{command}`")
 UNPLACED_PUSH_NOTE = ("The gate could not read the folder this push runs in, or the command around it (a code runner, "
                       "an assignment, a `--config-env`) can change the repo, so it judged {directory} instead of a "
                       "folder it is sure of. To have it judge the repo you push from, run "
@@ -617,6 +618,9 @@ def push_denial(directory, call):
     judged, and the form the gate can place."""
     base = reviewed_tree.newest_reviewable_base(directory)
     text = PUSH_UNREVIEWED_DENIED_WITH_BASE.format(base=base) if base else PUSH_UNREVIEWED_DENIED
+    if suites_on_github.read_setting().on:
+        command = suites_on_github.push_branch_command(directory)
+        text = f"{text}. {PUSH_BRANCH_HINT.format(command=command)}"
     if call is None or call.placed:
         return text
     return f"{text}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"
@@ -703,7 +707,7 @@ def check_push_reviewed(calls, judged_pushes):
     after `merge`/`rebase`/`cherry-pick`/`pull` in a reviewed repo is refused so the push runs as its own command;
     a push chained after `commit` is judged on the working tree it will commit."""
     for directory, call in judged_pushes:
-        state = reviewed_tree.push_review_state(directory)
+        state = reviewed_tree.push_credit_state(directory)
         if state == reviewed_tree.PUSH_NO_RECORD:
             continue
         if call is not None:
@@ -718,8 +722,6 @@ def check_push_reviewed(calls, judged_pushes):
                     continue
                 raise DenyError(push_denial(directory, call))
         if state != reviewed_tree.PUSH_CHANGED:
-            continue
-        if review_credit.check_credit(directory).status == review_credit.CREDIT_MATCHED:
             continue
         raise DenyError(push_denial(directory, call))
 

@@ -115,6 +115,13 @@ def parse_run(item):
                url=item["url"])
 
 
+def counted_runs(items, sha):
+    """The `gh run list` entries on `sha` for a counted event, newest first. An entry missing a field raises KeyError
+    or TypeError."""
+    kept = [item for item in items if item["headSha"] == sha and item["event"] in COUNTED_EVENTS]
+    return sorted(kept, key=lambda item: item["databaseId"], reverse=True)
+
+
 def workflow_for(lane):
     """The test workflow file name of the lane's repo; WORKFLOW when the lane has none of KNOWN_WORKFLOWS."""
     for name in KNOWN_WORKFLOWS:
@@ -145,11 +152,10 @@ def kept_runs(lane, repo, workflow, sha, clock, retry_until):
     stdout = list_runs_output(lane, repo, workflow, sha, clock, retry_until)
     try:
         items = json.loads(stdout)
-        kept = [parse_run(item) for item in items if item["headSha"] == sha and item["event"] in COUNTED_EVENTS]
+        return [parse_run(item) for item in counted_runs(items, sha)]
     except (ValueError, KeyError, TypeError) as error:
         raise GithubRunError(f"`gh run list` printed output that is not the expected JSON ({error!r}): "
                              f"{stdout[:200]!r}") from error
-    return sorted(kept, key=lambda run: run.number, reverse=True)
 
 
 def dispatch_run(lane, repo, workflow, branch):

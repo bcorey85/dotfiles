@@ -1091,6 +1091,34 @@ class PushReviewedTreeTest(GateCaseBase):
         self.assertEqual(self.reviewed_tree.push_review_state(self.repo), self.reviewed_tree.PUSH_REVIEWED)
         self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
 
+    def reviewed_then_merged_with_advanced_base(self):
+        """Review a change against origin/master, commit it, then merge an origin/master that moved on."""
+        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        self.git("branch", "upstream", "origin/master")
+        review_base = subprocess.run(["git", "rev-parse", "origin/master"], cwd=self.repo, check=True,
+                                     capture_output=True, text=True).stdout.strip()
+        self.write("app.py", "print('reviewed')\n")
+        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.repo, base_ref=review_base))
+        self.commit("reviewed change")
+        self.git("checkout", "-q", "upstream")
+        self.write("other.py", "y = 2\n")
+        self.commit("upstream work")
+        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-edit", "upstream")
+
+    def test_push_passes_after_a_clean_merge_of_an_advanced_base_the_review_measured_from(self):
+        self.reviewed_then_merged_with_advanced_base()
+        self.assertEqual(self.reviewed_tree.push_review_state(self.repo), self.reviewed_tree.PUSH_CHANGED)
+        self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
+
+    def test_push_is_denied_after_a_hand_edit_following_a_clean_merge_of_an_advanced_base(self):
+        self.reviewed_then_merged_with_advanced_base()
+        self.write("app.py", "print('hand edit')\n")
+        self.commit("hand edit")
+        self.assert_denied("git push -u origin HEAD", "[git-discipline-gate] code changed since the last review",
+                           cwd=self.repo)
+
     def test_push_passes_when_only_notes_changed_after_the_review(self):
         self.review_then_commit()
         self.write("docs/plan.md", "# plan\n")
@@ -1102,8 +1130,6 @@ class PushReviewedTreeTest(GateCaseBase):
         self.commit("work")
         self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
         self.assert_allowed("gh pr create --fill", cwd=self.repo)
-
-
 
 
 class DirectoryEmptyingGateTest(GateCaseBase):
@@ -1223,6 +1249,12 @@ class LandLaneGateTest(GateCaseBase):
         for form in forms:
             with self.subTest(form=form):
                 self.assert_denied(form, self.DENIED)
+
+    def test_a_session_that_is_not_a_coder_may_run_the_plain_trusted_form(self):
+        trusted_script = self.tmp / ".claude" / "scripts" / "tools" / "land_lane.py"
+        trusted_script.parent.mkdir(parents=True)
+        trusted_script.write_text("")
+        self.assert_allowed("python3 ~/.claude/scripts/tools/land_lane.py my-lane", agent_type=None)
 
     def test_a_mention_that_runs_nothing_passes(self):
         mentions = (

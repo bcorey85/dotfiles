@@ -18,12 +18,15 @@ import subprocess
 import sys
 import tempfile
 
-sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder)
+                for folder in (".", "../lib", "../code", "../tools")]
+import ci_run
 import code_wait
 import coder_report
 import format_files
 import full_check
 import full_check_receipt
+import github_run
 import merge_free_base
 import plan_format
 import review_core
@@ -31,6 +34,8 @@ import review_loop_plan
 import review_loop_prompts
 import reviewed_tree
 import script_utils
+import suite_receipt
+import suites_on_github
 
 
 class LaunchError(ValueError):
@@ -558,18 +563,60 @@ def drive_review(
     return action
 
 
-def passed_receipt_covers(repo):
-    """True when a valid full-check receipt whose result is `passed` covers the tree at `repo` now."""
+NO_PASSED_CHECK = "no passed full check covers the final tree"
+
+
+def local_suite_problem(repo):
+    """None when the newest suite receipt (tools/suite_receipt.py) for the work tree as it stands is green, else
+    why not."""
+    try:
+        tree = suite_receipt.work_tree_hash(repo)
+        row = suite_receipt.latest_suite_receipt(repo, tree)
+    except suite_receipt.ReceiptError as error:
+        return f"no suite receipt can be read: {error}"
+    if row is None:
+        return "no local suite run is recorded on this tree"
+    if not suite_receipt.is_green(row):
+        return "the last local suite run on this tree failed"
+    return None
+
+
+def setting_skip_coverage_problem(repo):
+    """None when a green local suite run or a green GitHub test run covers the tree whose full check the
+    suites-on-GitHub setting skipped, else why neither does."""
+    local_problem = local_suite_problem(repo)
+    if local_problem is None:
+        return None
+    ci_problem = ci_run.head_run_reason(repo, github_run.WORKFLOW)
+    if not ci_problem:
+        return None
+    push_command = suites_on_github.push_branch_command(repo)
+    return (f"{NO_PASSED_CHECK}: the suites-on-GitHub setting skipped it, {local_problem}, and {ci_problem}. "
+            f"Commit the branch and push it with `{push_command}`, wait for "
+            f"the green {github_run.WORKFLOW} run on HEAD, then rerun review_driver.py with the same arguments and "
+            "--resume to record the credit")
+
+
+def round_cap_coverage_problem(repo):
+    """None when a check covers the final tree of a loop that hit the round cap: a passed full check, or, when the
+    suites-on-GitHub setting skipped it, a green local suite run or GitHub test run on the tree. Else why none does."""
     if not repo:
-        return False
-    receipt = full_check_receipt.valid_receipt(repo)
-    return receipt is not None and receipt["result"] == full_check.PASSED
+        return NO_PASSED_CHECK
+    problem, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
+    if problem is not None or finished is None:
+        return NO_PASSED_CHECK
+    if finished.get("skipped_by") == full_check_receipt.SKIPPED_BY_SETTING:
+        return setting_skip_coverage_problem(repo)
+    if finished.get("skipped") or finished.get("result") != full_check.PASSED:
+        return NO_PASSED_CHECK
+    return None
 
 
 def credit_refusal(action, repo):
     """None when the loop's last action earns the reviewed-tree credit, else why it does not. Every credited ending
-    needs a valid full-check receipt for the final tree: a passed one at the round cap, else any the live loop's
-    hand-back gate accepts (one the setting or a CI gate satisfied counts)."""
+    needs a valid full-check receipt for the final tree: at the round cap a passed one, or a green local suite or GitHub
+    test run on a tree the setting skipped; else any the live loop's hand-back gate accepts (one the setting or a CI
+    gate satisfied counts)."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:
@@ -580,37 +627,44 @@ def credit_refusal(action, repo):
     if reason not in CREDITED_REASONS:
         return f"the loop ended {reason}"
     if reason == review_core.MAX_ROUNDS_REACHED:
-        if not passed_receipt_covers(repo):
-            return "no passed full check covers the final tree"
-        return None
+        return round_cap_coverage_problem(repo)
     problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
     if problem:
         return f"no valid full check covers the final tree: {problem}"
     return None
 
 
-def record_credit(action, repo):
-    """'recorded', or the reason no credit was recorded."""
+def review_base(state_path):
+    """The base commit the loop's state file says the review measured from, or None when it holds none."""
+    base = script_utils.read_json_object(state_path).get("base_commit")
+    return base if isinstance(base, str) and base else None
+
+
+def record_review_credit(action, repo, base_ref=None):
+    """'recorded', or the reason no credit was recorded. `base_ref` is the base the review measured from."""
     refusal = credit_refusal(action, repo)
     if refusal:
         return refusal
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not session:
         return "no CLAUDE_CODE_SESSION_ID to credit"
-    if not reviewed_tree.record_reviewed(session, repo):
+    if not reviewed_tree.record_reviewed(session, repo, base_ref=base_ref):
         return "the tree could not be fingerprinted"
     return CREDIT_RECORDED
 
 
 def default_base(repo):
     """(base, reason) for a launch with no --base in a clean work tree, or None when HEAD needs no review."""
-    state = reviewed_tree.push_review_state(repo)
+    state = reviewed_tree.push_credit_state(repo)
     if state == reviewed_tree.PUSH_REVIEWED:
         return None
     if state == reviewed_tree.PUSH_CHANGED:
-        reviewed_base = reviewed_tree.newest_reviewable_base(repo)
-        if reviewed_base:
-            return reviewed_base, "the last reviewed base"
+        found = reviewed_tree.reviewable_base(repo)
+        if found:
+            base, recorded = found
+            if recorded:
+                return base, "the last reviewed base"
+            return base, "the merge base with the branch's upstream"
     parents = script_utils.commit_parents(repo, "HEAD")
     if parents is None or len(parents) < 2:
         return None
@@ -690,7 +744,8 @@ def main(argv=None):
     parser.add_argument(
         "--base",
         default=None,
-        help="default: HEAD, or with no change in scope the last reviewed base, as live /review",
+        help=("default: HEAD, or with no change in scope the last reviewed base or the branch's upstream merge base, "
+              "as live /review"),
     )
     parser.add_argument("--state", required=True)
     parser.add_argument("--check", default=None)
@@ -762,7 +817,7 @@ def main(argv=None):
         resume=args.resume,
         findings_path=args.findings,
     )
-    credit = record_credit(result, repo)
+    credit = record_review_credit(result, repo, review_base(state_path))
     print(json.dumps({**result, "credit": credit}, indent=2))
     return 0
 

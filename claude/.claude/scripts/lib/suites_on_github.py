@@ -2,6 +2,7 @@
 still run locally with it on (`may_run_locally`). The setting is a root-owned file; this module only reads it. Fails
 closed: any doubt about the file reads as off, and a command that `may_run_locally` does not let through is left out."""
 import os
+import shlex
 import stat
 import sys
 from typing import NamedTuple
@@ -29,6 +30,9 @@ LAUNCHERS = (["npx"], ["pnpm", "exec"])
 FLAGS_BEFORE_THE_FILE = ("-q", "-v", "-x")
 # A flag that holds one of these runs the rest of the suite.
 LEAVES_OUT_FLAG_PARTS = ("ignore", "exclude", "deselect")
+
+
+PUSH_BRANCH_COMMAND = "python3 ~/.claude/scripts/tools/push_branch.py {quoted}"
 
 
 class Source(NamedTuple):
@@ -202,3 +206,9 @@ def skips_check(setting, in_ci, command, cwd):
     if not in_ci:
         return True
     return bool(command) and not may_run_locally(command, cwd)
+
+
+def push_branch_command(directory):
+    """The command a lane branch pushes through with the setting on, for `directory`'s repo."""
+    quoted = shlex.quote(os.path.abspath(directory))
+    return PUSH_BRANCH_COMMAND.format(quoted=quoted)

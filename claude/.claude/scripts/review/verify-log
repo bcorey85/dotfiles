@@ -247,9 +247,10 @@ def require_current_review(context, top):
         print(f"verify-log: review check read from {records}: {review['reason']}", file=sys.stderr)
 
 
-def credit_reviewed_tree(top):
-    """Credit the current tree, which a branch review covers, so the push check needs no new review."""
-    credited = reviewed_tree.record_reviewed(REVIEW_SESSION, top)
+def credit_reviewed_tree(top, context):
+    """Credit the current tree, which a branch review covers, so the push check needs no new review. The branch credit
+    is measured from the merge-base commit the saved context's review measured from."""
+    credited = reviewed_tree.record_reviewed(REVIEW_SESSION, top, base_ref=context["mergeBase"])
     if not credited:
         print("verify-log: the reviewed tree could not be fingerprinted, so the push check will ask for /review",
               file=sys.stderr)
@@ -277,7 +278,7 @@ def log_review(args, context, top):
         asks_open = (context.get(vc.REVIEW_LOGGED_TREE) == fingerprint
                      and bool(context.get(vc.REVIEW_ASKS))
                      and context.get(vc.REVIEW_ASKS_RULED_TREE) != fingerprint)
-        credited = False if asks_open else credit_reviewed_tree(top)
+        credited = False if asks_open else credit_reviewed_tree(top, context)
         push_note = " The push check now credits this tree, so a push needs no new review." if credited else ""
         raise vc.VerifyError(f"a branch review already counts for this tree ({review['reason']}): nothing to "
                              f"log.{push_note} Rerun verify-prep. Change the tree (a fix) before logging another "
@@ -299,7 +300,7 @@ def log_review(args, context, top):
 
     open_asks = [log_text(finding["desc"], None) for finding in findings if finding["actioned"] == ASK]
     if not open_asks:
-        credit_reviewed_tree(top)
+        credit_reviewed_tree(top, context)
 
     context[vc.REVIEW_LOGGED_TREE] = fingerprint
     context["reviewLoggedHead"] = context["head"]
@@ -516,7 +517,7 @@ def _print_need_guard(need_guard):
 
 
 def _print_full_log_summary(rows, gaps, need_guard, already_recorded, not_applicable, asks_ruled, open_asks, packet,
-                            top):
+                            top, context):
     counts = {verdict: sum(1 for row in rows if row["verdict"] == verdict) for verdict in VERDICTS}
     print(f"verdicts: {len(rows)} items " + ", ".join(f"{k}={v}" for k, v in counts.items()))
     if already_recorded:
@@ -534,7 +535,7 @@ def _print_full_log_summary(rows, gaps, need_guard, already_recorded, not_applic
             print("  Rerun with the guards added to those rows and --escapes-only to log the escapes.")
         return 0
     if asks_ruled is not None and open_asks:
-        credit_reviewed_tree(top)
+        credit_reviewed_tree(top, context)
         print(f"asks ruled: {log_text(asks_ruled, None)}")
     print("CLEAN. The packet needs the bare /refactor check, then:")
     print(packet)
@@ -582,7 +583,7 @@ def log_rows(args, context, top):
         _print_need_guard(need_guard)
         return 0
     return _print_full_log_summary(rows, gaps, need_guard, already_recorded, not_applicable, asks_ruled, open_asks,
-                                   packet, top)
+                                   packet, top, context)
 
 
 def main(argv):

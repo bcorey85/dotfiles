@@ -1,4 +1,4 @@
-"""Tests for lib/fork_close_pass.py through its two callers: gates/staged_claim_gate.py (SubagentStop) and
+"""Tests for lib/fork_close_pass.py through its two callers: gates/turn_end_gate.py (SubagentStop) and
 code/coder_gate.py hook (PreToolUse SubagentHandback). A /code fork whose coder ticked a close pass is sent back when
 the fork never called /close-branch, or when a counted criteria box is open.
 
@@ -12,11 +12,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import fork_transcript as ft
 import toolkit_paths
 
-STOP_GATE = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
+STOP_GATE = toolkit_paths.GATES_DIR / "turn_end_gate.py"
 HANDBACK_GATE = toolkit_paths.CODE_DIR / "coder_gate.py"
 FORK_ID = "a2e579eef90fbd9e9"
 CODER_ID = "afd373a9dd6032df5"
@@ -273,6 +274,27 @@ class ForkClosePassTests(unittest.TestCase):
         listed = [line.strip() for line in reason.splitlines() if line.startswith(f"  {self.plan}:")]
         self.assertEqual([f"{self.plan}:{number} {text}" for number, text in shared_boxes], listed)
 
+    def test_both_fork_checks_share_one_read_of_the_fork(self):
+        sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+        import fork_close_pass
+        import fork_review
+        import loop_transcript
+        fork_review.HOOK_FORK_READS.clear()
+        self.addCleanup(fork_review.HOOK_FORK_READS.clear)
+        self.write_plan()
+        self.write_coder(tick_edit(self.plan))
+        self.write_fork()
+        hook = self.hook()
+
+        with (mock.patch.object(fork_review, "read_fork_review", wraps=fork_review.read_fork_review) as reader,
+              mock.patch.object(loop_transcript, "own_tool_calls", wraps=loop_transcript.own_tool_calls) as calls):
+            fork_review.missing_review_reason(hook)
+            reason = fork_close_pass.close_pass_reason(hook)
+
+        self.assertEqual(1, reader.call_count)
+        self.assertNotIn(str(self.fork_transcript), [str(call.args[0]) for call in calls.call_args_list])
+        self.assertIn("never ran /close-branch", reason)
+
     def test_an_unreadable_input_passes_with_a_line_naming_the_check(self):
         self.write_plan()
         self.write_coder(tick_edit(self.plan))
@@ -403,7 +425,7 @@ class ForkClosePassTests(unittest.TestCase):
     def test_a_counted_box_the_shared_reader_returns_is_named_by_both_gates(self):
         scripts = self.root / "scripts"
         toolkit_paths.scripts_copy_with_sentinel_boxes(toolkit_paths.GATES_DIR.parent, scripts)
-        self.stop_gate = scripts / "gates" / "staged_claim_gate.py"
+        self.stop_gate = scripts / "gates" / "turn_end_gate.py"
         self.handback_gate = scripts / "code" / "coder_gate.py"
         self.write_plan()
         self.write_coder(tick_edit(self.plan))

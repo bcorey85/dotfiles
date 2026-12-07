@@ -66,3 +66,11 @@ opencode/.config/opencode/bun.lock
 .pi-subagents/
 
 .DS_store
+
+# Built pages of docs/changes: untracked local output, written by python3 ~/agent-evals/bin/build_changes.py
+docs/changes/index.md
+docs/changes/what-worked.md
+docs/changes/ruled-out.md
+docs/changes/changelog.md
+docs/changes/in-progress.md
+docs/changes/fixes-by-script.md

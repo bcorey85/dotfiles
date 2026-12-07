@@ -1,0 +1,1 @@
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_tick","name":"Edit","input":{"file_path":"@CASE@/plan.md","old_string":"- [ ] Phase 2: Close pass","new_string":"- [x] Phase 2: Close pass"}}]}}

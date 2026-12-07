@@ -1,0 +1,4 @@
+{"type":"user","message":{"role":"user","content":"Base directory for this skill: /home/user/.claude/skills/code\n\n# Title\n"}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_coder","name":"Agent","input":{"subagent_type":"coder","prompt":"do the phase"}}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_review","name":"Bash","input":{"command":"python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo . --base abc123 --state /tmp/run/review-core-state.json"}}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}

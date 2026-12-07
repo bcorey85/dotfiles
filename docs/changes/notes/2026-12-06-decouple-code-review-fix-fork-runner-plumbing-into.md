@@ -32,3 +32,5 @@ Single source of truth for fork-runner mechanics; `/code/SKILL.md` and `review-f
 ## Back-out
 
 Revert the branch commit; no script or hook behavior changed.
+
+After the merge with master: fork-runner.md no longer holds a review-loop wait section, because review_core replaced the code_wait.py review loop in /code and /fix.

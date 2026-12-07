@@ -19,6 +19,7 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import plan_format
+import review_credit
 import reviewed_tree
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -1534,13 +1535,13 @@ class OpenAskTest(VerifyBranchBase):
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
             logged = self.log_review(self.ASK, "PASS WITH WARNINGS")
             self.assertEqual(logged.returncode, 0, logged.stderr)
-            self.assertNotEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_REVIEWED)
+            self.assertNotEqual(review_credit.check_credit(self.repo).status, review_credit.CREDIT_MATCHED)
 
             self.assertEqual(self.prep().returncode, 0)
             ruled = self.log("--rows", "-", "--asks-ruled", "user kept the API shape, 2026-12-06", stdin=self.rows())
             self.assertEqual(ruled.returncode, 0, ruled.stderr)
             self.assertIn("CLEAN.", ruled.stdout)
-            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_REVIEWED)
+            self.assertEqual(review_credit.check_credit(self.repo).status, review_credit.CREDIT_MATCHED)
 
     def test_a_later_review_of_a_fixed_tree_with_no_ask_is_clean(self):
         self.assertEqual(self.log_review(self.ASK, "PASS WITH WARNINGS").returncode, 0)
@@ -2047,18 +2048,18 @@ class ReviewLogTest(VerifyBranchBase):
 
     def test_the_push_gate_credits_the_review_logged_on_the_tree_its_own_fix_commit_leaves(self):
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
-            self.assertTrue(reviewed_tree.record_reviewed("earlier-review", self.repo))
+            self.assertIsNotNone(review_credit.write_credit(self.repo, by="earlier-review"))
             self.write("src/a.py", "print(2)\n")
             self.commit_all("verify fix")
-            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_CHANGED)
+            self.assertEqual(review_credit.check_credit(self.repo).status, review_credit.CREDIT_CHANGED)
 
             done = self.log_review("[]")
 
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_REVIEWED)
+            self.assertEqual(review_credit.check_credit(self.repo).status, review_credit.CREDIT_MATCHED)
             self.write("src/a.py", "print(3)\n")
             self.commit_all("unreviewed edit")
-            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_CHANGED)
+            self.assertEqual(review_credit.check_credit(self.repo).status, review_credit.CREDIT_CHANGED)
 
     def test_the_push_gate_credits_the_head_after_a_clean_merge_of_a_moved_master_though_the_log_is_refused(self):
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
@@ -2068,13 +2069,21 @@ class ReviewLogTest(VerifyBranchBase):
             self.commit_all("master moves")
             self.git("checkout", "-q", "LED-9-thing")
             self.git("merge", "-q", "--no-edit", "master")
-            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_CHANGED)
             self.assertEqual(self.prep().returncode, 0)
 
             refused = self.log_review()
 
             self.assertEqual(refused.returncode, 2, refused.stderr)
-            self.assertEqual(reviewed_tree.push_review_state(self.repo), reviewed_tree.PUSH_REVIEWED)
+            self.assertEqual(review_credit.check_credit(self.repo).status, review_credit.CREDIT_MATCHED)
+
+    def test_a_logged_review_credits_the_work_tree_from_the_saved_merge_base(self):
+        done = self.log_review()
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            checked = review_credit.check_credit(self.repo, target=None)
+        self.assertEqual(checked.status, review_credit.CREDIT_MATCHED)
+        self.assertEqual(checked.record["merge_base"], self.context()["mergeBase"])
 
 
 CLOSE_PASS_SPEC = """# Plan

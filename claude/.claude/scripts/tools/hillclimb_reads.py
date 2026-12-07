@@ -17,9 +17,9 @@ and quoted, and refuse a run with an unread transcript.
 
 Nothing marks a page read except a print that reached stdout and a quote that is on that page. A Bash call prints one
 page: a second page in one call is a stop. Exit codes: 0 done, 1 a stop, 2 a bad command line. State is under
-`$XDG_STATE_HOME/hillclimb-reads/<run id>/`: `run.json` and `reads.jsonl` hold no transcript text, `moments.jsonl`
-holds quotes, `steering.json` and `steering-answers.json` (`steering_answers`) hold file paths and line numbers, and
-no transcript text."""
+`${XDG_CACHE_HOME:-~/.cache}/hillclimb-reads/<run id>/`, which the agy sandbox can write: `run.json` and
+`reads.jsonl` hold no transcript text, `moments.jsonl` holds quotes, `steering.json` and `steering-answers.json`
+(`steering_answers`) hold file paths and line numbers, and no transcript text."""
 import collections
 import datetime
 import os

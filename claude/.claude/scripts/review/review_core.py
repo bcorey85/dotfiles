@@ -30,9 +30,11 @@ from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
+import full_check_receipt
 import plan_impact
 import review_loop_plan
 import reviewed_tree
+import ruled_change_text
 import script_utils
 import source_paths
 import standing_rulings
@@ -152,6 +154,15 @@ def select_reviewers(summary, round_num=1):
 def finding_id(item):
     key = f"{item['file']}:{item['line']}:{item['title'].strip().lower()}"
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
+
+
+def finding_text(item):
+    """A finding as the fixer and the ask ruler read it: `file:line title: detail`, then its plan_impact record."""
+    text = f"{item['file']}:{item['line']} {item['title']}: {item['detail']}"
+    if not item.get("plan_impact"):
+        return text
+    record = plan_impact.record_from_fields(item["plan_impact"])
+    return f"{text}\n{plan_impact.records_line([record])}"
 
 
 def is_protected_file(rel_path, protected_files):
@@ -392,9 +403,11 @@ def command_rule(args):
     matched["status"] = FIX if args.decision == ACCEPT else REJECTED
     if args.reason:
         matched["ruling_reason"] = args.reason
+    if matched["status"] == FIX and ruled_change_text.is_no_code_ruling(args.reason or ""):
+        matched.update(status=SKIPPED, skip_reason=args.reason)
     loop_stopped = state["phase"] == "done" and state.get("done_reason") != ALL_ASKS_REJECTED
     has_actionable = any(f["status"] in (FIX, ASK) for f in state["findings"])
-    if loop_stopped and args.decision == ACCEPT and state["done_reason"] == MAX_ROUNDS_REACHED:
+    if loop_stopped and matched["status"] == FIX and state["done_reason"] == MAX_ROUNDS_REACHED:
         state["resume_reason"] = MAX_ROUNDS_REACHED
         state["phase"] = "fix"
         state["accepted_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
@@ -424,18 +437,13 @@ def restore_deleted_untracked(repo, snapshot, fix_targets):
     return sorted(restored)
 
 
-
 def latest_check_run_id(repo):
-    import full_check_receipt
-
     started, _rows = full_check_receipt.latest_run(repo)
     return started.get("run_id") if started else None
 
 
 def final_check_needed(state):
     """True when the ending has a check command and no receipt valid for the tree."""
-    import full_check_receipt
-
     if not state.get("check_cmd"):
         return False
     return full_check_receipt.receipt_problem(state["repo"], accepts_skipped=True) is not None
@@ -468,7 +476,6 @@ def unrunnable_check_result(repo, run_id_before):
     """The result line of a full_check.py run this verify started when it hit a setup fault, else None. A failure the
     fixer can act on, a check that is not full_check.py and a receipt left by an earlier run give None."""
     import full_check
-    import full_check_receipt
 
     started, rows = full_check_receipt.latest_run(repo)
     if started is None or started.get("run_id") == run_id_before:

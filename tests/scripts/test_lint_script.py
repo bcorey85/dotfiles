@@ -12,7 +12,6 @@ REPO_ROOT = TREE_CLAUDE_DIR.parents[1]
 LINT_SH = REPO_ROOT / "tests" / "lint.sh"
 RUFF_TOML = REPO_ROOT / "ruff.toml"
 GATED_PATH = "claude/.claude/scripts/code/plan_check.py"
-SUFFIXLESS_PATHS = ("claude/.claude/scripts/review/verify-log", "claude/.claude/scripts/review/verify-prep")
 UNGATED_PATH = "scripts/.local/lib/some_helper.py"
 # Eleven branches: complexity 12, past the limit of 10 in ruff.toml, and clean under every other rule.
 COMPLEX_FUNCTION = "def classify(value):\n" + "".join(
@@ -91,18 +90,6 @@ class LintScriptTest(unittest.TestCase):
 
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         self.assertIn("F401", finished.stdout)
-
-    def test_a_script_without_a_py_suffix_that_the_full_lint_checks_is_linted(self):
-        for suffixless_path in SUFFIXLESS_PATHS:
-            with self.subTest(suffixless_path=suffixless_path):
-                script = self.tree / suffixless_path
-                script.parent.mkdir(parents=True, exist_ok=True)
-                script.write_text("import os\n")
-
-                finished = self.lint(suffixless_path)
-
-                self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
-                self.assertIn("F401", finished.stdout)
 
     def prepare_full_lint_tree(self):
         (self.tree / "claude" / ".claude" / "scripts").mkdir(parents=True, exist_ok=True)

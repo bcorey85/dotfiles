@@ -2,8 +2,7 @@
 # The one lint entry point: tests/run.sh and a coder both call it.
 #   bash tests/lint.sh                 the whole lint of the suite
 #   bash tests/lint.sh <file.py>...    only those files: ruff check, C901 complexity gate (for toolkit scripts),
-#                                      toolkit_lint, and test_quality; other arguments are skipped,
-#                                      except review/verify-log and review/verify-prep, which have no .py suffix
+#                                      toolkit_lint, and test_quality; other arguments are skipped
 # The whole lint is the ruff rules in ruff.toml, the repo-wide C901 complexity gate across all toolkit scripts,
 # toolkit_lint.py (owner rules, hook safety, scripts/CLAUDE.md hygiene, dead scripts, per-folder line ratchet),
 # test_quality.py, and duplicate_code.py. A failing run ends with `lint failed: <step> (<count>), ...`,
@@ -102,7 +101,7 @@ for givenFile in "$@"; do
     esac
     givenRelative="$(realpath -m --relative-to="$repoRoot" "$givenAbsolute")"
     case "$givenRelative" in
-        *.py | claude/.claude/scripts/review/verify-log | claude/.claude/scripts/review/verify-prep) ;;
+        *.py) ;;
         *) continue ;;
     esac
     givenFiles+=("$givenAbsolute")

@@ -58,12 +58,12 @@ SIGNAL_BUT_NO_PROMPT_READ = {
     "test_review_core.py": "names a signal module but reads no prompt",
     "test_review_scope.py": "runs a review skill's script",
     "test_shape_clones.py": "runs a skill's Python script",
+    "test_verifier_rows.py": "runs a review skill's script",
     "test_shell_statements.py": "links a skill folder to test script trust, reads no markdown",
     "test_stage_run.py": "runs a skill's script",
     "test_sweep_markers.py": "runs a skill's Python script",
     "test_toml_file.py": "lists skill Python scripts",
     "test_toolkit_self_location.py": "scans the skill folders but skips .md files",
-    "test_verify_branch_script.py": "runs a review skill's script",
 }
 
 

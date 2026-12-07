@@ -15,8 +15,8 @@ for folder in (toolkit_paths.GATES_DIR, toolkit_paths.REVIEW_DIR, toolkit_paths.
     sys.path.insert(0, str(folder))
 import full_check  # noqa: E402
 import quality_check_cap  # noqa: E402
+import review_credit  # noqa: E402
 import reviewed_tree  # noqa: E402
-import verify_common  # noqa: E402
 
 UNTRACKED_NAME = "scratch.txt"
 
@@ -47,7 +47,7 @@ class TreeIdentityCallers(unittest.TestCase):
         return {
             "reviewed_tree.fingerprint": reviewed_tree.fingerprint(self.top)[1],
             "quality_check_cap.git_state_hash": quality_check_cap.git_state_hash(str(self.top)),
-            "verify_common.tree_fingerprint": verify_common.tree_fingerprint(self.top),
+            "review_credit.code_fingerprint": review_credit.code_fingerprint(self.top, "HEAD", target=None).fingerprint,
             "full_check.checked_tree_fingerprint": full_check.checked_tree_fingerprint(str(self.top), str(self.log)),
         }
 

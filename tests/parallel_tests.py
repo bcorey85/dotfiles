@@ -40,7 +40,6 @@ WORKER_NICENESS = 10
 SHARDS = {
     "test_git_discipline_gate.py": 3,
     "test_gate_commands.py": 2,
-    "test_verify_branch_script.py": 2,
 }
 # Names the file where a test process writes how many tests the file holds and how many it took.
 SHARD_REPORT_VARIABLE = "PARALLEL_TESTS_SHARD_REPORT"
@@ -50,7 +49,6 @@ SUMMARY_FILE_VARIABLE = "SUITE_SUMMARY_FILE"
 HEAVY_FIRST = [
     "test_git_discipline_gate.py",
     "test_gate_commands.py",
-    "test_verify_branch_script.py",
     "test_herdr_lane_resume.py",
     "test_herdr_worktree_prune.py",
     "test_quality_check_cap.py",

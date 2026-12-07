@@ -292,7 +292,7 @@ class ScriptRunTest(unittest.TestCase):
                 self.assertTrue(runs_script_file(words))
 
     def test_a_path_in_the_toolkit_scripts_or_a_skill_scripts_folder_is_a_script_run(self):
-        for words in (["~/.claude/scripts/review/verify-log", "review"],
+        for words in (["~/.claude/scripts/tools/queue_ticket.py", "review"],
                       [os.path.expanduser("~/.claude/skills/review/scripts/tool"), "a"]):
             with self.subTest(words=words):
                 self.assertTrue(runs_script_file(words))

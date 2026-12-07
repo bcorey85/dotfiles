@@ -16,9 +16,7 @@ for _folder in (_TESTS_DIR, _SCRIPTS_DIR / "lib", _SCRIPTS_DIR / "tools", _SCRIP
         sys.path.insert(0, str(_folder))
 
 import merge_gate_state
-import script_utils
 import test_merge_gate
-import verify_common
 from gh_stub import GIT_ENV, GREEN, GhStub, listing, run_entry
 
 REVERT_RELATIVE = f"{test_merge_gate.SCRIPTS_RELATIVE}/tools/merge_gate_revert.py"
@@ -50,7 +48,7 @@ class MergeGateRevertTest(unittest.TestCase):
             **self.gh.environment(),
             "CLAUDE_CONFIG_DIR": str(config_dir),
             "CLAUDE_CODE_SESSION_ID": "self-id",
-            "VERIFY_STATE_DIR": str(self.tmp / "verify"),
+            "REVIEW_GATE_DIR": str(self.tmp / "review-gate"),
             "AGENT_EVALS_DIR": str(self.agent_evals),
             "SUITE_MARKER": str(self.tmp / "suite-ran"),
             "MERGE_GATE_RUN_TIMEOUT": "0",
@@ -97,12 +95,7 @@ class MergeGateRevertTest(unittest.TestCase):
         test_merge_gate.write(self.lane, test_merge_gate.NOTE_PATH, "A note.\n")
         test_merge_gate.git(self.lane, "add", test_merge_gate.NOTE_PATH)
         test_merge_gate.git(self.lane, "commit", "-qm", f"lane {name}")
-        lane = str(self.lane)
-        merge_base = test_merge_gate.git(self.lane, "merge-base", "HEAD", "origin/master")
-        context = {"top": lane, "mergeBase": merge_base, "excludeRel": None}
-        context[verify_common.REVIEW_LOGGED_TREE] = verify_common.context_fingerprint(context, pathlib.Path(lane))
-        path = verify_common.context_path(script_utils.repo_name(lane), "lane")
-        verify_common.save_context(path, context)
+        test_merge_gate.write_lane_credit(self.lane)
 
     def test_revert_last_merge_pushes_revert_and_pauses_gate(self):
         self.ready_lane("tests/scripts/added.txt")

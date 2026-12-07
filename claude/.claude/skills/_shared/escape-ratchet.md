@@ -2,7 +2,7 @@
 
 The guard decision every `log-escape` call carries. Read before logging.
 
-Consumers: `/escape`, `/fix`, `/cc`, `/refactor`, `/commit`, `/pr-comments`, `/close-branch`, `/eng-spec` (plan review), `/_shared` (refactor-rows.md); the scripts `scripts/telemetry/log-escape`, `scripts/review/verify-log` cite it in their messages.
+Consumers: `/escape`, `/fix`, `/cc`, `/refactor`, `/commit`, `/pr-comments`, `/close-branch`, `/eng-spec` (plan review), `/_shared` (refactor-rows.md); the scripts `scripts/telemetry/log-escape` and `scripts/lib/verifier_rows.py` cite it in their messages.
 
 ## The decision
 

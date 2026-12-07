@@ -18,10 +18,10 @@ allowed-tools: [Bash, Read, Write]
    - `+fast`: `--review-model haiku --fix-model haiku`
    - `--repo <absolute path>` when the work lives outside your cwd's repo
 
-   Run with Bash `run_in_background: true`:
+   Run in the background: Bash `run_in_background: true`, or, when Bash lacks it, `nohup <command> &`, then wait until the pid in `<run folder>/pid` exits:
 
    ```bash
-   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --state <run folder>/review-core-state.json --check 'python3 ~/.claude/scripts/review/full_check.py <repo> --log <run folder>/review-full-check.log' --max-rounds 2 --rule-asks [flags] > <run folder>/review-result.json 2> <run folder>/review-driver.log
+   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --state <run folder>/review-core-state.json --full-check --max-rounds 2 --rule-asks [flags] > <run folder>/review-result.json 2> <run folder>/review-driver.log
    ```
 
    Make no edit in the repo until it exits.

@@ -24,7 +24,7 @@ Should NOT flag:
 - Magic numbers in test fixture data (deliberate literals are how fixtures work).
 - "Potential null deref" when the value comes from a constant or an upstream-validated source.
 
-**A premise you cannot confirm is an `ask`, as the core's Gate says.** Surface only what you'd defend against pushback; a hedged claim ("potential issue", "might want to") is never graded.
+**A premise you cannot confirm is an `ask`, as the core's Gate says.** Surface only what you'd defend against pushback; a guess with no traced path ("potential issue", "might want to") is never graded.
 
 **Zero issues is a correct output.** Do not pad to look thorough.
 

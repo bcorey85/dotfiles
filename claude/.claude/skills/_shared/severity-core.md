@@ -22,9 +22,10 @@ Use the facts for the ticket: the bench's facts file, or at work the ticket, pla
 
 ### must-fix: a maintainer blocks the merge
 - core:M1 Exposure. A caller without the right can, today, through a named entry point (route, view, serializer
-  field, export, job, message), with no guard in the cited code, write protected data, or read at least one field
-  of a protected record beyond its opaque key. A bare key, a count or an existence signal alone is core:S2, unless
-  the facts say existence itself is protected.
+  field, export, job, message), with no guard in the cited code, write protected data (adding a child row to a
+  protected record counts), or read at least one field of a protected record beyond its opaque key. A bare key, a
+  count or an existence signal alone is core:S2, unless the facts say existence itself is protected. So is a filter
+  on a protected record's key that returns only rows the caller can already see.
 - core:M2 A check the facts list as mandatory fails on the diff, shown by a run (the grader's own counts) or by the
   diff the tool would apply.
 - core:M3 The diff, on a path that meets the impact bar, crashes, loses or corrupts data, writes a wrong record, or
@@ -48,8 +49,7 @@ evidence in hand.
 
 ## Routing sits outside the ladder
 `ask` means a human must decide (the premise cannot be confirmed, or more than one fix is defensible). It carries
-the level its defect would get. A plan or acceptance contradiction also carries a plan impact. Neither changes the
-level.
+the level its defect would get. A plan or acceptance contradiction also carries a plan impact. Neither changes the level.
 
 ## Consumer mapping
 | level | reviewer tag | review_core.py `severity` | /close-branch | bench row |

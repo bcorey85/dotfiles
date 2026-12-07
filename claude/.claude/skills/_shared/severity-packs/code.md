@@ -21,7 +21,7 @@ Check the core must-fix rules first, then these, then the core should-fix rules.
 - code:S3 A new file that no plan step or criterion asks for, or a new doc that repeats a sibling doc or the code.
 - code:N Perf nobody measured, and a style choice no written rule covers.
 ## drop_floor
-Never graded: code the diff did not add or change; a hedged claim ("might", "potential");
+Never graded: code the diff did not add or change; a guess with no traced path ("might", "potential");
 a null risk from a typed or validated source; any finding the reviewer could have checked and did not.
 ## tags
 `fix` + `[blocker]` = must-fix, `fix` = should-fix, `nit` = nit. `ask` keeps the level of the defect it asks about.

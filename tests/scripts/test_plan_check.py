@@ -43,6 +43,18 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("usage: plan_check.py", done.stderr)
 
+    def test_check_fails_a_reuse_map_search_whose_count_differs_from_the_rerun(self):
+        (self.folder / "flatten.py").write_text("def strip_markdown(text):\n    return text\n")
+        line = "- New `to_plain_text`: none listed. Searched: `rg -n 'markdown|plain text'` → {} hits\n"
+
+        self.plan.write_text("# Spec\n\n## Reuse Map\n\n" + line.format(1))
+        honest = self.run_plan_check("check", str(self.plan))
+        self.plan.write_text("# Spec\n\n## Reuse Map\n\n" + line.format(0))
+        false = self.run_plan_check("check", str(self.plan))
+
+        self.assertEqual(honest.returncode, 0, honest.stdout + honest.stderr)
+        self.assertEqual(false.returncode, 1, false.stdout + false.stderr)
+
     def test_owner_prints_the_owner_of_the_ticket_beside_the_plan_as_json(self):
         ticket = self.folder / "00-ticket.md"
         ticket.write_text("# T-1: Thing\n\n## Background\n\nWords.\n")

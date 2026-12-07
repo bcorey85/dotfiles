@@ -4,7 +4,8 @@
   plan_check.py check [--final] <plan>   print each way the plan (a plan file, or a plan folder read through its plan
                                          file) does not hold; exit 1 when any, else 0. --final also fails a spec whose
                                          criteria file was never written. A folder with no plan file exits 1 naming
-                                         the expected plan-file names.
+                                         the expected plan-file names. Each new unit's Reuse Map search is rerun
+                                         (lib/reuse_searches.py).
   plan_check.py owner <plan>             print who owns the criteria of the ticket beside the plan (a plan file or a
                                          plan folder) as JSON (owner, ticket, source, rule); with no ticket beside it,
                                          `plan` when the plan is an existing `plan.md` whose folder holds
@@ -22,6 +23,7 @@ sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib", "review"
 import expected_red
 import full_check
 import plan_format
+import reuse_searches
 import script_utils
 import standing_rulings
 from plan_verification import verification_format_failure
@@ -69,11 +71,14 @@ def check_plan(plan_lines, plan, plan_path, final):
     ac_failures = spec_ac_rows(pathlib.Path(plan_path))
     for row in ac_failures:
         print(row)
+    search_failures = reuse_searches.search_failures(plan_lines, plan_path, repo_dir)
+    for row in search_failures:
+        print(row)
     criteria_failure = None
     if final:
         criteria_failure = print_failure(plan_format.missing_criteria_failure(pathlib.Path(plan_path)))
     return bool(plan["failures"] or manual_failure or verification_failure or red_failure or ac_failures
-                or criteria_failure)
+                or search_failures or criteria_failure)
 
 
 def print_owner(path_args):

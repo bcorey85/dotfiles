@@ -26,7 +26,7 @@ python3 ~/.claude/scripts/code/concentration.py <base>
 
 plus two branch hygiene checks on `<base>...HEAD`: (a) grep branch-touched doc files for stale merge-blocking placeholders (`pending.*(gate|phase|run)|TBD|TODO|FIXME`), and (b) list any newly added ticket-named one-off scripts under `scripts/` or `bin/` (`*<ticket-id>*`).
 
-`concentration.py` counts commits only, so commit the last feature phase first. Keep both concentration counts and the `Diff split:` line for the recap; when `concentration.py` prints `TRIGGERED`, list it under Open items in the recap. Each `OVERSIZED:`, `GODFILE:`, and `TEST-FANOUT:` line, and each hygiene hit, is a finding for Step 3.
+`concentration.py` counts commits only, so commit the last feature phase first. Keep both concentration counts and the `Diff split:` line for the recap; when it prints `TRIGGERED` or a `Collapse pass:` line, the recap's `Next:` line starts with that `/refactor simplify` run. Each `OVERSIZED:`, `GODFILE:`, and `TEST-FANOUT:` line, and each hygiene hit, is a finding for Step 3.
 
 The ticket's ACs are always in scope, plan or no plan. Never check them yourself in place of plan-verifier.
 

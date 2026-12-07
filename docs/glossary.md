@@ -248,6 +248,30 @@ A stowed herdr or starship file that `theme-mode` turns into the real machine-lo
 
 Avoid: "config" alone (the generated file is the config)
 
+## Architecture and direction
+
+### Accretion
+
+_noun_ · `churn_summary` in `claude/.claude/scripts/lib/fix_churn.py`; reviewer tag `[accretion]`
+
+Growth that adds code, rules, flags or parallel paths without removing or unifying existing ones, raising complexity per unit of behavior. A plan's Reuse Map search and a file's fix-commit churn are its checks.
+
+Avoid: "entropy", "drift" (also means plan-to-code divergence), "slop"
+
+### Collapse pass
+
+_noun_ · `/refactor simplify`; `gate_line` in `claude/.claude/scripts/code/concentration.py`; reviewer tag `[collapse]`
+
+A discrete reset on a heavily patched or bloated surface that replaces accumulated patches or overlapping modules with one simpler abstraction and deletes the old ones.
+
+Avoid: "garbage collection", "simplify pass" (use the command name `/refactor simplify` or "collapse pass")
+
+### Convergence
+
+_noun_ · `TAO.md` § Principles in agent-evals
+
+Ongoing work that moves a codebase or toolkit toward a simpler, minimal shape aligned with its spec and invariants rather than adding special cases: reuse before creating.
+
 ## Open naming questions
 
 1. **Orchestrating session** (49) vs **orchestrator** (108). Same role. `orchestrating session` is the global CLAUDE.md word; `orchestrator` has more uses.

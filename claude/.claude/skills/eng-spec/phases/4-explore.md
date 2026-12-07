@@ -7,7 +7,8 @@
    > document you were given was produced without sight of the ticket. Return the
    > exploration brief your architect-core Two-Stage Dispatches section defines.
 
-   When `<task dir>/prior-work.md` exists, pass it to the architect too.
+   When `<task dir>/prior-work.md` exists, pass it to the architect too. Put the output of
+   `python3 ~/.claude/scripts/code/concentration.py churn` (run at the repo root) first in the prompt.
 
 10. If the architect returns a full plan (zero decision points, zero open
     questions), skip Phase 5 and step 15; enter Phase 6 at step 16 for

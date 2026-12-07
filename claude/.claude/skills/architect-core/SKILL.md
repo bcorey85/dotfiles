@@ -46,11 +46,11 @@ Exception: genuinely NO design decisions (exactly one reasonable approach) → s
 
 Place new logic by what it knows, not by how many callers it has today. A function or inline block that would work unchanged on another module's data, because it takes plain values or any record and reads no module table or rule, goes in the repo's shared utility directory now: generic types, named for what it does, exported there. If one step mixes generic work with a module rule, split it: the generic part goes to shared, the rule stays in the module.
 
-## Reuse Map
+## Reuse Map: the Accretion gate (`~/dotfiles/docs/glossary.md` § Accretion)
 
 Seed the plan's `## Reuse Map` from `02-research.md`'s `## Reuse Inventory` when the research doc has one, THEN add what your own search found.
 
-Every NEW unit (helper, service, util, component, hook) this plan introduces must appear in the Reuse Map with one line on why no listed unit covers it. That justification line is the gate.
+Every NEW unit (helper, service, util, component, hook) this plan introduces gets one Reuse Map line: ``- New `<name>`: <why no listed unit covers it>. Searched: `rg <args>` → <N> hits``. The `rg` searches by what the unit does, not only its name; N is the lines it prints. `plan_check.py` reruns it.
 
 ## Output Format
 

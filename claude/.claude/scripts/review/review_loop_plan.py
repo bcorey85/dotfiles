@@ -5,6 +5,7 @@ import pathlib
 from collections import Counter
 
 import change_removal
+import fix_churn
 import numstat
 import path_summary
 import plan_format
@@ -309,6 +310,14 @@ def review_scope_lines(repo, owned, prior_issues):
         if item.get("reason"):
             lines.append(f"      reason: {json.dumps(item['reason'])}")
     return lines
+
+
+def churn_block(repo, files):
+    """The churn lines of the files under review, "" when none has a fix commit in the window, or a not-read line."""
+    counts = fix_churn.fix_commit_counts(repo, paths=files)
+    if counts is None:
+        return "Churn: not read, git could not read the log."
+    return "\n".join(fix_churn.churn_summary(counts))
 
 
 def run_notes_block(notes):

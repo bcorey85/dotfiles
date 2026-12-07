@@ -54,7 +54,7 @@ Query, I/O, and harness cost — check the diff for each of these, and grade eac
 
 After the correctness pass, review the shape of the change, inside the same scope:
 
-1. **Duplication — in three forms:**
+1. **Accretion: duplication in four forms** (`~/dotfiles/docs/glossary.md` § Accretion):
    - The same logic appearing twice within the diff.
    - **The diff re-implementing something an existing helper/util/hook/component already provides.** For EVERY new named artifact (helper, util, hook, component, type, constant) and every substantive inline block in the diff, search the codebase for prior art (LSP workspace symbols; `rg` by distinctive fragment, domain vocabulary, and likely names). A finding here must name the existing candidate with `file:line`.
    - A non-trivial block (~8+ lines, a full logic unit) copied verbatim/near-verbatim from a sibling site, where the copies must stay in sync. Name the extraction that collapses it.
@@ -67,7 +67,7 @@ After the correctness pass, review the shape of the change, inside the same scop
 7. **One-function module folders** — When the repo's conventions say a module is a concept, flag each new folder in a `utils/`, `hooks/` or `api/` directory that holds one exported function, and name the existing or new concept module it belongs in. Disposition: `fix`.
 8. **Unasked files** — When the prompt names a plan or acceptance criteria, a new doc file or test module that no plan step, criterion or prior finding asks for is a `fix` (code:S3) to delete it. A new doc that repeats a sibling doc or the code is a `fix` to delete it that names what it repeats.
 
-Prefix every structure finding with `[smell]`. **Disposition by consequence**: `fix` for duplication whose copies diverging would cause a bug, and for any consolidation that is a mechanical extraction. `ask` when the right shape is a design call. Grade the rest by the smell pack: dead weight with a reference count (smell:S3) and a hand-written copy of an existing helper (smell:S2) are a `fix`; a taste break no written rule covers is a `nit`. Naming that doesn't obscure intent and breaks no written rule → `nit`. A structure finding is never a `blocker`.
+Prefix every structure finding with `[smell]`, and each step 1 finding also with `[accretion]`. **Disposition by consequence**: `fix` for duplication whose copies diverging would cause a bug, and for any consolidation that is a mechanical extraction. `ask` when the right shape is a design call. Grade the rest by the smell pack: dead weight with a reference count (smell:S3) and a hand-written copy of an existing helper (smell:S2) are a `fix`; a taste break no written rule covers is a `nit`. Naming that doesn't obscure intent and breaks no written rule → `nit`. A structure finding is never a `blocker`.
 
 **Anti-churn**: _must-stay-in-sync_ (flag) vs _looks-a-bit-similar_ (suppress). Three similar lines, a repeated two-line guard, parallel test-setup blocks — never demand an abstraction for incidental similarity. If the copies diverging would change what the program outputs, it is must-stay-in-sync at any size.
 

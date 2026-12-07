@@ -296,6 +296,9 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     base_commit = action["base_commit"]
     file_list = ", ".join(files)
     context = context_block(role, action, repo)
+    churn = review_loop_plan.churn_block(repo, files) if base_role(role) == "code-reviewer" else ""
+    if churn:
+        context.insert(0, churn)
     note_line = "".join(f"\n{part}\n" for part in context)
     lens = action.get("lenses", {}).get(role)
     lens_line = f"\n{lens}\n" if lens else ""

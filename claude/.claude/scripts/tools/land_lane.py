@@ -278,9 +278,10 @@ class LandedPass(NamedTuple):
     commit: str
 
 
-def stop_on_tracked_plan_files(lane):
-    """Stop when the lane tracks any file under docs/plans/, printing the line that removes it from the index."""
-    tracked = land_git_text(lane, "ls-files", "--", TRACKED_PLANS_DIR)
+def stop_on_tracked_plan_files(lane, base_ref):
+    """Stop when the lane adds a tracked file under docs/plans/ that `base_ref` lacks, printing the line that removes
+    it from the index. A repo whose base already tracks its plans (agent-evals) lands its plan files."""
+    tracked = land_git_text(lane, "diff", "--name-only", "--diff-filter=A", base_ref, "HEAD", "--", TRACKED_PLANS_DIR)
     if not tracked:
         return
     quoted = shlex.quote(str(lane))
@@ -305,7 +306,7 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     merge_phrase = merge_if_behind(lane, base_ref, remote_base)
     vouched = read_lane_state(lane)
     try:
-        stop_on_tracked_plan_files(lane)
+        stop_on_tracked_plan_files(lane, base_ref)
         if check_pass is not None:
             check_pass(lane, remote_base, vouched)
     except Exception:

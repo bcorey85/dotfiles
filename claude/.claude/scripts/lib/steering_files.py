@@ -6,12 +6,16 @@ import pathlib
 import re
 from typing import NamedTuple
 
+import agy_transcripts
 import loop_transcript
 import run_transcripts
 import script_utils
 import steering_limit
 
 SKILL_MARKER = re.compile(rf"{re.escape(script_utils.SKILL_BASE_MARKER)}[ \t]*([^\s`\\]+)")
+AGY_SKILL_MARKER = re.compile(r"The path to the skill file is:\s*([^\s`\\]+)")
+AGY_STEERING_NAMES = frozenset(("AGENTS.md", "TAO.md", "METHOD.md", "INTAKE.md", "HOUSEKEEPING.md",
+                                "toolkit-script-rules.md"))
 AGENT_NAME = re.compile(r"[\w.-]+")
 WORKTREE_ROOTS = ("dotfiles", "agent-evals")
 CLAUDE_MD_NAME = re.compile(r"CLAUDE[^/]*\.md")
@@ -28,14 +32,19 @@ UNTRACKED_CLAUDE_FOLDERS = (
 
 def names_in_row(record):
     """The file names a parsed row loads: the files of an `instructions` attachment, the path of a `nested_memory`
-    one, each skill of `invoked_skills` (its `SKILL.md`), and a skill marker in a user text block. A tool result is
-    not read."""
+    one, each skill of `invoked_skills` (its `SKILL.md`), a skill marker in a user text block, or an agy skill marker
+    / steering `read_file` call. A tool result is not read."""
     if record is None:
         return []
-    if record.get("type") == "attachment":
+    kind = record.get("type")
+    if kind == "attachment":
         return _attachment_names(record.get("attachment"))
-    if record.get("type") == "user":
+    if kind == "user":
         return _user_marker_names(record)
+    if kind == "USER_INPUT":
+        return _agy_user_input_names(record)
+    if kind == "PLANNER_RESPONSE":
+        return _agy_read_file_names(record)
     return []
 
 
@@ -64,6 +73,34 @@ def _user_marker_names(record):
     names = []
     for text in loop_transcript.record_texts(record):
         names.extend(_skill_files(text))
+    return names
+
+
+def _agy_user_input_names(record):
+    content = record.get("content")
+    if not isinstance(content, str):
+        return []
+    return _skill_files(content) + AGY_SKILL_MARKER.findall(content)
+
+
+def _is_agy_steering_path(path_text):
+    path = pathlib.Path(os.path.expanduser(path_text))
+    if path.suffix != ".md":
+        return False
+    if CLAUDE_MD_NAME.fullmatch(path.name) or path.name in AGY_STEERING_NAMES:
+        return True
+    return ".claude" in path.parts
+
+
+def _agy_read_file_names(record):
+    names = []
+    for call in record.get("tool_calls") or []:
+        if not isinstance(call, dict) or call.get("name") != "read_file":
+            continue
+        args = agy_transcripts.decode_tool_args(call.get("args"))
+        file_path = args.get("Path")
+        if isinstance(file_path, str) and file_path and _is_agy_steering_path(file_path):
+            names.append(file_path)
     return names
 
 

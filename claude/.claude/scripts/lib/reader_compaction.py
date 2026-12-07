@@ -17,25 +17,40 @@ NO_TRANSCRIPT_HOLDS = "no transcript holds it"
 NOT_LOOKED_UP = "not looked up"
 COMPACT_BOUNDARY = "compact_boundary"
 TOOL_RESULT_WORD = b"tool_result"
-COMPACT_WORDS = (COMPACT_BOUNDARY.encode(), b"isCompactSummary")
+GENERIC_WORD = b"GENERIC"
+COMPACT_WORDS = (COMPACT_BOUNDARY.encode(), b"isCompactSummary", b"CHECKPOINT")
+VERDICT_PRIORITY = {NOT_LOOKED_UP: 0, NO_TRANSCRIPT_HOLDS: 1, HELD: 2, LOST: 3}
 PRINT_HEADER = re.compile(read_run_store.PRINT_MARK.pattern.encode())
 
 
-def look_up(prints, since_epoch=None):
+def _merge_fallback_verdicts(verdicts, updates):
+    for print_id, verdict in updates.items():
+        current = verdicts.get(print_id, NOT_LOOKED_UP)
+        if verdict in (HELD, LOST) and VERDICT_PRIORITY[verdict] > VERDICT_PRIORITY[current]:
+            verdicts[print_id] = verdict
+
+
+def look_up(prints, since_epoch=None, fallback_sessions=()):
     """{print id: verdict} for each print of `prints`, a list of dicts with `print_id` and `session` (None when the call
     had no session id). A verdict is LOST, HELD (a transcript holds it and no compaction follows), NO_TRANSCRIPT_HOLDS
     (the session has transcripts and none holds it, or all were last written before `since_epoch` and are not opened)
-    or NOT_LOOKED_UP (no session id, or the session has no transcript)."""
+    or NOT_LOOKED_UP (no session id, or the session has no transcript). When a print has no `session`,
+    `fallback_sessions` are searched if given, upgrading NOT_LOOKED_UP only when a transcript holds the print."""
     by_session = collections.defaultdict(set)
+    unscoped = set()
     verdicts = {}
     for print_row in prints:
         session = print_row.get("session")
         if not session:
+            unscoped.add(print_row["print_id"])
             verdicts[print_row["print_id"]] = NOT_LOOKED_UP
             continue
         by_session[session].add(print_row["print_id"])
     for session, print_ids in by_session.items():
         verdicts.update(_session_verdicts(session, print_ids, since_epoch))
+    if unscoped and fallback_sessions:
+        for session in fallback_sessions:
+            _merge_fallback_verdicts(verdicts, _session_verdicts(session, unscoped, since_epoch))
     return verdicts
 
 
@@ -73,7 +88,7 @@ def print_positions(lines, print_ids):
     wanted = set(print_ids)
     found = {}
     for number, line in enumerate(lines):
-        if TOOL_RESULT_WORD not in line:
+        if TOOL_RESULT_WORD not in line and GENERIC_WORD not in line:
             continue
         header_ids = {match.decode() for match in PRINT_HEADER.findall(line)}
         if not header_ids & wanted:
@@ -100,8 +115,10 @@ def compaction_positions(lines):
 
 
 def is_compaction_row(row):
-    """Whether a parsed transcript row is a compaction boundary or a compaction summary."""
+    """Whether a parsed transcript row is a compaction boundary, compaction summary, or agy CHECKPOINT."""
     if row.get("type") == "system" and row.get("subtype") == COMPACT_BOUNDARY:
+        return True
+    if row.get("type") == "CHECKPOINT":
         return True
     return row.get("isCompactSummary") is True
 
@@ -112,6 +129,11 @@ def _ids_in_tool_results(row, print_ids):
         content = str(block.get("content"))
         content_ids = set(read_run_store.PRINT_MARK.findall(content))
         held.update(content_ids & print_ids)
+    if row.get("type") == "GENERIC":
+        content = row.get("content")
+        if isinstance(content, str):
+            content_ids = set(read_run_store.PRINT_MARK.findall(content))
+            held.update(content_ids & print_ids)
     return held
 
 

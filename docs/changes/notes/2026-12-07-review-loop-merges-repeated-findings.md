@@ -15,7 +15,7 @@ queue: "224"
 
 ## Change
 
-`review_core.py record` merges a finding into a saved one of the same round on the same file and line when their titles are at least 0.6 alike (`text_similarity`, case ignored). An advisory is also merged into an advisory of an earlier round on the same file with the same claim, whatever its line. A repeat that needs a fix or a ruling takes the place of a saved advisory. The output carries a `merged` count.
+`review_core.py record` merges a finding into a saved one of the same round on the same file and line when their titles are at least 0.6 alike (`text_similarity`, case ignored). An advisory is also merged into an advisory of an earlier round on the same file with the same claim, whatever its line. A repeat that needs a fix or a ruling takes the place of a saved advisory. The finding that stays keeps the other's id in `merged_ids`, so a later round does not raise it again. The output carries a `merged` count.
 
 ## Evidence
 

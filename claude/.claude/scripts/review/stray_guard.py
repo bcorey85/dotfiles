@@ -133,15 +133,23 @@ def stray_put_back_reason(repo, base_commit, strays, check_cmd):
     return None
 
 
+def accepted_tree(state):
+    return state.get("accepted_tree") or state["review_tree"]
+
+
+def changed_paths(repo, from_tree, to_tree):
+    listing = core_git(repo, "diff", "--name-only", "-z", "--no-renames", from_tree, to_tree)
+    return sorted(path for path in listing.split("\0") if path)
+
+
 def put_back_pass(state, state_path):
     """Puts the work tree back to the last tree a verify accepted: every file changed since then, new files removed.
     Saves the diff it undoes beside the state. Returns (the paths put back, the diff path)."""
     repo = state["repo"]
-    accepted = state.get("accepted_tree") or state["review_tree"]
+    accepted = accepted_tree(state)
     now_tree = worktree_snapshot.work_tree_tree(repo)
     diff_path = save_tree_diff(state, state_path, accepted, now_tree, "put-back")
-    listing = core_git(repo, "diff", "--name-only", "-z", "--no-renames", accepted, now_tree)
-    touched = sorted(path for path in listing.split("\0") if path)
+    touched = changed_paths(repo, accepted, now_tree)
     if not touched:
         return [], diff_path
     core_git(repo, "--literal-pathspecs", "reset", "-q", "--", *touched)

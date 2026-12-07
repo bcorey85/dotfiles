@@ -15,7 +15,7 @@ queue: "223"
 
 ## Change
 
-`review_core.py verify` reads the lines a fix pass removed since the last accepted tree (`review/guard_removal.py`). When a removed source line names a transaction or a lock and the pass wrote that word nowhere else, the loop puts the whole pass back and stops with reason `fix_removed_guard` and a blocker that names the line. The finding stays open, so the run earns no review credit.
+`review_core.py verify` reads the lines a fix pass removed since the last accepted tree (`review/guard_removal.py`). When a removed source line names a transaction or a lock and the pass wrote that word nowhere else, the loop puts the whole pass back and stops with reason `fix_removed_guard` and a blocker that names the line. Removed import lines and comment-only lines are not counted. The finding stays open, so the run earns no review credit.
 
 ## Evidence
 

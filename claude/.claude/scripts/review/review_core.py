@@ -179,13 +179,17 @@ def earlier_copy(entry, findings):
 
 def merge_finding(findings, entry):
     """Adds `entry` to `findings` and returns True, or merges it into the saved finding it repeats and returns False.
-    A repeat that needs a fix or a ruling takes the place of a saved advisory; any other repeat is dropped."""
+    A repeat that needs a fix or a ruling takes the place of a saved advisory; any other repeat is dropped.
+    The finding that stays lists the other's id in `merged_ids`, so a later round does not raise it again."""
     saved = earlier_copy(entry, findings)
     if saved is None:
         findings.append(entry)
         return True
     if saved["status"] == ADVISORY and entry["status"] != ADVISORY:
+        entry["merged_ids"] = [*saved.get("merged_ids", []), saved["id"]]
         findings[findings.index(saved)] = entry
+        return False
+    saved.setdefault("merged_ids", []).append(entry["id"])
     return False
 
 
@@ -394,7 +398,7 @@ def command_record(args):
     with open(args.input, encoding="utf-8") as handle:
         incoming = validate_finding_payload(json.load(handle))
     standing = standing_reword_ruling(state)
-    existing_ids = {item["id"] for item in state["findings"]}
+    existing_ids = {fid for item in state["findings"] for fid in (item["id"], *item.get("merged_ids", []))}
     dropped_missing = []
     added = 0
     merged = 0

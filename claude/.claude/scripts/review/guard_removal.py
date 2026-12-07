@@ -12,6 +12,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder
 import change_removal
 import script_utils
 import source_paths
+import source_text
 import stray_guard
 
 # Transaction control and lock words. A bare `transaction` is left out: it is a common model name.
@@ -23,8 +24,24 @@ GUARD_WORD = re.compile(
 )
 
 
+IMPORT_LINE = re.compile(r"(?:import|from\s+\S+\s+import)\s")
+
+
 def guard_words(line):
-    return Counter(match.group(0).lower() for match in GUARD_WORD.finditer(line))
+    return Counter(match.group(0).lower().removeprefix("transaction.") for match in GUARD_WORD.finditer(line))
+
+
+def comment_texts(text, rel_path):
+    """The stripped comment-only lines of a source file, none for an unknown suffix."""
+    style = source_text.comment_style_of(rel_path)
+    if style is None:
+        return set()
+    # A triple-quoted string can hold SQL that locks rows, so only `#` lines count as comments in Python.
+    if style == "hash_triple":
+        style = "hash"
+    lines = text.splitlines()
+    numbers = source_text.comment_line_numbers(lines, style)
+    return {lines[number - 1].strip() for number in numbers}
 
 
 def tree_text(repo, tree, rel_path):
@@ -34,17 +51,19 @@ def tree_text(repo, tree, rel_path):
 def removed_guards(repo, from_tree, to_tree):
     """The (path, line) source lines of `from_tree` that `to_tree` no longer holds and that name a transaction or
     a lock, tests left out. A word the pass also wrote, in any file, is a move or a rewrite, and is not counted."""
-    listing = stray_guard.core_git(repo, "diff", "--name-only", "-z", "--no-renames", from_tree, to_tree)
     removed_lines = []
     written_words = Counter()
-    for rel_path in sorted(path for path in listing.split("\0") if path):
+    for rel_path in stray_guard.changed_paths(repo, from_tree, to_tree):
         if source_paths.is_test_path(rel_path) or not source_paths.counts_toward_size(rel_path):
             continue
         before_text = tree_text(repo, from_tree, rel_path)
         after_text = tree_text(repo, to_tree, rel_path)
         for line in change_removal.added_lines(before_text, after_text, rel_path).elements():
             written_words += guard_words(line)
+        comments = comment_texts(before_text, rel_path)
         for line in change_removal.added_lines(after_text, before_text, rel_path).elements():
+            if line in comments or IMPORT_LINE.match(line):
+                continue
             removed_lines.append((rel_path, line))
 
     guards = []
@@ -62,9 +81,9 @@ def removed_guards(repo, from_tree, to_tree):
 def put_back_removed_guards(state, state_path, now_tree):
     """(the paths put back, the stop text) when the pass since the last accepted tree removed a transaction or a
     lock; ([], None) otherwise."""
-    accepted = state.get("accepted_tree") or state.get("review_tree")
-    if not accepted:
+    if not state.get("accepted_tree") and not state.get("review_tree"):
         return [], None
+    accepted = stray_guard.accepted_tree(state)
     guards = removed_guards(state["repo"], accepted, now_tree)
     if not guards:
         return [], None

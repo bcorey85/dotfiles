@@ -15,7 +15,7 @@ queue: "222"
 
 ## Change
 
-In a repo whose CLAUDE.md says `Full suite: CI`, a declared check whose steps all stay in folders the diff does not touch now ends `not run (CI)` with a satisfied receipt, as a repo with no check does. Without that line the result stays `not run (the check covers ...)` and unsatisfied.
+In a repo whose CLAUDE.md says `Full suite: CI`, a declared check whose steps all stay in folders the diff does not touch now ends `not run (CI)` with a satisfied receipt, as a repo with no check does. The machine-local CLAUDE.local.md entry `Full suite (<repo name>): CI` (lib/local_check.py) now says the same as the repo line and is read first, so no repo needs the line. Without either the result stays `not run (the check covers ...)` and unsatisfied.
 
 ## Evidence
 

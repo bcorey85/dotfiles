@@ -29,8 +29,9 @@ collision (<fix>))` when a test-database collision repeats on its one retry, or 
 30 s later, with at least 60 s of the timeout left), `not run (check-command error: <line>)` when a step of the command
 stops on a path that does not exist and did not exist at the diff base either (`--base`, HEAD by default for the
 missing-path test; a path the diff removed or moved is a failure), `not run (timeout)` when the command runs past the
-limit, `not run (CI)` when the repo's CLAUDE.md holds the line `Full suite: CI` and names no `Quality check:` command,
-or names one whose every step stays in folders the change does not touch (without that line the result is
+limit, `not run (CI)` when the machine-local CLAUDE.local.md holds the repo's `Full suite (<repo name>): CI` entry, or
+the repo's CLAUDE.md the line `Full suite: CI`, and there is no check command,
+or there is one whose every step stays in folders the change does not touch (without that entry or line the result is
 `not run (the check covers <folders>, not <parts>)` and the receipt is not satisfied),
 `not run (skipped by the suites-on-GitHub setting)` when the user's setting leaves the check out, `not run (the change
 touches no part of the discovered check)` when `--base` is given and the paths changed against it touch none of the

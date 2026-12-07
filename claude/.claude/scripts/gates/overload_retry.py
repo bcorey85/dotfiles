@@ -1,6 +1,6 @@
-"""The overload-retry reason of staged_claim_gate.py on Stop. Not a hook itself; raises OSError on an unreadable
-transcript. Folded from the first failure line of the last 8 MB, sidechain records skipped; a call whose
-tool_result is an error or reports `success: false` never counts:
+"""The overload-retry reason of turn_end_gate.py on Stop. Not a hook itself; raises OSError when
+`state.tail_lines` cannot read the transcript. Folded from the first failure line of the turn-end state's tail (the
+last 8 MB), sidechain records skipped; a call whose tool_result is an error or reports `success: false` never counts:
 - failure: a /code (or /claude:code) notice, status `failed`, last `(error type ...)` `server_error` or HTTP 5xx,
   none after a wait; pending until a wait or relaunch.
 - wait: a background Bash with `sleep`, a Monitor or a CronCreate naming a pending id:
@@ -21,7 +21,6 @@ from api_error_stop import SERVER_ERROR, SERVER_ERROR_WAIT_SECONDS
 from code_fork_runs import is_code_skill
 from tool_call_flags import runs_in_background
 
-TAIL_BYTES = 8 << 20  # covers the largest measured distance from a notice to the next Stop (4.06 MB)
 FAILURE_WORDS = "terminated early due to an API error"
 NOTICE = re.compile(r"\s*<task-notification>\s*<task-id>([^<]+)</task-id>(?:(?!<summary>).)*?"
                     r"<status>([^<]+)</status>\s*<summary>(.*?)</summary>", re.S)
@@ -138,11 +137,9 @@ class RetryState:
             self.pending_ids = []
 
 
-def retry_reason(transcript_path):
+def retry_reason(state):
     """The block reason when a /code run died on a server error and no wait or relaunch followed, else None."""
-    if not transcript_path:
-        return None
-    lines = script_utils.transcript_tail_lines(transcript_path, TAIL_BYTES)
+    lines = state.tail_lines
     first = next((number for number, line in enumerate(lines) if FAILURE_WORDS in line), None)
     if first is None:
         return None

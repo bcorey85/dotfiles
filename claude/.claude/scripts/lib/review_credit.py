@@ -140,6 +140,25 @@ def _utc_now_text():
     return iso_time.utc_millisecond_text(datetime.datetime.now(datetime.timezone.utc))
 
 
+def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS):
+    """The ref a credit is recorded against for a review measured from `base_ref`: the default base ref when the
+    review started at or before the branch's merge-base with it (a whole-branch review, so a later clean merge of
+    the base keeps the credit), else `base_ref` itself, so a narrower review never credits the commits before it."""
+    default_ref = default_base_ref(top, timeout=timeout)
+    if not base_ref or not default_ref:
+        return base_ref or default_ref
+    # A folded base with a later merge of the default ref has several best merge bases; every one must predate
+    # the branch start, or the review is narrower than the branch.
+    reviewed_from = script_utils.git_output(top, "merge-base", "--all", base_ref, "HEAD", timeout=timeout)
+    branch_start = compute_merge_base(top, default_ref, timeout=timeout)
+    if not reviewed_from or branch_start is None:
+        return base_ref
+    for commit in reviewed_from.split():
+        if not script_utils.is_ancestor(top, commit, branch_start, timeout=timeout):
+            return base_ref
+    return default_ref
+
+
 def write_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=None,
                   timeout=GIT_TIMEOUT_SECONDS):
     """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None."""
@@ -147,7 +166,7 @@ def write_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=No
     if top is None:
         return None
     top = top.resolve()
-    resolved_base = base_ref or default_base_ref(top, timeout=timeout)
+    resolved_base = whole_branch_base_ref(top, base_ref, timeout=timeout)
     if not resolved_base:
         return None
     computed = code_fingerprint(top, resolved_base, target=target, timeout=timeout)
@@ -186,6 +205,10 @@ def _matching_record(top, rows, *, base_ref=None, target="HEAD", timeout=GIT_TIM
         ref = base_ref or row.get("base_ref")
         expected = row.get("fingerprint")
         if not isinstance(ref, str) or not isinstance(expected, str):
+            continue
+        stored_merge_base = row.get("merge_base")
+        measured_elsewhere = not base_ref and isinstance(stored_merge_base, str)
+        if measured_elsewhere and not script_utils.is_ancestor(top, stored_merge_base, target, timeout=timeout):
             continue
         if ref not in cache:
             cache[ref] = code_fingerprint(top, ref, target=target, timeout=timeout)

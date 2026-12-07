@@ -1,8 +1,2 @@
-# Generated pages: rebuilt after a rebase pick, a one-head merge or the autostash apply. Register the driver with python3 ~/agent-evals/bin/install_merge_driver.py ~/dotfiles
-docs/changes/index.md merge=built-page
-docs/changes/what-worked.md merge=built-page
-docs/changes/ruled-out.md merge=built-page
-docs/changes/changelog.md merge=built-page
-docs/changes/in-progress.md merge=built-page
-docs/changes/fixes-by-script.md merge=built-page
+# docs/rule-anchors.md holds hand-written reasons, so it stays tracked; the merge driver only recomputes its hashes. Register the driver with python3 ~/agent-evals/bin/install_merge_driver.py ~/dotfiles
 docs/rule-anchors.md merge=built-page

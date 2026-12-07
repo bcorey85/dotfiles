@@ -160,6 +160,23 @@ class GateReplayTest(unittest.TestCase):
         self.assertNotIn("-", head_cells)
         self.assertIn("HEAD: 0 calls against their labels", finished.stdout)
 
+    def test_ref_without_a_gate_file_fails_instead_of_skipping_it(self):
+        adding_commit = subprocess.run(
+            ["git", "-C", str(TREE_ROOT), "log", "--diff-filter=A", "--format=%H", "--",
+             "claude/.claude/scripts/gates/inline_interpreter_hint.py"], capture_output=True, text=True).stdout.split()
+        if not adding_commit:
+            self.skipTest("history has no commit that added the inline interpreter hint")
+        ref_before = f"{adding_commit[-1]}^"
+        known = subprocess.run(["git", "-C", str(TREE_ROOT), "rev-parse", "--verify", ref_before],
+                               capture_output=True, text=True)
+        if known.returncode != 0:
+            self.skipTest("the history before the inline interpreter hint is not available")
+
+        finished = self.run_replay([corpus_call("stash", "git stash", "deny")], ["--ref", ref_before])
+
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn(f"not compared: turn-end-gate (absent at {ref_before})", finished.stdout)
+
     def test_unknown_ref_stops(self):
         finished = self.run_replay([corpus_call("stash", "git stash", "deny")], ["--ref", "no-such-ref-xyz"])
 

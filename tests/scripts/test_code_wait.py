@@ -61,6 +61,17 @@ def patch_projects_and_waits(test):
 
 
 WAIT_COMMAND = "python3 code_wait.py review"
+# A review_driver.py stand-in: records its start and its pid, waits for `release` beside it, prints a result.
+STUB_DRIVER = """import os, pathlib, sys, time
+here = pathlib.Path(__file__).parent
+with open(here / "starts", "a") as starts:
+    starts.write("start\\n")
+state = pathlib.Path(sys.argv[sys.argv.index("--state") + 1])
+(state.parent / "pid").write_text(str(os.getpid()))
+while not (here / "release").exists():
+    time.sleep(0.05)
+print('{"action": "done"}')
+"""
 
 
 class WaitAgentTest(unittest.TestCase):
@@ -273,6 +284,37 @@ class ReviewWaitTest(unittest.TestCase):
 
         self.assertEqual(code, 1)
         self.assertIn("driver broke", output.getvalue())
+
+    def test_a_start_while_a_driver_runs_starts_no_second_driver(self):
+        repo = temp_dir(self)
+        init_repo(repo)
+        stub_dir = temp_dir(self)
+        driver = stub_dir / "review_driver.py"
+        driver.write_text(STUB_DRIVER)
+        start = ["code_wait.py", "review", str(repo), "--", "--harness", "claude"]
+        run_folder = repo / ".git" / "code-phase"
+        patchers = [mock.patch.object(code_wait, "REVIEW_DRIVER", driver),
+                    mock.patch.object(code_wait, "WAIT_SECONDS", 0)]
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup((stub_dir / "release").touch)
+
+        first = printed(code_wait.main, start)
+        pid_file = run_folder / "pid"
+        self.assertTrue(code_wait.script_utils.wait_for(pid_file.is_file, 20, 0.05), "the stub wrote no pid")
+        second = printed(code_wait.main, start)
+        (stub_dir / "release").touch()
+        result_file = run_folder / "review-result.json"
+        self.assertTrue(code_wait.script_utils.wait_for(lambda: result_file.stat().st_size, 20, 0.05))
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = code_wait.main(["code_wait.py", "review", str(repo)])
+
+        self.assertIn("Still working", first)
+        self.assertIn("Still working", second)
+        self.assertEqual((stub_dir / "starts").read_text(), "start\n")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(result_file.read_text()), {"action": "done"})
 
 
 if __name__ == "__main__":

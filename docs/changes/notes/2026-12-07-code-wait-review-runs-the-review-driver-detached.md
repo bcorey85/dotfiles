@@ -17,9 +17,9 @@ unmeasured: "The reworded /code step 5 and /fix step 1 are procedure rules. Thei
 
 `code_wait.py` gets a `review` verb. `code_wait.py review <repo> -- <review_driver.py flags>` starts the driver in its
 own session with `--repo <repo>` and `--state <run folder>/review-core-state.json`, its stdout in
-`review-result.json` and its stderr in `review-driver.log`, writes its pid to the run folder, and waits up to
-`WAIT_SECONDS`. While the driver runs it prints `Still working` with the wait command, `code_wait.py review <repo>`.
-A start while a driver of the repo runs only waits. When the driver has ended it names the result file, or exits 1
+`review-result.json` and its stderr in `review-driver.log`, and waits up to `WAIT_SECONDS`. It refuses flags that
+hold `--repo` or `--state`. While the driver runs it prints `Still working` with the wait command, `code_wait.py review <repo>`.
+A start while a driver of the repo runs only waits, and says that its flags started nothing. When the driver has ended it names the result file, or exits 1
 with the last 20 log lines when the result holds no JSON object.
 
 `/code` step 5, `/fix` step 1 and `_shared/review-fork-run.md` name that command in place of
@@ -29,7 +29,8 @@ with the last 20 log lines when the result holds no JSON object.
 `lib/fork_review.py` `starts_review` owns whether a command starts the driver (a `review_driver.py` call, or a
 `code_wait.py review` call with `--`); `fork_children.py` reads it, and the missing-review reason names the new
 command. `lib/code_run_names.py` owns `DRIVER_FLAGS_MARK` and
-`REVIEW_START_ARGS`, the start-call form every message shows.
+`REVIEW_START_ARGS`, the start-call form every message shows, and `review_start_flags`, which call is a start.
+`code_relay.py` reads the result through `code_wait.review_result`.
 
 ## Evidence
 

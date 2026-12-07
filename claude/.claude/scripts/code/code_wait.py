@@ -59,7 +59,8 @@ AGENT_REPORTS_DIR = pathlib.Path.home() / ".claude" / "state" / "agent-reports"
 PID_FILE = "pid"
 REVIEW_LOG_FILE = "review-driver.log"
 REVIEW_DRIVER = SCRIPTS_DIR / "review" / code_run_names.REVIEW_DRIVER_SCRIPT
-DRIVER_FLAGS_MARK = code_run_names.DRIVER_FLAGS_MARK
+# The driver flags this script sets itself: the run folder it reads follows from them.
+OWN_DRIVER_FLAGS = ("--repo", "--state")
 LOG_TAIL_LINES = 20
 HANDOFF_FILE = "handoff.txt"
 PREVIOUS_HANDOFF_FILE = "handoff.prev.txt"
@@ -214,7 +215,7 @@ def live_driver_pid(repo):
 
 
 def start_review(repo, flags):
-    """Start review_driver.py in its own session, so it outlives this Bash call, and record its pid."""
+    """Start review_driver.py in its own session, so it outlives this Bash call. The driver writes its own pid."""
     folder = phase_dir(repo)
     folder.mkdir(parents=True, exist_ok=True)
     state_file = folder / REVIEW_STATE_FILE
@@ -228,7 +229,6 @@ def start_review(repo, flags):
     finally:
         for stream in streams:
             os.close(stream)
-    script_utils.write_text_atomically(folder / PID_FILE, f"{driver.pid}\n")
     return driver
 
 
@@ -262,8 +262,13 @@ def print_review_end(repo):
 def wait_review(repo, flags):
     repo = str(pathlib.Path(repo).resolve())
     started = None
-    if flags is not None and live_driver_pid(repo) is None:
-        started = start_review(repo, flags)
+    if flags is not None:
+        live_pid = live_driver_pid(repo)
+        if live_pid is None:
+            started = start_review(repo, flags)
+        else:
+            print(f"A review driver (pid {live_pid}) of {repo} already runs: these flags started nothing, and this "
+                  "call waits for that driver.")
 
     def driver_ended():
         # An exited child of this process stays a zombie, which a pid check reads as alive.
@@ -283,8 +288,12 @@ def review_arguments(words):
     """(repo, the driver flags or None for a wait alone) of the words after the review verb."""
     if len(words) == 1:
         return words[0], None
-    if len(words) >= 3 and words[1] == DRIVER_FLAGS_MARK:
-        return words[0], words[2:]
+    flags = code_run_names.review_start_flags(words)
+    if flags is not None:
+        own = [flag for flag in flags if flag.split("=", 1)[0] in OWN_DRIVER_FLAGS]
+        if own:
+            raise UsageError(f"{' and '.join(own)}: this script sets --repo and --state itself; leave them out")
+        return words[0], flags
     raise UsageError(f"expected `{code_run_names.WAIT_REVIEW_VERB} <repo>` or "
                      f"`{code_run_names.REVIEW_START_ARGS}`, got {words}")
 

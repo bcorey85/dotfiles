@@ -3,8 +3,9 @@
 The fork's own transcript decides. The reader never reads the run folder: a review packet or a stop.md left there by an
 earlier run says nothing about this run. The transcript is split into phase segments at each phase_start.py call that
 follows a segment needing no review or already reviewed (a transcript with no such call is one segment). A segment
-that holds a coder dispatch needs, after its first coder dispatch, a review_driver.py call, or a stop.md write. A tick
-coder dispatched after the converged review comes after the first coder dispatch, so it needs no second review.
+that holds a coder dispatch needs, after its first coder dispatch, a review start (`starts_review`), or a stop.md
+write. A tick coder dispatched after the converged review comes after the first coder dispatch, so it needs no second
+review.
 
 Fails open: a transcript that is missing, cannot be read, or belongs to another agent type is never judged, and a torn
 line is skipped. `missing_review_reason` has two callers; this module never checks the event name:
@@ -29,13 +30,13 @@ import loop_transcript
 import script_utils
 from agent_names import FORK_AGENT_TYPE
 from code_run_names import (
-    DRIVER_FLAGS_MARK,
     PHASE_START_SCRIPT,
     REVIEW_DRIVER_SCRIPT,
     REVIEW_START_ARGS,
     WAIT_AGENT_VERB,
     WAIT_REVIEW_VERB,
     WAIT_SCRIPT,
+    review_start_flags,
 )
 from shell_command_words import command_call_arguments, script_call_arguments, unquoted_word, variable_assignments
 from shell_expansion import redirect_target_words
@@ -128,7 +129,7 @@ def starts_review(command):
     if script_call_arguments(command, REVIEW_DRIVER_SCRIPT):
         return True
     wait_calls = script_call_arguments(command, WAIT_SCRIPT)
-    return any(call[:1] == [WAIT_REVIEW_VERB] and DRIVER_FLAGS_MARK in call for call in wait_calls)
+    return any(call[:1] == [WAIT_REVIEW_VERB] and review_start_flags(call[1:]) is not None for call in wait_calls)
 
 
 def read_bash_call(segments, line_number, command):
@@ -209,7 +210,7 @@ def read_fork_review(transcript_path):
 
 def segment_reviewed(segment):
     """Whether a phase needs no review or got one: it dispatched no coder, or a stop.md write comes after the first
-    coder dispatch, or a review_driver.py call comes after it."""
+    coder dispatch, or a review start comes after it."""
     coder_line = segment.coder_line
     if coder_line is None:
         return True

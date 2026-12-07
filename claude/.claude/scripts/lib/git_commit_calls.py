@@ -1,9 +1,8 @@
 """git_commit_calls.py: whether a git call makes a commit, read from its words (git_call_commits). The one owner of
 which subcommands commit and which flags stop them, and of the placement of each committing call in the directory it
-lands in (git_commit_dirs), and of whether a command is one plain git call (is_sole_git_command)."""
+lands in (git_commit_dirs)."""
 from typing import NamedTuple
 
-import bash_ast
 import script_utils
 import shell_statements
 from shell_command import (
@@ -193,34 +192,9 @@ def place_commit_call(git_words, simple_command, current_dir, start_dir, commit_
 
 def commit_read_steps(command, start_dir):
     """The placed steps of `command` as the commit readers read them: the text with its stored heredoc bodies cut.
-    Raises ValueError when the command cannot be read. git_commit_dirs and the gate's sole-step check both read
-    through this, so a command one parses the other parses too."""
+    Raises ValueError when the command cannot be read."""
     stored_cut = shell_statements.strip_stored_heredocs(command)
     return list(placed_commands(stored_cut, start_dir))
-
-
-def is_sole_git_command(command, payload_cwd):
-    """True when `command` runs exactly one command besides `cd`/`pushd`/`popd` steps, and that command is a plain
-    `git` call: no env assignment or wrapper before it (`GIT_DIR=`, `GIT_INDEX_FILE=`, `env`) and no command or
-    process substitution, so nothing can change the index or the target clone between the hook's read and the
-    commit or push. A `cd` the gate cannot read is not a sole step: the commit or push lands in a folder the hook's
-    cwd does not name.
-    Reads the same strip_stored_heredocs text as git_commit_dirs, so the lines of a body that cat or tee writes to a
-    file, or that a script run reads, are not read as steps; a command that stores one, such as `cat > f <<EOF`, is
-    still a step, and so is a `git commit -F - <<EOF` body line.
-    Raises ValueError on a command the step reader cannot parse."""
-    placed = commit_read_steps(command, payload_cwd)
-    if len(placed) != 1:
-        return False
-    only = placed[0]
-    if only.simple_command != only.words or only.words[0] != "git":
-        return False
-    if only.directory is None:
-        return False
-    root = bash_ast.parse_bash(only.step)
-    if root is None:
-        return False
-    return not bash_ast.has_substitution(root)
 
 
 def git_commit_dirs(command, start_dir, commit_call):

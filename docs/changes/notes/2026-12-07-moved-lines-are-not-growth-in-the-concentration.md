@@ -15,7 +15,7 @@ queue: "258"
 
 ## Change
 
-New `lib/moved_lines.py` `moved_added_lines` counts, per file, the added lines `git diff --color-moved=blocks --color-moved-ws=allow-indentation-change` marks as moved, reading each file's path through `diff_ranges.NEW_FILE_HEADER`. concentration.py subtracts them from each module's added lines before TRIGGERED. refactor_flow `simplify-growth` stops when the branch's net lines (added minus deleted) rose, names the files whose net lines rose with moved lines left out (or, when that leaves none, the files whose net lines rose), and prints the moved count in both diff lines.
+New `lib/moved_lines.py` `moved_added_lines` counts, per file, the added lines `git diff --color-moved=blocks --color-moved-ws=allow-indentation-change` marks as moved, reading each file's path through `diff_ranges.NEW_FILE_HEADER`. concentration.py subtracts them from each module's added lines before TRIGGERED. refactor_flow `simplify-growth` stops when the branch's net lines (added minus deleted) rose, names the files whose net lines rose with moved lines left out (or, when that leaves none, the files whose net lines rose), and prints the moved count in both diff lines. `scripts/CLAUDE.md` names `lib/moved_lines.py` as the owner.
 
 ## Evidence
 

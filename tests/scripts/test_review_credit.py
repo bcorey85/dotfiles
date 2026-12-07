@@ -1,4 +1,4 @@
-"""Checks for lib/review_credit.py: merge-base code-path review credit across merges, doc commits, and asks."""
+"""Checks for lib/review_credit.py: merge-base code-path review credit across merges and doc commits."""
 import json
 import os
 import pathlib
@@ -24,7 +24,7 @@ class ReviewCreditCli(unittest.TestCase):
         self.env = {
             **os.environ,
             "HOME": str(pathlib.Path(self.directory) / "home"),
-            "TOOLKIT_STATE_DIR": str(self.state_dir),
+            "REVIEW_GATE_DIR": str(self.state_dir),
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_SYSTEM": os.devnull,
         }
@@ -118,17 +118,54 @@ class ReviewCreditCli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(chk["status"], "matched")
 
-    def test_open_asks_blocks_only_when_required(self):
-        code, _ = self.run_cli("record", str(self.repo), "--committed", "--open-asks", "2")
+    def test_a_work_tree_check_after_a_committed_credit_reports_matched(self):
+        code, _ = self.run_cli("record", str(self.repo), "--committed")
         self.assertEqual(code, 0)
+
+        code, chk = self.run_cli("check", str(self.repo), "--worktree")
+        self.assertEqual(code, 0)
+        self.assertEqual(chk["status"], "matched")
+
+    def test_a_narrow_credit_matches_after_its_folded_commit_is_pruned(self):
+        first = self.run_git(self.repo, "rev-parse", "HEAD").stdout.strip()
+        self.write_file("app.py", "second\n")
+        self.run_git(self.repo, "commit", "-q", "-am", "second")
+        second_tree = self.run_git(self.repo, "rev-parse", "HEAD^{tree}").stdout.strip()
+        self.write_file("other.py", "third\n")
+        self.run_git(self.repo, "commit", "-q", "-am", "third")
+        folded = self.run_git(self.repo, "commit-tree", second_tree, "-p", first, "-m", "folded").stdout.strip()
+
+        code, rec = self.run_cli("record", str(self.repo), "--base", folded, "--committed")
+        self.assertEqual(code, 0)
+        self.assertEqual(rec["credit"]["base_ref"], first)
+
+        self.run_git(self.repo, "reflog", "expire", "--expire=now", "--all")
+        self.run_git(self.repo, "gc", "-q", "--prune=now")
+        pruned = subprocess.run(["git", "cat-file", "-e", folded], cwd=self.repo, env=self.env, check=False,
+                                capture_output=True)
+        self.assertNotEqual(pruned.returncode, 0)
 
         code, chk = self.run_cli("check", str(self.repo))
         self.assertEqual(code, 0)
         self.assertEqual(chk["status"], "matched")
 
-        code, chk = self.run_cli("check", str(self.repo), "--require-no-open-asks")
+    def test_a_row_whose_stored_merge_base_is_off_head_history_is_skipped(self):
+        code, _ = self.run_cli("record", str(self.repo), "--committed")
+        self.assertEqual(code, 0)
+
+        master_tree = self.run_git(self.repo, "rev-parse", "master^{tree}").stdout.strip()
+        side = self.run_git(self.repo, "commit-tree", master_tree, "-p", "master", "-m", "side").stdout.strip()
+        self.run_git(self.repo, "branch", "side", side)
+        store_path = self.state_dir / "credits.json"
+        store = json.loads(store_path.read_text(encoding="utf-8"))
+        for rows in store.values():
+            for row in rows:
+                row["merge_base"] = side
+        store_path.write_text(json.dumps(store), encoding="utf-8")
+
+        code, chk = self.run_cli("check", str(self.repo))
         self.assertEqual(code, 1)
-        self.assertEqual(chk["status"], "open-asks")
+        self.assertEqual(chk["status"], "changed")
 
     def test_split_commits_of_reviewed_worktree_keeps_credit(self):
         self.write_file("a.py", "part-a\n")

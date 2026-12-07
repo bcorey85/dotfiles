@@ -38,7 +38,7 @@ class PushBranchBase(unittest.TestCase):
         self.env = {
             **os.environ,
             "HOME": str(self.home),
-            "TOOLKIT_STATE_DIR": str(self.state_dir),
+            "REVIEW_GATE_DIR": str(self.state_dir),
             "SUITES_ON_GITHUB_OFF": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_SYSTEM": os.devnull,

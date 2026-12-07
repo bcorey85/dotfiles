@@ -625,7 +625,7 @@ def record_branch_review(repo_dir, base_ref):
     """Record a harness-agnostic branch review of `repo_dir` measured from `base_ref` via `review_credit`.
     Returns {"base": sha, "tree": fingerprint} on success, or None when the repo, base or tree cannot be read."""
     import review_credit
-    recorded = review_credit.write_credit(repo_dir, base_ref=base_ref, open_asks=0, by="branch-review",
+    recorded = review_credit.write_credit(repo_dir, base_ref=base_ref, by="branch-review",
                                            timeout=GIT_TIMEOUT_SECONDS)
     if recorded is None:
         return None
@@ -636,7 +636,7 @@ def branch_review_credit(repo_dir, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
     """BranchReviewCredit for `repo_dir` via `review_credit`. Clean base merges and non-code commits (notes paths and
     docs/changes/) after review preserve credit. Fails closed."""
     import review_credit
-    checked = review_credit.check_credit(repo_dir, target=target, require_no_open_asks=True, timeout=timeout)
+    checked = review_credit.check_credit(repo_dir, target=target, timeout=timeout)
     if checked.status == review_credit.CREDIT_MATCHED and checked.record:
         return BranchReviewCredit(True, merge_base=checked.record.get("merge_base"))
     return BranchReviewCredit(False)

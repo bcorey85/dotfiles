@@ -31,6 +31,10 @@ GH_CALL_SECONDS = 120
 COUNTED_EVENTS = ("push", "workflow_dispatch")
 COMPLETED = "completed"
 SUCCESS = "success"
+SKIPPED = "skipped"
+# A finished run with one of these conclusions says nothing about the branch.
+NO_VERDICT_CONCLUSIONS = ("cancelled", "neutral", "stale")
+RUN_LIMIT = 20
 RUN_FIELDS = "databaseId,headSha,event,status,conclusion,url"
 GH_RETRY_SECONDS = (15, 30, 60)
 TRANSIENT_GH_FAILURE = re.compile(r"HTTP 5\d\d|status code:? 5\d\d|connection reset|connection refused|i/o timeout"

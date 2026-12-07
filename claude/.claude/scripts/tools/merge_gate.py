@@ -10,14 +10,14 @@ repo that holds this script. Steps, in order:
   2. The lane must be inside a git work tree other than the main checkout, and clean.
   3. `git pull --rebase=merges --no-autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read
      by the checks below.
-  4. The saved branch-review credit of the lane (/close-branch or standalone review CLI) is read once, before any merge.
+  4. The saved merge-base review credit of the lane (lib/review_credit.py) is read once, before any merge.
   5. land_lane's steps run (see land_lane.py), with these checks between the merge and the test result, on every pass
      (the path list and the diff are read again after a rejected push). When <remote>/<base> already holds the lane
      HEAD, nothing is landed. Every check runs and prints, unless a git or tool call cannot run, which stops the run:
        paths          every changed path is in `.claude/merge-gate-paths` as committed at <remote>/<base>
        excluded       no changed path is an excluded file or name (merge_gate_paths.py)
-       verify-branch  a branch review (/close-branch or standalone review CLI) is logged for this tree with no open ask,
-                      measured from a commit <remote>/<base> holds
+       verify-branch  a review credit is recorded for this tree, measured from a commit
+                      <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
        rule-meter     any rule-prose diff carries rule-meter on/off counts in its change note's Result (or is a
@@ -44,7 +44,7 @@ import sys
 from typing import NamedTuple
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
-sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
+sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR)]
 import file_lock
 import git_raw_diff
 import land_lane
@@ -52,7 +52,6 @@ import merge_gate_paths
 import merge_gate_state
 import review_credit
 import script_utils
-import verify_common
 
 EXIT_LANDED = 0
 EXIT_FAILED = 1
@@ -75,7 +74,7 @@ CHANGE_FILE_CHECK = ".githooks/change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
 RUN_CLOSE_BRANCH = "run /close-branch or review_driver.py --base <base>"
-NO_CREDIT_DETAIL = f"no branch review is logged for this tree with no open ask; {RUN_CLOSE_BRANCH}"
+NO_CREDIT_DETAIL = f"no branch review is logged for this tree; {RUN_CLOSE_BRANCH}"
 RULE_METER_DETAIL = "a rule edit needs meter evidence in its change note's Result section (on/off counts)"
 CHANGE_NOTE_PATTERN = re.compile(r"^docs/changes/notes/20[^/]*\.md$")
 RATIO_PATTERN = re.compile(r"\b(\d+)\s*(?:of|/)\s*(\d+)\b", re.IGNORECASE)
@@ -173,23 +172,18 @@ def commits_after_credit(lane, base_ref, credited_head, head):
 
 
 def read_branch_credit(lane):
-    """Branch-review credit from /close-branch (verify_common) or the merge-base review credit (review_credit)."""
-    verify_credit = verify_common.branch_review_covers(lane)
-    if verify_credit.covers:
-        return verify_credit
-    checked = review_credit.check_credit(lane)
-    if checked.status == review_credit.CREDIT_MATCHED:
-        return verify_common.BranchCredit(True, merge_base=checked.record.get("merge_base"))
-    return verify_credit
+    """The saved merge-base review credit of the lane."""
+    return review_credit.check_credit(lane)
 
 
 def check_verify_branch(credit, credited_head, lane, base_ref, head):
-    if not credit.covers:
-        return CheckResult(VERIFY_BRANCH, [credit.problem or NO_CREDIT_DETAIL])
-    if not credit.merge_base:
+    if credit.status != review_credit.CREDIT_MATCHED:
+        return CheckResult(VERIFY_BRANCH, [NO_CREDIT_DETAIL])
+    merge_base = credit.record.get("merge_base")
+    if not merge_base:
         return CheckResult(VERIFY_BRANCH, ["the saved review names no base it was measured from; " + RUN_CLOSE_BRANCH])
-    if not script_utils.is_ancestor(lane, credit.merge_base, base_ref):
-        return CheckResult(VERIFY_BRANCH, [f"the review was measured from {credit.merge_base}, which {base_ref} "
+    if not script_utils.is_ancestor(lane, merge_base, base_ref):
+        return CheckResult(VERIFY_BRANCH, [f"the review was measured from {merge_base}, which {base_ref} "
                                            f"does not contain; {RUN_CLOSE_BRANCH}"])
     if commits_after_credit(lane, base_ref, credited_head, head):
         return CheckResult(VERIFY_BRANCH, [NO_CREDIT_DETAIL])

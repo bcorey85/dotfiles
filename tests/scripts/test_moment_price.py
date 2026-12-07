@@ -854,7 +854,7 @@ class MomentPriceTest(unittest.TestCase):
             "kind": "print", "item": "x", "page": 1, "hash": "h",
             "print_id": print_id, "session": main_session,
         }) + "\n")
-        env = {**self.env, "XDG_STATE_HOME": str(state)}
+        env = {**self.env, "XDG_CACHE_HOME": str(state)}
         done = subprocess.run([sys.executable, str(SCRIPT), "run-cost", run_id],
                               env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(0, done.returncode, done.stderr)
@@ -915,7 +915,7 @@ class MomentPriceTest(unittest.TestCase):
             {"kind": "print", "item": "x", "page": 2, "hash": "h2", "print_id": "cccc3333dddd4444", "session": None},
         )) + "\n")
 
-        env = {**self.env, "XDG_STATE_HOME": str(state), "AGY_BRAIN_DIR": str(brain)}
+        env = {**self.env, "XDG_CACHE_HOME": str(state), "AGY_BRAIN_DIR": str(brain)}
         done = subprocess.run([sys.executable, str(SCRIPT), "run-cost", run_id],
                               env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(0, done.returncode, done.stderr)

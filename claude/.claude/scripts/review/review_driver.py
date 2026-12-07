@@ -14,25 +14,28 @@ import contextlib
 import json
 import os
 import pathlib
+import shlex
 import subprocess
 import sys
 import tempfile
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder)
                 for folder in (".", "../lib", "../code", "../tools")]
+import ci_run
 import code_wait
 import coder_report
 import format_files
+import full_check_base
 import full_check_receipt
 import merge_free_base
 import plan_format
 import review_core
 import review_credit
 import review_loop_plan
-import review_loop_prompts
 import round_cap_coverage
 import script_utils
 import session_registry
+import verifier_rows
 
 
 class LaunchError(ValueError):
@@ -40,6 +43,8 @@ class LaunchError(ValueError):
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
+FULL_CHECK = os.path.join(HERE, "full_check.py")
+FULL_CHECK_LOG_NAME = "review-full-check.log"
 DEFAULT_AGENTS_DIR = str(pathlib.Path(__file__).resolve().parents[2] / "agents")
 CREDITED_REASONS = (
     review_core.NO_ACTIONABLE_FINDINGS,
@@ -269,10 +274,10 @@ def context_block(role, action, repo):
     parts = []
     prior_issues = action.get("prior_issues") or []
     if prior_issues:
-        scope_lines = review_loop_prompts.review_scope_lines(repo, action["files"], prior_issues, ())
+        scope_lines = review_loop_plan.review_scope_lines(repo, action["files"], prior_issues)
         parts.append("\n".join(scope_lines))
     if action.get("fix_diff"):
-        parts.append(review_loop_prompts.FIX_DIFF_LINE + action["fix_diff"])
+        parts.append(review_loop_plan.FIX_DIFF_LINE + action["fix_diff"])
     if not action.get("plan"):
         if notes:
             parts.append(f"Caller notes: {notes}")
@@ -282,7 +287,7 @@ def context_block(role, action, repo):
     if base_role(role) == "test-reviewer":
         strategy = plan_format.test_strategy_section(plan_lines(action, repo))
         if strategy:
-            parts.append(review_loop_prompts.TEST_STRATEGY_RULE + strategy)
+            parts.append(review_loop_plan.TEST_STRATEGY_RULE + strategy)
     return parts
 
 
@@ -312,8 +317,8 @@ def role_review_prompt(role, action, repo, agents_dir=None):
 def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
     """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
     out-of-scope rule), with the coder role text and the comment rule."""
-    brief = review_loop_prompts.coder_prompt(
-        repo, issues, [], action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
+    brief = review_loop_plan.coder_prompt(
+        repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or ""
     )
     coder_text = read_role_file(agents_dir, "coder")
     coder_body = script_utils.FRONTMATTER.sub("", coder_text, count=1)
@@ -565,11 +570,21 @@ def drive_review(
     return action
 
 
-def credit_refusal(action, repo):
+def ci_deferral_problem(repo):
+    """"" unless the newest receipt defers the full check to CI; then "" when GitHub shows green runs on the tree,
+    else why it does not."""
+    _, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
+    if finished is None or finished.get("result") != full_check_base.NOT_RUN_CI:
+        return ""
+    return ci_run.head_tree_runs_reason(repo)
+
+
+def credit_refusal(action, repo, criteria_run=False):
     """None when the loop's last action earns the review credit, else why it does not. Every credited ending
     needs a valid full-check receipt for the final tree: at the round cap a passed one or a CI gate, or a green
-    local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate accepts
-    (one the setting or a CI gate satisfied counts)."""
+    local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate accepts.
+    A receipt that defers to CI counts at the round cap only when every unskipped GitHub run on the tree is green;
+    on a `--criteria` run (`criteria_run`) it counts elsewhere only on the same condition."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:
@@ -584,6 +599,9 @@ def credit_refusal(action, repo):
     problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
     if problem:
         return f"no valid full check covers the final tree: {problem}"
+    ci_problem = ci_deferral_problem(repo) if criteria_run else ""
+    if ci_problem:
+        return f"the full check defers to CI and {ci_problem}"
     return None
 
 
@@ -593,18 +611,85 @@ def state_base_commit(state_path):
     return base if isinstance(base, str) and base else None
 
 
-def record_review_credit(action, repo, base_ref=None):
+def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
     """'recorded', or the reason no credit was recorded. `base_ref` is the base the review measured from."""
-    refusal = credit_refusal(action, repo)
+    refusal = credit_refusal(action, repo, criteria_run)
     if refusal:
         return refusal
     credit_args = {"base_ref": base_ref, "target": None}
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if session:
         credit_args["by"] = session
+    else:
+        credit_args["by"] = f"review-driver/{harness}"
     if review_credit.write_credit(repo, **credit_args) is None:
         return "no credit was recorded: no default base ref, or the tree could not be fingerprinted"
     return CREDIT_RECORDED
+
+
+def criteria_inputs(repo, target):
+    """The CriteriaInputs for --criteria, or a LaunchError naming what cannot be read."""
+    try:
+        return verifier_rows.resolve_inputs(repo, target)
+    except verifier_rows.CriteriaError as error:
+        raise LaunchError(f"--criteria {target}: {error}") from error
+
+
+def verifier_harness_reply(harness, repo, prompt, opts):
+    """The plan-verifier's reply object: a harness run of its role file with the verdict schema, not read-only."""
+    role_text = read_role_file(opts.get("agents_dir"), "plan-verifier")
+    return invoke_harness(
+        harness,
+        repo,
+        prompt,
+        schema_json=json.dumps(verifier_rows.VERDICT_SCHEMA),
+        model=opts.get("review_model") or script_utils.frontmatter_value(role_text, "model"),
+        effort=opts.get("effort"),
+        tools=load_role_tools(opts.get("agents_dir"), "plan-verifier"),
+        skip_permissions=opts.get("skip_permissions", False),
+        system_append=script_utils.FRONTMATTER.sub("", role_text, count=1).strip(),
+    )
+
+
+def verified_criteria(harness, repo, base, inputs, opts, entry):
+    """Fill `entry` from one plan-verifier run against `base`, and log its rows. Raises CriteriaError, RuntimeError,
+    ValueError or OSError. A failure before the writes start logs nothing; a logger failure during them names the rows
+    not logged."""
+    branch = script_utils.current_branch(repo)
+    if not branch:
+        raise verifier_rows.CriteriaError("detached HEAD: check out the branch")
+    if not base:
+        raise verifier_rows.CriteriaError("the review state holds no base commit to verify against")
+    head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
+    prompt = verifier_rows.verifier_prompt(inputs, repo, head, base)
+    reply = verifier_harness_reply(harness, repo, prompt, opts)
+    rows, deferred = verifier_rows.checked_rows(reply, inputs, verifier_rows.plan_lines_of(inputs))
+    not_applicable = not rows and not deferred
+    result = verifier_rows.verdict_result(rows, not_applicable)
+    entry["checklist"] = [] if not_applicable else verifier_rows.checklist(
+        inputs, rows, verifier_rows.hotspots(repo, base))
+    verifier_rows.log_rows(repo, branch, base, inputs, rows, result)
+    entry.update(result=result, rows=rows, gaps=[row for row in rows if verifier_rows.is_gap(row)],
+                 deferred=deferred, logged=True)
+
+
+def run_criteria_stage(harness, repo, base, inputs, opts):
+    """The result's `criteria` entry. The plan-verifier runs only when the loop ended `done` with no blocker (opts
+    carries that `action`). A failed run sets `error` and prints it to stderr. A failure before the ledger writes
+    start logs nothing; a logger failure during them names the rows not logged."""
+    entry = {"result": None, "rows": [], "gaps": [], "deferred": [], "checklist": [], "logged": False,
+             "skipped": None, "error": None}
+    action = opts["action"]
+    blocker = action.get("blocker")
+    if action["action"] != "done" or blocker:
+        entry["skipped"] = f"the loop ended {action['action']}" + (" on a blocker" if blocker else "")
+        return entry
+    try:
+        verified_criteria(harness, repo, base, inputs, opts, entry)
+    except (verifier_rows.CriteriaError, RuntimeError, ValueError, OSError) as error:
+        entry["error"] = str(error)
+        print(f"review_driver: criteria stage failed: {error}", file=sys.stderr)
+    return entry
 
 
 def default_base(repo):
@@ -679,6 +764,20 @@ def start_base(repo, base, plan):
     return resolved_base(repo, base).used
 
 
+def full_check_command(repo, state_path, base, plan, phase, ci_gate):
+    """The shell command that runs full_check.py for this review. `base` is the folded base, or None when the caller
+    gave no --base."""
+    log_file = os.path.join(os.path.dirname(state_path), FULL_CHECK_LOG_NAME)
+    argv = [sys.executable, FULL_CHECK, repo, "--log", log_file]
+    if base:
+        argv += ["--base", base]
+    if plan and phase:
+        argv += ["--plan", plan, "--phase", phase]
+    if ci_gate:
+        argv += ["--ci-gate", ci_gate]
+    return shlex.join(argv)
+
+
 def record_driver_pid(repo):
     """Write this process's pid to <git dir>/code-phase/pid, where fork_children.py finds a running review to stop."""
     folder = code_wait.phase_dir_or_none(repo)
@@ -699,7 +798,14 @@ def main(argv=None):
               "(the whole branch), as live /review"),
     )
     parser.add_argument("--state", required=True)
-    parser.add_argument("--check", default=None)
+    check_group = parser.add_mutually_exclusive_group()
+    check_group.add_argument("--check", default=None)
+    check_group.add_argument(
+        "--full-check",
+        action="store_true",
+        help="run full_check.py as the check command, with this run's base, plan and phase",
+    )
+    parser.add_argument("--ci-gate", default=None, help="with --full-check: a CI run the user ruled is the test gate")
     notes_group = parser.add_mutually_exclusive_group()
     notes_group.add_argument("--notes", default=None)
     notes_group.add_argument("--notes-file", default=None, help="a file whose text is the caller notes")
@@ -731,9 +837,16 @@ def main(argv=None):
         default=None,
         help="JSON findings file matching review_core schema to seed round one (fix before review, for /fix)",
     )
+    parser.add_argument(
+        "--criteria",
+        default=None,
+        help="a ticket, task dir or plan: after a clean loop, plan-verifier checks its criteria and logs its verdicts",
+    )
     args = parser.parse_args(argv)
     if args.max_rounds < review_core.MIN_ROUNDS:
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
+    if args.ci_gate and not args.full_check:
+        parser.error("--ci-gate needs --full-check")
     repo = os.path.abspath(args.repo)
     state_path = os.path.abspath(args.state)
     record_driver_pid(repo)
@@ -745,15 +858,20 @@ def main(argv=None):
         plan = launch_plan(pathlib.Path(repo), args.plan) or None
         if not (args.resume and os.path.isfile(state_path)):
             base = start_base(repo, args.base, plan)
+        criteria = None if args.criteria is None else criteria_inputs(repo, args.criteria)
     except LaunchError as error:
         print(f"review_driver: {error}", file=sys.stderr)
         return 2
+    check_cmd = args.check
+    if args.full_check:
+        folded_base = base if args.base else None
+        check_cmd = full_check_command(repo, state_path, folded_base, plan, args.phase, args.ci_gate)
     result = drive_review(
         args.harness,
         repo,
         base,
         state_path,
-        check_cmd=args.check,
+        check_cmd=check_cmd,
         notes=notes,
         plan=plan,
         phase=args.phase,
@@ -768,8 +886,14 @@ def main(argv=None):
         resume=args.resume,
         findings_path=args.findings,
     )
-    credit = record_review_credit(result, repo, state_base_commit(state_path))
-    print(json.dumps({**result, "credit": credit}, indent=2))
+    reviewed_base = state_base_commit(state_path)
+    payload = dict(result)
+    if criteria is not None:
+        stage_opts = {"action": result, "review_model": args.review_model, "effort": args.effort,
+                      "agents_dir": args.agents_dir, "skip_permissions": args.skip_permissions}
+        payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, stage_opts)
+    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None)
+    print(json.dumps(payload, indent=2))
     return 0
 
 

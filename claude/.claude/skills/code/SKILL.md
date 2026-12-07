@@ -40,7 +40,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 1. **Modifiers**: `+fast` → pass `model: "haiku"`.
 
-2. **Plan file or pasted plan**: `rg -n '^## ' <plan>` lists every section; the plan is multi-phase when more than one `## Phase N:` section exists. Read it phase-scoped: the lines before the first `## Phase`, the phase's own section, and `## Testing Strategy` to the end, with `offset`/`limit`.
+2. **Plan file or pasted plan**: `rg -n '^## ' <plan>` lists every section; the plan is multi-phase when more than one `## Phase N:` section exists. Read it phase-scoped per `## Read the plan phase-scoped` in `~/.claude/skills/coder-core/SKILL.md`, with `offset`/`limit`.
 
    Before the first phase, run `python3 ~/.claude/scripts/code/coder_gate.py clear` to drop a gate a crashed run left behind.
 

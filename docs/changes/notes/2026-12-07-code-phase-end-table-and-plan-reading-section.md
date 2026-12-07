@@ -16,7 +16,7 @@ queue: ["157", "186"]
 
 ## Change
 
-`skills/code/SKILL.md`: the six-row phase-boundary decision becomes one line (block C after the last phase, else block B naming the next phase's gate condition); step 6 and the `## Reading a plan` section are cut, and step 2 names the three plan ranges; the repeated sign-off sub-bullet is cut. `phase-end-block.md` drops the decision-rule numbers, fills Risk from the phase's risk tag, and names its lists plan impacts. `coder-core` says plan impact. `_shared/plan-format.md` points at coder-core's phase-scoped rule.
+`skills/code/SKILL.md`: the six-row phase-boundary decision becomes one line (block C after the last phase, else block B naming the next phase's gate condition); step 6 and the `## Reading a plan` section are cut, and step 2 points at coder-core's phase-scoped rule; the repeated sign-off sub-bullet is cut. `phase-end-block.md` drops the decision-rule numbers, fills Risk from the phase's risk tag, and names its lists plan impacts. `coder-core` says plan impact, and its phase-scoped rule reads `## Testing Strategy` to the end of the file, so `## Plan Deviations` stays in range. `_shared/plan-format.md` points at coder-core's phase-scoped rule.
 
 ## Evidence
 

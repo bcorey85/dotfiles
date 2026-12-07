@@ -543,9 +543,9 @@ def plain_verification_item_warnings(lines, name="plan", first_line=1):
     """One `name:line: warning:` row for each top-level list item under Automated Verification that is not a checkbox,
     which automated_verification_rows reads as an open box."""
     return [
-        f"{name}:{first_line + index}: warning: list item `{line.strip()[:80]}` under `{AUTOMATED_HEADING}` is not a "
-        f"checkbox; it is read as an open `- [ ]` check. Write it as `- [ ] <check>` (or `- [ ] N/A — <reason>`), or "
-        f"move it out of the section"
+        f"{name}:{first_line + index}: warning: list item `{line.strip()[:80]}` under the Automated Verification "
+        f"heading is not a checkbox; it is read as an open `- [ ]` check. Write it as `- [ ] <check>` "
+        f"(or `- [ ] N/A — <reason>`), or move it out of the section"
         for index, line in verification_list_items(lines, name, first_line)
         if not AUTOMATED_ITEM.match(line)
     ]
@@ -568,8 +568,9 @@ def _refuse_misworded_heading(line, location):
 
 def verification_list_items(lines, name="plan", first_line=1, strict=False, phase=None):
     """(index, line) for each top-level list item under an Automated Verification heading of any level, checkbox or
-    not, in file order. The list ends at the next heading of its own level or a higher one, the next Success Criteria,
-    Automated Verification or Manual Verification heading, or a `---` rule. A heading that names automated
+    not, in file order. The list ends at the next heading of level 4 or higher up (or of its own level, when that is
+    deeper than 4), the next Success Criteria, Automated Verification or Manual Verification heading of any level, or a
+    `---` rule. A heading that names automated
     verification in other words raises PlanFormatError when `strict` is set (`name:line:`, then `Phase <phase>:` when
     given; `first_line` is the file line of lines[0]), because its items would otherwise be read as absent. A Manual
     Verification heading is never misworded."""
@@ -585,7 +586,7 @@ def verification_list_items(lines, name="plan", first_line=1, strict=False, phas
             if strict:
                 location = f"{name}:{first_line + index}" + (f": Phase {phase}" if phase else "")
                 _refuse_misworded_heading(line, location)
-            if open_level is not None and (level <= open_level or SUCCESS_GROUP_HEADING.match(line)):
+            if open_level is not None and (level <= max(open_level, 4) or SUCCESS_GROUP_HEADING.match(line)):
                 open_level = None
             continue
         if line.strip() == "---":

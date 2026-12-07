@@ -286,5 +286,20 @@ class ClosingPhaseTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stdout)
 
 
+class MiswordedHeadingTest(unittest.TestCase):
+    def test_a_misworded_verification_heading_exits_1_naming_the_phase(self):
+        misworded_plan = "# Plan\n\n## Phase 1: X\n\n#### Automated Tests Verification:\n\n- [ ] `true` exits 0\n"
+
+        with tempfile.TemporaryDirectory() as temp:
+            plan = pathlib.Path(temp) / "plan.md"
+            plan.write_text(misworded_plan)
+            finished = subprocess.run([sys.executable, str(SCRIPT), str(plan), "--repo", temp],
+                                      capture_output=True, text=True)
+
+        self.assertEqual(finished.returncode, 1, finished.stdout)
+        self.assertIn("Phase 1: heading `#### Automated Tests Verification:` is not a verification heading",
+                      finished.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

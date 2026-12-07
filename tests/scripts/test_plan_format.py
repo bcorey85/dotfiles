@@ -1278,7 +1278,8 @@ class AutomatedVerificationRowsTest(unittest.TestCase):
 
     def test_a_misworded_verification_heading_raises_with_its_file_line_and_the_expected_heading(self):
         for heading in ("#### Automated Verfication Steps (verif)", "#### Verification (automated)",
-                        "#### automated verification checks"):
+                        "#### automated verification checks", "##### Automated Verfication Steps (verif)",
+                        "### Verification (automated)"):
             with self.subTest(heading=heading):
                 lines = ["text", heading, "- [ ] a `x`"]
 

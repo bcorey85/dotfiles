@@ -15,7 +15,7 @@ test: "tests/scripts/test_plan_check.py::PlanCheckVerdictTest::test_items_under_
 ## Change
 
 `lib/plan_sections.py` `verification_list_items` opens the list at an `Automated Verification` heading of levels 1 to
-6. The list ends at a heading of its own level or higher, at the next Success Criteria, Automated or Manual
+6. The list ends at a heading of level 4 or its own level, whichever is deeper, or any higher one, at the next Success Criteria, Automated or Manual
 Verification heading, or at a `---` rule. With `strict`, a heading of any level that names automated verification in
 other words raises, and the row names the phase. `criteria_dry_run.py` now reads strictly and exits 1 on that error.
 

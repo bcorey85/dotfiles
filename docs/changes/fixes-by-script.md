@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1021 fix notes
+1022 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -20,9 +20,9 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
 | script/script-utils | 39 | 6 |
+| script/plan-format | 36 | 3 |
 | script/review-loop | 36 | 2 |
 | script/git-discipline-gate | 35 | 5 |
-| script/plan-format | 35 | 2 |
 | script/review-loop-gate | 35 | 0 |
 | script/coder-gate | 34 | 0 |
 | script/quality-check-cap | 25 | 0 |
@@ -30,13 +30,13 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-core | 24 | 24 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 2 |
+| script/verify-prep | 23 | 4 |
 | skill/code | 23 | 2 |
-| script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
 | script/shell-command | 21 | 2 |
 | skill/review | 20 | 2 |
 | script/code-review-start | 19 | 2 |
-| script/verify-log | 18 | 3 |
+| script/verify-log | 19 | 4 |
 | script/code-wait | 17 | 1 |
 | script/inline-interpreter-hint | 17 | 1 |
 | script/review-launch | 17 | 0 |

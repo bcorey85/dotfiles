@@ -111,9 +111,6 @@ def folder_of_plan_file(target, top):
     return target
 
 
-find_plan_in_dir = vc.raising_verify_error(plan_format.find_plan_in_dir)
-
-
 def ticket_only_steps(ticket_path, location_note=""):
     """The exit-4 steps that put a ticket at `ticket_path`, from queue items or from a tracker."""
     return ("no plan or task dir found. Ticket-only: when the ticket is one or more ~/agent-evals/queue items, run "
@@ -164,14 +161,15 @@ def resolve_inputs(target, ticket_file, top):
         return "flat", flat, flat, "legacy flat plan: it is both ticket and plan"
 
     task_dir = top / output
+    plan_folder = plan_format.PlanFolder.of(task_dir)
     try:
-        ticket = plan_format.ticket_beside(task_dir / plan_format.SPEC_FILE_NAME)
+        ticket = plan_folder.ticket
+        spec = plan_folder.plan
     except plan_format.PlanFormatError as error:
         raise vc.VerifyError(str(error)) from error
     if ticket is None:
         return plan_only_inputs(task_dir, output)
-    spec = find_plan_in_dir(task_dir)
-    if spec is None:
+    if not spec.is_file():
         return "dir", ticket, None, f"{task_dir.name} has no {plan_format.PLAN_NAMES_TEXT}: ticket-only (plan: none)"
     return "dir", ticket, spec, f"task dir {output}"
 
@@ -188,50 +186,36 @@ def plan_only_inputs(task_dir, output):
     return PLAN_ONLY_MODE, None, plan, f"plan-only task dir {output}: no ticket, criteria from {criteria_name}"
 
 
-def task_folder(ticket_path, plan_path):
-    """The folder holding the ticket, or the plan when the run has no ticket."""
-    return (ticket_path or plan_path).parent
-
-
 def read_criteria(mode, ticket_path, plan_path):
     """(counts, criteriaPath|None). Every source is parsed here so a bad file fails at prep; verify-log reads them
     again when it prints the checklist, so it keeps the counts, the ids, and the ticket labels and lines."""
-    criteria_path = None
-    candidate = task_folder(ticket_path, plan_path) / plan_format.CRITERIA_FILE_NAME
-    if mode in FOLDER_MODES and candidate.is_file():
-        criteria_path = str(candidate)
-
-    entries, manual_entries = [], []
-    if criteria_path is not None:
-        entries, manual_entries = vc.parse_criteria_file(candidate.read_text(), criteria_path)
-    ticket_entries, comment_entries = ticket_and_comment_entries(ticket_path, entries, candidate)
+    plan_folder = plan_format.PlanFolder.for_run(ticket_path, plan_path, mode in FOLDER_MODES)
+    criteria_path = plan_folder.criteria
+    try:
+        entries, manual_entries = plan_folder.criteria_entries
+        ticket_entries = plan_folder.labelled_criteria()
+        criteria_owner = plan_folder.owner()
+    except plan_format.PlanFormatError as error:
+        raise vc.VerifyError(str(error)) from error
+    comment_entries = []
+    if plan_folder.ticket_text is not None:
+        comment_entries = vc.branch_ticket_comments(plan_folder.ticket_text, str(ticket_path))
     labelled_entries = [*ticket_entries, *comment_entries]
-    counts = {"criteriaOwner": vc.branch_criteria_owner(ticket_path, plan_path),
+    counts = {"criteriaOwner": criteria_owner,
               "ticket": len(ticket_entries), "ticketLabels": [entry["label"] for entry in labelled_entries],
               "ticketLines": [f"{entry['label']}: {entry['text']}" for entry in labelled_entries],
               "criteriaFileIds": 0, "manualOnly": 0, "manualVerification": 0, "ids": []}
 
     if criteria_path is not None:
         if not entries and not manual_entries:
-            raise vc.VerifyError(plan_format.no_criteria_message(candidate))
+            raise vc.VerifyError(plan_format.no_criteria_message(criteria_path))
         counts["criteriaFileIds"] = len(entries) + len(manual_entries)
         counts["manualOnly"] = len(manual_entries)
         counts["ids"] = sorted({entry["id"] for entry in [*entries, *manual_entries]},
                                key=plan_format.criterion_id_order)
     if plan_path is not None:
         counts["manualVerification"] = len(vc.manual_items(plan_path.read_text(), str(plan_path)))
-    return counts, criteria_path
-
-
-def ticket_and_comment_entries(ticket_path, criteria_entries, criteria_path):
-    """(criteria, comments), each labelled. With no ticket the criteria are the criteria file's non-manual entries,
-    labelled by id, and there are no comments."""
-    if ticket_path is None:
-        return vc.branch_criteria_entries(None, None, criteria_entries, criteria_path), []
-    ticket_text = ticket_path.read_text()
-    ticket_entries = vc.branch_criteria_entries(ticket_text, str(ticket_path), criteria_entries, criteria_path)
-    comment_entries = vc.branch_ticket_comments(ticket_text, str(ticket_path))
-    return ticket_entries, comment_entries
+    return counts, None if criteria_path is None else str(criteria_path)
 
 
 def parse_numstat(raw):
@@ -406,7 +390,7 @@ def print_plan(context):
 def excluded_from_fingerprint(mode, ticket_path, plan_path, top):
     """The repo-relative task dir (the plan file itself in flat mode), or None for a ticket-only run."""
     if mode in FOLDER_MODES:
-        return script_utils.repo_relative(top, task_folder(ticket_path, plan_path))
+        return script_utils.repo_relative(top, plan_format.PlanFolder.for_run(ticket_path, plan_path).folder)
     if mode == "flat":
         return script_utils.repo_relative(top, plan_path)
     return None

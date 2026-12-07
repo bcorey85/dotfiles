@@ -436,10 +436,7 @@ def context_block(role, action, repo):
 def new_functions_block(repo, action):
     """The smell-reviewer's list of every function in a non-test file the change adds, under the rule-on-each line;
     "" when the change adds no such file."""
-    reviewed = set(action["files"])
-    change_scope = base_scope(repo, action["base_commit"])
-    new_files = sorted(path for path, entry in change_scope.items()
-                       if entry[1] in NEW_FILE_STATUSES and path in reviewed and not source_paths.is_test_path(path))
+    new_files = [path for path in action["new_files"] if not source_paths.is_test_path(path)]
     read = shape_clones.read_path_functions(repo, new_files)
     functions = sorted(read.shapes, key=shape_clones.function_key)
     lines = [f"- {function.path}:{function.first_line} {function.name}" for function in functions]

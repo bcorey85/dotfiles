@@ -15,7 +15,7 @@ queue: "255"
 
 ## Change
 
-review_loop_plan.role_review_prompt adds, for the smell-reviewer, a list of every function in the non-test files the change adds (path:line name, read by shape_clones.read_path_functions) under a rule-on-each line. A diff with no new file adds nothing. The nearest-functions catalog that once reached this prompt was lost when the old review loop was deleted.
+review_loop_plan.role_review_prompt adds, for the smell-reviewer, a list of every function in the non-test files the change adds (path:line name, read by shape_clones.read_path_functions) under a rule-on-each line. The new files come from the review action's `new_files`, the list the loop already keeps in `state["diff"]`. A diff with no new file adds nothing. The nearest-functions catalog that once reached this prompt was lost when the old review loop was deleted.
 
 ## Evidence
 

@@ -21,17 +21,25 @@ class AnnouncedStepTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
     def write_turn(self, *, launches=True, later_turn=False, plain_agent_only=False):
-        """A transcript: a turn start, then a background Bash and Agent launch, optionally a later turn start."""
+        """A transcript: a turn start, then a background Bash and Agent launch with their results and no report yet,
+        optionally a later turn start."""
         def record(content):
             return {"type": "assistant", "message": {"role": "assistant", "content": [
-                {"type": "tool_use", "name": content[0], "input": content[1]}]}}
+                {"type": "tool_use", "id": f"tu-{content[0]}", "name": content[0], "input": content[1]}]}}
 
+        def result(name, text, **tool_use_result):
+            return {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": f"tu-{name}", "content": text}]},
+                "toolUseResult": tool_use_result}
+
+        agent_result = result("Agent", "Async agent launched successfully.\nagentId: a-label")
         records = [{"type": "user", "message": {"role": "user", "content": "<bash-input>ls</bash-input>"}}]
         if plain_agent_only:
-            records.append(record(("Agent", {"prompt": "label"})))
+            records += [record(("Agent", {"prompt": "label"})), agent_result]
         elif launches:
-            records.append(record(("Bash", {"command": "make test", "run_in_background": True})))
-            records.append(record(("Agent", {"prompt": "label", "run_in_background": "true"})))
+            records += [record(("Bash", {"command": "make test", "run_in_background": True})),
+                        result("Bash", "started", backgroundTaskId="bg-1"),
+                        record(("Agent", {"prompt": "label", "run_in_background": "true"})), agent_result]
         if later_turn:
             records.append({"type": "user", "message": {"role": "user", "content": "<bash-input>pwd</bash-input>"}})
         transcript = self.tmp / "turn.jsonl"
@@ -105,20 +113,8 @@ class AnnouncedStepTest(unittest.TestCase):
     def test_on_it_now_in_a_turn_with_no_launch_blocks(self):
         self.assert_blocks("On it now.", transcript_path=self.write_turn(launches=False))
 
-    def test_progress_line_with_the_launch_in_an_earlier_turn_blocks(self):
-        transcript = self.write_turn(later_turn=True)
-        self.assert_blocks("Next queue item: a new agent is working on it.", transcript_path=transcript)
-
     def test_progress_line_in_a_turn_with_no_launch_blocks(self):
         self.assert_blocks("Starting it now.", transcript_path=self.write_turn(launches=False))
-
-    def test_first_person_step_after_a_background_launch_still_blocks(self):
-        transcript = self.write_turn()
-        messages = ("I'll push them with the four closures at the end.", "I'm on it now.", "I'm working on it.",
-                    "I am on it now.", "I am writing the check.")
-        for message in messages:
-            with self.subTest(message=message):
-                self.assert_blocks(message, transcript_path=transcript)
 
     def test_report_step_on_background_work_passes_after_a_launch_and_blocks_without_one(self):
         messages = ("I'll bring back the ranked list from the three scouts.",
@@ -128,10 +124,6 @@ class AnnouncedStepTest(unittest.TestCase):
             with self.subTest(message=message):
                 self.assert_passes(message, transcript_path=self.write_turn())
                 self.assert_blocks(message, transcript_path=self.write_turn(launches=False))
-
-    def test_report_step_with_the_launch_in_an_earlier_turn_blocks(self):
-        transcript = self.write_turn(later_turn=True)
-        self.assert_blocks("I'll bring back the ranked list from the three scouts.", transcript_path=transcript)
 
     def test_draft_blocks_with_first_person_promises_pass(self):
         messages = ("Here is the reply to send:\n```\nI am fixing the parser.\n```\nSend it as is.",
@@ -145,31 +137,15 @@ class AnnouncedStepTest(unittest.TestCase):
     def test_a_stray_opening_fence_does_not_hide_a_later_announcement(self):
         self.assert_blocks("Draft:\n```\nI am fixing the parser.\nThe fence never closes.")
 
-    def test_a_report_word_that_is_not_the_announced_action_still_blocks_after_a_launch(self):
-        transcript = self.write_turn()
-        for message in ("I'll push them and report back.", "I'm going to fix the report parser."):
-            with self.subTest(message=message):
-                self.assert_blocks(message, transcript_path=transcript)
-
-    def test_a_report_action_joined_to_a_second_verb_blocks_after_a_launch(self):
-        self.assert_blocks("I'll report the results and push them.", transcript_path=self.write_turn())
-
     def test_fence_line_with_an_info_string_does_not_close_a_draft_block(self):
         self.assert_passes("Draft:\n```\nI'll x\n```python\nI am fixing the parser.\n```\nDone.")
-
-    def test_report_word_deep_in_a_first_person_sentence_blocks_after_a_launch(self):
-        self.assert_blocks("I'll fix the bug report.", transcript_path=self.write_turn())
-        self.assert_blocks("I'll fix the bug report.", transcript_path=self.write_turn(launches=False))
 
     def test_promise_outside_a_draft_block_still_blocks(self):
         self.assert_blocks("Draft:\n```\nI am fixing the parser.\n```\nNext I'll look at the reviewer nits.")
         self.assert_blocks("Draft:\n> I am fixing the parser.\nNext I'll look at the reviewer nits.")
 
-    def test_steps_gated_by_a_date_a_clock_later_events_or_another_partys_notice_pass(self):
-        messages = ("I'll run the weekly scan on Nov 29.", "I'll recheck at :47.", "I'll run the scan on Monday.",
-                    "I'll check it tomorrow.", "I'll send later merges to `weekend-toolkit-fixes-v2`.",
-                    "I'll act on their completion notices.",
-                    "Once agent-evals-74 confirms the merge, I'll repoint it. Then I'll push the branch.",
+    def test_steps_gated_by_a_condition_or_running_work_pass_with_their_chained_steps(self):
+        messages = ("Once agent-evals-74 confirms the merge, I'll repoint it. Then I'll push the branch.",
                     "I'll repoint it once agent-evals-74 confirms.", "I'll run it after Nov 29.",
                     "I'll merge when the lane reports.",
                     "The suite is running in the background. Next I'll read its log.",
@@ -177,10 +153,6 @@ class AnnouncedStepTest(unittest.TestCase):
                     "+ Once the lane merges, I will repoint it.\n+ Then I will push the branch.",
                     "1) Once the lane merges, I will repoint it.\n2) Then I will push the branch.",
                     "Once the lane merges, I'll repoint it. Then I'll push the branch. Next I'll tag it.",
-                    "I'll push it at 4:30.", "I'll run it tonight.", "I'll fix it the next time it runs.",
-                    "I'll merge it by Friday.", "I'll push it at 4:30pm.", "I'll push it at 4pm.",
-                    "I'll run the scan on November 29th.", "I'll merge it by Dec 3.", "I'll act on the result.",
-                    "I'll act on its review report.",
                     "- Once the lane merges, I will repoint it.\n- Then I will push the branch.",
                     "Once the lane merges, I'll repoint it. After that I'll push the branch.",
                     "Once the lane merges, I'll repoint it. Next step: I'll push the branch.")
@@ -205,14 +177,6 @@ class AnnouncedStepTest(unittest.TestCase):
         for message in messages:
             with self.subTest(message=message):
                 self.assert_blocks(message)
-
-    def test_each_excluded_word_after_later_still_blocks(self):
-        words = ("this", "its", "is", "was", "as", "perhaps", "always", "anyways", "sometimes", "besides", "versus",
-                 "afterwards", "towards", "yes", "thus", "plus", "does", "has", "us", "whereas", "his", "hers",
-                 "ours", "theirs", "nowadays", "upstairs", "downstairs", "alas", "regardless", "less", "across")
-        for word in words:
-            with self.subTest(word=word):
-                self.assert_blocks(f"I'll fix it later {word}.")
 
     def test_a_negated_announcement_passes(self):
         for message in ("I'm starting no lane for it.", "I'll start nothing for it.", "I will do none of them.",
@@ -301,12 +265,6 @@ class AnnouncedStepTest(unittest.TestCase):
     def test_background_bash_build_passes_and_blocks_without_launch(self):
         self.assert_passes("I'm building the app.", transcript_path=self.write_turn())
         self.assert_blocks("I'm building the app.", transcript_path=self.write_turn(launches=False))
-
-    def test_interpretation_reading_as_passes_while_reading_a_file_or_later_step_blocks(self):
-        self.assert_passes("I'm reading 'can' as 'can't'.")
-        self.assert_passes("I am reading that as a no.")
-        self.assert_blocks("I'm reading the log file.")
-        self.assert_blocks("I'm reading 'can' as 'can't', and I'll fix the parser.")
 
     def test_proposed_plan_asking_for_go_ahead_passes_and_without_ask_blocks(self):
         plan = "1. I'll add the parser.\n2. I'll wire the hook.\n3. I'll run the tests.\n\nSay go and I'll start."

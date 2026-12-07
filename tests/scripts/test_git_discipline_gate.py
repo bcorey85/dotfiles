@@ -953,7 +953,8 @@ PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last rev
 
 class PushReviewedTreeTest(GateCaseBase):
     """Rule 8: a push or a new pull request passes only when the repo's HEAD code matches a recorded review credit,
-    notes paths left out; a repo with no credit passes."""
+    notes paths left out. In a repo with no credit row, the gate refuses a push or pull request that adds code,
+    through review_credit.unreviewed_push (the decision push_branch uses); an unreadable base passes."""
 
     def setUp(self):
         super().setUp()

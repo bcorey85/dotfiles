@@ -7,7 +7,7 @@ generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-06T23:58:42-06:0
 seq: 44
 kind: "user-rule"
 components: ["agent/code-reviewer", "agent/test-reviewer", "agent/test-intent-reviewer", "agent/smell-reviewer", "shared/severity-core"]
-evidence: ["user rule", "replay bench"]
+evidence: ["user rule", "bench"]
 watches: []
 test: ""
 asked: "2026-12-06: install the unified reviewer severity rubric that passed the blind bench, one read line per reviewer, old severity prose left in place until the next bench ends"
@@ -17,7 +17,7 @@ unmeasured: "The four read lines: the rule meter has no scenario that grades a w
 ## Change
 
 - New `skills/_shared/severity-core.md` (gate, impact bar, three-level ladder, routing, consumer mapping) and `skills/_shared/severity-packs/{code,test,smell}.md`, copied verbatim from the bench kit (draft v3).
-- One read line in `agents/code-reviewer.md` (code pack), `agents/test-reviewer.md` and `agents/test-intent-reviewer.md` (test pack), `agents/smell-reviewer.md` (smell pack), and in their opencode ports.
+- One read line in `agents/code-reviewer.md` (code pack, plus the smell pack for its `[smell]` findings), `agents/test-reviewer.md` and `agents/test-intent-reviewer.md` (test pack), `agents/smell-reviewer.md` (smell pack), and in their opencode ports (the opencode code-reviewer hands structure to smell-reviewer, so it reads the code pack only). test-intent-reviewer tags by the test pack's `tags` line, since its report uses CULL and WEAK sections.
 - The old severity prose in the agents, `reviewer-calibration.md` and `close-branch` stays until the next bench ends.
 
 ## Evidence

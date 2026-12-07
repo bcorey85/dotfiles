@@ -136,13 +136,14 @@ def verification_item_problem(line, repo_dir):
             f"(it starts with {', '.join(start_words)})")
 
 
-def phase_verification_rows(plan_lines, section, closing, plan_name):
+def phase_verification_rows(plan_lines, section, closing, plan_name, phase_id):
     # (index, line) of the checkbox items to check in one phase section, indexes relative to the section. A closing
     # phase has no Automated Verification heading, so every checkbox line in it counts.
     section_lines = plan_lines[section["start"]:section["end"]]
     if closing:
         return [(index, line) for index, line in enumerate(section_lines) if plan_format.AUTOMATED_ITEM.match(line)]
-    return plan_format.automated_verification_rows(section_lines, plan_name, section["start"] + 1, strict=True)
+    return plan_format.automated_verification_rows(section_lines, plan_name, section["start"] + 1, strict=True,
+                                                phase=phase_id)
 
 
 def verification_format_failure(plan_lines, plan_name, repo_dir, entries):
@@ -159,7 +160,7 @@ def verification_format_failure(plan_lines, plan_name, repo_dir, entries):
             continue
 
         try:
-            rows = phase_verification_rows(plan_lines, section, entry["closing"], plan_name)
+            rows = phase_verification_rows(plan_lines, section, entry["closing"], plan_name, entry["number"])
         except plan_format.PlanFormatError as error:
             problems.append(str(error))
             continue

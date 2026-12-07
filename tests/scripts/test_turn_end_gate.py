@@ -1,4 +1,4 @@
-"""Checks for staged_claim_gate.py, the Stop and SubagentStop hook that blocks a final message saying files are
+"""Checks for turn_end_gate.py, the Stop and SubagentStop hook that blocks a final message saying files are
 staged when the index does not hold them."""
 import contextlib
 import importlib.util
@@ -15,7 +15,7 @@ from unittest import mock
 
 import toolkit_paths
 
-SCRIPT = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
+SCRIPT = toolkit_paths.GATES_DIR / "turn_end_gate.py"
 
 
 def git(repo, *arguments):
@@ -446,7 +446,7 @@ class StagedClaimGateTest(GateRepoCase):
 
         self.assertEqual(decision["decision"], "block")
         self.assertIn("git diff --cached --name-only", decision["reason"])
-        self.assertIn("staged-claim-gate: announced_step skipped: RuntimeError: boom", errors)
+        self.assertIn("turn-end-gate: announced_step skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_the_staged_claim_check_keeps_the_announced_reason(self):
         gate = self.load_gate()
@@ -458,7 +458,7 @@ class StagedClaimGateTest(GateRepoCase):
         self.assertEqual(decision["decision"], "block")
         self.assertIn(gate.announced_step.REASON, decision["reason"])
         self.assertIn('Flagged line: "Next I\'ll look at the nits."', decision["reason"])
-        self.assertIn("staged-claim-gate: staged_claim_reason skipped: RuntimeError: boom", errors)
+        self.assertIn("turn-end-gate: staged_claim_reason skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_the_permission_check_keeps_the_staged_claim_reason(self):
         gate = self.load_gate()
@@ -468,7 +468,7 @@ class StagedClaimGateTest(GateRepoCase):
             decision, errors = self.run_main(gate, hook)
 
         self.assertIn("git diff --cached --name-only", decision["reason"])
-        self.assertIn("staged-claim-gate: permission_question skipped: RuntimeError: boom", errors)
+        self.assertIn("turn-end-gate: permission_question skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_the_fork_review_check_keeps_the_staged_claim_reason(self):
         gate = self.load_gate()
@@ -479,17 +479,17 @@ class StagedClaimGateTest(GateRepoCase):
 
         self.assertEqual(decision["decision"], "block")
         self.assertIn("git diff --cached --name-only", decision["reason"])
-        self.assertIn("staged-claim-gate: fork_review skipped: RuntimeError: boom", errors)
+        self.assertIn("turn-end-gate: fork_review skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_main_exits_zero_and_names_the_gate_on_stderr(self):
         result = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("staged-claim-gate: skipped:", result.stderr)
+        self.assertIn("turn-end-gate: skipped:", result.stderr)
 
     def load_gate(self):
         sys.path.insert(0, str(toolkit_paths.GATES_DIR))
         self.addCleanup(sys.path.remove, str(toolkit_paths.GATES_DIR))
-        spec = importlib.util.spec_from_file_location("staged_claim_gate_under_test", SCRIPT)
+        spec = importlib.util.spec_from_file_location("turn_end_gate_under_test", SCRIPT)
         gate = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(gate)
         return gate

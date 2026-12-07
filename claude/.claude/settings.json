@@ -550,7 +550,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/staged_claim_gate.py"
+            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/turn_end_gate.py"
           }
         ]
       },
@@ -573,7 +573,7 @@
           },
           {
             "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/staged_claim_gate.py"
+            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/turn_end_gate.py"
           }
         ]
       },
@@ -771,5 +771,10 @@
   "editorMode": "normal",
   "inputNeededNotifEnabled": false,
   "agentPushNotifEnabled": true,
-  "skipAutoPermissionPrompt": true
+  "skipAutoPermissionPrompt": true,
+  "autoMode": {
+    "allow": [
+      "Running python3 ~/.claude/scripts/tools/merge_gate.py or land_lane.py on a dotfiles or agent-evals worktree, including after a cd into ~/dotfiles or ~/agent-evals: the user approved landing green lanes this way"
+    ]
+  }
 }

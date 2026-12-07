@@ -257,7 +257,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
 
         self.assertNotEqual(ver["next"].get("reason"), "stray_files")
         self.assertEqual(ver["reverted_outside_scope"], [])
-        self.assertEqual(ver["kept_test_files"], ["tests/test_app.py", "tests/test_new.py"])
+        self.assertEqual(ver["kept_grown_files"], ["tests/test_app.py", "tests/test_new.py"])
         self.assertTrue(os.path.exists(os.path.join(repo, "tests/test_new.py")))
         with open(state, encoding="utf-8") as handle:
             scope = json.load(handle)["scope_files"]
@@ -302,6 +302,51 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(ver["reverted_outside_scope"], ["tests/__init__.py"])
         self.assertTrue(os.path.exists(os.path.join(repo, "tests/__init__.py")))
+
+    def test_put_back_stray_takes_the_in_scope_edits_that_call_it_along(self):
+        root, repo = self.make_repo()
+        broken = "def add(a, b):\n    return a - b\n"
+        write_text(os.path.join(repo, "app.py"), broken)
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "from other import plus\n\ndef add(a, b):\n    return plus(a, b)\n")
+        write_text(os.path.join(repo, "other.py"), "def plus(a, b):\n    return a + b\n")
+        write_text(os.path.join(repo, "moved.py"), "def plus(a, b):\n    return a + b\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "stray_files")
+        self.assertEqual(ver["reverted_outside_scope"], ["other.py"])
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), broken)
+        self.assertFalse(os.path.exists(os.path.join(repo, "moved.py")))
+        self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
+
+    def test_put_back_pass_unstages_a_move_the_pass_staged(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        subprocess.run(["git", "-C", repo, "mv", "other.py", "moved.py"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "stray_files")
+        staged = subprocess.run(
+            ["git", "-C", repo, "diff", "--cached", "--name-only"], capture_output=True, text=True, check=True
+        )
+        self.assertEqual(staged.stdout, "")
+        self.assertTrue(os.path.exists(os.path.join(repo, "other.py")))
+        self.assertFalse(os.path.exists(os.path.join(repo, "moved.py")))
 
     def test_round_one_fix_outside_the_diff_survives_round_two(self):
         root, repo = self.make_repo()

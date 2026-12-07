@@ -1,4 +1,4 @@
-"""The closing permission question of a final message, for the Stop hook in staged_claim_gate.py.
+"""The closing permission question of a final message, for the Stop hook in turn_end_gate.py.
 
 A message ends on a permission question when its last 400 characters (counted after quoted questions are dropped)
 hold a question that asks to go on: `want me to`, `do you want that|this|it|them|those|these ...`, `shall I`,
@@ -38,14 +38,14 @@ neither is `to` after try, start, begin, need, have or going), is one to ask and
 A span in backticks or double quotes (straight or curly) on one line whose whole text is one permission
 question is dropped first (`message_text.without_quoted_spans`): a question cited as an example is no question asked.
 
-A reply to a user prompt that asks a question passes (`answers_users_question`): the answer stands, offer and all. The
+A reply to a user prompt that asks a question passes (`asks_a_question`): the answer stands, offer and all. The
 prompt asks when the user's own words hold a `?` or open on a question word, and do not open on a request such as `can
 you` or `please`. A transcript that cannot be read gives no prompt, so the message is judged alone.
 """
 import re
 
 from message_text import without_quoted_spans
-from user_prompts import latest_prompt, user_words
+from user_prompts import user_words
 
 PERMISSION_QUESTION = re.compile(
     r"\b(?P<opening>(?:do you |would you )?want me to|do you want (?:that|this|it|them|those|these)(?: to)?|shall I|"
@@ -137,16 +137,6 @@ def asks_a_question(prompt):
     if REQUEST_OPENING.match(words):
         return False
     return "?" in words or bool(QUESTION_OPENING.match(words))
-
-
-def answers_users_question(transcript_path):
-    """Whether the newest prompt the user typed asks a question; False when the transcript cannot be read."""
-    if not transcript_path:
-        return False
-    prompt = latest_prompt(transcript_path)
-    if prompt is None:
-        return False
-    return asks_a_question(prompt)
 
 
 def names_rule_reserved_decision(message):

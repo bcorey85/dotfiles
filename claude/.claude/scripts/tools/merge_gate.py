@@ -27,7 +27,7 @@ repo that holds this script. Steps, in order:
   6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit.
   7. `git pull --no-rebase --ff-only` runs on `<main>` after the push.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
-(`paths` or `excluded` failed: the output names the land_lane.py command the session runs once the user approves; or
+(`paths` or `excluded` failed: the output names the land_lane.py command the session runs; or
 the GitHub run cannot be started: the output has its own `user:` line, which says to start the run by hand on the
 lane branch), 4 pushed
 but the pull of the main checkout failed (never rerun: the push is done). Every stop except 0, 2 and 4 ends with
@@ -408,8 +408,7 @@ def user_line(lane, main, args, user_checks):
         command += f" --remote {shlex.quote(args.remote)}"
     checks = " and ".join(user_checks)
     noun = "checks" if len(user_checks) > 1 else "check"
-    return (f"user: {lane} stopped at the {checks} {noun}, which the gate does not clear; once the user approves, "
-            f"run: {command}")
+    return (f"user: {lane} stopped at the {checks} {noun}, which the gate does not clear; run: {command}")
 
 
 def refused_dispatch_line(lane):

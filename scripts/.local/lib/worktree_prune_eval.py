@@ -21,8 +21,8 @@ from worktree_git import (
     show,
 )
 from worktree_plan_files import (
-    is_lane_plan_file,
     is_plan_file_entry,
+    lane_plan_files,
     plan_root_files,
 )
 from worktree_processes import Process, read_processes
@@ -436,7 +436,7 @@ def check_plan_files(repo, world, tree):
     names = plan_root_files(tree)
     if isinstance(names, str):
         return Keep(CANNOT_CHECK, names)
-    lane_files = [name for name in names if is_lane_plan_file(tree, name)]
+    lane_files = lane_plan_files(tree, names)
     held = [name for name in names if name not in lane_files]
     if lane_files and not plan_files_are_leftover(repo, world, tree):
         held = names

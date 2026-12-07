@@ -7,6 +7,9 @@ Nested Agent calls in a fork return at once, and a fork that ends its turn hands
 `agent` waits for the subagent's transcript to finish and prints its hand-back report, only a report no earlier wait
 printed: a resumed agent's old report is not printed again.
 Each call waits at most WAIT_SECONDS, then says to run the same command again.
+After a coder's report it prints one more line group: `PLAN-IMPACT-RECORDS: <json>` when the report's plan impact
+reads, `PLAN-IMPACT-REFUSED:` with the fixed form and a SendMessage step when it does not and the coder was not asked
+before, and `PLAN-IMPACT-STOP:` when it still does not after the coder was asked once.
 """
 
 import datetime
@@ -19,6 +22,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / "lib")]
 import code_run_names
 import loop_transcript
+import plan_impact
 import process_group
 import script_utils
 import session_registry
@@ -34,6 +38,9 @@ SETTLE_SECONDS = 3
 SETTLE_POLL_SECONDS = 0.25
 STILL_WORKING = "Still working. Run the same command again."
 NO_REPORT = "The agent finished with no report."
+PLAN_IMPACT_REFUSED = "PLAN-IMPACT-REFUSED:"
+PLAN_IMPACT_STOP = "PLAN-IMPACT-STOP:"
+PLAN_IMPACT_ASKED_KEY = "plan_impact_asked"
 AGENT_ID = re.compile(r"a[0-9a-f]{16}")
 AGENT_ID_FORM = "the agentId an Agent call returned: `a` and 16 hex digits"
 PHASE_DIR_NAME = "code-phase"
@@ -85,6 +92,29 @@ def settled_agent_read(transcript):
     return reads[-1]
 
 
+def is_coder_transcript(transcript):
+    agent_type = loop_transcript.agent_meta(transcript).get("agentType")
+    return isinstance(agent_type, str) and bool(script_utils.CODERS.match(agent_type))
+
+
+def plan_impact_lines(agent_id, transcript, report, asked):
+    """(the lines to print after a coder's report, whether the coder has now been asked for its plan impact)."""
+    try:
+        records = plan_impact.read(report)
+    except plan_impact.PlanImpactFormatError as error:
+        if asked:
+            stop = (f"{PLAN_IMPACT_STOP} coder {agent_id} was asked once and its report still holds no plan impact "
+                    f"in the fixed form ({error}). Report: {transcript}. No plan impact was recorded. STOP with "
+                    f"this line and dispatch no coder on it.")
+            return [stop], True
+        refusal = f"{PLAN_IMPACT_REFUSED} {error}"
+        send = (f"SendMessage agent {agent_id} the lines above, from `{PLAN_IMPACT_REFUSED}` on, and ask for its "
+                f"plan impact in that form; then run `python3 {pathlib.Path(__file__).resolve()} agent "
+                f"{agent_id}` again.")
+        return [refusal, *plan_impact.FIXED_FORM.splitlines(), plan_impact.FIXED_FORM_RULE, send], True
+    return [plan_impact.records_line(records)], False
+
+
 def report_of(read):
     """The message of the last hand-back call a hook did not deny, else the last text, else ''."""
     return read.handback_message or read.last_text or ""
@@ -104,7 +134,10 @@ def printed_report_file(agent_id):
 
 
 def printed_report(agent_id):
-    """{"agent_id", "line", "time"} of the report an earlier wait printed for this agent, {} when none."""
+    """{"agent_id", "line", "time", "plan_impact_asked"} of the report an earlier wait printed for this agent,
+    {} when none.
+
+    A record with no `plan_impact_asked` reads as False."""
     record_file = printed_report_file(agent_id)
     if not record_file.is_file():
         return {}
@@ -112,16 +145,18 @@ def printed_report(agent_id):
         record = json.loads(record_file.read_text())
         record["line"] = int(record["line"])
         record["time"] = str(record["time"])
+        record[PLAN_IMPACT_ASKED_KEY] = bool(record.get(PLAN_IMPACT_ASKED_KEY, False))
     except (ValueError, KeyError, TypeError) as error:
-        sys.exit(f"code_wait: {record_file} is not the {{\"agent_id\", \"line\", \"time\"}} JSON object this wait "
-                 f"writes ({error!r}); delete it and run this wait again")
+        sys.exit(f"code_wait: {record_file} is not the {{\"agent_id\", \"line\", \"time\", "
+                 f"\"plan_impact_asked\"}} JSON object this wait writes ({error!r}); delete it and run this wait again")
     return record
 
 
-def record_printed_report(agent_id, line):
+def record_printed_report(agent_id, line, plan_impact_asked=False):
     record_file = printed_report_file(agent_id)
     record_file.parent.mkdir(parents=True, exist_ok=True)
-    record = {"agent_id": agent_id, "line": line, "time": datetime.datetime.now().isoformat(timespec="seconds")}
+    record = {"agent_id": agent_id, "line": line, "time": datetime.datetime.now().isoformat(timespec="seconds"),
+              PLAN_IMPACT_ASKED_KEY: plan_impact_asked}
     script_utils.write_text_atomically(record_file, json.dumps(record) + "\n")
 
 
@@ -189,7 +224,12 @@ def wait_agent(agent_id):
         print(f"{NO_REPORT} Transcript: {transcript}")
         return 0
     print(report)
-    record_printed_report(agent_id, report_line(read))
+    asked = printed.get(PLAN_IMPACT_ASKED_KEY, False)
+    if is_coder_transcript(transcript):
+        lines, asked = plan_impact_lines(agent_id, transcript, report, asked)
+        for line in lines:
+            print(line)
+    record_printed_report(agent_id, report_line(read), asked)
     return 0
 
 

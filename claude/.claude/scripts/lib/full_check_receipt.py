@@ -18,8 +18,8 @@ Every row carries the `run_id` of one run and a `kind`:
             `...; not verified: <reason>` and unsatisfied), or a caller or the suites-on-GitHub setting turned the check
             off (`not run (skipped by the caller)`, `not run (skipped by the suites-on-GitHub setting)`); a runner
             summary that reports failures voids an exit 0),
-            skipped (present, true, only on a run the caller or the setting turned off; the review loop's hand-back gate
-            alone accepts such a receipt, so every other reader treats it as not run:
+            skipped (present, true, only on a run the caller or the setting turned off; the review loop
+            (review_driver, review_core) alone accepts such a receipt, so every other reader treats it as not run:
             SKIPPED_PROBLEM), skipped_by (`setting` on a
             skipped run the suites-on-GitHub setting turned off, absent on a caller's skip: SETTING_SKIPPED_PROBLEM),
             tree (the tree fingerprint after the check and its rewrites: the `tree:` line full_check prints), head (the

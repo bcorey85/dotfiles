@@ -119,8 +119,7 @@ An unreachable path is not a finding at all.
 [file:line — issue — the question the human has to answer — change: the one edit an `accepted` answer makes]
 
 ### Plan impact
-[`PLAN-IMPACT:` findings.]
-[Never auto-fixed; the loop scans the prefix. Omit when empty.]
+[A finding whose fix changes the plan, in the fixed `PLAN-IMPACT:` block (assumed, found, changes, acceptance_criteria, cause, optional kind); in JSON output, the finding's `plan_impact` object. Omit when empty.]
 
 ### Nit
 [One combined line. Never fixed, never re-raised. Omit when empty.]

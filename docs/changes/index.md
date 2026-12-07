@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1521 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1522 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [loop_transcript loses its review-loop ledger code](notes/2026-12-06-loop-transcript-loses-its-review-loop-ledger-code.md).
+Latest change: 2026-12-06, [The Stop gate is renamed turn_end_gate.py](notes/2026-12-06-the-stop-gate-is-renamed-turn-end-gate-py.md).
 
 ## Top gains
 

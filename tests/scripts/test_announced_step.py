@@ -1,4 +1,4 @@
-"""Checks for the announced-step reason of staged_claim_gate.py: a main-session turn that ends saying it will do, or is
+"""Checks for the announced-step reason of turn_end_gate.py: a main-session turn that ends saying it will do, or is
 doing, a step it has not started is sent back once."""
 import json
 import os
@@ -11,7 +11,7 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
+SCRIPT = toolkit_paths.GATES_DIR / "turn_end_gate.py"
 REASON_START = "Your message says you will do, or are doing, a step"
 
 

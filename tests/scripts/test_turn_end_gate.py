@@ -1,4 +1,4 @@
-"""Checks for staged_claim_gate.py, the Stop and SubagentStop hook that blocks a final message saying files are
+"""Checks for turn_end_gate.py, the Stop and SubagentStop hook that blocks a final message saying files are
 staged when the index does not hold them."""
 import contextlib
 import importlib.util
@@ -15,7 +15,7 @@ from unittest import mock
 
 import toolkit_paths
 
-SCRIPT = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
+SCRIPT = toolkit_paths.GATES_DIR / "turn_end_gate.py"
 
 
 def git(repo, *arguments):
@@ -446,7 +446,7 @@ class StagedClaimGateTest(GateRepoCase):
 
         self.assertEqual(decision["decision"], "block")
         self.assertIn("git diff --cached --name-only", decision["reason"])
-        self.assertIn("staged-claim-gate: announced_step skipped: RuntimeError: boom", errors)
+        self.assertIn("turn-end-gate: announced_step skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_the_staged_claim_check_keeps_the_announced_reason(self):
         gate = self.load_gate()
@@ -458,7 +458,7 @@ class StagedClaimGateTest(GateRepoCase):
         self.assertEqual(decision["decision"], "block")
         self.assertIn(gate.announced_step.REASON, decision["reason"])
         self.assertIn('Flagged line: "Next I\'ll look at the nits."', decision["reason"])
-        self.assertIn("staged-claim-gate: staged_claim_reason skipped: RuntimeError: boom", errors)
+        self.assertIn("turn-end-gate: staged_claim_reason skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_the_permission_check_keeps_the_staged_claim_reason(self):
         gate = self.load_gate()
@@ -468,7 +468,7 @@ class StagedClaimGateTest(GateRepoCase):
             decision, errors = self.run_main(gate, hook)
 
         self.assertIn("git diff --cached --name-only", decision["reason"])
-        self.assertIn("staged-claim-gate: permission_question skipped: RuntimeError: boom", errors)
+        self.assertIn("turn-end-gate: permission_question skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_the_fork_review_check_keeps_the_staged_claim_reason(self):
         gate = self.load_gate()
@@ -479,17 +479,17 @@ class StagedClaimGateTest(GateRepoCase):
 
         self.assertEqual(decision["decision"], "block")
         self.assertIn("git diff --cached --name-only", decision["reason"])
-        self.assertIn("staged-claim-gate: fork_review skipped: RuntimeError: boom", errors)
+        self.assertIn("turn-end-gate: fork_review skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_main_exits_zero_and_names_the_gate_on_stderr(self):
         result = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("staged-claim-gate: skipped:", result.stderr)
+        self.assertIn("turn-end-gate: skipped:", result.stderr)
 
     def load_gate(self):
         sys.path.insert(0, str(toolkit_paths.GATES_DIR))
         self.addCleanup(sys.path.remove, str(toolkit_paths.GATES_DIR))
-        spec = importlib.util.spec_from_file_location("staged_claim_gate_under_test", SCRIPT)
+        spec = importlib.util.spec_from_file_location("turn_end_gate_under_test", SCRIPT)
         gate = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(gate)
         return gate
@@ -831,6 +831,30 @@ class StopBlockOutputTest(GateRepoCase):
         decision = json.loads(self.run_gate("The files are staged.", event="SubagentStop", cwd=self.repo))
         self.assertEqual(decision["decision"], "block")
         self.assertNotIn("systemMessage", decision)
+
+
+class OldNameShimTest(GateRepoCase):
+    """settings.json still names staged_claim_gate.py; it must behave exactly as turn_end_gate.py."""
+
+    SHIM = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
+
+    def run_script(self, script):
+        payload = {"hook_event_name": "Stop", "cwd": "/tmp", "last_assistant_message": "I will run the suite now.",
+                   "transcript_path": ""}
+        finished = subprocess.run([sys.executable, str(script)], input=json.dumps(payload), capture_output=True,
+                                  text=True, cwd=str(self.tmp))
+        self.assertEqual((finished.returncode, finished.stderr), (0, ""))
+        return finished.stdout
+
+    def test_the_shim_blocks_exactly_as_the_gate_does(self):
+        expected = self.run_script(SCRIPT)
+        self.assertIn("nothing started", json.loads(expected)["reason"])
+        self.assertEqual(self.run_script(self.SHIM), expected)
+
+    def test_the_shim_works_through_a_symlink(self):
+        link = self.tmp / "linked_gate.py"
+        link.symlink_to(self.SHIM)
+        self.assertEqual(self.run_script(link), self.run_script(SCRIPT))
 
 
 if __name__ == "__main__":

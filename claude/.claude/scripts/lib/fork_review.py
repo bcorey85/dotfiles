@@ -8,7 +8,7 @@ coder dispatched after the converged review comes after the first coder dispatch
 
 Fails open: a transcript that is missing, cannot be read, or belongs to another agent type is never judged, and a torn
 line is skipped. `missing_review_reason` has two callers; this module never checks the event name:
-- gates/staged_claim_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
+- gates/turn_end_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
 - code/coder_gate.py `hook` checks no event name: its settings.json registration on the SubagentHandback matcher
   limits it to PreToolUse SubagentHandback (a fork that ends through the hand-back).
 Both checks read the fork through `read_hook_fork`, which reads a transcript once per process, so the two calls of a

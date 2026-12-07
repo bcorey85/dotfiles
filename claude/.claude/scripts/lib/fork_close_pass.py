@@ -8,7 +8,7 @@ Skill calls decide whether /close-branch ran. A tick made by an earlier run is i
 not judged. Keeps no state file.
 
 Fails open: an unreadable transcript, meta file or plan, and a plan that does not parse, pass with a line on stderr
-that names this check. Two callers, each beside fork_review.missing_review_reason: gates/staged_claim_gate.py
+that names this check. Two callers, each beside fork_review.missing_review_reason: gates/turn_end_gate.py
 (SubagentStop) and code/coder_gate.py `hook` (PreToolUse SubagentHandback). This module checks no event name."""
 import os
 import pathlib

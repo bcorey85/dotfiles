@@ -1,4 +1,4 @@
-"""The announced step of a final message, for the Stop hook in staged_claim_gate.py: a turn that ends by saying the
+"""The announced step of a final message, for the Stop hook in turn_end_gate.py: a turn that ends by saying the
 session will do, or is doing, a step it has not started.
 
 A sentence announces a step when it holds a first-person future or in-progress form of work: `I'll`, `I will`,

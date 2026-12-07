@@ -1,4 +1,4 @@
-"""Tests for lib/fork_close_pass.py through its two callers: gates/staged_claim_gate.py (SubagentStop) and
+"""Tests for lib/fork_close_pass.py through its two callers: gates/turn_end_gate.py (SubagentStop) and
 code/coder_gate.py hook (PreToolUse SubagentHandback). A /code fork whose coder ticked a close pass is sent back when
 the fork never called /close-branch, or when a counted criteria box is open.
 
@@ -17,7 +17,7 @@ from unittest import mock
 import fork_transcript as ft
 import toolkit_paths
 
-STOP_GATE = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
+STOP_GATE = toolkit_paths.GATES_DIR / "turn_end_gate.py"
 HANDBACK_GATE = toolkit_paths.CODE_DIR / "coder_gate.py"
 FORK_ID = "a2e579eef90fbd9e9"
 CODER_ID = "afd373a9dd6032df5"
@@ -422,7 +422,7 @@ class ForkClosePassTests(unittest.TestCase):
     def test_a_counted_box_the_shared_reader_returns_is_named_by_both_gates(self):
         scripts = self.root / "scripts"
         toolkit_paths.scripts_copy_with_sentinel_boxes(toolkit_paths.GATES_DIR.parent, scripts)
-        self.stop_gate = scripts / "gates" / "staged_claim_gate.py"
+        self.stop_gate = scripts / "gates" / "turn_end_gate.py"
         self.handback_gate = scripts / "code" / "coder_gate.py"
         self.write_plan()
         self.write_coder(tick_edit(self.plan))

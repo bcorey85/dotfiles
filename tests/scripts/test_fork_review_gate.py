@@ -1,4 +1,4 @@
-"""Tests for the /code fork review check that staged_claim_gate.py runs on SubagentStop: a fork that dispatched a coder
+"""Tests for the /code fork review check that turn_end_gate.py runs on SubagentStop: a fork that dispatched a coder
 for a phase and ran no review of it is sent back once.
 
 The hook payloads here are SYNTHETIC: no SubagentStop event has been captured, so the field names come from the
@@ -19,7 +19,7 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import fork_review
 
-GATE = toolkit_paths.GATES_DIR / "staged_claim_gate.py"
+GATE = toolkit_paths.GATES_DIR / "turn_end_gate.py"
 AGENT_ID = "af3a946da2498ee41"
 
 
@@ -335,7 +335,7 @@ class ForkReviewGateTests(unittest.TestCase):
     def test_a_crash_in_the_close_pass_check_still_sends_the_review_reason(self):
         scripts = self.root / "scripts"
         shutil.copytree(GATE.parent.parent, scripts, ignore=shutil.ignore_patterns("__pycache__"))
-        copied_gate = scripts / "gates" / "staged_claim_gate.py"
+        copied_gate = scripts / "gates" / "turn_end_gate.py"
         (scripts / "lib" / "fork_close_pass.py").write_text(
             "def close_pass_reason(hook):\n    raise RuntimeError('boom')\n")
         self.transcript.write_text(ft.FIXTURE.read_text())
@@ -346,7 +346,7 @@ class ForkReviewGateTests(unittest.TestCase):
         decision = json.loads(done.stdout)
         self.assertEqual("block", decision["decision"])
         self.assertIn("ran no review of it", decision["reason"])
-        self.assertIn("staged-claim-gate: fork_close_pass skipped", done.stderr)
+        self.assertIn("turn-end-gate: fork_close_pass skipped", done.stderr)
 
     def test_torn_last_line_is_skipped(self):
         self.transcript.write_text(ft.FIXTURE.read_text() + '{"type": "assistant", "message": {"rol')

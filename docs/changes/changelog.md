@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1521 changes
+1522 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -38,6 +38,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Changed
 
+* [The Stop gate is renamed turn_end_gate.py](notes/2026-12-06-the-stop-gate-is-renamed-turn-end-gate-py.md) [script/turn-end-gate] The Stop and SubagentStop gate moves from gates/staged_claim_gate.py to gates/turn_end_gate.py; the old path is a shim.
 * [Fork checks read the fork transcript once](notes/2026-12-06-fork-checks-read-the-fork-transcript-once.md) [script/fork-review, script/fork-close-pass] The missing-review and close-pass fork checks share one `read_fork_review` parse of the fork transcript.
 * [Stop checks read the transcript tail once through turn_end_state](notes/2026-12-06-stop-checks-read-the-transcript-tail-once-through.md) [script/staged-claim-gate, script/overload-retry] A new lib module, turn_end_state, reads the transcript tail once per Stop call; overload_retry takes the tail from it through staged_claim_gate instead of reading the file itself.
 * [/review +fast runs reviewers and fixer on haiku again](notes/2026-12-06-review-fast-runs-reviewers-and-fixer-on-haiku.md) [skill/review] /review maps +fast to review_driver --review-model haiku --fix-model haiku; +deep, --ruled-out and /fix +deep, iter=N stay dropped.

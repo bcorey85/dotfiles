@@ -37,7 +37,7 @@ GATES = {
     "git-discipline-gate": ("git_discipline_gate.py", "hook"),
     "inline-interpreter-hint": ("inline_interpreter_hint.py", "hook"),
     "pipe-shell-check": ("pipe_shell_check.py", "command"),
-    "staged-claim-gate": ("staged_claim_gate.py", "stop"),
+    "turn-end-gate": ("turn_end_gate.py", "stop"),
 }
 FIXTURE_REPOS = ("feature", "main", "clean")
 REQUIRED_KEYS = {"id": str, "gate": str, "command": str, "expect": str, "mustDeny": bool, "redundant": bool,

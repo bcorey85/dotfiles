@@ -1,4 +1,4 @@
-"""The closing permission question of a final message, for the Stop hook in staged_claim_gate.py.
+"""The closing permission question of a final message, for the Stop hook in turn_end_gate.py.
 
 A message ends on a permission question when its last 400 characters (counted after quoted questions are dropped)
 hold a question that asks to go on: `want me to`, `do you want that|this|it|them|those|these ...`, `shall I`,

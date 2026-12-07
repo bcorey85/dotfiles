@@ -50,7 +50,7 @@ Place new logic by what it knows, not by how many callers it has today. A functi
 
 Seed the plan's `## Reuse Map` from `02-research.md`'s `## Reuse Inventory` when the research doc has one, THEN add what your own search found.
 
-Every NEW unit (helper, service, util, component, hook) this plan introduces gets one Reuse Map line: ``- New `<name>`: <why no listed unit covers it>. Searched: `rg <args>` → <N> hits``. The `rg` searches by what the unit does, not only its name; N is the lines it prints. `plan_check.py` reruns it.
+Every NEW unit (helper, service, util, component, hook) this plan introduces gets one Reuse Map line: ``- New `<name>`: <why no listed unit covers it>. Searched: `rg <args>` → <N> hits``. The `rg` searches by what the unit does, not only its name; N is the lines it prints outside the plan's folder. `plan_check.py` reruns it.
 
 ## Output Format
 

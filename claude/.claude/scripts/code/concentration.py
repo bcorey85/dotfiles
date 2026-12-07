@@ -25,10 +25,10 @@ import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
-from fix_churn import COLLAPSE_THRESHOLD, churn_summary, fix_commit_counts, module_of
+from fix_churn import COLLAPSE_THRESHOLD, churn_summary, fix_commit_counts
 from numstat import added_lines_by_group, changed_lines_by_path
 from script_utils import git_output, rounded_percent
-from source_paths import is_counted_source, is_doc_path, is_test_path, is_uncounted_path
+from source_paths import is_counted_source, is_doc_path, is_test_path, is_uncounted_path, module_of
 
 MODULE_TRIGGER_LINES = 100
 BRANCH_TRIGGER_LINES = 300
@@ -204,7 +204,8 @@ def main(argv):
     for warning in gate["godfiles"] + gate["test_fanout"]:
         print(warning)
     touched = sorted(changed_lines_by_path(gate["numstat"]))
-    print("\n".join(churn_lines(pathlib.Path.cwd(), touched)))
+    if touched:
+        print("\n".join(churn_lines(pathlib.Path.cwd(), touched)))
 
 
 if __name__ == "__main__":

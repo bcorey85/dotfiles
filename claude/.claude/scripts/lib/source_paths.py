@@ -4,6 +4,8 @@ can take it alone as a target). It also owns `is_index_file` (a folder's re-expo
 stylesheet), which simplify slicing leaves out of its counts. It also owns the check-part path kinds
 `is_package_path` (JS/TS/CSS/HTML/JSON), `is_shared_path` (HTML and JSON, which both kinds of code read) and
 `is_python_path` (.py and Python project config), which check discovery narrows the full check by."""
+import pathlib
+
 import notes_paths
 
 LOCKFILE_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock",
@@ -164,3 +166,8 @@ def is_large_change(added_lines, new_paths):
     """Whether a change is large: it adds LARGE_ADDED_LINES lines to files that count toward size, or it creates a
     new counted source file (untracked or added to the index)."""
     return added_lines >= LARGE_ADDED_LINES or any(is_counted_source(path) for path in new_paths)
+
+
+def module_of(path):
+    # A module is the directory a file sits in; a file at the repo root is the module ".".
+    return str(pathlib.PurePosixPath(path).parent)

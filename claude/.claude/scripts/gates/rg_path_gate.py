@@ -21,6 +21,12 @@ import sys
 _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
+from rg_options import (
+    PATTERN_LONG_OPTIONS,
+    PATTERN_SHORT_OPTIONS,
+    VALUE_LONG_OPTIONS,
+    VALUE_SHORT_OPTIONS,
+)
 from shell_command import (
     split_command_steps,
     without_assignments,
@@ -28,47 +34,6 @@ from shell_command import (
 from shell_options import parse_piped_commands
 from shell_statements import shell_code
 
-# rg options that take a value; `--opt=value` is one word and needs no entry.
-VALUE_SHORT_OPTIONS = set("efEmjgdtTABCMr")
-VALUE_LONG_OPTIONS = {
-    "--regexp",
-    "--file",
-    "--encoding",
-    "--max-count",
-    "--threads",
-    "--glob",
-    "--max-depth",
-    "--type",
-    "--type-not",
-    "--after-context",
-    "--before-context",
-    "--context",
-    "--max-columns",
-    "--replace",
-    "--pre",
-    "--pre-glob",
-    "--dfa-size-limit",
-    "--engine",
-    "--regex-size-limit",
-    "--iglob",
-    "--ignore-file",
-    "--max-filesize",
-    "--type-add",
-    "--type-clear",
-    "--color",
-    "--colors",
-    "--context-separator",
-    "--field-context-separator",
-    "--field-match-separator",
-    "--hostname-bin",
-    "--hyperlink-format",
-    "--path-separator",
-    "--sort",
-    "--sortr",
-    "--generate",
-}
-PATTERN_SHORT_OPTIONS = set("ef")
-PATTERN_LONG_OPTIONS = {"--regexp", "--file"}
 # Options after which rg searches no input at all, or the working directory.
 NO_SEARCH_OPTIONS = {"--files", "--type-list", "--help", "-h", "--version", "-V", "--generate", "--pcre2-version"}
 REWRITABLE_OPERATORS = {"", ";", "&&", "||", "|"}

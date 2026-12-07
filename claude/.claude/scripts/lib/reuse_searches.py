@@ -4,9 +4,9 @@ A new unit's line in a plan's `## Reuse Map` reads
 
     - New `<name>`: <why no listed unit covers it>. Searched: `rg <args>` → <N> hits
 
-where N is the number of lines the search prints. The check reruns the search from the repo root, with the plan file
-left out, and fails a line whose count differs, whose search is not one `rg` call, or whose patterns all hold the
-unit's name.
+where N is the number of lines the search prints. The check reruns the search from the repo root, with the plan's folder
+left out (only the plan file when it sits at the repo root), and fails a line whose count differs, whose search is not
+one `rg` call, or whose patterns all hold the unit's name.
 """
 import os
 import pathlib
@@ -16,42 +16,74 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
 import script_utils
+from rg_options import PROGRAM_OPTIONS, parse_arguments
 from shell_command import resolved_command_words
 
 REUSE_MAP_HEADING = "Reuse Map"
 NEW_UNIT_LINE = re.compile(r"^\s*[-*]\s+New\s+`([^`]+)`")
 SEARCH_LINE = re.compile(r"Searched:\s*`([^`]+)`\s*(?:→|->)\s*(\d+)\s+hits?\b")
 SEARCH_FORM = "- New `<name>`: <why>. Searched: `rg <args>` → <N> hits"
-PATTERN_FLAGS = frozenset({"-e", "--regexp"})
-VALUE_FLAGS = frozenset({"-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-A", "-B", "-C", "-m",
-                         "--max-count", "-M", "--max-columns", "-j", "--threads", "-f", "--file", "--max-depth",
-                         "-d", "--sort", "--sortr", "--encoding", "-E"})
-BANNED_FLAG_PREFIXES = ("--pre",)
+REGEXP_OPTIONS = frozenset({"-e", "--regexp"})
+FILE_OPTIONS = frozenset({"-f", "--file"})
 SEARCH_TIMEOUT_SECONDS = 60
 
 
+def pattern_file_lines(file_name, repo_dir):
+    """The patterns a `-f` file holds, one per line; none when the file cannot be read (rg then fails the rerun)."""
+    try:
+        text = (repo_dir / file_name).read_text()
+    except (OSError, UnicodeDecodeError):
+        return []
+    return [line for line in text.splitlines() if line]
+
+
 def search_patterns(words, repo_dir):
-    """The pattern words of an `rg` call: every -e value, else the operands that name no existing path."""
-    patterns, operands = [], []
-    index = 1
-    while index < len(words):
-        word = words[index]
-        if word in PATTERN_FLAGS and index + 1 < len(words):
-            patterns.append(words[index + 1])
-            index += 2
-            continue
-        if word in VALUE_FLAGS:
-            index += 2
-            continue
-        if not word.startswith("-") and not (repo_dir / word).exists():
-            operands.append(word)
-        index += 1
-    return patterns or operands
+    """The pattern words of an `rg` call: every -e and -f pattern, else the first operand."""
+    parsed = parse_arguments(words[1:])
+    patterns = []
+    has_pattern_option = False
+    for option in parsed.options:
+        if option.name in REGEXP_OPTIONS:
+            has_pattern_option = True
+            if option.value is not None:
+                patterns.append(option.value)
+        elif option.name in FILE_OPTIONS:
+            has_pattern_option = True
+            if option.value is not None:
+                patterns.extend(pattern_file_lines(option.value, repo_dir))
+    if has_pattern_option:
+        return patterns
+    return parsed.operands[:1]
+
+
+def program_option(words):
+    """The first option of an `rg` call that runs another program, or None."""
+    for option in parse_arguments(words[1:]).options:
+        if option.name in PROGRAM_OPTIONS:
+            return option.name
+    return None
+
+
+def left_out_glob(plan_rel):
+    """The rg glob that leaves out the plan's own folder, or only the plan file when it sits at the repo root."""
+    plan_folder = os.path.dirname(plan_rel)
+    if plan_folder:
+        return f"--glob=!{plan_folder}/**"
+    return f"--glob=!{plan_rel}"
+
+
+def with_left_out_glob(words, plan_rel):
+    """The call with the plan-folder glob after the plan's own words, where rg gives it precedence; before `--`."""
+    glob = left_out_glob(plan_rel)
+    if "--" not in words:
+        return [*words, glob]
+    split = words.index("--")
+    return [*words[:split], glob, *words[split:]]
 
 
 def search_hits(words, repo_dir, plan_rel):
-    """The number of lines the search prints with the plan file left out, or an error text."""
-    command = [words[0], f"--glob=!{plan_rel}", *words[1:]] if plan_rel else words
+    """The number of lines the search prints with the plan's folder left out, or an error text."""
+    command = with_left_out_glob(words, plan_rel) if plan_rel else words
     try:
         finished = subprocess.run(command, cwd=repo_dir, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                                   timeout=SEARCH_TIMEOUT_SECONDS)
@@ -73,8 +105,9 @@ def search_failure(name, line, repo_dir, plan_rel):
     if len(commands) != 1 or not commands[0] or commands[0][0] != "rg":
         return f"New unit `{name}`: the search must be one `rg` call, not `{command_text}`."
     words = commands[0]
-    if any(word.startswith(BANNED_FLAG_PREFIXES) for word in words):
-        return f"New unit `{name}`: the search may not run a preprocessor (`--pre`)."
+    banned = program_option(words)
+    if banned is not None:
+        return f"New unit `{name}`: the search may not run another program (`{banned}`)."
     patterns = search_patterns(words, repo_dir)
     if not patterns or all(name.lower() in pattern.lower() for pattern in patterns):
         return f"New unit `{name}`: search by what the unit does, not only by its name: `{command_text}`."

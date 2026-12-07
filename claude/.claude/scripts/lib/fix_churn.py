@@ -1,15 +1,14 @@
 """Fix-commit churn: how many bug-fix commits touched each file in a recent window.
 
-The one counter behind the collapse-candidate lists of `concentration.py`, the code-reviewer prompt and the TAO
-scoreboard. A fix commit is one whose subject starts with fix, fixes or fixed, after an optional `<prefix>:`.
+A fix commit is one whose subject starts with fix, fixes or fixed, after an optional `<prefix>:`.
 """
-import os
 import pathlib
 import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
-from script_utils import git_output
+from script_utils import git_output, repo_root
+from source_paths import module_of
 
 CHURN_WINDOW_DAYS = 90
 DEFAULT_SINCE = f"{CHURN_WINDOW_DAYS} days ago"
@@ -19,14 +18,15 @@ FIX_SUBJECT = re.compile(r"^(?:[^\s:]+:\s*)?fix(?:e[sd])?\b", re.IGNORECASE)
 COMMIT_START = "\x1e"
 
 
-def fix_commit_counts(repo_dir, since=DEFAULT_SINCE, paths=()):
-    """{path: fix commits since `since`} for the files under `paths` (the whole repo when empty) that still exist,
-    or None when git cannot read the log."""
-    args = ["log", "--no-merges", f"--since={since}", f"--format={COMMIT_START}%s", "--name-only"]
+def fix_commit_counts(repo_dir, paths=()):
+    """{path: fix commits in the default window} for the files under `paths` (the whole repo when empty) that still
+    exist, or None when git cannot read the log."""
+    args = ["log", "--no-merges", f"--since={DEFAULT_SINCE}", f"--format={COMMIT_START}%s", "--name-only"]
     if paths:
         args += ["--", *paths]
     log_text = git_output(repo_dir, *args)
-    if log_text is None:
+    work_tree = repo_root(repo_dir)
+    if log_text is None or work_tree is None:
         return None
 
     counts = {}
@@ -35,7 +35,7 @@ def fix_commit_counts(repo_dir, since=DEFAULT_SINCE, paths=()):
         if not lines or not FIX_SUBJECT.search(lines[0]):
             continue
         for file_path in set(lines[1:]):
-            if os.path.exists(os.path.join(repo_dir, file_path)):
+            if (work_tree / file_path).exists():
                 counts[file_path] = counts.get(file_path, 0) + 1
     return counts
 
@@ -56,7 +56,3 @@ def churn_summary(counts, minimum=1):
         lines.append(f"  ... and {len(ranked) - LISTED_FILES} more")
     return lines
 
-
-def module_of(path):
-    # A module is the directory a file sits in; a file at the repo root is the module ".".
-    return str(pathlib.PurePosixPath(path).parent)

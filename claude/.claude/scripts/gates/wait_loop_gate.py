@@ -30,7 +30,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import tool_call_flags
 from agent_names import FORK_AGENT_TYPE, REVIEW_LOOP_AGENT_TYPE
-from code_run_names import DRIVER_FLAGS_MARK, REVIEW_DRIVER_SCRIPT, WAIT_REVIEW_VERB, WAIT_SCRIPT
+from code_run_names import REVIEW_DRIVER_SCRIPT, REVIEW_START_ARGS, WAIT_SCRIPT
 from harness_limits import BACKGROUND_AFTER_SECONDS
 from shell_command import resolved_command_words, step_words, wrapper_chain
 from shell_statements import clean, shell_code, statements
@@ -70,8 +70,8 @@ BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A backgrou
 CODE_FORK_BACKGROUND_REASON = ("A background job ends the fork's turn, which hands back before the phase ends. Run "
                                "the command in the foreground: no run_in_background, trailing &, "
                                f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT} For {REVIEW_DRIVER_SCRIPT}, run "
-                               f"`python3 {REVIEW_WAIT_SCRIPT} {WAIT_REVIEW_VERB} <repo> {DRIVER_FLAGS_MARK} "
-                               "<its flags, without --repo and --state>`: it starts the driver detached and waits.")
+                               f"`python3 {REVIEW_WAIT_SCRIPT} {REVIEW_START_ARGS}`: it starts the driver detached "
+                               "and waits.")
 BACKGROUND_REASONS = {REVIEW_LOOP_AGENT_TYPE: BACKGROUND_REASON, FORK_AGENT_TYPE: CODE_FORK_BACKGROUND_REASON}
 # A lone & that sends a job to the background; &&, |&, 2>&1 and &> are not one.
 SHELL_BACKGROUND = re.compile(r"(?<![&>|<])&(?![&>])")

@@ -28,7 +28,8 @@ with the last 20 log lines when the result holds no JSON object.
 `wait_loop_gate.py` is unchanged in what it denies; its code-fork reason now names the command.
 `lib/fork_review.py` `starts_review` owns whether a command starts the driver (a `review_driver.py` call, or a
 `code_wait.py review` call with `--`); `fork_children.py` reads it, and the missing-review reason names the new
-command. `lib/code_run_names.py` owns `DRIVER_FLAGS_MARK`.
+command. `lib/code_run_names.py` owns `DRIVER_FLAGS_MARK` and
+`REVIEW_START_ARGS`, the start-call form every message shows.
 
 ## Evidence
 

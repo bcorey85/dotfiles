@@ -32,6 +32,7 @@ from code_run_names import (
     DRIVER_FLAGS_MARK,
     PHASE_START_SCRIPT,
     REVIEW_DRIVER_SCRIPT,
+    REVIEW_START_ARGS,
     WAIT_AGENT_VERB,
     WAIT_REVIEW_VERB,
     WAIT_SCRIPT,
@@ -56,9 +57,8 @@ REASON = ("This /code run dispatched a coder for a phase but ran no review of it
           f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {WAIT_AGENT_VERB} <id>` first; then "
           "run step 5 of the /code skill now: start "
           f"{REVIEW_DRIVER_SCRIPT} with "
-          f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {WAIT_REVIEW_VERB} <repo> {DRIVER_FLAGS_MARK} <flags>` as that "
-          "step says. If the run must stop before its "
-          f"review, write the stop to `<run folder>/{STOP_FILE}` first.")
+          f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {REVIEW_START_ARGS}` as that step says. If the run must stop "
+          f"before its review, write the stop to `<run folder>/{STOP_FILE}` first.")
 
 
 class Segment(NamedTuple):

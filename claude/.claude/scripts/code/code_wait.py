@@ -2,7 +2,7 @@
 """Wait, inside the /code fork, for a background subagent or for the review driver.
 
     python3 ~/.claude/scripts/code/code_wait.py agent <agent id>
-    code_wait.py review <repo> -- <review_driver.py flags>
+    code_wait.py review <repo> -- <review_driver.py flags, without --repo and --state>
     code_wait.py review <repo>
 
 Nested Agent calls in a fork return at once, and a fork that ends its turn hands back, so the fork waits here instead.
@@ -252,7 +252,7 @@ def print_review_end(repo):
         log_lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError as error:
         raise UsageError(f"no review of {repo} runs and {folder} holds no result or log ({error}); start one with "
-                         f"`review <repo> {DRIVER_FLAGS_MARK} <review_driver.py flags>`") from error
+                         f"`{code_run_names.REVIEW_START_ARGS}`") from error
     print(f"The review driver ended with no result in {result_file}: a non-zero exit. Last lines of {log_file}:")
     for line in log_lines[-LOG_TAIL_LINES:]:
         print(line)
@@ -285,8 +285,8 @@ def review_arguments(words):
         return words[0], None
     if len(words) >= 3 and words[1] == DRIVER_FLAGS_MARK:
         return words[0], words[2:]
-    raise UsageError(f"expected `review <repo>` or `review <repo> {DRIVER_FLAGS_MARK} <review_driver.py flags>`, "
-                     f"got {words}")
+    raise UsageError(f"expected `{code_run_names.WAIT_REVIEW_VERB} <repo>` or "
+                     f"`{code_run_names.REVIEW_START_ARGS}`, got {words}")
 
 
 def new_finished_transcript(agent_id, printed):

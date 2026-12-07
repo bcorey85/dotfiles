@@ -395,6 +395,33 @@ class AttachmentTests(unittest.TestCase):
         self.assertIn('"other": "value"', text)
 
 
+class SilentHookTests(unittest.TestCase):
+    def render_hook(self, fields):
+        attachment = {"type": "hook_success", "exitCode": 0, **fields}
+        row = {"type": "attachment", "timestamp": STAMP, "attachment": attachment}
+        return pages.render_transcript(rows_bytes(row))
+
+    def test_a_hook_that_told_the_model_nothing_is_left_out(self):
+        for label, fields in {"empty stdout": {"stdout": ""}, "empty object": {"stdout": "{}\n"}}.items():
+            with self.subTest(label):
+                rendering = self.render_hook({**fields, "command": "quiet-command"})
+                self.assertNotIn("quiet-command", rendering.text)
+                self.assertIn("silent hook_success", rendering.left_out)
+
+    def test_a_hook_that_said_something_prints(self):
+        cases = {
+            "nonzero exit": {"exitCode": 1},
+            "content": {"content": "said words"},
+            "stderr": {"stderr": "said words"},
+            "stdout": {"stdout": "said words"},
+        }
+        for label, fields in cases.items():
+            with self.subTest(label):
+                rendering = self.render_hook({**fields, "command": "loud-command"})
+                self.assertIn("loud-command", rendering.text)
+                self.assertNotIn("silent hook_success", rendering.left_out)
+
+
 class RowFieldTests(unittest.TestCase):
     def test_row_field_prints_when_long_and_held_nowhere(self):
         row = user("hi", wireToolInputs="w" * 70)

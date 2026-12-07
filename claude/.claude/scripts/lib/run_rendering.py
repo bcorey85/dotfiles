@@ -3,13 +3,15 @@ at a time. A transcript prints only the rows near its anchors (`transcript_ancho
 or None)` and drops the rendering before it makes the next one; each consumer deletes its own name for it. A rendering
 of None means the item's file or text is gone. A transcript last written before the run's window is not opened: it
 renders as an empty text. The page pass keeps the stored names (`PassFacts`) until it ends, and its caller's `fold`
-keeps the `ItemSummary` of each item, which holds no text. Standard library, `page_groups`, `run_transcripts`,
-`transcript_anchors` and `transcript_pages`."""
+keeps the `ItemSummary` of each item, which holds no text. Standard library, `number_runs`, `page_groups`,
+`read_run_store`, `run_transcripts`, `transcript_anchors` and `transcript_pages`."""
 import collections
 import pathlib
 from typing import NamedTuple
 
+import number_runs
 import page_groups
+import read_run_store
 import run_transcripts
 import transcript_anchors
 import transcript_pages
@@ -126,11 +128,26 @@ def render_transcript_entry(run, entry):
     window = run_window(run)
     try:
         transcript_path = pathlib.Path(entry["path"])
+        status = transcript_path.stat()
         raw = transcript_path.read_bytes()
-        shown = transcript_anchors.shown_rows(transcript_path, raw, window)
+        saved = entry.get("shown")
+        shown = _shown_rows(entry, status, raw, window)
     except OSError:
         return None
+    if entry["shown"] != saved:
+        read_run_store.save_shown(run["run_id"], entry["item"], entry["shown"])
     return transcript_pages.render_transcript(raw, window, stored_reader(entry["session"]), shown)
+
+
+def _shown_rows(entry, status, raw, window):
+    """The shown rows saved in the entry, scanned again and saved in it when the file's size or mtime changed."""
+    file_key = [status.st_size, status.st_mtime_ns]
+    saved = entry.get("shown")
+    if saved and saved["file_key"] == file_key:
+        return number_runs.numbers_of(saved["rows"])
+    shown = transcript_anchors.shown_rows(pathlib.Path(entry["path"]), raw, window)
+    entry["shown"] = {"file_key": file_key, "rows": number_runs.runs_of(shown)}
+    return shown
 
 
 def iter_transcripts(run, entries, facts=None):

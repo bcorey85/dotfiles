@@ -2,14 +2,16 @@
 
 `run.json` holds the run's transcripts and groups; `reads.jsonl` holds one row per page print,
 per accepted quote and per lost print. Those two files hold ids, print ids, session ids, paths, sizes, offsets,
-hashes, agent types (a worker's holds its custom title's bracket), labels, time bounds, group names, page numbers and
+hashes, agent types (a worker's holds its custom title's bracket), labels, time bounds, group names, page numbers,
+shown row ranges and
 the process id and start time of a print's Bash call, and no transcript text. `moments.jsonl`
 (`reader_moments`) holds quotes. `steering.json` and `steering-answers.json` (`steering_answers`) hold file paths and
-line numbers, and no transcript text. Standard library, `script_utils` and `transcript_pages`."""
+line numbers, and no transcript text. Standard library, `file_lock`, `script_utils` and `transcript_pages`."""
 import json
 import re
 import uuid
 
+import file_lock
 import script_utils
 from transcript_pages import text_hash
 
@@ -26,6 +28,7 @@ NO_GROUP = "it is in no group"
 LOST_ROW = "lost"
 REF_PREFIX = "ref:"
 PRINT_ID_LENGTH = 16
+LOCK_TIMEOUT_SECONDS = 10
 PRINT_MARK = re.compile(f"print ([0-9a-f]{{{PRINT_ID_LENGTH}}})")
 
 
@@ -66,7 +69,30 @@ def write_run(run_id, run):
     """Save the run's `run.json` in one atomic write."""
     folder = run_dir(run_id)
     folder.mkdir(parents=True, exist_ok=True)
-    script_utils.write_text_atomically(folder / "run.json", json.dumps(run, indent=1))
+    with _run_lock(run_id):
+        _replace_run_file(run_id, run)
+
+
+def save_shown(run_id, item, shown):
+    """Save the `shown` value of one item in `run.json` and leave the rest as it is on the disk. Does nothing for a run
+    or an item that is not saved."""
+    if not (run_dir(run_id) / "run.json").exists():
+        return
+    with _run_lock(run_id):
+        run = load_run(run_id)
+        for entry in run["items"]:
+            if entry["item"] == item:
+                entry["shown"] = shown
+                _replace_run_file(run_id, run)
+                return
+
+
+def _run_lock(run_id):
+    return file_lock.hold_exclusive(run_dir(run_id) / "run.lock", LOCK_TIMEOUT_SECONDS)
+
+
+def _replace_run_file(run_id, run):
+    script_utils.write_text_atomically(run_dir(run_id) / "run.json", json.dumps(run, indent=1))
 
 
 def load_run(run_id):

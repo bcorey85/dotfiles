@@ -131,6 +131,16 @@ def call_target(tool_input):
     return texts[0] if texts else script_utils.canonical_json(tool_input)
 
 
+def acted_on_texts(name, tool_input):
+    """The texts of a call that say what it runs on, opens or edits: a Bash command, or the paths of another tool.
+    File content and search patterns are left out."""
+    if name == "Bash":
+        values = [tool_input.get("command")]
+    else:
+        values = [*loop_transcript.input_paths(tool_input), tool_input.get("path")]
+    return tuple(value for value in values if isinstance(value, str))
+
+
 @dataclasses.dataclass
 class _Row:
     number: int
@@ -162,6 +172,7 @@ class _Call:
     requests_after: int = 0
     compactions_at: int = 0
     compaction_row_at: int | None = None
+    acted_on: tuple = ()
 
     @property
     def left_out_of_polls(self):
@@ -420,6 +431,7 @@ class _Reader:
             input_chars = len(script_utils.canonical_json(tool_input))
             call = _Call(len(self.calls), name, call_key(name, tool_input), call_target(tool_input), is_write,
                          has_sleep, paths, row, epoch, input_chars, request_key, self.writes)
+            call.acted_on = acted_on_texts(name, tool_input)
             self.writes += is_write
             call.requests_after = self.request_index - self.compaction_base
             call.compactions_at = self.compactions
@@ -512,12 +524,13 @@ class _Reader:
         return sorted(found, key=_moment_order)
 
     def collapse_moments(self, collapse_files):
-        """One COLLAPSE moment for each collapse file at the first call of a COLLAPSE_TOOLS tool in the window that
-        names it."""
+        """One COLLAPSE moment for each collapse file at the first call of a COLLAPSE_TOOLS tool in the window whose
+        command or path names it."""
         found = []
         for live_path in collapse_files:
             key = collapse_key(live_path)
-            named = (call for call in self.calls if call.row.live and call.tool in COLLAPSE_TOOLS and key in call.key)
+            named = (call for call in self.calls
+                     if call.row.live and call.tool in COLLAPSE_TOOLS and any(key in text for text in call.acted_on))
             call = next(named, None)
             if call is None:
                 continue

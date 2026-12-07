@@ -1,11 +1,13 @@
 """transcript_anchors.py: the rows of a transcript that a hillclimb reader reads. An anchor is a row a script can flag:
-a mechanical waste moment of `transcript_waste`, a failed, empty or missing result, a hook that blocked or spoke, a
-run of lookup calls, a human or inbound message, the assistant text that ends a turn, an agent, message or skill call
-and its result, and a file write or commit. A reader sees each anchor with ROWS_BEFORE rows before it and ROWS_AFTER
-after it. Rows outside the run's window are no anchor. Row numbers are the line numbers `transcript_pages` prints.
-Needs `agy_transcripts`, `git_commit_calls`, `loop_transcript`, `shell_command`, `stored_result`,
-`transcript_lines`, `transcript_pages` and `transcript_waste`."""
+a mechanical waste moment of `transcript_waste`, a failed, empty or missing result, a hook that blocked, failed or
+printed output (additional context a hook added is left out), a run of lookup calls, a human or inbound message, the
+assistant text that ends a turn, an agent, message or skill call and its result, and a file write or commit. A reader
+sees each anchor with ROWS_BEFORE rows before it and ROWS_AFTER after it.
+Rows outside the run's window are no anchor. Row numbers are the line numbers `transcript_pages` prints.
+Needs `agy_transcripts`, `command_file_writes`, `git_commit_calls`, `loop_transcript`, `shell_command`,
+`stored_result`, `transcript_lines`, `transcript_pages` and `transcript_waste`."""
 import agy_transcripts
+import command_file_writes
 import git_commit_calls
 import loop_transcript
 import shell_command
@@ -90,8 +92,9 @@ def _is_lookup_step(words):
     if not words or "--help" in words:
         return True
     program = words[0].rsplit("/", 1)[-1]
-    if program == "sed":
-        return not any(word.startswith("-i") for word in words[1:])
+    if program in command_file_writes.SED_PROGRAMS:
+        options = shell_command.option_words(words[1:])
+        return not any(command_file_writes.sed_is_in_place(word) for word in options)
     if program == "git":
         return shell_command.git_subcommand(words) in LOOKUP_GIT_SUBCOMMANDS
     return program in LOOKUP_PROGRAMS

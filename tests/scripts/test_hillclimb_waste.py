@@ -120,6 +120,18 @@ class HillclimbWasteTests(unittest.TestCase):
         kinds = [json.loads(line).get("kind") for line in saved.splitlines()]
         self.assertIn("collapse", kinds)
 
+    def test_a_collapse_file_mentioned_in_content_or_a_search_pattern_is_not_a_moment(self):
+        file = self.root / "work.jsonl"
+        write = {"type": "tool_use", "id": "w", "name": "Write",
+                 "input": {"file_path": "/repo/doc.md", "content": "see scripts/lib/a.py"}}
+        grep = {"type": "tool_use", "id": "s", "name": "Grep", "input": {"pattern": "scripts/lib/a.py"}}
+        rows = [row("assistant", 0, [write]), row("assistant", 2, [grep])]
+        file.write_text("".join(json.dumps(each) + "\n" for each in rows), encoding="utf-8")
+        self.make_run([file])
+        result = self.run_script(RUN_ID, "--collapse-file", "~/.claude/scripts/lib/a.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("collapse |", result.stdout)
+
     def test_an_unknown_run_exits_one_with_a_message(self):
         result = self.run_script("ffffffffffff")
         self.assertEqual(result.returncode, 1)

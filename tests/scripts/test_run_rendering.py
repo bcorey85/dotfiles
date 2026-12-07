@@ -17,6 +17,7 @@ from toolkit_paths import LIB_DIR
 
 sys.path.insert(0, str(LIB_DIR))
 import test_hillclimb_reads as reads
+import transcript_anchors
 import transcript_pages
 import transcript_time
 
@@ -118,6 +119,23 @@ class OneRenderingAtATimeTests(RunRenderingCase):
             quoted = self.next_page(run, "t1", "--quote", reads.LONG_LINE)
         self.assertNotIn("NEEDS A QUOTE", quoted)
         self.assertEqual(spy.alive_at_next_render, [])
+
+
+class SavedShownRowsTests(RunRenderingCase):
+    def test_a_print_scans_a_transcript_for_anchors_only_after_the_file_changed(self):
+        session = reads.session_id(1)
+        file = self.write(f"{session}.jsonl", self.in_window_rows())
+        run, _text = self.listed(session)
+        real = transcript_anchors.shown_rows
+        with mock.patch.dict(os.environ, self.env, clear=True), \
+                mock.patch.object(transcript_anchors, "shown_rows", wraps=real) as scan:
+            self.next_page(run, "t1")
+            self.assertEqual(scan.call_count, 0)
+            with file.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(reads.user_row("more", "2026-11-29T12:00:02.000Z")) + "\n")
+            self.next_page(run, "t1")
+            self.next_page(run, "t1")
+        self.assertEqual(scan.call_count, 1)
 
 
 class StaleFileTests(RunRenderingCase):

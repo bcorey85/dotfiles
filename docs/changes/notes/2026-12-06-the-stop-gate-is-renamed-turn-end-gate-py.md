@@ -17,7 +17,7 @@ unmeasured: "gate_replay.py --ref 2ba453bcf0e2a47b001f80e95c59b41212b9bf97 has n
 
 ## Change
 
-`gates/staged_claim_gate.py` is now `gates/turn_end_gate.py`, the gate that runs every Stop and SubagentStop check over one `TurnEndState`. Its stderr prefix is `turn-end-gate:`. `gates/staged_claim_gate.py` stays as a one-line shim that runs the new file, until settings.json names the new path. The glossary gains "turn-end state".
+`gates/staged_claim_gate.py` is now `gates/turn_end_gate.py`, the gate that runs every Stop and SubagentStop check over one `TurnEndState`. Its stderr prefix is `turn-end-gate:`. `gates/staged_claim_gate.py` stays as a one-line shim that runs the new file, until settings.json names the new path. On 2026-12-06 the user switched settings.json's Stop and SubagentStop hooks to `turn_end_gate.py`, and the shim and its two old-name tests were deleted. The glossary gains "turn-end state".
 
 ## Evidence
 

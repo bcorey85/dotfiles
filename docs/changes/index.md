@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1521 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1523 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Hillclimb reader-brief drops --quote heredoc and agy settings allows hillclimb tools](notes/2026-12-06-hillclimb-reader-brief-drops-quote-heredoc-and-agy.md).
+Latest change: 2026-12-06, [Lane rules stop handing the user a land line for approved work](notes/2026-12-06-lane-rules-stop-handing-the-user-a-land-line-for.md).
 
 ## Top gains
 

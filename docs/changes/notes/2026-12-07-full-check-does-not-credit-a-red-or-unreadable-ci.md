@@ -14,7 +14,7 @@ test: "tests/scripts/test_full_check.py::FullCheckTest.test_main_with_an_on_sett
 
 ## Change
 
-lib/ci_run.py run_verdict gives the reason with a kind (BEHIND_TREE, UNVERIFIED). full_check.py drops the CI gate only on BEHIND_TREE with the setting on; every other unverified run fails closed. The run's result check and its head check are two helpers in lib/ci_run.py, so the verdict tells them apart.
+lib/ci_run.py run_verdict gives the reason with a kind (RUN_VERIFIED, RUN_BEHIND_TREE, RUN_UNVERIFIED) and replaces unverified_reason. full_check.py drops the CI gate only on RUN_BEHIND_TREE with the setting on; every other unverified run fails closed. The run's result check and its head check are two helpers in lib/ci_run.py, so the verdict tells them apart.
 
 ## Evidence
 

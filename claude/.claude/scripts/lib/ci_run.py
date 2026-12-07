@@ -1,9 +1,10 @@
 """ci_run.py — whether a CI run that a caller names verifies the reviewed tree.
 
-`unverified_reason(repo, text, log)` returns "" when GitHub reports the named run completed, successful and on the
-commit HEAD names, and the work tree equals HEAD apart from `log` and the notes paths. Otherwise it returns a one-line
-reason. `run_verdict(repo, text, log)` gives that reason with its kind: `BEHIND_TREE` for a green run the tree moved
-past, `UNVERIFIED` for a run that is red, unfinished, unnamed or unreadable.
+`run_verdict(repo, text, log)` gives a kind and a one-line reason: `RUN_VERIFIED` (reason "") when GitHub reports the
+named run completed, successful and on the commit HEAD names, and the work tree equals HEAD apart from `log` and the
+notes paths; `RUN_BEHIND_TREE` for a green run the tree moved past (another commit, or a changed work tree);
+`RUN_UNVERIFIED` for everything else: a run that is red, unfinished, unnamed or unreadable, or a HEAD or work tree
+that cannot be read.
 `head_tree_run_state(repo)` and `head_tree_runs_reason(repo)` read the newest run of every workflow on HEAD or on a
 commit that differs from the work tree only in notes paths.
 `head_run_reason(repo, workflow)` finds the run itself: the newest push or workflow_dispatch run of the workflow on
@@ -30,9 +31,9 @@ RUN_FIELDS = ("status", "conclusion", "headSha")
 GH_QUIET_ENVIRONMENT = {"GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
 # `run <digits>`, `/runs/<digits>`; the whole stripped text as digits is read apart.
 RUN_ID_PATTERN = re.compile(r"(?:\brun\s+|/runs/)([0-9]+)(?![\w-])")
-VERIFIED = "verified"
-BEHIND_TREE = "behind_tree"
-UNVERIFIED = "unverified"
+RUN_VERIFIED = "verified"
+RUN_BEHIND_TREE = "behind_tree"
+RUN_UNVERIFIED = "unverified"
 
 
 class RunVerdict(NamedTuple):
@@ -111,55 +112,50 @@ def _run_head_reason(run_id, fields, head):
 
 
 def run_verdict(repo, text, log):
-    """Whether the CI run `text` names verifies the tree of `repo` now. BEHIND_TREE only for a green, completed run
-    on another commit than HEAD or on a HEAD the work tree differs from; every other reason is UNVERIFIED."""
+    """Whether the CI run `text` names verifies the tree of `repo` now. RUN_BEHIND_TREE only for a green, completed run
+    on another commit than HEAD or on a HEAD the work tree differs from; every other reason is RUN_UNVERIFIED."""
     ids = run_ids(text)
     if not ids:
-        return RunVerdict(UNVERIFIED, "the text names no CI run id")
+        return RunVerdict(RUN_UNVERIFIED, "the text names no CI run id")
 
     if len(ids) > 1:
-        return RunVerdict(UNVERIFIED, f"the text names more than one CI run id: {', '.join(ids)}")
+        return RunVerdict(RUN_UNVERIFIED, f"the text names more than one CI run id: {', '.join(ids)}")
 
     head = full_check_receipt.current_head(repo)
     if head is None:
-        return RunVerdict(UNVERIFIED, "HEAD cannot be read")
+        return RunVerdict(RUN_UNVERIFIED, "HEAD cannot be read")
 
     fields, why = read_run(repo, ids[0])
     if fields is None:
-        return RunVerdict(UNVERIFIED, why)
+        return RunVerdict(RUN_UNVERIFIED, why)
 
     result_reason = _run_result_reason(ids[0], fields)
     if result_reason:
-        return RunVerdict(UNVERIFIED, result_reason)
+        return RunVerdict(RUN_UNVERIFIED, result_reason)
 
     head_reason = _run_head_reason(ids[0], fields, head)
     if head_reason:
-        return RunVerdict(BEHIND_TREE, head_reason)
+        return RunVerdict(RUN_BEHIND_TREE, head_reason)
 
     return _work_tree_verdict(repo, head, ids[0], log)
 
 
-def unverified_reason(repo, text, log):
-    """"" when the CI run `text` names verifies the tree of `repo` now, else one line that says why not."""
-    return run_verdict(repo, text, log).reason
-
-
 def _work_tree_verdict(repo, head, run_id, log):
-    """VERIFIED when the work tree equals HEAD apart from the log and the notes paths, else why not."""
+    """RUN_VERIFIED when the work tree equals HEAD apart from the log and the notes paths, else why not."""
     tree = full_check_receipt.notes_free_tree(repo, head, log)
     if tree is None:
-        return RunVerdict(UNVERIFIED, "the work tree cannot be read")
+        return RunVerdict(RUN_UNVERIFIED, "the work tree cannot be read")
 
     if tree != reviewed_tree.NO_CHANGE_FINGERPRINT:
         reason = f"the work tree differs from HEAD {head}, so CI run {run_id} did not run on it"
-        return RunVerdict(BEHIND_TREE, reason)
+        return RunVerdict(RUN_BEHIND_TREE, reason)
 
-    return RunVerdict(VERIFIED, "")
+    return RunVerdict(RUN_VERIFIED, "")
 
 
 def head_run_reason(repo, workflow):
     """"" when the newest push or workflow_dispatch `workflow` run on the commit HEAD names is completed and successful
-    and verifies the tree of `repo` now (`unverified_reason`), else one line that says why not. The run rule is
+    and verifies the tree of `repo` now (`run_verdict`), else one line that says why not. The run rule is
     github_run's: a pull_request run never counts and a newer failed run is not skipped for an older green one."""
     head = full_check_receipt.current_head(repo)
     if head is None:

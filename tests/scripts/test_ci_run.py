@@ -28,7 +28,7 @@ class CiRunTestCase(unittest.TestCase):
         fake_gh.patch_path(self, **options)
 
     def reason(self, text="run 46218310372"):
-        return ci_run.unverified_reason(self.repo, text, self.log)
+        return ci_run.run_verdict(self.repo, text, self.log).reason
 
 
 class RunStateTest(CiRunTestCase):
@@ -60,8 +60,8 @@ class RunStateTest(CiRunTestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         outside = pathlib.Path(scratch.name)
-        self.assertEqual(ci_run.unverified_reason(outside, "run 1", outside / "review-gate.log"),
-                         "HEAD cannot be read")
+        verdict = ci_run.run_verdict(outside, "run 1", outside / "review-gate.log")
+        self.assertEqual(verdict.reason, "HEAD cannot be read")
 
     def test_an_unreadable_work_tree_is_a_reason(self):
         self.use_gh(stdout=fake_gh.run_json(head_sha=self.head))

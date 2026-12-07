@@ -94,7 +94,7 @@ from check_output import (
     missing_tool_text,
     tail_with_failing_tests,
 )
-from ci_run import BEHIND_TREE, run_verdict
+from ci_run import RUN_BEHIND_TREE, run_verdict
 from full_check_base import (
     ANY_HEADING,
     CHECK_ONLY_PASSED,
@@ -306,7 +306,7 @@ def standing_gate(repo, ci_run, log, setting_on):
         return None
 
     verdict = run_verdict(repo, ci_run, log)
-    if verdict.kind == BEHIND_TREE and setting_on:
+    if verdict.kind == RUN_BEHIND_TREE and setting_on:
         return None
 
     return ci_run, verdict

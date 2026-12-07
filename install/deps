@@ -47,7 +47,7 @@ case $PLATFORM in
 wsl | ubuntu)
   print_info "Installing dependencies via apt..."
   sudo apt update
-  sudo apt install -y stow neovim zsh git curl jq libnotify-bin fzf zoxide unzip direnv git-delta btop htop bat atuin eza glow fd-find ripgrep keychain rustup ansible just xclip wl-clipboard imagemagick tree-sitter-cli
+  sudo apt install -y stow neovim zsh git curl jq libnotify-bin fzf zoxide unzip direnv git-delta btop htop bat atuin eza glow fd-find ripgrep keychain rustup ansible just xclip wl-clipboard imagemagick tree-sitter-cli build-essential
   print_success "Dependencies installed"
 
   # Ubuntu installs bat as batcat and fd as fdfind — symlink to expected names
@@ -122,7 +122,7 @@ wsl | ubuntu)
   ;;
 arch)
   print_info "Installing dependencies via pacman..."
-  sudo pacman -S --needed stow neovim zsh git curl jq libnotify fzf zoxide unzip direnv ghostty git-delta btop htop bat atuin eza glow fd keychain rustup playerctl xdg-user-dirs ripgrep brightnessctl base-devel bluez bluez-utils less ansible just rsync xclip imagemagick inetutils mise github-cli lazydocker tree-sitter-cli
+  sudo pacman -S --needed stow neovim zsh git curl jq libnotify fzf zoxide unzip direnv ghostty git-delta btop htop bat atuin eza glow fd keychain rustup playerctl xdg-user-dirs ripgrep brightnessctl base-devel bluez bluez-utils less ansible just rsync xclip imagemagick inetutils mise github-cli lazydocker tree-sitter-cli tree-sitter-bash
   print_success "Dependencies installed"
 
   # Hyprland desktop packages
@@ -188,6 +188,11 @@ arch)
   fi
   ;;
 mac)
+  if ! xcode-select -p &>/dev/null; then
+    print_error "Xcode Command Line Tools missing: run xcode-select --install, then re-run install/deps mac"
+    exit 1
+  fi
+
   print_info "Checking for Homebrew..."
   if ! command -v brew &>/dev/null; then
     print_info "Installing Homebrew..."

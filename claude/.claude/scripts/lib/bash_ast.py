@@ -17,6 +17,11 @@ COMMAND_WORD_KINDS = frozenset({
     "simple_expansion", "expansion", "command_substitution", "process_substitution", "number",
 })
 UNREAD_DIRECTORY = "<unread>"
+SOURCES_CLOSE = "</sources>"
+UNREADABLE_NO_PARSER = "no-parser"
+UNREADABLE_SYNTAX = "syntax-error"
+UNREADABLE_ZSH = "zsh-syntax"
+UNREADABLE_GAP = "unread-gap"
 _PY_PARSER = None
 _PY_PARSER_CHECKED = False
 
@@ -28,6 +33,7 @@ class BashNode(typing.NamedTuple):
     text: str
     field: str
     children: tuple
+    tokens: tuple = ()
 
 
 class PlacedCommand(typing.NamedTuple):
@@ -39,14 +45,101 @@ class PlacedCommand(typing.NamedTuple):
     end: int
 
 
+class Span(typing.NamedTuple):
+    start: int
+    end: int
+
+
+class Redirect(typing.NamedTuple):
+    operator: str
+    descriptor: str
+    target: str
+    raw_target: str
+    span: Span
+
+
+class Heredoc(typing.NamedTuple):
+    delimiter: str
+    quoted: bool
+    strip_tabs: bool
+    body: str
+    body_span: Span
+    span: Span
+
+
+class Assignment(typing.NamedTuple):
+    name: str
+    value: str
+    raw: str
+    value_node: "BashNode | None"
+
+
+class Statement(typing.NamedTuple):
+    index: int
+    operator: str
+    background: bool
+    negated: bool
+    kind: str
+    compound: tuple
+    words: tuple
+    raw_words: tuple
+    word_nodes: tuple
+    assignments: tuple
+    name_start: int
+    redirects: tuple
+    heredocs: tuple
+    quoted: tuple
+    span: Span
+
+    @property
+    def all_words(self):
+        """`NAME=value` (unquoted) per assignment, then the words."""
+        assigned = tuple(f"{a.name}={a.value}" for a in self.assignments)
+        return assigned + tuple(self.words)
+
+    @property
+    def redirect_pairs(self):
+        """(operator, target) per redirect."""
+        return tuple((r.operator, r.target) for r in self.redirects)
+
+
+class Compound(typing.NamedTuple):
+    kind: str
+    span: Span
+    values: tuple
+    first: int
+    last: int
+    parent: int
+
+
+class ParsedCommand(typing.NamedTuple):
+    text: str
+    readable: bool
+    unreadable_reason: str
+    statements: tuple
+    compounds: tuple
+    comments: tuple
+    root: "BashNode | None"
+    node_statements: dict
+
+
+def read_command(text):
+    """Read `text` into a `ParsedCommand`. Not implemented yet."""
+    raise NotImplementedError("read_command is a contract stub")
+
+
 def bash_grammar_path():
     """Return Path to the compiled bash tree-sitter grammar, or None if missing."""
-    dirs = [tree_sitter_xml.parser_dir()]
+    dirs = []
+    override = os.environ.get(tree_sitter_xml.PARSER_DIR_ENV)
+    if override:
+        dirs.append(Path(override))
     try:
         import pwd
-        dirs.append(Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "share" / "nvim" / "site" / "parser")
+        dirs.append(Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "share" / "tree-sitter" / "lib")
     except (ImportError, KeyError):
         pass
+    dirs.append(Path("/usr/lib/tree_sitter"))
     for base in dirs:
         for name in BASH_GRAMMAR_NAMES:
             candidate = base / name
@@ -120,13 +213,23 @@ def _parse_via_cli(source_bytes):
     xml_start = proc.stdout.find("<?xml")
     if xml_start < 0:
         return None
+    xml_end = proc.stdout.find(SOURCES_CLOSE, xml_start)
+    if xml_end < 0:
+        return None
+    xml_end += len(SOURCES_CLOSE)
+    trailer = proc.stdout[xml_end:]
     try:
-        source_elem = ElementTree.fromstring(proc.stdout[xml_start:]).find("source")
+        source_elem = ElementTree.fromstring(proc.stdout[xml_start:xml_end]).find("source")
     except ElementTree.ParseError:
         return None
     if source_elem is None or len(source_elem) == 0:
         return None
-    return _xml_to_node(source_elem[0], source_bytes, _line_offsets(source_bytes))
+    root = _xml_to_node(source_elem[0], source_bytes, _line_offsets(source_bytes))
+    trailer_has_error = "(ERROR" in trailer or "(MISSING" in trailer
+    if trailer_has_error and not has_error(root):
+        marker = BashNode("ERROR", root.end, root.end, "", "", ())
+        root = root._replace(children=(*root.children, marker))
+    return root
 
 
 def parse_bash(command):

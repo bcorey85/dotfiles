@@ -43,6 +43,8 @@ echo ""
 
 "$DOTFILES_DIR/install/deps" "$PLATFORM"
 echo ""
+"$DOTFILES_DIR/install/tree-sitter-bash" "$PLATFORM"
+echo ""
 "$DOTFILES_DIR/install/fonts" "$PLATFORM"
 echo ""
 "$DOTFILES_DIR/install/stow" "$PLATFORM"

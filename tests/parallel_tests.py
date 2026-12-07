@@ -87,6 +87,7 @@ def build_jobs(file_names=()):
     # so every runner on the same checkout computes the same list.
     files = sorted(SCRIPTS_TESTS.glob("test_*.py"), key=lambda path: (-path.stat().st_size, path.name))
     if file_names:
+        file_names = [pathlib.Path(name).name for name in file_names]
         known_names = {path.name for path in files}
         unknown_names = [name for name in file_names if name not in known_names]
         if unknown_names:

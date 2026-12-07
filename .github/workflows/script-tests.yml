@@ -62,7 +62,26 @@ jobs:
         run: pip install tree-sitter==0.27.0 tree-sitter-bash==0.25.1
 
       - name: Install rg, zsh and stow, which the script tests call
-        run: sudo apt-get update && sudo apt-get install -y ripgrep zsh stow
+        run: sudo apt-get update && sudo apt-get install -y ripgrep zsh stow build-essential
+
+      - name: Install a tree-sitter CLI that can build and parse with --lang-name
+        run: |
+          sudo apt-get install -y tree-sitter-cli || true
+          if command -v tree-sitter >/dev/null \
+              && tree-sitter build --help >/dev/null 2>&1 \
+              && tree-sitter parse --help 2>&1 | grep -q -- --lang-name; then
+            exit 0
+          fi
+          cli_version="v0.25.10"
+          cli_sha256="8283ddba69253c698f6e987ba0e2f9285e079c8db4d36ebe1394b5bb3a0ebdfd"
+          curl -fsSL -o "$RUNNER_TEMP/ts.gz" \
+            "https://github.com/tree-sitter/tree-sitter/releases/download/${cli_version}/tree-sitter-linux-x64.gz"
+          echo "${cli_sha256}  $RUNNER_TEMP/ts.gz" | sha256sum -c -
+          gunzip -c "$RUNNER_TEMP/ts.gz" > "$RUNNER_TEMP/tree-sitter"
+          sudo install -m 755 "$RUNNER_TEMP/tree-sitter" /usr/local/bin/tree-sitter
+
+      - name: Build the bash grammar
+        run: bash install/tree-sitter-bash ubuntu
 
       - name: Link ~/.claude to the repo config, as install does
         run: ln -s "$GITHUB_WORKSPACE/claude/.claude" "$HOME/.claude"
@@ -74,17 +93,58 @@ jobs:
         id: report
         run: echo "part-${{ matrix.part }}=$(cat "$RUNNER_TEMP/part-report.json")" >> "$GITHUB_OUTPUT"
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: bash install/deps mac
+
+      - name: Build the bash grammar
+        run: bash install/tree-sitter-bash mac
+
+      - name: Check that bash_ast parses through the CLI
+        run: |
+          python3 - <<'EOF'
+          import sys
+          sys.path.insert(0, "claude/.claude/scripts/lib")
+          import bash_ast
+          assert bash_ast.bash_grammar_path() is not None, "no bash grammar"
+          assert bash_ast.parse_bash("true") is not None, "parse_bash returned None"
+          EOF
+
+      - name: Run the parser and gate tests on the CLI path
+        run: |
+          python3 tests/parallel_tests.py \
+            test_bash_ast.py \
+            test_git_discipline_gate.py \
+            test_quality_check_cap.py \
+            test_inline_interpreter_hint.py \
+            test_wait_loop_gate.py \
+            test_rg_path_gate.py \
+            test_pipe_shell_check.py \
+            test_memory_cap_scope.py \
+            test_deferred_push_check.py \
+            test_comment_bloat_gate.py \
+            test_coder_gate.py
+
   script-tests:
-    needs: part
+    needs: [part, macos]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Fail unless every part succeeded
+      - name: Fail unless every part and the macOS job succeeded
         env:
           PART_RESULT: ${{ needs.part.result }}
+          MACOS_RESULT: ${{ needs.macos.result }}
         run: |
-          if [ "$PART_RESULT" != "success" ]; then
-            echo "the part jobs ended as: $PART_RESULT" >&2
+          if [ "$PART_RESULT" != "success" ] || [ "$MACOS_RESULT" != "success" ]; then
+            echo "the jobs ended as: part=$PART_RESULT macos=$MACOS_RESULT" >&2
             exit 1
           fi
 

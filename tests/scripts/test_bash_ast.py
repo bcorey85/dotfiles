@@ -4,6 +4,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TESTS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TESTS_DIR))
@@ -66,6 +67,16 @@ class BashAstBypassTest(unittest.TestCase):
             self.skipTest("tree-sitter CLI or bash.so not installed")
         self.assertEqual(root.kind, "program")
         self.assertTrue(any(c.kind == "pipeline" for c in root.children))
+
+
+class BashAstCliPathTest(unittest.TestCase):
+    def test_unterminated_quote_on_cli_path_keeps_an_error_tree(self):
+        if bash_ast.bash_grammar_path() is None or bash_ast.tree_sitter_xml.tree_sitter_command() is None:
+            self.skipTest("tree-sitter CLI or bash.so not installed")
+        with mock.patch.object(bash_ast, "_python_parser", return_value=None):
+            root = bash_ast.parse_bash('git reset --hard "unterminated')
+        self.assertIsNotNone(root)
+        self.assertTrue(bash_ast.has_error(root))
 
 
 if __name__ == "__main__":

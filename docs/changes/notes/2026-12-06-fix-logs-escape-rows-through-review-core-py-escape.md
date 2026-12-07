@@ -15,7 +15,7 @@ asked: "2026-12-06: the user ruled that /fix escape logging comes back on review
 
 ## Change
 
-New `review_core.py escape --state F --escape "file=..|class=..|severity=..|gate_missed=..|guard=..|desc=.." [--lane L]` logs one `log-escape` row per file a finding of the loop fixed, skips a file already logged or not fixed, and skips all on a blocker, as old `review_fix.py escape` did. /fix step 2 runs it on a done result, picks `guard` from escape-ratchet.md and states a proposed guard in its closing line. Issue #107.
+New `review_core.py escape --state F --escape "file=..|class=..|severity=..|gate_missed=..|guard=..|desc=.." [--lane L]` logs one `log-escape` row per file a finding of the loop fixed, skips a file already logged or not fixed, and skips all on a blocker, as old `review_fix.py escape` did. /fix step 2 runs it on a done result, picks `guard` from escape-ratchet.md and states a proposed guard in its closing line. Issue #107. escape-ratchet.md's consumer list names `/fix` again.
 
 ## Evidence
 

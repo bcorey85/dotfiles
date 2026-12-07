@@ -189,6 +189,37 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
             self.assertEqual(json.loads(args[args.index("--mcp-config") + 1]), {"mcpServers": {}})
             self.assertIn("--disable-slash-commands", args)
 
+    def run_driver_with_failing_claude(self, stdout):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        bin_dir = os.path.join(root, "bin")
+        fake = os.path.join(bin_dir, "claude")
+        write_text(fake, f"#!/bin/sh\nprintf '%s' {shlex.quote(stdout)}\nexit 1\n")
+        os.chmod(fake, 0o755)
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+
+        return subprocess.run(
+            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo,
+             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+    def test_failed_claude_call_shows_the_errors_and_result_from_its_stdout_json(self):
+        proc = self.run_driver_with_failing_claude(json.dumps({"errors": ["boom-error"], "result": "boom-result"}))
+
+        self.assertNotEqual(proc.returncode, 0)
+        output = proc.stdout + proc.stderr
+        self.assertIn("boom-error", output)
+        self.assertIn("boom-result", output)
+
+    def test_failed_claude_call_shows_stdout_that_is_not_json(self):
+        proc = self.run_driver_with_failing_claude("boom-plain-text")
+
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("boom-plain-text", proc.stdout + proc.stderr)
+
     def test_every_fix_prompt_carries_the_comment_rule(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    # subtracts b\n    return a + b\n")

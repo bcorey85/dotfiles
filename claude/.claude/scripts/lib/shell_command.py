@@ -288,6 +288,31 @@ def options_before_separator(arguments):
     return arguments
 
 
+def option_words(arguments):
+    """The option words among the arguments before a bare `--`."""
+    return [word for word in options_before_separator(arguments) if word.startswith("-") and word != "-"]
+
+
+def operand_positions(arguments, takes_next):
+    """The positions of the arguments that are no option and no option's value. `takes_next(word)` says whether an
+    option word takes the next one as its value; the first `--` ends the options."""
+    positions = []
+    skip_next = False
+    options_done = False
+    for position, word in enumerate(arguments):
+        if skip_next:
+            skip_next = False
+            continue
+        if not options_done and word == "--":
+            options_done = True
+            continue
+        if not options_done and word.startswith("-") and word != "-":
+            skip_next = takes_next(word)
+            continue
+        positions.append(position)
+    return positions
+
+
 def git_subcommand(words):
     """The subcommand of the git call in the words, after git's own options; None when it names none."""
     _options, index = git_options(words)

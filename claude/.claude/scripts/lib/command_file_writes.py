@@ -14,18 +14,17 @@ PERL_VALUE_LETTERS = "IMCxF"
 PERL_CODE_LETTERS = "eE"
 COPY_PROGRAMS = ("cp", "mv", "install")
 COPY_VALUE_OPTIONS = ("-t", "-S", "-m", "-o", "-g", "--target-directory", "--suffix", "--mode", "--owner", "--group")
-COPY_TARGET_OPTIONS = ("-t", "--target-directory")
 WRITING_PROGRAMS = ("tee", *SED_PROGRAMS, "perl", *COPY_PROGRAMS)
 
 
 class OperandWrite(typing.NamedTuple):
-    """A written file named by the operand at `position`, or by the text after its `=` when `after_equals` is set
-    (`--target-directory=DIR`). `source_name` is the base name a copy takes inside the destination when the
+    """A written file named by the operand at `position`, past its first `prefix_length` characters
+    (`--target-directory=DIR`, `-tDIR`). `source_name` is the base name a copy takes inside the destination when the
     destination is a folder; `into_folder` says the words alone make it one."""
     position: int
     source_name: str = ""
     into_folder: bool = False
-    after_equals: bool = False
+    prefix_length: int = 0
 
 
 def launched_program(words):
@@ -65,9 +64,9 @@ def sed_is_in_place(word):
 def sed_file_positions(operands):
     """The positions of the files sed reads among the words after it: every operand but an option, an option's value
     and, when no `-e`/`-f` gives the script, the first operand (the script)."""
-    positions = [position for position in _operand_positions(operands, _sed_takes_next)
+    positions = [position for position in shell_command.operand_positions(operands, _sed_takes_next)
                  if not _is_bsd_suffix(operands, position)]
-    gives_script = any(sed_gives_script(word) for word in option_words(operands))
+    gives_script = any(sed_gives_script(word) for word in shell_command.option_words(operands))
     return positions if gives_script else positions[1:]
 
 
@@ -78,7 +77,7 @@ def _is_bsd_suffix(operands, position):
 
 def sed_in_place_positions(operands):
     """The positions of the files a `sed -i` edits; empty when no option edits in place."""
-    if not any(sed_is_in_place(word) for word in option_words(operands)):
+    if not any(sed_is_in_place(word) for word in shell_command.option_words(operands)):
         return []
     return sed_file_positions(operands)
 
@@ -97,10 +96,6 @@ def _sed_cluster_stop(word):
     return shell_command.first_value_letter(word, SED_CLUSTER_STOPS)
 
 
-def option_words(operands):
-    return [word for word in shell_command.options_before_separator(operands) if word.startswith("-") and word != "-"]
-
-
 def _sed_takes_next(word):
     # A cluster whose first value letter is its last takes the next word; an `i` before it takes the rest as suffix.
     if word in SED_VALUE_OPTIONS:
@@ -111,26 +106,9 @@ def _sed_takes_next(word):
 
 def _copy_takes_next(word):
     value_letters = shell_command.one_letter_options(COPY_VALUE_OPTIONS)
-    return word in COPY_VALUE_OPTIONS or shell_command.value_letter_ends_cluster(word, value_letters)
-
-
-def _operand_positions(operands, takes_next):
-    # The positions of the operands that are no option and no option's value; the first `--` ends the options.
-    positions = []
-    skip_next = False
-    options_done = False
-    for position, word in enumerate(operands):
-        if skip_next:
-            skip_next = False
-            continue
-        if not options_done and word == "--":
-            options_done = True
-            continue
-        if not options_done and word.startswith("-") and word != "-":
-            skip_next = takes_next(word)
-            continue
-        positions.append(position)
-    return positions
+    if word in COPY_VALUE_OPTIONS or _is_long_target_option(word):
+        return True
+    return shell_command.value_letter_ends_cluster(word, value_letters)
 
 
 def _perl_in_place_positions(operands):
@@ -170,20 +148,46 @@ def _perl_cluster_stop(word):
     return None
 
 
+def _is_long_target_option(name):
+    return shell_command.is_long_prefix(name, "--target-directory", "--t")
+
+
+def _target_prefix_length(word):
+    # For an option word that names the target folder: how many of its characters come before the folder, or 0 when
+    # the folder is the next word. None for any other word.
+    if word.startswith("--"):
+        name, equals, _folder = word.partition("=")
+        if not _is_long_target_option(name):
+            return None
+        return len(name) + 1 if equals else 0
+    if shell_command.first_value_letter(word, COPY_VALUE_OPTIONS) != "t":
+        return None
+    prefix_length = word.index("t") + 1
+    return prefix_length if prefix_length < len(word) else 0
+
+
+def _makes_folders(word):
+    if not shell_command.is_short_cluster(word):
+        return False
+    value_letters = shell_command.one_letter_options(COPY_VALUE_OPTIONS)
+    return "d" in shell_command.flags_before_value(word, value_letters)
+
+
 def _copy_writes(program, operands):
     # A copy writes into the `-t` folder, or else into its last operand. `install -d` makes folders, no file.
     target_position = None
-    after_equals = False
+    target_prefix_length = 0
     for position, word in enumerate(shell_command.options_before_separator(operands)):
-        if program == "install" and word.startswith("-") and not word.startswith("--") and "d" in word[1:]:
+        if program == "install" and _makes_folders(word):
             return []
-        if word in COPY_TARGET_OPTIONS and position + 1 < len(operands):
+        prefix_length = _target_prefix_length(word)
+        if prefix_length is None:
+            continue
+        if prefix_length:
+            target_position, target_prefix_length = position, prefix_length
+        elif position + 1 < len(operands):
             target_position = position + 1
-        elif word.partition("=")[0] == "--target-directory" and "=" in word:
-            target_position, after_equals = position, True
-        elif word.startswith("-t") and len(word) > 2 and not word.startswith("--"):
-            return []
-    positions = _operand_positions(operands, _copy_takes_next)
+    positions = shell_command.operand_positions(operands, _copy_takes_next)
     if target_position is not None:
         sources = positions
     elif len(positions) >= 2:
@@ -191,5 +195,6 @@ def _copy_writes(program, operands):
     else:
         return []
     into_folder = target_position not in positions or len(sources) > 1
-    return [OperandWrite(target_position, os.path.basename(operands[source].rstrip("/")), into_folder, after_equals)
+    return [OperandWrite(target_position, os.path.basename(operands[source].rstrip("/")), into_folder,
+                         target_prefix_length)
             for source in sources]

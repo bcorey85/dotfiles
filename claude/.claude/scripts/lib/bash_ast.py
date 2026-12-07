@@ -1,5 +1,6 @@
 """Typed Bash AST parser backed by tree-sitter-bash (in-process wheel primary, CLI fallback)."""
 import os
+import re
 import subprocess
 import tempfile
 import typing
@@ -328,8 +329,7 @@ def _command_writes(words, raw_words, directory, stdin_text):
     writes = []
     for operand in command_file_writes.operand_writes(program, operands):
         target, raw_target = operands[operand.position], raw_operands[operand.position]
-        if operand.after_equals:
-            target, raw_target = target.partition("=")[2], raw_target.partition("=")[2]
+        target, raw_target = target[operand.prefix_length:], raw_target[operand.prefix_length:]
         if operand.into_folder and not target.endswith("/"):
             target, raw_target = target + "/", raw_target + "/"
         writes.append(FileWrite(target, raw_target, directory, operand.source_name))
@@ -363,18 +363,58 @@ def ast_file_writes(command, start_dir="."):
         return None
     stdin_texts = {}
     _heredoc_inputs(root, stdin_texts)
+    assignments = []
+    _literal_assignments(root, None, assignments)
     out = []
 
     def collect(node, directory, _in_subshell, words, raw_words):
         if node.kind == "redirect":
             write = _redirect_write(node, directory)
-            if write:
-                out.append(write)
-            return
-        out.extend(_command_writes(words, raw_words, directory, stdin_texts.get(node.start)))
+            writes = [write] if write else []
+        else:
+            writes = _command_writes(words, raw_words, directory, stdin_texts.get(node.start))
+        values = {name: value for start, name, value in assignments if start < node.start}
+        out.extend(_with_variables_read(write, values) for write in writes)
 
     _walk_scoped(root, [start_dir], False, collect)
     return out
+
+
+def _literal_assignments(node, parent_kind, out):
+    # (start, name, value) of each `NAME=value` statement whose value is plain text, in source order. A `NAME=value`
+    # prefix of a command sets no variable its words read, so it is left out; a value with an expansion is None.
+    for child in node.children:
+        _literal_assignments(child, node.kind, out)
+    if node.kind == "for_statement":
+        loop_name = next((child.text for child in node.children if child.field == "variable"), None)
+        out.append((node.start, loop_name, None))
+        return
+    if node.kind != "variable_assignment" or parent_kind == "command":
+        return
+    name = next((child.text for child in node.children if child.field == "name"), None)
+    value = next((child for child in node.children if child.field == "value"), None)
+    literal = None
+    if value is not None and value.kind in ("word", "raw_string", "string") and not value.children:
+        literal = unquote_word(value)
+    out.append((node.start, name, literal))
+
+
+_VARIABLE_WORD = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
+
+
+def _with_variables_read(write, values):
+    # The write with each `$NAME`/`${NAME}` of its target replaced by the plain text the command set NAME to; the
+    # write as it is when any variable in the target has no such value.
+    raw_target = write.raw_target
+    if len(raw_target) >= 2 and raw_target[0] == raw_target[-1] == '"':
+        raw_target = raw_target[1:-1]
+    names = [braced or bare for braced, bare in _VARIABLE_WORD.findall(raw_target)]
+    if not names or any(values.get(name) is None for name in names):
+        return write
+    resolved = _VARIABLE_WORD.sub(lambda found: values[found.group(1) or found.group(2)], raw_target)
+    if "$" in resolved or "`" in resolved:
+        return write
+    return write._replace(target=resolved, raw_target=resolved)
 
 
 def ast_placed_commands(command, start_dir="."):

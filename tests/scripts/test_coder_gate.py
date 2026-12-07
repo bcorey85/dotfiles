@@ -1469,9 +1469,23 @@ class CommandCheckScopeTests(unittest.TestCase):
             "python3 -c \"open('src/app.py', 'w').write('x')\"": "src/app.py",
             "perl -pi -e 's/a/b/' src/app.py": "src/app.py",
             "mv /tmp/app.py src/app.py": "src/app.py",
+            "install -m 644 /tmp/app.py src/app.py": "src/app.py",
+            "cp -rt src /tmp/x.py": "src/x.py",
+            "mv -vt src /tmp/x.py": "src/x.py",
+            "cp -tsrc /tmp/x.py": "src/x.py",
+            "cp --target=src /tmp/x.py": "src/x.py",
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/app.py')\np.write_text('x')\nEOF":
+                "src/app.py",
+            "python3 -c \"from pathlib import Path; Path('src/app.py').open('w')\"": "src/app.py",
+            "f=src/app.py && sed -i 's/a/b/' \"$f\"": "src/app.py",
+            "python3 - <<'EOF'\ndef sub(p, a, b):\n    open(p, 'w').write(a + b)\nsub('src/app.py', 'a', 'b')\nEOF":
+                "src/app.py",
         }
         reads = ["S=/tmp/scratch; for n in 1 2; do cp $S/base.db $S/run$n.db; done", "sed -n 1p src/app.py",
-                 "cp src/app.py /tmp/app.py.bak"]
+                 "cp src/app.py /tmp/app.py.bak", "git mv src/app.py src/main.py", "python3 -m pytest src/app.py",
+                 "npx prettier --write src/app.py", "python3 -c \"print(open('src/app.py', 'r').read())\"",
+                 "sed -i '' 's/a/b/' /tmp/app.py",
+                 "python3 -c \"p = 'src/app.py'\nfor p in ['/tmp/q']: open(p, 'w')\""]
         for command, written_path in [*writes.items(), *((command, None) for command in reads)]:
             outcomes = {}
             for agent_type in ("coder", None):
@@ -1489,6 +1503,7 @@ class CommandCheckScopeTests(unittest.TestCase):
                 decision = json.loads(outcomes["coder"])["hookSpecificOutput"]
                 self.assertEqual("deny", decision["permissionDecision"])
                 self.assertIn(written_path, decision["permissionDecisionReason"])
+                self.assertIn("with Write or Edit", decision["permissionDecisionReason"])
 
 
 class PackageFolderFlagTests(unittest.TestCase):

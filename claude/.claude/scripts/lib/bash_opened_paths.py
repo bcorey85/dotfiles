@@ -44,26 +44,20 @@ def _reader_operands(name, raw_operands, directory):
     words = [shell_command_words.unquoted_word(raw) for raw in raw_operands]
     value_options = VALUE_OPTIONS[name]
     value_letters = shell_command.one_letter_options(value_options)
-    option_words = command_file_writes.option_words(words)
+    option_words = shell_command.option_words(words)
     if name == "sed" and any(command_file_writes.sed_is_in_place(word) for word in option_words):
         return []
     skip_script = name == "sed" and not any(command_file_writes.sed_gives_script(word) for word in option_words)
+
+    def takes_next(word):
+        return word in value_options or shell_command.value_letter_ends_cluster(word, value_letters)
+
+    positions = shell_command.operand_positions(words, takes_next)
+    if skip_script:
+        positions = positions[1:]
     operands = []
-    skip_next = False
-    options_end = False
-    for raw, word in zip(raw_operands, words, strict=True):
-        if skip_next:
-            skip_next = False
-            continue
-        if not options_end and word == "--":
-            options_end = True
-            continue
-        if not options_end and word.startswith("-") and word != "-":
-            skip_next = word in value_options or shell_command.value_letter_ends_cluster(word, value_letters)
-            continue
-        if skip_script:
-            skip_script = False
-            continue
+    for position in positions:
+        raw, word = raw_operands[position], words[position]
         expands = (shell_expansion.unquoted_expanding_word(raw) or shell_expansion.has_substitution_or_tilde(raw))
         if word == "-" or expands:
             continue

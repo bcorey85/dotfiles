@@ -4,6 +4,7 @@
 Both harnesses share the same headless interface:
   <claude|agy> -p <prompt> --output-format json [--json-schema <schema>] [--model <model>] [--effort <effort>]
 claude alone also takes [--tools <names>] and [--append-system-prompt <text>].
+claude runs lean: no MCP servers and no skills.
 
 This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
 """
@@ -67,6 +68,10 @@ HARNESS_PROTECTED_FILES = {
 
 HARNESS_REVIEW_FLAGS = {
     "agy": ("--mode", "plan"),
+}
+
+HARNESS_LEAN_FLAGS = {
+    "claude": ("--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands"),
 }
 
 COMMENT_FINDING_RULE = (
@@ -138,7 +143,7 @@ def invoke_harness(
     binary = HARNESS_BIN[harness]
     if system_append and harness != "claude":
         prompt = f"{system_append}\n\n---\n\n{prompt}"
-    cmd = [binary, "-p", prompt, "--output-format", "json"]
+    cmd = [binary, "-p", prompt, "--output-format", "json", *HARNESS_LEAN_FLAGS.get(harness, ())]
     if system_append and harness == "claude":
         cmd += ["--append-system-prompt", system_append]
     cmd += option_flags(harness, schema_json, model, effort, tools)
@@ -148,9 +153,23 @@ def invoke_harness(
         cmd += ["--dangerously-skip-permissions"]
     proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
     if proc.returncode != 0:
-        raise RuntimeError(f"{binary} failed (rc={proc.returncode}): {proc.stderr.strip()}")
+        stdout_error = harness_error_text(proc.stdout)
+        raise RuntimeError(f"{binary} failed (rc={proc.returncode}): {proc.stderr.strip()} {stdout_error}".strip())
     raw = json.loads(proc.stdout)
     return harness_reply(raw, schema_json)
+
+
+def harness_error_text(stdout):
+    """What a failed harness run printed to stdout: its JSON reply's errors and result, else the raw tail."""
+    try:
+        raw = json.loads(stdout)
+    except json.JSONDecodeError:
+        return stdout.strip()[-2000:]
+    if not isinstance(raw, dict):
+        return stdout.strip()[-2000:]
+    errors = raw.get("errors") if isinstance(raw.get("errors"), list) else []
+    parts = [*errors, raw.get("result")]
+    return "; ".join(str(part) for part in parts if part)
 
 
 def option_flags(harness, schema_json, model, effort, tools):

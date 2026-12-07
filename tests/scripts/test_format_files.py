@@ -196,6 +196,74 @@ class RunFormattersTest(unittest.TestCase):
 
                 self.assertIn(expected, calls.read_text())
 
+    def install_folder_recording_tools(self):
+        """Put an npx and an eslint on PATH that log their working directory and arguments to the returned file."""
+        calls = self.bin.parent / "folder-calls.txt"
+        for name in ("npx", "eslint"):
+            tool = self.bin / name
+            tool.write_text(f"#!/bin/sh\necho \"$PWD: {name} $@\" >> {calls}\n")
+            tool.chmod(0o755)
+        return calls
+
+    def write_repo_files(self, files):
+        for name, text in files.items():
+            target = self.repo / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+
+    def test_web_tools_configured_in_a_subfolder_run_from_it(self):
+        calls = self.install_folder_recording_tools()
+        self.write_repo_files({"frontend/.prettierrc.json": "{}", "frontend/eslint.config.mjs": "export default []\n",
+                               "frontend/src/a.ts": "const a = 1\n", "b.ts": "const b = 1\n"})
+
+        format_files.run_formatters(str(self.repo), ["frontend/src/a.ts", "b.ts"], configured_only=True)
+
+        frontend = (self.repo / "frontend").resolve()
+        self.assertEqual(calls.read_text().splitlines(), [
+            f"{frontend}: eslint --fix --no-warn-ignored --max-warnings=0 src/a.ts",
+            f"{frontend}: npx --yes prettier --write src/a.ts"])
+
+    def test_a_tool_configured_in_a_subfolder_does_not_hide_the_other_tool_of_the_root(self):
+        root = self.repo.resolve()
+        package = root / "app"
+        layouts = {
+            "formatter below, linter at the root": (
+                "eslint.config.js", "app/.prettierrc",
+                [f"{root}: eslint --fix --no-warn-ignored --max-warnings=0 app/a.ts",
+                 f"{package}: npx --yes prettier --write a.ts"]),
+            "linter below, formatter at the root": (
+                "app/eslint.config.js", ".prettierrc",
+                [f"{package}: eslint --fix --no-warn-ignored --max-warnings=0 a.ts",
+                 f"{root}: npx --yes prettier --write app/a.ts"]),
+        }
+        calls = self.install_folder_recording_tools()
+        for name, (lint_config, format_config, expected) in layouts.items():
+            with self.subTest(name):
+                self.write_repo_files({lint_config: "{}", format_config: "{}", "app/a.ts": "const a = 1\n"})
+                calls.unlink(missing_ok=True)
+
+                format_files.run_formatters(str(self.repo), ["app/a.ts"], configured_only=True)
+
+                self.assertEqual(calls.read_text().splitlines(), expected)
+                (self.repo / lint_config).unlink()
+                (self.repo / format_config).unlink()
+
+    def test_a_linter_hoisted_to_the_root_node_modules_runs_from_the_configured_subfolder(self):
+        calls = self.bin.parent / "hoisted-calls.txt"
+        self.write_repo_files({"app/eslint.config.js": "export default []\n", "app/a.ts": "const a = 1\n",
+                               "node_modules/.bin/eslint": f"#!/bin/sh\necho \"$PWD: $0 $@\" >> {calls}\n"})
+        eslint = self.repo.resolve() / "node_modules" / ".bin" / "eslint"
+        eslint.chmod(0o755)
+        package = self.repo.resolve() / "app"
+        for configured_only in (False, True):
+            with self.subTest(configured_only=configured_only):
+                calls.unlink(missing_ok=True)
+
+                format_files.run_formatters(str(self.repo), ["app/a.ts"], configured_only=configured_only)
+
+                recorded = calls.read_text() if calls.exists() else ""
+                self.assertEqual(recorded, f"{package}: {eslint} --fix --no-warn-ignored --max-warnings=0 a.ts\n")
+
     def test_a_configured_but_missing_oxlint_does_not_displace_a_configured_eslint(self):
         calls = self.install_recording_web_formatters(("eslint",))
         calls.unlink(missing_ok=True)
@@ -837,6 +905,18 @@ class WebLintProblemsTest(unittest.TestCase):
         self.assertIn("oxlint", command)
         self.assertNotIn("--fix", command)
         self.assertIn("oxlint from .bin", output)
+
+    def test_a_linter_configured_only_in_a_subfolder_checks_its_files_from_there(self):
+        frontend = self.repo / "frontend"
+        (frontend / "src").mkdir(parents=True)
+        (frontend / "eslint.config.js").write_text("export default []\n")
+        (frontend / "src" / "a.ts").write_text("const a = 1\n")
+        self.install_local_linter("eslint", 1)
+
+        problems = format_files.lint_problems(str(self.repo), ["frontend/src/a.ts"])
+
+        self.assertEqual(len(problems), 1, problems)
+        self.assertEqual(problems[0][1].strip(), "eslint from .bin --no-warn-ignored src/a.ts")
 
     def test_a_failing_installed_eslint_comes_back_as_a_problem_with_the_check_flags(self):
         (self.repo / "eslint.config.js").write_text("export default []\n")

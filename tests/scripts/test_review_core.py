@@ -264,6 +264,47 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(ver["next"]["open"], [])
         self.assertEqual([item["title"] for item in ver["next"]["fixed"]], ["Wrong op"])
 
+    def test_a_check_stop_with_no_edit_leaves_the_finding_open(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "exit 3")
+        f1 = os.path.join(root, "f1.json")
+        write_findings(f1, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", f1)
+
+        _, ver, _ = run_core("verify", "--state", state)
+        while ver["next"]["action"] != "done":
+            _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "check_still_failing")
+        self.assertEqual([item["title"] for item in ver["next"]["open"]], ["Wrong op"])
+        self.assertEqual(ver["next"]["fixed"], [])
+
+    def test_a_check_stop_reports_a_skipped_finding_as_skipped(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "exit 3")
+        f1 = os.path.join(root, "f1.json")
+        write_findings(f1, [
+            {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"},
+            {"file": "app.py", "line": 1, "severity": "fix", "title": "No types", "detail": "?"},
+        ])
+        _, rec, _ = run_core("record", "--state", state, "--in", f1)
+        ids = {item["title"]: item["id"] for item in rec["next"]["fixes"]}
+        skips = os.path.join(root, "skipped.json")
+        write_text(skips, json.dumps({"skipped": {ids["No types"]: "SKIPPED 2: false positive"}}))
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
+
+        _, ver, _ = run_core("verify", "--state", state, "--skipped", skips)
+        while ver["next"]["action"] != "done":
+            _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "check_still_failing")
+        self.assertEqual([item["title"] for item in ver["next"]["fixed"]], ["Wrong op"])
+        self.assertEqual([item["title"] for item in ver["next"]["skipped"]], ["No types"])
+
     def test_fix_pass_test_file_for_its_finding_is_kept_and_joins_the_scope(self):
         root, repo = self.make_repo({"tests/test_app.py": "def test_add():\n    pass\n"})
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

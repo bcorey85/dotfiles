@@ -376,8 +376,8 @@ def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_d
     fixes = action.get("fixes", [])
     check = action.get("check") or {}
     issues = [review_core.finding_text(finding) for finding in fixes] or [
-        f"The check command fails. Fix the cause. The end of its output:\n{check.get('tail')}\n"
-        f"Its whole output, with the failing files, is in {check.get('log')}."]
+        f"The check command fails. Fix the cause. Its whole output, with the failing files, is in "
+        f"{check.get('log')}.\nThe end of its output:\n{check.get('tail')}"]
     list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
     prompt = fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)

@@ -64,6 +64,8 @@ ESLINT_FLAT_CONFIG_FILES = ("eslint.config.js", "eslint.config.mjs", "eslint.con
 # With this flag oxlint exits 0 when its ignore config leaves out every named file. Older releases reject it.
 OXLINT_ALLOW_NO_FILES_FLAG = "--no-error-on-unmatched-pattern"
 OXLINT_FLAG_PROBES = {}
+LINT_TOOLS = ("oxlint", "eslint")
+FORMAT_TOOLS = ("oxfmt", "prettier")
 # What marks a folder as configuring a web tool: a config file in it, or this key in its package.json.
 WEB_TOOL_CONFIG_FILES = {
     "oxlint": (".oxlintrc.json", "oxlint.config.ts"),
@@ -83,14 +85,27 @@ def run_quiet(command, repo):
                        stderr=subprocess.DEVNULL)
 
 
-def tool_available(repo, name):
-    """True when the tool is on PATH or in the repo's node_modules/.bin."""
-    return bool(shutil.which(name)) or locally_installed(repo, name)
+def tool_available(repo, name, top=None):
+    """True when the tool is on PATH or installed locally (`local_binary`)."""
+    return bool(shutil.which(name)) or locally_installed(repo, name, top)
 
 
-def locally_installed(repo, name):
-    local = os.path.join(repo, "node_modules", ".bin", name)
-    return os.path.exists(local) and os.access(local, os.X_OK)
+def locally_installed(repo, name, top=None):
+    return local_binary(repo, name, top) is not None
+
+
+def local_binary(folder, name, top=None):
+    """The executable `name` in the nearest node_modules/.bin from `folder` up to `top`, else None. With no `top`,
+    only `folder` is searched."""
+    start = pathlib.Path(folder).resolve()
+    last = pathlib.Path(top or folder).resolve()
+    for candidate in (start, *start.parents):
+        binary = candidate / "node_modules" / ".bin" / name
+        if binary.exists() and os.access(binary, os.X_OK):
+            return str(binary)
+        if candidate == last:
+            break
+    return None
 
 
 def tool_configured(repo, name):
@@ -124,34 +139,34 @@ def first_lint_tool(use_oxlint, use_eslint):
     return None
 
 
-def web_fix_tool(repo, configured_only=False):
+def web_fix_tool(repo, configured_only=False, top=None):
     """"oxlint", "eslint" or None: the web linter whose `--fix` pass runs on the repo's script files. With
     `configured_only`, one the repo configures or has in node_modules/.bin, that can run: a configured linter that is
-    not installed does not displace an installed one."""
+    not installed does not displace an installed one. A binary may be hoisted to any folder up to `top`."""
     if configured_only:
-        use_oxlint = web_tool_enabled(repo, "oxlint") and tool_available(repo, "oxlint")
-        use_eslint = web_tool_enabled(repo, "eslint") and tool_available(repo, "eslint")
+        use_oxlint = web_tool_enabled(repo, "oxlint") and tool_available(repo, "oxlint", top)
+        use_eslint = web_tool_enabled(repo, "eslint") and tool_available(repo, "eslint", top)
         return first_lint_tool(use_oxlint, use_eslint)
 
-    return first_lint_tool(tool_available(repo, "oxlint"), locally_installed(repo, "eslint"))
+    return first_lint_tool(tool_available(repo, "oxlint", top), locally_installed(repo, "eslint", top))
 
 
-def web_check_tool(repo):
-    """"oxlint", "eslint" or None: the first web linter that the repo configures and that can run, for the check-mode
-    lint of `lint_problems`."""
-    use_oxlint = tool_configured(repo, "oxlint") and tool_available(repo, "oxlint")
-    use_eslint = tool_configured(repo, "eslint") and tool_available(repo, "eslint")
+def web_check_tool(repo, top=None):
+    """"oxlint", "eslint" or None: the first web linter that the folder `repo` configures and that can run, for the
+    check-mode lint of `lint_problems`. A binary may be hoisted to any folder up to `top`."""
+    use_oxlint = tool_configured(repo, "oxlint") and tool_available(repo, "oxlint", top)
+    use_eslint = tool_configured(repo, "eslint") and tool_available(repo, "eslint", top)
     return first_lint_tool(use_oxlint, use_eslint)
 
 
-def web_tool_launcher(repo, tool):
-    """The repo's local binary, else the bare tool name for PATH. Never npx, which does not search PATH."""
-    local_binary = os.path.join(repo, "node_modules", ".bin", tool)
-    return [local_binary] if locally_installed(repo, tool) else [tool]
+def web_tool_launcher(repo, tool, top=None):
+    """The local binary (`local_binary`), else the bare tool name for PATH. Never npx, which does not search PATH."""
+    binary = local_binary(repo, tool, top)
+    return [binary or tool]
 
 
-def web_lint_command(repo, tool, lint_files, fix):
-    launcher = web_tool_launcher(repo, tool)
+def web_lint_command(repo, tool, lint_files, fix, top=None):
+    launcher = web_tool_launcher(repo, tool, top)
     fix_flags = ["--fix"] if fix else []
     if tool == "oxlint":
         # The fix pass does not read the exit code, so only the check asks oxlint what it accepts.
@@ -198,44 +213,42 @@ def web_lint_files(repo, tool, lint_files):
     return [path for path in lint_files if path not in ignored]
 
 
-def web_root(repo, path):
-    """The nearest folder above `path` inside the repo that configures a web tool, else the repo root."""
+def web_root(repo, path, tools, folder_has_tool=web_tool_enabled):
+    """The nearest folder above `path` inside the repo for which `folder_has_tool` is true of one of `tools`, else the
+    repo root."""
     root = pathlib.Path(repo).resolve()
     folder = (root / path).resolve().parent
     while folder != root and root in folder.parents:
-        if any(tool_configured(folder, name) for name in WEB_TOOL_CONFIG_FILES):
+        if any(folder_has_tool(folder, name) for name in tools):
             return folder
         folder = folder.parent
     return root
 
 
-def web_groups(repo, files):
-    """{web root: (its lint files, its web files)} for the SortedFiles `files`, each path relative to its root."""
+def web_groups(repo, paths, tools, folder_has_tool=web_tool_enabled):
+    """{web root for `tools` (`web_root`): its files among `paths`, relative to it}."""
     groups = {}
-    for path in files.web:
-        folder = web_root(repo, path)
-        lint, web = groups.setdefault(folder, ([], []))
+    for path in paths:
+        folder = web_root(repo, path, tools, folder_has_tool)
         relative = os.path.relpath(pathlib.Path(repo).resolve() / path, folder)
-        web.append(relative)
-        if path in files.lint:
-            lint.append(relative)
+        groups.setdefault(str(folder), []).append(relative)
     return groups
 
 
-def run_web_formatters(repo, lint_files, paths_to_format, configured_only=False):
-    lint_tool = web_fix_tool(repo, configured_only) if lint_files else None
+def run_web_lint_fix(repo, lint_files, configured_only, top):
+    lint_tool = web_fix_tool(repo, configured_only, top)
     tool_files = web_lint_files(repo, lint_tool, lint_files) if lint_tool else []
     if tool_files:
-        run_quiet(web_lint_command(repo, lint_tool, tool_files, fix=True), repo)
+        command = web_lint_command(repo, lint_tool, tool_files, fix=True, top=top)
+        run_quiet(command, repo)
 
-    if not paths_to_format:
-        return
 
+def run_web_format(repo, paths_to_format, configured_only, top):
     if configured_only:
         use_oxfmt = web_tool_enabled(repo, "oxfmt")
         use_prettier = web_tool_enabled(repo, "prettier")
     else:
-        use_oxfmt = tool_available(repo, "oxfmt")
+        use_oxfmt = tool_available(repo, "oxfmt", top)
         use_prettier = True
     if use_oxfmt:
         run_quiet(["npx", "oxfmt", *paths_to_format], repo)
@@ -711,12 +724,22 @@ def lint_command_problem(command, repo):
     return [(" ".join(command), output)]
 
 
+def web_lint_problems(folder, lint_files, top):
+    web_tool = web_check_tool(folder, top)
+    tool_files = web_lint_files(folder, web_tool, lint_files) if web_tool else []
+    if not tool_files:
+        return []
+    command = web_lint_command(folder, web_tool, tool_files, fix=False, top=top)
+    return lint_command_problem(command, folder)
+
+
 def lint_problems(repo, paths):
     """The lint violations the repo's configured linters report on the existing files among `paths`, as a list of
     (command text, output), one per linter that exited non-zero. Nothing is fixed. Python files go to
     `ruff check` when ruff is on PATH and the repo configures it (only the files `ruff_targets` returns); files the
-    top-level pre-commit `exclude:` matches are skipped; web files go to the oxlint or eslint the repo
-    configures and has installed (see `web_lint_files`). [] when every linter passes or none applies."""
+    top-level pre-commit `exclude:` matches are skipped; web files go to the oxlint or eslint that the nearest folder
+    above them (up to the repo root) configures and has installed, run from that folder (see `web_lint_files`).
+    [] when every linter passes or none applies."""
     pre_commit = read_pre_commit_config(repo)
     files = sort_files(repo, paths, include_python=True, pre_commit=pre_commit)
     problems = []
@@ -725,10 +748,10 @@ def lint_problems(repo, paths):
         if ruff_files:
             ruff_command = ["ruff", "check", "--force-exclude", "--output-format", "concise", *ruff_files]
             problems += lint_command_problem(ruff_command, repo)
-    web_tool = web_check_tool(repo) if files.lint else None
-    tool_files = web_lint_files(repo, web_tool, files.lint) if web_tool else []
-    if tool_files:
-        problems += lint_command_problem(web_lint_command(repo, web_tool, tool_files, fix=False), repo)
+    # Grouped by config only: a folder that merely holds a linter binary must not hide a config above it.
+    check_groups = web_groups(repo, files.lint, LINT_TOOLS, folder_has_tool=tool_configured)
+    for folder, lint_files in check_groups.items():
+        problems += web_lint_problems(folder, lint_files, top=repo)
     return problems
 
 
@@ -750,8 +773,10 @@ def run_formatters(repo, paths, include_python=False, configured_only=False, che
     root = pathlib.Path(repo)
     before = {path: file_hash(root, path) for path in candidates}
 
-    for folder, (lint_files, web_files) in web_groups(repo, files).items():
-        run_web_formatters(str(folder), lint_files, web_files, configured_only)
+    for folder, lint_files in web_groups(repo, files.lint, LINT_TOOLS).items():
+        run_web_lint_fix(folder, lint_files, configured_only, top=repo)
+    for folder, web_files in web_groups(repo, files.web, FORMAT_TOOLS).items():
+        run_web_format(folder, web_files, configured_only, top=repo)
     run_python_formatters(repo, files.python, pre_commit, configured_only, check_command)
     run_rust_formatters(repo, files.rust, check_command)
 

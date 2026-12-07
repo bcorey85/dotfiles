@@ -241,6 +241,21 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         with open(prompt_file, encoding="utf-8") as handle:
             self.assertIn(driver_module().COMMENT_FINDING_RULE, handle.read())
 
+    def test_the_check_fix_brief_names_the_whole_check_log_after_a_long_tail(self):
+        driver = driver_module()
+        root, repo = self.make_repo()
+        log_file = os.path.join(root, "state.json.check.log")
+        action = {"action": "fix_checks", "round": 1, "files": ["app.py"],
+                  "check": {"tail": "x" * 1000, "log": log_file}}
+        with mock.patch.object(driver, "invoke_harness", return_value="done") as harness_call, \
+                mock.patch.object(driver, "format_review_files"), \
+                mock.patch.object(driver, "run_core", return_value=(0, {"next": {}})):
+            driver.run_fix_step("claude", repo, action, {}, root, os.path.join(root, "state.json"),
+                                os.path.join(root, "agents"))
+
+        prompt = harness_call.call_args.args[2]
+        self.assertIn(log_file, prompt)
+
     def test_loop_ending_with_an_open_finding_records_no_review_credit(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    # subtracts b\n    return a + b\n")

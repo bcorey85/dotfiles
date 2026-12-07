@@ -527,6 +527,15 @@ class VerifierPromptTest(RowsBase):
                       "row.\nComment #2: Bo — 2026-11-02 Looks good.", prompt)
         self.assertIn(f"criteria owner: {found.owner['owner']}", prompt)
 
+    def test_the_prompt_lists_the_criteria_file_ids_no_ticket_line_names(self):
+        self.task_dir()
+        found = self.inputs()
+        found.labels.append("AC2")
+
+        prompt = verifier_rows.verifier_prompt(found, str(self.repo), "abc123", self.base)
+
+        self.assertIn(f"criteria file ids: AC1, AC3 ({found.criteria_path})", prompt)
+
     def test_the_output_dir_is_emptied_by_the_next_prompt(self):
         self.task_dir()
         found = self.inputs()

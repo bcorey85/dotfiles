@@ -88,7 +88,7 @@ PLAN-IMPACT:
   kind: <reword, cut or narrow; leave the line out when none fits>
 ```
 
-- The header alone on its line with no bold, backticks, list dash or heading mark; each key on one line, indented two spaces; one block per impact. With no plan impact, write the line `PLAN-IMPACT: none`.
+- The header alone on its line, unmarked; each key on one line, indented two spaces; one block per impact.
 - `acceptance_criteria: none`: build to the code; the plan change is adopted under Plan Deviations without asking the user. Any other value asks the user — build only what the finding does not touch.
 - `cause`: `toolkit` when a toolkit gate/hook/script is wrong (halts for main session, no plan rewrite); else `plan`.
 

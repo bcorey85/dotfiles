@@ -109,7 +109,7 @@ def plan_impact_lines(agent_id, transcript, report, asked):
             return [stop], True
         refusal = f"{PLAN_IMPACT_REFUSED} {error}"
         send = (f"SendMessage agent {agent_id} the lines above, from `{PLAN_IMPACT_REFUSED}` on, and ask for its "
-                f"plan impact in that form; then run `python3 ~/.claude/scripts/code/code_wait.py agent "
+                f"plan impact in that form; then run `python3 {pathlib.Path(__file__).resolve()} agent "
                 f"{agent_id}` again.")
         return [refusal, *plan_impact.FIXED_FORM.splitlines(), plan_impact.FIXED_FORM_RULE, send], True
     return [plan_impact.records_line(records)], False

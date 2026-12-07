@@ -14,7 +14,7 @@ test: "tests/scripts/test_code_wait.py::WaitAgentTest.test_a_coder_report_that_o
 
 ## Change
 
-`lib/plan_impact.py` reads a PLAN-IMPACT block with fixed keys and refuses any other shape, quoting the fixed form. `code_wait.py agent` reads each coder report with it: records print as `PLAN-IMPACT-RECORDS:`, an unreadable report is sent back to the coder once (`PLAN-IMPACT-REFUSED:`), and a second refusal prints `PLAN-IMPACT-STOP:` and records nothing. The /code and coder-core prompts teach the one form. The old readers in coder_report.py stay until a later phase.
+`lib/plan_impact.py` reads a PLAN-IMPACT block with fixed keys and refuses any other shape, quoting the fixed form. `code_wait.py agent` reads each coder report with it: records print as `PLAN-IMPACT-RECORDS:`, an unreadable report is sent back to the coder once (`PLAN-IMPACT-REFUSED:`), and a second refusal prints `PLAN-IMPACT-STOP:` and records nothing. The /code and coder-core prompts teach the one form. The old readers in coder_report.py stay until a later phase. The refusal's rerun line names `code_wait.py` by its resolved path, and coder-core states the format rule in one short bullet (the `PLAN-IMPACT: none` line lives in the hand-off section only).
 
 ## Evidence
 

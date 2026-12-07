@@ -3,16 +3,15 @@ a mechanical waste moment of `transcript_waste`, a failed, empty or missing resu
 printed output (additional context a hook added is left out), a run of lookup calls, a human or inbound message, the
 assistant text that ends a turn, an agent, message or skill call and its result, and a file write or commit. A reader
 sees each anchor with ROWS_BEFORE rows before it and ROWS_AFTER after it.
-Rows outside the run's window are no anchor. Row numbers are the line numbers `transcript_pages` prints.
+Rows outside the run's window are no anchor. The rows and their numbers come from `transcript_pages.transcript_rows`.
 Needs `agy_transcripts`, `command_file_writes`, `git_commit_calls`, `loop_transcript`, `shell_command`,
-`stored_result`, `transcript_lines`, `transcript_pages` and `transcript_waste`."""
+`stored_result`, `transcript_pages` and `transcript_waste`."""
 import agy_transcripts
 import command_file_writes
 import git_commit_calls
 import loop_transcript
 import shell_command
 import stored_result
-import transcript_lines
 import transcript_pages
 import transcript_waste
 
@@ -57,16 +56,10 @@ def shown_rows(transcript_path, raw, window):
 def anchor_rows(transcript_path, raw, window):
     """{row number: {reason}} of each anchor of a transcript."""
     scanner = _Scanner()
-    lines = raw.split(b"\n")
-    clock = transcript_pages.RowClock(transcript_pages.first_timestamp(lines))
-    for number, line in enumerate(lines, 1):
-        record = transcript_lines.parse_object(line) if line else None
-        if record is None:
+    for row in transcript_pages.transcript_rows(raw):
+        if row.record is None or not window.holds(row.epoch):
             continue
-        _time_text, epoch = clock.time_of(record)
-        if not window.holds(epoch):
-            continue
-        scanner.take(number, record)
+        scanner.take(row.number, row.record)
     scanner.finish()
     for moment in transcript_waste.transcript_moments(transcript_path, window).moments:
         for row in moment.rows:

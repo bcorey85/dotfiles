@@ -315,6 +315,32 @@ class _PageSlot:
         self.offset = offset
 
 
+@dataclasses.dataclass(frozen=True)
+class TranscriptRow:
+    """One line of a transcript: its 1-based number, bytes, parsed record (None when malformed or unfinished), time
+    text and epoch, and whether it is the unfinished last line."""
+    number: int
+    line: bytes
+    record: object
+    time_text: object
+    epoch: object
+    unfinished: bool
+
+
+def transcript_rows(raw):
+    """Each row of a transcript's bytes, numbered as the pages print them; an unfinished last line is never parsed."""
+    lines = raw.split(b"\n")
+    unfinished = lines[-1] != b""
+    if not unfinished:
+        lines.pop()
+    clock = RowClock(first_timestamp(lines))
+    for number, line in enumerate(lines, 1):
+        is_unfinished = unfinished and number == len(lines)
+        record = None if is_unfinished else transcript_lines.parse_object(line)
+        time_text, epoch = clock.time_of(record)
+        yield TranscriptRow(number, line, record, time_text, epoch, is_unfinished)
+
+
 class _Renderer:
     def __init__(self, window, stored_text, shown_rows=None):
         self.window = window
@@ -339,7 +365,6 @@ class _Renderer:
         self.held_hits = set()
         self.seen_rows = {}
         self.row_number = 0
-        self.clock = RowClock(None)
         self.first_time = None
         self.last_time = None
 
@@ -348,13 +373,8 @@ class _Renderer:
         return "".join(page_number(part.offset) if isinstance(part, _PageSlot) else part for part in self.parts)
 
     def read(self, raw):
-        lines = raw.split(b"\n")
-        unfinished = lines[-1] != b""
-        if not unfinished:
-            lines.pop()
-        self.clock = RowClock(first_timestamp(lines))
-        for number, line in enumerate(lines, 1):
-            self._row(number, line, unfinished and number == len(lines))
+        for row in transcript_rows(raw):
+            self._row(row)
         self._close_gap()
 
     def _close_gap(self):
@@ -383,12 +403,13 @@ class _Renderer:
             entry[0] += 1
         entry[1] += size
 
-    def _row(self, number, line, unfinished):
+    def _row(self, row):
+        number, line, record, time_text = row.number, row.line, row.record, row.time_text
+        unfinished = row.unfinished
+        row_epoch = row.epoch
         self.row_number = number
-        record = None if unfinished else transcript_lines.parse_object(line)
         if record is not None:
             self.named_stored.update(stored_result.stored_names(record))
-        time_text, row_epoch = self.clock.time_of(record)
         if not self.window.is_after(row_epoch):
             self.steering_named.update(steering_files.names_in_row(record))
         if not self.window.holds(row_epoch):

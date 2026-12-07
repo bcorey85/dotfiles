@@ -206,14 +206,22 @@ class HeadRunTest(CiRunTestCase):
         (self.repo / "seed.txt").write_text("changed\n")
         self.assertIn("work tree differs from HEAD", self.reason())
 
-    def test_a_newer_failed_run_refuses_a_head_that_differs_only_in_notes_from_its_commit(self):
-        self.use_runs([self.run_entry(7), self.run_entry(9, conclusion="failure")])
+    def commit_a_note(self):
         (self.repo / "docs").mkdir()
         (self.repo / "docs" / "note.md").write_text("note\n")
         subprocess.run(["git", "-C", str(self.repo), "add", "docs/note.md"], check=True)
         subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "notes only"], check=True,
                        env={**os.environ, **fake_gh.GIT_ENV})
+
+    def test_a_newer_failed_run_refuses_a_head_that_differs_only_in_notes_from_its_commit(self):
+        self.use_runs([self.run_entry(7), self.run_entry(9, conclusion="failure")])
+        self.commit_a_note()
         self.assertIn("CI run 9 concluded failure", self.reason())
+
+    def test_a_green_run_covers_a_head_that_differs_only_in_notes_from_its_commit(self):
+        self.use_runs([self.run_entry(9)])
+        self.commit_a_note()
+        self.assertEqual(self.reason(), "")
 
     def test_a_green_pull_request_run_alone_is_a_reason(self):
         self.use_runs([self.run_entry(7, event="pull_request")])

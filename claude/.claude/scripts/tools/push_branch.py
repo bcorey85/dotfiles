@@ -75,10 +75,8 @@ def _pushes_default_branch(top, remote, branch):
     return bool(default_ref) and default_ref.removeprefix(f"{remote}/") == branch
 
 
-def _no_record_decision(top, remote, branch, base_ref):
+def _no_record_decision(top, base_ref):
     """The decision for a repo with no review credit row: only a branch that changes no code pushes unreviewed."""
-    if not base_ref and _pushes_default_branch(top, remote, branch):
-        return PushDecision(True, "default-branch")
     changes_code = review_credit.changes_code(top, base_ref=base_ref)
     if changes_code is None:
         return PushDecision(False, "no review is recorded for this branch and its code change cannot be read: "
@@ -93,6 +91,8 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
     """Determine whether `top` on `branch` may push to `remote`."""
     if _is_suites_on_github_lane(top, remote, branch, suites_source):
         return PushDecision(True, "suites-on-github-lane")
+    if not base_ref and _pushes_default_branch(top, remote, branch):
+        return PushDecision(True, "default-branch")
 
     credit = review_credit.check_credit(top, base_ref=base_ref)
     if credit.status == review_credit.CREDIT_CHANGED:
@@ -102,7 +102,7 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
         return PushDecision(False, "code paths changed since the last recorded review; re-run review before pushing")
     if credit.status == review_credit.CREDIT_MATCHED:
         return PushDecision(True, "reviewed")
-    return _no_record_decision(top, remote, branch, base_ref)
+    return _no_record_decision(top, base_ref)
 
 
 def _integrate_remote_branch(top, remote, branch):

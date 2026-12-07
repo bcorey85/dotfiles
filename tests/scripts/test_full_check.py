@@ -936,6 +936,13 @@ class FullCheckTest(unittest.TestCase):
 
         self.assertEqual(completed.stdout.splitlines()[0], "full check: not run (CI)")
 
+    def test_a_local_full_suite_in_ci_entry_alone_marks_the_repo_as_ci(self):
+        local_text = f"Full suite ({self.repo.name}): CI\n"
+
+        completed = self.check(None, claude_md="# Repo\n", env=self.env_with_home(local_text))
+
+        self.assertEqual(completed.stdout.splitlines()[0], "full check: not run (CI)")
+
     def test_a_handed_command_that_differs_from_the_declared_check_is_ignored(self):
         marker = self.repo / "ran"
         self.declare_check(PASSING_SUITE)

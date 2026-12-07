@@ -252,6 +252,18 @@ class PushBranchCli(PushBranchBase):
         remote_master = self.run_git(self.remote, "rev-parse", "master").stdout.strip()
         self.assertEqual(remote_master, head)
 
+    def test_a_direct_edit_repo_with_a_stale_credit_row_pushes_master(self):
+        self.record_credit()
+        self.write_file("CLAUDE.md", "This is a direct-edit repo.\n")
+        self.write_file("app.py", "changed\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "direct edit")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "default-branch")
+
     def test_pulls_upstream_and_pushes_in_one_call(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/shared")
         self.write_file("app.py", "v1\n")

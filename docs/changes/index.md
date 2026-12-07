@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1523 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1524 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [Lane rules stop handing the user a land line for approved work](notes/2026-12-06-lane-rules-stop-handing-the-user-a-land-line-for.md).
+Latest change: 2026-12-06, [Drop the git commit -n deny globs that git-discipline-gate already covers](notes/2026-12-06-drop-the-git-commit-n-deny-globs-that-git.md).
 
 ## Top gains
 

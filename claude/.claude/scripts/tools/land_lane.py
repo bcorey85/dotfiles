@@ -41,7 +41,6 @@ TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib")]
 import file_lock
 import github_run
-import land_queue_close
 import memory_cap_scope
 import script_utils
 import suite_receipt
@@ -270,7 +269,6 @@ class LandedPass(NamedTuple):
     """What a finished pass pushed: the summary phrase for the merge and the test result, and the commit."""
     outcome: str
     commit: str
-    base_sha: str = ""
 
 
 def stop_on_tracked_plan_files(lane):
@@ -315,9 +313,8 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
         stop_unless_main_has_base(main, base)
         preflight(main, vouched.head)
         stop_if_lane_moved(lane, vouched)
-        base_sha = land_git_text(lane, "rev-parse", base_ref)
         push_lane(lane, remote, base, vouched.head)
-    return LandedPass(outcome=outcome, commit=vouched.head, base_sha=base_sha)
+    return LandedPass(outcome=outcome, commit=vouched.head)
 
 
 def land_lock_path(main):
@@ -407,12 +404,7 @@ def main(argv):
         print(f"rerun: {rerun_command}")
         return 1
     print(f"land_lane: {landed.outcome}; pushed {landed.commit[:7]} to {args.remote}/{args.base}")
-    pull_code = pull_main(main_checkout)
-    if pull_code == 0:
-        land_queue_close.close_landed_queue_items(
-            lane, landed.base_sha, landed.commit, args.base, prefix="land_lane: "
-        )
-    return pull_code
+    return pull_main(main_checkout)
 
 
 if __name__ == "__main__":

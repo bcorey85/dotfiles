@@ -119,7 +119,7 @@ class ForkChildrenTest(unittest.TestCase):
         self.assertIn(f"code fork {FORK_ID} has live children: ", reason)
         self.assertIn("TaskStop each agent id it names; for a launch with no agent id yet, rerun it once the launch "
                       "result names one.", reason)
-        self.assertIn("stops a /code review loop only, never a /fix loop.", reason)
+        self.assertIn("It stops a /code review.", reason)
         self.assertTrue(reason.endswith("Then TaskStop the fork."), reason)
         for name in names:
             self.assertIn(name, reason)
@@ -479,7 +479,7 @@ class StopLoopBranchTest(unittest.TestCase):
             return module.stop_fork_loop("repo", "transcript"), stderr.getvalue()
 
     def review_start_commands(self, ends_on_review_start=False):
-        return self.module.ForkCommands(True, "2026-11-22T00:00:00.000Z", False, ends_on_review_start)
+        return self.module.ForkCommands(True, "2026-11-22T00:00:00.000Z", ends_on_review_start)
 
     def test_a_final_blob_repeating_the_review_start_does_not_end_the_scan_on_it(self):
         first = stamped(bash_record(REVIEW_START), 0)

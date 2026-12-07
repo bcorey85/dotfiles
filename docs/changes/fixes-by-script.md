@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1037 fix notes
+1038 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -19,8 +19,8 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/handback | 61 | 0 |
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
+| script/git-discipline-gate | 39 | 9 |
 | script/script-utils | 39 | 6 |
-| script/git-discipline-gate | 38 | 8 |
 | script/plan-format | 36 | 3 |
 | script/review-loop | 36 | 2 |
 | script/coder-gate | 35 | 1 |

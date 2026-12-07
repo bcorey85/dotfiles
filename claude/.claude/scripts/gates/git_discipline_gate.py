@@ -3,9 +3,8 @@
 `--work-tree` and option clusters; aliases are not read.
 
   1. git stash in every form but list and show, and autostash on pull, rebase or merge (`--autostash`, or the
-     rebase.autoStash / merge.autoStash config turned on through `-c` or `git config`); the one pass is a
-     `git pull --autostash` joined by `&&` to the next step, which opens with a `git push` in the same directory;
-     the pull carries the literal `--autostash` flag, and neither step holds a `$(...)`, backtick or parenthesis
+     rebase.autoStash / merge.autoStash config turned on through `-c` or `git config`); every autostash is
+     denied, and the denial names `tools/push_branch.py` for a pull right before a push
   2. git commit --amend, unless the user's newest typed prompt orders an amend (a sentence that opens with `amend`
      after an optional assent, with no negation in it and no `?` at its end); a force push in the same command is
      denied even then
@@ -21,23 +20,26 @@
      --pathspec-from-file, `-p` with no path, `restore <path> --`, the --git-dir base, a path word with an
      escape, a joined redirection or an expansion other than a glob, aliases and assume-unchanged files
   7. in a main checkout: a forced push (-f, --force*, +refspec, --mirror), a push naming main or master (or --all,
-     --mirror), reset --hard, clean -f (or -c clean.requireForce=false, a --config-env clean.requireForce key, a
-     GIT_CONFIG_* variable), a discard of the whole work tree (checkout -f, switch -f or --discard-changes, checkout
-     -- ., restore .) and --no-verify (or -c core.hooksPath=..., a --config-env core.hooksPath key, a GIT_CONFIG_*
-     variable) on commit, push or merge; the rules are in git_destructive_calls.py and read past -C, -c,
-     --no-pager, --git-dir and --work-tree. Rule 7 passes a linked worktree; bash-safety-gate.sh still denies the
+     --mirror), a push whose refspec holds a shell expansion (check_push_expansion), reset --hard, clean -f (or
+     -c clean.requireForce=false, a --config-env clean.requireForce key, a GIT_CONFIG_* variable), a discard of the
+     whole work tree (checkout -f, switch -f or --discard-changes, checkout -- ., restore .) and --no-verify (or
+     -c core.hooksPath=..., a --config-env core.hooksPath key, a GIT_CONFIG_* variable) on commit, push or
+     merge; the rules are in git_destructive_calls.py and read past -C, -c, --no-pager, --git-dir and --work-tree.
+     Rule 7 passes a linked worktree; bash-safety-gate.sh still denies the
      plain spellings (`git push --force`, `git reset --hard`, ...) everywhere, linked worktrees included
-  8. git push, and gh pr create in the hook's cwd, when the repo's HEAD tree differs, notes paths left out, from
-     every tree a converged review recorded for that repo (reviewed_tree.push_credit_state); a repo with no review
-     record passes. Notes-only pushes and suites-on-GitHub lane pushes go through `tools/push_branch.py`
-     instead of raw `git push`. A denied push the gate could not place says which folder it judged.
+  8. git push, and gh pr create in the hook's cwd, when review_credit.check_credit reports the repo's code changed
+     since the last credited review; a repo with no credit passes. Order: no credit passes; a `commit` earlier in
+     the same folder judges `check_credit(dir, target=None)` and denies unless matched; an earlier merge, rebase,
+     pull or cherry-pick denies; else `check_credit(dir)` denies when changed. Suites-on-GitHub lane pushes go
+     through `tools/push_branch.py` instead of raw `git push`. A denied push the gate could not place says which
+     folder it judged.
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
  10. a `docker run`, `docker container run`, `podman run` or `podman container run` step with no `--name`
      (docker_run_names.py), denied with the fixed form `--rm --name <ticket>-<purpose>`; `docker compose run` and
      `docker exec` pass
- 11. a step that runs tools/merge_gate.py or tools/land_lane.py (land_lane_calls.py), which push to master inside
+ 12. a step that runs tools/merge_gate.py or tools/land_lane.py (land_lane_calls.py), which push to master inside
      Python, where no git-push rule sees it. Each passes only as the plain `python3 <main checkout's script> <lane
      worktree>` with only plain `cd <dir>` steps before it, and never for a coder; the reader is land_lane_calls.py's:
      a run it does not see (such as through a variable, a substitution, env
@@ -77,7 +79,6 @@ in is documented in git_calls.py.
 Denies with PreToolUse decision JSON. Fails closed on internal error.
 """
 import functools
-import itertools
 import json
 import os
 import re
@@ -94,14 +95,14 @@ import git_destructive_calls
 import hook_input
 import land_lane_calls
 import masked_commit_pipelines
-import reviewed_tree
+import review_credit
 import script_utils
 import shell_command
 import shell_quoting
 import shell_statements
 import suites_on_github
 import user_prompts
-from git_calls import REPO_ENVIRONMENT_NAMES, git_calls, git_dir_holder, is_linked_worktree
+from git_calls import git_calls, git_dir_holder, is_linked_worktree
 from git_destructive_calls import (
     config_trigger_note,
     creates_or_detaches,
@@ -141,9 +142,6 @@ MERGE_WITH_WORK_UNCOMMITTED = ("To bring a base into unfinished work, run `git m
                                "uncommitted: git stops and changes nothing when the merge touches an edited file. If "
                                "it stops, commit the work once the review run ends done with "
                                "credit: recorded, then merge.")
-REPO_OPTIONS = {"-C", "--git-dir", "--work-tree"}
-REPO_OPTION_PREFIXES = ("--git-dir=", "--work-tree=")
-REPO_ENV_PREFIXES = tuple(name + "=" for name in REPO_ENVIRONMENT_NAMES)
 # Code the user quotes, which names a command rather than asking for one.
 QUOTED_CODE = re.compile(r"`[^`]*`")
 # Splits after a run of end marks, so each sentence keeps its own end mark.
@@ -168,8 +166,6 @@ CODER_DISCARD_DENIED = ("[git-discipline-gate] a coder may not discard uncommitt
 LS_FILES_TIMEOUT_SECONDS = 5
 PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last review: run /review on this branch, "
                           "then push")
-PUSH_UNREVIEWED_DENIED_WITH_BASE = ("[git-discipline-gate] code changed since the last review: run /review "
-                                    "base={base} on this branch, then push")
 PUSH_BRANCH_HINT = ("With the suites-on-GitHub setting on, a lane branch pushes through "
                     "`{command}`")
 UNPLACED_PUSH_NOTE = ("The gate could not read the folder this push runs in, or the command around it (a code runner, "
@@ -205,78 +201,6 @@ def is_autostash(call):
     if flags:
         return flags[-1] == "--autostash"
     return any(call.config[key] not in GIT_FALSE_VALUES for key in AUTOSTASH_KEYS if key in call.config)
-
-
-def step_pair_is_plain(pull_step, push_step):
-    """True when neither step holds a command substitution, backtick, parenthesis, or code runner."""
-    if shell_statements.code_spans(pull_step) or shell_statements.code_spans(push_step):
-        return False
-    if "(" in pull_step or ")" in pull_step or "(" in push_step or ")" in push_step:
-        return False
-    # A code runner takes its directory or host from text the gate does not read.
-    return not (shell_command.names_code_runner(pull_step) or shell_command.names_code_runner(push_step))
-
-
-def is_allowed_pull_push_pair(operator, pull_step, push_step):
-    if operator != "&&" or not step_pair_is_plain(pull_step, push_step):
-        return False
-    pull_calls = git_calls(pull_step)
-    push_calls = git_calls(push_step)[:1]
-    if not (pull_calls and push_calls):
-        return False
-    pull = pull_calls[-1]
-    push = push_calls[0]
-    if pull.subcommand != "pull" or not is_autostash(pull) or "--autostash" not in pull.arguments:
-        return False
-    if push.subcommand != "push":
-        return False
-    if os.path.normpath(push.directory) != os.path.normpath(pull.directory):
-        return False
-    if dir_targets_differ(pull_step, push_step):
-        return False
-    return not any(is_autostash(call) for call in pull_calls[:-1])
-
-
-def count_pull_push_pairs(command):
-    """Count the `git pull --autostash` steps that are the one allowed form: the pull is the last git call of its step,
-    the next step is joined by `&&` and opens with a git push in the same directory, neither step holds a `$(...)`,
-    backtick span or parenthesis, and the pull step holds no other autostash call. A `||` or `;` between them lets
-    the push run after a failed pull.
-    Counting per step pair, never by position in the command's git calls, keeps `$(...)` calls (listed last by
-    git_calls) from shifting the result."""
-    normalized = shell_statements.shell_code(command)
-    steps = shell_command.split_command_steps(normalized)
-    return sum(
-        is_allowed_pull_push_pair(operator, pull_step, push_step)
-        for (_before, pull_step), (operator, push_step) in itertools.pairwise(steps)
-    )
-
-
-def literal_dir_targets(step):
-    """The repo-selecting text, as written, of the git call that opens the step: its `-C`, `--git-dir` and
-    `--work-tree` options (spaced or `=` form) and the repo environment assignments (`REPO_ENVIRONMENT_NAMES`)
-    before it."""
-    all_words = shell_command.segment_words(step)
-    words = shell_command.command_after_wrappers(all_words)
-    wrapper_words = all_words[:len(all_words) - len(words)]
-    targets = [word for word in wrapper_words if word.startswith(REPO_ENV_PREFIXES)]
-    options, _index = shell_command.git_options(words)
-    for option, value in options:
-        if option in REPO_OPTIONS:
-            targets.append(option + "=" + (value or ""))
-        elif option.startswith(REPO_OPTION_PREFIXES):
-            targets.append(option)
-    return targets
-
-
-def dir_targets_differ(pull_step, push_step):
-    """True when the two calls' repo-selecting text (`-C`, `--git-dir`, `--work-tree`, the repo environment names
-    of `REPO_ENVIRONMENT_NAMES`) differs. A target with a mark the directory reader skips (`$`, quote, glob)
-    resolves to the caller's cwd, so equal directories prove nothing. Fails closed on harmless spellings like `/r`
-    vs `/r/`."""
-    pull_targets = literal_dir_targets(pull_step)
-    push_targets = literal_dir_targets(push_step)
-    return pull_targets != push_targets
 
 
 def turns_on_autostash_config(arguments):
@@ -491,16 +415,15 @@ def check_coder_index(payload, calls):
         check_coder_discard(call)
 
 
-def check_autostash(command, calls):
-    """Rule 1, autostash half: deny every autostash call except the counted pull-then-push pairs."""
-    autostash_count = sum(is_autostash(call) for call in calls)
-    if not autostash_count or autostash_count == count_pull_push_pairs(command):
+def check_autostash(calls):
+    """Rule 1, autostash half: deny every autostash call."""
+    if not any(is_autostash(call) for call in calls):
         return
+    push_command = suites_on_github.PUSH_BRANCH_COMMAND.format(quoted="<repo>")
     raise DenyError("[git-discipline-gate] git autostash is blocked: it runs a git stash, which every worktree "
                     "shares and which resets staged files. Pass --no-autostash to the command, or do not set the "
-                    "autostash config. To pull right before a push, run "
-                    "`git -C <repo> pull --rebase=merges --autostash && git -C <repo> push -u origin HEAD`. "
-                    f"{MERGE_WITH_WORK_UNCOMMITTED}")
+                    f"autostash config. To pull right before a push, run `{push_command}`: it pulls with no stash, "
+                    f"checks review credit and pushes. {MERGE_WITH_WORK_UNCOMMITTED}")
 
 
 def run(raw):
@@ -525,7 +448,7 @@ def run(raw):
                         f"{MERGE_WITH_WORK_UNCOMMITTED} If stashing is genuinely needed, ask the user — they can run "
                         "it themselves.")
 
-    check_autostash(command, calls)
+    check_autostash(calls)
 
     if any(is_amend(call) for call in calls):
         transcript_path = jq_str(jq_get(payload, "transcript_path"))
@@ -616,8 +539,7 @@ def check_directory_emptying(command, payload_cwd):
 def push_denial(directory, call):
     """The rule 8 denial text for the folder judged. A push the gate could not place also says why, which folder it
     judged, and the form the gate can place."""
-    base = reviewed_tree.newest_reviewable_base(directory)
-    text = PUSH_UNREVIEWED_DENIED_WITH_BASE.format(base=base) if base else PUSH_UNREVIEWED_DENIED
+    text = PUSH_UNREVIEWED_DENIED
     if suites_on_github.read_setting().on:
         command = suites_on_github.push_branch_command(directory)
         text = f"{text}. {PUSH_BRANCH_HINT.format(command=command)}"
@@ -702,26 +624,27 @@ def earlier_ref_mover_in_repo(call, calls, folder):
 
 
 def check_push_reviewed(calls, judged_pushes):
-    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
-    A repo with no review record passes. `gh pr create` is judged at the hook's cwd, with no call. A push chained
-    after `merge`/`rebase`/`cherry-pick`/`pull` in a reviewed repo is refused so the push runs as its own command;
+    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last credited review.
+    A repo with no credit passes. `gh pr create` is judged at the hook's cwd, with no call. A push chained
+    after `merge`/`rebase`/`cherry-pick`/`pull` in a repo with credit is refused so the push runs as its own command;
     a push chained after `commit` is judged on the working tree it will commit."""
     for directory, call in judged_pushes:
-        state = reviewed_tree.push_credit_state(directory)
-        if state == reviewed_tree.PUSH_NO_RECORD:
+        credit = review_credit.check_credit(directory)
+        if credit.status == review_credit.CREDIT_NO_RECORD:
             continue
         if call is not None:
             folder = repo_folder_of_call(call, directory)
             mover = earlier_ref_mover_in_repo(call, calls, folder)
-            if mover in REF_MOVING_COMMANDS and state == reviewed_tree.PUSH_REVIEWED:
+            if mover in REF_MOVING_COMMANDS:
                 raise DenyError(f"[git-discipline-gate] git push chained after git {mover} in the same command is "
                                 f"blocked: the gate reads HEAD before {mover} runs, so it cannot verify the updated "
                                 f"tree. Run `git push` as its own command after git {mover} finishes.")
             if mover == "commit":
-                if reviewed_tree.work_tree_reviewed(folder):
+                work_tree_credit = review_credit.check_credit(folder, target=None)
+                if work_tree_credit.status == review_credit.CREDIT_MATCHED:
                     continue
                 raise DenyError(push_denial(directory, call))
-        if state != reviewed_tree.PUSH_CHANGED:
+        if credit.status != review_credit.CREDIT_CHANGED:
             continue
         raise DenyError(push_denial(directory, call))
 

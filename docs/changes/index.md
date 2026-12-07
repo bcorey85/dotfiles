@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1539 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1540 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [review_credit fixes and review_base](notes/2026-12-06-review-credit-fixes-and-review-base.md).
+Latest change: 2026-12-06, [The git discipline gate denies every autostash and judges a push by review credit alone](notes/2026-12-06-the-git-discipline-gate-denies-every-autostash-and.md).
 
 ## Top gains
 

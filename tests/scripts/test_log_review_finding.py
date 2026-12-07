@@ -334,6 +334,43 @@ class TestAuditRowTest(LoggerRepoCase):
         self.assertEqual(fake_ledger.recorded_rows(self.ledger_env), [])
 
 
+class ValueSpacingTest(LoggerRepoCase):
+    def test_a_space_in_lane_or_severity_or_a_swallowed_pair_in_file_is_refused_and_no_row_is_sent(self):
+        args_without_lane = [arg for arg in FINDING_ARGS if not arg.startswith("lane=")]
+        cases = {"lane=two words": args_without_lane, "severity=very high": FINDING_ARGS,
+                 "file=a.py lane=code": FINDING_ARGS}
+        for pair, base_args in cases.items():
+            with self.subTest(pair=pair):
+                self.log([*base_args, pair], expected_exit=1)
+        self.assertEqual(fake_ledger.recorded_rows(self.ledger_env), [])
+
+    def test_a_file_path_with_spaces_and_a_spaced_desc_are_sent_whole(self):
+        self.log([*FINDING_ARGS, "file=a b.py", "desc=free text, with spaces"])
+
+        (finding_row,) = fake_ledger.recorded_rows(self.ledger_env, "review_finding")
+        self.assertEqual(finding_row["path_key"], "a b.py")
+
+    def test_a_file_path_with_whitespace_then_a_name_or_a_line_break_is_refused_and_no_row_is_sent(self):
+        swallowing = ("a.py\tlane=code", "a.py\nlane=code", "a.py\rb.py", "a.py\nb.py", "a.py \tlane=code")
+        for file_path in swallowing:
+            with self.subTest(file_path=file_path):
+                done = self.log([*FINDING_ARGS, f"file={file_path}", "desc=x"], expected_exit=1)
+
+                self.assertIn("file= holds a line break or whitespace then a name=", done.stderr)
+        self.assertEqual(fake_ledger.recorded_rows(self.ledger_env), [])
+
+    def test_an_out_redirect_sends_one_row_while_telemetry_is_on_and_none_while_it_is_off(self):
+        sink = self.temp_root / "sink.jsonl"
+        row_args = [*FINDING_ARGS, "file=a.py", f"out={sink}"]
+
+        self.log(row_args, extra_env={"CLAUDE_TOOLKIT_TELEMETRY": "1"})
+        (finding_row,) = fake_ledger.recorded_rows(self.ledger_env)
+        self.assertEqual((finding_row["_type"], finding_row["path_key"]), ("review_finding", "a.py"))
+
+        self.log(row_args, extra_env={"CLAUDE_TOOLKIT_TELEMETRY": "0"})
+        self.assertEqual(len(fake_ledger.recorded_rows(self.ledger_env)), 1)
+
+
 class PathQuotingTest(unittest.TestCase):
     def test_every_path_the_review_loop_templates_pass_to_a_command_is_single_quoted(self):
         unquoted_path = re.compile(r"(?<!')(?:file=<path>|root=<[^>]+>)|\bcd <|full_check\.py <|--(?:log|plan) [/<]")

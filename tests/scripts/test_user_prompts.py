@@ -1,5 +1,4 @@
-"""Checks for user_prompts.starts_turn and user_prompts.turn_launched_in: where a turn of the main session
-begins, and whether the current turn launched background work."""
+"""Checks for user_prompts.starts_turn: where a turn of the main session begins."""
 import sys
 import unittest
 
@@ -37,66 +36,6 @@ class StartsTurnTest(unittest.TestCase):
         for label, record in records.items():
             with self.subTest(label=label):
                 self.assertFalse(user_prompts.starts_turn(record))
-
-
-class TurnLaunchedInTest(unittest.TestCase):
-    def test_an_agent_call_launches_unless_set_to_the_foreground(self):
-        cases = ((None, True), (True, True), ("true", True), (False, False), ("false", False), (" False ", False))
-        for value, expected in cases:
-            with self.subTest(value=value):
-                options = {} if value is None else {"run_in_background": value}
-                transcript = [user_record("go"), launch_record("Agent", prompt="x", **options)]
-                self.assertEqual(user_prompts.turn_launched_in(transcript), expected)
-
-    def test_a_tool_other_than_bash_or_agent_never_launches(self):
-        for name in ("Monitor", "Read"):
-            with self.subTest(name=name):
-                transcript = [user_record("go"), launch_record(name, run_in_background=True)]
-                self.assertFalse(user_prompts.turn_launched_in(transcript))
-
-    def test_true_and_the_string_true_count_but_false_and_the_string_false_do_not(self):
-        for value, expected in ((True, True), ("true", True), (" True ", True), (False, False), ("false", False)):
-            with self.subTest(value=value):
-                transcript = [user_record("go"), launch_record("Bash", command="make", run_in_background=value)]
-                self.assertEqual(user_prompts.turn_launched_in(transcript), expected)
-
-    def test_a_blob_repeat_of_an_earlier_launch_does_not_count_in_a_later_turn(self):
-        blob = {"type": "api-request-blob", "message": {"content": [
-            {"type": "tool_use", "name": "Bash", "input": {"command": "make", "run_in_background": True}}]}}
-        transcript = [
-            user_record("go"), launch_record("Bash", command="make", run_in_background=True),
-            user_record("next"), blob]
-        self.assertFalse(user_prompts.turn_launched_in(transcript))
-
-    def test_a_tool_result_after_the_launch_keeps_it(self):
-        transcript = [user_record("go"),
-                      launch_record("Bash", command="make", run_in_background=True),
-                      user_record([{"type": "tool_result", "content": "started"}])]
-        self.assertTrue(user_prompts.turn_launched_in(transcript))
-
-    def test_a_forked_skill_or_auto_backgrounded_bash_result_counts_for_the_current_turn(self):
-        skill_call = {"type": "assistant", "message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "tu-skill-1", "name": "Skill", "input": {"skill": "code"}}]}}
-        skill_result = {
-            "type": "user",
-            "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": "tu-skill-1", "content": ""}]},
-            "toolUseResult": {"status": "forked", "background": True, "agentId": "agent-123"},
-        }
-        transcript = [user_record("go"), skill_call, skill_result]
-        self.assertTrue(user_prompts.turn_launched_in(transcript))
-
-        later = [user_record("go"), skill_call, skill_result, user_record("next")]
-        self.assertFalse(user_prompts.turn_launched_in(later))
-
-        bash_result = {
-            "type": "user",
-            "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": "tu-bash-1", "content": ""}]},
-            "toolUseResult": {"backgroundTaskId": "bg-1"},
-        }
-        auto_bg = [user_record("go"), launch_record("Bash", command="make build"), bash_result]
-        self.assertTrue(user_prompts.turn_launched_in(auto_bg))
 
 
 if __name__ == "__main__":

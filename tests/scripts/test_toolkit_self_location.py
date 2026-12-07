@@ -70,6 +70,8 @@ ALLOWED_HITS = [
     ("scripts/lib/verifier_rows.py", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
     ("scripts/telemetry/log-escape", "Run the ratchet (", PRINTED),
     ("scripts/telemetry/log-escape", "Pick the label from", PRINTED),
+    ("skills/refactor/scripts/flow_common.py", "RUN_ROW_WRITER = ", PRINTED),
+    ("skills/refactor/scripts/simplify_flow.py", "GROWTH_COMMAND = ", PRINTED),
     ("scripts/telemetry/log-escape-check", 'mkdir -p "$HOME/.claude"', LEDGER_DIR),
     ("scripts/telemetry/log_agent_usage.py", "os.path.join(os.environ.get", DATA_FILE + ", name on the next line"),
     ("scripts/tools/claude-doctor.sh", "CLAUDE.md is newer than opencode", PRINTED),

@@ -165,7 +165,7 @@ the clock. Genuinely two-sided work might move it.
 Every toolkit change is one note in `changes/notes/`, an OKF bundle. Each note
 holds the change, its evidence, the result, the watch and the back-out. `judgment`
 means shipped on reasoning, not measurement, flagged so it can't masquerade as
-evidence. Five built pages sit beside the notes: `changes/index.md` (the top
+evidence. Five built pages sit beside the notes. They are untracked local output (gitignored): `build_changes.py` writes them on each machine, and a merge or rebase never carries them: `changes/index.md` (the top
 gains, counts and links), `changes/what-worked.md` (every measured gain),
 `changes/ruled-out.md` (rejected and on-hold ideas and what would reopen them),
 `changes/changelog.md` (every change by week, with the unmeasured ones) and

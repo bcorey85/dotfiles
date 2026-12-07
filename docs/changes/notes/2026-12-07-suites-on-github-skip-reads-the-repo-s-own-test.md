@@ -17,7 +17,7 @@ unmeasured: "No agent-evals run with the setting on yet; the next lane there sho
 
 ## Change
 
-full_check reads workflow presence and round_cap_coverage reads the CI run through github_run.workflow_for, so a repo whose suite runs in suite.yml gets the skip. notes_paths.target_notes_entries and git_commit_calls.commit_read_steps, which nothing called, are deleted. land_lane and its test read RECEIPTS_FILE and the receipt errors from lib/suite_receipts; tools/suite_receipt.py no longer re-exports them.
+full_check reads workflow presence and round_cap_coverage reads the CI run through github_run.workflow_for, so a repo whose suite runs in suite.yml gets the skip. notes_paths.target_notes_entries, which nothing called, is deleted, and the one-caller git_commit_calls.commit_read_steps pass-through is folded into git_commit_dirs. land_lane and its test read RECEIPTS_FILE and the receipt errors from lib/suite_receipts; tools/suite_receipt.py no longer re-exports them.
 
 ## Evidence
 

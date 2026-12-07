@@ -207,7 +207,8 @@ def git_commit_dirs(command, start_dir, commit_call):
     unplaced = []
     first_call_words = None
     try:
-        placed_calls = list(placed_commands(shell_statements.strip_stored_heredocs(command), start_dir))
+        stored_cut = shell_statements.strip_stored_heredocs(command)
+        placed_calls = list(placed_commands(stored_cut, start_dir))
     except ValueError:
         return None
     for placed_call in placed_calls:

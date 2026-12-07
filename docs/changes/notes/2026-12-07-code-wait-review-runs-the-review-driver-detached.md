@@ -20,7 +20,8 @@ own session with `--repo <repo>` and `--state <run folder>/review-core-state.jso
 `review-result.json` and its stderr in `review-driver.log`, and waits up to `WAIT_SECONDS`. It refuses flags that
 hold `--repo` or `--state`. While the driver runs it prints `Still working` with the wait command, `code_wait.py review <repo>`.
 A start while a driver of the repo runs only waits, and says that its flags started nothing. When the driver has ended it names the result file, or exits 1
-with the last 20 log lines when the result holds no JSON object.
+with the last 20 log lines when the result holds no JSON object, or when the call did not start the driver and the
+result file is older than the pid file.
 
 `/code` step 5, `/fix` step 1 and `_shared/review-fork-run.md` name that command in place of
 `run_in_background: true` on `review_driver.py`. `/review`, which the main session runs, is unchanged.
@@ -30,7 +31,8 @@ with the last 20 log lines when the result holds no JSON object.
 `code_wait.py review` call with `--`); `fork_children.py` reads it, and the missing-review reason names the new
 command. `lib/code_run_names.py` owns `DRIVER_FLAGS_MARK` and
 `REVIEW_START_ARGS`, the start-call form every message shows, and `review_start_flags`, which call is a start.
-`code_relay.py` reads the result through `code_wait.review_result`.
+`code_relay.py` reads the result through `code_wait.review_result`. Each `review` call names the reviewed repo's run
+folder in `review-result-folder` in the starting directory's run folder, and `code_relay.py` reads the result there.
 
 ## Evidence
 

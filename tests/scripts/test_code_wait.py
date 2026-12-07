@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -275,6 +276,9 @@ class ReviewWaitTest(unittest.TestCase):
         init_repo(repo)
         driver = temp_dir(self) / "review_driver.py"
         driver.write_text("import sys\nsys.exit('driver broke')\n")
+        run_folder = repo / ".git" / "code-phase"
+        run_folder.mkdir()
+        (run_folder / "review-result.json").write_text('{"action": "done"}')
         output = io.StringIO()
         with mock.patch.object(code_wait, "REVIEW_DRIVER", driver), \
                 mock.patch.object(code_wait, "WAIT_SECONDS", 20), \
@@ -284,6 +288,25 @@ class ReviewWaitTest(unittest.TestCase):
 
         self.assertEqual(code, 1)
         self.assertIn("driver broke", output.getvalue())
+
+    def test_a_result_older_than_the_last_driver_is_not_reported_as_its_result(self):
+        repo = temp_dir(self)
+        init_repo(repo)
+        run_folder = repo / ".git" / "code-phase"
+        run_folder.mkdir()
+        result_file = run_folder / "review-result.json"
+        result_file.write_text('{"action": "done"}')
+        os.utime(result_file, (1000, 1000))
+        (run_folder / "review-driver.log").write_text("another driver's log\n")
+        ended = subprocess.Popen([sys.executable, "-c", ""])
+        ended.wait()
+        (run_folder / "pid").write_text(str(ended.pid))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = code_wait.main(["code_wait.py", "review", str(repo)])
+
+        self.assertEqual(code, 1)
+        self.assertNotIn("exited 0", output.getvalue())
 
     def test_a_start_while_a_driver_runs_starts_no_second_driver(self):
         repo = temp_dir(self)
@@ -302,13 +325,20 @@ class ReviewWaitTest(unittest.TestCase):
 
         first = printed(code_wait.main, start)
         pid_file = run_folder / "pid"
-        self.assertTrue(code_wait.script_utils.wait_for(pid_file.is_file, 20, 0.05), "the stub wrote no pid")
+        pid_written = code_wait.script_utils.wait_for(lambda: pid_file.is_file() and pid_file.read_text(), 20, 0.05)
+        self.assertTrue(pid_written, "the stub wrote no pid")
+        driver_pid = int(pid_file.read_text())
+        self.assertEqual(os.getsid(driver_pid), driver_pid)
         second = printed(code_wait.main, start)
         (stub_dir / "release").touch()
         result_file = run_folder / "review-result.json"
         self.assertTrue(code_wait.script_utils.wait_for(lambda: result_file.stat().st_size, 20, 0.05))
-        with contextlib.redirect_stdout(io.StringIO()):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
             code = code_wait.main(["code_wait.py", "review", str(repo)])
+
+        self.assertIn("exited 0", output.getvalue())
+        self.assertIn(str(result_file.resolve()), output.getvalue())
 
         self.assertIn("Still working", first)
         self.assertIn("Still working", second)

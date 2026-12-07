@@ -6,6 +6,8 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 `<repo>` is the repo's absolute root. Your run-folder files are `fix-findings.json` and `review-stop.md`.
 
+When `<repo>` is not your starting directory's repo, `review-result.json`, `review-driver.log` and `review-core-state.json` are in the folder `git -C <repo> rev-parse --path-format=absolute --git-path code-phase` prints. Use that folder wherever this file or `/fix` names one of the three under `<run folder>`. `fix-findings.json` and `review-stop.md` stay in `<run folder>`.
+
 ## Reading `<run folder>/review-result.json`
 
 Make no edit in the repo until `code_wait.py review` names the result.

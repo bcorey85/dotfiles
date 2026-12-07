@@ -159,8 +159,10 @@ def user_text_reply(repo, text, add_unreviewed_note):
 
 
 def findings_counts_line(folder):
-    """Applied, skipped, and open counts taken from `<folder>/review-result.json`, or None when absent or unreadable."""
-    result = code_wait.review_result(folder)
+    """Applied, skipped, and open counts from the `review-result.json` of the repo last reviewed from `folder`'s run,
+    or None when absent or unreadable."""
+    result_folder = code_wait.recorded_result_folder(folder)
+    result = code_wait.review_result(result_folder)
     if result is None:
         return None
     applied = len(result.get("fixed") or [])
@@ -174,7 +176,7 @@ def findings_counts_line(folder):
 
 
 def with_findings_counts(text, folder):
-    """Insert the findings counts line before `To go on:` (or at the end) when `review.out` has a valid packet."""
+    """Insert the findings counts line before `To go on:` (or at the end) when there is a review result."""
     counts_line = findings_counts_line(folder)
     if not counts_line or counts_line in text:
         return text

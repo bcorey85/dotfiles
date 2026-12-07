@@ -9,7 +9,8 @@ Nested Agent calls in a fork return at once, and a fork that ends its turn hands
 `review` with flags starts review_driver.py in its own session, with `--repo <repo>` and `--state` in the run folder
 (`<git dir>/code-phase`), its stdout in `review-result.json` and its stderr in `review-driver.log` there, then waits.
 With no flags, or while a driver of this repo runs, it only waits. When the driver has ended it names the result
-file, or exits 1 with the end of the log when the driver left no JSON result.
+file, or exits 1 with the end of the log when the driver left no JSON result. For a driver this call did not start,
+a result file older than the pid file counts as none.
 `agent` waits for the subagent's transcript to finish and prints its hand-back report, only a report no earlier wait
 printed: a resumed agent's old report is not printed again.
 Each call waits at most WAIT_SECONDS, then says to run the same command again.
@@ -67,6 +68,7 @@ PREVIOUS_HANDOFF_FILE = "handoff.prev.txt"
 REVIEW_RESULT_FILE = "review-result.json"
 REVIEW_STATE_FILE = "review-core-state.json"
 SCOPE_FILE = "review-scope.json"
+RESULT_FOLDER_FILE = "review-result-folder"
 PREVIOUS_SCOPE_FILE = "review-scope.prev.json"
 
 
@@ -241,10 +243,22 @@ def review_result(folder):
     return result if isinstance(result, dict) else None
 
 
-def print_review_end(repo):
+def result_is_from_last_driver(folder):
+    """Whether the result file is at least as new as the pid file the last driver wrote."""
+    try:
+        result_written = (folder / REVIEW_RESULT_FILE).stat().st_mtime_ns
+        driver_recorded = (folder / PID_FILE).stat().st_mtime_ns
+    except FileNotFoundError:
+        return False
+    return result_written >= driver_recorded
+
+
+def print_review_end(repo, started_here):
     folder = phase_dir(repo)
     result_file = folder / REVIEW_RESULT_FILE
-    if review_result(folder) is not None:
+    # A driver this call did not start may have sent its output elsewhere, leaving an earlier run's result.
+    has_own_result = started_here or result_is_from_last_driver(folder)
+    if has_own_result and review_result(folder) is not None:
         print(f"The review driver exited 0. Read {result_file}.")
         return 0
     log_file = folder / REVIEW_LOG_FILE
@@ -259,8 +273,28 @@ def print_review_end(repo):
     return 1
 
 
+def record_result_folder(repo):
+    """Name the run folder of `repo` in the starting directory's run folder, where code_relay looks for the result."""
+    starting_folder = phase_dir_or_none(os.getcwd())
+    if starting_folder is None:
+        return
+    result_folder = phase_dir(repo)
+    starting_folder.mkdir(parents=True, exist_ok=True)
+    script_utils.write_text_atomically(starting_folder / RESULT_FOLDER_FILE, f"{result_folder}\n")
+
+
+def recorded_result_folder(starting_folder):
+    """The run folder of the last reviewed repo, `starting_folder` itself when no review recorded one."""
+    try:
+        recorded = (starting_folder / RESULT_FOLDER_FILE).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return starting_folder
+    return pathlib.Path(recorded.strip())
+
+
 def wait_review(repo, flags):
     repo = str(pathlib.Path(repo).resolve())
+    record_result_folder(repo)
     started = None
     if flags is not None:
         live_pid = live_driver_pid(repo)
@@ -281,7 +315,7 @@ def wait_review(repo, flags):
                                    code_run_names.WAIT_REVIEW_VERB, repo])
         print(f"Still working. Run `{wait_command}` again.")
         return 0
-    return print_review_end(repo)
+    return print_review_end(repo, started_here=started is not None)
 
 
 def review_arguments(words):

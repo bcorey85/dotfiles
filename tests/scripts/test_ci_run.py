@@ -223,6 +223,13 @@ class HeadRunTest(CiRunTestCase):
         self.commit_a_note()
         self.assertEqual(self.reason(), "")
 
+    def test_a_green_run_does_not_cover_a_later_code_commit(self):
+        self.use_runs([self.run_entry(9)])
+        (self.repo / "seed.txt").write_text("changed\n")
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-a", "-m", "code change"], check=True,
+                       env={**os.environ, **fake_gh.GIT_ENV})
+        self.assertIn("no push/workflow_dispatch", self.reason())
+
     def test_a_green_pull_request_run_alone_is_a_reason(self):
         self.use_runs([self.run_entry(7, event="pull_request")])
         self.assertIn("no push/workflow_dispatch", self.reason())

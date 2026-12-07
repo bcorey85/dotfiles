@@ -68,6 +68,7 @@ ALLOWED_HITS = [
     ("scripts/gates/git_discipline_gate.py", "{script_name} runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
     ("scripts/lib/suites_on_github.py", "python3 ~/.claude/scripts/tools/push_branch.py {quoted}", PRINTED),
     ("scripts/review/verify-prep", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
+    ("scripts/lib/verifier_rows.py", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
     ("scripts/telemetry/log-escape", "Run the ratchet (", PRINTED),
     ("scripts/telemetry/log-escape", "Pick the label from", PRINTED),
     ("scripts/telemetry/log-escape-check", 'mkdir -p "$HOME/.claude"', LEDGER_DIR),

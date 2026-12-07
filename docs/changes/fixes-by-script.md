@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1038 fix notes
+1039 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -18,8 +18,8 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-fix | 84 | 3 |
 | script/handback | 61 | 0 |
 | script/review-commit-gate | 46 | 0 |
+| script/git-discipline-gate | 40 | 10 |
 | script/full-check | 39 | 1 |
-| script/git-discipline-gate | 39 | 9 |
 | script/script-utils | 39 | 6 |
 | script/plan-format | 36 | 3 |
 | script/review-loop | 36 | 2 |
@@ -156,6 +156,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/mutation-lock | 2 | 0 |
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
+| script/push-branch | 2 | 2 |
 | script/review-credit | 2 | 2 |
 | script/review-loop-closure | 2 | 2 |
 | script/review-loop-coder | 2 | 0 |
@@ -252,7 +253,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/process-group | 1 | 0 |
 | script/process-table | 1 | 0 |
 | script/push-asks | 1 | 0 |
-| script/push-branch | 1 | 1 |
 | script/pyrightconfig | 1 | 0 |
 | script/pytest-config | 1 | 0 |
 | script/questions-check | 1 | 0 |

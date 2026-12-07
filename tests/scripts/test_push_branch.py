@@ -1,4 +1,4 @@
-"""Checks for tools/push_branch.py: protected-branch refusal, review credit, clean merge, notes-only, and pull+push."""
+"""Checks for tools/push_branch.py: protected-branch refusal, review credit, clean merge, and pull+push."""
 import importlib.util
 import json
 import os
@@ -137,25 +137,71 @@ class PushBranchCli(PushBranchBase):
         self.assertTrue(res["pushed"])
         self.assertEqual(res["reason"], "reviewed")
 
-    def test_allows_notes_only_push_after_code_review(self):
-        self.run_git(self.repo, "checkout", "-q", "-b", "feature/notes")
+    def push_feature_x(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/x")
         self.write_file("app.py", "v1\n")
-        self.run_git(self.repo, "add", "app.py")
-        self.run_git(self.repo, "commit", "-q", "-m", "v1")
-        self.record_credit()
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "v1")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "feature/x")
+
+    def peer_pushes(self, file_name, content):
+        peer = pathlib.Path(self.directory) / "peer"
+        self.run_git(self.directory, "clone", "-q", str(self.remote), str(peer))
+        self.run_git(peer, "checkout", "-q", "feature/x")
+        (peer / file_name).write_text(content, encoding="utf-8")
+        self.run_git(peer, "add", file_name)
+        self.run_git(peer, "commit", "-q", "-m", "peer commit")
+        self.run_git(peer, "push", "-q", "origin", "feature/x")
+        return self.run_git(peer, "rev-parse", "HEAD").stdout.strip()
+
+    def test_a_conflicting_remote_branch_stops_at_the_preflight(self):
+        self.push_feature_x()
+        peer_head = self.peer_pushes("app.py", "from peer\n")
+        self.write_file("app.py", "from local\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "local change")
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 1)
+        self.assertIn("would conflict in: app.py", res["reason"])
+        remote_head = self.run_git(self.remote, "rev-parse", "feature/x").stdout.strip()
+        self.assertEqual(remote_head, peer_head)
+
+    def test_a_tracked_edit_with_a_moved_remote_stops_and_leaves_no_stash(self):
+        self.push_feature_x()
+        peer_head = self.peer_pushes("peer.py", "from peer\n")
+        self.write_file("app.py", "uncommitted edit\n")
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 1)
+        self.assertIn("commit your work, then rerun", res["reason"])
+        self.assertEqual(self.run_git(self.repo, "stash", "list").stdout, "")
+        self.assertEqual((self.repo / "app.py").read_text(encoding="utf-8"), "uncommitted edit\n")
+        remote_head = self.run_git(self.remote, "rev-parse", "feature/x").stdout.strip()
+        self.assertEqual(remote_head, peer_head)
+
+    def test_an_unreachable_remote_refuses_the_push(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/x")
+        self.write_file("app.py", "v1\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "v1")
+        missing = pathlib.Path(self.directory) / "missing.git"
+        self.run_git(self.repo, "remote", "set-url", "origin", str(missing))
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 1)
+        self.assertFalse(res["pushed"])
+        self.assertIn("git fetch origin feature/x failed", res["reason"])
+
+    def test_a_direct_edit_repo_pushes_master(self):
+        self.write_file("CLAUDE.md", "This is a direct-edit repo.\n")
+        self.write_file("app.py", "changed\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "direct edit")
 
         code, res = self.run_push(str(self.repo))
         self.assertEqual(code, 0)
         self.assertTrue(res["pushed"])
-
-        self.write_file("docs/plan.md", "# updated\n")
-        self.run_git(self.repo, "add", "docs/plan.md")
-        self.run_git(self.repo, "commit", "-q", "-m", "docs update")
-
-        code, res = self.run_push(str(self.repo))
-        self.assertEqual(code, 0)
-        self.assertTrue(res["pushed"])
-        self.assertEqual(res["reason"], "notes-only")
+        head = self.run_git(self.repo, "rev-parse", "HEAD").stdout.strip()
+        remote_master = self.run_git(self.remote, "rev-parse", "master").stdout.strip()
+        self.assertEqual(remote_master, head)
 
     def test_pulls_upstream_and_pushes_in_one_call(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/shared")

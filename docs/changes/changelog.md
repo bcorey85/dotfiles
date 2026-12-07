@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1540 changes
+1541 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -112,6 +112,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Fixed
 
+* [push_branch is the one push path: no autostash, no notes-only pass, credit from check_credit](notes/2026-12-06-push-branch-is-the-one-push-path-no-autostash-no.md) [script/push-branch, script/git-discipline-gate] push_branch integrates without a stash, drops the notes-only pass, pushes master in a direct-edit repo and reads review_credit.check_credit.
 * [The git discipline gate denies every autostash and judges a push by review credit alone](notes/2026-12-06-the-git-discipline-gate-denies-every-autostash-and.md) [script/git-discipline-gate] git-discipline-gate denies every pull or push with an autostash and gives the push_branch.py text; rule 8 judges a push by review_credit.check_credit alone.
 * [review_credit fixes and review_base](notes/2026-12-06-review-credit-fixes-and-review-base.md) [script/review-credit] Review credit keeps a narrow review's row after git prunes its folded base, and the open-asks field is gone.
 * [a review credits only the base it measured from, and push checks share one decision](notes/2026-12-06-a-review-credits-only-the-base-it-measured-from.md) [script/review-credit, script/reviewed-tree, script/push-branch, script/git-discipline-gate, script/review-driver, script/ci-run] Branch review credit records the review's real base (the default ref for a whole-branch review), the gate and push_branch.py share one push decision, head_run_reason follows github_run's rule, and refusals name push_branch.py.

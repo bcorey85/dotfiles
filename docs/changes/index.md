@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1540 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1541 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [The git discipline gate denies every autostash and judges a push by review credit alone](notes/2026-12-06-the-git-discipline-gate-denies-every-autostash-and.md).
+Latest change: 2026-12-06, [push_branch is the one push path: no autostash, no notes-only pass, credit from check_credit](notes/2026-12-06-push-branch-is-the-one-push-path-no-autostash-no.md).
 
 ## Top gains
 

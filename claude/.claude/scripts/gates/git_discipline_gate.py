@@ -102,6 +102,7 @@ import shell_quoting
 import shell_statements
 import suites_on_github
 import user_prompts
+from direct_edit_repo import is_direct_edit_repo
 from git_calls import git_calls, git_dir_holder, is_linked_worktree
 from git_destructive_calls import (
     config_trigger_note,
@@ -390,17 +391,6 @@ def command_of(payload):
     Raises JqError when the payload or its tool_input is not an object.
     """
     return jq_str(jq_get(payload, "tool_input", "command"))
-
-
-def is_direct_edit_repo(directory):
-    root = script_utils.repo_root(directory)
-    if root is None:
-        return False
-    try:
-        with open(root / "CLAUDE.md", "rb") as handle:
-            return b"direct-edit repo" in handle.read().lower()
-    except OSError:
-        return False
 
 
 def check_coder_index(payload, calls):

@@ -228,14 +228,12 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(json.loads(self.run_driver(root, repo, env).stdout)["credit"], "recorded")
         subprocess.run(["git", "-C", repo, "commit", "-q", "-a", "-m", "reviewed"], check=True)
 
-        for folder in (TOOLS_DIR, REVIEW_DIR):
-            sys.path.insert(0, str(folder))
+        sys.path.insert(0, str(TOOLS_DIR))
         import merge_gate
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
-            credit = reviewed_tree.branch_review_credit(repo)
+            credit = merge_gate.read_branch_credit(repo)
         head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
                               text=True).stdout.strip()
-        self.assertTrue(credit.covers)
         checked = merge_gate.check_verify_branch(credit, head, repo, "origin/master", head)
         self.assertEqual(len(checked.details), 1)
         self.assertIn("does not contain", checked.details[0])

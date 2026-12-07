@@ -29,13 +29,10 @@ written in the older form for a tree that adds a file through the index or a com
 one, so that tree counts as not reviewed until it is recorded again; a tree whose added paths are all untracked
 regular files keeps its old value.
 """
-import argparse
 import hashlib
 import json
 import os
 import pathlib
-import sys
-from typing import NamedTuple
 
 import file_lock
 import git_raw_diff
@@ -66,14 +63,6 @@ NO_CHANGE_FINGERPRINT = "sha256:" + hashlib.sha256().hexdigest()
 
 class TreeFingerprintError(Exception):
     """git failed, or the tree holds a file name that cannot be fingerprinted."""
-
-
-class BranchReviewCredit(NamedTuple):
-    """covers: a recorded branch review credits the tree. problem: why the record could not be read (None when read).
-    merge_base: the base commit the credited review was measured from (None when none)."""
-    covers: bool
-    problem: str | None = None
-    merge_base: str | None = None
 
 
 def review_gate_dir():
@@ -619,49 +608,3 @@ def matches_recorded_base(session, repo_dir, top):
 
     against_base = reviewed_fingerprint(repo_dir, base=base)
     return against_base is not None and against_base[1] == stored.get("tree")
-
-
-def record_branch_review(repo_dir, base_ref):
-    """Record a harness-agnostic branch review of `repo_dir` measured from `base_ref` via `review_credit`.
-    Returns {"base": sha, "tree": fingerprint} on success, or None when the repo, base or tree cannot be read."""
-    import review_credit
-    recorded = review_credit.write_credit(repo_dir, base_ref=base_ref, open_asks=0, by="branch-review",
-                                           timeout=GIT_TIMEOUT_SECONDS)
-    if recorded is None:
-        return None
-    return {"base": recorded["merge_base"], "tree": recorded["fingerprint"]}
-
-
-def branch_review_credit(repo_dir, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
-    """BranchReviewCredit for `repo_dir` via `review_credit`. Clean base merges and non-code commits (notes paths and
-    docs/changes/) after review preserve credit. Fails closed."""
-    import review_credit
-    checked = review_credit.check_credit(repo_dir, target=target, require_no_open_asks=True, timeout=timeout)
-    if checked.status == review_credit.CREDIT_MATCHED and checked.record:
-        return BranchReviewCredit(True, merge_base=checked.record.get("merge_base"))
-    return BranchReviewCredit(False)
-
-
-def main(argv):
-    parser = argparse.ArgumentParser(prog="reviewed_tree.py")
-    sub = parser.add_subparsers(dest="command", required=True)
-    record_parser = sub.add_parser("record-branch", help="record a branch review measured from --base")
-    record_parser.add_argument("repo", help="path inside the git work tree")
-    record_parser.add_argument("--base", required=True, help="base ref or commit the review measured from")
-    check_parser = sub.add_parser("check-branch", help="check whether a recorded branch review covers HEAD")
-    check_parser.add_argument("repo", help="path inside the git work tree")
-    args = parser.parse_args(argv)
-    if args.command == "record-branch":
-        recorded = record_branch_review(args.repo, args.base)
-        if recorded is None:
-            print(f"reviewed_tree: could not record branch review for {args.repo} from {args.base}", file=sys.stderr)
-            return 1
-        print(json.dumps(recorded))
-        return 0
-    credit = branch_review_credit(args.repo)
-    print(json.dumps(credit._asdict()))
-    return 0 if credit.covers else 1
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

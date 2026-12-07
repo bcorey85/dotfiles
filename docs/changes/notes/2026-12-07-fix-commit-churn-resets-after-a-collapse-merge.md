@@ -15,7 +15,7 @@ queue: "259"
 
 ## Change
 
-`lib/fix_churn.py` `fix_commit_counts` reads each merge in the 90-day window whose subject is `Merge ... into collapse/<name>`, takes the files that branch changed (`git diff --name-only <merge>^2 <merge>`), and counts a file's fix commits only when they are newer than the newest such merge. Every caller (concentration.py, the churn summary, tao_scoreboard, gh_queue) gets the reset from this one function. The marker is git's own merge subject: every collapse lane of the last 90 days (#115 collapse/plan-format, #116 collapse/coder-gate, #141 collapse/code-loop-batch, #197 and #247 collapse/scripts-lib) works on a `collapse/<name>` branch and merges master into it before landing, while the landed commit subjects share no word.
+`lib/fix_churn.py` `fix_commit_counts` reads each merge in the 90-day window whose subject is `Merge ... into collapse/<name>`, takes the files that branch changed (`git diff --name-only <merge>^2 <merge>`), and counts a file's fix commits only when they are newer than the newest such merge. Every caller (concentration.py, review_loop_plan.py, the churn summary, tao_scoreboard, gh_queue) gets the reset from this one function. The marker is git's own merge subject: every collapse lane of the last 90 days (#115 collapse/plan-format, #116 collapse/coder-gate, #141 collapse/code-loop-batch, #197 and #247 collapse/scripts-lib) works on a `collapse/<name>` branch and merges master into it before landing, while the landed commit subjects share no word.
 
 ## Evidence
 

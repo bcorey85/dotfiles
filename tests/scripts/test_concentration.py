@@ -259,6 +259,18 @@ class ConcentrationGateTest(unittest.TestCase):
         trunk = self.git("branch", "--show-current").stdout.strip()
         for number in range(6):
             commit(f"fix: patch {number}", "src/a/one.py", lines(number + 1))
+        commit("fix: never collapsed", "src/c/three.py", lines(1))
+        commit("fix: before an ordinary merge", "src/d/four.py", lines(1))
+        self.git("switch", "-q", "-c", "feature/x")
+        commit("feature work", "src/d/four.py", lines(2))
+        self.git("switch", "-q", trunk)
+        commit("trunk work", "src/e/five.py", lines(1))
+        self.git("switch", "-q", "feature/x")
+        stamp = f"{next(moment)} +0000"
+        subprocess.run(["git", *GIT_IDENTITY, "merge", "-q", "--no-edit", trunk], cwd=self.repo, check=True,
+                       env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+        self.git("switch", "-q", trunk)
+        self.git("merge", "-q", "--ff-only", "feature/x")
         self.git("switch", "-q", "-c", "collapse/a")
         commit("collapse one.py", "src/a/one.py", lines(2))
         self.git("switch", "-q", trunk)
@@ -269,10 +281,12 @@ class ConcentrationGateTest(unittest.TestCase):
                        env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
         commit("fix: after the collapse", "src/a/one.py", lines(3))
 
-        done = self.run_gate("churn", "src/a/one.py")
+        done = self.run_gate("churn", "src")
 
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("    1  src/a/one.py", done.stdout)
+        self.assertIn("    1  src/c/three.py", done.stdout)
+        self.assertIn("    1  src/d/four.py", done.stdout)
 
 
 if __name__ == "__main__":

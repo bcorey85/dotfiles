@@ -4,8 +4,8 @@ branch diff measured before the pass) and `simplify-growth`, the check that runs
 The branch diff is the work tree plus untracked files against the merge base of HEAD and the base. The prep takes
 the work tree as a git tree object and prints its id in the growth command; `simplify-growth` measures the work tree
 again, compares it with that tree, and ends in STOP when the branch's net lines (added minus deleted) rose. The
-files it names are those whose added lines rose, leaving out lines git's move detection marks as moved. Nothing is saved
-outside git's object store.
+files it names are those whose net lines rose, leaving out lines git's move detection marks as moved; when that leaves
+none, those whose net lines rose. Nothing is saved outside git's object store.
 """
 import os
 from typing import NamedTuple
@@ -95,8 +95,13 @@ def tree_stat(root, merge_base, tree):
     return BranchStat(merge_base, numstat.changed_lines_by_path(numstat_text), moved)
 
 
-def unmoved_added(stat, name):
-    return stat.files.get(name, (0, 0))[0] - stat.moved.get(name, 0)
+def file_net(stat, name):
+    added, deleted = stat.files.get(name, (0, 0))
+    return added - deleted
+
+
+def unmoved_file_net(stat, name):
+    return file_net(stat, name) - stat.moved.get(name, 0)
 
 
 def stat_totals(stat):
@@ -117,14 +122,24 @@ def stat_summary(stat):
             f"{added - deleted:+d}, {moved} of the insertions moved")
 
 
-def grown_files(before, after):
-    """(path, added lines gained) for each file whose added lines, leaving out moved ones, rose, in path order."""
-    grown = []
-    for name in sorted(after.files):
-        gained = unmoved_added(after, name) - unmoved_added(before, name)
+def files_that_rose(before, after, measure):
+    """(path, lines gained) for each file whose `measure` rose, in path order."""
+    rose = []
+    # A file restored to its base content is only in `before`.
+    for name in sorted({*before.files, *after.files}):
+        gained = measure(after, name) - measure(before, name)
         if gained > 0:
-            grown.append((name, gained))
-    return grown
+            rose.append((name, gained))
+    return rose
+
+
+def grown_files(before, after):
+    """The files whose net lines rose with moved lines left out. When every rise is moved lines (a deleted block that
+    comes back in another file), the files whose net lines rose."""
+    unmoved = files_that_rose(before, after, unmoved_file_net)
+    if unmoved:
+        return unmoved
+    return files_that_rose(before, after, file_net)
 
 
 def growth_stop_line(before, after):
@@ -136,7 +151,8 @@ def growth_stop_line(before, after):
 
 
 def simplify_growth(opts):
-    """Measure the work tree again against the prep's merge base and tree, and compare added lines."""
+    """Measure the work tree again against the prep's merge base and tree, and compare the branch's net lines (added
+    minus deleted)."""
     root = require_repo()
     if not ref_exists(opts.merge_base):
         raise RefactorFlowError(f"--merge-base {opts.merge_base} is not a commit; re-run simplify-prep")

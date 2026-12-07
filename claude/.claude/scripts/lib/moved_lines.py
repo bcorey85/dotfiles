@@ -12,7 +12,6 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
 from diff_ranges import NEW_FILE_HEADER
 from script_utils import git_output
 
-ADDED_COLOR = "\x1b[32m"
 MOVED_COLOR = "\x1b[35m"
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 COLOR_ARGS = (

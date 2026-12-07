@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1523 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
+1529 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [land_lane rebuilds the docs/changes pages after merging the base](notes/2026-12-06-land-lane-rebuilds-the-docs-changes-pages-after.md).
+Latest change: 2026-12-06, [Memory-cap rewrite caps every plain test step in a chained command](notes/2026-12-06-memory-cap-rewrite-caps-every-plain-test-step-in-a.md).
 
 ## Top gains
 

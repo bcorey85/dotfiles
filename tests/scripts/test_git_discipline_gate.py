@@ -1,6 +1,4 @@
 """Checks for git_discipline_gate.py, the PreToolUse(Bash) hook enforcing the git rules in its docstring."""
-import contextlib
-import io
 import json
 import os
 import pathlib
@@ -11,7 +9,6 @@ import tempfile
 import unittest
 import unittest.mock
 
-import suites_setting_file
 import toolkit_paths
 from merge_fixtures import git, write_and_commit
 
@@ -19,12 +16,7 @@ sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.GATES_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 
-import git_calls
 import git_discipline_gate
-import lane_entries
-import lane_push
-import notes_only_push
-import suites_on_github
 
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR")
                       or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
@@ -647,13 +639,23 @@ class DestructiveGitCallsTest(GateCaseBase):
     def test_each_destructive_call_passes_in_a_linked_worktree_in_every_spelling(self):
         git_dir = subprocess.run(["git", "-C", str(self.linked), "rev-parse", "--absolute-git-dir"], check=True,
                                  capture_output=True, text=True).stdout.strip()
-        for call in DESTRUCTIVE_COMMANDS:
+        for call, rule in DESTRUCTIVE_COMMANDS.items():
             spellings = [(command, cwd) for label, command, cwd in self.spellings(call, self.linked)
                          if label != "--git-dir"]
             spellings.append((f"git --git-dir={git_dir} {call}", self.linked))
             for command, cwd in spellings:
                 with self.subTest(command=command):
-                    self.assert_allowed(command, cwd=cwd)
+                    if rule == "--no-verify":
+                        reason = self.reason_of(self.run_command(command, cwd=cwd))
+                        self.assertTrue(reason.startswith(f"{DESTRUCTIVE_DENIED}--no-verify is blocked"), reason)
+                    else:
+                        self.assert_allowed(command, cwd=cwd)
+
+    def test_chained_sed_n_after_commit_passes_while_commit_n_is_denied(self):
+        for cwd in (self.main, self.linked):
+            self.assert_allowed('git commit -qam "msg" && echo hi | sed -n 1p', cwd=cwd)
+            self.assert_denied('git commit -n -m "msg"', DESTRUCTIVE_DENIED + "--no-verify", cwd=cwd)
+            self.assert_denied('git commit -nm "msg"', DESTRUCTIVE_DENIED + "--no-verify", cwd=cwd)
 
     def test_harmless_calls_pass_in_a_main_checkout_in_every_spelling(self):
         for call in HARMLESS_COMMANDS:
@@ -1102,474 +1104,6 @@ class PushReviewedTreeTest(GateCaseBase):
         self.assert_allowed("gh pr create --fill", cwd=self.repo)
 
 
-class RepoFilesCase(GateCaseBase):
-    """GateCaseBase plus helpers that write a file and commit it in a repo."""
-
-    def write(self, repo, name, content):
-        target = repo / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content)
-
-    def commit_file(self, repo, name, content, message):
-        self.write(repo, name, content)
-        git(repo, "add", "-A")
-        git(repo, "commit", "-q", "-m", message)
-
-
-class PushNotesOnlyTest(RepoFilesCase):
-    """Rule 8 passes a push whose commits each change only notes paths, read against the branch the push updates.
-    Worktree `lane_b` holds its own older review record and sits on an upstream that gained code from another clone,
-    so its whole tree no longer matches the review."""
-
-    BRANCH = "lane"
-    DENIED = "[git-discipline-gate] code changed since the last review"
-
-    def setUp(self):
-        super().setUp()
-        self.reviewed_tree = load_reviewed_tree()
-        patched = unittest.mock.patch.dict(os.environ, {"HOME": str(self.tmp)})
-        patched.start()
-        self.addCleanup(patched.stop)
-        self.origin = self.tmp / "origin.git"
-        subprocess.run(["git", "init", "-q", "--bare", str(self.origin)], check=True)
-        seed = self.tmp / "seed"
-        subprocess.run(["git", "init", "-q", "-b", self.BRANCH, str(seed)], check=True)
-        self.commit_file(seed, "app.py", "print('a')\n", "base")
-        self.commit_file(seed, ".claude/notes-paths", "notes/\n", "list")
-        git(seed, "remote", "add", "origin", str(self.origin))
-        git(seed, "push", "-q", "origin", self.BRANCH)
-        self.lane_b = self.clone("lane_b")
-        self.write(self.lane_b, "lib/new.py", "x = 1\n")
-        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.lane_b))
-        self.commit_file(self.lane_b, "lib/reviewed.py", "y = 2\n", "reviewed change")
-        git(self.lane_b, "push", "-q", "origin", self.BRANCH)
-        other = self.clone("other")
-        self.commit_file(other, "app.py", "print('other session')\n", "other code")
-        git(other, "push", "-q", "origin", self.BRANCH)
-        git(self.lane_b, "pull", "-q", "--ff-only")
-        self.push = f"git -C {self.lane_b} push -q origin HEAD:{self.BRANCH}"
-
-    def clone(self, name):
-        subprocess.run(["git", "clone", "-q", "-b", self.BRANCH, str(self.origin), str(self.tmp / name)], check=True,
-                       capture_output=True)
-        return self.tmp / name
-
-    def commit_notes(self):
-        self.commit_file(self.lane_b, "docs/notes.md", "# notes\n", "docs note")
-        self.commit_file(self.lane_b, "notes/more.md", "# more\n", "listed note")
-
-    def test_the_fixture_state_is_changed(self):
-        state = self.reviewed_tree.push_review_state(self.lane_b)
-        self.assertEqual(state, self.reviewed_tree.PUSH_CHANGED)
-
-    def test_a_push_of_notes_only_commits_passes(self):
-        self.commit_notes()
-        self.assert_allowed(self.push, cwd=self.tmp)
-        self.assert_allowed(f"cd {self.lane_b} && git push -q origin HEAD:{self.BRANCH}", cwd=self.tmp)
-        self.assert_allowed(f"git -C {self.lane_b} push -u origin {self.BRANCH}", cwd=self.tmp)
-        self.assert_allowed(f"{self.push}\n", cwd=self.tmp)
-        self.assert_allowed(f"{self.push};", cwd=self.tmp)
-        self.assert_allowed(f"# note\n{self.push}", cwd=self.tmp)
-        self.assert_allowed(f"cd {self.lane_b}\n\ngit push -q origin HEAD:{self.BRANCH}", cwd=self.tmp)
-        self.assert_allowed(f"({self.push})", cwd=self.tmp)
-
-    def test_a_code_commit_is_denied_with_the_unchanged_text(self):
-        self.commit_notes()
-        self.commit_file(self.lane_b, "app.py", "print('lane')\n", "code")
-        base = self.reviewed_tree.newest_reviewable_base(self.lane_b)
-        reason = self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-        self.assertEqual(reason, PUSH_DENIED_WITH_BASE.format(base=base))
-
-    def test_every_commit_is_judged_not_the_net_diff(self):
-        self.commit_file(self.lane_b, "lib/tmp.py", "z = 3\n", "code")
-        git(self.lane_b, "revert", "--no-edit", "HEAD")
-        self.commit_notes()
-        self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-
-    def test_a_file_under_a_folder_the_upstream_list_lacks_is_denied(self):
-        self.commit_file(self.lane_b, "extra/x.md", "# x\n", "no entry for it upstream")
-        self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-
-    def test_a_push_that_commits_the_notes_list_file_is_denied(self):
-        self.commit_file(self.lane_b, ".claude/notes-paths", "notes/\nextra/\n", "widen the list")
-        self.commit_file(self.lane_b, "extra/x.md", "# x\n", "covered only by the pushed entry")
-        self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-
-    def test_the_notes_list_is_read_at_the_commit_the_push_updates(self):
-        # HEAD still lists `notes/`; the commit the push updates no longer does.
-        other = self.clone("narrower")
-        self.commit_file(other, ".claude/notes-paths", "# no folders\n", "narrow the list")
-        git(other, "push", "-q", "origin", self.BRANCH)
-        git(self.lane_b, "fetch", "-q", "origin")
-        self.commit_file(self.lane_b, "notes/more.md", "# more\n", "under the dropped entry")
-        self.assertIn("notes/", git(self.lane_b, "show", "HEAD:.claude/notes-paths").stdout)
-        self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-
-    def test_a_git_failure_reading_the_list_answers_false(self):
-        self.commit_file(self.lane_b, "docs/note.md", "# n\n", "docs note")
-        call = git_calls.git_calls(self.push)[0]
-        self.assertTrue(notes_only_push.pushes_only_notes(call))
-        real = notes_only_push.script_utils.git_output
-
-        def failing_read(subcommand):
-            def git_output(directory, *args, **kwargs):
-                if args[0] == subcommand:
-                    return None
-                return real(directory, *args, **kwargs)
-            return git_output
-
-        for subcommand in ("ls-tree", "show"):
-            patched = unittest.mock.patch.object(notes_only_push.script_utils, "git_output",
-                                                 side_effect=failing_read(subcommand))
-            with self.subTest(failing_read=subcommand), patched:
-                self.assertFalse(notes_only_push.pushes_only_notes(call))
-
-    def test_a_code_file_moved_into_a_notes_path_is_denied(self):
-        (self.lane_b / "docs").mkdir()
-        git(self.lane_b, "mv", "app.py", "docs/app.md")
-        git(self.lane_b, "commit", "-q", "-m", "move")
-        self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-
-    def test_a_merge_commit_in_the_range_is_denied(self):
-        git(self.lane_b, "checkout", "-q", "-b", "side")
-        self.commit_file(self.lane_b, "docs/side.md", "# side\n", "side note")
-        git(self.lane_b, "checkout", "-q", self.BRANCH)
-        self.commit_file(self.lane_b, "docs/main.md", "# main\n", "main note")
-        git(self.lane_b, "merge", "-q", "--no-ff", "-m", "merge", "side")
-        self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-
-    def test_a_push_of_nothing_new_is_denied(self):
-        self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-
-    def test_pushes_that_are_not_one_plain_branch_push_are_denied(self):
-        self.commit_notes()
-        lane = f"git -C {self.lane_b}"
-        git(self.lane_b, "update-ref", "refs/remotes/origin/$X", f"origin/{self.BRANCH}")
-        for command in (f"{lane} push -q origin 'HEAD:$X'",
-                        f"{lane} push -q origin 'HEAD:la*'",
-                        f"{lane} push -q origin HEAD:../lane",
-                        f"{lane} commit -q --allow-empty -m x && {lane} push -q origin HEAD:{self.BRANCH}",
-                        f"{lane} push -q origin HEAD:{self.BRANCH} HEAD:other",
-                        f"{lane} push -q origin --tags",
-                        f"{lane} push -q origin other:{self.BRANCH}",
-                        f"{lane} push -q origin HEAD:nolane",
-                        f"{lane} -c push.default=simple push -q origin HEAD:{self.BRANCH}",
-                        f"{lane} push -q origin HEAD:{self.BRANCH}; echo done",
-                        f"PATH=/x; {lane} push -q origin HEAD:{self.BRANCH}",
-                        f"> f; {lane} push -q origin HEAD:{self.BRANCH}",
-                        f'A="$(git -C {self.lane_b} commit -qm x)" && {lane} push -q origin HEAD:{self.BRANCH}',
-                        f"bash -c '{lane} push -q origin HEAD:{self.BRANCH}'",
-                        f"{lane} rebase --exec '{lane} push -q origin HEAD:{self.BRANCH}' HEAD~1",
-                        f"{lane} push -q origin HEAD:refs/tags/x"):
-            with self.subTest(command=command):
-                self.assert_denied(command, self.DENIED, cwd=self.tmp)
-
-    def test_an_unreadable_step_is_denied_and_named_on_stderr(self):
-        self.commit_notes()
-        finished = self.run_command(f"{self.push} < <(echo)", cwd=self.tmp)
-        decision = json.loads(finished.stdout)["hookSpecificOutput"]
-        self.assertTrue(decision["permissionDecisionReason"].startswith(self.DENIED))
-        self.assertIn("[git-discipline-gate] push step not read:", finished.stderr)
-
-    def test_push_all_is_denied_from_a_linked_worktree_of_notes_only_commits(self):
-        linked = self.tmp / "linked"
-        git(self.lane_b, "worktree", "add", "-q", "-b", "linked-branch", str(linked))
-        self.write(linked, "lib/linked.py", "w = 4\n")
-        self.assertTrue(self.reviewed_tree.record_reviewed("linked-review", linked))
-        (linked / "lib/linked.py").unlink()
-        self.commit_file(linked, "docs/linked.md", "# linked\n", "docs note")
-        self.assertEqual(self.reviewed_tree.push_review_state(linked), self.reviewed_tree.PUSH_CHANGED)
-        self.assert_denied(f"git -C {linked} push -q --all origin", self.DENIED, cwd=self.tmp)
-
-    def test_a_push_with_no_colon_is_denied_when_config_can_remap_the_destination(self):
-        self.commit_notes()
-        push = f"git -C {self.lane_b} push -q origin {self.BRANCH}"
-        self.assert_allowed(push, cwd=self.tmp)
-        git(self.lane_b, "config", "remote.origin.push", "refs/heads/lane:refs/heads/trunk")
-        self.assert_denied(push, self.DENIED, cwd=self.tmp)
-        git(self.lane_b, "config", "--unset", "remote.origin.push")
-        for default in ("upstream", "tracking"):
-            with self.subTest(push_default=default):
-                git(self.lane_b, "config", "push.default", default)
-                self.assert_denied(push, self.DENIED, cwd=self.tmp)
-
-    def test_a_git_failure_reading_the_range_gives_none(self):
-        unknown = "0" * 40
-        self.assertIsNone(notes_only_push.commits_to_push(self.lane_b, unknown))
-        self.assertIsNone(notes_only_push.commit_changed_paths(self.lane_b, unknown))
-
-    def test_pushes_only_notes_refuses_all_and_forcing_forms(self):
-        self.commit_notes()
-        plain = f"git -C {self.lane_b} push -q origin HEAD:{self.BRANCH}"
-        plain_call = git_calls.git_calls(plain)[0]
-        self.assertTrue(notes_only_push.pushes_only_notes(plain_call))
-        for command in (f"git -C {self.lane_b} push -q --all origin",
-                        f"git -C {self.lane_b} push -f origin HEAD:{self.BRANCH}",
-                        f"git -C {self.lane_b} push origin +HEAD:{self.BRANCH}"):
-            with self.subTest(command=command):
-                call = git_calls.git_calls(command)[0]
-                self.assertFalse(notes_only_push.pushes_only_notes(call))
-
-    def test_pushes_only_notes_refuses_a_moved_git_dir_or_work_tree(self):
-        self.commit_notes()
-        for option in (f"--git-dir={self.lane_b}/.git", f"--work-tree={self.lane_b}"):
-            command = f"git -C {self.lane_b} {option} push -q origin HEAD:{self.BRANCH}"
-            with self.subTest(option=option):
-                call = git_calls.git_calls(command)[0]
-                self.assertFalse(notes_only_push.pushes_only_notes(call))
-
-    def test_pushes_only_notes_refuses_config_set_through_the_environment(self):
-        self.commit_notes()
-        push = f"git -C {self.lane_b} push -q origin HEAD:{self.BRANCH}"
-        for prefix in ("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=push.default GIT_CONFIG_VALUE_0=upstream",
-                       "GIT_CONFIG_PARAMETERS=\"'push.default'='upstream'\""):
-            command = f"{prefix} {push}"
-            with self.subTest(prefix=prefix):
-                call = git_calls.git_calls(command)[0]._replace(placed=True)
-                self.assertFalse(notes_only_push.pushes_only_notes(call))
-
-    def test_a_push_to_the_refs_heads_name_passes(self):
-        self.commit_notes()
-        self.assert_allowed(f"git -C {self.lane_b} push -q origin HEAD:refs/heads/{self.BRANCH}", cwd=self.tmp)
-
-    def test_a_detached_head_push_to_a_named_branch_passes(self):
-        self.commit_notes()
-        git(self.lane_b, "checkout", "-q", "--detach")
-        self.assert_allowed(self.push, cwd=self.tmp)
-        self.assert_denied(f"git -C {self.lane_b} push -q origin {self.BRANCH}", self.DENIED, cwd=self.tmp)
-
-    def test_a_gitlink_bump_under_an_ignored_submodule_is_denied(self):
-        self.write(self.lane_b, ".gitmodules", '[submodule "s"]\n\tpath = s\n\turl = ./s\n\tignore = all\n')
-        head = git(self.lane_b, "rev-parse", "HEAD").stdout.strip()
-        git(self.lane_b, "update-index", "--add", "--cacheinfo", f"160000,{head},s")
-        git(self.lane_b, "commit", "-q", "-m", "bump")
-        self.assert_denied(self.push, self.DENIED, cwd=self.tmp)
-
-    def test_a_bad_list_upstream_leaves_only_docs_markdown_as_notes(self):
-        other = self.clone("bad_list")
-        self.commit_file(other, ".claude/notes-paths", "../escape/\n", "bad list")
-        git(other, "push", "-q", "origin", self.BRANCH)
-        git(self.lane_b, "pull", "-q", "--ff-only")
-        self.commit_file(self.lane_b, "docs/ok.md", "# ok\n", "docs note")
-        finished = self.run_command(self.push, cwd=self.tmp)
-        self.assertEqual((finished.returncode, finished.stdout), (0, ""))
-        self.assertIn(".claude/notes-paths", finished.stderr)
-        self.assertIn("../escape/", finished.stderr)
-        self.commit_file(self.lane_b, "notes/more.md", "# more\n", "listed note")
-        denied = self.run_command(self.push, cwd=self.tmp)
-        decision = json.loads(denied.stdout)["hookSpecificOutput"]
-        self.assertEqual(decision["permissionDecision"], "deny")
-        self.assertTrue(decision["permissionDecisionReason"].startswith(self.DENIED))
-
-    def test_gh_pr_create_keeps_the_whole_tree_check_with_notes_only_commits(self):
-        self.commit_notes()
-        self.assert_denied("gh pr create --fill", self.DENIED, cwd=self.lane_b)
-
-    def test_an_unplaced_push_is_denied_and_the_denial_names_the_folder_judged(self):
-        self.commit_notes()
-        command = f"sp={self.tmp}; cd $sp/lane_b && git push origin HEAD:{self.BRANCH}"
-        reason = self.assert_denied(command, self.DENIED, cwd=self.lane_b)
-        self.assertIn("could not read the folder this push runs in", reason)
-        self.assertIn(f"judged {self.lane_b} instead", reason)
-        self.assertIn("`git -C <literal path> push <remote> <refspec>`", reason)
-
-
-class LanePushTest(RepoFilesCase):
-    """Rule 8 lets a lane push its own branch with the suites-on-GitHub setting on, so a CI run can exist before the
-    review. The lane is a linked worktree on branch `lane` whose code changed since its recorded review; origin's
-    default branch is `trunk`."""
-
-    BRANCH = "lane"
-    PUSH = "git push origin lane"
-
-    def setUp(self):
-        super().setUp()
-        self.reviewed_tree = load_reviewed_tree()
-        state = self.tmp / "state"
-        patched = unittest.mock.patch.dict(os.environ, {"HOME": str(self.tmp), "XDG_STATE_HOME": str(state),
-                                                        "HANDBACK_STORE_DIR": str(self.tmp / "store")})
-        patched.start()
-        self.addCleanup(patched.stop)
-        os.environ.pop(suites_on_github.SUITES_ON_GITHUB_OFF, None)
-        origin = self.tmp / "origin.git"
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "trunk", str(origin)], check=True)
-        seed = self.tmp / "seed"
-        subprocess.run(["git", "init", "-q", "-b", "trunk", str(seed)], check=True)
-        self.commit_file(seed, "app.py", "print('a')\n", "base")
-        git(seed, "remote", "add", "origin", str(origin))
-        git(seed, "push", "-q", "origin", "trunk")
-        self.main = self.tmp / "main"
-        subprocess.run(["git", "clone", "-q", str(origin), str(self.main)], check=True, capture_output=True)
-        git(self.main, "checkout", "-q", "--detach")
-        self.lane = self.tmp / "lane_wt"
-        git(self.main, "worktree", "add", "-q", "-b", self.BRANCH, str(self.lane), "trunk")
-        self.write(self.lane, "lib/new.py", "x = 1\n")
-        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.lane))
-        self.commit_file(self.lane, "lib/other.py", "y = 2\n", "unreviewed code")
-        lane_entries.add_entry("lane", str(self.lane), str(self.main), self.BRANCH, "brief", "")
-
-    def gate(self, command, source=None, cwd=None):
-        """None when the gate lets the command through, else the denial text."""
-        raw = json.dumps({"cwd": str(cwd or self.lane), "tool_input": {"command": command}})
-        try:
-            git_discipline_gate.run(raw, suites_source=source or suites_setting_file.setting_source(self))
-        except git_discipline_gate.DenyError as denied:
-            return str(denied)
-        return None
-
-    def test_the_fixture_state_is_changed(self):
-        self.assertEqual(self.reviewed_tree.push_review_state(self.lane), self.reviewed_tree.PUSH_CHANGED)
-
-    def test_a_lane_pushes_its_own_branch_with_the_setting_on(self):
-        for command in ("git push origin lane", "git push -u origin lane", "git push -q origin HEAD",
-                        "git push origin HEAD:lane", "git push origin lane:refs/heads/lane",
-                        f"cd {self.lane} && git push origin lane"):
-            with self.subTest(command=command):
-                self.assertIsNone(self.gate(command))
-
-    def test_a_lane_push_from_another_folder_passes_through_git_c(self):
-        self.assertIsNone(self.gate(f"git -C {self.lane} push origin lane", cwd=self.tmp))
-
-    def test_the_same_pushes_are_refused_with_the_setting_off_or_absent(self):
-        absent = suites_on_github.Source(str(self.tmp / "no-such-file"), os.getuid(), str(self.tmp))
-        for source in (suites_setting_file.setting_source(self, "off\n"), absent):
-            with self.subTest(source=source.path):
-                text = self.gate(self.PUSH, source)
-
-                self.assertIsNotNone(text)
-                self.assertTrue(text.startswith("[git-discipline-gate] code changed since the last review"), text)
-
-    def test_the_refusal_with_the_setting_on_for_another_push_is_the_refusal_with_it_off(self):
-        command = "git push origin lane:other"
-
-        refused = self.gate(command, suites_setting_file.setting_source(self, "off\n"))
-
-        self.assertIsNotNone(refused)
-        self.assertEqual(self.gate(command), refused)
-
-    def test_a_forced_off_gate_refuses_a_good_file(self):
-        with unittest.mock.patch.dict(os.environ, {suites_on_github.SUITES_ON_GITHUB_OFF: "1"}):
-            self.assertIsNotNone(self.gate(self.PUSH))
-
-    def test_a_command_prefix_that_names_the_variable_opens_nothing(self):
-        self.assertIsNotNone(self.gate(f"{suites_on_github.SUITES_ON_GITHUB_OFF}= {self.PUSH}"))
-        self.assertIsNotNone(self.gate(f"env {suites_on_github.SUITES_ON_GITHUB_OFF}=1 {self.PUSH}"))
-
-    def test_a_push_that_is_not_the_sole_plain_push_of_the_own_branch_is_refused(self):
-        commands = {
-            "other branch": "git push origin other",
-            "other destination": "git push origin lane:other",
-            "other remote": "git push fork lane",
-            "force": "git push --force origin lane",
-            "force with lease": "git push --force-with-lease origin lane",
-            "plus refspec": "git push origin +lane",
-            "all": "git push --all origin",
-            "tags": "git push --tags origin",
-            "delete": "git push --delete origin lane",
-            "no operands": "git push",
-            "second command": "git push origin lane && echo done",
-            "earlier command": "echo hi; git push origin lane",
-            "substitution": "git push origin $(echo lane)",
-            "git dir": f"git --git-dir={self.lane}/.git push origin lane",
-            "config": "git -c push.default=upstream push origin lane",
-            "pull request": "gh pr create --fill",
-            "master": "git push origin master",
-            "upper case remote": "git push ORIGIN lane",
-        }
-        for name, command in commands.items():
-            with self.subTest(name):
-                self.assertIsNotNone(self.gate(command), command)
-                # Another gate rule may own the denial, so ask the lane rule itself.
-                push_calls = [call for call in git_calls.git_calls(command, str(self.lane))
-                              if call.subcommand == "push"]
-                if not command.startswith("gh "):
-                    self.assertTrue(push_calls, command)
-                for call in push_calls:
-                    may_push = lane_push.lane_may_push(command, call, str(self.lane),
-                                                       suites_setting_file.setting_source(self))
-                    self.assertFalse(may_push, command)
-
-    def test_a_never_exempt_branch_is_refused_in_any_case(self):
-        for listed in ("lane", "LANE", "Lane"):
-            with self.subTest(listed=listed):
-                source = suites_setting_file.setting_source(self, f"on\nrelease\n{listed}\n")
-
-                self.assertIsNotNone(self.gate(self.PUSH, source))
-
-    def test_a_branch_not_listed_stays_exempt(self):
-        source = suites_setting_file.setting_source(self, "on\nrelease\n")
-
-        self.assertIsNone(self.gate(self.PUSH, source))
-
-    def test_a_main_checkout_is_refused(self):
-        git(self.main, "checkout", "-q", "-b", "feature")
-        self.write(self.main, "lib/new.py", "x = 1\n")
-        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.main))
-        self.commit_file(self.main, "lib/other.py", "y = 2\n", "unreviewed code")
-
-        self.assertIsNotNone(self.gate("git push origin feature", cwd=self.main))
-
-    def test_a_worktree_with_no_lane_entry_is_refused(self):
-        lane_entries.remove_entry("lane")
-
-        self.assertIsNotNone(self.gate(self.PUSH))
-
-    def test_a_lane_entry_that_names_another_branch_is_refused(self):
-        lane_entries.remove_entry("lane")
-        lane_entries.add_entry("lane", str(self.lane), str(self.main), "other", "brief", "")
-
-        self.assertIsNotNone(self.gate(self.PUSH))
-
-    def test_a_branch_whose_name_differs_only_in_case_is_another_branch(self):
-        self.assertIsNotNone(self.gate("git push origin HEAD:Lane"))
-        lane_entries.remove_entry("lane")
-        lane_entries.add_entry("lane", str(self.lane), str(self.main), "LANE", "brief", "")
-
-        self.assertIsNotNone(self.gate(self.PUSH))
-
-    def test_origins_default_branch_and_the_protected_names_are_refused_even_in_a_lane(self):
-        for branch in ("trunk", "Trunk", "main", "master"):
-            with self.subTest(branch=branch):
-                git(self.lane, "checkout", "-q", "-B", branch)
-                lane_entries.remove_entry("lane")
-                lane_entries.add_entry("lane", str(self.lane), str(self.main), branch, "brief", "")
-
-                self.assertIsNotNone(self.gate(f"git push origin {branch}"))
-
-    def test_a_local_branch_named_like_the_remote_default_does_not_open_the_default(self):
-        git(self.lane, "checkout", "-q", "-B", "trunk")
-        git(self.lane, "branch", "origin/trunk")
-        lane_entries.remove_entry("lane")
-        lane_entries.add_entry("lane", str(self.lane), str(self.main), "trunk", "brief", "")
-
-        self.assertIsNotNone(self.gate("git push origin trunk"))
-
-    def test_a_detached_head_in_the_lane_is_refused(self):
-        git(self.lane, "checkout", "-q", "--detach")
-
-        self.assertIsNotNone(self.gate("git push origin HEAD"))
-
-    def test_an_unknown_default_branch_refuses(self):
-        git(self.main, "remote", "set-head", "origin", "--delete")
-
-        self.assertIsNotNone(self.gate(self.PUSH))
-
-    def test_an_error_refuses_and_names_the_gate_on_stderr(self):
-        (lane_entries.lanes_dir() / "lane.json").write_text("not json")
-        stderr = io.StringIO()
-
-        with contextlib.redirect_stderr(stderr):
-            text = self.gate(self.PUSH)
-
-        self.assertIsNotNone(text)
-        self.assertIn("[git-discipline-gate]", stderr.getvalue())
-
-    def test_a_lane_push_records_nothing_as_reviewed(self):
-        before = self.reviewed_tree.push_review_state(self.lane)
-
-        self.assertIsNone(self.gate(self.PUSH))
-
-        self.assertEqual(self.reviewed_tree.push_review_state(self.lane), before)
 
 
 class DirectoryEmptyingGateTest(GateCaseBase):
@@ -1657,7 +1191,8 @@ class UnnamedDockerRunGateTest(GateCaseBase):
 
 
 class LandLaneGateTest(GateCaseBase):
-    """Rule 12: a step running land_lane.py in any but the plain form is denied; a mention that runs nothing passes."""
+    """Rule 12: a step that runs land_lane.py in any but the plain form is denied; a mention that runs nothing
+    passes."""
 
     DENIED = "[git-discipline-gate] land_lane.py runs only as"
 

@@ -15,6 +15,7 @@ allowed-tools: [Bash, Read, Write]
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
    - `base=<ref>`: `--base <ref>`
    - `plan=<path>`: `--plan <path>`
+   - `+fast`: `--review-model haiku --fix-model haiku`
    - `--repo <absolute path>` when the work lives outside your cwd's repo
 
    Run with Bash `run_in_background: true`:

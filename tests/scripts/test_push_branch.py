@@ -149,6 +149,24 @@ class PushBranchCli(PushBranchBase):
         listed = self.run_git(self.remote, "branch", "--list", "sprint/unreviewed").stdout
         self.assertEqual(listed, "")
 
+    def test_an_entry_lets_only_its_own_repos_listed_branch_push_unreviewed(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/listed")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+        local_file = self.home / ".claude" / "CLAUDE.local.md"
+        local_file.parent.mkdir(parents=True, exist_ok=True)
+
+        local_file.write_text("Push without review (some-other-repo): sprint/listed\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 1, res)
+        self.assertFalse(res["allowed"])
+
+        local_file.write_text(f"Push without review ({self.repo.name}): sprint/listed\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["allowed"])
+        self.assertEqual(res["reason"], "listed-unreviewed-branch")
+
     def test_an_unreviewed_branch_that_changes_no_code_is_pushed(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "sprint/notes")
         self.write_file("docs/changes/notes/a-note.md", "a note\n")

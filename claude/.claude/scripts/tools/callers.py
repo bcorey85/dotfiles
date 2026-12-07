@@ -5,11 +5,11 @@ Lists every reference to each named script across the toolkit repos, so a cut ne
 
 A script is named by its path or by its name (`demo_tool`, `demo-tool`). A hit is a line that names the script
 as a script, its stem in either spelling (underscores or hyphens): the stem with .py or .sh, after a `/`, after
-`import` or `-m`, or between `from` and `import`. A bare word equal to the stem, such as a state key, is no hit. A
-script path with no .py or .sh suffix runs by its bare name, so for it any whole-word stem is a hit. The
-search reads hidden folders and follows each repo's .gitignore. It skips .git, *.jsonl, the file itself, and these
-folders at a repo's top: archive/, *-sealed/, ledger/, findings/, proposals/, docs/research/, docs/changes/notes/,
-docs/plans/.
+`import` or `-m`, quoted in `import_module(`, or between `from` and `import`. A bare word equal to the stem, such as
+a state key, is no hit. A script named by a path or name with no .py or .sh suffix runs by its bare name, so for it
+any whole-word stem is a hit. The search reads hidden folders and follows each repo's .gitignore. It skips .git,
+*.jsonl, the file itself, and these folders at a repo's top: archive/, *-sealed/, ledger/, findings/, proposals/,
+docs/research/, docs/changes/notes/, docs/plans/.
 
 Each hit is `live`, or `removable-with-it` when the file is itself one of the named scripts, or is a test named for
 one (test_<stem>, <stem>_test, <stem>.test, <stem>.spec) that imports no other script from that script's folder.
@@ -88,7 +88,7 @@ def target_of(argument):
     if "/" in argument:
         path = pathlib.Path(argument).expanduser().absolute()
         return Target(file_stem(path.name), path, not path.name.endswith(SCRIPT_SUFFIXES))
-    return Target(file_stem(argument), None)
+    return Target(file_stem(argument), None, not argument.endswith(SCRIPT_SUFFIXES))
 
 
 def stem_pattern(target):
@@ -99,7 +99,8 @@ def stem_pattern(target):
         return f"(^|[^A-Za-z0-9_-]){spelled}{word_end}"
     space = "[[:space:]]"
     imported = f"(^|[^A-Za-z0-9_])import{space}+([A-Za-z0-9_.]+{space}*,{space}*)*"
-    named_as_script = f"(/|{imported}|(^|{space})-m{space}+){spelled}{word_end}"
+    quoted_import = f"import_module\\({space}*[\"']"
+    named_as_script = f"(/|{imported}|{quoted_import}|(^|{space})-m{space}+){spelled}{word_end}"
     from_import = f"(^|[^A-Za-z0-9_])from{space}+{spelled}{space}+import([^A-Za-z0-9_]|$)"
     escaped_suffixes = [re.escape(suffix.lstrip(".")) for suffix in SCRIPT_SUFFIXES]
     suffixes = "|".join(escaped_suffixes)

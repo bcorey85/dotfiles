@@ -9,12 +9,12 @@ kind: "fix"
 components: ["script/callers", "script/pre-commit"]
 evidence: ["work incident"]
 watches: []
-test: "tests/scripts/test_pre_commit_hook.py::PreCommitHookTests.test_deleting_a_script_another_file_imports_is_refused_naming_the_caller"
+test: "tests/scripts/test_pre_commit_hook.py::PreCommitHookTests.test_deleting_a_script_another_file_still_imports_or_runs_is_refused_naming_each_caller"
 ---
 
 ## Change
 
-`tools/callers.py` matches the stem only in script forms: with .py or .sh, after a `/`, after `import` or `-m`, or in `from <stem> import`. A path target with no .py or .sh suffix still matches any whole-word stem, since it runs by its bare name.
+`tools/callers.py` matches the stem only in script forms: with .py or .sh, after a `/`, after `import` or `-m`, quoted in `import_module(`, or in `from <stem> import`. A path or name target with no .py or .sh suffix still matches any whole-word stem, since it runs by its bare name.
 
 ## Evidence
 

@@ -140,7 +140,9 @@
       "Bash(open .)",
       "Bash(open -R *)",
       "Bash(curl *)",
-      "Bash(wget *)"
+      "Bash(wget *)",
+      "Bash(python3 ~/.claude/scripts/tools/merge_gate.py:*)",
+      "Bash(python3 ~/.claude/scripts/tools/land_lane.py:*)"
     ],
     "deny": [
       "Bash(sudo *)",
@@ -176,9 +178,7 @@
       "Bash(git * push * master *)",
       "Bash(git * push *:main*)",
       "Bash(git * push *:master*)",
-      "Bash(git * --no-verify*)",
-      "Bash(git commit -n *)",
-      "Bash(git commit * -n *)"
+      "Bash(git * --no-verify*)"
     ],
     "defaultMode": "auto"
   },

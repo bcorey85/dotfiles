@@ -1,0 +1,232 @@
+"""Checks for tools/push_branch.py: protected-branch refusal, review credit, clean merge, notes-only, and pull+push."""
+import importlib.util
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import unittest.mock
+
+import toolkit_paths
+from suites_setting_file import setting_source
+
+PUSH_SCRIPT = pathlib.Path(os.environ.get("PUSH_BRANCH_SCRIPT") or toolkit_paths.TOOLS_DIR / "push_branch.py")
+CREDIT_SCRIPT = pathlib.Path(os.environ.get("REVIEW_CREDIT_SCRIPT") or toolkit_paths.LIB_DIR / "review_credit.py")
+
+spec = importlib.util.spec_from_file_location("push_branch", PUSH_SCRIPT)
+push_branch = importlib.util.module_from_spec(spec)
+sys.path.insert(0, str(PUSH_SCRIPT.parent))
+spec.loader.exec_module(push_branch)
+lane_entries = push_branch.lane_entries
+
+
+class PushBranchBase(unittest.TestCase):
+    """A clone of a bare remote with a committed master, and the helpers that drive git and the credit script."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+        self.state_dir = pathlib.Path(self.directory) / "state"
+        self.state_dir.mkdir()
+        self.home = pathlib.Path(self.directory) / "home"
+        self.home.mkdir()
+        self.remote = pathlib.Path(self.directory) / "remote.git"
+        self.repo = pathlib.Path(self.directory) / "repo"
+        self.env = {
+            **os.environ,
+            "HOME": str(self.home),
+            "TOOLKIT_STATE_DIR": str(self.state_dir),
+            "SUITES_ON_GITHUB_OFF": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.com",
+        }
+
+        self.run_git(self.directory, "init", "--bare", "-q", str(self.remote))
+        self.run_git(self.directory, "clone", "-q", str(self.remote), str(self.repo))
+        self.run_git(self.repo, "checkout", "-q", "-b", "master")
+        self.write_file("app.py", "base\n")
+        self.write_file("other.py", "other\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "base")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "master")
+        self.run_git(self.repo, "remote", "set-head", "origin", "master")
+
+    def run_git(self, cwd, *args):
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+            cwd=cwd,
+            env=self.env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    def write_file(self, rel_path, content):
+        target = self.repo / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def run_push(self, *args):
+        finished = subprocess.run(
+            [sys.executable, str(PUSH_SCRIPT), *args],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return finished.returncode, json.loads(finished.stdout)
+
+    def record_credit(self, folder=None):
+        finished = subprocess.run(
+            [sys.executable, str(CREDIT_SCRIPT), "record", str(folder or self.repo), "--committed"],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(finished.stdout)
+
+
+class PushBranchCli(PushBranchBase):
+    def test_refuses_protected_and_worktree_prefix_branches(self):
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 1)
+        self.assertFalse(res["allowed"])
+
+        self.run_git(self.repo, "checkout", "-q", "-b", "worktree-temp")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 1)
+        self.assertFalse(res["allowed"])
+
+    def test_blocks_unreviewed_code_change_and_allows_after_review_and_clean_merge(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/demo")
+        self.write_file("app.py", "v1\n")
+        self.run_git(self.repo, "add", "app.py")
+        self.run_git(self.repo, "commit", "-q", "-m", "v1")
+        self.record_credit()
+
+        self.write_file("app.py", "v2-unreviewed\n")
+        self.run_git(self.repo, "add", "app.py")
+        self.run_git(self.repo, "commit", "-q", "-m", "v2")
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 1)
+        self.assertFalse(res["allowed"])
+
+        self.record_credit()
+        other = pathlib.Path(self.directory) / "other"
+        self.run_git(self.directory, "clone", "-q", str(self.remote), str(other))
+        self.run_git(other, "checkout", "-q", "master")
+        (other / "other.py").write_text("upstream\n", encoding="utf-8")
+        self.run_git(other, "add", "other.py")
+        self.run_git(other, "commit", "-q", "-m", "upstream master")
+        self.run_git(other, "push", "-q", "origin", "master")
+
+        self.run_git(self.repo, "fetch", "-q", "origin")
+        self.run_git(self.repo, "merge", "-q", "--no-edit", "origin/master")
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 0)
+        self.assertTrue(res["pushed"])
+        self.assertEqual(res["reason"], "reviewed")
+
+    def test_allows_notes_only_push_after_code_review(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/notes")
+        self.write_file("app.py", "v1\n")
+        self.run_git(self.repo, "add", "app.py")
+        self.run_git(self.repo, "commit", "-q", "-m", "v1")
+        self.record_credit()
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 0)
+        self.assertTrue(res["pushed"])
+
+        self.write_file("docs/plan.md", "# updated\n")
+        self.run_git(self.repo, "add", "docs/plan.md")
+        self.run_git(self.repo, "commit", "-q", "-m", "docs update")
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 0)
+        self.assertTrue(res["pushed"])
+        self.assertEqual(res["reason"], "notes-only")
+
+    def test_pulls_upstream_and_pushes_in_one_call(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/shared")
+        self.write_file("app.py", "v1\n")
+        self.run_git(self.repo, "add", "app.py")
+        self.run_git(self.repo, "commit", "-q", "-m", "v1")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "feature/shared")
+
+        peer = pathlib.Path(self.directory) / "peer"
+        self.run_git(self.directory, "clone", "-q", str(self.remote), str(peer))
+        self.run_git(peer, "checkout", "-q", "feature/shared")
+        (peer / "peer.py").write_text("from peer\n", encoding="utf-8")
+        self.run_git(peer, "add", "peer.py")
+        self.run_git(peer, "commit", "-q", "-m", "peer commit")
+        self.run_git(peer, "push", "-q", "origin", "feature/shared")
+
+        self.write_file("local.py", "from local\n")
+        self.run_git(self.repo, "add", "local.py")
+        self.run_git(self.repo, "commit", "-q", "-m", "local commit")
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 0)
+        self.assertTrue(res["pushed"])
+        self.assertTrue((self.repo / "peer.py").exists())
+
+
+class SuitesOnGithubLaneTest(PushBranchBase):
+    """With the setting on, a lane branch whose credit is stale still pushes from its own linked worktree."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = unittest.mock.patch.dict(os.environ, {**self.env, "XDG_STATE_HOME": str(self.home / "state")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("SUITES_ON_GITHUB_OFF")
+        self.source = setting_source(self)
+
+    def commit_stale_credit(self, folder, name):
+        """Commit a change in `folder`, credit it, then commit a second change the credit does not cover."""
+        for version in ("reviewed", "unreviewed"):
+            (pathlib.Path(folder) / "app.py").write_text(f"{version}\n", encoding="utf-8")
+            self.run_git(folder, "commit", "-q", "-a", "-m", f"{name} {version}")
+            if version == "reviewed":
+                self.record_credit(folder)
+
+    def lane_worktree(self, entry_branch):
+        worktree = pathlib.Path(self.directory) / "lane-wt"
+        self.run_git(self.repo, "worktree", "add", "-q", "-b", "lane/a", str(worktree))
+        self.commit_stale_credit(worktree, "lane")
+        lane_entries.add_entry("lane-a", str(worktree), str(self.repo), entry_branch, "brief", "")
+        return worktree
+
+    def judge(self, folder, branch):
+        return push_branch.judge_push(folder, "origin", branch, suites_source=self.source)
+
+    def test_a_linked_worktree_whose_lane_entry_names_its_branch_may_push(self):
+        worktree = self.lane_worktree("lane/a")
+        decision = self.judge(worktree, "lane/a")
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.reason, "suites-on-github-lane")
+
+    def test_the_main_checkout_may_not_push_on_the_lane_exemption(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "lane/a")
+        self.commit_stale_credit(self.repo, "main")
+        lane_entries.add_entry("lane-a", str(self.repo), str(self.repo), "lane/a", "brief", "")
+        self.assertFalse(self.judge(self.repo, "lane/a").allowed)
+
+    def test_a_lane_entry_that_names_another_branch_does_not_exempt_the_push(self):
+        worktree = self.lane_worktree("lane/other")
+        self.assertFalse(self.judge(worktree, "lane/a").allowed)
+
+
+if __name__ == "__main__":
+    unittest.main()

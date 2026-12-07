@@ -197,6 +197,19 @@ class GithubRunTest(unittest.TestCase):
                     self.require()
                 self.assertIn(phrase, str(raised.exception))
 
+    def test_a_5xx_or_network_failure_on_run_list_is_tried_again_until_green(self):
+        failures = {
+            "http 502": "HTTP 502: Bad Gateway (https://api.github.com/graphql)",
+            "dns down": "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
+        }
+        for label, stderr in failures.items():
+            with self.subTest(label):
+                self.fake = FakeClock()
+                failed = {"runs": [], "exit": 1, "stderr": stderr}
+                self.gh.set_state(list=[failed, failed, listing(run_entry(5, GREEN))])
+                self.assertEqual(self.require(), f"script-tests.yml green on {self.sha[:7]}")
+                self.assertEqual(self.fake.sleeps, list(github_run.GH_RETRY_SECONDS[:2]))
+
     def test_gh_missing_stops(self):
         empty_path = {"PATH": str(self.tmp / "empty-bin")}
         with unittest.mock.patch.dict(os.environ, empty_path), self.assertRaises(github_run.GithubRunError) as raised:

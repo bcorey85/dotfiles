@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1021 fix notes
+1036 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -20,37 +20,39 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
 | script/script-utils | 39 | 6 |
+| script/git-discipline-gate | 38 | 8 |
+| script/plan-format | 36 | 3 |
 | script/review-loop | 36 | 2 |
-| script/git-discipline-gate | 35 | 5 |
-| script/plan-format | 35 | 2 |
+| script/coder-gate | 35 | 1 |
 | script/review-loop-gate | 35 | 0 |
-| script/coder-gate | 34 | 0 |
-| script/quality-check-cap | 25 | 0 |
+| script/quality-check-cap | 26 | 1 |
+| script/review-core | 25 | 25 |
 | script/pull-keep-index | 24 | 0 |
-| script/review-core | 24 | 24 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 2 |
+| script/verify-prep | 23 | 4 |
 | skill/code | 23 | 2 |
-| script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
 | script/shell-command | 21 | 2 |
 | skill/review | 20 | 2 |
 | script/code-review-start | 19 | 2 |
-| script/verify-log | 18 | 3 |
+| script/verify-log | 19 | 4 |
+| script/inline-interpreter-hint | 18 | 2 |
 | script/code-wait | 17 | 1 |
-| script/inline-interpreter-hint | 17 | 1 |
 | script/review-launch | 17 | 0 |
 | script/criteria-dry-run | 15 | 0 |
 | script/refactor-flow | 15 | 2 |
 | script/herdr-worktree | 14 | 0 |
 | script/log-review-finding | 13 | 0 |
+| script/memory-cap-scope | 13 | 3 |
 | script/verify-common | 13 | 1 |
-| script/memory-cap-scope | 12 | 2 |
 | script/check-output | 11 | 0 |
 | script/comment-bloat-gate | 11 | 1 |
 | script/lane-status | 11 | 0 |
 | script/log-escape | 11 | 0 |
+| script/reviewed-tree | 11 | 5 |
 | script/herdr-worktree-prune | 10 | 3 |
+| script/merge-gate | 10 | 10 |
 | script/phase-start | 10 | 2 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 0 |
@@ -61,17 +63,17 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
 | script/hillclimb-reads | 8 | 8 |
+| script/land-lane | 8 | 6 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
-| script/reviewed-tree | 8 | 2 |
 | script/reviewer-dispatch | 8 | 0 |
 | skill/refactor | 8 | 1 |
 | script/adr-flow | 7 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/log-review-metrics | 7 | 0 |
-| script/merge-gate | 7 | 7 |
 | script/open-child-gate | 7 | 0 |
 | script/review-loop-ruled | 7 | 1 |
+| skill/hillclimb | 7 | 7 |
 | script/agent-model-guard | 6 | 0 |
 | script/deferred-push-check | 6 | 1 |
 | script/full-check-gate | 6 | 0 |
@@ -89,12 +91,10 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
-| script/land-lane | 5 | 3 |
 | script/moment-price | 5 | 3 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
-| skill/hillclimb | 5 | 5 |
 | (no component) | 4 | 0 |
 | agent/goal-blind-researcher | 4 | 1 |
 | script/bash-safety-gate | 4 | 0 |
@@ -116,8 +116,10 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/hunk-review-pane | 3 | 0 |
 | script/lint | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
+| script/pre-commit | 3 | 1 |
 | script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
+| script/review-driver | 3 | 3 |
 | script/review-loop-comment-removal | 3 | 0 |
 | script/review-loop-findings | 3 | 0 |
 | script/review-scope | 3 | 0 |
@@ -135,6 +137,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | agent/test-intent-reviewer | 2 | 0 |
 | script/agent-cost | 2 | 0 |
 | script/calibration-lock | 2 | 0 |
+| script/ci-run | 2 | 1 |
 | script/coder-packet | 2 | 0 |
 | script/commit-gate-dirty | 2 | 0 |
 | script/diff-ranges | 2 | 0 |
@@ -153,7 +156,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/mutation-lock | 2 | 0 |
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
-| script/pre-commit | 2 | 0 |
 | script/review-loop-closure | 2 | 2 |
 | script/review-loop-coder | 2 | 0 |
 | script/review-loop-prompts | 2 | 1 |
@@ -197,7 +199,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/build-changes | 1 | 1 |
 | script/capped-review | 1 | 0 |
 | script/check-parts | 1 | 1 |
-| script/ci-run | 1 | 0 |
 | script/clone-pairs | 1 | 0 |
 | script/close-pass-boxes | 1 | 0 |
 | script/code-flow | 1 | 1 |
@@ -250,6 +251,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/process-group | 1 | 0 |
 | script/process-table | 1 | 0 |
 | script/push-asks | 1 | 0 |
+| script/push-branch | 1 | 1 |
 | script/pyrightconfig | 1 | 0 |
 | script/pytest-config | 1 | 0 |
 | script/questions-check | 1 | 0 |
@@ -260,6 +262,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/reply-json | 1 | 0 |
 | script/resume-review-gate | 1 | 0 |
 | script/review | 1 | 0 |
+| script/review-credit | 1 | 1 |
 | script/review-fix-names | 1 | 0 |
 | script/review-loop-docs-kind | 1 | 0 |
 | script/review-loop-fix-induced | 1 | 0 |

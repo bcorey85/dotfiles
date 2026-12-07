@@ -156,8 +156,6 @@ RUN_WITH_SCOPE = ("import sys, runpy; sys.path.insert(0, sys.argv[1]); import me
 
 
 NOT_REWRITABLE = {
-    "cd_with_variable": "cd $DIR && python3 -m unittest t.py",
-    "piped": "python3 -m unittest t.py | tail -5",
     "input_redirect": "python3 -m unittest t.py < input.txt",
     "assignment_substitution": "FOO=$(id) python3 -m unittest t.py",
     "assignment_then_bare_variable": "FOO=1 BAR=$X python3 -m unittest t.py",
@@ -168,18 +166,12 @@ NOT_REWRITABLE = {
     "assignment_then_invalid_name": "FOO=1 1x=y python3 -m unittest t.py",
     "assignment_tilde_value": "FOO=~/x python3 -m unittest t.py",
     "assignment_then_env_wrapper": "FOO=1 env python3 -m unittest t.py",
-    "assignment_only_then_semicolon": "FOO=1; python3 -m unittest t.py",
     "substitution": "python3 -m unittest $(ls t*.py)",
     "backticks": "python3 -m unittest `ls t.py`",
     "subshell": "(python3 -m unittest t.py)",
     "heredoc": "python3 -m unittest t.py <<EOF\nx\nEOF",
-    "two_lines": "echo a\npython3 -m unittest t.py",
-    "semicolon": "echo a; pytest",
-    "runner_first_then_and": "pytest -x && rm -rf build",
-    "runner_first_then_semicolon": "pytest; echo done",
     "stray_close_paren": "pytest x )",
     "stray_close_brace": "pytest x }",
-    "bare_ampersand": "pytest &",
     "brace_group": "{ pytest; }",
     "sudo": "sudo pytest",
     "doas": "doas pytest",
@@ -250,6 +242,14 @@ REWRITABLE = {
     "redirected": "python3 -m unittest t.py > log",
     "cd_and_redirected_parallel_tests":
         "cd /tmp/repo && python3 tests/parallel_tests.py test_land_lane.py > /tmp/land_lane.log 2>&1",
+    "cd_with_variable": "cd $DIR && python3 -m unittest t.py",
+    "piped": "python3 -m unittest t.py | tail -5",
+    "assignment_only_then_semicolon": "FOO=1; python3 -m unittest t.py",
+    "two_lines": "echo a\npython3 -m unittest t.py",
+    "semicolon": "echo a; pytest",
+    "runner_first_then_and": "pytest -x && rm -rf build",
+    "runner_first_then_semicolon": "pytest; echo done",
+    "bare_ampersand": "pytest &",
 }
 
 
@@ -324,7 +324,8 @@ class HookTest(unittest.TestCase):
         )
 
     def test_denies_with_the_capped_form_where_a_scope_runs(self):
-        payload = {"tool_name": "Bash", "tool_input": {"command": "echo a && pytest -x", "run_in_background": True}}
+        tool_input = {"command": "echo a && time pytest -x", "run_in_background": True}
+        payload = {"tool_name": "Bash", "tool_input": tool_input}
         result = run_hook_with_scope(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
         decision = json.loads(result.stdout)["hookSpecificOutput"]

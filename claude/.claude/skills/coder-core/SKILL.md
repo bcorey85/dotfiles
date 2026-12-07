@@ -82,15 +82,15 @@ Lead your report with:
 PLAN-IMPACT:
   assumed: <what the plan or design says>
   found: <what the code does, with file:line>
-  changes: <what in the plan this invalidates, and the options>
+  changes: <what in the plan this invalidates; the options>
   acceptance_criteria: <none, or the criteria this changes>
   cause: <plan or toolkit>
   kind: <reword, cut or narrow; leave the line out when none fits>
 ```
 
 - The header alone on its line, unmarked; each key on one line, indented two spaces; one block per impact.
-- `acceptance_criteria: none`: build to the code; the plan change is adopted under Plan Deviations without asking the user. Any other value asks the user — build only what the finding does not touch.
-- `cause`: `toolkit` when a toolkit gate/hook/script is wrong (halts for main session, no plan rewrite); else `plan`.
+- `acceptance_criteria: none`: build to the code; the plan change is adopted without asking. Any other value asks the user — build only what the finding does not touch.
+- `cause`: `toolkit` when a toolkit gate/hook/script is wrong (halts the run; no plan rewrite); else `plan`.
 
 ## Review handoff (last lines of your report)
 

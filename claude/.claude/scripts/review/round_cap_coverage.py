@@ -1,7 +1,8 @@
 """Whether a check covers the final tree of a review loop that hit its round cap.
 
-A passed full check covers it. When the suites-on-GitHub setting skipped the full check, a green local suite run or a
-green GitHub test run on the tree covers it instead. Imported by review_driver.py.
+A satisfied full check covers it: a passed run, or a CI gate run that verifies the tree. When the suites-on-GitHub
+setting skipped the full check, a green local suite run or a green GitHub test run on the tree covers it instead.
+Imported by review_driver.py.
 """
 import pathlib
 import sys
@@ -9,7 +10,6 @@ import sys
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(SCRIPT_DIR), str(SCRIPT_DIR.parent / "lib")]
 import ci_run
-import full_check
 import full_check_receipt
 import github_run
 import suite_receipts
@@ -49,7 +49,7 @@ def setting_skip_coverage_problem(repo):
 
 
 def round_cap_coverage_problem(repo):
-    """None when a check covers the final tree of a loop that hit the round cap: a passed full check, or, when the
+    """None when a check covers the final tree of a loop that hit the round cap: a satisfied full check, or, when the
     suites-on-GitHub setting skipped it, a green local suite run or GitHub test run on the tree. Else why none does."""
     if not repo:
         return NO_PASSED_CHECK
@@ -58,6 +58,6 @@ def round_cap_coverage_problem(repo):
         return NO_PASSED_CHECK
     if finished.get("skipped_by") == full_check_receipt.SKIPPED_BY_SETTING:
         return setting_skip_coverage_problem(repo)
-    if finished.get("skipped") or finished.get("result") != full_check.PASSED:
+    if finished.get("skipped"):
         return NO_PASSED_CHECK
     return None

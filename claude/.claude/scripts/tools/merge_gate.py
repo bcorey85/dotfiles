@@ -16,7 +16,7 @@ repo that holds this script. Steps, in order:
      HEAD, nothing is landed. Every check runs and prints, unless a git or tool call cannot run, which stops the run:
        paths          every changed path is in `.claude/merge-gate-paths` as committed at <remote>/<base>
        excluded       no changed path is an excluded file or name (merge_gate_paths.py)
-       verify-branch  a review credit is recorded for this tree with no open ask, measured from a commit
+       verify-branch  a review credit is recorded for this tree, measured from a commit
                       <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
@@ -74,7 +74,7 @@ CHANGE_FILE_CHECK = ".githooks/change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
 RUN_CLOSE_BRANCH = "run /close-branch or review_driver.py --base <base>"
-NO_CREDIT_DETAIL = f"no branch review is logged for this tree with no open ask; {RUN_CLOSE_BRANCH}"
+NO_CREDIT_DETAIL = f"no branch review is logged for this tree; {RUN_CLOSE_BRANCH}"
 RULE_METER_DETAIL = "a rule edit needs meter evidence in its change note's Result section (on/off counts)"
 CHANGE_NOTE_PATTERN = re.compile(r"^docs/changes/notes/20[^/]*\.md$")
 RATIO_PATTERN = re.compile(r"\b(\d+)\s*(?:of|/)\s*(\d+)\b", re.IGNORECASE)

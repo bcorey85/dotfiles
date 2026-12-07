@@ -14,6 +14,7 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import plan_format
+import script_utils
 import verifier_rows
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -1049,6 +1050,16 @@ class EscapesTest(RowsBase):
 
         self.assertEqual({"logged": 1, "skipped_duplicates": 1}, json.loads(again.stdout))
         self.assertEqual(2, len(self.escape_rows()))
+
+    def test_an_escape_is_not_logged_again_after_log_rows_saves_the_rows_state(self):
+        self.run_escapes([self.gap])
+        branch = script_utils.current_branch(self.repo)
+        verifier_rows.log_rows(str(self.repo), branch, self.base, None, [], verifier_rows.RESULT_PASS)
+
+        again = self.run_escapes([self.gap])
+
+        self.assertEqual({"logged": 0, "skipped_duplicates": 1}, json.loads(again.stdout))
+        self.assertEqual(1, len(self.escape_rows()))
 
     def test_the_same_escape_twice_in_one_call_is_logged_once(self):
         done = self.run_escapes([self.gap, self.gap])

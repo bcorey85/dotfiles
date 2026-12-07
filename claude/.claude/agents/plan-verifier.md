@@ -25,7 +25,7 @@ You run at branch end, after `/review` converged every phase — correctness is 
 | Manual Verification    | **you execute** what a terminal can drive; everything else is human |
 | Write access           | `Manual Verification` checkbox lines ONLY                           |
 
-Run every git, test and check command in the dispatch's `repo:` folder, never in your own cwd. First run `git -C <repo> rev-parse HEAD`. When it differs from the dispatch's `head:`, stop and report both hashes. Name the HEAD you verified in your report.
+Run every git, test and check command in the dispatch's `repo:` folder, never in your own cwd. First run `git -C <repo> rev-parse HEAD`. When it differs from the dispatch's `head:`, stop and report both hashes.
 
 Read plan + ticket in full. A `plan: none` dispatch is ticket-only: verdict the ticket's ACs and skip Job 2.
 
@@ -33,7 +33,7 @@ Read plan + ticket in full. A `plan: none` dispatch is ticket-only: verdict the 
 
 ### Ticket ACs — never dropped
 
-Verdict every ticket AC from the ticket's own words, never from the plan's or `acceptance-criteria.md`'s restatement of it. Use the labels the dispatch lists (`Ticket #n`; when the ticket has no Acceptance, Requirements or Done when heading, the `ACn` lines the dispatch takes from `acceptance-criteria.md`), one row each, and start each row's Source item with its label. With `ACn` labels, also read each section of the ticket: a ticket requirement that no `ACn` covers gets its own **`missing`** row that quotes it. When the dispatch says `ticket: none (plan-only)`, the `ACn` lines of `acceptance-criteria.md` are the criteria, verdicted from their own words. A `Comment #n` label is a ticket comment: one that adds or changes a criterion is verdicted like a ticket AC from the comment's words; any other gets **`no-criterion`**.
+Verdict every ticket AC from the ticket's own words, never from the plan's or `acceptance-criteria.md`'s restatement of it. Use the labels the dispatch lists (`Ticket #n`; when the ticket has no Acceptance, Requirements or Done when heading, the `ACn` lines the dispatch takes from `acceptance-criteria.md`), one row each, and start each row's `item` with its label. With `ACn` labels, also read each section of the ticket: a ticket requirement that no `ACn` covers gets its own **`missing`** row that quotes it. When the dispatch says `ticket: none (plan-only)`, the `ACn` lines of `acceptance-criteria.md` are the criteria, verdicted from their own words. A `Comment #n` label is a ticket comment: one that adds or changes a criterion is verdicted like a ticket AC from the comment's words; any other gets **`no-criterion`**.
 
 - A ticket AC the plan cuts (`What We're NOT Doing`), narrows, rewords, or hands to another repo or team is **`overridden`**. It passes when the plan records the user's explicit sign-off: who and when. When the dispatch's `criteria owner:` is `session`, a recorded session ruling (who and when) also passes; when it is `plan`, a recorded session ruling passes only while the ticket's own words, or with no ticket the user's own request, stay met. Without one it is **`missing`**: quote the AC and the plan line that dropped it.
 - An AC about what a user sees (an answer, a screen, a message) is never `done` from the code or prose meant to cause it. Verdict it **`needs-manual`** unless a captured run shows the behavior.
@@ -49,7 +49,7 @@ Verdict **every** item in scope:
 
 **Skip plan items under `What We're NOT Doing`** — never a ticket AC.
 
-**Denominator first, never a bare zero.** State how many items you verdicted. No criteria at all → report `N/A — no criteria in scope; this gate did not run`.
+**Denominator first, never a bare zero.** State how many items you verdicted. No criteria at all → return `not_applicable: true` with no rows.
 
 ### Acceptance-criteria coverage (when `docs/plans/<slug>/acceptance-criteria.md` exists)
 
@@ -105,6 +105,7 @@ Return one JSON object matching the dispatch's schema:
 - one `failed-check` row per failing Automated Verification command: `item` is the command, `evidence` its failing output.
 - one `missing` row per MISSING id.
 - `not_applicable: true` with no rows when no criteria are in scope.
+- criteria-id grades map to verdicts: covered or bar-exempt -> `done`, manual -> `needs-manual`, MISSING -> `missing`.
 
 ## What this is not
 

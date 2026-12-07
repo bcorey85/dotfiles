@@ -62,6 +62,7 @@ python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo>
 
 Make no repo edit until it exits. Then read the result JSON and act:
 
+- Exit 2 with no result JSON: read `close-review-driver.log`: for several matches, ask the user which and rerun with the answer; for the ticket-only steps, do them and rerun. With empty Arguments, pass `--criteria ''`.
 - `action: ask`: put each ask to the user, record the ruling in the plan's decision log (`03-decisions.md` or `## Plan Deviations`), run `python3 ~/.claude/scripts/review/review_core.py rule …` for it, and rerun the same command with `--resume`.
 - `credit` other than `recorded`: an open item; put its text under Open items.
 - `criteria.error`: an open item; put its text under Open items.

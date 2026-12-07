@@ -291,7 +291,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
             rows = [row for group in json.load(handle).values() for row in group]
         self.assertEqual([row["by"] for row in rows], ["review-driver/agy"])
 
-    def credit_refusal_with_ci_runs(self, runs):
+    def credit_refusal_with_ci_runs(self, runs, criteria_run=True):
         """credit_refusal for a clean loop end whose full check deferred to CI, with `runs` as the gh run list."""
         _, repo = self.make_repo()
         receipt_repo.plant_receipt(repo, result="not run (CI)")
@@ -300,7 +300,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         entries = [fake_gh.run_list_entry(1, conclusion=conclusion, sha=head) for conclusion in runs]
         fake_gh.patch_path(self, stdout=json.dumps(entries))
         action = {"action": "done", "blocker": None, "open": [], "reason": "no_actionable_findings"}
-        return driver_module().credit_refusal(action, repo)
+        return driver_module().credit_refusal(action, repo, criteria_run)
 
     def test_a_check_deferred_to_ci_earns_no_credit_while_a_run_on_the_tree_failed(self):
         refusal = self.credit_refusal_with_ci_runs(["failure"])
@@ -308,6 +308,26 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
     def test_a_check_deferred_to_ci_earns_credit_when_the_runs_on_the_tree_are_green(self):
         self.assertIsNone(self.credit_refusal_with_ci_runs(["success"]))
+
+    def test_a_check_deferred_to_ci_earns_credit_without_criteria_and_is_refused_with_them(self):
+        self.assertIsNone(self.credit_refusal_with_ci_runs([], criteria_run=False))
+        refusal = self.credit_refusal_with_ci_runs([], criteria_run=True)
+        self.assertIn("the full check defers to CI", refusal)
+
+    def test_a_ticket_only_criteria_target_stops_the_launch_with_exit_2_before_any_run(self):
+        root, repo = self.make_repo()
+        marker = os.path.join(root, "claude-called")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        write_text(os.path.join(root, "bin", "claude"), f"#!/bin/sh\ntouch {shlex.quote(marker)}\n")
+        os.chmod(os.path.join(root, "bin", "claude"), 0o755)
+
+        proc = self.run_driver(root, repo, env, "--criteria", "LED-77")
+
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("queue_ticket.py", proc.stderr)
+        self.assertIn("<issue>", proc.stderr)
+        self.assertFalse(os.path.exists(os.path.join(root, "state.json")))
+        self.assertFalse(os.path.exists(marker))
 
     def fake_full_check(self, root, repo, skipped_by_setting=False):
         """A --check command that writes the receipt full_check.py writes, with no receipt planted beforehand."""

@@ -105,9 +105,10 @@ LIFTED_HEADING = "## Done when"
 
 def lift_done_when(body_text):
     """The body with each line that starts `Done when:` or `**Done when:**` (after an optional `- `) turned into a
-    `## Done when` heading. The text after the colon becomes the first `- ` item and the `- ` items that directly
-    follow stay under it; the block ends at the first other non-blank line, and each block moves after the rest of the
-    body so later prose stays in the context. A body that already has a criteria heading comes back unchanged."""
+    `## Done when` heading. The text after the colon becomes the first `- ` item and the list items (`-`, `*` or
+    numbered) that follow, after any blank lines, become `- ` items under it; the block ends at the first other
+    non-blank line, and each block moves after the rest of the body so later prose stays in the context. A body that
+    already has a criteria heading comes back unchanged."""
     lines = body_text.splitlines()
     if any(AC_HEADING.match(line) for line in lines):
         return body_text
@@ -126,9 +127,15 @@ def lift_done_when(body_text):
         first_item = match.group(1).strip()
         if first_item:
             block.append(f"- {first_item}")
-        while position < len(lines) and lines[position].startswith("- "):
-            block.append(lines[position])
-            position += 1
+        while position < len(lines):
+            lookahead = position
+            while lookahead < len(lines) and not lines[lookahead].strip():
+                lookahead += 1
+            item = LISTITEM.match(lines[lookahead]) if lookahead < len(lines) else None
+            if not item:
+                break
+            block.append(f"- {item.group(2)}")
+            position = lookahead + 1
         blocks.append(block)
 
     lifted = list(rest)

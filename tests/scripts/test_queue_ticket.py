@@ -266,6 +266,30 @@ class IssueTicketTest(unittest.TestCase):
                 self.assertEqual(read_back, expected)
                 self.assertIn("## Lifted\nSome context.\n", text)
 
+    def test_a_done_when_followed_by_numbered_star_or_blank_separated_items_keeps_every_item(self):
+        cases = {
+            "numbered": "Done when:\n1. a\n2. b\n",
+            "star": "Done when:\n* a\n* b\n",
+            "blank": "Done when: a\n\n- b\n",
+            "blank between bullets": "Done when:\n- a\n\n- b\n",
+            "blank between numbered": "Done when:\n1. a\n\n2. b\n",
+        }
+        for name, list_text in cases.items():
+            with self.subTest(case=name):
+                self.add_issue(1, "Lifted", f"Some context.\n\n{list_text}")
+                target = self.plan_folder / name / "00-ticket.md"
+
+                done = self.run_tool("1", target=target)
+
+                self.assertEqual(done.returncode, 0, done.stderr)
+                text = target.read_text()
+                read_back = [entry["text"] for entry in plan_format.ticket_criteria(text, "ticket")]
+                self.assertEqual(read_back, ["a", "b"])
+                context = text.split("## Done when")[0]
+                self.assertNotIn("- b", context)
+                self.assertNotIn("2. b", context)
+                self.assertNotIn("* b", context)
+
     def test_prose_after_a_lifted_done_when_block_reads_back_as_context_not_a_criterion(self):
         self.add_issue(1, "Lifted", "Some context.\n\nDone when:\n- first\n- second\n\nDeletes: nothing.\n")
 

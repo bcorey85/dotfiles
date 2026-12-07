@@ -591,11 +591,12 @@ def ci_deferral_problem(repo):
     return ci_run.head_tree_runs_reason(repo)
 
 
-def credit_refusal(action, repo):
+def credit_refusal(action, repo, criteria_run=False):
     """None when the loop's last action earns the review credit, else why it does not. Every credited ending
     needs a valid full-check receipt for the final tree: at the round cap a passed one, or a green local suite or GitHub
     test run on a tree the setting skipped; else any the live loop's hand-back gate accepts. A receipt that defers
-    to CI counts only when every unskipped GitHub run on the tree is green, at the round cap and elsewhere."""
+    to CI counts at the round cap only when every unskipped GitHub run on the tree is green; on a `--criteria` run
+    (`criteria_run`) it counts elsewhere only on the same condition."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:
@@ -610,7 +611,7 @@ def credit_refusal(action, repo):
     problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
     if problem:
         return f"no valid full check covers the final tree: {problem}"
-    ci_problem = ci_deferral_problem(repo)
+    ci_problem = ci_deferral_problem(repo) if criteria_run else ""
     if ci_problem:
         return f"the full check defers to CI and {ci_problem}"
     return None
@@ -622,9 +623,9 @@ def state_base_commit(state_path):
     return base if isinstance(base, str) and base else None
 
 
-def record_review_credit(action, repo, base_ref, harness):
+def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
     """'recorded', or the reason no credit was recorded. `base_ref` is the base the review measured from."""
-    refusal = credit_refusal(action, repo)
+    refusal = credit_refusal(action, repo, criteria_run)
     if refusal:
         return refusal
     credit_args = {"base_ref": base_ref, "target": None}
@@ -903,7 +904,7 @@ def main(argv=None):
         stage_opts = {"action": result, "review_model": args.review_model, "effort": args.effort,
                       "agents_dir": args.agents_dir, "skip_permissions": args.skip_permissions}
         payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, stage_opts)
-    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness)
+    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None)
     print(json.dumps(payload, indent=2))
     return 0
 

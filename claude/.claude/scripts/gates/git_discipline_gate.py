@@ -39,11 +39,12 @@
      (docker_run_names.py), denied with the fixed form `--rm --name <ticket>-<purpose>`; `docker compose run` and
      `docker exec` pass
  11. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
-     rule sees it; only the user runs it, as a `!` line. A step that runs tools/merge_gate.py passes only as the plain
-     `python3 <main checkout's merge_gate.py> <lane worktree>` with only plain `cd <dir>` steps before it, and never for
-     a coder; the reader is land_lane.py's: a run it does not see (such as through a variable, a substitution, env
-     -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed
-     script still runs AC18's checks, an altered copy or environment need not.
+     rule sees it, for a coder; any other session runs it once the user approved the lane. A step that runs
+     tools/merge_gate.py passes only as the plain `python3 <main checkout's merge_gate.py> <lane worktree>` with only
+     plain `cd <dir>` steps before it, and never for a coder; the reader is land_lane.py's: a run it does not see
+     (such as through a variable, a substitution, env -S, a joined -m, a path built by an expansion, or a program it
+     does not model) is not denied; the committed script still runs AC18's checks, an altered copy or environment
+     need not.
  13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
      pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until`, `select` or `if`
      command is read as a group, so one between the pipeline and the commit, a commit inside one, and a pipeline
@@ -550,18 +551,14 @@ def run(raw):
 
 
 def check_land_lane(payload, command):
-    """Rule 12: a step that runs tools/land_lane.py, which pushes to master inside Python, where no git-push rule sees
-    the push. A command that runs merge_gate.py passes only in its plain form with the trusted script word, and never
-    for a coder.
+    """Rule 12: a coder's step that runs tools/land_lane.py, which pushes to master inside Python, where no git-push
+    rule sees the push. A command that runs merge_gate.py passes only in its plain form with the trusted script word,
+    and never for a coder.
     Fails closed like the rest of the gate: a step the parser cannot read is still cut on its operators."""
     agent_type = jq_str(jq_get(payload, "agent_type"))
     is_coder = bool(script_utils.CODERS.match(agent_type))
-    if land_lane_calls.runs_script(command, land_lane_calls.SCRIPT_NAME):
-        text = ("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
-                "Do not run it. Hand the user the `!` line that runs it instead.")
-        if not is_coder:
-            text += " To land a lane branch, run `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`."
-        raise DenyError(text)
+    if is_coder and land_lane_calls.runs_script(command, land_lane_calls.SCRIPT_NAME):
+        raise DenyError("[git-discipline-gate] land_lane.py pushes to master; a coder never runs it.")
     steps = land_lane_calls.gate_steps(command)
     if not steps:
         return

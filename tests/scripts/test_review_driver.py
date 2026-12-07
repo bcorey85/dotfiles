@@ -266,6 +266,43 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
 
+    def test_round_cap_on_a_setting_skipped_check_is_credited_only_once_a_suite_run_covers_the_tree(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        subprocess.run([sys.executable, str(CORE), "start", "--repo", repo, "--base", "HEAD", "--state", state,
+                        "--max-rounds", "1"], check=True, capture_output=True)
+        findings = os.path.join(root, "findings.json")
+        finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}
+        write_text(findings, json.dumps({"findings": [finding]}))
+        subprocess.run([sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True,
+                       capture_output=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
+        subprocess.run([sys.executable, str(CORE), "verify", "--state", state], check=True, capture_output=True)
+        run_id = full_check_receipt.write_started_row(repo, "make test", "make test")
+        tree = full_check_receipt.current_tree(repo)
+        full_check_receipt.write_finished_row(repo, run_id, "not run (skipped by the suites-on-GitHub setting)", 0,
+                                              False, False, True, tree, "", skipped=True, skipped_by="setting")
+        env = self.scripted_env(root)
+        write_text(os.path.join(root, "bin", "gh"), "#!/bin/sh\necho 'no GitHub here' >&2\nexit 1\n")
+        os.chmod(os.path.join(root, "bin", "gh"), 0o755)
+
+        refused = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
+
+        self.assertEqual(refused["reason"], "max_rounds_reached")
+        self.assertIn("--resume", refused["credit"])
+        suite_receipt = str(Path(SCRIPT).resolve().parents[1] / "tools" / "suite_receipt.py")
+        suite_tree = subprocess.run([sys.executable, suite_receipt, "tree", repo], check=True, capture_output=True,
+                                    text=True).stdout.strip()
+        summary = os.path.join(root, "summary.json")
+        write_text(summary, json.dumps({"tests": 3, "failed_files": []}))
+        subprocess.run([sys.executable, suite_receipt, "record", repo, "--tree", suite_tree, "--exit", "0",
+                        "--scope", "full", "--summary", summary], check=True, capture_output=True)
+
+        credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
+
+        self.assertEqual(credited["credit"], "recorded")
+
     def test_coder_skipping_every_finding_ends_credited_with_a_passed_check(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

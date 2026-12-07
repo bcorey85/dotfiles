@@ -118,3 +118,27 @@ def unverified_reason(repo, text, log):
         return f"the work tree differs from HEAD {head}, so CI run {ids[0]} did not run on it"
 
     return ""
+
+
+def head_run_reason(repo, workflow):
+    """"" when the newest completed, successful `workflow` run on the commit HEAD names verifies the tree of `repo` now
+    (`unverified_reason`), else one line that says why none does."""
+    head = full_check_receipt.current_head(repo)
+    if head is None:
+        return "HEAD cannot be read"
+
+    arguments = ["run", "list", "--workflow", workflow, "--commit", head, "--json", "databaseId,status,conclusion"]
+    runs, why = read_gh_json(repo, arguments, GH_TIMEOUT_SECONDS)
+    if why:
+        return why
+
+    if not isinstance(runs, list):
+        return f"gh run list printed no list of {workflow} runs"
+
+    green_ids = [run.get("databaseId") for run in runs if isinstance(run, dict)
+                 and run.get("status") == "completed" and run.get("conclusion") == "success"]
+    green_ids = sorted((run_id for run_id in green_ids if isinstance(run_id, int)), reverse=True)
+    if not green_ids:
+        return f"no successful {workflow} run on HEAD {head}"
+
+    return unverified_reason(repo, str(green_ids[0]), None)

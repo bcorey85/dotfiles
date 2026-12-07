@@ -354,24 +354,43 @@ def shared_base_entries(top):
     return [entry for entry in stored if isinstance(entry, dict)]
 
 
+def upstream_merge_base(top):
+    """The merge base of HEAD and the branch's upstream (`@{upstream}`), or None when the branch has none: the
+    commits after it, and the uncommitted change, are what a push of the branch sends."""
+    upstream = script_utils.git_output(top, "rev-parse", "--verify", "--quiet", "@{upstream}",
+                                       timeout=GIT_TIMEOUT_SECONDS)
+    if not upstream:
+        return None
+    base = script_utils.git_output(top, "merge-base", "HEAD", upstream.strip(), timeout=GIT_TIMEOUT_SECONDS)
+    if not base:
+        return None
+    return base.strip()
+
+
 def newest_reviewable_base(repo_dir):
-    """The newest `base` in the repo's shared bases record that is a strict ancestor of HEAD, so a review from it
-    covers the commits since; None when repo_dir is in no work tree or no recorded base string is one."""
+    """The base a review of the unreviewed commits starts from, so a review from it covers the commits since: the
+    newest `base` in the repo's shared bases record that is a strict ancestor of HEAD, or the merge base with the
+    branch's upstream (HEAD itself when nothing is unpushed) when that is newer or no recorded base is one; None when
+    repo_dir is in no work tree or neither exists."""
     top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
     if top is None:
         return None
     head = script_utils.git_output(top, "rev-parse", "HEAD", timeout=GIT_TIMEOUT_SECONDS)
     if head is None:
         return None
+    upstream_base = upstream_merge_base(top)
     for entry in reversed(shared_base_entries(top)):
         base = entry.get("base")
         if not isinstance(base, str):
             continue
         if base == head.strip():
             continue
-        if script_utils.is_ancestor(top, base, "HEAD", timeout=GIT_TIMEOUT_SECONDS):
-            return base
-    return None
+        if not script_utils.is_ancestor(top, base, "HEAD", timeout=GIT_TIMEOUT_SECONDS):
+            continue
+        if upstream_base and script_utils.is_ancestor(top, base, upstream_base, timeout=GIT_TIMEOUT_SECONDS):
+            return upstream_base
+        return base
+    return upstream_base
 
 
 def _head_commit_in_shared_record(top, notes_entries):

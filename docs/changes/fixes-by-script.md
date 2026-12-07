@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1022 fix notes
+1024 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -20,7 +20,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/review-commit-gate | 46 | 0 |
 | script/full-check | 39 | 1 |
 | script/script-utils | 39 | 6 |
-| script/git-discipline-gate | 36 | 6 |
+| script/git-discipline-gate | 37 | 7 |
 | script/review-loop | 36 | 2 |
 | script/plan-format | 35 | 2 |
 | script/review-loop-gate | 35 | 0 |
@@ -53,10 +53,10 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/herdr-worktree-prune | 10 | 3 |
 | script/phase-start | 10 | 2 |
 | script/review-asks | 10 | 0 |
+| script/reviewed-tree | 10 | 4 |
 | script/check-discovery | 9 | 0 |
 | script/herdr-lane-resume | 9 | 0 |
 | script/phase-asks | 9 | 0 |
-| script/reviewed-tree | 9 | 3 |
 | script/rg-path-gate | 9 | 3 |
 | script/wait-loop-gate | 9 | 2 |
 | script/check-scope | 8 | 0 |
@@ -154,6 +154,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
 | script/pre-commit | 2 | 0 |
+| script/review-driver | 2 | 2 |
 | script/review-loop-closure | 2 | 2 |
 | script/review-loop-coder | 2 | 0 |
 | script/review-loop-prompts | 2 | 1 |

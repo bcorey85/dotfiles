@@ -1,9 +1,10 @@
 """Whether a Bash command runs tools/land_lane.py or tools/merge_gate.py, and whether it is the plain gate command.
 
-land_lane.py pushes to master from inside Python, so no git gate sees the push. Only the user runs it, as a `!` line;
-a session's call that runs it is denied. merge_gate.py also pushes to master from inside Python: the one form a
-non-coder may run is the plain `python3 <main checkout's merge_gate.py> <lane worktree>`, with only `cd <dir>` steps
-before it (`gate_steps` reads it; `is_trusted_gate_path` says the script word is the main checkout's copy).
+land_lane.py pushes to master from inside Python, so no git gate sees the push. A session runs it once the user
+approved the lane; a coder's call that runs it is denied. merge_gate.py also pushes to master from inside Python: the
+one form a non-coder may run is the plain `python3 <main checkout's merge_gate.py> <lane worktree>`, with only
+`cd <dir>` steps before it (`gate_steps` reads it; `is_trusted_gate_path` says the script word is the main checkout's
+copy).
 A step runs a script when its command, after wrappers (env, nice, timeout, systemd-run, ...), is the script itself or
 a Python interpreter whose first non-option word is the script or `-m` and its module, or when a launcher (xargs,
 parallel, watch, flock, find -exec), read past its own options by launched_command, a shell `-c` text, an ssh command

@@ -1189,9 +1189,17 @@ class UnnamedDockerRunGateTest(GateCaseBase):
 
 
 class LandLaneGateTest(GateCaseBase):
-    """Rule 12: a step that runs land_lane.py is denied; a mention that runs nothing passes."""
+    """Rule 12: a coder's step that runs land_lane.py is denied; a mention that runs nothing passes, and so does any
+    other session's run."""
 
     DENIED = "[git-discipline-gate] land_lane.py pushes to master"
+
+    def run_command(self, command, cwd=None, branch="feature", transcript_path=None, agent_type="coder"):
+        return super().run_command(command, cwd=cwd, branch=branch, transcript_path=transcript_path,
+                                   agent_type=agent_type)
+
+    def test_a_session_that_is_no_coder_runs_the_script(self):
+        self.assert_allowed("python3 ~/.claude/scripts/tools/land_lane.py my-lane", agent_type=None)
 
     def test_every_form_that_runs_the_script_is_denied(self):
         forms = (
@@ -1220,8 +1228,7 @@ class LandLaneGateTest(GateCaseBase):
         for form in forms:
             with self.subTest(form=form):
                 reason = self.assert_denied(form, self.DENIED)
-                self.assertIn("only the user runs it, as a `!` line", reason)
-                self.assertIn("merge_gate.py", reason)
+                self.assertIn("a coder never runs it", reason)
 
     def test_a_mention_that_runs_nothing_passes(self):
         mentions = (
@@ -1250,7 +1257,7 @@ class LandLaneGateTest(GateCaseBase):
             command = form.replace("X", "land_lane.py")
             with self.subTest(form=form):
                 reason = self.assert_denied(command, self.DENIED)
-                self.assertIn("only the user runs it, as a `!` line", reason)
+                self.assertIn("a coder never runs it", reason)
 
     def test_a_script_behind_launcher_options_is_denied(self):
         self.assert_forms_denied((
@@ -1690,14 +1697,15 @@ class PushChainedAndExpansionTest(GateCaseBase):
 
 
     def test_quoted_and_process_substitutions_running_land_lane_or_merge_gate_are_denied(self):
-        for script in ("~/.claude/scripts/tools/land_lane.py", "~/.claude/scripts/tools/merge_gate.py"):
+        for script, agent_type in (("~/.claude/scripts/tools/land_lane.py", "coder"),
+                                   ("~/.claude/scripts/tools/merge_gate.py", None)):
             for command in (
                 f'out="$(python3 {script} /x)"',
                 f'echo "$(python3 {script} /x)"',
                 f"cat <(python3 {script} /x)",
             ):
                 with self.subTest(command=command):
-                    self.assert_denied(command, "[git-discipline-gate]", cwd=self.repo)
+                    self.assert_denied(command, "[git-discipline-gate]", cwd=self.repo, agent_type=agent_type)
         self.assert_allowed("diff <(git show HEAD:tools/merge_gate.py) y", cwd=self.repo)
         self.assert_allowed('echo "$(cat land_lane.py)"', cwd=self.repo)
 

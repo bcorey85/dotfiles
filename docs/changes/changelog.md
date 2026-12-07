@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1509 changes
+1511 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -40,6 +40,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 * [review_core picks round-one reviewers by the benched rule and models from the agent files](notes/2026-12-06-review-core-picks-round-one-reviewers-and-models.md) [script/review-core] review_core's first round picks reviewers by the rule it was benched with, written out in review_core.py, and reads each role's model from its agent file.
 * [review_driver picks and resolves the base as live /review](notes/2026-12-06-review-driver-picks-and-resolves-the-base-as-live.md) [script/review-core] With no --base, review_driver reviews against HEAD, or with no change in scope against the last reviewed base, and resolves any base to its merge-free form, through live review_launch; it also takes --notes-file.
+* [/code and /fix run review_driver.py in place of the old review loop](notes/2026-12-06-code-and-fix-run-review-driver-in-place-of-old-loop.md) [skill/code, skill/fix, script/review-core] /code step 5 and /fix now invoke review_driver.py (with --findings for /fix), dropping old-loop-only features and deleting handoff-block.md.
 * [/review runs review_core's driver in place of the live loop](notes/2026-12-06-review-runs-review-core-s-driver-in-place-of-the.md) [skill/review, script/review-core] /review runs review_driver.py inline from the main session, with --rule-asks and the full check, and puts the asks the ruler hands back to the user; /code and /fix stay on the live loop.
 * [Close-branch fix pass takes blocking findings only and drops the medium/low gate rerun loop](notes/2026-12-06-close-branch-fix-pass-takes-blocking-findings-only.md) [skill/close-branch, script/verify-log, script/verify-prep] Scope /close-branch Step 3 to blocking findings only (deferring non-blocking items to one follow-up item), restrict Step 4's fix-diff gate to checking whether those fixes hold, and allow verify-log to log non-blocking findings as deferred.
 * [Decouple merge_gate verify-branch from Claude-only close-branch receipts](notes/2026-12-06-decouple-merge-gate-verify-branch-from-claude-only.md) [script/merge-gate, script/reviewed-tree] Accept harness-agnostic branch-review credit from lib/reviewed_tree.py in merge_gate.py check_verify_branch, preserving credit across post-review doc, change-note, and rule-anchors commits.
@@ -78,6 +79,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 
 ### Removed
 
+* [Delete the old review loop modules, tests, and dead gate imports](notes/2026-12-06-delete-old-review-loop-modules-and-update-callers.md) [script/review-core, script/code-wait, script/code-relay, script/git-discipline-gate, script/fork-write-scope] Deletes 63 unreachable old-loop modules (61 under review/, code_review_start.py, waiting_review_launch.py) and their 35 test files, and updates surviving callers and gates.
 * [Retire agent-ledger readers warnings and audit queries](notes/2026-12-06-retire-agent-ledger-readers-warnings-and-audit.md) [script/ledger-deferred, script/verify-common, script/review-fix, skill/audit] Remove ledger_cli.py and switch ledger_deferred.py, verify_common.py, review_fix.py, claude-doctor.sh, and /audit lanes to read flat ~/.claude/*.jsonl directly.
 * [Remove unused orient skill](notes/2026-12-06-remove-unused-orient-skill.md) [skill/orient] Remove the unused orient skill (0 work uses in 104 days) and drop its reference in _shared/nvim-jump.md.
 * [Cut unused ledger MCP server and synchronous ledger-hook entries](notes/2026-12-06-cut-unused-ledger-mcp-server-and-synchronous.md) [script/ledger-hook, script/mcp-ledger, skill/hillclimb] Remove scripts/mcp_ledger, claude/.claude/scripts/telemetry/ledger-hook, all 9 ledger-hook entries from settings.json, and mcp__ledger__search from hillclimb/SKILL.md.

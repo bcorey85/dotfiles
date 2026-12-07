@@ -2,7 +2,7 @@
 
 One concept, one word. Use the canonical term; never a name it lists under Avoid.
 
-## Review loop and hand-back
+## Review loop
 
 ### blocker
 
@@ -10,55 +10,9 @@ _noun_ · `is_blocker` in `claude/.claude/scripts/lib/script_utils.py`
 
 A finding marked as one that must be fixed before the change can count as clean.
 
-### cap-reached
-
-_state_ · `CAP_REACHED` in `claude/.claude/scripts/review/capped_review.py`
-
-Packet status: the loop used its round budget and findings are still open.
-
-Avoid: "capped" (names the cap, not the status)
-
-### class
-
-_noun_ · `CLASSES` in `claude/.claude/scripts/review/handback.py`
-
-The kind of problem a finding names, such as bug or smell.
-
-### clean status
-
-_state_ · `CLEAN_STATUSES` in `claude/.claude/scripts/review/handback.py`
-
-A packet status that lets the work go on as reviewed.
-
-### converged
-
-_state_ · `STATUSES` in `claude/.claude/scripts/review/handback.py`
-
-Packet status: the review loop ended with nothing open.
-
-Avoid: "clean" alone (a clean status also covers deferred)
-
-### critical-blocker
-
-_state_ · `STATUSES` in `claude/.claude/scripts/review/handback.py`
-
-Packet status: a blocker stopped the loop.
-
-### deferred
-
-_state_ · `effective_status` in `claude/.claude/scripts/review/capped_review.py`
-
-Packet status: a cap-reached packet whose open findings may wait.
-
-### effective status
-
-_noun_ · `effective_status` in `claude/.claude/scripts/review/capped_review.py`
-
-The packet status after the deferred test; the one status every reader acts on.
-
 ### finding
 
-_noun_ · `FINDING_HEAD` in `claude/.claude/scripts/review/review_loop_findings.py`
+_noun_ · `FINDINGS_SCHEMA` in `claude/.claude/scripts/review/review_core.py`
 
 One problem a reviewer reports at one place in the code.
 
@@ -66,7 +20,7 @@ Avoid: "issue" (reads as a GitHub issue)
 
 ### fix pass
 
-_noun_ · `claude/.claude/scripts/review/review_loop_final_read.py`
+_noun_ · `run_fix_step` in `claude/.claude/scripts/review/review_driver.py`
 
 One coder edit over a round's findings.
 
@@ -74,55 +28,21 @@ Avoid: "fix run" (a run holds several fix passes)
 
 ### fix-removed-change
 
-_state_ · `FIX_REMOVED_CHANGE` in `claude/.claude/scripts/review/handback.py`
+_state_ · `FIX_REMOVED_CHANGE` in `claude/.claude/scripts/review/review_core.py`
 
-Packet status: fix passes removed the change under review.
-
-### hand-back
-
-_noun_ · `claude/.claude/scripts/review/review_loop_packet.py`
-
-What the review loop returns to its caller when it ends.
-
-Avoid: "handoff" (the handoff block is the input to `/code` and `/fix`)
-
-### held file
-
-_noun_ · `HELD_WHY` in `claude/.claude/scripts/review/review_loop_ruled.py`
-
-A file another session is editing, so the loop leaves its findings alone.
-
-### open class
-
-_noun_ · `ClosureState` in `claude/.claude/scripts/review/review_loop_closure.py`
-
-A class of finding that still has an unfixed member after the repair pass.
-
-### packet
-
-_noun_ · `claude/.claude/scripts/review/review_loop_packet.py`
-
-The JSON object a hand-back carries.
-
-Avoid: "report" (a report is a coder's reply)
+Done reason: fix passes removed the change under review.
 
 ### round budget
 
-_noun_ · `ROUND_BUDGET` in `claude/.claude/scripts/review/review_loop_script.py`
+_noun_ · `DEFAULT_MAX_ROUNDS` in `claude/.claude/scripts/review/review_core.py`
 
-The number of review rounds a loop runs before it stops as cap-reached.
-
-### ruled-out file
-
-_noun_ · `RULED_OUT_REASON` in `claude/.claude/scripts/review/review_loop_ruled_out.py`
-
-A file the user put out of scope; the loop leaves its findings alone.
+The number of review rounds a loop runs before it stops with `max_rounds_reached`.
 
 ### setup-fault
 
-_state_ · `SETUP_FAULT_STATUS` in `claude/.claude/scripts/review/handback.py`
+_state_ · `CHECK_SETUP_FAULT` in `claude/.claude/scripts/review/review_core.py`
 
-Packet status: the check could not run on this machine.
+Done reason: the check could not run on this machine.
 
 ## Asks and rulings
 
@@ -140,15 +60,15 @@ _state_ · `APPLIED` in `claude/.claude/scripts/lib/ask_outcome_words.py`
 
 Ask outcome: accepted, and the change is already made.
 
-### approval-only file
+### protected file
 
-_noun_ · `claude/.claude/scripts/review/phase_asks.py`, `claude/.claude/scripts/review/review_loop_ruled.py`
+_noun_ · `HARNESS_PROTECTED_FILES` in `claude/.claude/scripts/review/review_driver.py`
 
-A file a coder edits only after the user's own ruling, such as a CLAUDE.md. An edit to the scripts CLAUDE.md stands under a standing ruling that covers the whole file.
+A file a coder edits only after the user's own ruling, such as a CLAUDE.md or `settings.json`.
 
 ### ask
 
-_noun_ · `ASK_CHANGE_MARK` in `claude/.claude/scripts/review/review_loop_findings.py`
+_noun_ · `ASK` in `claude/.claude/scripts/review/review_core.py`
 
 A finding that waits for a ruling before any change is made.
 
@@ -182,9 +102,9 @@ A user ruling given in one session and recorded by another, with the relaying se
 
 ### ruling
 
-_noun_ · `RULABLE_OUTCOMES` in `claude/.claude/scripts/review/phase_asks.py`
+_noun_ · `VALID_DECISIONS` in `claude/.claude/scripts/review/review_core.py`
 
-The recorded verdict on an ask or plan impact: accepted or rejected.
+The recorded verdict on an ask: accept or reject.
 
 Avoid: "decision" (a decision is a design choice in eng-spec)
 
@@ -232,9 +152,9 @@ One numbered step of a plan, built by one coder pass and checked by one review.
 
 ### plan impact
 
-_noun_ · `PLAN_IMPACT_STATUS` in `claude/.claude/scripts/review/handback.py`
+_noun_ · `has_plan_impact_block` in `claude/.claude/scripts/code/coder_report.py`
 
-A finding whose fix changes the plan.
+A coder finding whose fix changes the plan.
 
 Avoid: "plan change" (not the status or key name)
 
@@ -272,17 +192,9 @@ The one identity of a work tree's content.
 
 _noun_ · `FORK_AGENT_TYPE` in `claude/.claude/scripts/lib/agent_names.py`
 
-The forked agent that runs the `/code`, `/review` and `/fix` steps.
+The forked agent that runs the `/code` and `/fix` steps.
 
 Avoid: "fork" alone (also a herdr worktree fork)
-
-### handoff block
-
-_noun_ · `claude/.claude/skills/_shared/handoff-block.md`
-
-The context `/code` and `/fix` pass in when they start a run.
-
-Avoid: "hand-back" (what the loop returns)
 
 ### ledger
 

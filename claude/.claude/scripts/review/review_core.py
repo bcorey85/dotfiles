@@ -27,7 +27,6 @@ from collections import Counter
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
 import review_loop_plan
-import review_loop_scope_guard
 import reviewed_tree
 import script_utils
 import source_paths
@@ -362,6 +361,7 @@ def command_record(args):
     has_actionable = any(f["status"] in (FIX, ASK) for f in state["findings"])
     if has_actionable:
         state["phase"] = "fix"
+        state["done_reason"] = None
     else:
         stop(state, NO_ACTIONABLE_FINDINGS, None)
         check_final_tree(state)
@@ -439,12 +439,22 @@ def check_passes(repo, check_cmd):
     return run_check_cmd(repo, check_cmd, 0)["exit_code"] == 0
 
 
+def paths_differing_from_head(repo, head, *diff_options):
+    """The paths whose work tree text differs from `head`, a deleted file and both sides of a rename included."""
+    if head is None:
+        return set()
+    listing = script_utils.git_output(repo, "diff", "--name-only", "-z", "--no-renames", *diff_options, head)
+    if listing is None:
+        raise script_utils.GitCallError(f"scope guard: `git diff {head}` failed in {repo}")
+    return {path for path in listing.split("\0") if path}
+
+
 def guard_outside_writes(repo, base_commit, allowed_files, check_cmd):
     """Live /review's stray-file gate: a file the pass created stays. An existing file outside the scope that the
     pass changed is put back, then judged by the check: one the fix needs (the check fails with it put back alone and
     passes with every stray restored) is kept; any other sets the blocker that stops the loop. Returns (put back,
     kept, blocker)."""
-    changed = review_loop_scope_guard.paths_differing_from_head(repo, base_commit, "--diff-filter=MDT")
+    changed = paths_differing_from_head(repo, base_commit, "--diff-filter=MDT")
     strays = sorted(changed - allowed_files)
     if not strays:
         return [], [], None

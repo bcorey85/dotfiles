@@ -110,11 +110,6 @@ def _run_head_reason(run_id, fields, head):
     return ""
 
 
-def _run_fields_reason(run_id, fields, head):
-    """One-line reason why a CI run's status, conclusion or headSha does not verify `head`, or "" when it does."""
-    return _run_result_reason(run_id, fields) or _run_head_reason(run_id, fields, head)
-
-
 def run_verdict(repo, text, log):
     """Whether the CI run `text` names verifies the tree of `repo` now. BEHIND_TREE only for a green, completed run
     on another commit than HEAD or on a HEAD the work tree differs from; every other reason is UNVERIFIED."""
@@ -188,7 +183,7 @@ def head_run_reason(repo, workflow):
 
     newest = counted[0]
     run_id = newest["databaseId"]
-    fields_reason = _run_fields_reason(str(run_id), newest, head)
+    fields_reason = _run_result_reason(str(run_id), newest) or _run_head_reason(str(run_id), newest, head)
     if fields_reason:
         return fields_reason
 

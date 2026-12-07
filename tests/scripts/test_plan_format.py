@@ -1616,5 +1616,127 @@ class SignoffLinesTest(unittest.TestCase):
         print(f"checked {entries} marked deviation entries of {len(plans)} repo plans", file=sys.stderr)
 
 
+class CriteriaReaderStopsTest(unittest.TestCase):
+    def test_a_done_when_heading_with_a_suffix_stops_beside_a_real_criteria_heading(self):
+        text = "# T\n\n## Done when (narrowed by ruling)\n\n- one\n\n## Acceptance Criteria\n\n- two\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertIn("t.md:3:", str(raised.exception))
+        self.assertIn("## Done when (narrowed by ruling)", str(raised.exception))
+
+    def test_a_sub_heading_inside_a_prose_done_when_stops_naming_the_line(self):
+        text = "## Done when\n\nThe thing works.\n\n#### Detail\n\nMore.\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertIn("t.md:5:", str(raised.exception))
+        self.assertIn("sub-heading", str(raised.exception))
+
+    def test_a_blockquote_inside_a_prose_done_when_stops_naming_the_line(self):
+        text = "## Done when\n\nThe thing works.\n> quoted ruling\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertIn("t.md:4:", str(raised.exception))
+        self.assertIn("blockquote", str(raised.exception))
+
+    def test_a_level_2_done_when_wins_over_an_earlier_level_3_acceptance_criteria(self):
+        text = "# T\n\n### Acceptance Criteria\n\n- sub one\n\n## Done when\n\n- top one\n- top two\n"
+
+        criteria = plan_format.ticket_criteria(text, "t.md")
+
+        self.assertEqual([item["text"] for item in criteria], ["top one", "top two"])
+
+
+class CriteriaSectionsTest(unittest.TestCase):
+    def read(self, text):
+        return [(item["number"], item["label"], item["text"]) for item in plan_format.ticket_criteria(text, "t.md")]
+
+    def assert_stops_at_line(self, text, line_number):
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertIn(f"t.md:{line_number}:", str(raised.exception))
+
+    def test_every_same_level_section_yields_its_items_numbered_in_document_order(self):
+        level_2 = ("# T\n\n## Done when\n\n- a1\n- a2\n\n## Context\n\nWords here.\n\n## Done when\n\n- b1\n\n---\n\n"
+                   "After the rule.\n\n## Done when\n\n- c1\n")
+        level_3 = ("# T\n\n## Item A\n\n### Done when\n\n- a1\n- a2\n\n### Notes\n\nWords here.\n\n## Item B\n\n"
+                   "### Done when\n\n- b1\n\n---\n\n## Item C\n\n### Done when\n\n- c1\n")
+        expected = [(1, "Ticket #1", "a1"), (2, "Ticket #2", "a2"), (3, "Ticket #3", "b1"), (4, "Ticket #4", "c1")]
+        for level, text in (("level 2", level_2), ("level 3", level_3)):
+            with self.subTest(level=level):
+                self.assertEqual(expected, self.read(text))
+
+    def test_a_prose_section_beside_a_bullet_section_is_read_by_its_own_rule(self):
+        text = "# T\n\n## Done when\n\nA prose criterion\nover two lines.\n\n## Acceptance Criteria\n\n- bullet one\n"
+
+        self.assertEqual([(1, "Ticket #1", "A prose criterion over two lines."), (2, "Ticket #2", "bullet one")],
+                         self.read(text))
+
+    def test_a_level_3_section_under_another_level_2_heading_is_not_read_beside_a_level_2_section(self):
+        text = ("# T\n\n## Done when\n\n- top one\n\n## Other\n\n### Acceptance Criteria\n\n- sub one\n\n"
+                "## Requirements\n\n- top two\n")
+
+        self.assertEqual([(1, "Ticket #1", "top one"), (2, "Ticket #2", "top two")], self.read(text))
+
+    def test_text_before_the_first_top_level_item_stops_naming_its_line(self):
+        sections = {
+            "later section of indented items": ("## Done when\n\n- a\n\n## Acceptance Criteria\n\n  - b\n  - c\n", 7),
+            "later section of indented prose": ("## Done when\n\n- a\n\n## Acceptance Criteria\n\n  prose\n", 7),
+            "later section of indented bullet before a top-level one": (
+                "## Done when\n\n- a\n\n## Acceptance Criteria\n\n  - b\n- c\n", 7),
+            "later section of indented prose before a top-level item": (
+                "## Done when\n\n- a\n\n## Acceptance Criteria\n\n  prose\n- c\n", 7),
+            "middle section between filled ones": ("## Done when\n\n- a\n\n## Done when\n\n  - b\n\n"
+                                                   "## Acceptance Criteria\n\n- c\n", 7),
+        }
+        for shape, (text, line_number) in sections.items():
+            with self.subTest(shape=shape):
+                self.assert_stops_at_line(text, line_number)
+
+    def test_a_criteria_heading_nested_in_a_criteria_section_stops_naming_its_line(self):
+        outer_sections = {
+            "bullets": "## Done when\n\n- one\n\n### Acceptance Criteria\n\n- two\n",
+            "prose": "## Done when\n\nProse.\n\n### Acceptance Criteria\n",
+        }
+        for shape, text in outer_sections.items():
+            with self.subTest(outer=shape):
+                self.assert_stops_at_line(text, 5)
+
+    def test_a_level_with_no_items_falls_through_to_the_next_lower_level(self):
+        text = "# T\n\n## Done when\n\n## Item A\n\n### Done when\n\n- a1\n\n## Item B\n\n### Done when\n\n- b1\n"
+
+        self.assertEqual([(1, "Ticket #1", "a1"), (2, "Ticket #2", "b1")], self.read(text))
+
+    def test_a_lower_level_is_not_parsed_when_a_higher_level_holds_items(self):
+        text = "# T\n\n## Done when\n\n- top one\n\n## Other\n\n### Acceptance Criteria\n\nstray prose\n"
+
+        self.assertEqual([(1, "Ticket #1", "top one")], self.read(text))
+
+    def test_a_heading_with_no_items_beside_a_lower_empty_one_is_not_a_missing_heading(self):
+        text = "# T\n\n### Requirements\n\n## Done when\n\n## Acceptance Criteria\n"
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            plan_format.ticket_criteria(text, "t.md")
+
+        self.assertNotIsInstance(raised.exception, plan_format.NoCriteriaHeadingError)
+        self.assertIn("heading `## Done when` has no criteria", str(raised.exception))
+
+    def test_an_empty_section_beside_a_filled_one_is_skipped(self):
+        text = "# T\n\n## Done when\n\n## Acceptance Criteria\n\n- a\n\n## Requirements\n\n- b\n"
+
+        self.assertEqual([(1, "Ticket #1", "a"), (2, "Ticket #2", "b")], self.read(text))
+
+    def test_a_bad_later_section_stops_naming_its_line(self):
+        text = "# T\n\n## Done when\n\n- a\n\n## Acceptance Criteria\n\nstray prose\n"
+
+        self.assert_stops_at_line(text, 9)
+
+
 if __name__ == "__main__":
     unittest.main()

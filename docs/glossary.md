@@ -130,7 +130,7 @@ An ask that only the user can accept; a session may reject one that asks for a w
 
 ### AC
 
-_noun_ · `ID_LINE` in `claude/.claude/scripts/review/verify_common.py`
+_noun_ · `ID_LINE` in `claude/.claude/scripts/lib/plan_criteria.py`
 
 One numbered acceptance criterion of a ticket.
 

@@ -475,5 +475,69 @@ class PlanCheckVerdictTest(unittest.TestCase):
         self.assertIn(f"{self.plan}:{bad_line}:", done.stdout)
 
 
+CRITERIA_SPEC = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n"
+                 "## Phase 1: First\n\n#### Automated Verification:\n\n- [ ] N/A — test\n\n"
+                 "## Acceptance Criteria\n\nSee the criteria file.\n")
+NUMBERED = "1. **AC1** — the first thing.\n2. **AC2** — the second thing.\n"
+BULLETED = "- **AC1** — the first thing.\n- **AC2** — the second thing.\n"
+SUFFIXED = "- **AC12** — base.\n- **AC12a** — first part.\n- **AC7b** — other.\n"
+UNBOLDED = "1. AC1 — the first thing.\n"
+
+
+class CriteriaGrammarTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name)
+        (self.folder / "spec.md").write_text(CRITERIA_SPEC)
+
+    def final_check(self, criteria_text):
+        (self.folder / plan_format.CRITERIA_FILE_NAME).write_text(criteria_text)
+        return subprocess.run([sys.executable, str(PLAN_CHECK), "check", "--final", str(self.folder / "spec.md")],
+                              capture_output=True, text=True, check=False)
+
+    def test_plan_check_final_refuses_a_numbered_list(self):
+        done = self.final_check(NUMBERED)
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("acceptance-criteria.md:1:", done.stdout + done.stderr)
+
+    def test_plan_check_final_refuses_a_list_that_holds_no_id(self):
+        done = self.final_check(UNBOLDED)
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("holds no", done.stdout + done.stderr)
+
+    def test_plan_check_final_passes_a_bulleted_list(self):
+        done = self.final_check(BULLETED)
+
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIsNone(plan_format.criteria_file_failure(BULLETED))
+
+    def test_a_letter_suffixed_id_passes_plan_check(self):
+        done = self.final_check(SUFFIXED)
+
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        ids = list(plan_format.criteria_by_id(SUFFIXED))
+        self.assertEqual(sorted(ids, key=plan_format.criterion_id_order), [ids[2], ids[0], ids[1]])
+        self.assertEqual(plan_format.criterion_ids_in("covers AC12a and ticket AC4"), ["AC12a"])
+        self.assertEqual(plan_format.criteria_by_id(SUFFIXED)["AC12a"], "first part.")
+
+
+class OrdinaryPlanOwnerTest(unittest.TestCase):
+    def test_plan_check_owner_still_names_user_for_a_plan_beside_an_ordinary_ticket(self):
+        folder_handle = tempfile.TemporaryDirectory()
+        self.addCleanup(folder_handle.cleanup)
+        folder = pathlib.Path(folder_handle.name)
+        (folder / "00-ticket.md").write_text("# T\n\n## Acceptance\n\n- one\n")
+        (folder / "spec.md").write_text("# Spec\n")
+
+        done = subprocess.run([sys.executable, str(PLAN_CHECK), "owner", str(folder / "spec.md")],
+                              capture_output=True, text=True, env={**os.environ})
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(plan_format.CRITERIA_OWNER_USER, json.loads(done.stdout)["owner"])
+
+
 if __name__ == "__main__":
     unittest.main()

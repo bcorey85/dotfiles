@@ -1,4 +1,4 @@
-~/.claude/scripts/review/verify-log review --result "NEEDS CHANGES" --rows - <<'JSON'
+~/.claude/skills/review/log-review-finding review --result "NEEDS CHANGES" --rows - <<'JSON'
 [{"desc":"omp bridge spawned .py gates with bare python3; an old python3 would deny every call","file":"omp/.omp/agent/hooks/pre/claude-security-bridge.ts","line":155,"class":"bug","actioned":"fixed"},
 {"desc":"restore -sStable . read S/W inside a value as --staged/--worktree","file":"claude/.claude/scripts/lib/git_destructive_calls.py","line":94,"class":"bug","actioned":"fixed"},
 {"desc":"clean -fdx -enode_modules read n inside -e value as dry run","file":"claude/.claude/scripts/lib/git_destructive_calls.py","line":73,"class":"bug","actioned":"fixed"},
@@ -15,4 +15,4 @@
 {"desc":"script-file run with bare git commit argv words passed the commit gate","file":"claude/.claude/scripts/review/review_commit_gate.py","line":387,"class":"bug","actioned":"skipped_fp"},
 {"desc":"nits: narrating test comment, str|None typing, rule-7 docstring missed core.hooksPath","file":"claude/.claude/scripts/lib/git_calls.py","line":1,"class":"nit","actioned":"fixed"}]
 JSON
-echo "exit=$?"; ~/.claude/scripts/review/verify-prep --ticket-file /tmp/claude-1000/-home-brandon-dotfiles-git-gates-destructive-and-crash/f1e7c4cf-2710-4486-b122-dc716efe7b9c/scratchpad/GITGATES-ticket.md 2>&1 | grep -E "STEP|FULL CHECK"
+echo "exit=$?"; ~/.claude/scripts/tools/resolve-task-dir.sh --ticket-file /tmp/claude-1000/-home-brandon-dotfiles-git-gates-destructive-and-crash/f1e7c4cf-2710-4486-b122-dc716efe7b9c/scratchpad/GITGATES-ticket.md 2>&1 | grep -E "STEP|FULL CHECK"

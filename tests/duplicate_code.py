@@ -26,8 +26,6 @@ import clone_pairs
 HANDLER_NAMES = {"check", "run", "decide"}
 # A CLI verb handler: command_<verb>. Two scripts that share a verb each handle it their own way.
 VERB_HANDLER = re.compile(r"^command_\w+$")
-# Python scripts under scripts/review without a .py suffix, as ruff.toml lists them.
-EXTENSIONLESS_PYTHON_SCRIPTS = ["verify-log", "verify-prep"]
 GENERATED_HOOKS = [f"claude/.claude/{hook}" for hook in toolkit_paths.WORK_HOOKS]
 
 
@@ -36,8 +34,7 @@ def python_sources(root):
     claude_dir = root / "claude" / ".claude"
     scripts = sorted((claude_dir / "scripts").rglob("*.py"))
     skill_scripts = sorted((claude_dir / "skills").glob("*/scripts/*.py"))
-    extensionless_scripts = [claude_dir / "scripts" / "review" / name for name in EXTENSIONLESS_PYTHON_SCRIPTS]
-    return scripts + skill_scripts + [path for path in extensionless_scripts if path.is_file()]
+    return scripts + skill_scripts
 
 
 def names_main_uses(tree):

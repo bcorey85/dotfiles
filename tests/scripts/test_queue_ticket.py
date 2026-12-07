@@ -669,5 +669,23 @@ class IssueTicketTest(unittest.TestCase):
         self.assertTrue(read_back[1]["text"].endswith("Ship it."))
 
 
+class QueueItemContextTest(unittest.TestCase):
+    ITEM_PATH = pathlib.Path("queue/bad.md")
+
+    def assert_item_stops(self, after, expected_text):
+        item_text = queue_item("t", before="## Context\n\nWhy.\n\n", after="\n" + after)
+
+        with self.assertRaises(plan_format.PlanFormatError) as raised:
+            queue_ticket_text.item_context(self.ITEM_PATH, item_text)
+
+        self.assertIn(expected_text, str(raised.exception))
+
+    def test_a_lower_level_criteria_heading_in_the_context_is_a_second_criteria_heading(self):
+        self.assert_item_stops("## Notes\n\n### Acceptance\n- extra\n", "second criteria heading")
+
+    def test_prose_under_a_later_criteria_heading_stops_the_item(self):
+        self.assert_item_stops("## Acceptance\nstray prose\n", "prose in the criteria section is not a list item")
+
+
 if __name__ == "__main__":
     unittest.main()

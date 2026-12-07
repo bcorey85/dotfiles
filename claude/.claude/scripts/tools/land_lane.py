@@ -9,14 +9,16 @@ Steps, in order:
   3. Preflight: a file that <main> has changed (staged, unstaged, deleted, renamed, or untracked) and that the pull
      into <main> brings in, read against <main>'s own HEAD (the lane HEAD and <remote>/<base>, so commits <main> has
      not pulled count), stops the run, exit 1, before the merge, the lane push, the test result or the push.
-  4. When <remote>/<base> is not an ancestor of the lane HEAD, merge it in the lane. A conflict is aborted and listed;
-     a merge that fails for another reason is reported as that. Merged or not, the lane branch is then pushed to
-     <remote> and the run waits for a green script-tests run on GitHub for that exact commit (github_run.py); a
-     failed, cancelled, missing or pending run stops the run before the push to <base>. A caller may add checks
-     between the merge and this step. Setting TEST_SOURCE to LOCAL_SUITE in this file restores the local suite: it
-     is skipped only when a green suite receipt covers the tree (suite_receipt.py check); else it runs
-     (`bash tests/run.sh`, under a memory cap when the machine can run one); a corrupt receipt row stops the run and
-     a failing suite stops the run before the push.
+  4. When <remote>/<base> is not an ancestor of the lane HEAD, merge it in the lane. When the lane has docs/changes
+     and ~/agent-evals (or $AGENT_EVALS_DIR) has bin/build_changes.py, the docs/changes pages are rebuilt after the
+     merge and committed when they changed; a conflict that lies only in those pages is settled by that rebuild. Any
+     other conflict is aborted and listed; a merge that fails for another reason is reported as that. Merged or not,
+     the lane branch is then pushed to <remote> and the run waits for a green script-tests run on GitHub for that
+     exact commit (github_run.py); a failed, cancelled, missing or pending run stops the run before the push to
+     <base>. A caller may add checks between the merge and this step. Setting TEST_SOURCE to LOCAL_SUITE in this
+     file restores the local suite: it is skipped only when a green suite receipt covers the tree (suite_receipt.py
+     check); else it runs (`bash tests/run.sh`, under a memory cap when the machine can run one); a corrupt receipt
+     row stops the run and a failing suite stops the run before the push.
   5. The main-on-<base> check and the preflight run again, since <main> may have changed during the wait for the test
      result. The lane must still be clean, on the same branch and at the same commit as after the merge in step 4;
      else the run stops, since the test result is not for what would be pushed.
@@ -31,6 +33,7 @@ import argparse
 import contextlib
 import os
 import pathlib
+import posixpath
 import shlex
 import subprocess
 import sys
@@ -54,6 +57,7 @@ DEFAULT_MAIN = "~/dotfiles"
 DEFAULT_BASE = "master"
 DEFAULT_REMOTE = "origin"
 TRACKED_PLANS_DIR = "docs/plans"
+CHANGES_DIR = "docs/changes"
 LOG_TAIL_LINES = 20
 # Words git prints when a push is refused because the remote branch moved.
 REJECTED_WORDS = ("non-fast-forward", "fetch first", "[rejected]")
@@ -137,21 +141,71 @@ def preflight(main, *incoming):
                     f"in {main}")
 
 
-def merge_base_into_lane(lane, base_ref, remote_base):
-    """Merge the full ref `base_ref` of <remote>/<base> into the lane; abort and raise on a conflict, report any other
-    failure as itself. `remote_base` is the name the messages print."""
-    merged = land_git(lane, "merge", "--no-edit", base_ref, check=False)
-    if merged.returncode == 0:
+def change_pages_builder(lane):
+    """build_changes.py of agent-evals when the lane has docs/changes and that script exists, else None."""
+    builder = script_utils.agent_evals_dir() / "bin" / "build_changes.py"
+    if not (pathlib.Path(lane) / CHANGES_DIR).is_dir() or not builder.is_file():
+        return None
+    return builder
+
+
+def is_change_page(name):
+    """True for a page build_changes.py writes: a file right in docs/changes, never a note under it."""
+    return posixpath.dirname(name) == CHANGES_DIR
+
+
+def rebuild_change_pages(lane, builder, undo):
+    """Rebuild the docs/changes pages and stage them; a failed build runs `undo` (the git arguments that put the lane
+    back) and stops."""
+    root = pathlib.Path(lane) / CHANGES_DIR
+    built = script_utils.run_or_raise([sys.executable, str(builder), "--root", str(root)], GitStepError, cwd=lane)
+    if built.returncode != 0:
+        land_git(lane, *undo)
+        output_lines = (built.stdout + built.stderr).strip().splitlines()
+        print("\n".join(output_lines[-LOG_TAIL_LINES:]))
+        raise LandError(f"rebuilding {CHANGES_DIR} after the merge failed (exit {built.returncode}); the merge was "
+                        f"undone; merge by hand in {lane}")
+    land_git(lane, "add", "-A", "--", CHANGES_DIR)
+
+
+def commit_rebuilt_pages(lane, remote_base):
+    """Commit the staged docs/changes pages when the rebuild changed any."""
+    staged = land_git(lane, "diff", "--cached", "--quiet", check=False)
+    if staged.returncode == 0:
         return
+    land_git(lane, "commit", "--no-verify", "-qm", f"Rebuild {CHANGES_DIR} after merging {remote_base}")
+
+
+def conflicted_paths(lane):
     listed = land_git(lane, "diff", "--name-only", "--diff-filter=U", "-z", check=False)
-    conflicted = [name for name in listed.stdout.split("\0") if name]
+    return [name for name in listed.stdout.split("\0") if name]
+
+
+def merge_base_into_lane(lane, base_ref, remote_base):
+    """Merge the full ref `base_ref` of <remote>/<base> into the lane and rebuild the docs/changes pages; abort and
+    raise on a conflict the rebuild cannot settle, report any other failure as itself. `remote_base` is the name the
+    messages print."""
+    pre_merge_head = land_git_text(lane, "rev-parse", "HEAD")
+    merged = land_git(lane, "merge", "--no-edit", base_ref, check=False)
+    builder = change_pages_builder(lane)
+    if merged.returncode == 0:
+        if builder is not None:
+            rebuild_change_pages(lane, builder, ("reset", "--hard", pre_merge_head))
+            commit_rebuilt_pages(lane, remote_base)
+        return
+    conflicted = conflicted_paths(lane)
     if not conflicted:
         raise LandError(f"merging {remote_base} into {lane} failed without a conflict: "
                         f"{merged.stderr.strip() or merged.stdout.strip()}; nothing was aborted; "
                         f"inspect with `git -C {shlex.quote(lane)} status`")
-    land_git(lane, "merge", "--abort")
-    raise LandError(f"merging {remote_base} conflicts in {', '.join(conflicted)}; merge aborted; "
-                    f"merge {remote_base} in {lane} by hand")
+    settled_by_rebuild = builder is not None and all(is_change_page(name) for name in conflicted)
+    if not settled_by_rebuild:
+        land_git(lane, "merge", "--abort")
+        raise LandError(f"merging {remote_base} conflicts in {', '.join(conflicted)}; merge aborted; "
+                        f"merge {remote_base} in {lane} by hand")
+    rebuild_change_pages(lane, builder, ("merge", "--abort"))
+    # `git merge` runs no pre-commit hook on its merge commit, and the build has just checked the ledger.
+    land_git(lane, "commit", "--no-edit", "--no-verify")
 
 
 def remote_base_ref(remote_base):

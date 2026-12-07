@@ -197,6 +197,12 @@ class GithubRunTest(unittest.TestCase):
                     self.require()
                 self.assertIn(phrase, str(raised.exception))
 
+    def test_a_github_5xx_on_run_list_is_tried_again_until_the_run_reads_green(self):
+        bad_gateway = {"runs": [], "exit": 1, "stderr": "HTTP 502: Bad Gateway (https://api.github.com/graphql)"}
+        self.gh.set_state(list=[bad_gateway, bad_gateway, listing(run_entry(5, GREEN))])
+        self.assertEqual(self.require(), f"script-tests.yml green on {self.sha[:7]}")
+        self.assertEqual(self.fake.sleeps, list(github_run.GH_RETRY_SECONDS[:2]))
+
     def test_gh_missing_stops(self):
         empty_path = {"PATH": str(self.tmp / "empty-bin")}
         with unittest.mock.patch.dict(os.environ, empty_path), self.assertRaises(github_run.GithubRunError) as raised:

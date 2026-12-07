@@ -49,7 +49,9 @@ STUB_BUILD_CHANGES = """import os, pathlib, sys
 folder = pathlib.Path(__file__).resolve().parents[1]
 lane = (folder / "expected-lane").read_text()
 (folder / "cwd-log").write_text(os.getcwd())
-if sys.argv[1:] != ["--check", "--root", lane + "/docs/changes"]:
+if sys.argv[1:] == ["--root", lane + "/docs/changes"]:
+    sys.exit(0)
+if sys.argv[1:] !=["--check", "--root", lane + "/docs/changes"]:
     print("unexpected arguments " + repr(sys.argv[1:]))
     sys.exit(1)
 code = int((folder / "exit-code").read_text())

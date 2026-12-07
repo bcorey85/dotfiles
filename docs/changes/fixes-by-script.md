@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1024 fix notes
+1026 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -51,6 +51,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/lane-status | 11 | 0 |
 | script/log-escape | 11 | 0 |
 | script/herdr-worktree-prune | 10 | 3 |
+| script/merge-gate | 10 | 10 |
 | script/phase-start | 10 | 2 |
 | script/review-asks | 10 | 0 |
 | script/check-discovery | 9 | 0 |
@@ -61,7 +62,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
 | script/hillclimb-reads | 8 | 8 |
-| script/merge-gate | 8 | 8 |
+| script/land-lane | 8 | 6 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewed-tree | 8 | 2 |
@@ -77,7 +78,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
 | script/herdr-worktree-watch | 6 | 0 |
-| script/land-lane | 6 | 4 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 0 |
 | script/pipe-shell-check | 6 | 0 |

@@ -5,10 +5,12 @@ this commit". Import it; never wait for that run another way. A run a caller nam
 then waits for the newest push or workflow_dispatch run of script-tests.yml on that sha. It returns a summary phrase
 for a green run (status completed, conclusion success) and raises GithubRunError for every other state: a failed or
 cancelled run, a run still pending after the timeout, no run at all, a refused push, an unreadable `gh`. A run is never
-assumed green. MERGE_GATE_RUN_TIMEOUT (seconds) can only lower the two timeouts."""
+assumed green. A `gh run list` that fails on a GitHub 5xx or a network error is tried again after 15, 30 and 60 seconds,
+while the run timeout lasts. MERGE_GATE_RUN_TIMEOUT (seconds) can only lower the two timeouts."""
 import json
 import math
 import os
+import re
 import time
 from collections.abc import Callable
 from typing import NamedTuple
@@ -26,6 +28,9 @@ COUNTED_EVENTS = ("push", "workflow_dispatch")
 COMPLETED = "completed"
 SUCCESS = "success"
 RUN_FIELDS = "databaseId,headSha,event,status,conclusion,url"
+GH_RETRY_SECONDS = (15, 30, 60)
+TRANSIENT_GH_FAILURE = re.compile(r"HTTP 5\d\d|status code:? 5\d\d|connection reset|connection refused|i/o timeout"
+                                  r"|TLS handshake timeout|unexpected EOF", re.IGNORECASE)
 
 
 class GithubRunError(Exception):
@@ -105,16 +110,32 @@ def parse_run(item):
                url=item["url"])
 
 
-def kept_runs(lane, repo, sha):
+def list_runs_output(lane, repo, sha, clock, retry_until):
+    """The standard output of `gh run list` for `sha`. A 5xx or network failure is tried again after each pause of
+    GH_RETRY_SECONDS that ends by the clock time `retry_until`; any other failure raises at once."""
+    arguments = ("run", "list", "--repo", repo, "--workflow", WORKFLOW, "--commit", sha, "--json", RUN_FIELDS)
+    pauses = iter(GH_RETRY_SECONDS)
+    while True:
+        listed = gh_call(lane, *arguments, check=False)
+        if listed.returncode == 0:
+            return listed.stdout
+        failure = listed.stderr.strip() or listed.stdout.strip()
+        transient = TRANSIENT_GH_FAILURE.search(failure) is not None
+        pause = next(pauses, None)
+        if pause is None or not transient or clock.now() + pause > retry_until:
+            raise GithubRunError(f"`gh {' '.join(arguments)}` failed: {failure}")
+        clock.sleep(pause)
+
+
+def kept_runs(lane, repo, sha, clock, retry_until):
     """The runs on `sha` for a counted event, newest first. Output that is not the expected JSON raises."""
-    listed = gh_call(lane, "run", "list", "--repo", repo, "--workflow", WORKFLOW, "--commit", sha, "--json",
-                     RUN_FIELDS)
+    stdout = list_runs_output(lane, repo, sha, clock, retry_until)
     try:
-        items = json.loads(listed.stdout)
+        items = json.loads(stdout)
         kept = [parse_run(item) for item in items if item["headSha"] == sha and item["event"] in COUNTED_EVENTS]
     except (ValueError, KeyError, TypeError) as error:
         raise GithubRunError(f"`gh run list` printed output that is not the expected JSON ({error!r}): "
-                             f"{listed.stdout[:200]!r}") from error
+                             f"{stdout[:200]!r}") from error
     return sorted(kept, key=lambda run: run.number, reverse=True)
 
 
@@ -140,7 +161,7 @@ def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
     dispatched = False
     while True:
         waited = clock.now() - waited_from
-        runs = kept_runs(lane, repo, sha)
+        runs = kept_runs(lane, repo, sha, clock, waited_from + timeouts.run)
         if runs and runs[0].status == COMPLETED:
             if runs[0].conclusion == SUCCESS:
                 return f"{WORKFLOW} green on {sha[:7]}"

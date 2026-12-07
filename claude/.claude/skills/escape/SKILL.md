@@ -56,9 +56,9 @@ State the kept-vs-filtered count when you confirm.
 
 ## Prod mode
 
-`/escape prod`: run `python3 ~/.claude/skills/escape/scripts/prod_escape.py attribute --merge <sha> --test "<cmd>" [--branch <name>] [--key <ticket key>] [--until <sha>]` with the fix's red test as `<cmd>` (reach the test file through `$PROD_ESCAPE_ORIGIN`). Run it once per `prior work:` line in `<task dir>/prior-work.md` that has a merge sha, with that sha as `--merge` and its key as `--key`. A line with `-` as the merge: report it as undetermined (no merge found) and log nothing.
+`/escape prod`: run `python3 ~/.claude/skills/escape/scripts/prod_escape.py attribute --merge <sha> --test "<cmd>" [--branch <name>] [--key <ticket key>] [--until <sha>]` with the fix's red test as `<cmd>` (reach the test file through `$PROD_ESCAPE_ORIGIN`). The test command sets up its own deps from `$PROD_ESCAPE_ORIGIN` and exits 125 when setup fails. Run it once per `prior work:` line in `<task dir>/prior-work.md` that has a merge sha, with that sha as `--merge` and its key as `--key`; when the line's evidence has `review rows on <branch>`, also pass `--branch <branch>`. A line with `-` as the merge: report it as undetermined (no merge found) and log nothing.
 
-- Verdict `ours`: ask the user once (defect, feature, changed mind, or other author). On defect, run step 3 with the printed `log-escape fields`, filling the rest per steps 1 and 2.
+- Verdict `ours`: ask the user once per `ours` verdict (defect, feature, changed mind, or other author). On defect, run step 3 with the printed `log-escape fields`, filling the rest per steps 1 and 2.
 - Any other verdict: report it and log nothing.
 
 ## Arguments

@@ -28,6 +28,11 @@ undetermined; else ours, with log-escape fields printed. Every verdict goes to `
 `00-ticket.md`, never to goal-blind research) and phases 4 and 5 read it. `/escape` gains a prod mode; `/close-branch`
 runs it when `prior-work.md` exists. Deletes nothing.
 
+Close-pass fixes: prior work is read from first-parent trunk history, so a sync merge never stands in for the real
+merge; a review of uncommitted edits is compared at its snapshot commit; `pre-existing` needs the test to pass at HEAD
+in a clean worktree, else undetermined; with `--self`, a key outside its prefix needs a task dir or review-row branch;
+a failed worktree add rules undetermined and still writes its row; `/escape prod` passes `--branch`.
+
 Rulings by agent-evals-e9 on 2026-12-06: Jira issuetype Bug only and queue tickets skip the step, so a Bug filed as a
 Task is missed; `/fix` and `/debug` stay out.
 

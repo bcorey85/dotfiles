@@ -12,6 +12,7 @@
       the repo, so it can reach a test file that older commits lack. A bisect after the merge runs merge..--until
       (default: the fork point of HEAD from trunk, so a fix branch's own fix is left out; HEAD when HEAD is trunk).
       Exit 125 during the bisect names the commit that cannot be tested.
+      A pre-existing verdict needs the test to pass at HEAD in a clean worktree, else the verdict is undetermined.
       Appends one row to PROD_ESCAPE_VERDICTS (default ~/.claude/prod-escape-verdicts.jsonl).
       Only `ours` prints the log-escape fields. Never calls log-escape.
 
@@ -33,6 +34,7 @@ from typing import NamedTuple
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[3] / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR / "lib"))
+from branch_ci import BranchReadError, default_branch  # noqa: E402
 from iso_time import IsoTimestampError, parse_zoned_iso_timestamp  # noqa: E402
 from plan_sections import TICKET_KEY as KEY_PATTERN  # noqa: E402
 from script_state_io import append_jsonl  # noqa: E402
@@ -51,7 +53,6 @@ MANIFEST_PATTERNS = (
 )
 FIRST_BAD = re.compile(r"^([0-9a-f]{40}) is the first '?bad'? commit", re.MULTILINE)
 SKIPPED_CANDIDATES = re.compile(r"could be any of:\n((?:[0-9a-f]{40}\n)+)")
-TRUNK_NAMES = ("origin/HEAD", "master", "main")
 STDIN_NAME = "-"
 COMMIT_MARK = "\x01"
 
@@ -60,6 +61,16 @@ UNDETERMINED = "undetermined"
 PRE_EXISTING = "pre-existing"
 LATER_CHANGE = "later-change"
 OUTSIDE_CAUSE = "outside-cause"
+
+
+class ProdEscapeError(Exception):
+    """A step of the ruling could not run."""
+
+
+class Evidence(NamedTuple):
+    phrases: list
+    newest_sha: str | None
+    confirmed: bool
 
 
 @dataclass
@@ -140,17 +151,32 @@ def keys_from_path_history(repo, path):
     return keys
 
 
+def trunk_name(repo):
+    """The default branch name, or None when there is none or git cannot read it."""
+    try:
+        return default_branch(repo)
+    except BranchReadError as error:
+        print(f"prod_escape.py: default branch not read: {error}", file=sys.stderr)
+        return None
+
+
+def trunk_history_ref(repo):
+    name = trunk_name(repo)
+    if not name:
+        return "HEAD"
+    return f"origin/{name}"
+
+
 def commits_naming(repo, key):
-    """(sha, parent count) per commit whose message names the key as a whole key, newest first."""
-    log = git_text(repo, "log", "--all", "-F", f"--grep={key}", f"--format={COMMIT_MARK}%H %P%n%B")
-    commits = []
+    """Shas of the first-parent trunk commits whose message names the key as a whole key, newest first."""
+    ref = trunk_history_ref(repo)
+    log = git_text(repo, "log", "--first-parent", ref, "-F", f"--grep={key}", f"--format={COMMIT_MARK}%H%n%B")
+    shas = []
     for entry in log.split(COMMIT_MARK)[1:]:
-        header, _, message = entry.partition("\n")
-        if not names_key(message, key):
-            continue
-        words = header.split()
-        commits.append((words[0], len(words) - 1))
-    return commits
+        sha, _, message = entry.partition("\n")
+        if names_key(message, key):
+            shas.append(sha.strip())
+    return shas
 
 
 def recent_review_branches(repo, key):
@@ -164,18 +190,25 @@ def recent_review_branches(repo, key):
 
 
 def evidence_for_key(repo, key):
-    """(evidence phrases, newest merge sha or None) for one key."""
+    """Evidence phrases, the newest trunk commit naming the key, and whether a task dir or review row confirms it."""
     phrases = []
-    commits = commits_naming(repo, key)
-    merges = [sha for sha, parent_count in commits if parent_count > 1]
-    if commits:
-        phrases.append(f"{len(commits)} commits name it, newest {commits[0][0][:9]}")
-    if task_dir_exists(repo, key):
+    shas = commits_naming(repo, key)
+    if shas:
+        phrases.append(f"{len(shas)} commits name it, newest {shas[0][:9]}")
+    has_task_dir = task_dir_exists(repo, key)
+    if has_task_dir:
         phrases.append("task dir")
     branches = recent_review_branches(repo, key)
     if branches:
         phrases.append(f"review rows on {', '.join(branches)}")
-    return phrases, (merges[0] if merges else None)
+    newest = shas[0] if shas else None
+    return Evidence(phrases, newest, has_task_dir or bool(branches))
+
+
+def key_prefix(key):
+    if key.startswith("#"):
+        return ""
+    return key.partition("-")[0]
 
 
 def read_ticket(ticket_file):
@@ -196,9 +229,13 @@ def candidate(ticket_file, kind, repo, own_key=""):
                 sources.setdefault(key, f"history of {path}")
     lines = []
     for key, source in sources.items():
-        phrases, merge = evidence_for_key(repo, key)
-        if phrases:
-            lines.append(f"prior work: {key} {merge or '-'} ({source}; {'; '.join(phrases)})")
+        evidence = evidence_for_key(repo, key)
+        if not evidence.phrases:
+            continue
+        same_project = key_prefix(key) == key_prefix(own_key)
+        if own_key and not same_project and not evidence.confirmed:
+            continue
+        lines.append(f"prior work: {key} {evidence.newest_sha or '-'} ({source}; {'; '.join(evidence.phrases)})")
     return lines or ["no prior work found"]
 
 
@@ -211,7 +248,7 @@ def detached_worktree(repo, rev):
     added = subprocess.run(add_cmd, cwd=repo, capture_output=True, text=True, check=False)
     try:
         if added.returncode != 0:
-            raise RuntimeError(f"git worktree add {rev} failed: {added.stderr.strip()}")
+            raise ProdEscapeError(f"git worktree add {rev} failed")
         yield folder
     finally:
         if added.returncode == 0:
@@ -238,11 +275,12 @@ def test_status_at(repo, rev, test_cmd):
 
 def default_until_rev(repo):
     """The fork point of HEAD from trunk, which leaves out a fix branch's own commits; HEAD when no trunk is found."""
-    for trunk in TRUNK_NAMES:
-        base = git_text(repo, "merge-base", "HEAD", trunk)
-        if base:
-            return base
-    return git_text(repo, "rev-parse", "HEAD")
+    head = git_text(repo, "rev-parse", "HEAD")
+    name = trunk_name(repo)
+    if not name:
+        return head
+    base = git_text(repo, "merge-base", "HEAD", f"origin/{name}")
+    return base or head
 
 
 def all_manifest_files(files):
@@ -305,10 +343,15 @@ def has_build_evidence(repo, branch, key, commits):
 
 
 def last_reviewed_head(repo, commits):
-    """Head of the newest review row whose head is one of the branch commits, or None."""
+    """Rev of the tree the newest review row of a branch commit saw: its snapshot when the tree was dirty, else its
+    head. None when there is no such row or a dirty row kept no snapshot."""
     for row in review_rows(repo):
-        if row.data.get("head") in commits:
-            return row.data["head"]
+        data = row.data
+        if data.get("head") not in commits:
+            continue
+        if str(data.get("dirty")) == "1":
+            return data.get("snapshot") or None
+        return data["head"]
     return None
 
 
@@ -320,6 +363,10 @@ def verdict_after_merge_fails(repo, merge, test_cmd, commits):
     if parent_status == CANNOT_SAY:
         return Verdict(UNDETERMINED, f"the test cannot run at {parent[:9]} (exit 125)")
     if parent_status != 0:
+        fixed_head = git_text(repo, "rev-parse", "HEAD")
+        if test_status_at(repo, fixed_head, test_cmd) != 0:
+            return Verdict(UNDETERMINED,
+                           f"the test does not pass at the fixed HEAD {fixed_head[:9]} in a clean worktree")
         return Verdict(PRE_EXISTING, f"the test already fails at {parent[:9]}, before the merge")
     head = last_reviewed_head(repo, commits)
     if head is None:
@@ -367,7 +414,10 @@ def attribute(args, repo):
         until = git_text(repo, "rev-parse", "--verify", f"{args.until}^{{commit}}")
         if not until:
             sys.exit(f"prod_escape.py: {args.until} is not a commit in {repo}")
-    verdict = rule(repo, merge, until, args.test, args.branch, args.key)
+    try:
+        verdict = rule(repo, merge, until, args.test, args.branch, args.key)
+    except ProdEscapeError as error:
+        verdict = Verdict(UNDETERMINED, str(error))
     append_verdict(repo, args.branch, merge, verdict)
     print(f"verdict: {verdict.name} — {verdict.reason}")
     if verdict.name == OURS:

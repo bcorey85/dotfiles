@@ -28,27 +28,20 @@
      --no-pager, --git-dir and --work-tree. Rule 7 passes a linked worktree; bash-safety-gate.sh still denies the
      plain spellings (`git push --force`, `git reset --hard`, ...) everywhere, linked worktrees included
   8. git push, and gh pr create in the hook's cwd, when the repo's HEAD tree differs, notes paths left out, from
-     every tree a converged review recorded for that repo (reviewed_tree.push_review_state); a repo with no review
-     record passes, and so does a lone, placed `git push` of one plain branch (`<remote> <refspec>`), the command's
-     only step besides a `cd` the gate follows, whose commits, none a merge, each change only notes paths
-     (notes_only_push.py, the list read at the commit the push updates), and so does a lane's lone plain push of
-     its own branch with the user's suites-on-GitHub setting on (lane_push.py), which records nothing as reviewed. A
-     denied push the gate could not place says which folder it judged. A placed `git push` of the checked-out
-     branch (no refspec, or a source of HEAD, @ or that branch) is not checked for open asks. Any other push form and a
-     lone notes-only push pass;
-     the value word of an option the parsing owners cannot read is read as a remote or refspec, so such a push may
-     be judged either way. A batch that holds a user-only ask passes with a note to the model, and an unreadable
-     store with a line on stderr
+     every tree a converged review recorded for that repo (reviewed_tree.push_review_state or
+     review_credit.check_credit); a repo with no review record passes. Notes-only pushes and suites-on-GitHub lane
+     pushes go through `tools/push_branch.py` instead of raw `git push`. A denied push the gate could not place says
+     which folder it judged.
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
  10. a `docker run`, `docker container run`, `podman run` or `podman container run` step with no `--name`
      (docker_run_names.py), denied with the fixed form `--rm --name <ticket>-<purpose>`; `docker compose run` and
      `docker exec` pass
- 11. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
-     rule sees it; only the user runs it, as a `!` line. A step that runs tools/merge_gate.py passes only as the plain
-     `python3 <main checkout's merge_gate.py> <lane worktree>` with only plain `cd <dir>` steps before it, and never for
-     a coder; the reader is land_lane.py's: a run it does not see (such as through a variable, a substitution, env
+ 11. a step that runs tools/merge_gate.py or tools/land_lane.py (land_lane_calls.py), which push to master inside
+     Python, where no git-push rule sees it. Each passes only as the plain `python3 <main checkout's script> <lane
+     worktree>` with only plain `cd <dir>` steps before it, and never for a coder; the reader is land_lane_calls.py's:
+     a run it does not see (such as through a variable, a substitution, env
      -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed
      script still runs AC18's checks, an altered copy or environment need not.
  13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
@@ -101,15 +94,13 @@ import docker_run_names
 import git_destructive_calls
 import hook_input
 import land_lane_calls
-import lane_push
 import masked_commit_pipelines
-import notes_only_push
+import review_credit
 import reviewed_tree
 import script_utils
 import shell_command
 import shell_quoting
 import shell_statements
-import suites_on_github
 import user_prompts
 from git_calls import REPO_ENVIRONMENT_NAMES, git_calls, git_dir_holder, is_linked_worktree
 from git_destructive_calls import (
@@ -511,7 +502,7 @@ def check_autostash(command, calls):
                     f"{MERGE_WITH_WORK_UNCOMMITTED}")
 
 
-def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
+def run(raw):
     try:
         payload = payload_of(raw)
         command = command_of(payload)
@@ -552,37 +543,33 @@ def run(raw, suites_source=suites_on_github.DEFAULT_SOURCE):
     check_push_expansion(command, calls)
     check_land_lane(payload, command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
-    check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_source)
+    check_push_reviewed(calls, judged_pushes)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
     check_masked_commit(command)
 
 
 def check_land_lane(payload, command):
-    """Rule 12: a step that runs tools/land_lane.py, which pushes to master inside Python, where no git-push rule sees
-    the push. A command that runs merge_gate.py passes only in its plain form with the trusted script word, and never
-    for a coder.
+    """Rule 12: a step that runs tools/merge_gate.py or tools/land_lane.py, which push to master inside Python, where
+    no git-push rule sees the push. Each passes only in its plain form with the trusted script word, and never for a
+    coder. The session lands a lane the user approved itself; it never hands the user a land line.
     Fails closed like the rest of the gate: a step the parser cannot read is still cut on its operators."""
     agent_type = jq_str(jq_get(payload, "agent_type"))
     is_coder = bool(script_utils.CODERS.match(agent_type))
-    if land_lane_calls.runs_script(command, land_lane_calls.SCRIPT_NAME):
-        text = ("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
-                "Do not run it. Hand the user the `!` line that runs it instead.")
-        if not is_coder:
-            text += " To land a lane branch, run `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`."
-        raise DenyError(text)
-    steps = land_lane_calls.gate_steps(command)
-    if not steps:
-        return
-    if is_coder:
-        raise DenyError("[git-discipline-gate] merge_gate.py pushes to master; a coder never runs it.")
     home = os.path.expanduser("~")
-    if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home) for step in steps):
-        return
-    raise DenyError("[git-discipline-gate] merge_gate.py runs only as `python3 ~/.claude/scripts/tools/"
-                    "merge_gate.py <lane worktree> [--base B] [--remote R]`: the main checkout's copy, with no "
-                    "wrapper, variable, quote, redirection, pipe, interpreter option or launcher, and no other step "
-                    "in the command but a plain `cd <dir>` before it.")
+    for script_name in land_lane_calls.LANDING_SCRIPT_NAMES:
+        steps = land_lane_calls.gate_steps(command, script_name)
+        if not steps:
+            continue
+        if is_coder:
+            raise DenyError(f"[git-discipline-gate] {script_name} pushes to master; a coder never runs it.")
+        if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home, script_name)
+               for step in steps):
+            continue
+        raise DenyError(f"[git-discipline-gate] {script_name} runs only as `python3 ~/.claude/scripts/tools/"
+                        f"{script_name} <lane worktree> [options]`: the main checkout's copy, with no wrapper, "
+                        "variable, quote, redirection, pipe, interpreter option or launcher, and no other step in the "
+                        "command but a plain `cd <dir>` before it.")
 
 
 def check_masked_commit(command):
@@ -623,16 +610,6 @@ def check_directory_emptying(command, payload_cwd):
                     "delete bash-safety-gate denies as rm_recursive_force, split into files. A blocked delete "
                     "is never split or disguised. Leave the files and report the delete as a stop, so the user "
                     f"can run `rm -r {shlex.quote(folder)}` themselves.")
-
-
-def push_is_notes_only(command, call, payload_cwd):
-    """True when the `git push` call is the command's only step besides a `cd` the gate follows and sends only notes
-    paths (notes_only_push.py). An earlier step can commit after the hook reads HEAD, so a longer command, a command
-    or process substitution anywhere in the command or a command the step reader cannot parse answers False and
-    keeps the whole-tree check."""
-    if not lane_push.is_sole_push_step(command, payload_cwd):
-        return False
-    return notes_only_push.pushes_only_notes(call)
 
 
 def push_denial(directory, call):
@@ -720,12 +697,11 @@ def earlier_ref_mover_in_repo(call, calls, folder):
     return "commit" if saw_commit else None
 
 
-def check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_source=suites_on_github.DEFAULT_SOURCE):
+def check_push_reviewed(calls, judged_pushes):
     """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last converged review.
-    A repo with no review record passes, and so does a `git push` that `push_is_notes_only` passes. `gh pr create`
-    is judged at the hook's cwd, with no call. With the suites-on-GitHub setting on, so does a lane's plain push of its
-    own branch (lane_push.py). A push chained after `merge`/`rebase`/`cherry-pick`/`pull` in a reviewed repo is refused
-    so the push runs as its own command; a push chained after `commit` is judged on the working tree it will commit."""
+    A repo with no review record passes. `gh pr create` is judged at the hook's cwd, with no call. A push chained
+    after `merge`/`rebase`/`cherry-pick`/`pull` in a reviewed repo is refused so the push runs as its own command;
+    a push chained after `commit` is judged on the working tree it will commit."""
     for directory, call in judged_pushes:
         state = reviewed_tree.push_review_state(directory)
         if state == reviewed_tree.PUSH_NO_RECORD:
@@ -743,9 +719,7 @@ def check_push_reviewed(command, calls, judged_pushes, payload_cwd, suites_sourc
                 raise DenyError(push_denial(directory, call))
         if state != reviewed_tree.PUSH_CHANGED:
             continue
-        if call is not None and push_is_notes_only(command, call, payload_cwd):
-            continue
-        if call is not None and lane_push.lane_may_push(command, call, payload_cwd, suites_source):
+        if review_credit.check_credit(directory).status == review_credit.CREDIT_MATCHED:
             continue
         raise DenyError(push_denial(directory, call))
 
@@ -804,11 +778,15 @@ def check_push_expansion(command, calls):
 
 
 def check_destructive(call):
-    """Rule 7: deny a forced push, a push that names main or master, `reset --hard`, `clean -f`, a discard of the whole
-    work tree and `--no-verify` in a main checkout. A linked worktree is a lane's own tree, so it passes. A repo the
-    gate cannot find reads as a main checkout."""
+    """Rule 7: deny a forced push, a push that names main or master, `reset --hard`, `clean -f`, and a discard of the
+    whole work tree in a main checkout, and deny `--no-verify` / `commit -n` / `core.hooksPath` everywhere (main
+    checkouts and linked worktrees). A repo the gate cannot find reads as a main checkout."""
     reason = destructive_reason(call)
-    if reason is None or is_linked_worktree(call):
+    if reason is None:
+        return
+    skips_hooks_everywhere = reason == git_destructive_calls.NO_VERIFY_REASON
+    linked = is_linked_worktree(call)
+    if linked and not skips_hooks_everywhere:
         return
     notes = []
     config_note = config_trigger_note(call, reason)
@@ -817,7 +795,8 @@ def check_destructive(call):
     if not call.placed:
         notes.append("this call runs in a repo the gate cannot place, so it reads as a main checkout")
     detail = f" ({'; '.join(notes)})" if notes else ""
-    raise DenyError(f"[git-discipline-gate] {reason} is blocked in a main checkout{detail}: it destroys work or skips "
+    scope = "in a linked worktree" if linked else "in a main checkout"
+    raise DenyError(f"[git-discipline-gate] {reason} is blocked {scope}{detail}: it destroys work or skips "
                     "a check that other sessions rely on. Ask the user to run it themselves.")
 
 

@@ -5,9 +5,9 @@ okf_version: "0.2"
 
 # Toolkit change log
 
-1517 changes, 26 with a measured gain, 290 behavior changes that no intake metric reads.
+1530 changes, 26 with a measured gain, 291 behavior changes that no intake metric reads.
 
-Latest change: 2026-12-06, [One PlanFolder reader locates a plan's ticket and criteria file](notes/2026-12-06-one-planfolder-reader-locates-a-plan-s-ticket-and.md).
+Latest change: 2026-12-06, [Memory-cap rewrite caps every plain test step in a chained command](notes/2026-12-06-memory-cap-rewrite-caps-every-plain-test-step-in-a.md).
 
 ## Top gains
 

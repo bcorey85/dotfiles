@@ -95,13 +95,9 @@ import hook_input
 import memory_cap_scope
 import script_utils
 import shell_command
-import shell_command_words
-import test_run_output
 from agent_names import FORK_AGENT_TYPE
 from ansi_text import strip_ansi
 from check_output import (
-    failing_test_lines,
-    failing_test_quote,
     is_django_settings_fault,
     is_setup_fault,
     missing_path,
@@ -132,10 +128,6 @@ GATE_LOG = pathlib.Path.home() / ".claude/coder-gate.jsonl"
 CODER_GATE_FILE = "coder-gate.json"
 # The folder under the home's .claude that holds one pointer file per session: the gate file its `set` wrote.
 SESSION_POINTER_DIR = ".claude/coder-gate-sessions"
-STALE_PROSE_SCRIPT = "stale_prose.py"
-# The outcome of a stale-prose command that found a hit, and the scoped result of a run that passed.
-HIT_OUTCOME = "exit 1"
-SCOPED_PASSED = "passed"
 
 WHOLE_PACKAGE_REASON = ("This command runs a whole test suite, lints a whole package or runs a build. Run the "
                         "typecheck, and lint and tests for only the files you changed. The review loop runs the full "
@@ -152,9 +144,6 @@ SKIPPED = "skipped"
 # The gate's time budget ran out before the command could start: it gave no test result, as a timeout gives none.
 NOT_STARTED = "not-started"
 NOT_STARTED_DETAIL = "the gate's time budget was used up before this command could start"
-# The leads of a scoped result that gave no test result: a command timed out, or the budget ran out before it started.
-SCOPED_NOT_RUN_TIMEOUT = "not run (timeout)"
-SCOPED_NOT_RUN_BUDGET = "not run (time budget used up)"
 # The outcome of a whole gate run, in the result vocabulary the coder stores.
 RESULT_FAILED = "failed"
 RESULT_COMMAND_ERROR = "command-error"
@@ -358,7 +347,7 @@ def _finish_under_lock(gate_file, checked_gate):
             return None
 
         started = time.time()
-        failures, skipped, timed_out, not_started, _summaries = run_commands(gate, GATE_BUDGET_SECONDS)
+        failures, skipped, timed_out, not_started = run_commands(gate, GATE_BUDGET_SECONDS)
         seconds = round(time.time() - started)
         sorted_failures = sort_failures(failures, gate["repoRoot"])
         real_failures, setup_faults, command_errors = sorted_failures
@@ -454,8 +443,7 @@ def fill_files(command, repo_root):
     return filled_command
 
 
-# summaries: (command, the runner's own summary lines) of each command that ran to its end (not skipped, not timed out).
-CommandRun = namedtuple("CommandRun", ["failures", "skipped", "timed_out", "not_started", "summaries"])
+CommandRun = namedtuple("CommandRun", ["failures", "skipped", "timed_out", "not_started"])
 
 
 def _timeout_within_budget(budget_seconds, started):
@@ -508,12 +496,11 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
     return code, stdout + stderr, retry_timeout
 
 
-def run_commands(gate, budget_seconds=None, collect_summaries=False):
-    # Only a caller that reads `summaries` sets collect_summaries: finding the summary lines costs a pass over each
-    # command's output. A command that hit the timeout gave no test result, so timed_out holds (command, output so
+def run_commands(gate, budget_seconds=None):
+    # A command that hit the timeout gave no test result, so timed_out holds (command, output so
     # far, the timeout it got), never failures. With a budget, each command gets at most the budget left, and a
     # command that cannot start with MIN_COMMAND_SECONDS left is in not_started: no command runs past the budget.
-    run = CommandRun([], [], [], [], [])
+    run = CommandRun([], [], [], [])
     environment = gate_env.check_env(gate["repoRoot"], {**os.environ, **gate.get("env", {})})
     started = time.monotonic()
     for command in gate["commands"]:
@@ -534,9 +521,6 @@ def run_commands(gate, budget_seconds=None, collect_summaries=False):
             run.timed_out.append((command, output, used_timeout))
             continue
 
-        if collect_summaries:
-            summary_lines = test_run_output.runner_summaries(output, limit=None)
-            run.summaries.append((command, summary_lines))
         failure = _failure_of(command, code, output, verdict)
         if failure is not None:
             run.failures.append(failure)
@@ -626,123 +610,6 @@ def command_outcomes(sorted_failures, timed_out, skipped, not_started=()):
     for command in skipped:
         outcomes[command] = {"outcome": SKIPPED, "detail": ""}
     return outcomes
-
-
-# unnamed_lines: the `not run:`, `command error:` and `setup fault:` lines of the commands that gave no result and
-# that the result line does not already name; empty for none.
-# gave_no_result: True when any command timed out, never started, errored or hit a setup fault, whatever the outcome.
-# ran_nothing: True when every command was skipped (no changed file matched its placeholder) or no command was
-# given, so no test ran.
-ScopedRun = namedtuple("ScopedRun", ["result", "tails", "real_failures", "summaries",
-                                     "unnamed_lines", "gave_no_result", "ran_nothing"], defaults=(False,))
-
-
-def unnamed_result_lines(outcome, unrun, sorted_failures):
-    # The lines for the no-result commands that scoped_result leaves out of its result line: a timeout result names
-    # every unrun command; a failure result names none; a command-error result names the command errors only.
-    lines = []
-    if outcome != RESULT_TIMEOUT:
-        lines += [f"not run: {command}" for command in unrun]
-    if outcome == RESULT_FAILED:
-        lines += [f"command error: {command}" for command, _line in sorted_failures.command_errors]
-    if outcome in (RESULT_FAILED, RESULT_COMMAND_ERROR):
-        lines += [f"setup fault: {fault.command}{setup_fault_note(fault)}"
-                  for fault in sorted_failures.setup_faults]
-    return lines
-
-
-def scoped_run(repo_root, commands, gate_assignments, log_path, budget_seconds=None):
-    # The ScopedRun of the scoped commands. real_failures holds the (command, outcome, output) of each real failure the
-    # tails quote: empty unless the result is a failure. A budget_seconds bounds the whole run, as run_commands does.
-    if not commands:
-        return ScopedRun("not run (no scoped test commands)", [], [], [], [], False, True)
-
-    gate ={"commands": commands, "repoRoot": repo_root,
-            "env": script_utils.environment_from_assignments(gate_assignments)}
-    # Without a budget no hook timeout bounds this run, so it starts every command.
-    failures, skipped, timed_out, not_started, summaries = run_commands(gate, budget_seconds, collect_summaries=True)
-    if failures or timed_out:
-        timed_out_outputs = [(command, "timeout", output) for command, output, _timeout in timed_out]
-        script_utils.write_command_outputs(log_path, failures + timed_out_outputs)
-    sorted_failures = sort_failures(failures, repo_root)
-    result, tails = scoped_result(sorted_failures, timed_out, skipped, commands, log_path, not_started)
-    real_failures = sorted_failures.real_failures if tails else []
-    unrun = [command for command, _output, _timeout in timed_out] + list(not_started)
-    outcome = gate_outcome(sorted_failures.real_failures, sorted_failures.command_errors,
-                           sorted_failures.setup_faults, timed_out, not_started)
-    unnamed_lines = unnamed_result_lines(outcome, unrun, sorted_failures)
-    gave_no_result = bool(unrun or sorted_failures.command_errors or sorted_failures.setup_faults)
-    ran_nothing = len(skipped) == len(commands)
-    return ScopedRun(result, tails, real_failures, summaries, unnamed_lines, gave_no_result, ran_nothing)
-
-
-def scoped_result(sorted_failures, timed_out, skipped, commands, log_path, not_started=()):
-    # (one-line result, the real failures' tails) of a sorted scoped run. A command that never started for want of
-    # budget is no pass: the result names it.
-    log_note = f"; full output: {log_path}"
-    real_failures, setup_faults, command_errors = sorted_failures
-    outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
-    if outcome == RESULT_FAILED:
-        return scoped_test_failure(real_failures, log_path)
-    if outcome == RESULT_COMMAND_ERROR:
-        command_error_text = "; ".join(f"{command} ({line})" for command, line in command_errors)
-        return "command error: " + command_error_text + log_note, []
-    if outcome == RESULT_SETUP_FAULT:
-        fault_text = "; ".join(f"{fault.command}{setup_fault_note(fault)}" for fault in setup_faults)
-        return "setup fault: " + fault_text + log_note, []
-    if outcome == RESULT_TIMEOUT and timed_out:
-        timed_out_commands = "; ".join(command for command, _output, _timeout in timed_out)
-        not_started_note = ""
-        if not_started:
-            not_started_note = f"; {SCOPED_NOT_RUN_BUDGET}: " + "; ".join(not_started)
-        return f"{SCOPED_NOT_RUN_TIMEOUT}: {timed_out_commands}{not_started_note}{log_note}", []
-    if outcome == RESULT_TIMEOUT:
-        return SCOPED_NOT_RUN_BUDGET + ": " + "; ".join(not_started), []
-    if len(skipped) == len(commands):
-        return "not run (no changed file matches)", []
-    return SCOPED_PASSED, []
-
-
-HitCheck = namedtuple("HitCheck", ["result", "hit_outputs", "script_failure_tails"])
-
-
-def run_hit_check(repo_root, commands, gate_assignments, log_path):
-    # The stale-prose commands' result, hit outputs and script failure tails. A hit is a command that
-    # exited 1, its whole output kept: it goes to a coder pass, not a stop. The result and the tails come from every
-    # other outcome, as scoped_run reports them.
-    gate = {"commands": commands, "repoRoot": repo_root,
-            "env": script_utils.environment_from_assignments(gate_assignments)}
-    failures, skipped, timed_out, _not_started, _summaries = run_commands(gate)
-    if failures or timed_out:
-        timed_out_outputs = [(command, "timeout", output) for command, output, _timeout in timed_out]
-        script_utils.write_command_outputs(log_path, failures + timed_out_outputs)
-    hit_outputs = [output for _command, outcome, output in failures if outcome == HIT_OUTCOME]
-    other_failures = [failure for failure in failures if failure[1] != HIT_OUTCOME]
-    sorted_failures = sort_failures(other_failures, repo_root)
-    result, script_failure_tails = scoped_result(sorted_failures, timed_out, skipped, commands, log_path)
-    return HitCheck(result, hit_outputs, script_failure_tails)
-
-
-def scoped_test_failure(failures, log_path):
-    # (one-line result, tails) for real scoped-test failures: the result names the commands, each failing test and the
-    # log; each tail quotes the failing tests' error text, or the output tail when a test has none.
-    tails = []
-    failing_tests = []
-    for command, outcome, output in failures:
-        quote = failing_test_quote(output, output[-TAIL_CHARS:])
-        tails.append(f"`{command}` ({outcome}):\n{quote}\nFull output: {log_path}")
-        failing_tests += failing_test_lines(output)
-
-    result = "failed: " + "; ".join(command for command, _outcome, _output in failures)
-    if failing_tests:
-        result += "; failing tests: " + " | ".join(failing_tests)
-    return f"{result}; full output: {log_path}", tails
-
-
-def is_stale_prose_check(command):
-    # The gate command that lists prose naming a changed symbol: a hit asks for a reading, not a code fix.
-    # A word of the command must be the script's own file.
-    return bool(shell_command_words.script_call_arguments(command, STALE_PROSE_SCRIPT))
 
 
 def failure_text(failures):
@@ -838,7 +705,7 @@ def _run_stored_gate(gate, event, hook_started):
     # Runs the gate's commands for the coder of the event, stores the coder's result in the gate and reports the run.
     budget_seconds = GATE_BUDGET_SECONDS - (time.monotonic() - hook_started)
     started = time.time()
-    failures, skipped, timed_out, not_started, _summaries = run_commands(gate, budget_seconds)
+    failures, skipped, timed_out, not_started = run_commands(gate, budget_seconds)
     seconds = round(time.time() - started)
 
     sorted_failures = sort_failures(failures, gate["repoRoot"])

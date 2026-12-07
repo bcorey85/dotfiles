@@ -7,8 +7,8 @@ import sys
 from typing import NamedTuple
 
 import check_scope
+import git_subcommand_options
 import memory_cap_scope
-import notes_only_push
 import shell_command
 import shell_expansion
 import shell_steps
@@ -88,7 +88,7 @@ def is_branch_line(line):
     """True for one plain branch name that a checked-out branch can carry: no `refs/` or `origin/` prefix, and none
     that git refuses (`HEAD`, a trailing `/`, `.` or `.lock`, `//`, a component that starts with `.` or ends in
     `.lock`)."""
-    if not notes_only_push.is_plain_name(line) or line.startswith(REMOTE_PREFIX):
+    if not git_subcommand_options.is_plain_name(line) or line.startswith(REMOTE_PREFIX):
         return False
     if line == "HEAD" or line.endswith(REFUSED_BRANCH_ENDINGS) or "//" in line:
         return False

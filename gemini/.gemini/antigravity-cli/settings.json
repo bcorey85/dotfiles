@@ -136,7 +136,8 @@
       "command(which)",
       "command(whoami)",
       "mcp(context7/query-docs)",
-      "mcp(context7/resolve-library-id)"
+      "mcp(context7/resolve-library-id)",
+      "write_file(/home/brandon/.local/state/hillclimb-reads)"
     ],
     "deny": [
       "command(chmod 777)",

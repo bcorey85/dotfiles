@@ -301,9 +301,24 @@ def _redirect_write(node, directory):
     return FileWrite(target, destination.text, directory)
 
 
+def _tee_operands(words):
+    # The words after the `tee` that this command runs, directly or through a launcher: always a suffix of `words`.
+    peeled = shell_command.command_after_wrappers(list(words))
+    if not peeled:
+        return []
+    program = os.path.basename(peeled[0])
+    if program == "tee":
+        return peeled[1:]
+    if program in shell_options.LAUNCHER_PROGRAMS:
+        return shell_command.launched_arguments(peeled[1:], "tee")
+    return []
+
+
 def _tee_writes(words, raw_words, directory):
-    positions = shell_command.tee_file_positions(words[1:])
-    return [FileWrite(words[1:][position], raw_words[1:][position], directory) for position in positions]
+    operands = _tee_operands(words)
+    raw_operands = raw_words[len(words) - len(operands):]
+    positions = shell_command.tee_file_positions(operands)
+    return [FileWrite(operands[position], raw_operands[position], directory) for position in positions]
 
 
 def ast_file_writes(command, start_dir="."):
@@ -319,8 +334,8 @@ def ast_file_writes(command, start_dir="."):
             write = _redirect_write(node, directory)
             if write:
                 out.append(write)
-        elif words and os.path.basename(words[0]) == "tee":
-            out.extend(_tee_writes(words, raw_words, directory))
+            return
+        out.extend(_tee_writes(words, raw_words, directory))
 
     _walk_scoped(root, [start_dir], False, collect)
     return out

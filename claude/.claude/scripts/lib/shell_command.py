@@ -340,6 +340,15 @@ def tee_file_operands(operands):
     return [operands[position] for position in tee_file_positions(operands)]
 
 
+def launched_arguments(launcher_arguments, program_name):
+    """The words after the first `program_name` among a launcher's words (`xargs -n 1 tee f` gives `f` for `tee`), or
+    an empty list. The launcher's own flags are not parsed, so `xargs grep tee f` reads as a `tee` of `f` too."""
+    for position, word in enumerate(launcher_arguments):
+        if os.path.basename(word) == program_name:
+            return launcher_arguments[position + 1:]
+    return []
+
+
 def command_after_wrappers(words, peel_containers=True):
     """The words of the command that a simple command finally runs, with the wrapper words, their flags and their
     values dropped: each WRAPPER_VALUE_OPTIONS word (env, sudo, timeout, setsid, detach, ...) with its flags and

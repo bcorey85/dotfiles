@@ -9,14 +9,14 @@ _HOME_PREFIXES = ("~/", "$HOME/", "${HOME}/")
 
 
 def _target_path(write):
-    # The absolute path of the write, or None when its target or folder holds an expansion the gate cannot read.
+    # The absolute path of the write, or None when its target, or the folder of a relative target, cannot be read.
     raw_target = write.raw_target
     for prefix in _HOME_PREFIXES:
         if raw_target.startswith(prefix):
             return os.path.realpath(os.path.join(os.path.expanduser("~"), raw_target[len(prefix):]))
     if shell_directory.UNREAD_FOLDER.search(raw_target):
         return None
-    if bash_ast.UNREAD_DIRECTORY in write.directory:
+    if not os.path.isabs(write.target) and bash_ast.UNREAD_DIRECTORY in write.directory:
         return None
     return os.path.realpath(os.path.join(write.directory, write.target))
 

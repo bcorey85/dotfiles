@@ -38,7 +38,7 @@ from code_run_names import (
     WAIT_SCRIPT,
     review_start_flags,
 )
-from shell_command import tee_file_operands
+from shell_command import LAUNCHER_PROGRAMS, launched_arguments, tee_file_operands
 from shell_command_words import command_call_arguments, script_call_arguments, unquoted_word, variable_assignments
 from shell_expansion import redirect_target_words
 from shell_statements import shell_code
@@ -121,6 +121,10 @@ def writes_stop_file(command):
     targets = [unquoted_word(word) for word in redirect_target_words(code)]
     for operands in command_call_arguments(command, "tee"):
         targets += tee_file_operands(operands)
+    for launcher in LAUNCHER_PROGRAMS:
+        for launcher_words in command_call_arguments(command, launcher):
+            operands = launched_arguments(launcher_words, "tee")
+            targets += tee_file_operands(operands)
     return any(is_stop_target(target, assigned) for target in targets)
 
 

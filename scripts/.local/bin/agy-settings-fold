@@ -40,7 +40,25 @@ merged="$(jq --slurp --arg home "$HOME" '
         | if $rules == [] then $settings | del(.permissions[$list]) else $settings | .permissions[$list] = $rules end)
 ' "$REPO_FILE" "$LIVE_FILE")"
 
+leftover_paths="$(jq -r --arg home "$HOME" '.. | strings | select(contains($home))' <<< "$merged")"
+if [ -n "$leftover_paths" ]; then
+    while IFS= read -r leftover; do
+        print_error "settings value names \$HOME, not folded: $leftover"
+    done <<< "$leftover_paths"
+    exit 1
+fi
+
+dropped_rules="$(jq --slurp -r --arg home "$HOME" '
+    [.[] | (.permissions.allow, .permissions.deny, .permissions.ask) | select(. != null) | .[] | select(contains($home))]
+    | unique | .[]
+' "$REPO_FILE" "$LIVE_FILE")"
+
 printf '%s\n' "$merged" > "$REPO_FILE"
+while IFS= read -r dropped; do
+    if [ -n "$dropped" ]; then
+        print_info "dropped (names \$HOME): $dropped"
+    fi
+done <<< "$dropped_rules"
 mv "$LIVE_FILE" "$LIVE_FILE.backup.$(date +%Y%m%d_%H%M%S)"
 stow -d "$DOTFILES_DIR" -t "$HOME" -R gemini
 print_success "agy settings.json folded and re-linked; review the diff in $DOTFILES_DIR"

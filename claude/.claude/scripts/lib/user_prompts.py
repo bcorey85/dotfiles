@@ -7,6 +7,7 @@ hook itself."""
 import re
 
 import script_utils
+from shell_command_words import command_call_arguments
 
 # Text inside a typed prompt that the user did not write: a paste, and a reminder the harness appends.
 NOT_USER_WORDS = re.compile(r"<(pasted_content|system-reminder)\b.*?</\1[^>]*>", re.S | re.I)
@@ -15,10 +16,9 @@ ECHO_PREFIXES = ("<bash-input>", "<bash-stdout>", "<bash-stderr>", "<local-comma
 # Records a user prompt never is: the echoes, a peer session's message and a task notification (old forms).
 NOT_TYPED_PREFIXES = (*ECHO_PREFIXES, "<cross-session-message", "Another Claude session sent a message",
                         "<task-notification>")
-# A Bash command that starts or prompts a herdr lane; closing one is no start.
-HERDR_LANE_START = re.compile(r"\bherdr-(?:worktree|phase-change)(?![\w-])"
-                              r"|\bherdr-lane-resume(?![\w-])(?!\s+--close)"
-                              r"|\bherdr\s+agent\s+prompt\b")
+LANE_START_SCRIPTS = ("herdr-worktree", "herdr-phase-change", "herdr-lane-resume")
+# A call with one of these starts no lane: it prints help, closes one or records a new owner.
+NO_START_OPTIONS = {"--help", "-h", "--close", "--reown"}
 
 
 def prompt_text(record):
@@ -61,12 +61,26 @@ def _record_blocks(record):
     return [block for block in content if isinstance(block, dict)]
 
 
+def starts_herdr_lane(command):
+    """Whether a Bash command runs a call that starts or prompts a herdr lane."""
+    # Every Bash command of a session comes through here, so most skip the shell parse.
+    if "herdr" not in command:
+        return False
+    lane_calls = []
+    for script in LANE_START_SCRIPTS:
+        lane_calls += command_call_arguments(command, script)
+    for arguments in command_call_arguments(command, "herdr"):
+        if arguments[:2] == ["agent", "prompt"]:
+            lane_calls.append(arguments)
+    return any(NO_START_OPTIONS.isdisjoint(arguments) for arguments in lane_calls)
+
+
 def hands_off(block):
     """Whether a tool_use block messages a peer session or starts a herdr lane: its reply starts a later turn."""
     if block.get("name") == "SendMessage":
         return True
     command = (block.get("input") or {}).get("command")
-    return block.get("name") == "Bash" and isinstance(command, str) and bool(HERDR_LANE_START.search(command))
+    return block.get("name") == "Bash" and isinstance(command, str) and starts_herdr_lane(command)
 
 
 class TurnHandOffs:

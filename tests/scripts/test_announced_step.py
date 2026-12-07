@@ -97,13 +97,12 @@ class AnnouncedStepTest(unittest.TestCase):
     def test_second_stop_in_a_row_passes(self):
         self.assert_passes("Next I'll look at the reviewer nits.", stop_hook_active=True)
 
-    def test_incident_progress_line_after_a_background_launch_passes(self):
-        self.assert_passes("Next queue item: a new agent is working on it.", transcript_path=self.write_turn())
+    def test_a_promise_passes_while_background_work_is_open(self):
+        for message in ("I'll fix the parser.", "On it now.", "Next queue item: a new agent is working on it."):
+            with self.subTest(message=message):
+                self.assert_passes(message, transcript_path=self.write_turn())
 
-    def test_on_it_now_after_a_background_launch_passes(self):
-        self.assert_passes("On it now.", transcript_path=self.write_turn())
-
-    def test_progress_line_after_an_agent_call_with_no_background_key_passes(self):
+    def test_a_promise_passes_while_an_agent_call_with_no_background_key_is_open(self):
         transcript = self.write_turn(plain_agent_only=True)
         self.assert_passes("Next queue item: a new agent is working on it.", transcript_path=transcript)
 
@@ -112,15 +111,6 @@ class AnnouncedStepTest(unittest.TestCase):
 
     def test_progress_line_in_a_turn_with_no_launch_blocks(self):
         self.assert_blocks("Starting it now.", transcript_path=self.write_turn(launches=False))
-
-    def test_report_step_on_background_work_passes_after_a_launch_and_blocks_without_one(self):
-        messages = ("I'll bring back the ranked list from the three scouts.",
-                    "I will summarize the findings of the agents.",
-                    "I'll collect and compile the results.")
-        for message in messages:
-            with self.subTest(message=message):
-                self.assert_passes(message, transcript_path=self.write_turn())
-                self.assert_blocks(message, transcript_path=self.write_turn(launches=False))
 
     def test_draft_blocks_with_first_person_promises_pass(self):
         messages = ("Here is the reply to send:\n```\nI am fixing the parser.\n```\nSend it as is.",
@@ -243,7 +233,7 @@ class AnnouncedStepTest(unittest.TestCase):
     def test_subagent_stop_passes(self):
         self.assert_passes("Next I'll look at the reviewer nits.", event="SubagentStop")
 
-    def test_forked_skill_launch_passes_report_promise_and_blocks_without_launch(self):
+    def test_a_promise_passes_while_a_forked_skill_is_open(self):
         records = [
             {"type": "user", "message": {"role": "user", "content": "run /code"}},
             {"type": "assistant", "message": {"role": "assistant", "content": [
@@ -280,9 +270,15 @@ class AnnouncedStepTest(unittest.TestCase):
         }
         blocking_rows = {
             "herdr-lane-resume --close": [turn_start("ls"), bash("herdr-lane-resume --close lane")],
-            "herdr-worktree-prune": [turn_start("ls"), bash("herdr-worktree-prune --apply")],
+            "herdr-lane-resume --reown": [turn_start("ls"), bash("herdr-lane-resume --reown lane session")],
+            "herdr-worktree-prune": [turn_start("ls"),bash("herdr-worktree-prune --apply")],
             "herdr-worktree-watch": [turn_start("ls"), bash("herdr-worktree-watch")],
             "SendMessage in an earlier turn": [turn_start("ls"), send_message, turn_start("pwd")],
+            "rg for a lane script": [turn_start("ls"), bash("rg herdr-worktree docs/")],
+            "cat of a lane script": [turn_start("ls"), bash("cat ~/.local/bin/herdr-phase-change")],
+            "echo of a lane prompt": [turn_start("ls"), bash('echo "run herdr agent prompt later"')],
+            "close after the lane name": [turn_start("ls"), bash("herdr-lane-resume lane --close")],
+            "lane script help": [turn_start("ls"), bash("herdr-worktree --help")],
         }
         message = "I'll fix the parser."
         for expect_pass, rows in ((True, passing_rows), (False, blocking_rows)):
@@ -295,9 +291,26 @@ class AnnouncedStepTest(unittest.TestCase):
                     else:
                         self.assert_blocks(message, transcript_path=transcript)
 
-    def test_background_bash_build_passes_and_blocks_without_launch(self):
-        self.assert_passes("I'm building the app.", transcript_path=self.write_turn())
-        self.assert_blocks("I'm building the app.", transcript_path=self.write_turn(launches=False))
+    def test_a_launch_from_an_earlier_turn_excuses_a_promise_only_until_it_reports(self):
+        launch_then_new_turn = [
+            {"type": "user", "message": {"role": "user", "content": "run the tests"}},
+            {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": "tu-bg", "name": "Bash",
+                 "input": {"command": "make test", "run_in_background": True}}]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "tu-bg", "content": "started"}]},
+             "toolUseResult": {"backgroundTaskId": "bg-1"}},
+            {"type": "user", "message": {"role": "user", "content": "and the parser?"}},
+        ]
+        notification = {"type": "user", "origin": {"kind": "task-notification"}, "message": {
+            "role": "user", "content": "<task-notification>\n<task-id>bg-1</task-id>\n"
+                                       "<tool-use-id>tu-bg</tool-use-id>\n</task-notification>"}}
+        transcript = self.tmp / "earlier_launch.jsonl"
+        transcript.write_text("".join(json.dumps(entry) + "\n" for entry in launch_then_new_turn))
+        self.assert_passes("I'll fix the parser.", transcript_path=transcript)
+        reported = [*launch_then_new_turn, notification]
+        transcript.write_text("".join(json.dumps(entry) + "\n" for entry in reported))
+        self.assert_blocks("I'll fix the parser.", transcript_path=transcript)
 
     def test_proposed_plan_asking_for_go_ahead_passes_and_without_ask_blocks(self):
         plan = "1. I'll add the parser.\n2. I'll wire the hook.\n3. I'll run the tests.\n\nSay go and I'll start."

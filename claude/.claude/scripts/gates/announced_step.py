@@ -26,7 +26,7 @@ A sentence is no announcement when it also:
 - negates each of its first-person announcements in an allowed form, and holds no progress form: at most one start
   word (`start`, `begin`, `do`, `launch`, `open`, `run`, `touch`, `take`, `send`, `make`) then `no`, `nothing` or
   `none` ("I'm starting no lane", "I'll start nothing"), or `not` then a start word or `act` ("I will not act on
-  it"). No idiom word (`NEGATION_IDIOM`: `but`, `except`, `more`, `than`, `yet`, `for now` and the like) comes
+  it"). No idiom word (`NEGATION_IDIOM_ANYWHERE`:`but`, `except`, `more`, `than`, `yet`, `for now` and the like) comes
   anywhere after the announcement, and the text after it holds no clause join (`and`, `but`, `then`, `or`, `so`,
   `while`, `before`, `instead`, `,`, `;`, `:`, an em or en dash or `--`). Every other negation blocks.
 
@@ -51,7 +51,7 @@ FIRST_PERSON_ANNOUNCEMENT = re.compile(
     r"\b(?:I(?:'|\N{RIGHT SINGLE QUOTATION MARK})ll|I\s+will|I(?:'|\N{RIGHT SINGLE QUOTATION MARK})m\s+"
     + _ANNOUNCED_ACTION + r"|I\s+am\s+" + _ANNOUNCED_ACTION + r")\b",
     re.IGNORECASE)
-# A progress line with no first-person subject: it passes when the turn launched background work.
+# A progress line with no first-person subject.
 PROGRESS_ANNOUNCEMENT = re.compile(
     r"\b(?:starting\s+(?:it|that|this|on\s+it|work)\s+now|on\s+it\s+now|working\s+on\s+it)\b", re.IGNORECASE)
 ANNOUNCEMENT = re.compile(FIRST_PERSON_ANNOUNCEMENT.pattern + "|" + PROGRESS_ANNOUNCEMENT.pattern, re.IGNORECASE)

@@ -12,13 +12,13 @@ Every row carries the `run_id` of one run and a `kind`:
             text), runs_tests, scope (its lib/check_scope.py scope; a test step with scope "targeted"
             voids the receipt).
   finished  ts, result (full_check's result string), exit (of the whole command), timed_out, ci (the repo leaves its
-            full suite to CI, or a caller ruled a CI run the test gate), satisfied (the run met the full check this
-            phase owes: the command exited 0, there was no command to run, or a caller ruled a CI run the test gate
+            full suite to CI, or a caller's CI gate stood: full_check.standing_gate), satisfied (the run met the full
+            check this phase owes: the command exited 0, there was no command to run, or a caller's CI gate stood
             (`not run (CI gate: <run>)`, only when lib/ci_run.py finds that the run verifies the tree; else
             `...; not verified: <reason>` and unsatisfied), or a caller or the suites-on-GitHub setting turned the check
             off (`not run (skipped by the caller)`, `not run (skipped by the suites-on-GitHub setting)`); a runner
             summary that reports failures voids an exit 0),
-            ci_gate (present, true, only on a run a caller ruled a CI run the test gate),
+            ci_gate (present, true, only on a run where a caller's CI gate stood: full_check.standing_gate),
             skipped (present, true, only on a run the caller or the setting turned off; the review loop
             (review_driver, review_core) alone accepts such a receipt, so every other reader treats it as not run:
             SKIPPED_PROBLEM), skipped_by (`setting` on a

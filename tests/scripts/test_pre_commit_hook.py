@@ -125,6 +125,24 @@ class PreCommitHookTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("bin/test_demo_reader.py:2", result.stdout)
 
+    def run_hook_after_deleting_demo_tool(self, caller_text):
+        self.install_checker(0)
+        self.stage("bin/demo_tool.py", "print('demo')\n")
+        self.stage("bin/report.py", caller_text)
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "seed")
+        self.git("rm", "-q", "bin/demo_tool.py")
+        env = {**os.environ, "AGENT_EVALS_DIR": str(self.evals), "CALLERS_ROOTS": str(self.evals)}
+        return subprocess.run([HOOK], cwd=self.repo, env=env, capture_output=True, text=True)
+
+    def test_deleting_a_script_another_file_still_imports_or_runs_is_refused_naming_each_caller(self):
+        forms = ("import demo_tool", "import os, demo_tool", "from demo_tool import run",
+                 'importlib.import_module("demo_tool")', "python3 -m demo_tool", "bin/demo_tool")
+        result = self.run_hook_after_deleting_demo_tool("".join(f"{form}\n" for form in forms))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for number, form in enumerate(forms, start=1):
+            with self.subTest(form=form):
+                self.assertIn(f"bin/report.py:{number}", result.stdout)
+
     def test_missing_checker_still_refuses_toolkit_path_without_change_file(self):
         self.stage(TOOLKIT_FILES[0])
         self.assertEqual(self.run_hook().returncode, 1)

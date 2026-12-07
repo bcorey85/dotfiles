@@ -27,9 +27,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from suite_receipts import (
-    RECEIPTS_FILE,
     ReceiptError,
-    ReceiptRowError,
     git_succeeds,
     is_green,
     latest_suite_receipt,
@@ -37,8 +35,6 @@ from suite_receipts import (
     suite_receipts_file,
     work_tree_hash,
 )
-
-__all__ = ["RECEIPTS_FILE", "ReceiptError", "ReceiptRowError", "is_green", "latest_suite_receipt", "work_tree_hash"]
 
 EXIT_SKIP = 0
 EXIT_RERUN = 1

@@ -7,7 +7,7 @@ description: "Every toolkit change, newest week first, in the Keep a Changelog g
 
 # Changelog
 
-1524 changes
+1525 changes
 
 Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog groups: Added (a new agent, skill, script or hook), Changed (a behavior change to an existing one), Removed (deleted), Fixed (a defect repaired), Security and Deprecated. A line that starts with Regression: is a fix for a bug that an earlier change caused. A line that ends with (reverted by ...) was undone by the change named there.
 
@@ -106,6 +106,7 @@ Changes to the Claude Code toolkit, newest week first, in the Keep a Changelog g
 ### Fixed
 
 * [Memory-cap rewrite caps every plain test step in a chained command](notes/2026-12-06-memory-cap-rewrite-caps-every-plain-test-step-in-a.md) [script/memory-cap-scope, script/inline-interpreter-hint] The memory-cap hook now adds the cap in front of each plain test step of a chained, looped, piped or multi-line command, in place of denying the whole call.
+* [Hillclimb reader-brief drops --quote heredoc and agy settings allows hillclimb tools](notes/2026-12-06-hillclimb-reader-brief-drops-quote-heredoc-and-agy.md) [skill/hillclimb] Switches hillclimb reader-brief next --quote from a heredoc to an inline argument so agy prefix-allow matches, and allows the remaining hillclimb tools in agy settings.json.
 * [review_driver resolves or refuses the plan path as the run starts](notes/2026-12-06-review-driver-resolves-or-refuses-the-plan-path-as.md) [script/review-core] review_driver reads the plan through review_launch.launch_plan once, inside the launch error guard, so a bad plan path stops the run with the launch error.
 * [review_core reads renamed files as plain paths](notes/2026-12-06-review-core-reads-renamed-files-as-plain-paths.md) [script/review-core] review_core reads the changed files through review_loop_plan.base_scope and review_loop_scope_guard.paths_differing_from_head, which pass --no-renames -z, so a renamed file reads as a delete and an add with plain paths.
 * [review_core applies an ask accepted after the round cap](notes/2026-12-06-review-core-applies-an-ask-accepted-after-the.md) [script/review-core] An ask accepted after the loop stopped at its round cap now runs the fix pass, then stops again as max_rounds_reached; an accept after any other stop is only recorded.

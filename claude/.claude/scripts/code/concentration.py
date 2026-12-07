@@ -15,7 +15,8 @@ adds are over 40% of that total, the line ends with `OVERSIZED: new <part> files
 part, docs first; otherwise with `No part over 40%.` Lines added to a file that already exists never make a part
 oversized.
 
-Then the churn lines of `fix_churn.py` for the files the branch touches: fix commits per file in the last 90 days.
+Then the churn lines of `fix_churn.py` for the files the branch touches: fix commits per file in the last 90 days, for
+the files the gate counts.
 
   concentration.py churn [<path>...]   only the churn lines: for the given paths, or with none for the repo's files
                                        with 5 or more fix commits. Prints that no file qualifies when none does.
@@ -28,7 +29,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 from fix_churn import COLLAPSE_THRESHOLD, churn_summary, fix_commit_counts
 from numstat import added_lines_by_group, changed_lines_by_path
 from script_utils import git_output, rounded_percent
-from source_paths import is_counted_source, is_doc_path, is_test_path, is_uncounted_path, module_of
+from source_paths import is_doc_path, is_gate_counted, is_test_path, is_uncounted_path, module_of
 
 MODULE_TRIGGER_LINES = 100
 BRANCH_TRIGGER_LINES = 300
@@ -41,12 +42,6 @@ RUST_MOD_COMMON = re.compile(r"\bmod\s+common\s*;")
 SPLIT_PARTS = ("docs", "tests", "code")
 OVERSIZED_PARTS = ("docs", "tests")
 USAGE = "usage: concentration.py <base-sha>\n       concentration.py churn [<path>...]"
-
-
-def is_gate_counted(path):
-    # Source the gate counts: no test, lockfile or generated file, and nothing under a docs folder (plans, ADRs).
-    folders = pathlib.PurePosixPath(path).parts[:-1]
-    return is_counted_source(path) and "docs" not in folders
 
 
 def concentration_gate(repo_dir, base):

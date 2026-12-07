@@ -145,6 +145,12 @@ def is_counted_source(path):
     return not is_test_path(path) and not is_uncounted_path(path)
 
 
+def is_gate_counted(path):
+    # Source the concentration gate and fix churn count: counted source outside any docs folder (plans, ADRs).
+    folders = pathlib.PurePosixPath(path).parts[:-1]
+    return is_counted_source(path) and "docs" not in folders
+
+
 # A change that adds this many lines to files that count toward size (`counts_toward_size`) is large: it gets the
 # structure pass.
 LARGE_ADDED_LINES = 40

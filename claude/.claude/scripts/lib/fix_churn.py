@@ -8,7 +8,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
 from script_utils import git_output, repo_root
-from source_paths import module_of
+from source_paths import is_gate_counted, module_of
 
 CHURN_WINDOW_DAYS = 90
 DEFAULT_SINCE = f"{CHURN_WINDOW_DAYS} days ago"
@@ -19,8 +19,8 @@ COMMIT_START = "\x1e"
 
 
 def fix_commit_counts(repo_dir, paths=()):
-    """{path: fix commits in the default window} for the files under `paths` (the whole repo when empty) that still
-    exist, or None when git cannot read the log."""
+    """{path: fix commits in the default window} for the gate-counted files under `paths` (the whole repo when empty)
+    that still exist, or None when git cannot read the log."""
     args = ["log", "--no-merges", f"--since={DEFAULT_SINCE}", f"--format={COMMIT_START}%s", "--name-only"]
     if paths:
         args += ["--", *paths]
@@ -35,7 +35,7 @@ def fix_commit_counts(repo_dir, paths=()):
         if not lines or not FIX_SUBJECT.search(lines[0]):
             continue
         for file_path in set(lines[1:]):
-            if (work_tree / file_path).exists():
+            if is_gate_counted(file_path) and (work_tree / file_path).exists():
                 counts[file_path] = counts.get(file_path, 0) + 1
     return counts
 

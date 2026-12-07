@@ -55,6 +55,26 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertEqual(honest.returncode, 0, honest.stdout + honest.stderr)
         self.assertEqual(false.returncode, 1, false.stdout + false.stderr)
 
+    def check_reuse_line(self, search_part):
+        self.plan.write_text(f"# Spec\n\n## Reuse Map\n\n- New `to_plain_text`: none listed.{search_part}\n")
+        return self.run_plan_check("check", str(self.plan))
+
+    def test_check_never_runs_another_program_named_by_a_reuse_map_search(self):
+        marker = self.folder / "ran"
+        script = self.folder / "run.sh"
+        script.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+        script.chmod(0o755)
+        (self.folder / "flatten.py").write_text("markdown\n")
+        searches = ((f"{script} markdown", 0), (f"rg markdown; {script}", 0), (f"rg --pre {script} markdown", 0),
+                    ("rg -z markdown", 1))
+
+        for command, claimed_hits in searches:
+            with self.subTest(command):
+                done = self.check_reuse_line(f" Searched: `{command}` → {claimed_hits} hits")
+
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertFalse(marker.exists())
+
     def test_owner_prints_the_owner_of_the_ticket_beside_the_plan_as_json(self):
         ticket = self.folder / "00-ticket.md"
         ticket.write_text("# T-1: Thing\n\n## Background\n\nWords.\n")

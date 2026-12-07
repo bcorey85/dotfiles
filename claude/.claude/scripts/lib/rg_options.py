@@ -41,8 +41,9 @@ VALUE_LONG_OPTIONS = {
     "--sortr",
     "--generate",
 }
-PATTERN_SHORT_OPTIONS = set("ef")
-PATTERN_LONG_OPTIONS = {"--regexp", "--file"}
+REGEXP_OPTIONS = frozenset({"-e", "--regexp"})
+FILE_OPTIONS = frozenset({"-f", "--file"})
+PATTERN_OPTIONS = REGEXP_OPTIONS | FILE_OPTIONS
 # Options that make rg run another program: a preprocessor, a hostname command or a decompressor.
 PROGRAM_OPTIONS = frozenset({"--pre", "--pre-glob", "--hostname-bin", "--search-zip", "-z"})
 
@@ -90,7 +91,7 @@ def short_cluster_options(word, arguments, index):
     return options, index
 
 
-def parse_arguments(arguments):
+def parse_rg_arguments(arguments):
     """Split the words after `rg` into options (with their values) and operands. Words after `--` are operands."""
     options = []
     operands = []

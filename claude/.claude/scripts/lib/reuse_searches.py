@@ -16,30 +16,28 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
 import script_utils
-from rg_options import PROGRAM_OPTIONS, parse_arguments
+from rg_options import FILE_OPTIONS, PROGRAM_OPTIONS, REGEXP_OPTIONS, parse_rg_arguments
 from shell_command import resolved_command_words
 
 REUSE_MAP_HEADING = "Reuse Map"
 NEW_UNIT_LINE = re.compile(r"^\s*[-*]\s+New\s+`([^`]+)`")
 SEARCH_LINE = re.compile(r"Searched:\s*`([^`]+)`\s*(?:→|->)\s*(\d+)\s+hits?\b")
 SEARCH_FORM = "- New `<name>`: <why>. Searched: `rg <args>` → <N> hits"
-REGEXP_OPTIONS = frozenset({"-e", "--regexp"})
-FILE_OPTIONS = frozenset({"-f", "--file"})
 SEARCH_TIMEOUT_SECONDS = 60
 
 
 def pattern_file_lines(file_name, repo_dir):
-    """The patterns a `-f` file holds, one per line; none when the file cannot be read (rg then fails the rerun)."""
+    """The patterns a `-f` file holds, one per line, or an error text when the file cannot be read."""
     try:
         text = (repo_dir / file_name).read_text()
-    except (OSError, UnicodeDecodeError):
-        return []
+    except (OSError, UnicodeDecodeError) as error:
+        return f"the pattern file `{file_name}` cannot be read: {error}"
     return [line for line in text.splitlines() if line]
 
 
 def search_patterns(words, repo_dir):
-    """The pattern words of an `rg` call: every -e and -f pattern, else the first operand."""
-    parsed = parse_arguments(words[1:])
+    """The pattern words of an `rg` call (every -e and -f pattern, else the first operand), or an error text."""
+    parsed = parse_rg_arguments(words[1:])
     patterns = []
     has_pattern_option = False
     for option in parsed.options:
@@ -50,7 +48,10 @@ def search_patterns(words, repo_dir):
         elif option.name in FILE_OPTIONS:
             has_pattern_option = True
             if option.value is not None:
-                patterns.extend(pattern_file_lines(option.value, repo_dir))
+                file_patterns = pattern_file_lines(option.value, repo_dir)
+                if isinstance(file_patterns, str):
+                    return file_patterns
+                patterns.extend(file_patterns)
     if has_pattern_option:
         return patterns
     return parsed.operands[:1]
@@ -58,7 +59,7 @@ def search_patterns(words, repo_dir):
 
 def program_option(words):
     """The first option of an `rg` call that runs another program, or None."""
-    for option in parse_arguments(words[1:]).options:
+    for option in parse_rg_arguments(words[1:]).options:
         if option.name in PROGRAM_OPTIONS:
             return option.name
     return None
@@ -109,6 +110,8 @@ def search_failure(name, line, repo_dir, plan_rel):
     if banned is not None:
         return f"New unit `{name}`: the search may not run another program (`{banned}`)."
     patterns = search_patterns(words, repo_dir)
+    if isinstance(patterns, str):
+        return f"New unit `{name}`: {patterns}"
     if not patterns or all(name.lower() in pattern.lower() for pattern in patterns):
         return f"New unit `{name}`: search by what the unit does, not only by its name: `{command_text}`."
 

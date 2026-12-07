@@ -21,12 +21,7 @@ import sys
 _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
-from rg_options import (
-    PATTERN_LONG_OPTIONS,
-    PATTERN_SHORT_OPTIONS,
-    VALUE_LONG_OPTIONS,
-    VALUE_SHORT_OPTIONS,
-)
+from rg_options import PATTERN_OPTIONS, parse_rg_arguments
 from shell_command import (
     split_command_steps,
     without_assignments,
@@ -51,35 +46,11 @@ def is_rg(word):
 
 def positional_count_and_flags(arguments):
     """(positional words, whether -e/-f/--regexp/--file gave the pattern, whether a no-search option is present)."""
-    positionals = []
-    has_pattern_option = False
-    has_no_search = False
-    index = 0
-    while index < len(arguments):
-        word = arguments[index]
-        index += 1
-        if word == "--":
-            positionals.extend(arguments[index:])
-            break
-        if word.split("=", 1)[0] in NO_SEARCH_OPTIONS:
-            has_no_search = True
-        if word.startswith("--"):
-            name = word.split("=", 1)[0]
-            has_pattern_option = has_pattern_option or name in PATTERN_LONG_OPTIONS
-            if "=" not in word and name in VALUE_LONG_OPTIONS:
-                index += 1
-            continue
-        if word.startswith("-") and len(word) > 1:
-            for position, letter in enumerate(word[1:], start=1):
-                if letter not in VALUE_SHORT_OPTIONS:
-                    continue
-                has_pattern_option = has_pattern_option or letter in PATTERN_SHORT_OPTIONS
-                if position == len(word) - 1:
-                    index += 1
-                break
-            continue
-        positionals.append(word)
-    return positionals, has_pattern_option, has_no_search
+    parsed = parse_rg_arguments(arguments)
+    names = {option.name for option in parsed.options}
+    has_pattern_option = bool(names & PATTERN_OPTIONS)
+    has_no_search = bool(names & NO_SEARCH_OPTIONS)
+    return parsed.operands, has_pattern_option, has_no_search
 
 
 def rg_without_path(words):

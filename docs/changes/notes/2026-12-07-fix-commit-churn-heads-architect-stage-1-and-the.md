@@ -16,7 +16,7 @@ queue: "183"
 
 ## Change
 
-The fix-commit counter moves from agent-evals' tao_scoreboard.py into dotfiles `claude/.claude/scripts/lib/fix_churn.py` (one counter; the scoreboard patch imports it). `concentration.py churn [paths]` prints the churn lines: given paths, or the repo's files with 5 or more fix commits. `concentration.py <base>` adds the churn of the branch's files. Eng-spec phase 4 runs `concentration.py churn` and puts its output first in the Stage 1 prompt; `review_loop_plan.churn_block` puts the churn of the files under review first in each code-reviewer prompt. A file at 5 or more names its Collapse pass command, and the header says a change to it weighs a Collapse pass against one more patch, so no architect or reviewer prose was added.
+The fix-commit counter moves from agent-evals' tao_scoreboard.py into dotfiles `claude/.claude/scripts/lib/fix_churn.py` (one counter; the scoreboard patch imports it). `concentration.py churn [paths]` prints the churn lines: given paths, or the repo's files with 5 or more fix commits. Only files the concentration gate counts appear: no tests, lockfiles, generated files or docs folders. `concentration.py <base>` adds the churn of the branch's files. Eng-spec phase 4 runs `concentration.py churn` and puts its output first in the Stage 1 prompt; `review_loop_plan.churn_block` puts the churn of the files under review first in each code-reviewer prompt. A file at 5 or more names its Collapse pass command, and the header says a change to it weighs a Collapse pass against one more patch, so no architect or reviewer prose was added.
 
 ## Evidence
 

@@ -3,7 +3,12 @@ how `checkout`, `switch` and `restore` options take their values, and `--pathspe
 checkout, restore and commit), and the `refspecs_without_tag_pairs` push helper. The git discipline gate (which
 imports the refspec helper) and git_destructive_calls.py import them from here. git's own
 options before the subcommand live in shell_command.git_options."""
+import re
+
 from shell_command import flags_before_value, is_long_prefix, is_short_cluster
+
+# A remote or branch name with no mark a shell, a glob or a refspec reads: no `+`, `*`, `$`, `:` or `{`.
+PLAIN_NAME = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]*")
 
 PROTECTED_BRANCHES = {"main", "master"}
 # Every value git reads as false for a boolean setting; the config values are already lowercased.
@@ -75,3 +80,10 @@ def refspecs_without_tag_pairs(refspecs):
         kept.append(refspecs[index])
         index += 1
     return kept
+
+
+def is_plain_name(name):
+    """True for a remote or branch name made of plain characters, outside `refs/` and with no `..`."""
+    if PLAIN_NAME.fullmatch(name) is None:
+        return False
+    return not name.startswith("refs/") and ".." not in name

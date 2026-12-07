@@ -1,6 +1,6 @@
 """merge_gate_paths.py: which diffs may land on master with no user step. Owner of the landable-path list
-(`.claude/merge-gate-paths`, read from a committed revision) and of the files and names that always go to the user;
-keeps a copy of the pre-commit rule-prose pattern.
+(`.claude/merge-gate-paths`, read from a committed revision), of the files and names that always go to the user, and
+of the rule-prose pattern.
 
 Usage: merge_gate_paths.py check [<file>]
   Checks the list file (default `<repo top of cwd>/.claude/merge-gate-paths`). Exit 0 when every entry is good; exit 1

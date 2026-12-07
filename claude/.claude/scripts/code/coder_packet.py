@@ -267,8 +267,8 @@ testing_range = plan_format.test_strategy_range(plan_file_lines)
 if testing_range is not None:
     testing_start, testing_end = testing_range
     plan_ranges.append(f"- {plan_path} lines {testing_start + 1}-{testing_end} (Testing Strategy)")
-criteria = plan.parent / plan_format.CRITERIA_FILE_NAME
-if criteria.is_file():
+criteria = plan_format.PlanFolder.of(plan).criteria
+if criteria is not None:
     plan_ranges.append(f"- {display_path(criteria, repository_root)} (the requirements list)")
 
 gate_path = coder_gate.gate_path(repository_root)

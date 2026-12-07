@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-Dead code is deleted: hand-back rows with no reader, the old round planner, the full_check re-export block, and fallbacks for trees that are always written. The driver passes its run options once. Reviewer, fixer and ask-ruler prompt text moves from review_driver.py to review_loop_plan.py, its named owner. The /fix escape and reply commands move from review_core.py to review/fix_loop_end.py with the same arguments and output; its main loads, saves and prints the state once. /fix's SKILL.md names the new script.
+Dead code is deleted: hand-back rows with no reader, the old round planner, the full_check re-export block, and fallbacks for trees that are always written. The driver passes its run options once. Reviewer, fixer and ask-ruler prompt text moves from review_driver.py to review_loop_plan.py, its named owner. The /fix escape and reply commands move from review_core.py to review/fix_loop_end.py with the same arguments and output; its main loads, saves and prints the state once. run_fix_step reads agents_dir from opts only, and the verifier reads its role body through review_loop_plan.role_body. /fix's SKILL.md names the new script.
 
 ## Evidence
 

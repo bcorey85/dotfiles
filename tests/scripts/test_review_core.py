@@ -759,6 +759,24 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertIn(f"On src/App.tsx: {review_loop_plan.LENS_B}", inputs_lens)
         self.assertIn(f"On every other file: {review_loop_plan.BACKEND_LENS_B}", inputs_lens)
 
+    def test_mostly_ui_mixed_change_names_the_backend_file_with_the_backend_lens(self):
+        committed = {"src/App.tsx": "export const A = 1;\n", "src/Button.tsx": "export const B = 2;\n"}
+        root, repo = self.make_repo(committed)
+        write_text(os.path.join(repo, "src", "App.tsx"), "export const A = 1;\n" + "// note\n" * 6)
+        write_text(os.path.join(repo, "src", "Button.tsx"), "export const B = 2;\n" + "// note\n" * 6)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n" + "# note\n" * 6)
+        state = os.path.join(root, "state.json")
+        _, out, _ = run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
+        lenses = out["next"]["lenses"]
+        state_lens = lenses["code-reviewer@mixed-state"]
+        self.assertIn(f"On app.py: {review_loop_plan.BACKEND_LENS_A}", state_lens)
+        self.assertIn(f"On every other file: {review_loop_plan.LENS_A}", state_lens)
+        inputs_lens = lenses["code-reviewer@mixed-inputs"]
+        self.assertIn(f"On app.py: {review_loop_plan.BACKEND_LENS_B}", inputs_lens)
+        self.assertIn(f"On every other file: {review_loop_plan.LENS_B}", inputs_lens)
+        for ui_path in committed:
+            self.assertNotIn(ui_path, state_lens + inputs_lens)
+
     def test_changed_test_file_adds_the_test_reviewer(self):
         root, repo = self.make_repo({"tests/test_app.py": "def test_add():\n    pass\n"})
         write_text(os.path.join(repo, "tests", "test_app.py"), "def test_add():\n    assert True\n")

@@ -250,8 +250,8 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         with mock.patch.object(driver, "invoke_harness", return_value="done") as harness_call, \
                 mock.patch.object(driver, "format_review_files"), \
                 mock.patch.object(driver, "run_core", return_value=(0, {"next": {}})):
-            driver.run_fix_step("claude", repo, action, {}, root, os.path.join(root, "state.json"),
-                                os.path.join(root, "agents"))
+            driver.run_fix_step("claude", repo, action, {"agents_dir": os.path.join(root, "agents")}, root,
+                                os.path.join(root, "state.json"))
 
         prompt = harness_call.call_args.args[2]
         self.assertIn(log_file, prompt)

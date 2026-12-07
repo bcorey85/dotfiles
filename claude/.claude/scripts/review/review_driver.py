@@ -215,8 +215,9 @@ def exit_if_checkout_held(repo):
         sys.exit(holder_refusal)
 
 
-def run_fix_step(harness, repo, action, opts, tmpdir, state_path, agents_dir):
+def run_fix_step(harness, repo, action, opts, tmpdir, state_path):
     """One fix pass: on the round's fix findings, or on a fix_checks action on the failing check's output."""
+    agents_dir = opts.get("agents_dir")
     fixes = action.get("fixes", [])
     check = action.get("check") or {}
     issues = [review_loop_plan.finding_text(finding) for finding in fixes] or [
@@ -404,7 +405,7 @@ def drive_review(
                 if action["action"] == "ask" and all(ask["id"] in user_asks for ask in action["asks"]):
                     return action
             elif kind in ("fix", "fix_checks"):
-                action = run_fix_step(harness, repo, action, opts, tmpdir, state_path, opts["agents_dir"])
+                action = run_fix_step(harness, repo, action, opts, tmpdir, state_path)
             else:
                 raise RuntimeError(f"unexpected action: {kind}")
 
@@ -479,6 +480,7 @@ def criteria_inputs(repo, target):
 def verifier_harness_reply(harness, repo, prompt, opts):
     """The plan-verifier's reply object: a harness run of its role file with the verdict schema, not read-only."""
     role_text = review_loop_plan.read_role_file(opts.get("agents_dir"), "plan-verifier")
+    instructions = review_loop_plan.role_body(opts.get("agents_dir"), "plan-verifier")
     return invoke_harness(
         harness,
         repo,
@@ -488,7 +490,7 @@ def verifier_harness_reply(harness, repo, prompt, opts):
         effort=opts.get("effort"),
         tools=load_role_tools(opts.get("agents_dir"), "plan-verifier"),
         skip_permissions=opts.get("skip_permissions", False),
-        system_append=script_utils.FRONTMATTER.sub("", role_text, count=1).strip(),
+        system_append=instructions.strip(),
     )
 
 

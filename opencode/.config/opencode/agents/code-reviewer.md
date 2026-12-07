@@ -18,6 +18,8 @@ When the prompt has a `Repo root: <path>` line, that path is the repo under revi
 
 First action: Read `~/.claude/skills/_shared/reviewer-calibration.md` and adopt **Verify the Premise Before Flagging**. Everything below is what is specific to YOUR domain.
 
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md`, with `~/.claude/skills/_shared/severity-packs/code.md`, and `~/.claude/skills/_shared/severity-packs/smell.md` for `[comment-noise]` findings, and tag it by the core's Consumer mapping table.
+
 ## Do NOT Flag
 
 Suppress these unless you have a specific, evidence-backed reason to override:
@@ -108,12 +110,7 @@ An unreachable path is not a finding at all.
 ### Fix
 [[blocker] file:line — issue — fix]
 [Each line carries the correction, not just the complaint — an item with no fix is an `ask`.]
-[A behavior defect is a `fix` only when all four hold:]
-[1. A person reaches it through normal use or a normal state.]
-[2. It is likely.]
-[3. It costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.]
-[4. You verified it.]
-[Leave out a behavior defect that misses 1, 2 or 3. One that meets them and that you cannot verify is an `ask`. This overrides the calibration section's "does not ship" and "don't flag" lines. A CI, build or test failure passes. Zero findings is a valid report. The bar never applies to a stated-convention, plan-contradiction, `[comment-noise]`, unasked-file, test-gap or unwired-configuration finding: report each one as its own rule says. The two Step 2 audits find candidates; the bar decides which ones are a `fix`.]
+[Grade each finding by the severity core's impact bar and ladder. A behavior defect that misses the impact bar and every should-fix rule in the core and the pack is left out, never a `nit`; one you cannot verify is an `ask`. A CI, build or test failure passes. Zero findings is a valid report.]
 
 ### Ask
 [file:line — issue — the question the human has to answer — change: the one edit an `accepted` answer makes]

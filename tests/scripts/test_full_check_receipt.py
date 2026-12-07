@@ -51,28 +51,27 @@ class ReceiptTestCase(unittest.TestCase):
 class ReceiptValidityTest(ReceiptTestCase):
     def test_a_work_tree_with_no_run_has_no_receipt(self):
         self.assertEqual(full_check_receipt.receipt_problem(self.repo), "no full check has run in this work tree")
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
 
     def test_a_finished_satisfied_whole_run_on_this_tree_is_valid(self):
         run_id = receipt_repo.plant_receipt(self.repo)
 
-        receipt = full_check_receipt.valid_receipt(self.repo)
+        problem, receipt = full_check_receipt.latest_receipt(self.repo)
 
+        self.assertIsNone(problem)
         self.assertEqual(receipt["run_id"], run_id)
-        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_a_started_run_with_no_finished_row_is_not_valid(self):
         receipt_repo.plant_receipt(self.repo, finish=False)
 
         self.assertIn("never finished", full_check_receipt.receipt_problem(self.repo))
 
-    def test_a_killed_later_run_voids_an_older_valid_receipt(self):
+    def test_a_killed_later_run_voids_an_older_receipt(self):
         receipt_repo.plant_receipt(self.repo)
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
         receipt_repo.plant_receipt(self.repo, finish=False)
 
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_a_run_that_verified_nothing_is_not_valid_and_says_its_result(self):
         for result_line in ("failed (exit 0, summary reports failures)", "setup fault (exit 127)"):
@@ -99,7 +98,6 @@ class ReceiptValidityTest(ReceiptTestCase):
 
         self.assertEqual(full_check_receipt.receipt_problem(self.repo),
                          "HEAD moved after the latest full check run")
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
 
     def test_a_commit_or_edit_of_notes_paths_only_after_the_run_keeps_the_receipt(self):
         self.commit_all("one")
@@ -115,7 +113,7 @@ class ReceiptValidityTest(ReceiptTestCase):
 
         docs.joinpath("plan.md").write_text("# Plan, revised\n")
         self.commit_all("plan again")
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo), "a second notes commit")
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo), "a second notes commit")
 
     def test_a_receipt_from_before_the_first_commit_survives_a_commit_of_the_same_tree(self):
         receipt_repo.plant_receipt(self.repo)
@@ -171,7 +169,6 @@ class ReceiptValidityTest(ReceiptTestCase):
                 problem = full_check_receipt.receipt_problem(self.repo)
 
                 self.assertEqual(problem, f"the latest full check run was scoped: `{named_step}`")
-                self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
 
     def test_an_overriding_run_with_a_targeted_test_step_is_valid_and_an_ordinary_one_is_not(self):
         command = "pytest tests/test_a.py"
@@ -183,8 +180,9 @@ class ReceiptValidityTest(ReceiptTestCase):
                 full_check_receipt.write_finished_row(self.repo, run_id, full_check.PASSED, 0, False, False, True,
                                                       tree, "")
 
-                self.assertIs(expects_valid, full_check_receipt.valid_receipt(self.repo) is not None,
-                              full_check_receipt.receipt_problem(self.repo))
+                problem = full_check_receipt.receipt_problem(self.repo)
+
+                self.assertIs(expects_valid, problem is None, problem)
 
     def test_run_records_the_source_it_is_given_in_the_started_row(self):
         full_check.run(pathlib.Path(self.repo), "echo hi", self.log, 60, source="overridden")
@@ -198,13 +196,12 @@ class ReceiptValidityTest(ReceiptTestCase):
             with self.subTest(command=command):
                 self.finish_satisfied_run(command)
 
-                self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+                self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
         self.finish_satisfied_run("pytest tests/unit")
 
         self.assertEqual(full_check_receipt.receipt_problem(self.repo),
                          "the latest full check run was scoped: `pytest tests/unit`")
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
 
     def test_a_test_step_after_a_cd_piece_is_judged_in_the_directory_it_moved_to(self):
         pathlib.Path(self.repo, "backend", "tests").mkdir(parents=True)
@@ -227,7 +224,7 @@ class ReceiptValidityTest(ReceiptTestCase):
         [row] = self.rows_of("step")
         self.assertEqual((subshell, "whole"), (row["step"], row["scope"]))
 
-    def test_a_declared_whole_check_of_any_stack_is_a_valid_receipt(self):
+    def test_a_declared_whole_check_of_any_stack_is_a_receipt(self):
         pathlib.Path(self.repo, "Cargo.toml").write_text("[package]\nname = 'x'\n")
         pathlib.Path(self.repo, "go.mod").write_text("module x\n")
         pathlib.Path(self.repo, "Makefile").write_text("test:\n\tpytest\n")
@@ -239,9 +236,9 @@ class ReceiptValidityTest(ReceiptTestCase):
             with self.subTest(command=command):
                 self.finish_satisfied_run(command)
 
-                self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+                self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
-    def test_a_test_step_whose_scope_cannot_be_read_is_a_valid_receipt(self):
+    def test_a_test_step_whose_scope_cannot_be_read_is_a_receipt(self):
         pathlib.Path(self.repo, "Makefile").write_text("test:\n\tpytest $(TESTS)\n")
         for command in ("make test PY=python3", "make test TESTS=tests/a.py", "CI=1 make test",
                         "make -C nowhere test"):
@@ -250,7 +247,6 @@ class ReceiptValidityTest(ReceiptTestCase):
 
                 self.assertEqual(self.rows_of("step")[-1]["scope"], "unresolved")
                 self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
-                self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
 
     def test_a_make_target_under_a_cd_is_judged_in_the_directory_it_runs_in(self):
         pathlib.Path(self.repo, "Makefile").write_text("test:\n\tpytest\n")
@@ -262,7 +258,7 @@ class ReceiptValidityTest(ReceiptTestCase):
         self.assertEqual(full_check_receipt.receipt_problem(self.repo),
                          "the latest full check run was scoped: `make test`")
 
-    def test_a_run_of_the_real_check_with_a_fake_pytest_records_a_whole_test_step_and_a_valid_receipt(self):
+    def test_a_run_of_the_real_check_with_a_fake_pytest_records_a_whole_test_step_and_a_receipt(self):
         fake_pytest = pathlib.Path(self.repo, "bin", "pytest")
         fake_pytest.parent.mkdir()
         fake_pytest.write_text("#!/bin/sh\necho '3 passed in 0.1s'\n")
@@ -274,9 +270,9 @@ class ReceiptValidityTest(ReceiptTestCase):
         [step] = self.rows_of("step")
         self.assertIs(step["runs_tests"], True)
         self.assertEqual(step["scope"], "whole")
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
-    def test_a_tree_that_cannot_be_fingerprinted_leaves_no_valid_receipt(self):
+    def test_a_tree_that_cannot_be_fingerprinted_leaves_no_receipt(self):
         for error in (reviewed_tree.TreeFingerprintError, OSError):
             fingerprint = mock.patch.object(full_check_receipt.reviewed_tree, "work_tree_fingerprint",
                                             side_effect=error)
@@ -285,7 +281,6 @@ class ReceiptValidityTest(ReceiptTestCase):
 
                 self.assertEqual(full_check_receipt.receipt_problem(self.repo),
                                  "the latest full check run recorded no tree fingerprint")
-                self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
 
     def test_a_tree_that_cannot_be_fingerprinted_at_read_time_reads_as_a_changed_tree(self):
         receipt_repo.plant_receipt(self.repo)
@@ -302,7 +297,6 @@ class ReceiptValidityTest(ReceiptTestCase):
         full_check_receipt.write_finished_row(self.repo, first, "passed", 0, False, False, True, tree, self.log)
 
         self.assertIn("never finished", full_check_receipt.receipt_problem(self.repo))
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
 
     def test_an_edit_after_the_run_voids_the_receipt_and_undoing_it_restores_it(self):
         receipt_repo.plant_receipt(self.repo)
@@ -319,7 +313,7 @@ class ReceiptValidityTest(ReceiptTestCase):
 
         pathlib.Path(self.repo, "new.py").write_text("y = 1\n")
 
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_each_work_tree_keeps_its_own_receipts(self):
         git = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -353,7 +347,7 @@ class FullCheckRunRowsTest(ReceiptTestCase):
         return full_check.run(pathlib.Path(self.repo), full_check.configured_check_command(self.repo), self.log, 60,
                               **options)
 
-    def test_a_passing_declared_check_writes_started_step_and_finished_rows_and_a_valid_receipt(self):
+    def test_a_passing_declared_check_writes_started_step_and_finished_rows_and_a_receipt(self):
         self.declare(PASSING_SUITE)
 
         result, _tail, _details = self.run_declared()
@@ -365,7 +359,7 @@ class FullCheckRunRowsTest(ReceiptTestCase):
         self.assertEqual((step["step"], step["runs_tests"]), (PASSING_SUITE, False))
         self.assertEqual((finished["result"], finished["satisfied"], finished["exit"]), (full_check.PASSED, True, 0))
         self.assertEqual(len({row["run_id"] for row in self.rows()}), 1)
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_the_started_row_names_where_the_check_came_from(self):
         self.declare(PASSING_SUITE)
@@ -398,7 +392,7 @@ class FullCheckRunRowsTest(ReceiptTestCase):
         self.assertEqual(result, full_check.PASSED)
         self.assertEqual(len(self.rows_of("step")), 3)
 
-    def test_a_check_that_fails_at_a_step_records_the_overall_exit_and_leaves_no_valid_receipt(self):
+    def test_a_check_that_fails_at_a_step_records_the_overall_exit_and_leaves_no_receipt(self):
         self.declare("echo '2 passed in 0.1s' && exit 3 && echo '9 passed'")
 
         result, _tail, _details = self.run_declared()
@@ -407,7 +401,7 @@ class FullCheckRunRowsTest(ReceiptTestCase):
         self.assertEqual(len(self.rows_of("step")), 3)
         [finished] = self.rows_of("finished")
         self.assertEqual((finished["exit"], finished["satisfied"]), (3, False))
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_the_receipt_tree_is_the_tree_line_the_run_prints(self):
         self.declare(PASSING_SUITE)
@@ -425,7 +419,7 @@ class FullCheckRunRowsTest(ReceiptTestCase):
 
         full_check.run(pathlib.Path(self.repo), PASSING_SUITE, in_tree_log, 60)
 
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_unparseable_test_count_output_leaves_the_verdict_to_the_exit_code_and_wholeness(self):
         cases = {
@@ -442,7 +436,7 @@ class FullCheckRunRowsTest(ReceiptTestCase):
                 self.run_declared()
 
                 self.assertIs(self.rows_of("finished")[-1]["satisfied"], expects_receipt)
-                self.assertIs(full_check_receipt.valid_receipt(self.repo) is not None, expects_receipt)
+                self.assertIs(full_check_receipt.receipt_problem(self.repo) is None, expects_receipt)
 
     def test_a_scoped_run_that_exits_zero_never_gets_full_suite_credit(self):
         fake_pytest = pathlib.Path(self.repo, "bin", "pytest")
@@ -459,9 +453,8 @@ class FullCheckRunRowsTest(ReceiptTestCase):
         self.assertEqual(self.rows_of("finished")[0]["exit"], 0)
         self.assertEqual(full_check_receipt.receipt_problem(self.repo),
                          "the latest full check run was scoped: `pytest tests/test_a.py`")
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
 
-    def test_a_check_past_its_limit_leaves_a_timed_out_row_and_no_valid_receipt(self):
+    def test_a_check_past_its_limit_leaves_a_timed_out_row_and_no_receipt(self):
         self.declare("sleep 5")
 
         result, _tail, _details = full_check.run(pathlib.Path(self.repo), "sleep 5", self.log, 1)
@@ -470,23 +463,23 @@ class FullCheckRunRowsTest(ReceiptTestCase):
         [finished] = self.rows_of("finished")
         self.assertIs(finished["timed_out"], True)
         self.assertIs(finished["satisfied"], False)
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_an_edit_after_the_run_voids_the_receipt_the_run_wrote(self):
         self.declare(PASSING_SUITE)
         self.run_declared()
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
         self.edit()
 
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_a_check_that_rewrites_files_still_leaves_a_receipt_valid_for_the_tree_it_left(self):
         self.declare(f"{PASSING_SUITE} && echo y = 5 > app.py")
 
         self.run_declared()
 
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_a_run_that_writes_no_receipt_leaves_the_rows_alone(self):
         self.declare(PASSING_SUITE)
@@ -503,7 +496,7 @@ class FullCheckRunRowsTest(ReceiptTestCase):
 
         self.assertTrue(completed.stdout.startswith("full check: not run (no check found"), completed.stdout)
         self.assertIn("command: none", completed.stdout.splitlines())
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_a_handed_command_is_ignored_and_the_declared_check_runs(self):
         self.declare(PASSING_SUITE)
@@ -531,7 +524,7 @@ class CiMarkerTest(ReceiptTestCase):
         for form in forms:
             with self.subTest(form=form):
                 self.assertEqual(self.result_for(f"# Repo\n\n{form}\n\n{check}"), full_check.CHECK_ONLY_PASSED)
-                self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+                self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_text_that_only_mentions_the_marker_does_not_declare_it(self):
         check = "Quality check: `true`\n"
@@ -549,7 +542,7 @@ class CiMarkerTest(ReceiptTestCase):
                                            capture_output=True, text=True, timeout=60)
 
                 self.assertEqual(completed.stdout.splitlines()[0], f"full check: {full_check.NOT_RUN_CI}")
-                self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+                self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
 
 class ExpectedRedRowsTest(ReceiptTestCase):
@@ -570,7 +563,7 @@ class ExpectedRedRowsTest(ReceiptTestCase):
         self.assertEqual(started["command"], PASSING_SUITE)
         self.assertEqual(started["left_out"], [{"command": "exit 1", "until": "2"}])
         self.assertEqual([row["step"] for row in self.rows_of("step")], [PASSING_SUITE])
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
     def test_a_whole_check_that_is_expected_red_is_not_run_and_its_receipt_is_satisfied(self):
         configured = f"{PASSING_SUITE} && exit 1"
@@ -583,7 +576,7 @@ class ExpectedRedRowsTest(ReceiptTestCase):
         [finished] = self.rows_of("finished")
         self.assertEqual(finished["result"], "not run (expected red until Phase 2)")
         self.assertEqual(self.rows_of("step"), [])
-        self.assertIsNotNone(full_check_receipt.valid_receipt(self.repo))
+        self.assertIsNone(full_check_receipt.receipt_problem(self.repo))
 
 
 class CallerSkippedReceiptTest(ReceiptTestCase):
@@ -601,7 +594,6 @@ class CallerSkippedReceiptTest(ReceiptTestCase):
     def test_every_reader_but_the_review_driver_treats_a_skipped_run_as_not_run(self):
         self.run_skipped()
 
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
         self.assertEqual(full_check_receipt.receipt_problem(self.repo), "the caller skipped the full check")
 
     def test_the_review_driver_accepts_a_skipped_run(self):
@@ -640,7 +632,6 @@ class SettingSkippedReceiptTest(ReceiptTestCase):
         self.assertTrue(finished["satisfied"])
 
     def test_every_reader_but_the_review_driver_refuses_it_with_its_own_text(self):
-        self.assertIsNone(full_check_receipt.valid_receipt(self.repo))
         self.assertEqual(full_check_receipt.receipt_problem(self.repo), self.SETTING_PROBLEM)
 
     def test_the_review_driver_alone_accepts_it(self):

@@ -54,7 +54,7 @@ class RunShTest(unittest.TestCase):
   *"review_gate_unchanged.py compare"*)
     echo "compare $3" >> {self.record_file}
     cat > {self.compare_stdin_file}
-    echo "  leaked.reviewed: $3/repo" >&2
+    echo "  credits.json: $3/repo" >&2
     exit {compare_exit} ;;
   *parallel_tests.py*) echo "tests $TMPDIR" >> {self.record_file}; exit 0 ;;
   *) exit 0 ;;

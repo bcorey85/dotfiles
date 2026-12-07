@@ -10,6 +10,7 @@ import isolated_state
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import review_credit
 import reviewed_tree
 
 CHECK_SCRIPT = pathlib.Path(os.environ.get("REVIEW_GATE_UNCHANGED_SCRIPT")
@@ -20,13 +21,20 @@ class ReviewGateUnchangedTest(unittest.TestCase):
     def setUp(self):
         isolated_state.isolate_state_root(self)
         self.gate_folder = reviewed_tree.review_gate_dir()
+        self.credit_file = self.gate_folder / review_credit.CREDIT_FILE_NAME
         self.env = {**os.environ, "REVIEW_GATE_CHECK_DIR": str(self.gate_folder)}
         run_tmp = tempfile.TemporaryDirectory()
         self.addCleanup(run_tmp.cleanup)
         self.run_tmp = run_tmp.name
 
+    def add_credit_key(self, key):
+        self.gate_folder.mkdir(parents=True, exist_ok=True)
+        store = json.loads(self.credit_file.read_text()) if self.credit_file.is_file() else {}
+        store[key] = []
+        self.credit_file.write_text(json.dumps(store))
+
     def snapshot_after_first_record(self):
-        reviewed_tree.record_reviewed("live", None, tree=("/srv/first/repo", "sha256:a"))
+        self.add_credit_key("/srv/first/repo")
         return self.check("snapshot").stdout
 
     def test_an_untouched_folder_passes(self):
@@ -35,34 +43,24 @@ class ReviewGateUnchangedTest(unittest.TestCase):
 
     def test_new_keys_outside_the_run_folder_pass(self):
         taken = self.snapshot_after_first_record()
-        reviewed_tree.record_reviewed("live", None, tree=("/srv/other/repo", "sha256:b"))
-        reviewed_tree.record_reviewed("fresh", None, tree=("/srv/third/repo", "sha256:c"))
+        self.add_credit_key("/srv/other/repo")
+        self.add_credit_key("/srv/third/repo")
         self.assertEqual(self.compare(taken).returncode, 0)
 
     def test_a_changed_or_removed_file_passes(self):
         taken = self.snapshot_after_first_record()
-        (self.gate_folder / "live.reviewed").write_text("{}\n")
-        (self.gate_folder / reviewed_tree.SHARED_REVIEWED_NAME).unlink()
+        self.credit_file.write_text("{}\n")
+        self.assertEqual(self.compare(taken).returncode, 0)
+        self.credit_file.unlink()
         self.assertEqual(self.compare(taken).returncode, 0)
 
     def test_a_new_key_under_the_run_folder_fails_and_names_file_and_key(self):
         taken = self.snapshot_after_first_record()
         leaked_repo = str(pathlib.Path(self.run_tmp) / "test-repo")
-        reviewed_tree.record_reviewed("fresh", None, tree=(leaked_repo, "sha256:d"))
+        self.add_credit_key(leaked_repo)
         done = self.compare(taken)
         self.assertEqual(done.returncode, 1)
-        self.assertIn(f"fresh.reviewed: {leaked_repo}", done.stderr)
-
-    def test_a_leaked_key_in_a_base_file_or_the_shared_file_fails_and_names_the_file(self):
-        taken = self.snapshot_after_first_record()
-        leaked_repo = str(pathlib.Path(self.run_tmp) / "test-repo")
-        base_name = "fresh" + reviewed_tree.BASE_SUFFIX
-        (self.gate_folder / base_name).write_text(json.dumps({leaked_repo: "sha256:h"}))
-        (self.gate_folder / reviewed_tree.SHARED_REVIEWED_NAME).write_text(json.dumps({leaked_repo: "sha256:h"}))
-        done = self.compare(taken)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn(f"{base_name}: {leaked_repo}", done.stderr)
-        self.assertIn(f"{reviewed_tree.SHARED_REVIEWED_NAME}: {leaked_repo}", done.stderr)
+        self.assertIn(f"{review_credit.CREDIT_FILE_NAME}: {leaked_repo}", done.stderr)
 
     def test_a_key_under_the_real_path_of_a_symlinked_run_folder_fails(self):
         real_folder = pathlib.Path(self.run_tmp) / "real"
@@ -70,14 +68,14 @@ class ReviewGateUnchangedTest(unittest.TestCase):
         link = pathlib.Path(self.run_tmp) / "link"
         link.symlink_to(real_folder)
         taken = self.check("snapshot").stdout
-        reviewed_tree.record_reviewed("fresh", None, tree=(str(real_folder.resolve() / "repo"), "sha256:f"))
+        self.add_credit_key(str(real_folder.resolve() / "repo"))
         done = self.check("compare", str(link), stdin=taken)
         self.assertEqual(done.returncode, 1)
 
     def test_a_new_temp_key_outside_the_given_run_folder_passes(self):
         taken = self.check("snapshot")
         other_run_repo = str(pathlib.Path(tempfile.gettempdir()) / "other-run" / "repo")
-        reviewed_tree.record_reviewed("fresh", None, tree=(other_run_repo, "sha256:e"))
+        self.add_credit_key(other_run_repo)
         done = self.compare(taken.stdout)
         self.assertEqual(done.returncode, 0)
         self.assertEqual(done.stderr, "")
@@ -85,7 +83,7 @@ class ReviewGateUnchangedTest(unittest.TestCase):
     def test_a_key_under_a_folder_that_only_shares_the_run_folder_prefix_passes(self):
         taken = self.check("snapshot")
         sibling_repo = self.run_tmp + "d/repo"
-        reviewed_tree.record_reviewed("fresh", None, tree=(sibling_repo, "sha256:g"))
+        self.add_credit_key(sibling_repo)
         done = self.compare(taken.stdout)
         self.assertEqual(done.returncode, 0)
         self.assertEqual(done.stderr, "")

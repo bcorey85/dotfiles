@@ -22,7 +22,10 @@ import fake_gh
 import fake_ledger
 import full_check_receipt
 import receipt_repo
-import reviewed_tree
+import review_credit
+
+sys.path.insert(0, str(REVIEW_DIR))
+import round_cap_coverage
 
 SCRIPT = os.environ.get("REVIEW_DRIVER_SCRIPT", str(REVIEW_DIR / "review_driver.py"))
 CORE = Path(SCRIPT).with_name("review_core.py")
@@ -111,6 +114,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
         subprocess.run(["git", "-C", repo, "add", "."], check=True)
         subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "init"], check=True)
+        subprocess.run(["git", "-C", repo, "update-ref", "refs/remotes/origin/master", "HEAD"], check=True)
         return tmp.name, repo
 
     def test_prose_reviewer_reply_fails_the_step_and_is_not_recorded_clean(self):
@@ -228,11 +232,12 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
-            self.assertTrue(reviewed_tree.is_reviewed("driver-test", repo))
+            checked = review_credit.check_credit(repo, target=None)
+        self.assertEqual(checked.status, review_credit.CREDIT_MATCHED)
+        self.assertEqual(checked.record["by"], "driver-test")
 
     def test_a_review_measured_from_head_gives_the_merge_gate_no_branch_credit(self):
         root, repo = self.make_repo()
-        subprocess.run(["git", "-C", repo, "update-ref", "refs/remotes/origin/master", "HEAD"], check=True)
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
         subprocess.run(["git", "-C", repo, "commit", "-q", "-a", "-m", "unreviewed"], check=True)
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
@@ -262,7 +267,8 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(result["reason"], "no_actionable_findings")
         self.assertNotEqual(result["credit"], "recorded")
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
-            self.assertFalse(reviewed_tree.is_reviewed("driver-test", repo))
+            checked = review_credit.check_credit(repo, target=None)
+        self.assertEqual(checked.status, review_credit.CREDIT_NO_RECORD)
 
     def test_an_agy_review_with_no_session_id_records_credit_by_the_driver(self):
         root, repo = self.make_repo()
@@ -427,11 +433,11 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
                               text=True).stdout.strip()
         entries = [fake_gh.run_list_entry(1, conclusion=conclusion, sha=head) for conclusion in runs]
         fake_gh.patch_path(self, stdout=json.dumps(entries))
-        return driver_module().round_cap_coverage_problem(repo)
+        return round_cap_coverage.round_cap_coverage_problem(repo)
 
     def test_round_cap_on_a_check_deferred_to_ci_is_refused_while_a_run_on_the_tree_failed(self):
         problem = self.round_cap_problem_with_ci_runs(["failure"])
-        self.assertEqual(problem, driver_module().NO_PASSED_CHECK)
+        self.assertEqual(problem, round_cap_coverage.NO_PASSED_CHECK)
 
     def test_round_cap_on_a_check_deferred_to_ci_is_covered_when_the_runs_on_the_tree_are_green(self):
         self.assertIsNone(self.round_cap_problem_with_ci_runs(["success"]))
@@ -468,7 +474,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(state["base_commit"], parent)
         self.assertIn("second.py", state["diff"]["files"])
 
-    def test_no_base_on_a_clean_tree_reviews_the_commits_since_the_last_reviewed_base(self):
+    def test_no_base_on_a_clean_tree_reviews_the_whole_branch_from_its_merge_base_with_the_default_branch(self):
         root, repo = self.make_repo()
         git = ["git", "-C", repo]
         reviewed_base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
@@ -489,6 +495,46 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertNotEqual(state["base_commit"], head)
         self.assertEqual(state["base_commit"], reviewed_base)
         self.assertIn("second.py", state["diff"]["files"])
+
+    def test_after_a_conflicted_merge_of_master_the_default_base_is_the_branch_merge_base(self):
+        root, repo = self.make_repo()
+        git = ["git", "-C", repo]
+        first = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run([*git, "checkout", "-q", "-b", "feature"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+        subprocess.run([*git, "commit", "-q", "-a", "-m", "feature change"], check=True)
+        with mock.patch.dict(os.environ, {"HOME": os.path.join(root, "home")}):
+            self.assertIsNotNone(review_credit.write_credit(repo, target="HEAD"))
+            subprocess.run([*git, "checkout", "-q", "-b", "upstream", first], check=True)
+            write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+            subprocess.run([*git, "commit", "-q", "-a", "-m", "master change"], check=True)
+            subprocess.run([*git, "update-ref", "refs/remotes/origin/master", "HEAD"], check=True)
+            subprocess.run([*git, "checkout", "-q", "feature"], check=True)
+            merged = subprocess.run([*git, "merge", "-q", "--no-edit", "origin/master"], capture_output=True)
+            self.assertNotEqual(merged.returncode, 0)
+            write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a % b\n")
+            subprocess.run([*git, "commit", "-q", "-a", "-m", "resolve the conflict"], check=True)
+            merge_base = subprocess.run([*git, "merge-base", "origin/master", "HEAD"], check=True,
+                                        capture_output=True, text=True).stdout.strip()
+            driver = driver_module()
+
+            self.assertEqual(review_credit.check_credit(repo).status, review_credit.CREDIT_CHANGED)
+            self.assertEqual(driver.default_base(repo)[0], merge_base)
+            started = driver.start_base(repo, None, "")
+            resolved = driver.resolved_base(repo, merge_base).used
+            self.assertNotEqual(started, "HEAD")
+            # The fold writes a new commit on each call, so its sha varies with the commit time. Compare what the
+            # review measures from: the base tree and the files that differ from HEAD.
+            def tree_of(commit):
+                return subprocess.run([*git, "rev-parse", f"{commit}^{{tree}}"], check=True, capture_output=True,
+                                      text=True).stdout
+
+            def changed_since(commit):
+                return subprocess.run([*git, "diff", "--name-only", commit], check=True, capture_output=True,
+                                      text=True).stdout
+
+            self.assertEqual(tree_of(started), tree_of(resolved))
+            self.assertEqual(changed_since(started), changed_since(resolved))
 
     def test_review_skill_runs_the_driver_with_its_flags_and_maps_base(self):
         skill = (CLAUDE_DIR / "skills" / "review" / "SKILL.md").read_text(encoding="utf-8")

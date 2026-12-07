@@ -8,8 +8,8 @@ repo that holds this script. Steps, in order:
      .githooks/change-file-check) may be untracked at HEAD or have local changes in the main checkout; else the run
      stops.
   2. The lane must be inside a git work tree other than the main checkout, and clean.
-  3. `git pull --rebase=merges --autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read by the
-     checks below.
+  3. `git pull --rebase=merges --no-autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read
+     by the checks below.
   4. The saved merge-base review credit of the lane (lib/review_credit.py) is read once, before any merge.
   5. land_lane's steps run (see land_lane.py), with these checks between the merge and the test result, on every pass
      (the path list and the diff are read again after a rejected push). When <remote>/<base> already holds the lane
@@ -25,7 +25,7 @@ repo that holds this script. Steps, in order:
        rule-anchors   `rule-anchors.sh check` passes in the lane
      When any check fails the test result is not asked for and nothing is pushed to <base>.
   6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit.
-  7. `git pull --rebase=merges --autostash` runs on `<main>` after the push.
+  7. `git pull --no-rebase --ff-only` runs on `<main>` after the push.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
 (`paths` or `excluded` failed: the output names the land_lane.py command the session runs; or
 the GitHub run cannot be started: the output has its own `user:` line, which says to start the run by hand on the
@@ -172,8 +172,8 @@ def commits_after_credit(lane, base_ref, credited_head, head):
 
 
 def read_branch_credit(lane):
-    """The saved merge-base review credit of the lane, with open asks counted against it."""
-    return review_credit.check_credit(lane, require_no_open_asks=True)
+    """The saved merge-base review credit of the lane."""
+    return review_credit.check_credit(lane)
 
 
 def check_verify_branch(credit, credited_head, lane, base_ref, head):
@@ -482,7 +482,7 @@ def finish_landing(landed, main, args):
         pull_code = 1
     if pull_code == 0:
         return EXIT_LANDED
-    quoted_command = shlex.join(["git", "-C", str(main), "pull", "--rebase=merges", "--autostash"])
+    quoted_command = shlex.join(["git", "-C", str(main), *land_lane.MAIN_PULL])
     say(f"{args.base} pushed {short}; main checkout pull failed: {quoted_command}")
     return EXIT_PULL_FAILED
 

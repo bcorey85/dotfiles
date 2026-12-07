@@ -17,6 +17,8 @@ sys.path.insert(0, str(toolkit_paths.GATES_DIR))
 sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 
 import git_discipline_gate
+import review_credit
+import suites_on_github
 
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR")
                       or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
@@ -122,8 +124,8 @@ class GitDisciplineGateTest(GateCaseBase):
                                          "every worktree shares and which resets staged files. Pass "
                                          "--no-autostash to the command, or do not set the autostash config. "
                                          "To pull right before a push, run "
-                                         "`git -C <repo> pull --rebase=merges --autostash && "
-                                         "git -C <repo> push -u origin HEAD`. "
+                                         "`python3 ~/.claude/scripts/tools/push_branch.py <repo>`: it pulls with "
+                                         "no stash, checks review credit and pushes. "
                                          "To bring a base into unfinished work, run `git merge <base>` with the work "
                                          "uncommitted: git stops and changes nothing when the merge touches an "
                                          "edited file. If it stops, commit the work once the review run ends "
@@ -135,29 +137,12 @@ class GitDisciplineGateTest(GateCaseBase):
             with self.subTest(command=command):
                 self.assert_allowed(command)
 
-    def test_autostash_pull_right_before_a_push_in_the_same_directory_passes(self):
-        self.assert_allowed("git -C /r pull --rebase=merges --autostash && git -C /r push")
-        self.assert_allowed("git pull --rebase=merges --autostash && git push")
-        self.assert_allowed("cd /r && git pull --rebase=merges --autostash && git push")
-        self.assert_allowed("x=$(git -C /r rev-parse HEAD) && git -C /r pull --rebase=merges --autostash "
-                            "&& git -C /r push")
-        self.assert_allowed("echo $(git log) $(git status) ; git -C /a pull --autostash && git -C /a push")
-        for command in ("echo $(git log) $(git status) && git -C /b pull && git -C /b push "
-                        "&& git -C /a pull --autostash ; git -C /a push",
-                        "echo $(git log) $(git status) && git -C /b pull && git -C /b push "
-                        "&& git -C /a pull --autostash || git -C /a push",
-                        "echo $(git log) $(git log) && git -C /r pull && git -C /r push "
-                        "&& git -C /r pull --autostash; git -C /r push",
-                        "git -C /a pull --autostash || git -C /a push && git -C /b pull && git -C /b push",
-                        "git -C /a pull --autostash ; git -C /a push ; git pull && git push",
-                        "git -C /a pull --autostash && git -C /a push && git -C /a pull --autostash; git -C /a push",
-                        "git -C /r pull --autostash; git -C /r push && git -C /x pull && git -C /x push",
-                        "git -C /tmp pull --rebase=merges --autostash ; git -C /tmp push && git -C /tmp pull "
-                        "&& git -C /tmp push",
-                        "git -C /tmp pull --autostash || git -C /tmp push && git -C /tmp pull && git -C /tmp push"):
-            with self.subTest(command=command):
-                self.assert_denied(command, "[git-discipline-gate] git autostash is blocked")
-        for command in ("git pull --rebase=merges --autostash", "git -C /a pull --autostash && git -C /b push",
+    def test_every_autostash_is_denied_even_right_before_a_push(self):
+        for command in ("git -C /r pull --rebase=merges --autostash && git -C /r push",
+                        "git pull --rebase=merges --autostash && git push",
+                        "cd /r && git pull --rebase=merges --autostash && git push",
+                        "git -C /r pull --rebase=merges --autostash && git -C /r push -u origin HEAD",
+                        "git pull --rebase=merges --autostash", "git -C /a pull --autostash && git -C /b push",
                         "git -C /r pull --autostash && git -C /r fetch && git -C /r push",
                         "git -C /r pull --autostash && git -C /r rebase --autostash origin/master",
                         "git -C /r -c rebase.autoStash=true pull && git -C /r push",
@@ -962,29 +947,23 @@ class NamesProtectedBranchTest(unittest.TestCase):
         self.assertFalse(git_destructive_calls.names_protected_branch(feature))
 
 
-def load_reviewed_tree():
-    sys.path.insert(0, str(toolkit_paths.LIB_DIR))
-    import reviewed_tree
-    return reviewed_tree
-
-
-PUSH_DENIED_WITH_BASE = ("[git-discipline-gate] code changed since the last review: run /review base={base} on this "
-                         "branch, then push")
+PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last review: run /review on this branch, "
+                          "then push")
 
 
 class PushReviewedTreeTest(GateCaseBase):
-    """Rule 8: a push or a new pull request passes only when the repo's HEAD tree is one a converged review recorded,
-    notes paths left out; a repo with no record passes."""
+    """Rule 8: a push or a new pull request passes only when the repo's HEAD code matches a recorded review credit,
+    notes paths left out; a repo with no credit passes."""
 
     def setUp(self):
         super().setUp()
-        self.reviewed_tree = load_reviewed_tree()
         patched = unittest.mock.patch.dict(os.environ, {"HOME": str(self.tmp)})
         patched.start()
         self.addCleanup(patched.stop)
         self.repo = self.repo_on("feature")
         self.write("app.py", "print('a')\n")
         self.commit("base")
+        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
 
     def git(self, *args):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.repo,
@@ -1007,7 +986,7 @@ class PushReviewedTreeTest(GateCaseBase):
         self.write("app.py", "print('b')\n")
         self.write("lib/new.py", "x = 1\n")
         os.symlink("app.py", self.repo / "link.py")
-        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.repo))
+        self.assertTrue(review_credit.write_credit(self.repo, by="review-session", target=None))
         self.commit("reviewed change")
 
     def test_push_passes_when_head_holds_the_reviewed_tree(self):
@@ -1019,86 +998,32 @@ class PushReviewedTreeTest(GateCaseBase):
     def test_push_passes_after_a_review_of_a_committed_branch(self):
         self.write("app.py", "print('c')\n")
         self.commit("work")
-        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.repo))
+        self.assertTrue(review_credit.write_credit(self.repo, by="review-session", target="HEAD"))
         self.assert_allowed("git push", cwd=self.repo)
 
     def test_push_is_denied_when_code_changed_after_the_review(self):
-        reviewed_base = self.head()
         self.review_then_commit()
         self.write("app.py", "print('unreviewed')\n")
         self.commit("late edit")
-        expected = PUSH_DENIED_WITH_BASE.format(base=reviewed_base)
-        reason = self.assert_denied("git push -u origin HEAD", expected, cwd=self.repo)
-        self.assertEqual(reason, expected)
-        self.assert_denied(f"git -C {self.repo} push", expected, cwd=self.tmp)
-        self.assert_denied("gh pr create --fill", expected, cwd=self.repo)
+        reason = self.assert_denied("git push -u origin HEAD", PUSH_UNREVIEWED_DENIED, cwd=self.repo)
+        self.assertEqual(reason, PUSH_UNREVIEWED_DENIED)
+        self.assert_denied(f"git -C {self.repo} push", PUSH_UNREVIEWED_DENIED, cwd=self.tmp)
+        self.assert_denied("gh pr create --fill", PUSH_UNREVIEWED_DENIED, cwd=self.repo)
 
-    def repo_top(self):
-        found = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=self.repo, check=True,
-                               capture_output=True, text=True)
-        return found.stdout.strip()
-
-    def write_shared_bases(self, stored):
-        bases_file = self.reviewed_tree.shared_bases_file()
-        bases_file.parent.mkdir(parents=True, exist_ok=True)
-        bases_file.write_text(json.dumps({self.repo_top(): stored}) + "\n")
-
-    def test_newest_reviewable_base_is_none_without_a_record(self):
-        self.assertIsNone(self.reviewed_tree.newest_reviewable_base(self.repo))
-        self.assertIsNone(self.reviewed_tree.newest_reviewable_base(self.tmp))
-
-    def test_malformed_bases_record_reads_as_no_base(self):
-        for stored in (["junk", {"base": 5, "tree": "x"}], "junk", {"base": "abc"}):
-            with self.subTest(stored=stored):
-                self.write_shared_bases(stored)
-                self.assertIsNone(self.reviewed_tree.newest_reviewable_base(self.repo))
-                self.reviewed_tree.push_review_state(self.repo)
-
-    def test_newest_reviewable_base_is_the_newest_recorded_base_that_is_a_strict_ancestor_of_head(self):
-        first_base = self.head()
-        self.review_then_commit()
-        self.assertEqual(self.reviewed_tree.newest_reviewable_base(self.repo), first_base)
-        self.write("app.py", "print('c')\n")
-        self.commit("more")
-        second_base = self.head()
-        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.repo))
-        self.assertEqual(self.reviewed_tree.newest_reviewable_base(self.repo), first_base)
-        self.write("app.py", "print('d')\n")
-        self.commit("after the second review")
-        self.assertEqual(self.reviewed_tree.newest_reviewable_base(self.repo), second_base)
-
-    def test_newest_reviewable_base_skips_a_recorded_base_that_is_no_ancestor_of_head(self):
-        first_base = self.head()
-        self.review_then_commit()
-        entries = self.reviewed_tree.shared_base_entries(self.repo_top())
-        self.write_shared_bases([*entries, {"base": "0" * 40, "tree": "x"}])
-        self.assertEqual(self.reviewed_tree.newest_reviewable_base(self.repo), first_base)
-
-    def test_push_passes_after_a_merge_commit_and_a_converged_review_whose_fix_is_committed_unchanged(self):
-
-        self.write("app.py", "print('branch')\n")
-        self.commit("branch work")
-        self.assertTrue(self.reviewed_tree.record_reviewed("verify-branch", self.repo))
-        self.git("checkout", "-q", "-b", "upstream", "HEAD~1")
-        self.write("other.py", "y = 2\n")
-        self.commit("upstream work")
-        self.git("checkout", "-q", "feature")
-        self.git("merge", "-q", "--no-edit", "upstream")
-
-        self.write("app.py", "print('fixed by the review')\n")
-        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.repo))
-        self.commit("the reviewed fix")
-        self.assertEqual(self.reviewed_tree.push_review_state(self.repo), self.reviewed_tree.PUSH_REVIEWED)
-        self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
+    def test_the_unreviewed_push_denial_names_push_branch_with_the_suites_setting_on(self):
+        setting_on = suites_on_github.Setting(True, ())
+        with unittest.mock.patch.object(git_discipline_gate.suites_on_github, "read_setting",
+                                        return_value=setting_on):
+            denial = git_discipline_gate.push_denial(str(self.repo), None)
+        hint = git_discipline_gate.PUSH_BRANCH_HINT.format(
+            command=suites_on_github.push_branch_command(str(self.repo)))
+        self.assertEqual(denial, PUSH_UNREVIEWED_DENIED + ". " + hint)
 
     def reviewed_then_merged_with_advanced_base(self):
         """Review a change against origin/master, commit it, then merge an origin/master that moved on."""
-        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
         self.git("branch", "upstream", "origin/master")
-        review_base = subprocess.run(["git", "rev-parse", "origin/master"], cwd=self.repo, check=True,
-                                     capture_output=True, text=True).stdout.strip()
         self.write("app.py", "print('reviewed')\n")
-        self.assertTrue(self.reviewed_tree.record_reviewed("review-session", self.repo, base_ref=review_base))
+        self.assertTrue(review_credit.write_credit(self.repo, by="review-session", target=None))
         self.commit("reviewed change")
         self.git("checkout", "-q", "upstream")
         self.write("other.py", "y = 2\n")
@@ -1109,7 +1034,6 @@ class PushReviewedTreeTest(GateCaseBase):
 
     def test_push_passes_after_a_clean_merge_of_an_advanced_base_the_review_measured_from(self):
         self.reviewed_then_merged_with_advanced_base()
-        self.assertEqual(self.reviewed_tree.push_review_state(self.repo), self.reviewed_tree.PUSH_CHANGED)
         self.assert_allowed("git push -u origin HEAD", cwd=self.repo)
 
     def test_push_is_denied_after_a_hand_edit_following_a_clean_merge_of_an_advanced_base(self):
@@ -1663,13 +1587,13 @@ class CoderDiscardTest(GateCaseBase):
 class PushChainedAndExpansionTest(GateCaseBase):
     def setUp(self):
         super().setUp()
-        self.reviewed_tree = load_reviewed_tree()
         patched = unittest.mock.patch.dict(os.environ, {"HOME": str(self.tmp)})
         patched.start()
         self.addCleanup(patched.stop)
         self.repo = self.tmp / "repo"
         subprocess.run(["git", "init", "-q", "-b", "feature", str(self.repo)], check=True)
         write_and_commit(self.repo, "app.py", "v = 1\n", "base")
+        git(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD")
 
     def test_expanding_refspec_is_denied_in_main_checkout(self):
         for command in (
@@ -1685,7 +1609,7 @@ class PushChainedAndExpansionTest(GateCaseBase):
 
     def test_chained_commit_and_push_judges_working_tree(self):
         (self.repo / "app.py").write_text("v = 2\n")
-        self.assertTrue(self.reviewed_tree.record_reviewed("rev-1", self.repo))
+        self.assertTrue(review_credit.write_credit(self.repo, by="rev-1", target=None))
         self.assert_allowed("git commit -m fix -- app.py && git push origin HEAD", cwd=self.repo)
         (self.repo / "app.py").write_text("v = 3\n")
         self.assert_denied("git commit -m fix -- app.py && git push origin HEAD",
@@ -1693,7 +1617,7 @@ class PushChainedAndExpansionTest(GateCaseBase):
 
     def test_chained_ref_mover_before_push_is_refused_in_reviewed_repo(self):
         (self.repo / "app.py").write_text("v = 2\n")
-        self.assertTrue(self.reviewed_tree.record_reviewed("rev-1", self.repo))
+        self.assertTrue(review_credit.write_credit(self.repo, by="rev-1", target=None))
         git(self.repo, "commit", "-qm", "reviewed", "--", "app.py")
         self.assert_allowed("echo ok && git push origin HEAD", cwd=self.repo)
         for command in (
@@ -1704,22 +1628,6 @@ class PushChainedAndExpansionTest(GateCaseBase):
         ):
             with self.subTest(command=command):
                 self.assert_denied(command, "[git-discipline-gate] git push chained after git ", cwd=self.repo)
-
-    def test_standalone_review_fix_commit_in_shared_record_passes_push(self):
-        self.assertTrue(self.reviewed_tree.record_reviewed("earlier", self.repo))
-        (self.repo / "app.py").write_text("v = 2\n")
-        found = self.reviewed_tree.reviewed_fingerprint(self.repo)
-        self.assertIsNotNone(found)
-        top, tree_hash = found
-        shared = self.reviewed_tree.read_shared_reviewed()
-        shared[top] = [*shared.get(top, []), tree_hash]
-        self.reviewed_tree.shared_reviewed_file().write_text(json.dumps(shared) + "\n")
-        git(self.repo, "commit", "-qm", "review fix", "--", "app.py")
-        self.assert_allowed("git push origin HEAD", cwd=self.repo)
-        write_and_commit(self.repo, "app.py", "v = 3\n", "unreviewed")
-        self.assert_denied("git push origin HEAD", "[git-discipline-gate] code changed since the last review",
-                           cwd=self.repo)
-
 
     def test_quoted_and_process_substitutions_running_land_lane_or_merge_gate_are_denied(self):
         for script in ("~/.claude/scripts/tools/land_lane.py", "~/.claude/scripts/tools/merge_gate.py"):

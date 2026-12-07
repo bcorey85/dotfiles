@@ -95,12 +95,11 @@ def build_seed(seed):
     git(seed, "commit", "-qm", "seed")
 
 
-def write_lane_credit(lane, asks=None, merge_base=None):
+def write_lane_credit(lane, merge_base=None):
     """Record a review credit of the lane as it stands, in the store review_credit reads."""
     computed = review_credit.code_fingerprint(lane, "origin/master")
     record = {"at": "2026-12-06T00:00:00Z", "base_ref": "origin/master", "by": "test",
-              "fingerprint": computed.fingerprint, "merge_base": merge_base or computed.merge_base,
-              "open_asks": len(asks or [])}
+              "fingerprint": computed.fingerprint, "merge_base": merge_base or computed.merge_base}
     store_path = review_credit.credit_store_path()
     store_path.parent.mkdir(parents=True, exist_ok=True)
     store = {computed.top: [record]}
@@ -164,8 +163,8 @@ class MergeGateTest(unittest.TestCase):
             git(self.lane, "add", NOTE_PATH)
         git(self.lane, "commit", "-qm", f"lane {name}")
 
-    def credit_lane(self, asks=None, merge_base=None):
-        write_lane_credit(self.lane, asks=asks, merge_base=merge_base)
+    def credit_lane(self, merge_base=None):
+        write_lane_credit(self.lane, merge_base=merge_base)
 
     def reset_lane(self):
         git(self.lane, "reset", "-q", "--hard", "origin/master")
@@ -385,6 +384,7 @@ class MergeGateTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 4, finished.stdout + finished.stderr)
         pushed = self.origin_master()
         self.assertIn(f"master pushed {pushed[:7]}; main checkout pull failed: git -C ", finished.stdout)
+        self.assertIn("pull --no-rebase --ff-only", finished.stdout)
         self.assertNotIn("rerun:", finished.stdout)
         self.assertEqual(pushed, git(self.lane, "rev-parse", "HEAD"))
 
@@ -532,17 +532,13 @@ class MergeGateTest(unittest.TestCase):
 
     # The other checks exit 1.
 
-    def test_verify_branch_fails_with_no_credit_and_with_an_open_ask(self):
+    def test_verify_branch_fails_with_no_credit(self):
         self.lane_change("tests/scripts/new.txt", "new\n")
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
         self.assert_failed_check(finished, "verify-branch")
         self.assertIn("run /close-branch", finished.stdout)
-        self.credit_lane(asks=["an open ask"])
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 1, before)
-        self.assert_failed_check(finished, "verify-branch")
 
     def test_standalone_branch_review_lands_without_close_branch_and_survives_doc_commits(self):
         widened = CONFIG_TEXT + "docs/rule-anchors.md\n"

@@ -33,7 +33,8 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent),
                 str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import code_stop_record
 import code_wait
-import reviewed_tree
+import iso_time
+import review_credit
 import script_utils
 from stop_file_names import (
     MOVED_ASIDE_STOPS,
@@ -99,10 +100,24 @@ def with_resume_path(text, repo_top):
     return text
 
 
+def credited_after_commit(row, session, committed_at):
+    """True when `row` is this session's credit, written at least one second after the HEAD commit."""
+    if row.get("by") != session:
+        return False
+    written = row.get("at")
+    if not isinstance(written, str):
+        return False
+    try:
+        written_at = iso_time.parse_iso_timestamp(written).timestamp()
+    except ValueError:
+        return False
+    return written_at >= committed_at + 1
+
+
 def edited_after_clean_review(repo):
-    """True when the session's reviewed record for `repo` was written after the HEAD commit, and the work tree is not
-    a reviewed one. Fail-open on purpose: no session id, no repo, no commit, no reviewed record or a tree that cannot
-    be fingerprinted means the stop relays as it always has."""
+    """True when the session's review credit for `repo` was written after the HEAD commit, and the work tree no longer
+    matches a credited one. Fail-open on purpose: no session id, no repo, no commit, no credit row of the session or a
+    tree that cannot be fingerprinted means the stop relays as it always has."""
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not session:
         return False
@@ -114,19 +129,20 @@ def edited_after_clean_review(repo):
     committed_at = script_utils.head_commit_time(top)
     if committed_at is None:
         return False
-    record_file = reviewed_tree.reviewed_file(session)
-    try:
-        recorded_at = record_file.stat().st_mtime
-    except OSError:
+    rows = review_credit.credit_rows(top)
+    kept = [row for row in rows if credited_after_commit(row, session, committed_at)]
+    if not kept:
         return False
-    if recorded_at < committed_at + 1 or top not in reviewed_tree.read_reviewed(session):
+    newest_base_ref = kept[-1].get("base_ref")
+    if not isinstance(newest_base_ref, str):
         return False
-    # record_reviewed records nothing without a fingerprint, so every stop there would read as edited and bounce
-    # once before reaching the user.
-    tree = reviewed_tree.reviewed_fingerprint(repo)
-    if tree is None:
+    # A tree that cannot be fingerprinted never matches, so every stop there would read as edited and bounce once
+    # before reaching the user.
+    fingerprint = review_credit.code_fingerprint(top, newest_base_ref, target=None)
+    if fingerprint is None:
         return False
-    return not reviewed_tree.is_reviewed(session, repo, tree)
+    checked = review_credit.check_credit(top, target=None)
+    return checked.status != review_credit.CREDIT_MATCHED
 
 
 def is_stamped(stamp_file, stamp):

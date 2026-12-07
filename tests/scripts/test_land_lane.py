@@ -506,18 +506,18 @@ class LandLaneTest(LandLaneFixture):
     def test_exit_code_comes_from_the_pull_into_main(self):
         self.lane_commit("lane.txt", "lane\n")
         self.push_from_elsewhere("other.txt", "elsewhere\n")
-        # main holds a local commit on other.txt, not a dirty edit, so the preflight passes but the pull conflicts.
+        # main holds a local commit on other.txt, not a dirty edit, so the preflight passes
+        # but the fast-forward-only pull refuses the diverged main.
         self.write(self.main, "other.txt", "dirty\n")
         self.git(self.main, "commit", "-qam", "local other")
+        local_head = self.git(self.main, "rev-parse", "HEAD")
         finished = self.land()
         self.assertEqual(self.origin_master(), self.git(self.lane, "rev-parse", "HEAD"))
         output = finished.stdout + finished.stderr
         self.assertNotEqual(finished.returncode, 0, output)
-        self.assertIn("other.txt", output)
-        # The pull puts main's edit back as a conflict, so the edit survives next to the incoming text.
-        main_text = (self.main / "other.txt").read_text()
-        self.assertIn("dirty", main_text)
-        self.assertIn("elsewhere", main_text)
+        self.assertEqual((self.main / "other.txt").read_text(), "dirty\n")
+        self.assertEqual(self.git(self.main, "rev-parse", "HEAD"), local_head)
+        self.assertEqual(self.git(self.main, "stash", "list"), "")
 
     def test_help_exits_zero_and_bad_arguments_exit_two(self):
         helped = subprocess.run([sys.executable, str(self.land_script()), "--help"], capture_output=True, text=True)
@@ -525,6 +525,21 @@ class LandLaneTest(LandLaneFixture):
         self.assertIn("Usage:", helped.stdout)
         bad = subprocess.run([sys.executable, str(self.land_script()), "--bogus"], capture_output=True, text=True)
         self.assertEqual(bad.returncode, 2)
+
+
+class PullFormTest(unittest.TestCase):
+    def test_the_main_pull_is_fast_forward_only_and_the_lane_pull_keeps_no_stash(self):
+        recorded = []
+
+        def record(args, **_options):
+            recorded.append(list(args))
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with unittest.mock.patch.object(land_lane.subprocess, "run", side_effect=record):
+            land_lane.pull_main("/m")
+            self.assertEqual(recorded[-1], ["git", "-C", "/m", "pull", "--no-rebase", "--ff-only"])
+            land_lane.pull_checkout("/l")
+            self.assertEqual(recorded[-1], ["git", "-C", "/l", "pull", "--rebase=merges", "--no-autostash"])
 
 
 class HookAndSourceTest(LandLaneFixture):

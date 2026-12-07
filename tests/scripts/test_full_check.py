@@ -26,6 +26,7 @@ sys.path.insert(0, str(toolkit_paths.CODE_DIR))
 import check_parts  # noqa: E402
 import expected_red  # noqa: E402
 import full_check_receipt  # noqa: E402
+import github_run  # noqa: E402
 import linked_installs  # noqa: E402
 import memory_cap_scope  # noqa: E402
 import process_group  # noqa: E402
@@ -707,8 +708,14 @@ class FullCheckTest(unittest.TestCase):
         self.assertEqual(result, full_check.caller_ci_result("run 7"))
         self.assertNotIn("skipped_by", self.finished_row())
 
+    def plant_workflow(self):
+        workflows = self.repo / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        (workflows / github_run.WORKFLOW).write_text("name: tests\n")
+
     def test_main_with_an_on_setting_starts_no_command_and_exits_zero(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.plant_workflow()
         self.declare_check(f"touch {self.repo}/ran")
 
         code, printed = self.run_main_with_setting()
@@ -726,8 +733,17 @@ class FullCheckTest(unittest.TestCase):
 
         self.assertTrue((self.repo / "ran").exists())
 
+    def test_main_with_an_on_setting_and_no_workflow_runs_the_check(self):
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.declare_check(f"touch {self.repo}/ran")
+
+        self.run_main_with_setting()
+
+        self.assertTrue((self.repo / "ran").exists())
+
     def test_main_with_an_on_setting_keeps_the_local_check_of_a_repo_whose_suite_runs_in_ci(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.plant_workflow()
         self.declare_check(f"ruff check . > {self.repo}/ran", "# Repo\n\n- Full suite: CI\n")
 
         self.run_main_with_setting()
@@ -736,6 +752,7 @@ class FullCheckTest(unittest.TestCase):
 
     def test_main_with_an_on_setting_skips_a_whole_suite_command_of_a_repo_whose_suite_runs_in_ci(self):
         subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.plant_workflow()
         self.declare_check("bash tests/run.sh", "# Repo\n\n- Full suite: CI\n")
 
         code, printed = self.run_main_with_setting()

@@ -45,8 +45,8 @@ While they run, read the diff yourself for a surprise neither is placed to see (
 
 Merge the two reports, the hygiene and concentration findings and your own findings into one list, deduplicated by file and line. Each item keeps its file, line, source and proposed change. Split it into **blocking** (for the coder) and **non-blocking** (deferred to one follow-up item):
 
-- **Blocking (goes to the coder):** items that, in normal daily use, lose work, write a wrong record, crash, ship a defect unseen, block normal flow, or regress existing behavior. Any test an item asks for must meet the test bar (a bug a person will likely hit in normal use that loses work, writes a wrong record, crashes, or ships a defect unseen, and no existing test catches; never a private helper or verbatim wording/markdown test).
-- **Non-blocking (deferred, not dispatched to the coder):** cleanups, smells, nits, stale comments, renames, out-of-bar test requests, feature creep, `OVERSIZED`/`GODFILE`/`TEST-FANOUT` cleanups, and `REQUIRES-MUTATION` culls. Group them into one follow-up item under `Open items` in Step 6.
+- **Blocking (goes to the coder):** items that grade must-fix by `~/.claude/skills/_shared/severity-core.md` (a reviewer's `[blocker]`, or your own finding by the same ladder). Any test an item asks for must meet the test bar (a bug a person will likely hit in normal use that loses work, writes a wrong record, crashes, or ships a defect unseen, and no existing test catches; never a private helper or verbatim wording/markdown test).
+- **Non-blocking (deferred, not dispatched to the coder):** every should-fix and nit item, out-of-bar test requests, feature creep, `OVERSIZED`/`GODFILE`/`TEST-FANOUT` cleanups, and `REQUIRES-MUTATION` culls. Group them into one follow-up item under `Open items` in Step 6.
 
 An `ask` that cuts or changes a ticket AC goes to the user, not to the coder. Other blocking asks take their proposed change; non-blocking asks defer.
 

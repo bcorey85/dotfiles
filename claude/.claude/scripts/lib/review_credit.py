@@ -10,16 +10,15 @@ Because the diff is taken against `merge-base(base_ref, HEAD)`:
   - A hand edit inside a merge commit or any new code commit changes the diff -> credit is void.
   - A post-review doc, plan, or change-note commit touches only excluded paths -> credit holds.
 
-State: `$TOOLKIT_STATE_DIR/review-credit.json` when set, else `~/.claude/state/review-gate/credits.json`.
+State: `~/.claude/state/review-gate/credits.json` (`reviewed_tree.review_gate_dir()`).
 
 CLI:
-  review_credit.py record <repo> [--base REF] [--open-asks N] [--by LABEL] [--committed]
-  review_credit.py check  <repo> [--base REF] [--require-no-open-asks] [--worktree]
+  review_credit.py record <repo> [--base REF] [--by LABEL] [--committed]
+  review_credit.py check  <repo> [--base REF] [--worktree]
 """
 import argparse
 import datetime
 import json
-import os
 import pathlib
 import sys
 from typing import NamedTuple
@@ -31,18 +30,15 @@ import notes_paths
 import reviewed_tree
 import script_utils
 
-STATE_DIR_ENV = "TOOLKIT_STATE_DIR"
 CREDIT_FILE_NAME = "credits.json"
-ALT_CREDIT_FILE_NAME = "review-credit.json"
 CREDIT_LIMIT = 50
 GIT_TIMEOUT_SECONDS = reviewed_tree.GIT_TIMEOUT_SECONDS
-LOCK_TIMEOUT_SECONDS = reviewed_tree.LOCK_TIMEOUT_SECONDS
+LOCK_TIMEOUT_SECONDS = 5
 DEFAULT_EXCLUDE_PREFIXES = ("docs/changes/",)
 FALLBACK_BASE_REFS = ("origin/master", "origin/main", "master", "main")
 
 CREDIT_NO_RECORD = "no-record"
 CREDIT_MATCHED = "matched"
-CREDIT_OPEN_ASKS = "open-asks"
 CREDIT_CHANGED = "changed"
 
 
@@ -67,9 +63,6 @@ class CreditCheck(NamedTuple):
 
 def credit_store_path():
     """Path to the review-credit JSON store."""
-    override = os.environ.get(STATE_DIR_ENV)
-    if override:
-        return pathlib.Path(override).expanduser() / ALT_CREDIT_FILE_NAME
     return reviewed_tree.review_gate_dir() / CREDIT_FILE_NAME
 
 
@@ -131,20 +124,37 @@ def code_fingerprint(repo_dir, base_ref, *, target="HEAD", exclude_prefixes=DEFA
     return CreditFingerprint(str(top), base_ref, merge_base, tree_hash)
 
 
-def _load_store(store_path):
-    raw = script_utils.read_json_object(store_path)
-    return raw if isinstance(raw, dict) else {}
+def review_base(repo_dir, timeout=GIT_TIMEOUT_SECONDS):
+    """The sha of `merge-base(default base ref, HEAD)`; None with no repo, no default ref or no merge base."""
+    top = script_utils.repo_root(repo_dir, timeout=timeout)
+    if top is None:
+        return None
+    top = top.resolve()
+    default_ref = default_base_ref(top, timeout=timeout)
+    if not default_ref:
+        return None
+    return compute_merge_base(top, default_ref, timeout=timeout)
 
 
-def _utc_now_text():
-    return iso_time.utc_millisecond_text(datetime.datetime.now(datetime.timezone.utc))
+def credit_rows(repo_dir):
+    """The dict rows stored for the repo's top level, oldest first; empty with no repo or no rows."""
+    top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
+    if top is None:
+        return []
+    store = script_utils.read_json_object(credit_store_path())
+    rows = store.get(str(top.resolve()))
+    if not isinstance(rows, list):
+        return []
+    return [row for row in rows if isinstance(row, dict)]
 
 
-def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS):
+def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS, default_ref=None):
     """The ref a credit is recorded against for a review measured from `base_ref`: the default base ref when the
     review started at or before the branch's merge-base with it (a whole-branch review, so a later clean merge of
-    the base keeps the credit), else `base_ref` itself, so a narrower review never credits the commits before it."""
-    default_ref = default_base_ref(top, timeout=timeout)
+    the base keeps the credit), else `base_ref` itself, so a narrower review never credits the commits before it.
+    `default_ref` is the already-resolved default base ref (None: resolved here)."""
+    if default_ref is None:
+        default_ref = default_base_ref(top, timeout=timeout)
     if not base_ref or not default_ref:
         return base_ref or default_ref
     # A folded base with a later merge of the default ref has several best merge bases; every one must predate
@@ -159,37 +169,40 @@ def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS):
     return default_ref
 
 
-def write_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=None,
-                  timeout=GIT_TIMEOUT_SECONDS):
-    """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None."""
+def write_credit(repo_dir, *, base_ref=None, by="review", target=None, timeout=GIT_TIMEOUT_SECONDS):
+    """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None.
+    A narrow review stores its merge-base sha as `base_ref`, so the row resolves after git prunes the folded base."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return None
     top = top.resolve()
-    resolved_base = whole_branch_base_ref(top, base_ref, timeout=timeout)
+    default_ref = default_base_ref(top, timeout=timeout)
+    resolved_base = whole_branch_base_ref(top, base_ref, timeout=timeout, default_ref=default_ref)
     if not resolved_base:
         return None
     computed = code_fingerprint(top, resolved_base, target=target, timeout=timeout)
     if computed is None:
         return None
 
+    stored_base_ref = computed.base_ref
+    if computed.base_ref != default_ref:
+        stored_base_ref = computed.merge_base
     record = {
-        "at": _utc_now_text(),
-        "base_ref": computed.base_ref,
+        "at": iso_time.utc_millisecond_text(datetime.datetime.now(datetime.timezone.utc)),
+        "base_ref": stored_base_ref,
         "by": by,
         "fingerprint": computed.fingerprint,
         "merge_base": computed.merge_base,
-        "open_asks": int(open_asks),
     }
     store_path = credit_store_path()
     store_path.parent.mkdir(parents=True, exist_ok=True)
     with file_lock.hold_exclusive(store_path.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
-        store = _load_store(store_path)
+        store = script_utils.read_json_object(store_path)
         existing = store.get(computed.top)
         rows = [row for row in existing if isinstance(row, dict)] if isinstance(existing, list) else []
         rows = [
             row for row in rows
-            if not (row.get("base_ref") == computed.base_ref and row.get("fingerprint") == computed.fingerprint)
+            if not (row.get("base_ref") == stored_base_ref and row.get("fingerprint") == computed.fingerprint)
         ]
         store[computed.top] = [*rows, record][-CREDIT_LIMIT:]
         script_utils.write_text_atomically(store_path, json.dumps(store, indent=2, sort_keys=True) + "\n")
@@ -199,6 +212,7 @@ def write_credit(repo_dir, *, base_ref=None, open_asks=0, by="review", target=No
 def _matching_record(top, rows, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
     """Newest record in `rows` whose fingerprint matches `code_fingerprint(top, ref, target=target)`."""
     cache = {}
+    tip = "HEAD" if target is None else target
     for row in reversed(rows):
         if not isinstance(row, dict):
             continue
@@ -208,7 +222,7 @@ def _matching_record(top, rows, *, base_ref=None, target="HEAD", timeout=GIT_TIM
             continue
         stored_merge_base = row.get("merge_base")
         measured_elsewhere = not base_ref and isinstance(stored_merge_base, str)
-        if measured_elsewhere and not script_utils.is_ancestor(top, stored_merge_base, target, timeout=timeout):
+        if measured_elsewhere and not script_utils.is_ancestor(top, stored_merge_base, tip, timeout=timeout):
             continue
         if ref not in cache:
             cache[ref] = code_fingerprint(top, ref, target=target, timeout=timeout)
@@ -218,25 +232,19 @@ def _matching_record(top, rows, *, base_ref=None, target="HEAD", timeout=GIT_TIM
     return None
 
 
-def check_credit(repo_dir, *, base_ref=None, target="HEAD", require_no_open_asks=False,
-                 timeout=GIT_TIMEOUT_SECONDS):
+def check_credit(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
     """Check whether `repo_dir` has a matching merge-base code-path review credit."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return CreditCheck(CREDIT_NO_RECORD, None, "not a git repository")
     top = top.resolve()
-    store = _load_store(credit_store_path())
-    rows = store.get(str(top))
-    if not isinstance(rows, list) or not rows:
+    rows = credit_rows(top)
+    if not rows:
         return CreditCheck(CREDIT_NO_RECORD, None, "no review credit recorded for this repo")
 
     matched = _matching_record(top, rows, base_ref=base_ref, target=target, timeout=timeout)
     if matched is None:
         return CreditCheck(CREDIT_CHANGED, None, "code paths changed since the last recorded review")
-
-    open_asks = matched.get("open_asks", 0)
-    if require_no_open_asks and isinstance(open_asks, int) and open_asks > 0:
-        return CreditCheck(CREDIT_OPEN_ASKS, matched, f"recorded review still has {open_asks} open ask(s)")
     return CreditCheck(CREDIT_MATCHED, matched, None)
 
 
@@ -247,14 +255,12 @@ def _build_parser():
     rec = sub.add_parser("record", help="Record review credit for a repo.")
     rec.add_argument("repo", help="Path inside the git repository.")
     rec.add_argument("--base", default=None, help="Base ref (default: origin/HEAD or master/main).")
-    rec.add_argument("--open-asks", type=int, default=0, help="Count of open asks at review end.")
     rec.add_argument("--by", default="review", help="Label of the writer (e.g. review-core, agy, claude).")
     rec.add_argument("--committed", action="store_true", help="Fingerprint HEAD instead of the working tree.")
 
     chk = sub.add_parser("check", help="Check whether a repo's code paths match a recorded review credit.")
     chk.add_argument("repo", help="Path inside the git repository.")
     chk.add_argument("--base", default=None, help="Override base ref to measure merge-base from.")
-    chk.add_argument("--require-no-open-asks", action="store_true", help="Fail when open_asks > 0.")
     chk.add_argument("--worktree", action="store_true", help="Fingerprint the working tree instead of HEAD.")
     return parser
 
@@ -263,7 +269,7 @@ def main(argv=None):
     args = _build_parser().parse_args(argv)
     if args.command == "record":
         target = "HEAD" if args.committed else None
-        recorded = write_credit(args.repo, base_ref=args.base, open_asks=args.open_asks, by=args.by, target=target)
+        recorded = write_credit(args.repo, base_ref=args.base, by=args.by, target=target)
         if recorded is None:
             print(json.dumps({"recorded": False}))
             return 1
@@ -271,8 +277,7 @@ def main(argv=None):
         return 0
 
     target = None if args.worktree else "HEAD"
-    result = check_credit(args.repo, base_ref=args.base, target=target,
-                          require_no_open_asks=args.require_no_open_asks)
+    result = check_credit(args.repo, base_ref=args.base, target=target)
     payload = {"status": result.status, "problem": result.problem, "credit": result.record}
     print(json.dumps(payload, sort_keys=True))
     return 0 if result.status == CREDIT_MATCHED else 1

@@ -176,13 +176,13 @@ Avoid: "full suite run" (a check-only repo runs no suite)
 
 ### full-check receipt
 
-_noun_ · `valid_receipt` in `claude/.claude/scripts/lib/full_check_receipt.py`
+_noun_ · `receipt_problem` in `claude/.claude/scripts/lib/full_check_receipt.py`
 
 The record that a full check passed on one tree.
 
 ### reviewed tree
 
-_noun_ · `record_reviewed` in `claude/.claude/scripts/lib/reviewed_tree.py`
+_noun_ · `write_credit` in `claude/.claude/scripts/lib/review_credit.py`
 
 The tree a clean review covered, so a push of that same tree passes.
 

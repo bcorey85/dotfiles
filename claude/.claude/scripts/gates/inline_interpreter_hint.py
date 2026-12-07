@@ -23,6 +23,10 @@ passes the call. The answers come in this order: the inline deny, the scoped-run
 uncommitted change is one toolkit script and its test: scoped_run_deny_text(), any call), the foreground full-suite deny
 (background_deny_text()), the cap rewrite, then the cap deny (DENY_TEXT). So an uncapped foreground full suite in a
 chain gets the background text, unless the scoped-run deny answers first.
+
+The same hook also rewrites unquoted `grep`/`egrep`/`fgrep` `--include`, `--exclude`, and `--exclude-dir` glob flags
+with single quotes through `updatedInput` (with no permission decision) so zsh passes the pattern to grep instead of
+aborting with `no matches found`.
 """
 import json
 import os
@@ -207,6 +211,53 @@ def pilot_passes(payload, command):
     return True
 
 
+GREP_CMD = re.compile(r"\b[ef]?grep\b")
+GREP_GLOB_FLAG = re.compile(r"(?:(?<=^)|(?<=[\s;|&(]))(--(?:include|exclude(?:-dir)?))(=|[ \t]+)([^\s;|&()\"'`]+)")
+GLOB_CHARS = frozenset("*?[")
+
+
+def _has_unquoted_glob(value, value_start, quoted):
+    return any(ch in GLOB_CHARS and (value_start + offset) not in quoted for offset, ch in enumerate(value))
+
+
+def quote_grep_globs(command):
+    """Rewrite unquoted grep --include/--exclude/--exclude-dir glob flags with single quotes so zsh does not abort
+    with 'no matches found', or None when no flag needs quoting."""
+    if "grep" not in command or "--" not in command:
+        return None
+    if shell_statements.shell_code(command) != command:
+        return None
+    if not GREP_CMD.search(without_quoted_text(command)):
+        return None
+
+    quoted = shell_quoting.quoted_positions(command)
+    pieces = []
+    last_end = 0
+    changed = False
+    for match in GREP_GLOB_FLAG.finditer(command):
+        value = match.group(3)
+        if match.start(1) in quoted or "{" in value or "}" in value:
+            continue
+        if not _has_unquoted_glob(value, match.start(3), quoted):
+            continue
+        pieces.append(command[last_end:match.start(3)])
+        pieces.append(f"'{value}'")
+        last_end = match.end(3)
+        changed = True
+    if not changed:
+        return None
+    pieces.append(command[last_end:])
+    return "".join(pieces)
+
+
+def emit_grep_glob_rewrite(tool_input, rewritten):
+    """Prints an allow-with-update reply that quotes unquoted grep glob flags so zsh passes them to grep."""
+    reason = "Quoted unquoted grep glob flag so zsh passes it to grep instead of failing with no matches found."
+    updated_input = {**tool_input, "command": rewritten}
+    sys.stdout.write(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecisionReason": reason, "updatedInput": updated_input}}))
+
+
 def emit_capped_rewrite(tool_input):
     """Prints an allow-with-update reply that puts the memory cap in front of the test run."""
     command = tool_input["command"]
@@ -260,6 +311,7 @@ def main():
         is_blocked = blocked(command)
         cap_available = memory_cap_scope.cap_available()
         scoped_text = scoped_run_deny_text(payload, command, cap_available)
+        rewritten_grep = quote_grep_globs(command)
         if is_blocked and not pilot_passes(payload, command):
             hook_input.emit_decision("deny", deny_text(payload))
         elif scoped_text is not None:
@@ -270,6 +322,8 @@ def main():
             emit_capped_rewrite(payload["tool_input"])
         elif cap_available and memory_cap_scope.uncapped_test_run(command):
             hook_input.emit_decision("deny", memory_cap_scope.DENY_TEXT)
+        elif rewritten_grep is not None:
+            emit_grep_glob_rewrite(payload["tool_input"], rewritten_grep)
     except Exception as error:
         print(f"inline-interpreter-hint: {type(error).__name__}: {error}", file=sys.stderr)
     sys.exit(0)

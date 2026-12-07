@@ -3,8 +3,10 @@
 
 Lists every reference to each named script across the toolkit repos, so a cut never rests on a hand search.
 
-A script is named by its path or by its name (`demo_tool`, `demo-tool`). A hit is any line that holds
-the name's stem in either spelling (underscores or hyphens), with no letter, digit, `_` or `-` on either side. The
+A script is named by its path or by its name (`demo_tool`, `demo-tool`). A hit is a line that names the script
+as a script, its stem in either spelling (underscores or hyphens): the stem with .py or .sh, after a `/`, after
+`import` or `-m`, or between `from` and `import`. A bare word equal to the stem, such as a state key, is no hit. A
+script path with no .py or .sh suffix runs by its bare name, so for it any whole-word stem is a hit. The
 search reads hidden folders and follows each repo's .gitignore. It skips .git, *.jsonl, the file itself, and these
 folders at a repo's top: archive/, *-sealed/, ledger/, findings/, proposals/, docs/research/, docs/changes/notes/,
 docs/plans/.
@@ -59,6 +61,7 @@ class SearchError(Exception):
 class Target:
     stem: str
     path: pathlib.Path | None
+    runs_by_bare_name: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -84,13 +87,22 @@ def file_stem(name):
 def target_of(argument):
     if "/" in argument:
         path = pathlib.Path(argument).expanduser().absolute()
-        return Target(file_stem(path.name), path)
+        return Target(file_stem(path.name), path, not path.name.endswith(SCRIPT_SUFFIXES))
     return Target(file_stem(argument), None)
 
 
-def stem_pattern(stem):
-    spelled = "[_-]".join(re.escape(part) for part in re.split(r"[_-]", stem))
-    return f"(^|[^A-Za-z0-9_-]){spelled}([^A-Za-z0-9_-]|$)"
+def stem_pattern(target):
+    """An ERE that git grep and rg both read: the stem where a line names the script as a script."""
+    spelled = "[_-]".join(re.escape(part) for part in re.split(r"[_-]", target.stem))
+    word_end = "([^A-Za-z0-9_-]|$)"
+    if target.runs_by_bare_name:
+        return f"(^|[^A-Za-z0-9_-]){spelled}{word_end}"
+    space = "[[:space:]]"
+    imported = f"(^|[^A-Za-z0-9_])import{space}+([A-Za-z0-9_.]+{space}*,{space}*)*"
+    named_as_script = f"(/|{imported}|(^|{space})-m{space}+){spelled}{word_end}"
+    from_import = f"(^|[^A-Za-z0-9_])from{space}+{spelled}{space}+import([^A-Za-z0-9_]|$)"
+    with_suffix = f"(^|[^A-Za-z0-9_-]){spelled}\\.(py|sh)([^A-Za-z0-9_]|$)"
+    return f"{named_as_script}|{from_import}|{with_suffix}"
 
 
 def run_search_command(command, cwd):
@@ -232,7 +244,7 @@ def index_lines(pattern, repo):
 
 def hits_for(target, targets, roots, staged_repo=None):
     hits = []
-    pattern = stem_pattern(target.stem)
+    pattern = stem_pattern(target)
     for root in roots:
         lines = index_lines(pattern, root) if root == staged_repo else rg_lines(pattern, root)
         for line in lines:
@@ -304,7 +316,7 @@ def check_staged(roots):
     change = staged_change(repo)
     if not change.deleted_scripts:
         return EXIT_NO_LIVE_CALLER
-    targets = [Target(file_stem(path.name), path) for path in change.deleted_scripts]
+    targets = [target_of(str(path)) for path in change.deleted_scripts]
     hits = print_callers(targets, search_roots(roots, repo), repo)
     live = [hit for hit in hits if hit.mark == LIVE]
     left_behind = [hit for hit in hits if hit.mark == REMOVABLE and hit.path not in change.deleted_files]

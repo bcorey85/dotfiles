@@ -1,7 +1,8 @@
 """The working tree a session's converged review covered, kept per repo so a later commit of that same tree passes.
 
 A review-loop records its tree when it ends clean: the scripted loop at its hand-back
-(review_loop_packet.write_handback_rows). git_discipline_gate.py reads it back at push time (`push_review_state`).
+(review_loop_packet.write_handback_rows). git_discipline_gate.py reads it back at push time
+(`push_credit_state`, which wraps `push_review_state` and adds the branch credit).
 A tree is its fingerprint, `tree_fingerprint`: "sha256:" and the
 hash of `git diff --binary --no-renames --diff-filter=a <base> -- .` (git's raw output bytes, never decoded)
 followed by, for each file the tree adds against base (committed since base, staged as new, or untracked and
@@ -53,10 +54,6 @@ SHARED_LIMIT = 50
 # Every session's {"base": HEAD when recorded, "tree": the fingerprint recorded then}, per repo top level: the push
 # check fingerprints the pushed HEAD against each base.
 SHARED_BASES_NAME = "reviewed-bases.json"
-# Harness-agnostic branch-review receipts: repo top level -> latest {"base": merge_base, "tree": fingerprint} entries.
-BRANCH_REVIEWS_NAME = "branch-reviews.json"
-# Folders whose files never invalidate a branch-review credit (change notes and generated change indexes).
-BRANCH_REVIEW_NEUTRAL_FOLDERS = ("docs/changes/",)
 # push_review_state results.
 PUSH_NO_RECORD = "no-record"
 PUSH_REVIEWED = "reviewed"
@@ -100,10 +97,6 @@ def shared_reviewed_file():
 
 def shared_bases_file():
     return review_gate_dir() / SHARED_BASES_NAME
-
-
-def branch_reviews_file():
-    return review_gate_dir() / BRANCH_REVIEWS_NAME
 
 
 def _fingerprint_pathspecs(exclude_rel, exclude_prefixes, notes_entries):
@@ -362,23 +355,53 @@ def shared_base_entries(top):
     return [entry for entry in stored if isinstance(entry, dict)]
 
 
+def upstream_merge_base(top):
+    """The merge base of HEAD and the branch's upstream (`@{upstream}`), or None when the branch has none: the
+    commits after it, and the uncommitted change, are what a push of the branch sends."""
+    upstream = script_utils.git_output(top, "rev-parse", "--verify", "--quiet", "@{upstream}",
+                                       timeout=GIT_TIMEOUT_SECONDS)
+    if not upstream:
+        return None
+    base = script_utils.git_output(top, "merge-base", "HEAD", upstream.strip(), timeout=GIT_TIMEOUT_SECONDS)
+    if not base:
+        return None
+    return base.strip()
+
+
 def newest_reviewable_base(repo_dir):
-    """The newest `base` in the repo's shared bases record that is a strict ancestor of HEAD, so a review from it
-    covers the commits since; None when repo_dir is in no work tree or no recorded base string is one."""
+    """The base a review of the unreviewed commits starts from, so a review from it covers the commits since: the
+    newest `base` in the repo's shared bases record that is a strict ancestor of HEAD, or the merge base with the
+    branch's upstream (HEAD itself when nothing is unpushed) when that is newer or no recorded base is one; None when
+    repo_dir is in no work tree or neither exists."""
+    found = reviewable_base(repo_dir)
+    if found is None:
+        return None
+    return found[0]
+
+
+def reviewable_base(repo_dir):
+    """(base, recorded) as `newest_reviewable_base` picks the base; `recorded` is True when a review recorded the
+    base and False when it is the merge base with the branch's upstream. None when there is no base."""
     top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
     if top is None:
         return None
     head = script_utils.git_output(top, "rev-parse", "HEAD", timeout=GIT_TIMEOUT_SECONDS)
     if head is None:
         return None
+    upstream_base = upstream_merge_base(top)
     for entry in reversed(shared_base_entries(top)):
         base = entry.get("base")
         if not isinstance(base, str):
             continue
         if base == head.strip():
             continue
-        if script_utils.is_ancestor(top, base, "HEAD", timeout=GIT_TIMEOUT_SECONDS):
-            return base
+        if not script_utils.is_ancestor(top, base, "HEAD", timeout=GIT_TIMEOUT_SECONDS):
+            continue
+        if upstream_base and script_utils.is_ancestor(top, base, upstream_base, timeout=GIT_TIMEOUT_SECONDS):
+            return upstream_base, False
+        return base, True
+    if upstream_base:
+        return upstream_base, False
     return None
 
 
@@ -453,6 +476,23 @@ def push_review_state(repo_dir):
     return PUSH_CHANGED
 
 
+def push_credit_state(repo_dir, base_ref=None, timeout=GIT_TIMEOUT_SECONDS):
+    """The push check's verdict for the HEAD of repo_dir's repo, PUSH_NO_RECORD, PUSH_REVIEWED or PUSH_CHANGED, from
+    both records: PUSH_REVIEWED when `push_review_state` says so or a recorded branch credit still covers HEAD (a clean
+    merge of the base, notes-only commits); PUSH_CHANGED when either record exists and neither covers HEAD;
+    PUSH_NO_RECORD when neither exists."""
+    import review_credit
+    state = push_review_state(repo_dir)
+    if state == PUSH_REVIEWED:
+        return state
+    credit = review_credit.check_credit(repo_dir, base_ref=base_ref, timeout=timeout)
+    if credit.status == review_credit.CREDIT_MATCHED:
+        return PUSH_REVIEWED
+    if state == PUSH_CHANGED or credit.status == review_credit.CREDIT_CHANGED:
+        return PUSH_CHANGED
+    return state
+
+
 def drop_base(session, top):
     """Remove the session's stored base for the repo: a record that stores no base must not leave the earlier tree's
     base to credit a split commit of the new one."""
@@ -462,10 +502,12 @@ def drop_base(session, top):
     script_utils.write_text_atomically(base_file(session), json.dumps(bases) + "\n")
 
 
-def record_reviewed(session, repo_dir, tree=None):
+def record_reviewed(session, repo_dir, tree=None, base_ref=None):
     """Store repo_dir's tree as reviewed for the session and in the shared record: `tree`, a stored
-    (top, reviewed_fingerprint) pair, when given, else the tree as it stands. Returns False when the tree cannot be
-    fingerprinted."""
+    (top, reviewed_fingerprint) pair, when given, else the tree as it stands. `base_ref` is the base the review
+    measured from; a whole-branch base records against the repo's default base, a narrower one against itself, so a
+    review of a narrow base never credits the commits before it (None: the default base). Returns False when the
+    tree cannot be fingerprinted."""
     found = tree or reviewed_fingerprint(repo_dir)
     if found is None:
         return False
@@ -484,6 +526,9 @@ def record_reviewed(session, repo_dir, tree=None):
         trees = [value for value in stored if value != tree_hash] if isinstance(stored, list) else []
         shared[top] = [*trees, tree_hash][-SHARED_LIMIT:]
         script_utils.write_text_atomically(shared_target, json.dumps(shared) + "\n")
+    if repo_dir is not None:
+        import review_credit
+        review_credit.write_credit(repo_dir, base_ref=base_ref, by=session, timeout=GIT_TIMEOUT_SECONDS)
     return True
 
 
@@ -576,69 +621,24 @@ def matches_recorded_base(session, repo_dir, top):
     return against_base is not None and against_base[1] == stored.get("tree")
 
 
-def branch_review_fingerprint(top, base, target=None, timeout=GIT_TIMEOUT_SECONDS):
-    """Fingerprint of `top` against `base` for branch-review credit, leaving out notes paths and docs/changes/."""
-    entries = notes_paths.reported_notes_list(top, "reviewed-tree", timeout=timeout)
-    return tree_fingerprint(top, base=base, timeout=timeout, notes_entries=entries, target=target,
-                            exclude_prefixes=BRANCH_REVIEW_NEUTRAL_FOLDERS)
-
-
-def branch_review_entries(top):
-    """The {"base", "tree"} dicts recorded in branch-reviews.json for repo top level `top`, oldest first."""
-    stored = script_utils.read_json_object(branch_reviews_file()).get(str(top))
-    if not isinstance(stored, list):
-        return []
-    return [entry for entry in stored if isinstance(entry, dict)]
-
-
 def record_branch_review(repo_dir, base_ref):
-    """Record a harness-agnostic branch review of `repo_dir` measured from `base_ref` (resolved via merge-base with
-    HEAD). Returns {"base": sha, "tree": fingerprint} on success, or None when the repo, base or tree cannot be read."""
-    top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
-    if top is None:
+    """Record a harness-agnostic branch review of `repo_dir` measured from `base_ref` via `review_credit`.
+    Returns {"base": sha, "tree": fingerprint} on success, or None when the repo, base or tree cannot be read."""
+    import review_credit
+    recorded = review_credit.write_credit(repo_dir, base_ref=base_ref, open_asks=0, by="branch-review",
+                                           timeout=GIT_TIMEOUT_SECONDS)
+    if recorded is None:
         return None
-    top = top.resolve()
-    base_sha = script_utils.git_output(top, "merge-base", "HEAD", base_ref, timeout=GIT_TIMEOUT_SECONDS)
-    if not base_sha:
-        return None
-    base_sha = base_sha.strip()
-    try:
-        tree_hash = branch_review_fingerprint(top, base_sha)
-    except TreeFingerprintError:
-        return None
-    entry = {"base": base_sha, "tree": tree_hash}
-    target = branch_reviews_file()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with file_lock.hold_exclusive(target.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):
-        shared = script_utils.read_json_object(target)
-        stored = shared.get(str(top))
-        entries = [value for value in stored if value != entry] if isinstance(stored, list) else []
-        shared[str(top)] = [*entries, entry][-SHARED_LIMIT:]
-        script_utils.write_text_atomically(target, json.dumps(shared) + "\n")
-    return entry
+    return {"base": recorded["merge_base"], "tree": recorded["fingerprint"]}
 
 
 def branch_review_credit(repo_dir, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
-    """BranchReviewCredit for `repo_dir` from branch-reviews.json. Non-code commits (notes paths and docs/changes/)
-    after review keep the same fingerprint and preserve credit. Fails closed."""
-    top = script_utils.repo_root(repo_dir, timeout=timeout)
-    if top is None:
-        return BranchReviewCredit(False)
-    top = top.resolve()
-    entries = branch_review_entries(top)
-    if not entries:
-        return BranchReviewCredit(False)
-    for entry in reversed(entries):
-        base = entry.get("base")
-        recorded_tree = entry.get("tree")
-        if not isinstance(base, str) or not base or not isinstance(recorded_tree, str) or not recorded_tree:
-            continue
-        try:
-            current_hash = branch_review_fingerprint(top, base, target=target, timeout=timeout)
-        except TreeFingerprintError:
-            continue
-        if current_hash == recorded_tree:
-            return BranchReviewCredit(True, merge_base=base)
+    """BranchReviewCredit for `repo_dir` via `review_credit`. Clean base merges and non-code commits (notes paths and
+    docs/changes/) after review preserve credit. Fails closed."""
+    import review_credit
+    checked = review_credit.check_credit(repo_dir, target=target, require_no_open_asks=True, timeout=timeout)
+    if checked.status == review_credit.CREDIT_MATCHED and checked.record:
+        return BranchReviewCredit(True, merge_base=checked.record.get("merge_base"))
     return BranchReviewCredit(False)
 
 

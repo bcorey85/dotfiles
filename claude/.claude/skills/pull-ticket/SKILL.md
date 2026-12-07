@@ -15,7 +15,9 @@ Fetch the Jira ticket for the current branch before coding.
 2. **Check ticket status**:
    - 'To Do': tell the user work is starting, in one line. 'In Progress': state the status in the presentation and go on. 'In Review' or 'Done': warn, and ask the user to confirm before going on.
 
-3. **Present**: key, summary, status, acceptance criteria plus suggested approach.
+3. **Prior work**: Pipe the fetched raw fields into `python3 ~/.claude/skills/escape/scripts/prod_escape.py candidate - --kind <Jira issuetype> --self <ticket key>`.
+
+4. **Present**: key, summary, status, acceptance criteria plus suggested approach, then the `candidate` lines.
 
 ## Design Note
 

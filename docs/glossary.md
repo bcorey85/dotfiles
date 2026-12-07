@@ -158,6 +158,12 @@ A coder finding whose fix changes the plan.
 
 Avoid: "plan change" (not the status or key name)
 
+### plan folder
+
+_noun_ · `PlanFolder` in `claude/.claude/scripts/lib/plan_criteria.py`
+
+The folder that holds a plan file (or will), and optionally its ticket and `acceptance-criteria.md`.
+
 ## Checks and tree identity
 
 ### full check

@@ -7,6 +7,8 @@
    > document you were given was produced without sight of the ticket. Return the
    > exploration brief your architect-core Two-Stage Dispatches section defines.
 
+   When `<task dir>/prior-work.md` exists, pass it to the architect too.
+
 10. If the architect returns a full plan (zero decision points, zero open
     questions), skip Phase 5 and step 15; enter Phase 6 at step 16 for
     persistence, checks, and review.

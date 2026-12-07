@@ -27,8 +27,9 @@ repo that holds this script. Steps, in order:
   6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit.
   7. `git pull --rebase=merges --autostash` runs on `<main>` after the push.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
-(`paths` or `excluded` failed: the output names the land_lane.py line; or the GitHub run cannot be started: the
-output has its own `user:` line, which says to start the run by hand on the lane branch), 4 pushed
+(`paths` or `excluded` failed: the output names the land_lane.py command the session runs once the user approves; or
+the GitHub run cannot be started: the output has its own `user:` line, which says to start the run by hand on the
+lane branch), 4 pushed
 but the pull of the main checkout failed (never rerun: the push is done). Every stop except 0, 2 and 4 ends with
 `rerun: <command>`. Every line the gate itself prints starts with `merge_gate: `; land_lane's preflight names, a local
 suite's log tail and the pull's output are passed through."""
@@ -47,7 +48,6 @@ sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"),
 import file_lock
 import git_raw_diff
 import land_lane
-import land_queue_close
 import merge_gate_paths
 import merge_gate_state
 import reviewed_tree
@@ -91,8 +91,12 @@ class NothingToLandError(Exception):
 
 
 class GateFailed(land_lane.LandError):
-    """One or more static checks failed and were printed already. `to_user` is True when a failed check is one only
-    the user can clear."""
+    """One or more static checks failed and were printed already. `user_checks` names the failed checks that are a
+    stop the gate does not clear; `to_user` is True when there are any."""
+
+    def __init__(self, message, user_checks=()):
+        super().__init__(message, to_user=bool(user_checks))
+        self.user_checks = list(user_checks)
 
 
 class CheckResult(NamedTuple):
@@ -318,9 +322,9 @@ def static_checks(credit, credited_head, main):
         if not failed:
             return
         say(f"suite: not run ({len(failed)} checks failed)")
-        to_user = any(result.name in USER_CHECKS for result in failed)
+        user_checks = [result.name for result in failed if result.name in USER_CHECKS]
         names = ", ".join(result.name for result in failed)
-        raise GateFailed(f"{len(failed)} checks failed: {names}", to_user)
+        raise GateFailed(f"{len(failed)} checks failed: {names}", user_checks)
 
     return run_checks
 
@@ -394,8 +398,9 @@ def read_gate_arguments(argv):
     return parser.parse_args(argv)
 
 
-def user_line(lane, main, args):
-    """The land_lane.py line that lands the lane the way this run was asked to, for a stop only the user can clear."""
+def user_line(lane, main, args, user_checks):
+    """The land_lane.py line that lands the lane the way this run was asked to, for a stop the gate does not clear.
+    `user_checks` names the failed checks behind the stop."""
     command = f"python3 ~/.claude/scripts/tools/land_lane.py {shlex.quote(lane)}"
     if main.resolve() != pathlib.Path(land_lane.DEFAULT_MAIN).expanduser().resolve():
         command += f" --main {shlex.quote(str(main))}"
@@ -403,7 +408,10 @@ def user_line(lane, main, args):
         command += f" --base {shlex.quote(args.base)}"
     if args.remote != land_lane.DEFAULT_REMOTE:
         command += f" --remote {shlex.quote(args.remote)}"
-    return f"user: {lane} needs the user's approval; the land_lane.py line lands it: {command}"
+    checks = " and ".join(user_checks)
+    noun = "checks" if len(user_checks) > 1 else "check"
+    return (f"user: {lane} stopped at the {checks} {noun}, which the gate does not clear; once the user approves, "
+            f"run: {command}")
 
 
 def refused_dispatch_line(lane):
@@ -453,7 +461,7 @@ def print_stop(stop, lane, main, args):
     if isinstance(stop, land_lane.GithubRunStopError) and stop.to_user:
         say(refused_dispatch_line(lane))
     elif stop.to_user:
-        say(user_line(lane, main, args))
+        say(user_line(lane, main, args, stop.user_checks))
     say(rerun_line(lane, args))
     return EXIT_USER if stop.to_user else EXIT_FAILED
 
@@ -468,9 +476,8 @@ def hold_gate_lock():
         raise land_lane.LandError(str(error)) from error
 
 
-def finish_landing(landed, lane, main, args):
-    """Print the summary of a pushed pass, record the gate merge, pull the main checkout, and close landed queue
-    items; the exit code."""
+def finish_landing(landed, main, args):
+    """Print the summary of a pushed pass, record the gate merge and pull the main checkout; the exit code."""
     short = landed.commit[:7]
     try:
         with merge_gate_state.hold_lock():
@@ -483,7 +490,6 @@ def finish_landing(landed, lane, main, args):
         say(str(error))
         pull_code = 1
     if pull_code == 0:
-        land_queue_close.close_landed_queue_items(lane, landed.base_sha, landed.commit, args.base, prefix=PREFIX)
         return EXIT_LANDED
     quoted_command = shlex.join(["git", "-C", str(main), "pull", "--rebase=merges", "--autostash"])
     say(f"{args.base} pushed {short}; main checkout pull failed: {quoted_command}")
@@ -522,7 +528,7 @@ def land_with_checks(lane, args):
         return EXIT_LANDED
     except land_lane.LandError as stop:
         return print_stop(stop, lane, main, args)
-    return finish_landing(landed, lane, main, args)
+    return finish_landing(landed, main, args)
 
 
 def main(argv):

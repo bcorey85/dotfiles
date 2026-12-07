@@ -223,6 +223,14 @@ class QualityCheckCapTest(unittest.TestCase):
         self.post("pytest tests/y.py")
         self.assert_denied(self.pre(f"{capped_prefix} pytest tests/y.py"))
 
+    def test_a_quoted_systemd_run_option_value_shares_the_plain_key(self):
+        for capped_prefix in ('systemd-run --user --scope -p "Description=unit tests"',
+                              "systemd-run --user --scope -p 'MemoryMax=8G' -p MemorySwapMax=0"):
+            with self.subTest(capped_prefix=capped_prefix):
+                self.edit()
+                self.post(f"{capped_prefix} pytest tests/x.py")
+                self.assert_denied(self.pre("pytest tests/x.py"))
+
     def test_only_the_full_suite_deny_text_example_may_run_again_unchanged(self):
         named_module, full_suite = memory_cap_scope.EXAMPLE_COMMANDS
         for command in (named_module, full_suite):
@@ -947,26 +955,6 @@ class QualityCheckCapTest(unittest.TestCase):
         payload["hook_event_name"] = "PostToolUse"
         finished = self.fire_raw(json.dumps(payload))
         self.assertEqual((finished.returncode, finished.stdout), (5, ""))
-
-
-class WithoutSystemdRunTest(unittest.TestCase):
-    def setUp(self):
-        sys.path.insert(0, str(SCRIPT.parent))
-        self.addCleanup(sys.path.remove, str(SCRIPT.parent))
-        import quality_check_cap
-        self.module = quality_check_cap
-
-    def test_a_quoted_option_value_is_dropped_with_the_other_options(self):
-        segment = 'systemd-run --user --scope -p "Description=unit tests" pytest -x'
-        self.assertEqual(self.module.without_systemd_run(segment), "pytest -x")
-
-    def test_a_single_quoted_option_value_shares_the_plain_key(self):
-        segment = "systemd-run --user --scope -p 'MemoryMax=8G' -p MemorySwapMax=0 pytest"
-        self.assertEqual(self.module.without_systemd_run(segment), "pytest")
-
-    def test_unquoted_options_are_dropped(self):
-        segment = "systemd-run --user --scope -p MemoryMax=8G pytest -x"
-        self.assertEqual(self.module.without_systemd_run(segment), "pytest -x")
 
 
 if __name__ == "__main__":

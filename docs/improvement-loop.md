@@ -6,9 +6,9 @@ goes in, and a toolkit change, or a cut, comes out. It is a small software facto
 
 ## Two repos
 
-| Repo                  | Holds                                                                                   |
-| --------------------- | --------------------------------------------------------------------------------------- |
-| `dotfiles`            | The toolkit, its tests, and one change note per behavior change (`docs/changes/notes/`)  |
+| Repo                    | Holds                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| `dotfiles`              | The toolkit, its tests, and one change note per behavior change (`docs/changes/notes/`)    |
 | `agent-evals` (private) | The queue, benches, findings, research notes, work-log data, and the scripts that run them |
 
 Evidence stays in `agent-evals`. A skill, agent or rule file gets only the rule, with no bench name or rate in it.
@@ -24,21 +24,21 @@ signals ──→ triage ──→ queue ──→ proof ──→ lane ──�
 
 ### 1. Signals: what could be better
 
-| Signal             | Comes from                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------- |
-| Work logs          | Telemetry from real ticket work, pulled with `bin/work-intake.sh` and read in `INTAKE.md` order |
-| Escapes            | `/escape` and the gates log each defect that got past a gate, with a guard and a miss reason  |
-| Session reads      | `/hillclimb` reads one session (or an orchestrator and its lanes) and prices each candidate it queues |
-| Defects            | A session that hits a toolkit bug reports it                                                |
-| Outside research   | A weekly scan: `bin/text_scout.py` and `bin/video_scout.py`, then one note in `docs/research/` |
-| Cuts               | `/prune` finds parts that cost more than they return, and scripts that keep needing fixes    |
+| Signal           | Comes from                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| Work logs        | Telemetry from real ticket work, pulled with `bin/work-intake.sh` and read in `INTAKE.md` order       |
+| Escapes          | `/escape` and the gates log each defect that got past a gate, with a guard and a miss reason          |
+| Session reads    | `/hillclimb` reads one session (or an orchestrator and its lanes) and prices each candidate it queues |
+| Defects          | A session that hits a toolkit bug reports it                                                          |
+| Outside research | A weekly scan: `bin/text_scout.py` and `bin/video_scout.py`, then one note in `docs/research/`        |
+| Cuts             | `/prune` finds parts that cost more than they return, and scripts that keep needing fixes             |
 
 Work logs are the primary evidence. Sessions that work on the toolkit itself are left out of every count, and bench
 runs never size a problem.
 
 ### 2. Triage: is it worth doing
 
-- `bin/build_queue.py prior "<idea>"` runs first. An idea that shipped, settled or was dropped is not new.
+- `bin/gh_queue.py prior "<idea>"` runs first. An idea that shipped, settled or was dropped is not new.
 - A defect report is fixed now (it loses work, writes a wrong record, or lets a defect ship unseen), batched with the
   next change to that file, or skipped with one line.
 - Every addition names what it lets the toolkit delete, or says "nothing".
@@ -46,8 +46,8 @@ runs never size a problem.
 
 ### 3. Queue: what runs next
 
-`queue/` holds one file per item, and `QUEUE.md` ranks them. `bin/build_queue.py next` prints the next item, and
-`claim` marks it running on the shared branch, so two sessions never take the same one. The order of work:
+Each item is a GitHub Issue in `bcorey85/agent-evals`. `bin/gh_queue.py next` prints the open hotfixes and the next
+item, and `claim` marks it in progress, so two sessions never take the same one. The order of work:
 
 1. Hotfixes
 2. The weekly research scan, when the last one is over 7 days old
@@ -60,12 +60,12 @@ runs never size a problem.
 
 The kind of change sets the proof it needs:
 
-| Kind         | What it changes                                | Proof                                                  |
-| ------------ | ---------------------------------------------- | ------------------------------------------------------ |
-| `fix`        | A script or hook bug                           | A test that fails before and passes after              |
-| `user-rule`  | Text the user asked for                        | The ask and its date                                   |
-| `structured` | Agent behavior with a checkable answer         | A bench finding with at least 8 runs per arm           |
-| `open`       | Agent behavior on planning or design judgment  | A bench finding with at least 32 runs per arm          |
+| Kind         | What it changes                               | Proof                                         |
+| ------------ | --------------------------------------------- | --------------------------------------------- |
+| `fix`        | A script or hook bug                          | A test that fails before and passes after     |
+| `user-rule`  | Text the user asked for                       | The ask and its date                          |
+| `structured` | Agent behavior with a checkable answer        | A bench finding with at least 8 runs per arm  |
+| `open`       | Agent behavior on planning or design judgment | A bench finding with at least 32 runs per arm |
 
 - **A script comes before a rule.** When a script can see the defect, build the check.
 - **A rule goes through the rule meter**, `user-rule` included: the same task with the rule on and off
@@ -90,8 +90,8 @@ toolkit commit without one. An edit to an anchored prompt file also updates its 
 
 After `/close-branch`, the orchestrating session runs `merge_gate.py <lane worktree>`. It lands the lane with no user
 step when every check passes. The suite result it reads is a GitHub run. The checks and the exit codes are in its help
-(`merge_gate.py --help`). A lane it refuses for its changed paths goes to the user, who approves it and runs the
-`land_lane.py` line the gate prints. A GitHub run the gate cannot start also goes to the user, who starts it by hand on
+(`merge_gate.py --help`). A lane it refuses for its changed paths goes to the user; once the user approves the work, the session runs the
+`land_lane.py` line the gate prints itself. A GitHub run the gate cannot start also goes to the user, who starts it by hand on
 the lane branch; the session then reruns the gate. The toolkit is symlinked, so the change is live once the main
 checkout is updated. The lane closes the same turn.
 
@@ -128,12 +128,12 @@ As of 2026-11-29, each gap is a queue item:
 
 ## Where to look
 
-| Question                                | File                                           |
-| --------------------------------------- | ---------------------------------------------- |
-| What is open, in order                  | `~/agent-evals/QUEUE.md`                       |
-| What has been proven                    | `~/agent-evals/FINDINGS.md`                    |
-| Where one agent, skill or hook stands   | `~/agent-evals/components/index.md`            |
-| The bench and toolkit-edit rules        | `~/agent-evals/METHOD.md`                      |
-| How to read a new work-log pull         | `~/agent-evals/INTAKE.md`                      |
-| What changed in the toolkit, and why    | [changes/index.md](changes/index.md)           |
-| Why the agents have this shape          | [agent-evals.md](agent-evals.md)               |
+| Question                              | File                                       |
+| ------------------------------------- | ------------------------------------------ |
+| What is open, in order                | `python3 ~/agent-evals/bin/gh_queue.py ls` |
+| What has been proven                  | `~/agent-evals/FINDINGS.md`                |
+| Where one agent, skill or hook stands | `~/agent-evals/components/index.md`        |
+| The bench and toolkit-edit rules      | `~/agent-evals/METHOD.md`                  |
+| How to read a new work-log pull       | `~/agent-evals/INTAKE.md`                  |
+| What changed in the toolkit, and why  | [changes/index.md](changes/index.md)       |
+| Why the agents have this shape        | [agent-evals.md](agent-evals.md)           |

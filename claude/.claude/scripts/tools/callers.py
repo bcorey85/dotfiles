@@ -3,7 +3,7 @@
 
 Lists every reference to each named script across the toolkit repos, so a cut never rests on a hand search.
 
-A script is named by its path or by its name (`sweep_pairs`, `herdr-wake-limited`). A hit is any line that holds
+A script is named by its path or by its name (`demo_tool`, `demo-tool`). A hit is any line that holds
 the name's stem in either spelling (underscores or hyphens), with no letter, digit, `_` or `-` on either side. The
 search reads hidden folders and follows each repo's .gitignore. It skips .git, *.jsonl, the file itself, and these
 folders at a repo's top: archive/, *-sealed/, ledger/, findings/, proposals/, docs/research/, docs/changes/notes/,
@@ -15,11 +15,13 @@ one (test_<stem>, <stem>_test, <stem>.test, <stem>.spec) that imports no other s
 Roots: ~/agent-evals, ~/dotfiles and ~/agent-ledger-dev, or the CALLERS_ROOTS list (colon-separated), or each
 --root. --repo DIR searches DIR in place of the root that shares its first commit, or adds it when none does.
 
---staged checks the commit staged in the current repo: every deleted script (.py, .sh or no suffix under
+--staged checks the commit staged in the current repo: every deleted script (.py or .sh under
 claude/.claude/scripts/, claude/.claude/skills/*/scripts/ or any bin/) not re-added under the same file name, with
-the repo itself as --repo. It is the pre-commit check.
+the repo itself as --repo. The repo is searched in the index (`git grep --cached`), not the work tree. A live hit, or
+a removable-with-it hit in a file the commit does not delete, refuses the commit. It is the pre-commit check.
 
-Exit: 0 no live caller, 1 a live caller, 2 a usage error or a failed search.
+Exit: 0 no live caller (--staged: and no removable-with-it file left behind), 1 a refusal, 2 a usage error or a
+failed search.
 """
 import argparse
 import ast
@@ -29,9 +31,12 @@ import pathlib
 import re
 import subprocess
 import sys
+import typing
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
+from git_raw_diff import RawDiffError, raw_entries
 from script_core import git_output
+from source_paths import test_subject_stem
 
 EXIT_NO_LIVE_CALLER = 0
 EXIT_LIVE_CALLER = 1
@@ -43,8 +48,6 @@ EXCLUDE_GLOBS = ("!.git", "!*.jsonl", "!/archive/", "!/*-sealed/", "!/ledger/", 
                  "!/docs/research/", "!/docs/changes/notes/", "!/docs/plans/")
 SCRIPT_SUFFIXES = (".py", ".sh")
 SCRIPT_DIR_RE = re.compile(r"^claude/\.claude/(scripts|skills/[^/]+/scripts)/|(^|/)bin/")
-TEST_AFFIXES_RE = re.compile(r"^test[_-]|[_-]test$")
-TEST_INFIX_RE = re.compile(r"\.(test|spec)\.")
 SNIPPET_CHARS = 160
 
 
@@ -129,13 +132,10 @@ def is_self(path, target):
 
 def subject_stem(name):
     """The script a test file is named for (test_x.py -> x), or None when the name is no test name."""
-    base = name.split(".", 1)[0]
-    if TEST_INFIX_RE.search(name):
-        return spelling_key(base)
-    stripped = TEST_AFFIXES_RE.sub("", base)
-    if stripped == base:
+    stem = test_subject_stem(name)
+    if stem is None:
         return None
-    return spelling_key(stripped)
+    return spelling_key(stem)
 
 
 def imported_modules(path):
@@ -203,11 +203,39 @@ def rg_lines(pattern, root):
     return finished.stdout.splitlines()
 
 
-def hits_for(target, targets, roots):
+def pathspec_excludes():
+    """EXCLUDE_GLOBS as git pathspecs. .git is never in the index."""
+    specs = []
+    for glob in EXCLUDE_GLOBS:
+        pattern = glob.removeprefix("!")
+        if pattern == ".git":
+            continue
+        if pattern.startswith("/"):
+            folder = pattern[1:].removesuffix("/")
+            specs.append(f":(exclude,glob){folder}/**")
+            continue
+        specs.append(f":(exclude,glob)**/{pattern}")
+    return specs
+
+
+def index_lines(pattern, repo):
+    """The `path:line:text` lines of the staged files that match, read from the index."""
+    command = ["git", "-c", "core.quotepath=false", "grep", "--cached", "-n", "-I", "-E", "-e", pattern, "--", ".",
+               *pathspec_excludes()]
+    finished = run_search_command(command, repo)
+    if finished.returncode == 1:
+        return []
+    if finished.returncode != 0:
+        raise SearchError(f"git grep failed in {repo}: {finished.stderr.strip()}")
+    return finished.stdout.splitlines()
+
+
+def hits_for(target, targets, roots, staged_repo=None):
     hits = []
     pattern = stem_pattern(target.stem)
     for root in roots:
-        for line in rg_lines(pattern, root):
+        lines = index_lines(pattern, root) if root == staged_repo else rg_lines(pattern, root)
+        for line in lines:
             relative, number, text = line.split(":", 2)
             path = (root / relative).absolute()
             if is_self(path, target):
@@ -216,17 +244,17 @@ def hits_for(target, targets, roots):
     return hits
 
 
-def print_callers(targets, roots):
-    """Print each target's hits; return whether any is live."""
-    any_live = False
+def print_callers(targets, roots, staged_repo=None):
+    """Print each target's hits; return all of them."""
+    every_hit = []
     for target in targets:
-        hits = hits_for(target, targets, roots)
+        hits = hits_for(target, targets, roots, staged_repo)
+        every_hit += hits
         live_count = sum(hit.mark == LIVE for hit in hits)
-        any_live = any_live or live_count > 0
         print(f"{target.path or target.stem}: {live_count} live, {len(hits) - live_count} {REMOVABLE}")
         for hit in hits:
             print(f"  {hit.mark:<17} {hit.path}:{hit.line}: {hit.text}")
-    return any_live
+    return every_hit
 
 
 def configured_roots(flag_roots):
@@ -248,30 +276,45 @@ def is_gated_script_path(relative):
     name = relative.rsplit("/", 1)[-1]
     if name == "__init__.py" or not SCRIPT_DIR_RE.search(relative):
         return False
-    return name.endswith(SCRIPT_SUFFIXES) or "." not in name
+    return name.endswith(SCRIPT_SUFFIXES)
 
 
-def staged_deleted_scripts(repo):
-    """The scripts the staged commit deletes, leaving out a move that keeps the file name."""
-    listing = required_git_output(repo, "diff", "--cached", "--name-status", "-z", "--no-renames")
-    fields = listing.removesuffix("\0").split("\0") if listing else []
-    changes = list(zip(fields[0::2], fields[1::2], strict=True))
-    added_names = {path.rsplit("/", 1)[-1] for status, path in changes if status == "A"}
-    return [repo / path for status, path in changes
-            if status == "D" and is_gated_script_path(path) and path.rsplit("/", 1)[-1] not in added_names]
+class StagedChange(typing.NamedTuple):
+    deleted_files: set
+    deleted_scripts: list
+
+
+def staged_change(repo):
+    """The files the staged commit deletes, and the scripts among them, leaving out a move that keeps the file name."""
+    raw = required_git_output(repo, "diff", "--cached", "--raw", "-z", "--no-renames")
+    try:
+        entries = raw_entries(raw)
+    except RawDiffError as error:
+        raise SearchError(str(error)) from error
+    added_names = {entry.path.rsplit("/", 1)[-1] for entry in entries
+                   if entry.status == "A" and is_gated_script_path(entry.path)}
+    deleted = [entry.path for entry in entries if entry.status == "D"]
+    scripts = [repo / path for path in deleted
+               if is_gated_script_path(path) and path.rsplit("/", 1)[-1] not in added_names]
+    return StagedChange({repo / path for path in deleted}, scripts)
 
 
 def check_staged(roots):
     repo = pathlib.Path(required_git_output(pathlib.Path.cwd(), "rev-parse", "--show-toplevel"))
-    deleted = staged_deleted_scripts(repo)
-    if not deleted:
+    change = staged_change(repo)
+    if not change.deleted_scripts:
         return EXIT_NO_LIVE_CALLER
-    targets = [Target(file_stem(path.name), path) for path in deleted]
-    if not print_callers(targets, search_roots(roots, repo)):
-        return EXIT_NO_LIVE_CALLER
-    print("callers: refused: this commit deletes a script that a live caller above still names. Remove or update "
-          "each live caller in this commit, or keep the script.", file=sys.stderr)
-    return EXIT_LIVE_CALLER
+    targets = [Target(file_stem(path.name), path) for path in change.deleted_scripts]
+    hits = print_callers(targets, search_roots(roots, repo), repo)
+    live = [hit for hit in hits if hit.mark == LIVE]
+    left_behind = [hit for hit in hits if hit.mark == REMOVABLE and hit.path not in change.deleted_files]
+    if live:
+        print("callers: refused: this commit deletes a script that a live caller above still names. Remove or update "
+              "each live caller in this commit, or keep the script.", file=sys.stderr)
+    if left_behind:
+        print("callers: refused: a removable-with-it file above stays in the tree and still names a deleted script. "
+              "Delete those files in this commit, or update their callers.", file=sys.stderr)
+    return EXIT_LIVE_CALLER if live or left_behind else EXIT_NO_LIVE_CALLER
 
 
 def parsed_arguments(argv):
@@ -299,7 +342,8 @@ def main(argv):
         if not found:
             print("callers: no root to search", file=sys.stderr)
             return EXIT_ERROR
-        return EXIT_LIVE_CALLER if print_callers(targets, found) else EXIT_NO_LIVE_CALLER
+        hits = print_callers(targets, found)
+        return EXIT_LIVE_CALLER if any(hit.mark == LIVE for hit in hits) else EXIT_NO_LIVE_CALLER
     except SearchError as error:
         print(f"callers: {error}", file=sys.stderr)
         return EXIT_ERROR

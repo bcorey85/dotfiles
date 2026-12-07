@@ -116,14 +116,14 @@ class PreCommitHookTests(unittest.TestCase):
 
     def test_deleting_a_script_a_test_still_runs_is_refused_naming_the_caller(self):
         self.install_checker(0)
-        self.stage("bin/sweep_pairs.py", "print('pairs')\n")
-        self.stage("bin/test_scrub_readers.py", "import os\nrun_reader('sweep_pairs.py')\n")
+        self.stage("bin/demo_tool.py", "print('demo')\n")
+        self.stage("bin/test_demo_reader.py", "import os\nrun_reader('demo_tool.py')\n")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "seed")
-        self.git("rm", "-q", "bin/sweep_pairs.py")
+        self.git("rm", "-q", "bin/demo_tool.py")
         env = {**os.environ, "AGENT_EVALS_DIR": str(self.evals), "CALLERS_ROOTS": str(self.evals)}
         result = subprocess.run([HOOK], cwd=self.repo, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("bin/test_scrub_readers.py:2", result.stdout)
+        self.assertIn("bin/test_demo_reader.py:2", result.stdout)
 
     def test_missing_checker_still_refuses_toolkit_path_without_change_file(self):
         self.stage(TOOLKIT_FILES[0])

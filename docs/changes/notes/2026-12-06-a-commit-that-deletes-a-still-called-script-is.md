@@ -30,4 +30,4 @@ On stop_idle_orchestrator, sweep_pairs and evidence_repos it names test_stop_idl
 
 ## Back-out
 
-Drop the callers line from .githooks/pre-commit.
+Drop the callers line from dotfiles' .githooks/pre-commit and delete agent-evals' .githooks/pre-commit, which calls ~/.claude/scripts/tools/callers.py and fails closed when it is missing.

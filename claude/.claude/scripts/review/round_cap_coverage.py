@@ -41,13 +41,14 @@ def setting_skip_coverage_problem(repo):
     local_problem = local_suite_problem(repo)
     if local_problem is None:
         return None
-    ci_problem = ci_run.head_run_reason(repo, github_run.WORKFLOW)
+    workflow = github_run.workflow_for(repo)
+    ci_problem = ci_run.head_run_reason(repo, workflow)
     if not ci_problem:
         return None
     push_command = suites_on_github.push_branch_command(repo)
     return (f"{NO_PASSED_CHECK}: the suites-on-GitHub setting skipped it, {local_problem}, and {ci_problem}. "
             f"Commit the branch and push it with `{push_command}`, wait for "
-            f"the green {github_run.WORKFLOW} run on HEAD, then rerun review_driver.py with the same arguments and "
+            f"the green {workflow} run on HEAD, then rerun review_driver.py with the same arguments and "
             "--resume to record the credit")
 
 

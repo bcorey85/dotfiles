@@ -20,7 +20,7 @@ if str(TOOLS_DIR) not in sys.path:
 import full_check_receipt
 import github_run
 import land_lane
-import suite_receipt
+import suite_receipts
 
 SUITE_RECEIPT_SCRIPT = TOOLS_DIR / "suite_receipt.py"
 TEST_SOURCE_LINE = "TEST_SOURCE = GITHUB_RUN\n"
@@ -369,7 +369,7 @@ class LandLaneTest(LandLaneFixture):
     def test_unreadable_suite_receipt_stops_before_the_push(self):
         self.lane_commit("lane.txt", "lane\n")
         common_dir = self.git(self.lane, "rev-parse", "--path-format=absolute", "--git-common-dir")
-        (pathlib.Path(common_dir) / suite_receipt.RECEIPTS_FILE).write_text("not json\n")
+        (pathlib.Path(common_dir) / suite_receipts.RECEIPTS_FILE).write_text("not json\n")
         before = self.origin_master()
         finished = self.land()
         self.assertEqual(finished.returncode, 1)
@@ -384,7 +384,7 @@ class LandLaneTest(LandLaneFixture):
     def test_receipt_row_that_is_not_a_complete_object_stops_before_the_push(self):
         self.lane_commit("lane.txt", "lane\n")
         common_dir = self.git(self.lane, "rev-parse", "--path-format=absolute", "--git-common-dir")
-        receipts_file = pathlib.Path(common_dir) / suite_receipt.RECEIPTS_FILE
+        receipts_file = pathlib.Path(common_dir) / suite_receipts.RECEIPTS_FILE
         before = self.origin_master()
         for row_text in ("[]", '{"tree": "abc"}'):
             with self.subTest(row=row_text):
@@ -469,7 +469,7 @@ class LandLaneTest(LandLaneFixture):
         self.assertIn("--remote origin", rerun_line)
 
     def test_git_failure_reading_the_receipt_is_a_git_step_not_a_row_repair(self):
-        failure = suite_receipt.ReceiptError("git rev-parse failed in lane: boom")
+        failure = suite_receipts.ReceiptError("git rev-parse failed in lane: boom")
         patched_check = unittest.mock.patch.object(land_lane.suite_receipt, "check", side_effect=failure)
         with patched_check, self.assertRaises(land_lane.GitStepError) as raised:
             land_lane.receipt_covers_tree("lane", "origin/master")

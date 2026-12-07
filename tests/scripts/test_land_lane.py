@@ -18,6 +18,7 @@ if str(LIB_DIR) not in sys.path:
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 import full_check_receipt
+import github_run
 import land_lane
 import suite_receipt
 
@@ -594,6 +595,15 @@ class HookAndSourceTest(LandLaneFixture):
         self.assertFalse(self.marker.exists())
         self.assertEqual(self.git(self.remote, "rev-parse", "lane"), head)
         self.assertEqual(self.origin_master(), head)
+
+    def test_a_run_list_failure_with_a_5xx_is_tried_again_and_the_lane_lands(self):
+        self.lane_commit("lane.txt", "lane\n")
+        bad_gateway = {"runs": [], "exit": 1, "stderr": "HTTP 502: Bad Gateway"}
+        self.gh.set_state(list=[bad_gateway, listing(run_entry(5, GREEN))])
+        no_wait = unittest.mock.patch.object(github_run, "GH_RETRY_SECONDS", (0, 0, 0))
+        with no_wait, unittest.mock.patch.dict(os.environ, {"MERGE_GATE_RUN_TIMEOUT": "60"}):
+            land_lane.land(str(self.lane), str(self.main), "origin", "master")
+        self.assertEqual(self.origin_master(), self.git(self.lane, "rev-parse", "HEAD"))
 
     def test_a_red_run_stops_before_the_push(self):
         self.lane_commit("lane.txt", "lane\n")

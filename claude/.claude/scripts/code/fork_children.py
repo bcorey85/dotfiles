@@ -5,8 +5,9 @@ code-fork that still has some.
 `fork_children.py <fork id> [--repo PATH]` prints one JSON object: the code-fork's id, the agent ids of the coders and
 reviewers it started that have not finished or been stopped, the launches whose result names no agent id yet, and
 what became of the repo's running review (stopped only when its process is a review_driver.py run of this code-fork's
-own, begun inside the code-fork's lifetime). The loop reads `stopped` once its process group exited within the stop wait of the SIGTERM and
-`signalled` when a process of the group is still alive then (the leader may have exited while a child lives on);
+own, begun inside the code-fork's lifetime). The loop reads `stopped` once its process group exited within the stop
+wait of the SIGTERM and `signalled` when a process of the group is still alive then (the leader may have exited
+while a child lives on);
 `query_failed` when `ps` could not answer or the code-fork transcript could not be read.
 The repo is `--repo`, else the git top level of the `cwd` of the code-fork transcript's last record, else the current
 folder; with none inside a git checkout the loop reads `no_repo`. Exit 0 with the report; exit 2 for a usage error, a

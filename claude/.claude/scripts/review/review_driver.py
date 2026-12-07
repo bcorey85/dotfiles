@@ -325,7 +325,7 @@ def skipped_fixes(report, fixes):
     return {fixes[number - 1]["id"]: line for number, line in skips.items()}
 
 
-def format_changed_files(repo, state_path):
+def format_review_files(repo, state_path):
     """Run the repo's configured formatters on the files changed since the review base, so the check sees the tree
     already formatted, as the old loop did before each check."""
     with open(state_path, encoding="utf-8") as state_file:
@@ -345,7 +345,7 @@ def run_fix_step(harness, repo, action, coder_opts, tmpdir, state_path, agents_d
     report_text = report if isinstance(report, str) else json.dumps(report)
     skips_file = os.path.join(list_dir, "skipped.json")
     script_utils.write_text_atomically(skips_file, json.dumps({"skipped": skipped_fixes(report_text, action["fixes"])}))
-    format_changed_files(repo, state_path)
+    format_review_files(repo, state_path)
     _, ver = run_core("verify", "--state", state_path, "--skipped", skips_file)
     return ver["next"]
 
@@ -393,7 +393,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
             combined.append(item)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
     script_utils.write_text_atomically(findings_file, json.dumps({"findings": combined}))
-    format_changed_files(repo, state_path)
+    format_review_files(repo, state_path)
     _, rec = run_core("record", "--state", state_path, "--in", findings_file)
     return rec["next"]
 
@@ -460,7 +460,7 @@ def start_action(
     """The first action of the run: the saved run's next action on a resume, else a new run's (seeded with
     `findings_path` as round-one findings when given)."""
     if resume and os.path.isfile(state_path):
-        format_changed_files(repo, state_path)
+        format_review_files(repo, state_path)
         _, step = run_core("check-final", "--state", state_path)
         return step["next"]
     start_args = ["start", "--repo", repo, "--base", base_ref, "--state", state_path, "--max-rounds", str(max_rounds)]
@@ -484,7 +484,7 @@ def run_fix_checks_step(harness, repo, action, coder_opts, state_path, tmpdir, a
     issue = f"The check command fails. Fix the cause. Its output:\n{action['check']['tail']}"
     prompt = fix_prompt(repo, [issue], action, list_dir, agents_dir=agents_dir)
     invoke_harness(harness, repo, prompt, **coder_opts)
-    format_changed_files(repo, state_path)
+    format_review_files(repo, state_path)
     _, ver = run_core("verify", "--state", state_path)
     return ver["next"]
 

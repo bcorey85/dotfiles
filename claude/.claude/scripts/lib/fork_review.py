@@ -3,8 +3,8 @@
 The fork's own transcript decides. The reader never reads the run folder: a review packet or a stop.md left there by an
 earlier run says nothing about this run. The transcript is split into phase segments at each phase_start.py call that
 follows a segment needing no review or already reviewed (a transcript with no such call is one segment). A segment
-that holds a coder dispatch needs, after its first coder dispatch, a review_driver.py call, or a stop.md write. A tick coder dispatched after the converged review comes after
-the first coder dispatch, so it needs no second review.
+that holds a coder dispatch needs, after its first coder dispatch, a review_driver.py call, or a stop.md write. A tick
+coder dispatched after the converged review comes after the first coder dispatch, so it needs no second review.
 
 Fails open: a transcript that is missing, cannot be read, or belongs to another agent type is never judged, and a torn
 line is skipped. `missing_review_reason` has two callers; this module never checks the event name:

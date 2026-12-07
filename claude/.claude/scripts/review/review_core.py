@@ -24,18 +24,17 @@ import hashlib
 import json
 import os
 import pathlib
-import subprocess
 import sys
 from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
-import numstat
 import review_loop_plan
 import reviewed_tree
 import script_utils
 import source_paths
 import standing_rulings
+import stray_guard
 import worktree_snapshot
 
 SMELL_MIN_ADDED_LINES = 40
@@ -100,15 +99,8 @@ FINDINGS_SCHEMA = {
 }
 
 
-def core_git(repo, *args):
-    output = script_utils.git_output(repo, *args)
-    if output is None:
-        raise script_utils.GitCallError(f"git {' '.join(args)} failed in {repo}")
-    return output
-
-
 def resolve_commit(repo, ref):
-    return core_git(repo, "rev-parse", ref).strip()
+    return stray_guard.core_git(repo, "rev-parse", ref).strip()
 
 
 def diff_summary(scope):
@@ -396,8 +388,10 @@ def command_rule(args):
     if loop_stopped and args.decision == ACCEPT and state["done_reason"] == MAX_ROUNDS_REACHED:
         state["resume_reason"] = MAX_ROUNDS_REACHED
         state["phase"] = "fix"
+        state["accepted_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
     elif not loop_stopped and has_actionable:
         state["phase"] = "fix"
+        state["accepted_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
         state["done_reason"] = None
     elif not loop_stopped:
         stop(state, ALL_ASKS_REJECTED, None)
@@ -405,133 +399,6 @@ def command_rule(args):
     save_state(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
-
-
-def put_back(repo, base_commit, rel_paths):
-    for rel_path in rel_paths:
-        core_git(repo, "checkout", base_commit, "--", rel_path)
-
-
-def read_pass_bytes(repo, rel_paths):
-    """Each path's bytes as the pass left them; None for a file the pass deleted."""
-    saved = {}
-    for rel_path in rel_paths:
-        abs_path = os.path.join(repo, rel_path)
-        if not os.path.isfile(abs_path):
-            saved[rel_path] = None
-            continue
-        with open(abs_path, "rb") as handle:
-            saved[rel_path] = handle.read()
-    return saved
-
-
-def restore_pass_bytes(repo, saved, rel_paths):
-    for rel_path in rel_paths:
-        abs_path = os.path.join(repo, rel_path)
-        if saved[rel_path] is None:
-            if os.path.exists(abs_path):
-                os.remove(abs_path)
-            continue
-        script_utils.write_text_atomically(abs_path, saved[rel_path])
-
-
-def stray_text(strays, reason, diff_path):
-    pronoun = "it" if len(strays) == 1 else "them"
-    return (
-        f"the fix pass changed existing lines of {', '.join(strays)} outside the review scope and "
-        f"{reason.format(it=pronoun)}; the loop put the whole pass back, and its diff is in {diff_path}"
-    )
-
-
-def check_passes(repo, check_cmd):
-    return run_check_cmd(repo, check_cmd, 0)["exit_code"] == 0
-
-
-def paths_differing_from_head(repo, head, *diff_options):
-    """The paths whose work tree text differs from `head`, a deleted file and both sides of a rename included."""
-    if head is None:
-        return set()
-    listing = script_utils.git_output(repo, "diff", "--name-only", "-z", "--no-renames", *diff_options, head)
-    if listing is None:
-        raise script_utils.GitCallError(f"scope guard: `git diff {head}` failed in {repo}")
-    return {path for path in listing.split("\0") if path}
-
-
-def grown_files(repo, base_commit):
-    """The files new or grown by added lines only against the base commit, untracked ones included: they are kept
-    and join the scope."""
-    numstat_text = script_utils.git_output(
-        repo, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=AM", base_commit
-    )
-    if numstat_text is None:
-        raise script_utils.GitCallError(f"scope guard: `git diff --numstat {base_commit}` failed in {repo}")
-    counts = numstat.changed_lines_by_path(numstat_text)
-    grown = {path for path, (added_lines, deleted) in counts.items() if added_lines > 0 and deleted == 0}
-    untracked = script_utils.untracked_paths(repo)
-    if untracked is None:
-        raise script_utils.GitCallError(f"scope guard: `git ls-files --others` failed in {repo}")
-    grown.update(untracked)
-    return grown
-
-
-def stray_files(repo, base_commit, allowed_files):
-    """The existing files outside the scope whose lines the pass changed or deleted."""
-    changed = paths_differing_from_head(repo, base_commit, "--diff-filter=MDT")
-    return sorted(changed - allowed_files)
-
-
-def stray_put_back_reason(repo, base_commit, strays, check_cmd):
-    """None when the check shows the fix needs the strays as one unit: it fails with them put back and passes with
-    the pass whole. Otherwise why the whole pass goes back."""
-    if not check_cmd:
-        return "no gate ran to show that the fix needs {it}"
-    saved = read_pass_bytes(repo, strays)
-    put_back(repo, base_commit, strays)
-    passes_without = check_passes(repo, check_cmd)
-    restore_pass_bytes(repo, saved, strays)
-    if passes_without:
-        return "the gate passes without {it}"
-    if not check_passes(repo, check_cmd):
-        return "the gate fails with {it} and without {it}"
-    return None
-
-
-def put_back_pass(state, state_path):
-    """Puts the work tree back to the last tree a verify accepted: every file changed since then, new files removed.
-    Saves the diff it undoes beside the state. Returns (the paths put back, the diff path)."""
-    repo = state["repo"]
-    accepted = state.get("accepted_tree") or state["review_tree"]
-    now_tree = worktree_snapshot.work_tree_tree(repo)
-    diff_path = f"{os.path.abspath(state_path)}.round{state['round']}-put-back.diff"
-    diff_text = core_git(repo, "diff", accepted, now_tree)
-    script_utils.write_text_atomically(diff_path, diff_text + "\n")
-    listing = core_git(repo, "diff", "--name-only", "-z", "--no-renames", accepted, now_tree)
-    touched = sorted(path for path in listing.split("\0") if path)
-    if not touched:
-        return [], diff_path
-    tree_listing = core_git(repo, "--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", accepted, "--", *touched)
-    in_accepted = [path for path in tree_listing.split("\0") if path]
-    if in_accepted:
-        core_git(repo, "--literal-pathspecs", "restore", f"--source={accepted}", "--worktree", "--", *in_accepted)
-    for rel_path in sorted(set(touched) - set(in_accepted)):
-        abs_path = os.path.join(repo, rel_path)
-        if os.path.lexists(abs_path):
-            os.remove(abs_path)
-    return touched, diff_path
-
-
-def guard_outside_writes(state, state_path, allowed_files):
-    """Live /review's stray-file gate. A pass that changed existing lines outside the scope is kept whole when the
-    check shows the fix needs those files, and put back whole otherwise, so the loop never ends on a tree whose
-    in-scope edits call code the put-back removed. Returns (the verify output fields, the stop text or None)."""
-    repo, base_commit = state["repo"], state["base_commit"]
-    strays = stray_files(repo, base_commit, allowed_files)
-    reason = stray_put_back_reason(repo, base_commit, strays, state.get("check_cmd")) if strays else None
-    if reason is None:
-        return {"reverted_outside_scope": [], "kept_outside_scope": strays, "put_back_pass": []}, None
-    touched, diff_path = put_back_pass(state, state_path)
-    out = {"reverted_outside_scope": strays, "kept_outside_scope": [], "put_back_pass": touched}
-    return out, stray_text(strays, reason, diff_path)
 
 
 def restore_deleted_untracked(repo, snapshot, fix_targets):
@@ -547,17 +414,6 @@ def restore_deleted_untracked(repo, snapshot, fix_targets):
         restored.append(rel_path)
     return sorted(restored)
 
-
-def run_check_cmd(repo, check_cmd, round_num):
-    if not check_cmd:
-        return None
-    proc = subprocess.run(check_cmd, cwd=repo, shell=True, capture_output=True, text=True)
-    return {
-        "round": round_num,
-        "cmd": check_cmd,
-        "exit_code": proc.returncode,
-        "tail": (proc.stdout + "\n" + proc.stderr).strip()[-1000:],
-    }
 
 
 def latest_check_run_id(repo):
@@ -594,7 +450,7 @@ def check_final_tree(state):
     command, runs nothing. The result never changes the ending: credit is refused when no valid receipt results."""
     if not final_check_needed(state):
         return
-    check_result = run_check_cmd(state["repo"], state.get("check_cmd"), state["round"])
+    check_result = stray_guard.run_check_cmd(state["repo"], state.get("check_cmd"), state["round"])
     if check_result is not None:
         state["checks"].append(check_result)
 
@@ -662,10 +518,7 @@ def write_fix_diff(state, state_path):
     """The diff from the tree the round's reviewers read to the tree now, saved beside the state for the next
     round's reviewers, as live /review's plan_second_round does."""
     now_tree = worktree_snapshot.work_tree_tree(state["repo"])
-    diff_text = core_git(state["repo"], "diff", state["review_tree"], now_tree)
-    diff_path = f"{os.path.abspath(state_path)}.round{state['round']}-fix.diff"
-    script_utils.write_text_atomically(diff_path, diff_text)
-    return diff_path
+    return stray_guard.save_tree_diff(state, state_path, state["review_tree"], now_tree, "fix")
 
 
 def apply_skips(state, skips):
@@ -720,10 +573,10 @@ def command_verify(args):
     repo = state["repo"]
     base_commit = state["base_commit"]
     fix_targets = {f["file"] for f in state["findings"] if f["status"] == FIX}
-    grown = grown_files(repo, base_commit)
+    grown = stray_guard.grown_paths(repo, base_commit)
     allowed_files = set(state.get("scope_files", [])) | fix_targets | grown
     restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), fix_targets)
-    out, stray_blocker = guard_outside_writes(state, args.state, allowed_files)
+    out, stray_blocker = stray_guard.guard_outside_writes(state, args.state, allowed_files)
     out["restored_untracked"] = restored
     out["kept_grown_files"] = sorted(grown - set(state.get("scope_files", [])) - fix_targets)
 
@@ -745,7 +598,7 @@ def command_verify(args):
         return 0
 
     run_id_before = latest_check_run_id(repo)
-    check_result = run_check_cmd(repo, state.get("check_cmd"), state["round"])
+    check_result = stray_guard.run_check_cmd(repo, state.get("check_cmd"), state["round"])
     out["check"] = check_result
     if check_result is not None:
         state["checks"].append(check_result)

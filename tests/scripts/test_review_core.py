@@ -326,6 +326,28 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(repo, "moved.py")))
         self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
 
+    def test_put_back_pass_unstages_a_move_the_pass_staged(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        subprocess.run(["git", "-C", repo, "mv", "other.py", "moved.py"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "stray_files")
+        staged = subprocess.run(
+            ["git", "-C", repo, "diff", "--cached", "--name-only"], capture_output=True, text=True, check=True
+        )
+        self.assertEqual(staged.stdout, "")
+        self.assertTrue(os.path.exists(os.path.join(repo, "other.py")))
+        self.assertFalse(os.path.exists(os.path.join(repo, "moved.py")))
+
     def test_round_one_fix_outside_the_diff_survives_round_two(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

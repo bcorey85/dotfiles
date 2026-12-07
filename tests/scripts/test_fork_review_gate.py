@@ -71,12 +71,6 @@ class ForkReviewGateTests(unittest.TestCase):
 
         self.assert_passes(self.run_gate())
 
-    def test_review_start_without_wait_is_sent_back(self):
-        self.write_records(ft.skill_record(), ft.coder_record(), ft.bash_record(ft.REVIEW_START_COMMAND),
-                           ft.bash_record(ft.WAIT_AGENT_COMMAND), ft.text_record())
-
-        self.assert_sent_back(self.run_gate())
-
     def test_review_before_the_coder_dispatch_is_sent_back(self):
         self.write_records(ft.skill_record(), ft.bash_record(ft.REVIEW_START_COMMAND),
                            ft.bash_record(ft.WAIT_REVIEW_COMMAND), ft.coder_record(), ft.text_record())
@@ -294,12 +288,6 @@ class ForkReviewGateTests(unittest.TestCase):
         self.transcript.write_text(ft.FIXTURE.read_text())
 
         self.assert_passes(self.run_gate(agent_transcript_path=None))
-
-    def test_a_stale_wait_before_the_review_start_is_sent_back(self):
-        self.write_records(ft.skill_record(), ft.coder_record(), ft.bash_record(ft.WAIT_REVIEW_COMMAND),
-                           ft.bash_record(ft.REVIEW_START_COMMAND), ft.text_record())
-
-        self.assert_sent_back(self.run_gate())
 
     def test_second_stop_passes(self):
         self.transcript.write_text(ft.FIXTURE.read_text())

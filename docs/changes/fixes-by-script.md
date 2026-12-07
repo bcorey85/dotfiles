@@ -7,7 +7,7 @@ description: "How many fix notes name each component (each script it names, else
 
 # Fixes by script
 
-1020 fix notes
+1025 fix notes
 
 Recent: the 7 days up to 2026-12-06, the newest note.
 
@@ -27,15 +27,15 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/coder-gate | 34 | 0 |
 | script/quality-check-cap | 25 | 0 |
 | script/pull-keep-index | 24 | 0 |
+| script/review-core | 24 | 24 |
 | script/shell-write-gate | 24 | 0 |
 | script/staged-claim-gate | 24 | 2 |
-| script/review-core | 23 | 23 |
 | skill/code | 23 | 2 |
 | script/verify-prep | 22 | 3 |
 | agent/review-loop | 21 | 1 |
 | script/shell-command | 21 | 2 |
+| skill/review | 20 | 2 |
 | script/code-review-start | 19 | 2 |
-| skill/review | 19 | 1 |
 | script/verify-log | 18 | 3 |
 | script/code-wait | 17 | 1 |
 | script/inline-interpreter-hint | 17 | 1 |
@@ -62,6 +62,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/check-scope | 8 | 0 |
 | script/format-changed | 8 | 3 |
 | script/hillclimb-reads | 8 | 8 |
+| script/merge-gate | 8 | 8 |
 | script/parallel-tests | 8 | 1 |
 | script/review-fix-asks | 8 | 0 |
 | script/reviewer-dispatch | 8 | 0 |
@@ -69,7 +70,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/adr-flow | 7 | 1 |
 | script/herdr-phase-change | 7 | 0 |
 | script/log-review-metrics | 7 | 0 |
-| script/merge-gate | 7 | 7 |
 | script/open-child-gate | 7 | 0 |
 | script/review-loop-ruled | 7 | 1 |
 | script/agent-model-guard | 6 | 0 |
@@ -77,24 +77,24 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/full-check-gate | 6 | 0 |
 | script/handback-store | 6 | 0 |
 | script/herdr-worktree-watch | 6 | 0 |
+| script/land-lane | 6 | 4 |
 | script/ledger-write | 6 | 0 |
 | script/loop-transcript | 6 | 0 |
 | script/pipe-shell-check | 6 | 0 |
 | script/plan-check | 6 | 0 |
 | script/shell-statements | 6 | 0 |
 | skill/eng-spec | 6 | 0 |
+| skill/hillclimb | 6 | 6 |
 | script/code-relay | 5 | 0 |
 | script/fork-children | 5 | 0 |
 | script/fork-write-scope | 5 | 1 |
 | script/format-files | 5 | 0 |
 | script/herdr-dev | 5 | 0 |
 | script/hook-input | 5 | 0 |
-| script/land-lane | 5 | 3 |
 | script/moment-price | 5 | 3 |
 | script/run-sh | 5 | 0 |
 | script/session-pane | 5 | 0 |
 | script/test-run-output | 5 | 0 |
-| skill/hillclimb | 5 | 5 |
 | (no component) | 4 | 0 |
 | agent/goal-blind-researcher | 4 | 1 |
 | script/bash-safety-gate | 4 | 0 |
@@ -116,6 +116,7 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/hunk-review-pane | 3 | 0 |
 | script/lint | 3 | 2 |
 | script/log-spec-run | 3 | 0 |
+| script/pre-commit | 3 | 1 |
 | script/refactor-log-input | 3 | 2 |
 | script/resolve-task-dir | 3 | 2 |
 | script/review-loop-comment-removal | 3 | 0 |
@@ -153,7 +154,6 @@ Recent: the 7 days up to 2026-12-06, the newest note.
 | script/mutation-lock | 2 | 0 |
 | script/permission-question | 2 | 0 |
 | script/plan-review-shards | 2 | 0 |
-| script/pre-commit | 2 | 0 |
 | script/review-loop-closure | 2 | 2 |
 | script/review-loop-coder | 2 | 0 |
 | script/review-loop-prompts | 2 | 1 |

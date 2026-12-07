@@ -3,7 +3,7 @@ name: hillclimb
 description: Reads a session and its subagents, and queues the Claude toolkit fixes (skills, agents, rules, hooks, gates, scripts, global CLAUDE.md) that would have made it go better. Fixes to the project repo the session worked in are listed in the report, never queued. When it hands back, present its report verbatim to the user; the fork already queued the toolkit candidates.
 context: fork
 disable-model-invocation: true
-allowed-tools: [Bash, Read, Glob, Grep, Skill, Agent, mcp__ledger__search]
+allowed-tools: [Bash, Read, Glob, Grep, Skill, Agent]
 ---
 
 # Hillclimb — fixes to the environment from a session and its subagents
@@ -12,7 +12,7 @@ Every change to a skill, agent or log is the user's call: queue the candidates t
 
 Read a session and its subagents, for waste first and then for what else went wrong, and propose changes to the Claude toolkit that would have made it go better.
 
-The toolkit is `~/dotfiles/claude/.claude/` (skills, agents, rules, hooks, `settings.json`, gates, scripts, the global CLAUDE.md) and `~/agent-evals/`. The queue is for toolkit fixes only. A candidate whose fix lands only in the project repo the session worked in (its code, tests, CI, project CLAUDE.md, project `.claude/skills/`) goes in the report's `Project repo` list. Never run `build_queue.py` for it.
+The toolkit is `~/dotfiles/claude/.claude/` (skills, agents, rules, hooks, `settings.json`, gates, scripts, the global CLAUDE.md) and `~/agent-evals/`. The queue is for toolkit fixes only. A candidate whose fix lands only in the project repo the session worked in (its code, tests, CI, project CLAUDE.md, project `.claude/skills/`) goes in the report's `Project repo` list. Never run `gh_queue.py` for it.
 
 ## Input
 
@@ -21,7 +21,7 @@ $ARGUMENTS
 - Load the `toolkit-writing` skill first. Its terms (no-op, duplicate, cache, sprawl, weak pointer, sediment, dense rule) judge every steering file you read.
 - The main input is a ticket session: one session that took one ticket to done. An orchestrating session works too, under the same bar.
 - No argument: the current session with its subagents. When it started lanes, also each lane session with its subagents. In Antigravity CLI (`agy`), pass the conversation ID explicitly to `hillclimb_reads.py list <conversation-id>` (it also discovers child `invoke_subagent` conversations).
-- Session or conversation ids, or words that find them with `mcp__ledger__search`: those sessions with their subagents.
+- Session or conversation ids: those sessions with their subagents.
 
 ## Read the run
 
@@ -82,7 +82,7 @@ A cut takes out or merges away a stage, rule, agent or step that did not earn it
 
 ## Before you report
 
-For each toolkit candidate run `python3 ~/agent-evals/bin/build_queue.py prior "<title, no backticks or $>"`. `~/agent-evals` missing: queue nothing and say so in the log.
+For each toolkit candidate run `python3 ~/agent-evals/bin/gh_queue.py prior "<title, no backticks or $>"`. `~/agent-evals` missing: queue nothing and say so in the log.
 
 ## Queue
 
@@ -102,11 +102,11 @@ A candidate clears the bar when one of these holds (skip the rest):
 
 When a candidate's `same idea` match is still open:
 
-- If it clears the bar above, record a new sighting with `python3 ~/agent-evals/bin/build_queue.py sighting <slug> --run <run> --price '<price line or unpriced: reason>'` (on the work machine, pass no work text) and list it under `Raised`.
-- If the moment also loses work, writes a wrong record or ships a defect unseen and the open item is not yet a hotfix, mark it with `python3 ~/agent-evals/bin/build_queue.py set <slug> --hotfix "<reason>"` (state only what the session shows; mark any inferred or unproven part as inferred) and list it under `Raised`.
+- If it clears the bar above, record a new sighting with `python3 ~/agent-evals/bin/gh_queue.py progress <num> "Sighting: <price line or unpriced: reason>"` (on the work machine, pass no work text) and list it under `Raised`.
+- If the moment also loses work, writes a wrong record or ships unseen and the open item is not yet a hotfix, mark it with `python3 ~/agent-evals/bin/gh_queue.py hotfix <num> "<reason>"` (the reason must contain `loses work`, `wrong record` or `ships unseen`; state only what the session shows; mark any inferred or unproven part as inferred) and list it under `Raised`.
 - Otherwise skip it as `open match`.
 
-When the `same idea` match of a candidate you queue is closed and the moment came after that fix, name the match in `--not-dup`.
+When the `same idea` match of a candidate you queue is closed and the moment came after that fix, name the match's issue number in the body.
 
 Price each candidate you queue, each open match you record a sighting on, and only the three costliest skipped waste moments, with one call each, and paste the line it prints unchanged:
 
@@ -115,10 +115,15 @@ Price each candidate you queue, each open match you record a sighting on, and on
 - Live session when only a window is known: `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --since <first row time> --until <last row time>` (its line carries `(whole window)`).
 - The script stops with a reason: paste `unpriced: <reason>` in place of the line.
 
-A component id is kebab-case, such as `script/build-queue`. One command for each candidate you queue (pass the price line and how many times the moment happened in the session):
+One command for each candidate you queue; a cut passes `--work-evidence` (put the price line and how many times the moment happened in the session in the body):
 
 ```bash
-python3 ~/agent-evals/bin/build_queue.py new "<title, no backticks or $>" --by <model>/main --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> --components <ids> --session-cost '<price line or unpriced: reason>' --session-count <N> --description "<one sentence naming the gain, no backticks or $>" --body - <<'EOF'
+python3 ~/agent-evals/bin/gh_queue.py new "<title, no backticks or $>" --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> [--work-evidence "<data-ingest file>: <row count>"] --body - <<'EOF'
+<one sentence naming the gain>
+
+Session cost: <price line or unpriced: reason>
+Session count: <N>
+
 ## Context
 <the moment and what it cost>
 
@@ -137,9 +142,9 @@ Before the log, write the waste check: the moments file's path, then one line fo
 
 The log:
 
-- `Queued`: each candidate you queued, at most 7. The list holds the waste first, then the rest, and each part is ordered by the `tokens` total of the price line, largest first; a line marked `unpriced` goes last in its part. In the rest, work defects come before the others. Every kind (waste, work defects, the rest) that has a candidate you queue is in the list. Each line: title, its row in the table above, the moment (file, row and quote), its price line, then the queue file written. An environment finding has no moment: its price line is `unpriced: no moment`.
-- `Raised`: each open queue item you raised or recorded a sighting on, with its queue file. Leave the list out when you raised none.
-- `Skipped`: one line with a count for each reason, `fleet-only` among them, such as `fleet-only 3, one repo 1, one-time slip 2, open match 1`. After the counts: one line for each skipped defect in the work (file, row, quote and skip reason); then one line for each of the three costliest skipped waste moments (moment, skip reason, open match queue file if any, and price line; price only these three). Every other skipped moment stays a count.
+- `Queued`: each candidate you queued, at most 7. The list holds the waste first, then the rest, and each part is ordered by the `tokens` total of the price line, largest first; a line marked `unpriced` goes last in its part. In the rest, work defects come before the others. Every kind (waste, work defects, the rest) that has a candidate you queue is in the list. Each line: title, its row in the table above, the moment (file, row and quote), its price line, then the issue number it printed. An environment finding has no moment: its price line is `unpriced: no moment`.
+- `Raised`: each open issue you raised or recorded a sighting on, with its issue number. Leave the list out when you raised none.
+- `Skipped`: one line with a count for each reason, `fleet-only` among them, such as `fleet-only 3, one repo 1, one-time slip 2, open match 1`. After the counts: one line for each skipped defect in the work (file, row, quote and skip reason); then one line for each of the three costliest skipped waste moments (moment, skip reason, open match issue number if any, and price line; price only these three). Every other skipped moment stays a count.
 - `Project repo`: fixes that land only in the project repo. Each line: title, the moment (file, row and quote), the file it would change. These are never queued.
 
 Findings from reading the environment cite the file and line in place of a moment.

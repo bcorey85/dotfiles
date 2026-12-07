@@ -4,15 +4,15 @@ import json
 import pathlib
 
 FIXTURE = pathlib.Path(__file__).resolve().parent / "fixtures" / "code_fork_no_review.jsonl"
-REVIEW_START_COMMAND = ("python3 ~/.claude/scripts/code/code_review_start.py lane - 1 /tmp/run/handoff.txt "
-                        "--base abc123 --detach")
+REVIEW_START_COMMAND = ("python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo . --base abc123 "
+                        "--state /tmp/run/review-core-state.json")
 WAIT_REVIEW_COMMAND = "python3 ~/.claude/scripts/code/code_wait.py review"
 WAIT_AGENT_COMMAND = "python3 ~/.claude/scripts/code/code_wait.py agent a1"
 PHASE_START_NEW_RUN_COMMAND = "python3 ~/.claude/scripts/code/phase_start.py --new-run"
 PHASE_START_COMMAND = "python3 ~/.claude/scripts/code/phase_start.py"
 # What the send-back text must tell the fork: what it missed, and where to find the review step.
-REASON_PHRASES = ("ran no review of it and wrote no stop", "step 5 of the /code skill", "code_review_start.py",
-                  "code_wait.py review", "stop.md", "code_wait.py agent", "still running")
+REASON_PHRASES = ("ran no review of it and wrote no stop", "step 5 of the /code skill", "review_driver.py",
+                  "stop.md", "code_wait.py agent", "still running")
 STOP_FILE_PATH = "/tmp/repo/.git/code-phase/stop.md"
 
 

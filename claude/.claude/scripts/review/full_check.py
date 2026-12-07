@@ -803,6 +803,7 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     parser.add_argument("--base", default=None)
     parser.add_argument("--plan")
     parser.add_argument("--phase")
+    parser.add_argument("--ci-gate", default="", help="a CI run the user ruled is the test gate; no command runs")
     separator = argv.index("--") if "--" in argv else len(argv)
     args = parser.parse_args(argv[:separator])
     if UNFILLED_LOG_NAME.search(pathlib.Path(args.log).name):
@@ -825,8 +826,8 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     setting = suites_on_github.read_setting(source)
     setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo)
     result, tail, details = run(args.repo, phase_command, args.log, args.timeout, base=args.base, left_out=left_out,
-                                setting_skipped=setting_skipped)
-    printed_command = None if setting_skipped else phase_command
+                                ci_run=args.ci_gate, setting_skipped=setting_skipped)
+    printed_command = None if setting_skipped or args.ci_gate else phase_command
     print_result(result, details, left_out, details["tree"], printed_command)
 
     if is_failure(result) or is_setup_fault_result(result):

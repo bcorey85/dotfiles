@@ -56,7 +56,7 @@ Run the same test command as the baseline. Then classify, reading these in order
   syntax error, the verdict is `INDETERMINATE — mutant does not load`, never KILLED. A kill needs a test the baseline
   ran to fail on an assertion or a runtime error.
 
-- **KILLED** — at least one test fails. Name the failing test(s). If a different test than expected killed it, say so.
+- **KILLED** — at least one test fails. Name the failing test(s) and, for each, state whether it failed on an **assertion** or a **crash** (runtime error / unhandled exception). If a different test than expected killed it, say so.
 
 - **INDETERMINATE — the expected test did not run.** Before you may write `SURVIVED`, confirm
   the expected killing test actually **executed** in this run: compare the executed-test count
@@ -114,7 +114,7 @@ python3 ~/.claude/scripts/tools/mutation_lock.py restore --owner-pid "$PPID" --r
 
 ### Evidence
 - Expected killing test: <name> — executed? yes/no
-- Result: <failing test names, or "suite green">
+- Result: <for each failing test: name — assertion | crash (exception type), or "suite green">
 - Distinguishing input (SURVIVED only): <concrete input where mutant ≠ original>
 - Equivalence constraint (EQUIVALENT only): <what makes them identical, file:line>
 

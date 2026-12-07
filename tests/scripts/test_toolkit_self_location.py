@@ -7,16 +7,13 @@ is a data path. Each remaining hit is printed text or a deliberate check of the 
 ALLOWED_HITS."""
 import pathlib
 import re
-import sys
-import tempfile
+import subprocess
 import unittest
-from unittest import mock
 
 import toolkit_paths
 
 TREE_CLAUDE_DIR = pathlib.Path(__file__).resolve().parents[2] / "claude" / ".claude"
 SCANNED_FOLDERS = ("scripts", "hooks", "skills", "commands", "rules")
-TOOL_CACHE_FOLDERS = {"__pycache__", ".ruff_cache"}
 
 HOME_REFERENCE = re.compile(r"~|home|expanduser|getenv", re.IGNORECASE)
 CLAUDE_FOLDER = re.compile(r"\.claude(?![\w-])")
@@ -62,20 +59,13 @@ ALLOWED_HITS = [
     ("scripts/gates/emit_orchestration.py", "MISSING_WARNING = ", PRINTED),
     ("scripts/gates/emit_orchestration.py", "os.path.join(os.environ.get", "injects the user's own rules file"),
     ("scripts/lib/script_utils.py", "Installed as ~/.claude/scripts/lib/script_utils.py", "docstring text"),
-    ("scripts/lib/ledger_cli.py", "under ~/.claude, where the ledger's readers", PRINTED),
-    ("scripts/code/code_review_start.py", "code_review_start.py <lane>", PRINTED),
     ("scripts/code/phase_start.py", "python3 ~/.claude/scripts/code/phase_start.py", PRINTED),
     ("scripts/lib/plan_format.py", "PLAN_CHECK_OWNER_COMMAND = ", PRINTED),
     ("scripts/code/code_wait.py", "code_wait.py agent <agent id>", PRINTED),
-    ("scripts/code/code_wait.py", "python3 ~/.claude/scripts/code/code_wait.py review", PRINTED),
-    ("scripts/code/code_wait.py", "REVIEW_COMMAND = ", PRINTED),
     ("scripts/code/code_relay.py", "python3 ~/.claude/scripts/code/code_relay.py", PRINTED),
     ("scripts/review/open_child_gate.py", "code_wait.py agent <agentId>", PRINTED),
-    ("scripts/review/review_fix_state.py", "REVIEW_FIX_COMMAND = ", PRINTED),
     ("scripts/gates/code_launch_gate.py", "python3 ~/.claude/scripts/code/fork_children.py", PRINTED),
-    ("scripts/gates/git_discipline_gate.py", "python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>", PRINTED),
-    ("scripts/gates/git_discipline_gate.py", "merge_gate.py runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
-    ("scripts/review/reviewer_dispatch.py", "WAIT_COMMAND = ", PRINTED),
+    ("scripts/gates/git_discipline_gate.py", "{script_name} runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
     ("scripts/review/verify-prep", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
     ("scripts/telemetry/log-escape", "Run the ratchet (", PRINTED),
     ("scripts/telemetry/log-escape", "Pick the label from", PRINTED),
@@ -96,16 +86,22 @@ ALLOWED_HITS = [
 ]
 
 
-def scanned_files():
-    for folder in SCANNED_FOLDERS:
-        for path in sorted((TREE_CLAUDE_DIR / folder).rglob("*")):
-            if not path.is_file() or path.suffix == ".md" or TOOL_CACHE_FOLDERS.intersection(path.parts):
-                continue
+def tracked_files():
+    listed = subprocess.run(["git", "ls-files", "-z", "--", *SCANNED_FOLDERS], cwd=TREE_CLAUDE_DIR,
+                            capture_output=True, text=True, check=True)
+    names = [name for name in listed.stdout.split("\0") if name]
+    return sorted(TREE_CLAUDE_DIR / name for name in names)
 
-            relative = path.relative_to(TREE_CLAUDE_DIR).as_posix()
-            if relative in toolkit_paths.WORK_HOOKS:
-                continue
-            yield path
+
+def scanned_files():
+    for path in tracked_files():
+        if not path.is_file() or path.suffix == ".md":
+            continue
+
+        relative = path.relative_to(TREE_CLAUDE_DIR).as_posix()
+        if relative in toolkit_paths.WORK_HOOKS:
+            continue
+        yield path
 
 
 def hits_in_tree():
@@ -158,23 +154,6 @@ class LocateCodeThroughHomeRuleTest(unittest.TestCase):
         for line, flagged in cases:
             with self.subTest(line=line):
                 self.assertEqual(flagged, locates_code_through_home(line))
-
-
-class ScannedFilesTest(unittest.TestCase):
-    def test_a_lint_cache_file_is_not_scanned_and_a_script_is(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        scripts_dir = pathlib.Path(scratch.name) / "scripts"
-        cache_dir = scripts_dir / ".ruff_cache" / "0.17.2"
-        cache_dir.mkdir(parents=True)
-        (cache_dir / "1234").write_text("~/.claude/scripts\n")
-        script = scripts_dir / "tool.py"
-        script.write_text("pass\n")
-
-        with mock.patch.object(sys.modules[__name__], "TREE_CLAUDE_DIR", pathlib.Path(scratch.name)):
-            found = list(scanned_files())
-
-        self.assertEqual([script], found)
 
 
 class ToolkitSelfLocationTest(unittest.TestCase):

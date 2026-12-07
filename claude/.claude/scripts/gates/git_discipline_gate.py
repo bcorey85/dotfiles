@@ -31,21 +31,17 @@
      every tree a converged review recorded for that repo (reviewed_tree.push_review_state or
      review_credit.check_credit); a repo with no review record passes. Notes-only pushes and suites-on-GitHub lane
      pushes go through `tools/push_branch.py` instead of raw `git push`. A denied push the gate could not place says
-     which folder it judged. A placed `git push` of the checked-out branch (no refspec, or a source of HEAD, @ or that
-     branch) is also denied while that branch holds an unruled phase ask (push_asks.py); `gh pr create`, a push the
-     gate could not place and a push after a `switch` or HEAD-moving `checkout` earlier in the command and folder are
-     not checked for asks. A batch that holds a user-only ask passes with a note to the model, and an unreadable store
-     with a line on stderr
+     which folder it judged.
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
  10. a `docker run`, `docker container run`, `podman run` or `podman container run` step with no `--name`
      (docker_run_names.py), denied with the fixed form `--rm --name <ticket>-<purpose>`; `docker compose run` and
      `docker exec` pass
- 11. a step that runs tools/land_lane.py (land_lane_calls.py), which pushes to master inside Python, where no git-push
-     rule sees it; only the user runs it, as a `!` line. A step that runs tools/merge_gate.py passes only as the plain
-     `python3 <main checkout's merge_gate.py> <lane worktree>` with only plain `cd <dir>` steps before it, and never for
-     a coder; the reader is land_lane.py's: a run it does not see (such as through a variable, a substitution, env
+ 11. a step that runs tools/merge_gate.py or tools/land_lane.py (land_lane_calls.py), which push to master inside
+     Python, where no git-push rule sees it. Each passes only as the plain `python3 <main checkout's script> <lane
+     worktree>` with only plain `cd <dir>` steps before it, and never for a coder; the reader is land_lane_calls.py's:
+     a run it does not see (such as through a variable, a substitution, env
      -S, a joined -m, a path built by an expansion, or a program it does not model) is not denied; the committed
      script still runs AC18's checks, an altered copy or environment need not.
  13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
@@ -548,40 +544,32 @@ def run(raw):
     check_land_lane(payload, command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
     check_push_reviewed(calls, judged_pushes)
-    push_notes = check_push_asks(command, calls, judged_pushes, payload_cwd)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
     check_masked_commit(command)
-    if push_notes:
-        # Every rule has passed, so no denial follows this JSON line.
-        hook_input.emit_added_context("PreToolUse", "\n".join(push_notes))
 
 
 def check_land_lane(payload, command):
-    """Rule 12: a step that runs tools/land_lane.py, which pushes to master inside Python, where no git-push rule sees
-    the push. A command that runs merge_gate.py passes only in its plain form with the trusted script word, and never
-    for a coder.
+    """Rule 12: a step that runs tools/merge_gate.py or tools/land_lane.py, which push to master inside Python, where
+    no git-push rule sees the push. Each passes only in its plain form with the trusted script word, and never for a
+    coder. The session lands a lane the user approved itself; it never hands the user a land line.
     Fails closed like the rest of the gate: a step the parser cannot read is still cut on its operators."""
     agent_type = jq_str(jq_get(payload, "agent_type"))
     is_coder = bool(script_utils.CODERS.match(agent_type))
-    if land_lane_calls.runs_script(command, land_lane_calls.SCRIPT_NAME):
-        text = ("[git-discipline-gate] land_lane.py pushes to master, so only the user runs it, as a `!` line. "
-                "Do not run it. Hand the user the `!` line that runs it instead.")
-        if not is_coder:
-            text += " To land a lane branch, run `python3 ~/.claude/scripts/tools/merge_gate.py <lane worktree>`."
-        raise DenyError(text)
-    steps = land_lane_calls.gate_steps(command)
-    if not steps:
-        return
-    if is_coder:
-        raise DenyError("[git-discipline-gate] merge_gate.py pushes to master; a coder never runs it.")
     home = os.path.expanduser("~")
-    if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home) for step in steps):
-        return
-    raise DenyError("[git-discipline-gate] merge_gate.py runs only as `python3 ~/.claude/scripts/tools/"
-                    "merge_gate.py <lane worktree> [--base B] [--remote R]`: the main checkout's copy, with no "
-                    "wrapper, variable, quote, redirection, pipe, interpreter option or launcher, and no other step "
-                    "in the command but a plain `cd <dir>` before it.")
+    for script_name in land_lane_calls.LANDING_SCRIPT_NAMES:
+        steps = land_lane_calls.gate_steps(command, script_name)
+        if not steps:
+            continue
+        if is_coder:
+            raise DenyError(f"[git-discipline-gate] {script_name} pushes to master; a coder never runs it.")
+        if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home, script_name)
+               for step in steps):
+            continue
+        raise DenyError(f"[git-discipline-gate] {script_name} runs only as `python3 ~/.claude/scripts/tools/"
+                        f"{script_name} <lane worktree> [options]`: the main checkout's copy, with no wrapper, "
+                        "variable, quote, redirection, pipe, interpreter option or launcher, and no other step in the "
+                        "command but a plain `cd <dir>` before it.")
 
 
 def check_masked_commit(command):
@@ -645,8 +633,7 @@ def opens_pull_request(command):
 
 def judged_push_folders(command, calls, payload_cwd):
     """The (folder, call) pairs the review half of rule 8 judges, computed once per command: each `git push` call with
-    its folder, and a `gh pr create` at the hook's cwd with no call. `check_push_asks` re-resolves each folder with
-    `repo_folder_of_call`, which honours `--git-dir`."""
+    its folder, and a `gh pr create` at the hook's cwd with no call."""
     judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
     if opens_pull_request(command):
         judged.append((payload_cwd, None))
@@ -751,39 +738,6 @@ def moved_head_before(call, calls, folder):
         if git_destructive_calls.moves_head(earlier, names_tracked_path):
             return True
     return False
-
-
-def check_push_asks(command, calls, judged_pushes, payload_cwd):
-    """Rule 8, second part: a `git push` that sends the checked-out branch, when that branch holds an unruled phase
-    ask (push_asks.py). `gh pr create`, a push the gate could not place, a push after a `switch` or HEAD-moving
-    `checkout` earlier in the command and folder, and any other push form pass unchecked. A denial raises, except for
-    a `git push` that `push_is_notes_only` passes. Returns the notes of batches that hold a user-only ask, for the
-    caller to hand on. push_asks is imported only when the command sends the branch."""
-    judged = []
-    for directory, call in judged_pushes:
-        if call is None or not call.placed:
-            continue
-        folder = repo_folder_of_call(call, directory)
-        if moved_head_before(call, calls, folder):
-            continue
-        if push_sends_checked_out_branch(call, folder):
-            judged.append((folder, call))
-    if not judged:
-        return []
-    gate_file = os.path.realpath(__file__)
-    gates_dir = os.path.dirname(gate_file)
-    scripts_dir = os.path.dirname(gates_dir)
-    sys.path.insert(0, os.path.join(scripts_dir, "review"))
-    import push_asks
-    notes = []
-    for folder, _call in judged:
-        standing = push_asks.asks_against_push(folder)
-        if standing.note and standing.note not in notes:
-            notes.append(standing.note)
-        if not standing.denial:
-            continue
-        raise DenyError(standing.denial)
-    return notes
 
 
 def _word_has_shell_expansion(raw_word):

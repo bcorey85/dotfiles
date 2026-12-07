@@ -20,7 +20,6 @@ import git_raw_diff
 import git_subcommand_options
 import lane_entries
 import notes_paths
-import push_asks
 import review_credit
 import reviewed_tree
 import script_utils
@@ -134,12 +133,8 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
     if state == reviewed_tree.PUSH_CHANGED:
         return PushDecision(False, "code paths changed since the last recorded review; re-run review before pushing")
 
-    standing = push_asks.asks_against_push(str(top))
-    if standing.denial:
-        return PushDecision(False, standing.denial, standing.note)
-
     reason = "reviewed" if state == reviewed_tree.PUSH_REVIEWED else "no-review-record"
-    return PushDecision(True, reason, standing.note)
+    return PushDecision(True, reason)
 
 
 def _pull_upstream_if_present(top, remote, branch):

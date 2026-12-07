@@ -24,7 +24,7 @@ SCRIPT = os.environ.get("FORK_CHILDREN_SCRIPT") or str(toolkit_paths.CODE_DIR / 
 FORK_ID = "a" + "1" * 16
 CODER_ID = "a7bf12f9c51bc4875"  # the agent id launch_result names
 OTHER_ID = "a" + "2" * 16
-REVIEW_START = "python3 ~/.claude/scripts/code/code_review_start.py code plan.md 1 handoff.txt --detach"
+REVIEW_START = "python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo . --state s.json"
 
 
 def tool_result_record(tool_use_id, text):
@@ -119,7 +119,7 @@ class ForkChildrenTest(unittest.TestCase):
         self.assertIn(f"code fork {FORK_ID} has live children: ", reason)
         self.assertIn("TaskStop each agent id it names; for a launch with no agent id yet, rerun it once the launch "
                       "result names one.", reason)
-        self.assertIn("stops a /code review loop only, never a /fix loop.", reason)
+        self.assertIn("It stops a /code review.", reason)
         self.assertTrue(reason.endswith("Then TaskStop the fork."), reason)
         for name in names:
             self.assertIn(name, reason)
@@ -305,7 +305,7 @@ class ForkChildrenTest(unittest.TestCase):
 
     def test_the_report_stops_the_loop_this_fork_started(self):
         self.write_review_fork()
-        process = self.start_process(["code_review_start.py"])
+        process = self.start_process(["review_driver.py"])
         self.record_loop_pid(process.pid)
 
         loop = self.report()["loop"]
@@ -315,7 +315,7 @@ class ForkChildrenTest(unittest.TestCase):
 
     def test_the_report_stops_a_loop_whose_start_is_the_forks_last_record(self):
         self.write_fork([stamped(bash_record(REVIEW_START), -60)])
-        process = self.start_process(["code_review_start.py"])
+        process = self.start_process(["review_driver.py"])
         self.record_loop_pid(process.pid)
 
         loop = self.report()["loop"]
@@ -329,7 +329,7 @@ class ForkChildrenTest(unittest.TestCase):
                        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
                        "print(child.pid, flush=True)\n"
                        "time.sleep(120)\n")
-        leader = subprocess.Popen([sys.executable, "-c", leader_code, "code_review_start.py"],
+        leader = subprocess.Popen([sys.executable, "-c", leader_code, "review_driver.py"],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, start_new_session=True)
         reaper = threading.Thread(target=leader.wait, daemon=True)
@@ -360,7 +360,7 @@ class ForkChildrenTest(unittest.TestCase):
 
     def test_the_report_leaves_a_review_loop_the_fork_did_not_start_running(self):
         self.write_fork([])
-        process = self.start_process(["code_review_start.py"])
+        process = self.start_process(["review_driver.py"])
         self.record_loop_pid(process.pid)
 
         loop = self.report()["loop"]
@@ -373,7 +373,7 @@ class ForkChildrenTest(unittest.TestCase):
         cases = {"before this fork's first review start": -3600, "after this fork's last record": 3600}
         for label, written_offset in cases.items():
             with self.subTest(case=label):
-                process = self.start_process(["code_review_start.py"])
+                process = self.start_process(["review_driver.py"])
                 self.record_loop_pid(process.pid)
                 self.set_pid_file_time(written_offset)
 
@@ -382,19 +382,9 @@ class ForkChildrenTest(unittest.TestCase):
                 self.assertEqual(loop, {"pid": process.pid, "stopped": False, "reason": "not_this_run"})
                 self.assertIsNone(process.poll())
 
-    def test_the_report_leaves_a_review_fix_loop_of_a_review_fork_running(self):
-        self.write_review_fork(command="python3 ~/.claude/scripts/review/review_fix.py launch --detach")
-        process = self.start_process([])
-        self.record_loop_pid(process.pid)
-
-        loop = self.report()["loop"]
-
-        self.assertEqual(loop, {"pid": process.pid, "stopped": False, "reason": "not_code_phase"})
-        self.assertIsNone(process.poll())
-
     def test_a_fork_transcript_with_no_record_times_does_not_stop_the_loop(self):
         self.write_fork([bash_record(REVIEW_START)])
-        process = self.start_process(["code_review_start.py"])
+        process = self.start_process(["review_driver.py"])
         self.record_loop_pid(process.pid)
 
         proc = self.run_script([FORK_ID, "--repo", self.repo])
@@ -416,7 +406,7 @@ class ForkChildrenTest(unittest.TestCase):
 
     def test_the_report_finds_the_repo_from_the_forks_last_cwd_when_run_from_another_folder(self):
         self.write_review_fork(cwd=self.repo)
-        process = self.start_process(["code_review_start.py"])
+        process = self.start_process(["review_driver.py"])
         self.record_loop_pid(process.pid)
 
         proc = subprocess.run([sys.executable, "-B", SCRIPT, FORK_ID], capture_output=True, text=True, env=self.env,
@@ -427,7 +417,7 @@ class ForkChildrenTest(unittest.TestCase):
 
     def test_the_report_without_repo_falls_back_to_the_current_folder_when_the_fork_records_no_cwd(self):
         self.write_review_fork()
-        process = self.start_process(["code_review_start.py"])
+        process = self.start_process(["review_driver.py"])
         self.record_loop_pid(process.pid)
 
         proc = subprocess.run([sys.executable, "-B", SCRIPT, FORK_ID], capture_output=True, text=True, env=self.env,
@@ -489,7 +479,7 @@ class StopLoopBranchTest(unittest.TestCase):
             return module.stop_fork_loop("repo", "transcript"), stderr.getvalue()
 
     def review_start_commands(self, ends_on_review_start=False):
-        return self.module.ForkCommands(True, "2026-11-22T00:00:00.000Z", False, ends_on_review_start)
+        return self.module.ForkCommands(True, "2026-11-22T00:00:00.000Z", ends_on_review_start)
 
     def test_a_final_blob_repeating_the_review_start_does_not_end_the_scan_on_it(self):
         first = stamped(bash_record(REVIEW_START), 0)
@@ -507,8 +497,8 @@ class StopLoopBranchTest(unittest.TestCase):
 
     def test_a_command_that_only_names_the_review_start_script_is_not_a_start(self):
         naming_commands = [
-            "cat <<EOF\npython3 code_review_start.py code plan.md 1 handoff.txt\nEOF",
-            "echo 'python3 code_review_start.py code plan.md 1 handoff.txt'",
+            "cat <<EOF\npython3 review_driver.py --harness claude\nEOF",
+            "echo 'python3 review_driver.py --harness claude'",
         ]
         for command in naming_commands:
             with self.subTest(command=command), tempfile.TemporaryDirectory() as folder:
@@ -530,7 +520,7 @@ class StopLoopBranchTest(unittest.TestCase):
         self.assertIn("ps timed out", stderr)
 
     def test_a_loop_still_alive_after_the_wait_reads_as_signalled(self):
-        loop, _ = self.stop_loop_with(lambda pid: "python3 code_review_start.py", exited=False)
+        loop, _ = self.stop_loop_with(lambda pid: "python3 review_driver.py", exited=False)
 
         self.assertEqual(loop, {"pid": 4242, "stopped": False, "reason": "signalled"})
 
@@ -574,7 +564,7 @@ class StopLoopBranchTest(unittest.TestCase):
         self.assertEqual(loop, {"pid": 4242, "stopped": False, "reason": "gone"})
 
     def test_a_loop_that_ended_before_it_was_stopped_reads_as_gone(self):
-        loop, _ = self.stop_loop_with(lambda pid: "python3 code_review_start.py", terminated=False)
+        loop, _ = self.stop_loop_with(lambda pid: "python3 review_driver.py", terminated=False)
 
         self.assertEqual(loop, {"pid": 4242, "stopped": False, "reason": "gone"})
 

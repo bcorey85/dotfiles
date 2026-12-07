@@ -73,6 +73,21 @@ def is_test_name(name):
             or name in ("test.py", "tests.py"))
 
 
+def test_subject_stem(name):
+    """The name a test file is named for (test_x.py, x_test.py, test-x.py, x.test.ts, x.spec.ts all give x), or None
+    when the name is no test name of those forms."""
+    base = name.split(".", 1)[0]
+    if ".test." in name or is_spec_name(name):
+        return base
+    for prefix in ("test_", "test-"):
+        if base.startswith(prefix):
+            return base[len(prefix):]
+    for suffix in ("_test", "-test"):
+        if base.endswith(suffix):
+            return base[: -len(suffix)]
+    return None
+
+
 def is_spec_name(name):
     return ".spec." in name.lower()
 

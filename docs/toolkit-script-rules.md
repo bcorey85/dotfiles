@@ -27,7 +27,7 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 
 ## Callers and events
 
-- Before you change a script's output, exit code or arguments, search the toolkit for every caller: skills, agents, hooks, other scripts and `settings.json`. Check that each caller still reads the new output.
+- Before you change a script's output, exit code or arguments, list every caller with `python3 claude/.claude/scripts/tools/callers.py <script>`. Check that each caller still reads the new output.
 - For a hook script, capture one real event of each type that it reads, and keep it as a fixture. Write the code against the captured fields. Never assume that a field holds a result at that event: an agent launch event fires before the agent finishes.
 
 ## The ledger is optional

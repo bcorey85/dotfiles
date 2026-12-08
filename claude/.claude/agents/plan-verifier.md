@@ -101,7 +101,7 @@ Execute what a terminal can drive and record by editing the item's line **in the
 
 Return one JSON object matching the dispatch's schema:
 
-- one row per verdicted item: `item` starts with its label (`Ticket #n`, `ACn`, `Comment #n`); `verdict`; `file`; `line`; `evidence`; `signoff` for `overridden`.
+- one row per verdicted item: `item` starts with its label (`Ticket #n`, `ACn`, `Comment #n`); `verdict`; `file`; `line`; `evidence`; `signoff` for `overridden`; `level` and `rule_id` on a gap row only when you grade it by `~/.claude/skills/_shared/severity-core.md`, else omit both.
 - one `failed-check` row per failing Automated Verification command: `item` is the command, `evidence` its failing output.
 - one `missing` row per MISSING id.
 - `not_applicable: true` with no rows when no criteria are in scope.

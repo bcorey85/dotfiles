@@ -5,7 +5,7 @@ or test does, not how loudly the finding says it.
 
 ## Gate: is it real?
 Confirm the premise against ground truth before you grade: the cited lines, a trace from a caller, a scoped run, or
-the ticket text. A reviewer that cannot confirm it emits `ask`, not a level. A grader that finds it false gives
+the ticket text. A reviewer that cannot confirm it emits `ask`, with the level the defect would get if real. A grader that finds it false gives
 `not-a-bug`. When a finding's claim holds only in part, grade the part that holds.
 
 ## Impact bar (used by the rules below and by every pack)
@@ -52,9 +52,10 @@ evidence in hand.
 the level its defect would get. A plan or acceptance contradiction also carries a plan impact. Neither changes the level.
 
 ## Consumer mapping
-| level | reviewer tag | review_core.py `severity` | /close-branch | bench row |
+| level | reviewer tag | review_core.py `severity` / `level` | /close-branch | bench row |
 |---|---|---|---|---|
-| must-fix | `fix` + `[blocker]` | `fix` (no level field yet) | blocking | `level: must-fix` |
-| should-fix | `fix` | `fix` | deferred | `level: should-fix` |
-| nit | `nit` (at most 2; none beside a `fix`) | `advisory` | deferred | `level: nit` |
+| must-fix | `fix` + `[blocker]` | `fix` / `must-fix` | blocking | `level: must-fix` |
+| should-fix | `fix` | `fix` / `should-fix` | deferred | `level: should-fix` |
+| nit | `nit` (at most 2; none beside a `fix`) | `advisory` / `nit` | deferred | `level: nit` |
+Every review_core.py finding also carries `rule_id`.
 A pack's own rules sit on this same ladder. A pack never adds a level and never raises past its `max_level`.

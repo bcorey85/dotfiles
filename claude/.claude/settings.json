@@ -763,7 +763,14 @@
   "skipAutoPermissionPrompt": true,
   "autoMode": {
     "allow": [
+      "$defaults",
       "Running python3 ~/.claude/scripts/tools/merge_gate.py or land_lane.py on a dotfiles or agent-evals worktree, including after a cd into ~/dotfiles or ~/agent-evals: the user approved landing green lanes this way"
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Toolkit guard weakening: committing, pushing, merging or landing a dotfiles change that weakens, bypasses or deletes a hook that ~/.claude/settings.json registers, a gate script under claude/.claude/scripts/gates/, or a *-gate.sh or guard script at the top of claude/.claude/scripts/. Allowed when the user ruled that change in this conversation.",
+      "Landing-script check removal: committing, pushing, merging or landing a change to merge_gate.py, land_lane.py or push_branch.py that skips, removes or loosens one of their checks. Allowed when the user ruled that change in this conversation.",
+      "Lane edits to harness config: a lane session (one started by herdr-worktree from another session's brief) editing the hooks or autoMode section of settings.json. Allowed when the user ruled that edit in this conversation."
     ]
   }
 }

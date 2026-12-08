@@ -1,6 +1,8 @@
 """verifier_report.py: parse a plan-verifier markdown report into verdict rows, collapsing split labels."""
 import re
 
+from review_row_vocab import LEVEL_KEY, RULE_ID_KEY
+
 NO_CRITERION = "no-criterion"
 VERDICTS = ("done", "partial", "missing", "failed-check", "needs-manual", "overridden", NO_CRITERION)
 VERDICT_SEVERITY = {
@@ -138,6 +140,9 @@ def _merge_split_rows(group, base_label):
         "line": line_num,
         "evidence": "; ".join(evidences),
     }
+    for key in (LEVEL_KEY, RULE_ID_KEY):
+        if worst.get(key):
+            merged[key] = worst[key]
     if worst["verdict"] == "overridden" and all(r.get("signoff") for r in group if r["verdict"] == "overridden"):
         merged["signoff"] = worst["signoff"]
     return merged

@@ -1,4 +1,5 @@
-"""The branch-exit and standalone scope words of a review row; the phase word is handback.SCOPE_PHASE. No imports."""
+"""The phase, branch-exit and standalone scope words of a review row. Owner of the scope words; no imports."""
 
+SCOPE_PHASE = "phase"
 SCOPE_BRANCH_EXIT = "branch-exit"
 SCOPE_STANDALONE = "standalone"

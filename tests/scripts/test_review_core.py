@@ -35,8 +35,17 @@ def write_text(path, text):
         handle.write(text)
 
 
+GRADES = {"advisory": ("nit", "core:N", "other")}
+DEFAULT_GRADE = ("should-fix", "core:S4", "bug")
+
+
+def graded(finding):
+    level, rule_id, finding_class = GRADES.get(finding["severity"], DEFAULT_GRADE)
+    return {"level": level, "rule_id": rule_id, "class": finding_class, **finding}
+
+
 def write_findings(path, findings):
-    write_text(path, json.dumps({"findings": findings}))
+    write_text(path, json.dumps({"findings": [graded(finding) for finding in findings]}))
 
 
 class ReviewCoreFailureClassesTest(unittest.TestCase):

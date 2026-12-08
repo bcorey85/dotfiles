@@ -13,7 +13,7 @@ allowed-tools: [Bash, Read, Write]
 1. **Start**, unless `$ARGUMENTS` starts with `resume`. Map `$ARGUMENTS` to flags:
    - a `handoff:` block or a brief file in the session scratchpad: Write its text to `<run folder>/review-notes.txt`, then `--notes-file <run folder>/review-notes.txt`
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
-   - `base=<ref>`: `--base <ref>`
+   - `base=<ref>`: `--base <ref>`, and `--scope branch-exit` in place of `--scope standalone`
    - `plan=<path>`: `--plan <path>`
    - `+fast`: `--review-model haiku --fix-model haiku`
    - `--repo <absolute path>` when the work lives outside your cwd's repo
@@ -21,7 +21,7 @@ allowed-tools: [Bash, Read, Write]
    Run in the background: Bash `run_in_background: true`, or, when Bash lacks it, `nohup <command> &`, then wait until the pid in `<run folder>/pid` exits:
 
    ```bash
-   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --state <run folder>/review-core-state.json --full-check --max-rounds 2 --rule-asks [flags] > <run folder>/review-result.json 2> <run folder>/review-driver.log
+   python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --state <run folder>/review-core-state.json --full-check --max-rounds 2 --rule-asks --lane none --scope standalone [flags] > <run folder>/review-result.json 2> <run folder>/review-driver.log
    ```
 
    Make no edit in the repo until it exits.

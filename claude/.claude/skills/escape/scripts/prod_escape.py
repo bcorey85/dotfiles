@@ -422,7 +422,8 @@ def attribute(args, repo):
     print(f"verdict: {verdict.name} — {verdict.reason}")
     if verdict.name == OURS:
         print(f"log-escape fields: stage_found=prod commit={merge} file={escape_file(repo, merge, args.test)}")
-        print("Fill gate_missed, class, severity, guard, miss_reason and desc, and ask the user once.")
+        print("Fill gate_missed, class, level (and rule_id when known), guard, miss_reason and desc, "
+              "and ask the user once.")
 
 
 def read_command_line(argv):

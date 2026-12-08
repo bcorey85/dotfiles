@@ -65,6 +65,8 @@ ALLOWED_HITS = [
     ("scripts/lib/plan_format.py", "PLAN_CHECK_OWNER_COMMAND = ", PRINTED),
     ("scripts/code/code_wait.py", "code_wait.py agent <agent id>", PRINTED),
     ("scripts/code/code_relay.py", "python3 ~/.claude/scripts/code/code_relay.py", PRINTED),
+    ("scripts/review/review_loop_plan.py", "graded by ~/.claude/skills/_shared/severity-core.md",
+     "reviewer prompt text, not a lookup"),
     ("scripts/review/open_child_gate.py", "code_wait.py agent <agentId>", PRINTED),
     ("scripts/gates/code_launch_gate.py", "python3 ~/.claude/scripts/code/fork_children.py", PRINTED),
     ("scripts/gates/git_discipline_gate.py", "{script_name} runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
@@ -86,7 +88,6 @@ ALLOWED_HITS = [
     ("skills/review/log-review-check", "fallback_lines()", "names ledger data files under a fallback home"),
     ("skills/review/log-review-check", 'wc -l <"$fallback_home', "reads ledger data files under a fallback home"),
     ("skills/review/log-review-check", "row appended to $fallback_home", PRINTED),
-    ("skills/review/log-review-check", '[ ! -e "$HOME/.claude/$retired" ]', "checks a retired data file is absent"),
     ("skills/review/review-scope-check", 'mkdir -p "$fakehome/.claude"', "builds a temp home for the check"),
 ]
 

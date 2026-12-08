@@ -40,12 +40,31 @@ args = sys.argv[1:]
 prompt = args[args.index("-p") + 1]
 if "--json-schema" in args:
     finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Stale comment",
-               "detail": "The comment says add subtracts b; that claim does not hold."}
+               "detail": "The comment says add subtracts b; that claim does not hold.",
+               "level": "should-fix", "rule_id": "core:S1", "class": "docs"}
     print(json.dumps({"structured_output": {"findings": [finding]}}))
 else:
     with open(os.environ["CODER_PROMPT_FILE"], "w", encoding="utf-8") as handle:
         handle.write(prompt)
     print(json.dumps({"result": "Edited the comment."}))
+"""
+
+MUST_FIX_THEN_FIX_CLAUDE = """#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+if "--json-schema" in args:
+    finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong operator",
+               "detail": "total subtracts b; add must add it.", "level": "must-fix", "rule_id": "core:M3",
+               "class": "bug"}
+    smell = {"file": "app.py", "line": 3, "severity": "fix", "title": "Needless temporary",
+             "detail": "second only renames b; use b directly.", "level": "should-fix", "rule_id": "core:S1",
+             "class": "smell"}
+    print(json.dumps({"structured_output": {"findings": [finding, smell]}}))
+else:
+    with open("app.py", "w", encoding="utf-8") as handle:
+        handle.write("def add(a, b):\\n    first = a\\n    second = b\\n    total = first + second\\n"
+                     "    return total\\n")
+    print(json.dumps({"result": "Fixed the operator."}))
 """
 
 ARGV_RECORDING_CLAUDE = """#!/usr/bin/env python3
@@ -103,7 +122,8 @@ args = sys.argv[1:]
 repo = os.environ["FAKE_REPO"]
 if "--json-schema" in args:
     finding = {"file": "app.py", "line": 1, "severity": "fix", "title": "Helper in the wrong module",
-               "detail": "Move add into its owner module lib/helpers.py and import it from there."}
+               "detail": "Move add into its owner module lib/helpers.py and import it from there.",
+               "level": "should-fix", "rule_id": "core:S4", "class": "smell"}
     print(json.dumps({"structured_output": {"findings": [finding]}}))
     sys.exit(0)
 with open(os.path.join(repo, "lib", "helpers.py"), "w", encoding="utf-8") as handle:
@@ -127,6 +147,12 @@ def write_text(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
+
+
+def graded(finding):
+    """The finding with the level, rule_id and class the findings schema requires."""
+    grade = {"level": "should-fix", "rule_id": "core:S4", "class": "bug"}
+    return {**grade, **finding}
 
 
 class ReviewDriverFailureClassesTest(unittest.TestCase):
@@ -371,6 +397,25 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(checked.status, review_credit.CREDIT_MATCHED)
         self.assertEqual(checked.record["by"], "driver-test")
 
+    def test_resume_of_a_done_state_refuses_once_the_tree_moved_past_what_it_reviewed(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
+        self.assertEqual(json.loads(self.run_driver(root, repo, env).stdout)["credit"], "recorded")
+        os.makedirs(os.path.join(repo, "docs", "changes"))
+        write_text(os.path.join(repo, "docs", "changes", "note.md"), "A note.\n")
+        noted = self.run_driver(root, repo, env, "--resume")
+        self.assertEqual(noted.returncode, 0, noted.stderr)
+        self.assertEqual(json.loads(noted.stdout)["credit"], "recorded")
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+
+        proc = self.run_driver(root, repo, env, "--resume")
+
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("without --resume", proc.stderr)
+
     def test_a_review_measured_from_head_gives_the_merge_gate_no_branch_credit(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
@@ -527,7 +572,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         subprocess.run([sys.executable, str(CORE), "start", "--repo", repo, "--base", "HEAD", "--state", state,
                         "--max-rounds", "1"], check=True, capture_output=True)
         findings = os.path.join(root, "findings.json")
-        finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}
+        finding = graded({"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"})
         write_text(findings, json.dumps({"findings": [finding]}))
         subprocess.run([sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True,
                        capture_output=True)
@@ -560,6 +605,13 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
         self.assertEqual(credited["credit"], "recorded")
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+
+        moved = self.run_driver(root, repo, env, "--resume")
+
+        self.assertEqual(moved.returncode, 2)
+        self.assertEqual(moved.stdout, "")
+        self.assertIn("without --resume", moved.stderr)
 
     def test_round_cap_is_credited_on_a_ci_gate_check_and_refused_on_a_check_that_found_nothing_to_run(self):
         root, repo = self.round_capped_setting_skipped_repo()
@@ -580,7 +632,6 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
     def test_round_cap_on_a_setting_skipped_check_is_credited_when_a_green_github_run_covers_head(self):
         root, repo = self.round_capped_setting_skipped_repo()
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # moved past the receipt\n")
         subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
                         "the fix"], check=True, capture_output=True)
         head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
@@ -625,7 +676,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
     def test_coder_skipping_every_finding_ends_credited_with_a_passed_check(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "?"}
+        finding = graded({"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "?"})
         env = self.scripted_env(
             root, FAKE_FINDINGS=json.dumps([finding]), FAKE_CODER_REPLY="SKIPPED 1: false positive"
         )
@@ -636,6 +687,45 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(result["reason"], "all_fixes_skipped")
         self.assertEqual(len(result["skipped"]), 1)
         self.assertEqual(result["credit"], "recorded")
+
+    def test_a_lane_run_writes_graded_finding_run_and_metrics_rows_to_the_local_files(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"),
+                   "def add(a, b):\n    first = a\n    second = b\n    total = first - second\n    return total\n")
+        write_text(os.path.join(repo, "test_app.py"),
+                   "from app import add\n\n\ndef test_add():\n    assert add(1, 2)\n")
+        ledger_env = fake_ledger.install(root)
+        env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **ledger_env)
+        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        write_text(os.path.join(root, "bin", "claude"), MUST_FIX_THEN_FIX_CLAUDE)
+        os.chmod(os.path.join(root, "bin", "claude"), 0o755)
+
+        proc = self.run_driver(root, repo, env, "--lane", "code", "--scope", "phase", "--phase", "1",
+                               "--max-rounds", "1")
+
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        finding_rows = fake_ledger.local_rows(env, "review_finding")
+        self.assertEqual(len({row["finding_id"] for row in finding_rows}), 2)
+        must_fix_rows = [row for row in finding_rows if row["rule_id"] == "core:M3"]
+        should_fix_rows = [row for row in finding_rows if row["rule_id"] == "core:S1"]
+        self.assertEqual([row["actioned"] for row in must_fix_rows], ["none", "fixed"])
+        self.assertEqual([row["actioned"] for row in should_fix_rows], ["none", "fixed"])
+        for row in must_fix_rows:
+            self.assertEqual((row["level"], row["class"], row["blocker"]), ("must-fix", "bug", "yes"))
+        for row in should_fix_rows:
+            self.assertEqual((row["level"], row["class"], row["blocker"]), ("should-fix", "smell", "no"))
+        run_rows = fake_ledger.local_rows(env, "review_run")
+        self.assertEqual(len(run_rows), 1)
+        run = run_rows[0]
+        self.assertEqual((run["gate"], run["n_findings"], run["result"], run["source"]),
+                         ("test-reviewer", 2, "NEEDS CHANGES", "round"))
+        self.assertEqual((run["lane"], run["scope"], run["phase"]), ("code", "phase", 1))
+        metrics_rows = fake_ledger.local_rows(env, "review_metrics")
+        self.assertEqual(len(metrics_rows), 1)
+        metrics = metrics_rows[0]
+        self.assertEqual((metrics["fix"], metrics["fixed"], metrics["blocker"], metrics["level_must_fix"],
+                          metrics["level_should_fix"], metrics["level_nit"], metrics["result"],
+                          metrics["test_intent_ran"]), (2, 2, 1, 1, 1, 0, "NEEDS CHANGES", 0))
 
     def test_a_fix_in_an_untouched_module_the_finding_names_is_kept(self):
         root, repo = self.make_repo()
@@ -766,7 +856,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
     def test_ask_pauses_the_driver_and_a_rejected_ask_resumes_to_done(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        ask = graded({"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"})
         env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
 
         paused = json.loads(self.run_driver(root, repo, env).stdout)
@@ -790,7 +880,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
     def test_rejecting_the_last_ask_runs_the_check_on_resume_not_in_the_rule_call_and_records_credit(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        ask = graded({"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"})
         env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
         check = self.fake_full_check(root, repo)
         paused = json.loads(self.run_driver(root, repo, env, "--check", check).stdout)
@@ -807,7 +897,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
     def test_rule_asks_hands_a_protected_file_ask_to_the_user_and_never_to_the_ruler(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "CLAUDE.md"), "# Rules\n")
-        ask = {"file": "CLAUDE.md", "line": 1, "severity": "ask", "title": "Reword rule?", "detail": "?"}
+        ask = graded({"file": "CLAUDE.md", "line": 1, "severity": "ask", "title": "Reword rule?", "detail": "?"})
         marker = os.path.join(root, "ruler-marker")
         env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]), RULER_MARKER=marker)
         fake = os.path.join(root, "bin", "claude")
@@ -845,9 +935,9 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual([row["item"] for row in criteria["gaps"]], ["Ticket #2"])
         self.assertEqual(criteria["gaps"][0]["evidence"], "not verdicted by plan-verifier")
         self.assertEqual(result["credit"], "recorded")
-        rows = fake_ledger.recorded_rows(ledger_env)
+        rows = fake_ledger.local_rows(ledger_env)
         run = [row for row in rows if row["_type"] == "review_run" and row["gate"] == "plan-verifier"]
-        self.assertEqual([(row["result"], row["n_findings"]) for row in run], [("NEEDS_CHANGES", "1")])
+        self.assertEqual([(row["result"], row["n_findings"]) for row in run], [("NEEDS CHANGES", 1)])
         self.assertEqual([row["class"] for row in rows if row["_type"] != "review_run"], ["plan-drift"])
 
     def run_criteria_driver(self, **fake_replies):
@@ -866,7 +956,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         proc = self.run_driver(root, repo, env, "--criteria", os.path.dirname(ticket))
 
-        rows = fake_ledger.recorded_rows(ledger_env)
+        rows = fake_ledger.local_rows(ledger_env)
         return proc, [row for row in rows if row.get("gate") == "plan-verifier"]
 
     def test_a_malformed_verdict_reply_sets_the_criteria_error_and_logs_nothing(self):
@@ -879,7 +969,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(verifier_run_rows, [])
 
     def test_a_loop_that_ends_on_ask_skips_the_criteria_stage(self):
-        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        ask = graded({"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"})
 
         proc, verifier_run_rows = self.run_criteria_driver(FAKE_FINDINGS=json.dumps([ask]))
 

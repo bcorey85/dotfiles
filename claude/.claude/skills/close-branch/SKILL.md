@@ -57,7 +57,7 @@ Dispatch `coder` ONCE with the blocking list (split into two sequential `coder` 
 Run, with the ticket, task dir or plan from `## Arguments` below as `<criteria>`, and `--plan <plan>` when a plan exists:
 
 ```bash
-python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --base <base> --state <scratchpad>/close-review-state.json --full-check --rule-asks --criteria <criteria> [--plan <plan>] > <scratchpad>/close-review-result.json 2> <scratchpad>/close-review-driver.log
+python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --base <base> --state <scratchpad>/close-review-state.json --full-check --rule-asks --lane verify --scope branch-exit --criteria <criteria> [--plan <plan>] > <scratchpad>/close-review-result.json 2> <scratchpad>/close-review-driver.log
 ```
 
 Make no repo edit until it exits. Then read the result JSON and act:
@@ -68,7 +68,7 @@ Make no repo edit until it exits. Then read the result JSON and act:
 - `criteria.error`: an open item; put its text under Open items.
 - `criteria.result` of `NA`: not a pass; surface it to the user.
 - `criteria.deferred`: list each row in the recap.
-- `criteria.gaps`: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` and `"severity"` to each gap row, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/fix` (or `/code` for net-new work) and rerun `/close-branch` after.
+- `criteria.gaps`: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` to each gap row, and `"level"` and `"rule_id"` (graded by `~/.claude/skills/_shared/severity-core.md`) when the verifier set none, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/fix` (or `/code` for net-new work) and rerun `/close-branch` after.
 
 ## Step 5: log the smell review
 

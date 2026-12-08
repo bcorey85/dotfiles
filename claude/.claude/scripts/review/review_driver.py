@@ -25,14 +25,18 @@ import full_check_base
 import full_check_receipt
 import harness_call
 import merge_free_base
+import notes_paths
 import plan_format
 import review_core
 import review_credit
 import review_loop_plan
+import review_row_vocab
 import round_cap_coverage
 import script_utils
 import session_registry
+import stray_guard
 import verifier_rows
+import worktree_snapshot
 from harness_call import invoke_harness
 
 
@@ -181,7 +185,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
     combined = []
     for role, findings in zip(roles, results, strict=True):
         for item in findings:
-            item.setdefault("reviewer", role)
+            item["reviewer"] = role
             combined.append(item)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
     script_utils.write_text_atomically(findings_file, json.dumps({"findings": combined}))
@@ -228,17 +232,20 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
         decision = ruling["decision"]
         reason = ruling.get("reason") or "no reason given"
         _, res = run_core(
-            "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason
+            "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason,
+            "--decided-by", review_core.DECIDED_BY_SESSION,
         )
         last_next = res["next"]
     return last_next
 
 
 def start_action(
-    harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None
+    harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None,
+    lane=None, scope=None,
 ):
-    """The first action of the run: the saved run's next action on a resume, else a new run's (seeded with
-    `findings_path` as round-one findings when given). Refuses a checkout another live session holds: its edits would
+    """The first action of the run: the saved run's next action on a resume (its lane and scope stay as saved), else
+    a new run's (seeded with `findings_path` as round-one findings when given, and writing rows when `lane` and
+    `scope` are given). Refuses a checkout another live session holds: its edits would
     join the scope, and a fix pass or a put-back would revert them."""
     exit_if_checkout_held(repo)
     if resume and os.path.isfile(state_path):
@@ -250,12 +257,16 @@ def start_action(
     for flag, value in optional:
         if value:
             start_args += [flag, value]
+    if lane:
+        start_args += ["--lane", lane, "--scope", scope]
+    if findings_path:
+        start_args.append("--seeded-findings-follow")
     protected = harness_call.HARNESS_PROTECTED_FILES.get(harness, ())
     if protected:
         start_args += ["--protected-files", *protected]
     _, step = run_core(*start_args)
     if findings_path:
-        _, rec = run_core("record", "--state", state_path, "--in", os.path.abspath(findings_path))
+        _, rec = run_core("record", "--state", state_path, "--in", os.path.abspath(findings_path), "--seeded")
         return rec["next"]
     return step["next"]
 
@@ -274,11 +285,14 @@ def drive_review(
     rule_asks=False,
     resume=False,
     findings_path=None,
+    lane=None,
+    scope=None,
 ):
     if resume and notes and os.path.exists(state_path):
         run_core("set-notes", "--state", state_path, "--notes", notes)
     action = start_action(
-        harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path
+        harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path,
+        lane, scope,
     )
     user_asks = set()
 
@@ -345,16 +359,51 @@ def state_base_commit(state_path):
     return base if isinstance(base, str) and base else None
 
 
-def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
+def state_review(state_path):
+    """The credit row's `review` entry: the loop's scope and the reviewers that ran, from its state file."""
+    state = script_utils.read_json_object(state_path)
+    return {"scope": state.get("review_scope"), "reviewers": state.get("reviewers_run", [])}
+
+
+def record_review_credit(action, repo, base_ref, harness, criteria_run=False, review=None):
     """'recorded', or the reason no credit was recorded. `base_ref` is the base the review measured from."""
     refusal = credit_refusal(action, repo, criteria_run)
     if refusal:
         return refusal
-    credit_args = {"base_ref": base_ref, "target": None}
+    credit_args = {"base_ref": base_ref, "target": None, "review": review}
     credit_args["by"] = os.environ.get("CLAUDE_CODE_SESSION_ID") or f"review-driver/{harness}"
     if review_credit.write_credit(repo, **credit_args) is None:
         return "no credit was recorded: no default base ref, or the tree could not be fingerprinted"
     return CREDIT_RECORDED
+
+
+def moved_credit_paths(repo, saved_tree, now_tree):
+    """The paths that differ between the two trees and count for review credit."""
+    notes_entries = notes_paths.reported_notes_list(repo, "review-credit")
+    changed = stray_guard.changed_paths(repo, saved_tree, now_tree)
+    return [path for path in changed if review_credit.counts_for_credit(path, notes_entries)]
+
+
+def refuse_moved_done_state(repo, state_path):
+    """A LaunchError when the saved run ended done on a credited reason and a path that counts for credit has
+    changed since."""
+    state = review_core.load_state(state_path)
+    reason = state.get("done_reason")
+    if state["phase"] != "done" or reason not in CREDITED_REASONS:
+        return
+    creditable = {state.get("review_tree")}
+    # The round cap ends after a verified fix pass that no later round reviews.
+    if reason == review_core.MAX_ROUNDS_REACHED:
+        creditable.add(state.get("accepted_tree"))
+    refusal = f"Start a review without --resume: {state_path}"
+    try:
+        now_tree = worktree_snapshot.work_tree_tree(repo)
+        for saved_tree in filter(None, creditable):
+            if not moved_credit_paths(repo, saved_tree, now_tree):
+                return
+    except (script_utils.GitCallError, worktree_snapshot.WorkTreeTreeError) as error:
+        raise LaunchError(f"the saved run's tree cannot be compared ({error}). {refusal}") from error
+    raise LaunchError(f"the saved run ended done on code that is not the work tree's. {refusal}")
 
 
 def criteria_inputs(repo, target):
@@ -582,7 +631,16 @@ def main(argv=None):
         default=None,
         help="a ticket, task dir or plan: after a clean loop, plan-verifier checks its criteria and logs its verdicts",
     )
+    parser.add_argument(
+        "--lane",
+        default=None,
+        choices=review_row_vocab.LANES,
+        help="the lane this loop's finding, run and metrics rows are written for; with no lane no rows are written",
+    )
+    parser.add_argument("--scope", default=None, choices=review_row_vocab.SCOPES, help="the scope of the rows")
     args = parser.parse_args(argv)
+    if (args.lane is None) != (args.scope is None):
+        parser.error("--lane and --scope go together: give both or neither")
     if args.max_rounds < review_core.MIN_ROUNDS:
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
     if args.ci_gate and not args.full_check:
@@ -596,7 +654,9 @@ def main(argv=None):
     base = args.base
     try:
         plan = launch_plan(pathlib.Path(repo), args.plan) or None
-        if not (args.resume and os.path.isfile(state_path)):
+        if args.resume and os.path.isfile(state_path):
+            refuse_moved_done_state(repo, state_path)
+        else:
             base = start_base(repo, args.base, plan)
         criteria = None if args.criteria is None else criteria_inputs(repo, args.criteria)
     except LaunchError as error:
@@ -628,12 +688,15 @@ def main(argv=None):
         rule_asks=args.rule_asks,
         resume=args.resume,
         findings_path=args.findings,
+        lane=args.lane,
+        scope=args.scope,
     )
     reviewed_base = state_base_commit(state_path)
     payload = dict(result)
     if criteria is not None:
         payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, opts, result)
-    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None)
+    review = state_review(state_path)
+    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None, review)
     print(json.dumps(payload, indent=2))
     return 0
 

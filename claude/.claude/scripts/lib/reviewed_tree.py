@@ -55,8 +55,8 @@ def _fingerprint_pathspecs(exclude_rel, exclude_prefixes, notes_entries):
     return pathspecs
 
 
-def _is_excluded_path(name, exclude_rel, exclude_prefixes, notes_entries):
-    """True when raw path bytes `name` fall under `exclude_rel`, `exclude_prefixes`, or `notes_entries`."""
+def is_excluded_path(name, exclude_rel, exclude_prefixes, notes_entries):
+    """True when path `name` (raw bytes or text) falls under `exclude_rel`, `exclude_prefixes`, or `notes_entries`."""
     path = os.fsdecode(name)
     if exclude_rel and script_utils.path_is_under(path, exclude_rel):
         return True
@@ -127,7 +127,7 @@ def tree_fingerprint(top, base="HEAD", exclude_rel=None, error_type=TreeFingerpr
                                          timeout=timeout, as_bytes=True)
 
     def is_excluded(name):
-        return _is_excluded_path(name, exclude_rel, exclude_prefixes, notes_entries)
+        return is_excluded_path(name,exclude_rel, exclude_prefixes, notes_entries)
 
     digest = hashlib.sha256()
     revisions = [base] if target is None else [base, target]

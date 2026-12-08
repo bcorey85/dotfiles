@@ -1,7 +1,8 @@
 """Where the toolkit files under test live: the claude/.claude folder of the tree these tests sit in, or the folder
 TOOLKIT_CLAUDE_DIR names.
 
-Importing it also guards the real ledger (see guard_real_ledger) and sets MISE_OFFLINE (see set_mise_offline)."""
+Importing it also guards the real ledger (see guard_real_ledger) and the real review row files (see
+guard_real_review_files), and sets MISE_OFFLINE (see set_mise_offline)."""
 import os
 import pathlib
 import shutil
@@ -138,6 +139,26 @@ def guard_real_ledger():
     return pathlib.Path(_ledger_guard.name)
 
 
+# The env var that names the folder of the review row files, so a child test process reuses it.
+REVIEW_FILES_GUARD_VARIABLE = "TOOLKIT_TEST_REVIEW_FILES_GUARD"
+
+
+def guard_real_review_files():
+    """Point REVIEW_FINDINGS_FILE and REVIEW_METRICS_FILE at files in a temp folder, so a test that runs a review row
+    writer with the real HOME never appends to the real ~/.claude files. A value the caller set stays. Runs once per
+    process tree: a child process inherits the guard."""
+    guard_folder = os.environ.get(REVIEW_FILES_GUARD_VARIABLE)
+    if not guard_folder or not os.path.isdir(guard_folder):
+        global _review_files_guard
+        _review_files_guard = tempfile.TemporaryDirectory(prefix="review-files-guard-")
+        guard_folder = _review_files_guard.name
+        os.environ[REVIEW_FILES_GUARD_VARIABLE] = guard_folder
+
+    os.environ.setdefault("REVIEW_FINDINGS_FILE", os.path.join(guard_folder, "review-findings.jsonl"))
+    os.environ.setdefault("REVIEW_METRICS_FILE", os.path.join(guard_folder, "review-metrics.jsonl"))
+    return pathlib.Path(guard_folder)
+
+
 SETTING_OFF_ENV = {"SUITES_ON_GITHUB_OFF": "1"}
 
 
@@ -165,6 +186,7 @@ def set_mise_offline():
 
 
 guard_real_ledger()
+guard_real_review_files()
 force_suites_setting_off()
 absolutize_import_paths()
 set_mise_offline()

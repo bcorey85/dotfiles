@@ -18,16 +18,20 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
    **Start the loop**, unless the task text starts with `resume`. Write the findings to `<run folder>/fix-findings.json` in `review_core` JSON format:
 
    ```json
-   {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>"}]}
+   {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>"}]}
    ```
+
+   Grade each finding by `~/.claude/skills/_shared/severity-core.md`.
 
    Take them from the args: `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), a `/review` report, or findings the caller pasted. Then run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`:
 
    ```bash
-   python3 ~/.claude/scripts/code/code_wait.py review <repo> -- --harness claude --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json [flags]
+   python3 ~/.claude/scripts/code/code_wait.py review <repo> -- --harness claude --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json --lane <lane> --scope <scope> [flags]
    ```
 
    While it prints `Still working`, run the command that line names.
+
+   `<lane>` is the args' lane, else `eng-spec` when `plan=` names an eng-spec `spec.md`, else `code`. `<scope>` is `branch-exit` with `base=`, else `standalone`.
 
    Flags from the args:
    - `base=<ref>`: `--base <ref>`
@@ -39,7 +43,7 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
 2. **Handle `<run folder>/review-result.json`** when it exits, per `~/.claude/skills/_shared/review-fork-run.md`. On `action: "done"`, first run each of these that applies and put its `notes`, `replies` and `failures` in the stop; a failure never blocks:
 
    ```bash
-   python3 ~/.claude/scripts/review/fix_loop_end.py escape --state <run folder>/review-core-state.json --escape "file=<path>|class=<class>|severity=<high|medium|low>|gate_missed=<review|drift-gate|test-intent|stage|coder|eng-spec>|guard=<type|convention|gotcha|rule|check|none|n-a>|desc=<one line>" [--escape ...] [--lane <lane>]
+   python3 ~/.claude/scripts/review/fix_loop_end.py escape --state <run folder>/review-core-state.json --escape "file=<path>|class=<class>|level=<must-fix|should-fix|nit>[|rule_id=<pack>:<rule>]|gate_missed=<review|drift-gate|test-intent|stage|coder|eng-spec>|guard=<type|convention|gotcha|rule|check|none|n-a>|desc=<one line>" [--escape ...] [--lane <lane>]
    python3 ~/.claude/scripts/review/fix_loop_end.py reply --state <run folder>/review-core-state.json --aikido "<path>:<line>=<comment_id>" [--aikido ...] [--pr <number>]
    ```
 

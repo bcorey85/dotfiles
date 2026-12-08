@@ -107,7 +107,12 @@ def compute_merge_base(top, base_ref, target="HEAD", timeout=GIT_TIMEOUT_SECONDS
     return base_commit or None
 
 
-def code_fingerprint(repo_dir, base_ref, *, target="HEAD", exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES,
+def counts_for_credit(path, notes_entries):
+    """True when a change to the repo-relative `path` moves the credit fingerprint."""
+    return not reviewed_tree.is_excluded_path(path, None, DEFAULT_EXCLUDE_PREFIXES, notes_entries)
+
+
+def code_fingerprint(repo_dir,base_ref, *, target="HEAD", exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES,
                      timeout=GIT_TIMEOUT_SECONDS):
     """Compute CreditFingerprint of code paths against `merge-base(base_ref, target)`; None when unreadable."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
@@ -233,9 +238,10 @@ def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS, default_re
     return default_ref
 
 
-def write_credit(repo_dir, *, base_ref=None, by="review", target=None, timeout=GIT_TIMEOUT_SECONDS):
+def write_credit(repo_dir, *, base_ref=None, by="review", target=None, review=None, timeout=GIT_TIMEOUT_SECONDS):
     """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None.
-    A narrow review stores its merge-base sha as `base_ref`, so the row resolves after git prunes the folded base."""
+    A narrow review stores its merge-base sha as `base_ref`, so the row resolves after git prunes the folded base.
+    `review` ({scope, reviewers}) names the loop's scope and the reviewers that ran, an empty list included."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return None
@@ -258,6 +264,8 @@ def write_credit(repo_dir, *, base_ref=None, by="review", target=None, timeout=G
         "fingerprint": computed.fingerprint,
         "merge_base": computed.merge_base,
     }
+    if review is not None:
+        record["review"] = review
     store_path = credit_store_path()
     store_path.parent.mkdir(parents=True, exist_ok=True)
     with file_lock.hold_exclusive(store_path.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):

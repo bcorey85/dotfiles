@@ -49,7 +49,6 @@ SIGNAL_BUT_NO_PROMPT_READ = {
     "test_clone_pairs.py": "runs a skill's Python script",
     "test_goal_blind_research.py": "runs a skill's Python script",
     "test_ledger_write.py": "runs a skill's script",
-    "test_log_escape_check.py": "runs a review skill's script",
     "test_log_review_metrics.py": "runs a review skill's script",
     "test_merge_gate.py": "copies the scripts tree, reads no markdown",
     "test_merge_gate_paths.py": "names a signal module but reads no prompt",

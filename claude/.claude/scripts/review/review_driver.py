@@ -455,7 +455,7 @@ def verified_criteria(harness, repo, base, inputs, opts, entry):
 
 def run_criteria_stage(harness, repo, base, inputs, opts, action):
     """The result's `criteria` entry. The plan-verifier runs only when the loop ended `done` with no blocker (`action`
-    is the loop's last action). A failed run sets `error` and prints it to stderr. A failure before the ledger writes
+    is the loop's last action). A failed run sets `error` and prints it to stderr. A failure before the row writes
     start logs nothing; a logger failure during them names the rows not logged."""
     entry = {"result": None, "rows": [], "gaps": [], "deferred": [], "checklist": [], "logged": False,
              "skipped": None, "error": None}

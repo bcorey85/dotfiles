@@ -65,7 +65,7 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 - Plan text: `lib/plan_format.py`; the spans an AC quotes: `ac_quotes`, `plan_ac_quotes`.
 - Added lines git's move detection marks as moved, per file: `lib/moved_lines.py` `moved_added_lines`.
 - 90-day fix-commit churn per file and its summary lines: `lib/fix_churn.py`. rg option facts (value, pattern and program-running options, `parse_rg_arguments`): `lib/rg_options.py`. A plan's Reuse Map searches and their rerun: `lib/reuse_searches.py`.
-- ISO 8601 timestamps (a trailing Z reads as UTC on Python 3.10) and the ledger's UTC millisecond form: `lib/iso_time.py` (`parse_iso_timestamp`, `parse_zoned_iso_timestamp`, `utc_millisecond_text`).
+- ISO 8601 timestamps (a trailing Z reads as UTC on Python 3.10) and the UTC millisecond form: `lib/iso_time.py` (`parse_iso_timestamp`, `parse_zoned_iso_timestamp`, `utc_millisecond_text`).
 - TOML files: `lib/toml_file.py` `read_toml`. Never import tomllib elsewhere: the scripts run on Python 3.10.
 - State file paths and writes: `lib/script_utils.py` (`state_file_path`, `write_text_atomically`, `read_jsonl`); the path of a toolkit script: `toolkit_script`; a run file renamed aside so the next one is new: `move_aside`.
 - Matching repo-relative paths inside review findings and prose (`names_path`, `texts_name_repo_file`, `named_repo_files`, `path_in_repo`, `matching_repo_path`): `lib/finding_paths.py`.

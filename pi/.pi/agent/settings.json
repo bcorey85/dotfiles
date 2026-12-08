@@ -72,16 +72,6 @@
         ]
       }
     ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "command -v ledger >/dev/null 2>&1 && ledger hook skill-use; exit 0"
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "matcher": "startup",

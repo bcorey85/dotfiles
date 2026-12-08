@@ -99,8 +99,7 @@ if [ -z "$out" ]; then
       elif $norm | test("^NOT DISPATCHED") then "NOT_DISPATCHED"
       else gsub(" "; "_") end;
     del(.desc, .diff_base)
-    | (if .result then .result |= result_verdict else . end)
-    | with_entries(.key |= (if . == "branch" then "branch_key" else . end))' <<< "$json")
+    | (if .result then .result |= result_verdict else . end)' <<< "$json")
 
   verdict=$(jq -r '.result // ""' <<< "$payload")
   case "$verdict" in

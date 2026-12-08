@@ -30,7 +30,7 @@ SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "
                   "repo-name": "tools", "log_agent_usage.py": "telemetry",
                   "log-escape": "telemetry", "log-scan": "telemetry",
                   "log-spec-run": "telemetry", "coder_gate.py": "code", "_kv.sh": "lib",
-                  "_ledger.sh": "lib", "ledger-write": "telemetry",
+                  "ledger-write": "telemetry",
                   **dict.fromkeys(toolkit_paths.HOOK_INPUT_LIB_MODULES, "lib"),
                   **dict.fromkeys(toolkit_paths.CODER_GATE_LIB_MODULES, "lib")}
 SCRIPTS = list(SCRIPT_FOLDERS)
@@ -57,15 +57,6 @@ REVIEW_SCOPE_SWITCH_LINES = [
     ('if [ -n "$caller" ] && telemetry_enabled; then',
      'if [ -n "$caller" ] && "$script_dir/../../scripts/telemetry_enabled.sh" 2>/dev/null; then'),
 ]
-
-
-# Stands in for the `ledger` binary on PATH: records each `ledger write` call (its arguments and the row on stdin)
-# as one JSON line in $LEDGER_STUB_CALLS, so a test sees what the real ledger-write script sent.
-LEDGER_STUB = """#!{python}
-import json, os, sys
-with open(os.environ["LEDGER_STUB_CALLS"], "a") as calls:
-    calls.write(json.dumps({{"args": sys.argv[1:], "row": json.loads(sys.stdin.read())}}) + "\\n")
-"""
 
 
 def source_file(name, subdir):
@@ -100,12 +91,6 @@ class SwitchTest(unittest.TestCase):
         self.work.mkdir()
         self.switch = self.home / ".claude" / "toolkit-telemetry"
         self.switch_is_on = False
-        self.stub_bin = self.root / "bin"
-        self.stub_bin.mkdir()
-        self.ledger_calls_file = self.root / "ledger-calls.jsonl"
-        stub_path = self.stub_bin / "ledger"
-        stub_path.write_text(LEDGER_STUB.format(python=sys.executable))
-        stub_path.chmod(0o755)
 
     def add_review_scope_switch_lines(self):
         """The draft review-scope predates the switch helper's command form. The install adds the switch lines to
@@ -132,8 +117,7 @@ class SwitchTest(unittest.TestCase):
                        if not key.endswith("_FILE")
                        and key not in ("CLAUDE_PROJECT_DIR", "CLAUDE_SKIP_HOOKS", "CLAUDE_TOOLKIT_TELEMETRY")}
         environment.update(GIT_ENV)
-        environment.update(HOME=str(self.home), TMPDIR=str(self.root), LEDGER_STUB_CALLS=str(self.ledger_calls_file),
-                           PATH=str(self.stub_bin) + os.pathsep + environment.get("PATH", ""))
+        environment.update(HOME=str(self.home), TMPDIR=str(self.root))
         if self.switch_is_on:
             environment["CLAUDE_TOOLKIT_TELEMETRY"] = "1"
         environment.update(extra or {})
@@ -149,32 +133,6 @@ class SwitchTest(unittest.TestCase):
     def lines(self, name):
         path = self.home_file(name)
         return path.read_text().splitlines() if path.exists() else []
-
-    def ledger_calls(self):
-        """Every `ledger write` call the stub has recorded, oldest first."""
-        if not self.ledger_calls_file.exists():
-            return []
-        return [json.loads(line) for line in self.ledger_calls_file.read_text().splitlines()]
-
-    def assert_ledger_switch(self, row_type, run, quiet=True):
-        """run() invokes the writer once. Off: exit 0, no output (unless quiet is False), no `ledger write` call and
-        no jsonl file. On: exit 0 and exactly one `ledger write <row_type>` call. Returns the finished run and the
-        call's row."""
-        self.turn("off")
-        finished = run()
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        if quiet:
-            self.assertEqual((finished.stdout, finished.stderr), ("", ""))
-        self.assertEqual(self.ledger_calls(), [], "ledger written while the switch was absent")
-        self.assertEqual(list((self.home / ".claude").glob("*.jsonl")), [])
-        self.turn("on")
-        finished = run()
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        calls = self.ledger_calls()
-        self.assertEqual(len(calls), 1, "ledger not written while the switch was present")
-        self.assertEqual(calls[0]["args"][:2], ["write", row_type])
-        self.assertEqual(list((self.home / ".claude").glob("*.jsonl")), [])
-        return finished, calls[0]["row"]
 
     def assert_switch(self, name, run, quiet=True):
         """run() invokes the writer once. Off: name is not created, exit 0, no output. On: name gets a row."""
@@ -212,10 +170,10 @@ class SwitchTest(unittest.TestCase):
                     self.assertEqual(len(self.lines(log_name)), 1 if expect_row else 0)
             with self.subTest(case=case_name, writer="log-scan"):
                 self.leave_old_switch_file(file_present)
-                self.ledger_calls_file.unlink(missing_ok=True)
+                self.home_file("scan-runs.jsonl").unlink(missing_ok=True)
                 finished = self.run_command(["bash", str(self.script_path("log-scan")), *scan_arguments], extra=extra)
                 self.assertEqual(finished.returncode, 0, finished.stderr)
-                self.assertEqual(len(self.ledger_calls()), 1 if expect_row else 0)
+                self.assertEqual(len(self.lines("scan-runs.jsonl")), 1 if expect_row else 0)
 
     def test_helper_four_cases_as_command_and_import(self):
         """The two helper forms agree on the four cases."""
@@ -287,7 +245,6 @@ class SwitchTest(unittest.TestCase):
         self.assert_switch("review-metrics.jsonl", lambda: self.run_command([script, "iter=1", "result=PASS"]))
         row = json.loads(self.lines("review-metrics.jsonl")[0])
         self.assertEqual((row["iter"], row["result"]), (1, "PASS"))
-        self.assertEqual(self.ledger_calls(), [])
 
     def test_log_review_metrics_second_draft_route(self):
         script = str(self.review / "log-review-metrics")
@@ -359,7 +316,7 @@ class SwitchTest(unittest.TestCase):
 
     def invalid(self, args):
         """The same arguments with one value the logger itself refuses: a missing guard for log-escape, a kind
-        outside run|finding for log-review-finding (which writes with `ledger-write --local` and checks no class)."""
+        outside run|finding for log-review-finding (which writes with `ledger-write` and checks no class)."""
         return [argument.replace("kind=finding", "kind=nonsense") for argument in args if argument != "guard=none"]
 
     def test_check_valid_arguments_exit_zero_and_write_nothing_with_switch_on_or_off(self):
@@ -373,11 +330,9 @@ class SwitchTest(unittest.TestCase):
                     self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
                     self.assertFalse(redirected.exists())
                     self.assertEqual(list((self.home / ".claude").glob("*.jsonl")), [])
-                    self.assertEqual(self.ledger_calls(), [])
         self.turn("on")
         self.run_command(self.with_check([*self.finding_check_args(), f"out={redirected}"]))
         self.assertFalse(redirected.exists())
-        self.assertEqual(self.ledger_calls(), [])
 
     def test_check_invalid_arguments_fail_with_the_text_of_a_real_call(self):
         for state in ("on", "off"):
@@ -394,7 +349,7 @@ class SwitchTest(unittest.TestCase):
                     self.assertEqual(check_call.stdout, real_call.stdout)
 
     def test_review_finding_writes_an_unknown_class_to_the_local_file_as_given(self):
-        """log-review-finding writes with `ledger-write --local` and checks no class, so it exits 0 and the
+        """log-review-finding writes with `ledger-write` and checks no class, so it exits 0 and the
         local file stores the value as given; --check refuses nothing for it either."""
         self.turn("on")
         bad_args = self.finding_check_args()
@@ -406,7 +361,6 @@ class SwitchTest(unittest.TestCase):
         rows = self.lines("review-findings.jsonl")
         self.assertEqual(len(rows), 1)
         self.assertEqual(json.loads(rows[0])["class"], "nonsense")
-        self.assertEqual(self.ledger_calls(), [])
 
     def test_review_finding_refuses_a_missing_kind_a_missing_gate_and_a_value_with_a_space(self):
         """Malformed input (no kind, no gate, a space in a value) exits nonzero with the switch on or off and writes
@@ -425,7 +379,7 @@ class SwitchTest(unittest.TestCase):
                     finished = self.run_command(args)
                     self.assertEqual(finished.returncode, 1)
                     self.assertIn(message, finished.stderr)
-                    self.assertEqual(self.ledger_calls(), [])
+                    self.assertEqual(self.lines("review-findings.jsonl"), [])
 
     def test_check_flag_after_the_first_argument_is_not_the_check_mode(self):
         self.turn("on")
@@ -433,14 +387,14 @@ class SwitchTest(unittest.TestCase):
         finished = self.run_command([args[0], args[1], "--check", *args[2:]])
         self.assertEqual(finished.returncode, 0)
         self.assertIn("skipping malformed arg", finished.stderr)
-        self.assertEqual(len(self.ledger_calls()), 1)
+        self.assertEqual(len(self.lines("review-escapes.jsonl")), 1)
 
     def test_log_spec_run(self):
         script = str(self.script_path("log-spec-run"))
         args = [script, "slug=my-plan", "verdict=finalized", "criteria=3"]
-        finished, row = self.assert_ledger_switch("spec_run", lambda: self.run_command(args))
-        self.assertEqual(row, {"verdict": "finalized", "criteria": "3"})
-        self.assertEqual(finished.stdout, "")
+        self.assert_switch("spec-runs.jsonl", lambda: self.run_command(args), quiet=False)
+        row = json.loads(self.lines("spec-runs.jsonl")[0])
+        self.assertEqual((row["slug"], row["verdict"], row["criteria"]), ("my-plan", "finalized", 3))
 
     # ---- review-scope and log-review-finding
 
@@ -450,28 +404,22 @@ class SwitchTest(unittest.TestCase):
         finished = self.run_command([script, "caller=review"])
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertIn("ROOT=", finished.stdout)
-        self.assertEqual(self.ledger_calls(), [])
         self.assertFalse(self.home_file("skill-usage.jsonl").exists())
         self.turn("on")
         finished = self.run_command([script, "caller=review"])
         self.assertIn("ROOT=", finished.stdout)
-        calls = self.ledger_calls()
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0]["args"][:2], ["write", "review_scope"])
-        self.assertEqual(calls[0]["row"], {"skill": "review-loop", "caller": "review"})
-        self.assertFalse(self.home_file("skill-usage.jsonl").exists())
+        (row,) = [json.loads(line) for line in self.lines("skill-usage.jsonl")]
+        self.assertEqual((row["skill"], row["caller"]), ("review-loop", "review"))
 
     def finding_args(self, *extra):
         return [str(self.review / "log-review-finding"), "kind=run", "gate=code-reviewer", "n_findings=0", *extra]
 
     def assert_run_row_written(self, finished, row_lines):
-        """The one line is the run row for finding_args(), no ledger call was made, and stdout names the id the row
-        carries."""
+        """The one line is the run row for finding_args(), and stdout names the id the row carries."""
         self.assertEqual(len(row_lines), 1)
         row = json.loads(row_lines[0])
         self.assertEqual((row["kind"], row["gate"], row["n_findings"]), ("run", "code-reviewer", 0))
         self.assertEqual(finished.stdout, f"run_id={row['run_id']}\n")
-        self.assertEqual(self.ledger_calls(), [])
 
     def test_review_findings_are_written_to_the_env_file_when_off(self):
         target = self.root / "queue.jsonl"
@@ -497,7 +445,6 @@ class SwitchTest(unittest.TestCase):
         finished = self.run_command([str(self.script_path("log-scan")), *scan_arguments])
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertFalse(self.home_file("scan-runs.jsonl").exists())
-        self.assertEqual(self.ledger_calls(), [])
 
     def test_missing_helper_keeps_log_escape_off(self):
         (self.script_path("telemetry_enabled.sh")).unlink()
@@ -505,7 +452,6 @@ class SwitchTest(unittest.TestCase):
         finished = self.run_command([str(self.script_path("log-escape")), *self.ESCAPE_ARGS])
         self.assertEqual((finished.returncode, finished.stdout), (0, "not logged: toolkit telemetry is off\n"))
         self.assertFalse(self.home_file("review-escapes.jsonl").exists())
-        self.assertEqual(self.ledger_calls(), [])
 
     def test_missing_python_helper_keeps_logging_hooks_off(self):
         (self.script_path("telemetry_enabled.py")).unlink()

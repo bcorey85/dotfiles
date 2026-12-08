@@ -1,6 +1,6 @@
 ---
 name: escape
-description: Log a defect that escaped the automated loop — caught by human PR reading, in production, or anywhere downstream of the gates. Writes a `review_escape` row through `ledger write`, the ground-truth side of the review flywheel (aggregated by /audit review). Triggers on "log escape", "the loop missed this", "this got past review", "/escape", and "log these over-engineering findings".
+description: Log a defect that escaped the automated loop — caught by human PR reading, in production, or anywhere downstream of the gates. Writes a `review_escape` row through `log-escape`, the ground-truth side of the review flywheel (aggregated by /audit review). Triggers on "log escape", "the loop missed this", "this got past review", "/escape", and "log these over-engineering findings".
 allowed-tools: [Bash, Read, Glob, Grep, Edit]
 ---
 
@@ -15,7 +15,7 @@ One escape = one defect found downstream of its gate. `/cc`/`/fix`/`/refactor`/`
    - `gate_missed` — which layer should have caught it: `review` (bugs/quality), `drift-gate` (plan drift), `test-intent` (bug-pinning), `stage` (SAFE-tier invariant failed), `coder` (should never have been written), `eng-spec` (**defect was in the plan** — use whenever implementation faithfully matched a wrong spec, never `coder`).
    - `class` — `bug` | `smell` | `duplication` | `complexity` | `plan-drift` | `test-gap` | `docs` | `other` (`complexity` = code that need not have existed, the `/refactor simplify` class; `docs` = prose that is false or stale about the code: a comment, docstring, doc, ADR or run-time description, even when the code is right)
    - `level` — `must-fix` | `should-fix` | `nit`, graded by `~/.claude/skills/_shared/severity-core.md`; `rule_id` (`<pack>:<rule>`) when a rule matched, else omit
-   - `desc` — one line, specific enough to be legible in 3 months (the logger refuses a row without it; stored in the local escape-text file at every stage, never in the ledger row)
+   - `desc` — one line, specific enough to be legible in 3 months (the logger refuses a row without it; stored in the local escape-text file at every stage, never in the review_escape row)
    - `file` — representative path (the logger refuses a row without it unless `gate_missed=eng-spec`)
    - `lane` — optional planning lane (`eng-spec`/`code`/`other`); ask when ambiguous.
 

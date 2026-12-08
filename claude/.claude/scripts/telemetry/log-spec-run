@@ -49,12 +49,9 @@
 #       taken is a reader talking past the owner, and the ratio is the number to
 #       read, not the count.
 #
-# Every value is sent as a JSON string to `ledger write spec_run`, which types it and
-# adds the date, repo and session. date, schema_version, repo and out are accepted and
-# never stored. slug goes to `ledger-write`, which drops it for the ledger; with no
-# ledger found (PATH, then `${CARGO_HOME:-~/.cargo}/bin`) it appends the row, slug included, to ~/.claude/spec-runs.jsonl and
-# prints one stderr line.
-# A row `ledger write` refuses exits 2.
+# Every value is sent as a JSON string to `ledger-write spec_run`, which types it, adds the
+# date, repo and session, appends the row, slug included, to ~/.claude/spec-runs.jsonl and
+# prints one stderr line. date, schema_version, repo and out are accepted and never stored.
 set -euo pipefail
 
 script_dir=$(dirname -- "${BASH_SOURCE[0]}")
@@ -88,4 +85,4 @@ fi
 
 "$script_dir/telemetry_enabled.sh" 2>/dev/null || exit 0
 
-printf '%s\n' "$json" | bash "$script_dir/ledger-write" --fallback spec_run
+printf '%s\n' "$json" | bash "$script_dir/ledger-write" --local spec_run

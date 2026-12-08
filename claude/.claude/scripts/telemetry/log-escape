@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# log-escape — write one review_escape row per escaped defect through `ledger write`.
+# log-escape — write one review_escape row per escaped defect to the local escape files.
 #
 # An "escape" is a defect found DOWNSTREAM of the gate that should have caught
 # it: a human PR read, a /cc comment, a /refactor smell sweep, a /q-verify gap,
@@ -9,7 +9,7 @@
 #
 # usage: log-escape [--check] key=value [key=value ...]
 #   canonical fields:
-#     repo, date and session are added by `ledger write`; passing them is harmless
+#     repo, date and session are added by `ledger-write`; passing them is harmless
 #       and they are never stored from the caller.
 #     stage_found=cc|walkthrough|refactor|q-verify|verify|pr-human|pr-bot|
 #                 peer-review|prod|phase-gate|plan-review|other
@@ -67,7 +67,6 @@
 #     level=must-fix|should-fix|nit   the severity-core level of the defect (optional)
 #     rule_id=<pack>:<rule>   the severity rule, such as core:M3 or code:S1 (optional; omit when no rule applies)
 #       Both are checked by lib/review_row_vocab.py and refused when off the ladder, as in log-review-finding.
-#       A ledger build whose registry lacks them gets the row without them; both stay in the escape-text file.
 #     severity=high|medium|low   LEGACY: old rows and callers keep it; new callers pass level= instead.
 #     guard=type|convention|gotcha|rule|check|none|n-a   (REQUIRED — the ratchet
 #       rung applied so this class of defect cannot recur; see
@@ -84,12 +83,9 @@
 #     desc="one line"   REQUIRED: the catch text, enough to find and fix the defect later. Appended with the
 #                       row's other fields except scan_flagged to
 #                       ${ESCAPE_TEXT_FILE:-~/.claude/escape-text.jsonl} on this machine
-#                       (file and branch raw) through `ledger-write --local escape_text`, at every stage.
-#                       Never sent to the ledger.
-#     file=path         REQUIRED unless gate_missed=eng-spec. Sent to the ledger as path_key (a keyed hash); stored raw in
-#                       review-escapes.jsonl when there is no ledger or the ledger refuses or
-#                       fails on the row, and in the escape-text file
-#                       whenever a text row is written (see desc)
+#                       through `ledger-write escape_text`, at every stage. Not stored in review-escapes.jsonl.
+#     file=path         REQUIRED unless gate_missed=eng-spec. Stored raw in review-escapes.jsonl and in the
+#                       escape-text file
 #     lane=q-plan|eng-spec|code|other   (optional: planning lane that produced
 #                                        the shipped work — enables lane-level
 #                                        escape attribution in /audit review)
@@ -98,28 +94,18 @@
 #       unreferenced symbols), was never populated on a single row, and nothing
 #       reads it. Historical rows keep it; the audit reports it nowhere.
 #
-# Every value is sent as a JSON string; `ledger write` types it and adds date, repo
-# and session. An unknown class or guard is stored as `other`; stderr prints
-# `reject: enum_value_unknown <field>` and a reject record is written (the
-# guard's record carries the value); gate_missed, severity
-# and lane fold to `other` silently (stage_found never reaches the ledger unknown: it is refused here). `ledger registry` lists the allowed values.
-# desc and scan_flagged are dropped from the ledger row, file becomes path_key and
-# branch becomes branch_key. With no ledger found (PATH, then `${CARGO_HOME:-~/.cargo}/bin`)
-# `ledger-write` appends the row to ~/.claude/review-escapes.jsonl and prints one stderr line.
-# Every logged call prints ledger-write's line for the escape-text row (the file it was appended to, or why it was dropped). A ledger
-# build that refuses miss_reason gets the row without it, with one stderr note that names the escape text
-# file holding the miss_reason (ledger-write's own line is printed only when this call's row did not land in that file), and exit 0. Any other refusal or failure
-# of `ledger write` keeps the row in that file, with one stderr note and exit 0. gate_missed,
-# stage_found, class and guard are required, and stage_found and miss_reason must be on their
-# lists here; a call that breaks either rule exits 1.
+# Every value is sent as a JSON string; `ledger-write` types it and adds date, repo and session.
+# desc and scan_flagged are dropped from the review_escape row, which `ledger-write` appends to
+# ~/.claude/review-escapes.jsonl. Each logged call prints ledger-write's line for the escape-text row
+# and for the escape row (the file it was appended to, or why it was dropped), and exits 0.
+# gate_missed, stage_found, class and guard are required, and stage_found and miss_reason must be
+# on their lists here; a call that breaks either rule exits 1.
 set -euo pipefail
 
 script_dir=$(dirname -- "${BASH_SOURCE[0]}")
 # shellcheck source=../lib/_kv.sh
 source "$script_dir/../lib/_kv.sh"
 kv_help_exit "${BASH_SOURCE[0]}" "$@"
-# shellcheck source=../lib/_ledger.sh
-source "$script_dir/../lib/_ledger.sh"
 
 # --check as the first argument runs every validation below, writes nothing, ignores the
 # telemetry switch and exits 0 when the arguments would be logged.
@@ -199,7 +185,7 @@ fi
 
 stage_founds="cc walkthrough refactor q-verify verify pr-human pr-bot peer-review prod phase-gate plan-review other"
 stage_found=$(jq -r '.stage_found' <<< "$json")
-# The ledger folds an unknown stage to `other`, a hand-catch stage, so a typo would look like a hand catch.
+# An unknown stage would read as `other`, a hand-catch stage, so a typo would look like a hand catch.
 if [[ " $stage_founds " != *" $stage_found "* ]]; then
   echo "refusing to log: stage_found='$stage_found' is not one of: $stage_founds." >&2
   exit 1
@@ -219,89 +205,12 @@ fi
 
 [ -z "$check_only" ] || exit 0
 
-escape_text_note=""
-escape_text_kept=""
-
-# file_byte_size <file> prints the size in bytes, 0 for no file name or a missing file.
-file_byte_size() {
-  if [ -z "$1" ] || [ ! -f "$1" ]; then
-    echo 0
-    return 0
-  fi
-  wc -c < "$1" | tr -d ' '
-}
-
-# append_escape_text <row json> adds the local text row through ledger-write, which prints one stderr
-# line (kept in escape_text_note) and exits 0 even when the append fails: telemetry never blocks a caller. Every
-# logged row is written, with its catch text, at every stage.
-append_escape_text() {
-  local row_json="$1"
-  local text_file size_before size_after
-  text_file=$(bash "$script_dir/ledger-write" --local-path escape_text) || text_file=""
-  size_before=$(file_byte_size "$text_file")
-  escape_text_note=$(jq -c 'del(.scan_flagged)' <<< "$row_json" | bash "$script_dir/ledger-write" --local escape_text 2>&1) || true
-  size_after=$(file_byte_size "$text_file")
-  # The file growing is the only proof this call's append landed: older rows make a non-empty file prove nothing.
-  if [ "$size_after" -gt "$size_before" ]; then
-    escape_text_kept=1
-  fi
-}
-
-print_escape_text_note() {
-  [ -z "$escape_text_note" ] || printf '%s\n' "$escape_text_note" >&2
-  escape_text_note=""
-}
-
 if ! "$script_dir/telemetry_enabled.sh" 2>/dev/null; then
   echo "not logged: toolkit telemetry is off"
   exit 0
 fi
 
-# Appended before the ledger write, so the text row lands whether the ledger accepts, refuses or is absent.
-append_escape_text "$json"
-
-payload=$(jq -c 'del(.desc, .scan_flagged) | with_entries(.key |= ({"file": "path_key", "branch": "branch_key"}[.] // .))' <<< "$json")
-write_rc=0
-ledger_send_row "$script_dir/ledger-write" review_escape "$payload" || write_rc=$?
-
-# note_unstored <fields> <it|them> <what is kept> says which fields the ledger row goes without.
-note_unstored() {
-  local text_file
-  text_file=$(bash "$script_dir/ledger-write" --local-path escape_text) || text_file=""
-  if [ -n "$text_file" ] && [ -n "$escape_text_kept" ]; then
-    echo "note: this ledger build does not store $1; the row is logged without $2, and $3 in $text_file" >&2
-    escape_text_note=""
-  else
-    # The text append failed or no file is known: its own note says why, so no claim that the text was kept.
-    echo "note: this ledger build does not store $1; the row is logged without $2" >&2
-    print_escape_text_note
-  fi
-}
-
-# The ledger never blocks a caller, so a row with a field this build refuses lands without it.
-refused_miss_reason='field_unknown miss_reason($|[[:space:]])'
-refused_grade='field_unknown (level|rule_id)($|[[:space:]])'
-while [ "$write_rc" -eq 2 ]; do
-  if [[ $writer_stderr =~ $refused_miss_reason ]]; then
-    note_unstored miss_reason it "the miss_reason is"
-    payload=$(jq -c 'del(.miss_reason)' <<< "$payload")
-  elif [[ $writer_stderr =~ $refused_grade ]]; then
-    note_unstored "level or rule_id" them "both are"
-    payload=$(jq -c 'del(.level, .rule_id)' <<< "$payload")
-  else
-    break
-  fi
-  write_rc=0
-  ledger_send_row "$script_dir/ledger-write" review_escape "$payload" || write_rc=$?
-done
-
-if [ "$write_rc" -eq 0 ]; then
-  print_escape_text_note
-  [ -z "$writer_stderr" ] || printf '%s\n' "$writer_stderr" >&2
-  exit 0
-fi
-
-# The ledger never stops a caller: a row it refused or failed on goes to the local file.
-print_escape_text_note
-kept_note=$(printf '%s\n' "$payload" | bash "$script_dir/ledger-write" --local review_escape 2>&1) || true
-echo "note: ledger write exit $write_rc (${writer_stderr//$'\n'/ }); $kept_note" >&2
+# ledger-write prints one stderr line per row and exits 0 even when the append fails: telemetry never
+# blocks a caller. The text row carries the catch text and the miss_reason; the escape row drops desc.
+jq -c 'del(.scan_flagged)' <<< "$json" | bash "$script_dir/ledger-write" --local escape_text || true
+jq -c 'del(.desc, .scan_flagged)' <<< "$json" | bash "$script_dir/ledger-write" --local review_escape || true

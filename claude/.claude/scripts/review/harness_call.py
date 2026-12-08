@@ -88,7 +88,8 @@ def invoke_harness(
         cmd += ["--dangerously-skip-permissions"]
     print(f"review_driver: {harness} call: prompt {len(prompt)} chars, system append {len(system_append)} chars",
           file=sys.stderr, flush=True)
-    proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+    harness_env = {**os.environ, "CLAUDE_CODE_ENTRYPOINT": "dotfiles-review"}
+    proc = subprocess.run(cmd, cwd=repo, env=harness_env, capture_output=True, text=True)
     if proc.returncode != 0:
         stdout_error = harness_error_text(proc.stdout)
         raise RuntimeError(f"{harness} failed (rc={proc.returncode}): {proc.stderr.strip()} {stdout_error}".strip())

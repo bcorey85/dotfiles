@@ -88,11 +88,12 @@ class FixFollowUpTest(unittest.TestCase):
         ledger_env = fake_ledger.install(pathlib.Path(root))
         caller_env = {key: value for key, value in os.environ.items() if key != "CLAUDE_CODE_SESSION_ID"}
         env = {**caller_env, **ledger_env, "HOME": home, "CLAUDE_TOOLKIT_TELEMETRY": "1"}
-        spec = "file=app.py|class=bug|severity=high|gate_missed=review|guard=none|desc=wrong operator"
+        spec = "file=app.py|class=bug|level=must-fix|rule_id=core:M3|gate_missed=review|guard=none|desc=wrong operator"
         for _ in range(2):
             self.run_core_env(env, "escape", "--state", state, "--escape", spec)
         rows = fake_ledger.recorded_rows(ledger_env, "review_escape")
         self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["level"], rows[0]["rule_id"]), ("must-fix", "core:M3"))
 
     def test_reply_posts_each_aikido_comment_once_across_reruns(self):
         root, state = self.fixed_state()

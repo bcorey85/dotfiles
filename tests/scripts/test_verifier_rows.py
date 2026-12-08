@@ -1130,7 +1130,8 @@ class EscapesTest(RowsBase):
 
 
 class RealPlansTest(unittest.TestCase):
-    """Every real task dir under ~/dev/*/docs/{plans,eng-specs}/: the criteria parse, and no id is silently dropped."""
+    """Real task dirs under ~/dev/*/docs/{plans,eng-specs}/ with a criteria file, spec.md or *-05-plan.md:
+    the criteria parse, and no id is silently dropped."""
 
     BOLD_ID_LINE = re.compile(r"^\s*[-*]\s+\*\*(AC[^*]*)\*\*", re.M)
 

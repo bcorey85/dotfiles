@@ -1,6 +1,7 @@
 """merge_gate_paths.py: which diffs go to the user instead of landing on master. Owner of the protected set (the
-landing scripts, the PreToolUse hooks that settings.json registers, and the files the git hooks and CI workflows
-name, all read from a committed revision) and of the rule-prose pattern. Every other path lands."""
+landing scripts including merge_gate.py and push_branch.py, settings.json itself, the PreToolUse hooks that
+settings.json registers, every file under the git hook and CI workflow folders, new ones included, and the files
+they name, read from a committed revision) and of the rule-prose pattern. Every other path lands."""
 import json
 import re
 
@@ -15,6 +16,7 @@ LANDING_SCRIPTS = (
     f"{SCRIPTS_RELATIVE}/tools/merge_gate.py",
     f"{SCRIPTS_RELATIVE}/tools/merge_gate_revert.py",
     f"{SCRIPTS_RELATIVE}/tools/land_lane.py",
+    f"{SCRIPTS_RELATIVE}/tools/push_branch.py",
     f"{SCRIPTS_RELATIVE}/lib/land_lane_calls.py",
     f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh",
     f"{SCRIPTS_RELATIVE}/tools/repo-name",
@@ -22,6 +24,7 @@ LANDING_SCRIPTS = (
 CI_FOLDERS = (".githooks/", ".github/workflows/")
 REASON_LANDING = "landing script"
 REASON_GATE = "registered PreToolUse hook"
+REASON_HOOK_REGISTRY = "hook registry"
 REASON_CI = "git hook or CI file"
 REASON_SCRIPTS_MD = "scripts CLAUDE.md edit beyond owner lines"
 RULE_PROSE_PATTERN = r"^claude/\.claude/(agents|skills|rules)/|^claude/\.claude/[^/]+\.md$"
@@ -56,6 +59,16 @@ def registered_hook_scripts(settings_text, name=SETTINGS_FILE):
     return scripts
 
 
+def tracked_path_in_token(token, tracked):
+    """The tracked path that `token` is or ends with after a prefix such as `hooks_dir/../` or `../`, or None."""
+    parts = token.split("/")
+    for start in range(len(parts)):
+        candidate = "/".join(parts[start:])
+        if candidate in tracked:
+            return candidate
+    return None
+
+
 def ci_files_and_targets(repo, revision, tracked):
     """The git hook and workflow files, and every tracked file their text names."""
     found = set()
@@ -64,7 +77,10 @@ def ci_files_and_targets(repo, revision, tracked):
             continue
         found.add(path)
         text = revision_text(repo, revision, path)
-        found.update(word for word in REPO_PATH_PATTERN.findall(text) if word in tracked)
+        for token in REPO_PATH_PATTERN.findall(text):
+            named = tracked_path_in_token(token, tracked)
+            if named is not None:
+                found.add(named)
     return found
 
 
@@ -76,6 +92,7 @@ def protected_paths(repo, revision):
     tracked = set(listed.splitlines())
     settings_text = revision_text(repo, revision, SETTINGS_FILE)
     protected = dict.fromkeys(ci_files_and_targets(repo, revision, tracked), REASON_CI)
+    protected[SETTINGS_FILE] = REASON_HOOK_REGISTRY
     for path in registered_hook_scripts(settings_text):
         protected[path] = REASON_GATE
     for path in LANDING_SCRIPTS:
@@ -98,6 +115,8 @@ def entry_exclusions(entry, protected, blob_text):
     """(path, reason) for the first path of the raw entry that goes to the user, as a list of at most one."""
     for path in entry.paths:
         reason = protected.get(path)
+        if reason is None and path.startswith(CI_FOLDERS):
+            reason = REASON_CI
         if path == owner_lines.SCRIPTS_CLAUDE_MD:
             reason = scripts_md_reason(entry, blob_text)
         if reason is not None:

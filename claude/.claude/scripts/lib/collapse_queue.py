@@ -1,4 +1,4 @@
-"""The agent-evals queue as the merge gate's collapse check uses it: the open issues, the issue a branch is claimed
+"""The agent-evals queue as the merge gate's collapse check uses it: the open issues, the issues a branch is claimed
 under, and the collapse issue of a file, opened or updated through `gh_queue.py`.
 
 Every failure to reach the queue is a QueueError that names the step, so the gate refuses and never lets a file grow
@@ -42,13 +42,14 @@ def comment_bodies(issue):
     return [comment.get("body") or "" for comment in issue.get("comments") or []]
 
 
-def issue_claimed_on(issues, branch):
-    """The open issue whose claim comment names `branch`, or None."""
+def issues_claimed_on(issues, branch):
+    """Every open issue whose claim comment names `branch`."""
     marker = f"Branch: `{branch}`"
+    claimed = []
     for issue in issues:
         if any(marker in body for body in comment_bodies(issue)):
-            return issue
-    return None
+            claimed.append(issue)
+    return claimed
 
 
 def is_hotfix(issue):
@@ -56,14 +57,13 @@ def is_hotfix(issue):
 
 
 def collapse_issue_for(issues, file_path):
-    """The oldest open collapse issue that names the file name of `file_path` in its title or body, or None. The
-    match is the one `gh_queue.py` makes."""
-    file_name = os.path.basename(file_path)
+    """The oldest open collapse issue whose title is `Collapse <file_path>` or whose body holds the full repo-relative
+    `file_path`, or None. A file name alone never matches: another file may share it."""
     for issue in sorted(issues, key=lambda item: item["number"]):
         title = issue.get("title") or ""
         if not title.startswith(COLLAPSE_TITLE_PREFIX):
             continue
-        if file_name in title or file_name in (issue.get("body") or ""):
+        if title == f"{COLLAPSE_TITLE_PREFIX} {file_path}" or file_path in (issue.get("body") or ""):
             return issue
     return None
 

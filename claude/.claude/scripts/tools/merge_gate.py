@@ -15,18 +15,20 @@ repo that holds this script. Steps, in order:
      (the protected set and the diff are read again after a rejected push). When <remote>/<base> already holds the
      lane HEAD, nothing is landed. Every check runs and prints, unless a git or tool call cannot run, which stops the
      run:
-       excluded       no changed path is protected: a landing script, a PreToolUse hook that settings.json
-                      registers, or a git hook or CI file, all as committed at <remote>/<base>
-                      (merge_gate_paths.py)
+       excluded       no changed path is protected: a landing script (merge_gate.py, push_branch.py ...),
+                      settings.json, a PreToolUse hook that settings.json registers, a git hook or CI file
+                      (new ones included) or a file one names, all as committed at <remote>/<base>; or a
+                      scripts CLAUDE.md edit beyond owner lines
        verify-branch  a review credit is recorded for this tree, measured from a commit
                       <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
        kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
        rule-meter     any rule-prose diff carries rule-meter on/off counts in its change note's Result (or is a
-                      kind: fix wiring edit, or names a procedure rule's proof run in `proof`)
+                      kind: fix wiring edit, or names a procedure rule's proof run in `proof`), and the note
+                      names that exact repo path, backticked, in its `## Change` section
        rule-anchors   `rule-anchors.sh check` passes in the lane
        collapse       no file the branch grows by net lines is over its line limit or has 5 fix commits in 90 days
-                      (concentration.py, fix_churn.py), unless the lane's queue issue is a hotfix; a collapse issue
+                      (concentration.py, fix_churn.py), unless a queue issue of the lane is a hotfix; a collapse issue
                       for each such file is opened or updated first, and a queue that cannot be reached fails
        settled        no component a change note lists has a newest settled finding of kind avoid, unless a note
                       for it records a user ruling dated after that finding in `asked` or cites a newer finding
@@ -89,7 +91,7 @@ CHANGE_FILE_CHECK = ".githooks/change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 RULE_ANCHORS_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh"
 COLLAPSE_NOT_HOTFIX_DETAIL = (
-    "land it as a hotfix (the lane's queue issue needs the hotfix label) or delete more than the branch adds in "
+    "land it as a hotfix (a queue issue of the lane needs the hotfix label) or delete more than the branch adds in "
     "that file"
 )
 SETTLED_RULING_DETAIL = (
@@ -99,7 +101,8 @@ RUN_CLOSE_BRANCH = "run /close-branch or review_driver.py --base <base>"
 NO_CREDIT_DETAIL = f"no branch review is logged for this tree; {RUN_CLOSE_BRANCH}"
 RULE_METER_DETAIL = (
     "a rule edit needs meter evidence in its change note's Result section (on/off counts), "
-    "or a procedure rule's proof run in `proof`"
+    "or a procedure rule's proof run in `proof`, and the note must name each edited rule file by its exact "
+    "repo path, in backticks, in its `## Change` section"
 )
 CHANGE_NOTE_PATTERN = re.compile(r"^docs/changes/notes/20[^/]*\.md$")
 RATIO_PATTERN = re.compile(r"\b(\d+)\s*(?:of|/)\s*(\d+)\b", re.IGNORECASE)
@@ -108,6 +111,8 @@ ARM_ON_PATTERN = re.compile(r"\b(on|with the rule|new text|rule[- ]on)\b", re.IG
 ARM_OFF_PATTERN = re.compile(r"\b(off|without(?: it| the rule)?|master'?s|rule[- ]off)\b", re.IGNORECASE)
 METER_WORD_PATTERN = re.compile(r"\brule[- ]meter\b", re.IGNORECASE)
 RESULT_SECTION_PATTERN = re.compile(r"^## Result\s*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+CHANGE_SECTION_PATTERN = re.compile(r"^## Change\s*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+BACKTICKED_PATTERN = re.compile(r"`([^`\n]+)`")
 
 
 class NothingToLandError(Exception):
@@ -233,11 +238,20 @@ def check_kind_fields(lane):
     return CheckResult(KIND_FIELDS, tail or [f"build_changes.py exited {finished.returncode}"])
 
 
+class ChangeNote(NamedTuple):
+    meta: dict
+    result: str
+    change: str
+
+
+EMPTY_NOTE = ChangeNote({}, "", "")
+
+
 def parse_change_note(text):
-    """Return `(frontmatter_dict, result_section_text)` from a change note."""
+    """Return a change note's frontmatter and the text of its Result and Change sections."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
-        return {}, ""
+        return EMPTY_NOTE
     meta = {}
     body_start = None
     for index in range(1, len(lines)):
@@ -252,10 +266,20 @@ def parse_change_note(text):
         except ValueError:
             continue
     if body_start is None:
-        return {}, ""
+        return EMPTY_NOTE
     body = "\n".join(lines[body_start:])
-    match = RESULT_SECTION_PATTERN.search(body)
-    return meta, (match.group(1).strip() if match else "")
+    result_match = RESULT_SECTION_PATTERN.search(body)
+    change_match = CHANGE_SECTION_PATTERN.search(body)
+    return ChangeNote(
+        meta,
+        result_match.group(1).strip() if result_match else "",
+        change_match.group(1).strip() if change_match else "",
+    )
+
+
+def paths_named_in_change(note):
+    """The backticked words of a note's Change section, which is where a note names the files it changes."""
+    return set(BACKTICKED_PATTERN.findall(note.change))
 
 
 def names_procedure_proof_run(meta):
@@ -267,10 +291,10 @@ def names_procedure_proof_run(meta):
     return isinstance(proof, list) and bool(proof) and all(isinstance(item, str) and item.strip() for item in proof)
 
 
-def note_has_rule_meter_evidence(text):
+def note_has_rule_meter_evidence(note):
     """True when a change note is a non-rule `fix` wiring edit, names a procedure proof run, or carries valid
     rule-meter counts in Result."""
-    meta, result = parse_change_note(text)
+    meta, result = note.meta, note.result
     if meta.get("kind") == "fix":
         return True
     if names_procedure_proof_run(meta):
@@ -303,12 +327,16 @@ def check_rule_meter(lane, entries, paths):
     prose = merge_gate_paths.rule_prose_paths(paths)
     if not prose:
         return CheckResult(RULE_METER, [])
-    note_entries = changed_note_entries(entries)
-    for entry in note_entries:
+    covered = set()
+    for entry in changed_note_entries(entries):
         text = land_lane.land_git(lane, "cat-file", "blob", entry.new_sha).stdout
-        if note_has_rule_meter_evidence(text):
-            return CheckResult(RULE_METER, [])
-    return CheckResult(RULE_METER, [*prose, RULE_METER_DETAIL])
+        note = parse_change_note(text)
+        if note_has_rule_meter_evidence(note):
+            covered |= paths_named_in_change(note)
+    uncovered = [path for path in prose if path not in covered]
+    if not uncovered:
+        return CheckResult(RULE_METER, [])
+    return CheckResult(RULE_METER, [*uncovered, RULE_METER_DETAIL])
 
 
 def check_rule_anchors(lane, main):
@@ -344,8 +372,8 @@ def check_collapse(lane, base_ref):
             details.append(collapse_detail(finding, issue_ref))
     except collapse_queue.QueueError as error:
         return CheckResult(COLLAPSE, [f"not checked: {error}"])
-    claimed = collapse_queue.issue_claimed_on(issues, branch)
-    if claimed is not None and collapse_queue.is_hotfix(claimed):
+    claimed = collapse_queue.issues_claimed_on(issues, branch)
+    if any(collapse_queue.is_hotfix(issue) for issue in claimed):
         return CheckResult(COLLAPSE, [])
     return CheckResult(COLLAPSE, [*details, COLLAPSE_NOT_HOTFIX_DETAIL])
 
@@ -359,7 +387,7 @@ def check_settled(lane, entries):
     notes = []
     for entry in changed_note_entries(entries):
         text = land_lane.land_git(lane, "cat-file", "blob", entry.new_sha).stdout
-        notes.append(parse_change_note(text)[0])
+        notes.append(parse_change_note(text).meta)
     components = []
     for meta in notes:
         components.extend(name for name in note_components(meta) if name not in components)

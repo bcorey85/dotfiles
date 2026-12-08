@@ -145,11 +145,14 @@ def code_reviewers(summary, round_num):
     return [f"code-reviewer@{kind}-state", f"code-reviewer@{kind}-inputs"]
 
 
-def select_reviewers(summary, round_num=1):
+def select_reviewers(summary, round_num=1, scope=None):
     """The reviewers for a `diff_summary` result: the code-reviewers, the test-reviewer when a test file changed,
-    and in round one the smell-reviewer on a diff of SMELL_MIN_ADDED_LINES added lines or a new file."""
-    reviewers = code_reviewers(summary, round_num)
+    and in round one the smell-reviewer on a diff of SMELL_MIN_ADDED_LINES added lines or a new file. A phase-scope
+    loop runs the test-reviewer alone; code and smell review run at branch exit."""
     has_test = any("test" in os.path.basename(p).lower() or "/tests/" in f"/{p}" for p in summary["files"])
+    if scope == review_row_vocab.SCOPE_PHASE:
+        return ["test-reviewer"] if has_test else []
+    reviewers = code_reviewers(summary, round_num)
     if has_test:
         reviewers.append("test-reviewer")
     if round_num == 1 and (summary["added_lines"] >= SMELL_MIN_ADDED_LINES or summary["new_files"]):
@@ -352,7 +355,8 @@ def command_start(args):
         "phase": "review" if summary["files"] else "done",
         "done_reason": None if summary["files"] else EMPTY_DIFF,
         "diff": summary,
-        "reviewers": select_reviewers(summary, round_num=1),
+        "review_scope": args.scope,
+        "reviewers": select_reviewers(summary, round_num=1, scope=args.scope),
         "findings": [],
         "rulings": {},
         "checks": [],
@@ -491,6 +495,9 @@ def command_record(args):
         check_final_tree(state)
     state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
     reviewed_round = None if args.seeded else state["round"]
+    if not args.seeded:
+        ran = {review_loop_plan.base_role(role) for role in state["reviewers"]}
+        state["reviewers_run"] = sorted(ran.union(state.get("reviewers_run", [])))
     save_and_log(args.state, state, reviewed_round)
     out = {"added": added, "merged": merged, "dropped_missing_files": dropped_missing, "next": next_action(state)}
     print(json.dumps(out, indent=2))
@@ -745,10 +752,10 @@ def command_verify(args):
         elif state["round"] < state["max_rounds"]:
             state["fix_diff_path"] = write_fix_diff(state, args.state)
             state["round"] += 1
-            state["reviewers"] = select_reviewers(summary, round_num=state["round"])
+            state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
             state["phase"] = "review"
         else:
-            state["reviewers"] = select_reviewers(summary, round_num=state["round"])
+            state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
             stop(state, MAX_ROUNDS_REACHED, None)
     else:
         end_unchanged_pass(state, pending_skips)

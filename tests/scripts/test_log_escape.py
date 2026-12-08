@@ -28,7 +28,8 @@ PROMPT_DIRS = ("skills", "agents", "commands")
 TEMPLATE_PAIR = re.compile(r'(\w+)=("[^"]*"|<[^>]*>|[^\s`)]+)')
 # A placeholder with no options of its own (`<...>`, `<comment gist>`) takes this value for its key.
 PLACEHOLDER_VALUES = {"stage_found": "cc", "gate_missed": "review", "class": "bug", "severity": "low",
-                      "lane": "code", "guard": "none", "miss_reason": "overlooked", "line": "1"}
+                      "level": "nit", "rule_id": "core:M3", "lane": "code", "guard": "none",
+                      "miss_reason": "overlooked", "line": "1"}
 MISS_REASONS = ("out-of-scope", "needs-other-file", "needs-runtime", "plan-gap", "seen-dismissed", "rule-absent",
                 "overlooked", "unknown")
 
@@ -89,6 +90,36 @@ class LogEscapeTest(unittest.TestCase):
         row = self.escape_rows()[0]
         self.assertNotIn("desc", row)
         self.assertNotIn("scan_flagged", row)
+
+    def test_level_and_rule_id_reach_the_row_and_a_ledger_that_refuses_them_gets_the_row_without_them(self):
+        done = self.run_escape(*VALID_ARGS, "level=must-fix", "rule_id=core:M3", env=self.text_env())
+        self.assertEqual(done.returncode, 0, done.stderr)
+        sent = self.escape_rows()[0]
+        self.assertEqual((sent["level"], sent["rule_id"]), ("must-fix", "core:M3"))
+
+        refused = self.run_escape(*VALID_ARGS, "level=nit", "rule_id=core:N",
+                                  env=self.text_env(FAKE_LEDGER_UNKNOWN_FIELDS="level,rule_id"))
+        self.assertEqual(refused.returncode, 0, refused.stderr)
+        resent = self.escape_rows()[1]
+        self.assertNotIn("level", resent)
+        self.assertNotIn("rule_id", resent)
+        kept = self.text_rows()[1]
+        self.assertEqual((kept["level"], kept["rule_id"]), ("nit", "core:N"))
+
+    def test_a_refused_key_that_only_starts_with_a_droppable_field_name_does_not_loop(self):
+        env = self.environment(FAKE_LEDGER_UNKNOWN_FIELDS="levels")
+        done = subprocess.run(["bash", str(SCRIPT), *VALID_ARGS, "levels=x"], cwd=self.repo, env=env,
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("field_unknown levels", done.stderr)
+
+    def test_a_level_or_rule_id_off_the_ladder_is_refused_and_writes_no_row(self):
+        for bad in ("level=high", "rule_id=core:X9"):
+            with self.subTest(bad=bad):
+                done = self.run_escape(*VALID_ARGS, bad)
+                self.assertEqual(done.returncode, 1)
+                self.assertIn(bad.split("=")[0], done.stderr)
+        self.assertEqual(self.escape_rows(), [])
 
     def test_renames_file_and_branch_to_keyed_fields(self):
         done = self.run_escape(*VALID_ARGS, "file=src/planted_widget_zq.rs", "branch=caller-branch")

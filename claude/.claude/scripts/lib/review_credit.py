@@ -238,9 +238,10 @@ def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS, default_re
     return default_ref
 
 
-def write_credit(repo_dir, *, base_ref=None, by="review", target=None, timeout=GIT_TIMEOUT_SECONDS):
+def write_credit(repo_dir, *, base_ref=None, by="review", target=None, review=None, timeout=GIT_TIMEOUT_SECONDS):
     """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None.
-    A narrow review stores its merge-base sha as `base_ref`, so the row resolves after git prunes the folded base."""
+    A narrow review stores its merge-base sha as `base_ref`, so the row resolves after git prunes the folded base.
+    `review` ({scope, reviewers}) names the loop's scope and the reviewers that ran, an empty list included."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return None
@@ -263,6 +264,8 @@ def write_credit(repo_dir, *, base_ref=None, by="review", target=None, timeout=G
         "fingerprint": computed.fingerprint,
         "merge_base": computed.merge_base,
     }
+    if review is not None:
+        record["review"] = review
     store_path = credit_store_path()
     store_path.parent.mkdir(parents=True, exist_ok=True)
     with file_lock.hold_exclusive(store_path.with_suffix(".lock"), LOCK_TIMEOUT_SECONDS):

@@ -300,17 +300,18 @@ def recorded_result_folder(starting_folder):
     return pathlib.Path(recorded.strip())
 
 
-def wait_review(repo, flags):
-    repo = str(pathlib.Path(repo).resolve())
-    record_result_folder(repo)
-    started = None
-    if flags is not None:
-        live_pid = live_driver_pid(repo)
-        if live_pid is None:
-            started = start_review(repo, flags)
-        else:
-            print(f"A review driver (pid {live_pid}) of {repo} already runs: these flags started nothing, and this "
-                  "call waits for that driver.")
+def start_or_join_review(repo, flags):
+    """The driver this call started, None when a driver of `repo` already runs."""
+    live_pid = live_driver_pid(repo)
+    if live_pid is None:
+        return start_review(repo, flags)
+    print(f"A review driver (pid {live_pid}) of {repo} already runs: these flags started nothing, and this "
+          "call waits for that driver.")
+    return None
+
+
+def wait_for_driver(repo, started, seconds):
+    """Whether the driver of `repo` ended within `seconds`. `started` is the driver this process started, or None."""
 
     def driver_ended():
         # An exited child of this process stays a zombie, which a pid check reads as alive.
@@ -318,12 +319,29 @@ def wait_review(repo, flags):
             return started.poll() is not None
         return live_driver_pid(repo) is None
 
-    if not script_utils.wait_for(driver_ended, WAIT_SECONDS, POLL_SECONDS):
+    return script_utils.wait_for(driver_ended, seconds, POLL_SECONDS)
+
+
+def wait_review(repo, flags):
+    repo = str(pathlib.Path(repo).resolve())
+    record_result_folder(repo)
+    started = None
+    if flags is not None:
+        started = start_or_join_review(repo, flags)
+
+    if not wait_for_driver(repo, started, WAIT_SECONDS):
         wait_command = shlex.join(["python3", str(pathlib.Path(__file__).resolve()),
                                    code_run_names.WAIT_REVIEW_VERB, repo])
         print(f"Still working. Run `{wait_command}` again.")
         return 0
     return print_review_end(repo, started_here=started is not None)
+
+
+def checked_driver_flags(flags):
+    own = [flag for flag in flags if flag.split("=", 1)[0] in OWN_DRIVER_FLAGS]
+    if own:
+        raise UsageError(f"{' and '.join(own)}: this script sets --repo and --state itself; leave them out")
+    return flags
 
 
 def review_arguments(words):
@@ -332,10 +350,7 @@ def review_arguments(words):
         return words[0], None
     flags = code_run_names.review_start_flags(words)
     if flags is not None:
-        own = [flag for flag in flags if flag.split("=", 1)[0] in OWN_DRIVER_FLAGS]
-        if own:
-            raise UsageError(f"{' and '.join(own)}: this script sets --repo and --state itself; leave them out")
-        return words[0], flags
+        return words[0], checked_driver_flags(flags)
     raise UsageError(f"expected `{code_run_names.WAIT_REVIEW_VERB} <repo>` or "
                      f"`{code_run_names.REVIEW_START_ARGS}`, got {words}")
 

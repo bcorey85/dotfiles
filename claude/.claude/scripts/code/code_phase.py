@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run /code's handoff steps of one phase, so the code-fork spends one turn on them instead of one per step.
 
-    python3 ~/.claude/scripts/code/code_phase.py start <plan | -> <N> [--new-run | --resume] [--gate-evidence "<text>"]
-    python3 ~/.claude/scripts/code/code_phase.py after-coder <agentId | -> [-- <review_driver.py flags>]
+    code_phase.py start <plan | -> <N> [--new-run | --resume] [--gate-evidence "<text>"]
+    code_phase.py after-coder <agentId | -> [-- <review_driver.py flags>]
 
 Run both from the repo root.
 
@@ -16,10 +16,12 @@ gate_commands.py, and runs coder_packet.py (no packet with `-` as the plan). Rec
 `done` it runs phase_change_file.py and ticks the phase. `-` as the agent id skips the coder wait and the gate: a
 resume that only reruns the review. Each call waits at most code_wait.WAIT_SECONDS; while work runs it prints
 `Still working` and the command to run again. Progress is kept in `<run folder>/after-coder.json`, so a call with
-the same agent id and flags goes on where the last one stopped; a new agent id or new flags start over.
+the same agent id and flags goes on where the last one stopped; a new agent id or new flags start over. With `-`,
+every call that names flags starts a new review, keeping the earlier call's flags.
 
 Each call prints one route line, last except for `start`'s packet: `NEXT: <step>`, `STOP: <reason>`,
-`TICKED: <phase>` or `Still working`."""
+`TICKED: <phase>` or `Still working`. A refused plan impact ends on code_wait.py's `PLAN-IMPACT-REFUSED:` lines
+instead."""
 
 import json
 import os
@@ -33,7 +35,7 @@ sys.path[:0] = [str(SCRIPTS_DIR / "lib"), str(SCRIPTS_DIR / "code"), str(SCRIPTS
 import code_wait
 import review_core
 import script_utils
-from code_run_names import AFTER_CODER_VERB, DRIVER_FLAGS_MARK, PHASE_START_VERB
+from code_run_names import AFTER_CODER_VERB, DRIVER_FLAGS_MARK, PHASE_START_VERB, REVIEW_RUNS_LINE
 from review_driver import CREDIT_RECORDED
 
 CODE_DIR = pathlib.Path(__file__).resolve().parent
@@ -129,13 +131,26 @@ def start_options(options):
 
 
 def set_coder_gate(repo, plan, phase):
-    """Set the coder gate from the phase's gate commands; return whether gate_commands.py ran."""
+    """Set the coder gate from the phase's gate commands; return whether both steps ran."""
     gate = run_script("gate_commands.py", [plan, phase], repo)
     if stop_on_failure("gate_commands.py", gate):
         return False
     commands = [line for line in gate.stdout.splitlines() if line.strip()]
-    if commands:
-        print_output(run_script("coder_gate.py", ["set", *commands], repo))
+    if not commands:
+        return True
+    gate_set = run_script("coder_gate.py", ["set", *commands], repo)
+    if stop_on_failure("coder_gate.py set", gate_set):
+        return False
+    print_output(gate_set)
+    return True
+
+
+def clear_coder_gate(repo):
+    """Clear a gate a past run left; False after printing the STOP line."""
+    cleared = run_script("coder_gate.py", ["clear"], repo)
+    if stop_on_failure("coder_gate.py clear", cleared):
+        return False
+    print_output(cleared)
     return True
 
 
@@ -148,8 +163,8 @@ def start(repo, words):
     if plan != NO_PLAN:
         plan = str(pathlib.Path(plan).resolve())
 
-    if "--new-run" in start_flags:
-        print_output(run_script("coder_gate.py", ["clear"], repo))
+    if "--new-run" in start_flags and not clear_coder_gate(repo):
+        return 1
     started = run_script("phase_start.py", start_flags, repo)
     if stop_on_failure("phase_start.py", started):
         return 1
@@ -199,7 +214,7 @@ def after_coder_command(agent_id):
     return shlex.join(["python3", str(pathlib.Path(__file__).resolve()), AFTER_CODER_VERB, agent_id])
 
 
-def finding_line(finding):
+def review_finding_line(finding):
     place = finding.get("file") or "?"
     if finding.get("line"):
         place = f"{place}:{finding['line']}"
@@ -213,7 +228,7 @@ def print_findings(result, keys, with_detail=False):
             continue
         print(f"{key}:")
         for finding in findings:
-            print(finding_line(finding))
+            print(review_finding_line(finding))
             if with_detail and finding.get("detail"):
                 print(f"  {finding['detail']}")
 
@@ -248,22 +263,21 @@ def route_result(result, result_file):
 
 def end_phase(repo, phase_record, agent_id):
     change_file = run_script("phase_change_file.py", [], repo)
-    print_output(change_file)
     if change_file.code == 1:
+        print_output(change_file)
         print(f"NEXT: dispatch a coder to file the change file, then run `{after_coder_command(agent_id)}` again.")
         return 0
-    if change_file.code != 0:
-        print(f"STOP: phase_change_file.py exited {change_file.code}; the lines above say why.")
+    if stop_on_failure("phase_change_file.py", change_file):
         return 1
+    print_output(change_file)
     plan = phase_record["plan"]
     if plan == NO_PLAN:
         print("TICKED: no plan file; the phase ends.")
         return 0
     tick = run_script("plan_edit.py", ["tick", plan, phase_record["phase"]], repo)
-    print_output(tick)
-    if tick.code != 0:
-        print(f"STOP: plan_edit.py tick exited {tick.code}; the lines above say why.")
+    if stop_on_failure("plan_edit.py tick", tick):
         return 1
+    print_output(tick)
     print(f"TICKED: Phase {phase_record['phase']}")
     return 0
 
@@ -286,7 +300,7 @@ def wait_coder(agent_id, progress, deadline):
     return True
 
 
-def run_gate(repo, agent_id, progress):
+def finish_coder_gate(repo, agent_id, progress):
     finish = run_script("coder_gate.py", ["finish"], repo)
     print_output(finish)
     if finish.code != 0:
@@ -302,20 +316,14 @@ def wait_on_review(repo, progress, phase_record, folder, deadline):
     """Whether the review driver has ended. Starts it on the first call of this stage."""
     started = None
     if not progress.get("review_started"):
-        if code_wait.live_driver_pid(repo) is None:
-            started = code_wait.start_review(repo, review_flags(folder, phase_record, progress["flags"]))
+        flags = review_flags(folder, phase_record, progress["flags"])
+        started = code_wait.start_or_join_review(repo, flags)
         progress["review_started"] = True
+        print(REVIEW_RUNS_LINE)
     code_wait.record_result_folder(repo)
 
-    def driver_ended():
-        # A driver this call started is its child: poll it, since an exited child stays a zombie that a pid check
-        # reads as alive. A later call reads the pid file the driver writes.
-        if started is not None:
-            return started.poll() is not None
-        return code_wait.live_driver_pid(repo) is None
-
     seconds = max(deadline - time.monotonic(), 0)
-    if not script_utils.wait_for(driver_ended, seconds, code_wait.POLL_SECONDS):
+    if not code_wait.wait_for_driver(repo, started, seconds):
         return False
     progress["stage"] = STAGE_RESULT
     return True
@@ -332,11 +340,22 @@ def after_coder_arguments(words):
         return agent_id, None
     if words[1] != DRIVER_FLAGS_MARK:
         raise UsageError(f"expected `{DRIVER_FLAGS_MARK}` before the review flags, got {words[1]!r}")
-    extra_flags = words[2:]
-    own = [flag for flag in extra_flags if flag.split("=", 1)[0] in code_wait.OWN_DRIVER_FLAGS]
-    if own:
-        raise UsageError(f"{' and '.join(own)}: this script sets --repo and --state itself; leave them out")
+    extra_flags = code_wait.checked_driver_flags(words[2:])
     return agent_id, extra_flags
+
+
+def current_progress(saved, agent_id, extra_flags):
+    """The saved progress when this call goes on with it, else the record of a new run."""
+    if saved is not None and saved.get("agent_id") == agent_id:
+        if extra_flags is None:
+            return saved
+        if agent_id != NO_AGENT and extra_flags == saved.get("flags"):
+            return saved
+    if agent_id != NO_AGENT:
+        return {"agent_id": agent_id, "flags": extra_flags or [], "stage": STAGE_CODER}
+    earlier_flags = saved.get("flags", []) if saved else []
+    kept_flags = [flag for flag in earlier_flags if flag != "--resume"]
+    return {"agent_id": agent_id, "flags": [*kept_flags, *(extra_flags or [])], "stage": STAGE_REVIEW}
 
 
 def after_coder(repo, words):
@@ -346,12 +365,11 @@ def after_coder(repo, words):
     if phase_record is None:
         raise UsageError(f"no {folder / PHASE_FILE}: run `code_phase.py {PHASE_START_VERB}` first")
     progress_file = folder / PROGRESS_FILE
-    progress = read_json(progress_file)
-    same_run = (progress is not None and progress.get("agent_id") == agent_id
-                and extra_flags in (None, progress.get("flags")))
-    if not same_run:
-        first_stage = STAGE_REVIEW if agent_id == NO_AGENT else STAGE_CODER
-        progress = {"agent_id": agent_id, "flags": extra_flags or [], "stage": first_stage}
+    saved = read_json(progress_file)
+    progress = current_progress(saved, agent_id, extra_flags)
+    # Printed first as well: the transcript keeps only the head of a large result.
+    if progress.get("review_started"):
+        print(REVIEW_RUNS_LINE)
 
     deadline = time.monotonic() + code_wait.WAIT_SECONDS
     try:
@@ -367,7 +385,7 @@ def advance(repo, agent_id, progress, phase_record, folder, deadline):
         if deadline - time.monotonic() < GATE_MIN_SECONDS:
             print(f"NEXT: run `{after_coder_command(agent_id)}` again: it runs the coder gate and the review.")
             return 0
-        if not run_gate(repo, agent_id, progress):
+        if not finish_coder_gate(repo, agent_id, progress):
             return 0
     if progress["stage"] == STAGE_REVIEW and not wait_on_review(repo, progress, phase_record, folder, deadline):
         print(f"{STILL_WORKING} The review runs. Run `{after_coder_command(agent_id)}` again.")

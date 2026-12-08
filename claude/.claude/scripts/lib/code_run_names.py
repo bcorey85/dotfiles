@@ -9,6 +9,8 @@ WAIT_SCRIPT = "code_wait.py"
 PHASE_SCRIPT = "code_phase.py"
 PHASE_START_VERB = "start"
 AFTER_CODER_VERB = "after-coder"
+# Printed by an `after-coder` call once the review driver started: the hand-back gate counts only such a call.
+REVIEW_RUNS_LINE = "Review driver started for this phase."
 WAIT_AGENT_VERB = "agent"
 WAIT_REVIEW_VERB = "review"
 # In a `code_wait.py review` call, the word before the review_driver.py flags; a call with none only waits.

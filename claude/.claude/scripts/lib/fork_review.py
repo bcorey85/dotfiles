@@ -1,11 +1,11 @@
 """fork_review.py: whether a /code fork that dispatched a coder for a phase also ran its review of that phase.
 
 The fork's own transcript decides. The reader never reads the run folder: a review packet or a stop.md left there by an
-earlier run says nothing about this run. The transcript is split into phase segments at each phase_start.py call that
-follows a segment needing no review or already reviewed (a transcript with no such call is one segment). A segment
-that holds a coder dispatch needs, after its first coder dispatch, a review start (`starts_review`), or a stop.md
-write. A tick coder dispatched after the converged review comes after the first coder dispatch, so it needs no second
-review.
+earlier run says nothing about this run. The transcript is split into phase segments at each phase_start.py or
+code_phase.py start call that follows a segment needing no review or already reviewed (a transcript with no such call
+is one segment). A segment that holds a coder dispatch needs, after its first coder dispatch, a review start
+(`starts_review`, or a code_phase.py after-coder call whose output says the driver started), or a stop.md write. A tick
+coder dispatched after the converged review comes after the first coder dispatch, so it needs no second review.
 
 Fails open: a transcript that is missing, cannot be read, or belongs to another agent type is never judged, and a torn
 line is skipped. `missing_review_reason` has two callers; this module never checks the event name:
@@ -28,6 +28,7 @@ from typing import NamedTuple
 
 import loop_transcript
 import script_utils
+import stored_result
 from agent_names import FORK_AGENT_TYPE
 from code_run_names import (
     AFTER_CODER_VERB,
@@ -35,6 +36,7 @@ from code_run_names import (
     PHASE_START_SCRIPT,
     PHASE_START_VERB,
     REVIEW_DRIVER_SCRIPT,
+    REVIEW_RUNS_LINE,
     WAIT_REVIEW_VERB,
     WAIT_SCRIPT,
     review_start_flags,
@@ -63,11 +65,13 @@ REASON = ("This /code run dispatched a coder for a phase but ran no review of it
 
 class Segment(NamedTuple):
     """One phase of the run. Each field except coder_line holds transcript line numbers, oldest first. coder_line is
-    the line of the first coder dispatch, None when the phase dispatched none."""
+    the line of the first coder dispatch, None when the phase dispatched none. after_coder_ids holds the tool_use ids
+    of the after-coder calls, whose results say whether a review started."""
     coder_line: int | None
     review_start_lines: list
     review_wait_lines: list
     stop_lines: list
+    after_coder_ids: set
 
 
 class ForkReview(NamedTuple):
@@ -86,7 +90,7 @@ HOOK_FORK_READS = {}
 
 
 def new_segment():
-    return Segment(None, [], [], [])
+    return Segment(None, [], [], [], set())
 
 
 def string_content(record):
@@ -127,17 +131,15 @@ def writes_stop_file(command):
 
 
 def starts_review(command):
-    """Whether the command starts the review driver: a review_driver.py call, a code_phase.py after-coder call, or a
-    code_wait.py review call that hands it flags after `--`."""
+    """Whether the command itself starts the review driver: a review_driver.py call, or a code_wait.py review call
+    that hands it flags after `--`."""
     if script_call_arguments(command, REVIEW_DRIVER_SCRIPT):
-        return True
-    if any(call[:1] == [AFTER_CODER_VERB] for call in script_call_arguments(command, PHASE_SCRIPT)):
         return True
     wait_calls = script_call_arguments(command, WAIT_SCRIPT)
     return any(call[:1] == [WAIT_REVIEW_VERB] and review_start_flags(call[1:]) is not None for call in wait_calls)
 
 
-def read_bash_call(segments, line_number, command):
+def read_bash_call(segments, line_number, call_id, command):
     if not isinstance(command, str):
         return
 
@@ -153,6 +155,8 @@ def read_bash_call(segments, line_number, command):
     if starts_review(command):
         segment.review_start_lines.append(line_number)
         segment.review_wait_lines.append(line_number)
+    if any(call[:1] == [AFTER_CODER_VERB] for call in script_call_arguments(command, PHASE_SCRIPT)):
+        segment.after_coder_ids.add(call_id)
 
     wait_calls = script_call_arguments(command, WAIT_SCRIPT)
     if any(call[:1] == [WAIT_REVIEW_VERB] for call in wait_calls):
@@ -170,6 +174,29 @@ def read_agent_call(segments, line_number, tool_input):
     segments[-1] = segment._replace(coder_line=line_number)
 
 
+def full_output(record, preview):
+    """The whole text of a result: the stored file's when the row names one and it can be read, else `preview`."""
+    stored_path = stored_result.persisted_output_path(record)
+    if stored_path is None:
+        return preview
+    try:
+        return pathlib.Path(stored_path).read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        print(f"fork-review: cannot read the stored result {stored_path}: {error}", file=sys.stderr)
+        return preview
+
+
+def read_after_coder_results(segment, line_number, record):
+    for block in script_utils.record_blocks(record, "tool_result"):
+        if block.get("tool_use_id") not in segment.after_coder_ids:
+            continue
+        preview = loop_transcript.text_of(block.get("content"))
+        output = full_output(record, preview)
+        if REVIEW_RUNS_LINE in output:
+            segment.review_start_lines.append(line_number)
+            segment.review_wait_lines.append(line_number)
+
+
 def read_line(segments, line_number, line):
     """Reads one transcript line into the segments. Returns whether the line's own calls include a Skill call of
     /close-branch."""
@@ -177,12 +204,15 @@ def read_line(segments, line_number, line):
     if record is None or not script_utils.makes_own_calls(record):
         return False
 
+    read_after_coder_results(segments[-1], line_number, record)
     ran_close_branch = False
-    for name, tool_input in script_utils.record_tool_calls(record):
+    for block in script_utils.record_blocks(record, "tool_use"):
+        name = block.get("name")
+        tool_input = script_utils.block_input(block)
         if name == "Skill" and tool_input.get("skill") in CLOSE_BRANCH_SKILLS:
             ran_close_branch = True
         elif name == "Bash":
-            read_bash_call(segments, line_number, tool_input.get("command"))
+            read_bash_call(segments, line_number, block.get("id"), tool_input.get("command"))
         elif name == "Agent":
             read_agent_call(segments, line_number, tool_input)
         elif name in loop_transcript.WRITE_TOOL_NAMES:

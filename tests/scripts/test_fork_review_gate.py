@@ -80,6 +80,39 @@ class ForkReviewGateTests(unittest.TestCase):
 
         self.assert_passes(self.run_gate())
 
+    def code_phase_records(self, after_coder_output):
+        command = "python3 ~/.claude/scripts/code/code_phase.py"
+        return [ft.bash_record(f"{command} start /repo/plan.md 1"), ft.coder_record(),
+                *ft.bash_records(f"{command} after-coder {AGENT_ID}", after_coder_output)]
+
+    def test_an_after_coder_call_that_started_the_review_passes(self):
+        output = f"The report.\n{fork_review.REVIEW_RUNS_LINE}\nTICKED: Phase 1"
+        self.write_records(ft.skill_record(), *self.code_phase_records(output), ft.text_record())
+
+        self.assert_passes(self.run_gate())
+
+    def test_a_stored_after_coder_result_is_read_from_its_file(self):
+        stored = self.root / "stored.txt"
+        stored.write_text(f"The long report.\n{fork_review.REVIEW_RUNS_LINE}\nTICKED: Phase 1")
+        records = self.code_phase_records("<persisted-output>\nThe long")
+        records[-1]["toolUseResult"] = {"persistedOutputPath": str(stored)}
+        self.write_records(ft.skill_record(), *records, ft.text_record())
+
+        self.assert_passes(self.run_gate())
+
+    def test_an_after_coder_call_that_failed_the_coder_gate_is_sent_back(self):
+        output = "NEXT: SendMessage the coder the gate output above."
+        self.write_records(ft.skill_record(), *self.code_phase_records(output), ft.text_record())
+
+        self.assert_sent_back(self.run_gate())
+
+    def test_a_second_phase_started_by_code_phase_with_no_review_is_sent_back(self):
+        reviewed_phase = self.code_phase_records(fork_review.REVIEW_RUNS_LINE)
+        second_phase = self.code_phase_records("Still working.")[:2]
+        self.write_records(ft.skill_record(), *reviewed_phase, *second_phase, ft.text_record())
+
+        self.assert_sent_back(self.run_gate())
+
     def test_review_before_the_coder_dispatch_is_sent_back(self):
         self.write_records(ft.skill_record(), ft.bash_record(ft.REVIEW_START_COMMAND),
                            ft.bash_record(ft.WAIT_REVIEW_COMMAND), ft.coder_record(), ft.text_record())

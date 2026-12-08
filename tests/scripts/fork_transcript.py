@@ -30,6 +30,12 @@ def bash_record(command):
     return tool_record("Bash", {"command": command})
 
 
+def bash_records(command, output):
+    """A Bash call and the result the harness records for it."""
+    result = {"type": "tool_result", "tool_use_id": "toolu_1", "content": output}
+    return [bash_record(command), {"type": "user", "message": {"role": "user", "content": [result]}}]
+
+
 def coder_record(subagent_type="coder"):
     return tool_record("Agent", {"subagent_type": subagent_type, "prompt": "do the phase"})
 

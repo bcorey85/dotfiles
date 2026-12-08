@@ -21,10 +21,7 @@ GENERIC_TOKENS = ("ContentType", "content_type", "model_type", "GenericForeignKe
 ENDPOINT_BASE = re.compile(r"(View|ViewSet|API|Api)$")
 HTTP_HANDLERS = {"get", "post", "put", "patch", "delete"}
 READ_HANDLERS = {"get", "list", "retrieve", "get_queryset", "filter_queryset", "get_object"}
-QUERYSET_HANDLERS = {"get_queryset", "get_object"}
 CREATE_HANDLERS = {"post", "create", "perform_create"}
-WRITE_HANDLERS = CREATE_HANDLERS | {"put", "patch", "delete", "update", "partial_update", "destroy",
-                                    "perform_update", "perform_destroy"}
 CREATE_BASE = re.compile(r"Create|^ModelViewSet$")
 ROW_WRITES = {"save", "delete", "bulk_create", "bulk_update"}
 COPY_FIELDS = {"pk", "id"}
@@ -50,21 +47,12 @@ class Definition(NamedTuple):
         return f"{self.path}:{self.line}"
 
 
-def _expression_name(node):
-    """The last name of a dotted expression such as a base class: `views.APIView` gives `APIView`."""
-    if isinstance(node, ast.Attribute):
-        return node.attr
-    if isinstance(node, ast.Name):
-        return node.id
-    return ""
-
-
 def _call_name(call):
     return python_calls.called_name(call) or ""
 
 
 def _base_names(node):
-    return [_expression_name(base) for base in node.bases]
+    return [python_calls.expression_name(base) for base in node.bases]
 
 
 def _calls(node):
@@ -118,7 +106,6 @@ class PythonIndex:
         for definition in self.definitions:
             self.by_name.setdefault(definition.name, []).append(definition)
         model_methods = [d for d in self.definitions if d.kind == "def" and d.owner and MODELS_PATH.search(d.path)]
-        self.model_methods = {d.name for d in model_methods}
         self.writing_model_methods = {d.name for d in model_methods if writes_rows(d)}
 
     def _read(self, path):
@@ -135,7 +122,7 @@ class PythonIndex:
 
     def resolve_path(self, cited):
         """The indexed path the cited path names: itself, or the one indexed path that ends with it; else None."""
-        cited = cited.lstrip("./")
+        cited = cited.removeprefix("./")
         if cited in self.paths:
             return cited
         matches = [path for path in self.paths if path.endswith("/" + cited)]
@@ -162,9 +149,6 @@ class PythonIndex:
 
     def classes(self, name):
         return [d for d in self.by_name.get(name, []) if d.kind == "class"]
-
-    def functions(self, name):
-        return [d for d in self.by_name.get(name, []) if d.kind == "def"]
 
     def methods_of(self, cls):
         return [d for d in self.definitions if d.path == cls.path and d.owner == cls.name and d.kind == "def"
@@ -227,7 +211,7 @@ def _serializer_class_names(node):
         if not isinstance(statement, ast.Assign):
             continue
         if any(isinstance(target, ast.Name) and target.id == "serializer_class" for target in statement.targets):
-            names.add(_expression_name(statement.value))
+            names.add(python_calls.expression_name(statement.value))
     return names - {""}
 
 

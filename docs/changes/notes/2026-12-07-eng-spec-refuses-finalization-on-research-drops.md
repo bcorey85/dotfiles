@@ -23,7 +23,7 @@ census
 
 ## Result
 
-On the frozen WH-200 plan1 files (no model call) the checks flag all 5 plan gaps the blind grade named: research flags DisassembleStockItemSerializer; census flags InstanceInfoView, disassemble and clean_line_item; parity flags NotesImageList's perform_create and format_matched_response's missing serializer context. Of 20 lines, 3 more are graded misses (importer session list, barcode assign and unassign) and 11 are not graded issues.
+On the frozen WH-200 plan1 files (no model call) the checks flag all 5 plan gaps the blind grade named: research flags DisassembleStockItemSerializer; census flags InstanceInfoView, disassemble and clean_line_item; parity flags NotesImageList's perform_create and format_matched_response's missing serializer context. Of 21 lines, 3 more are graded misses (importer session list, barcode assign and unassign) and 12 are not graded issues.
 
 ## Watch
 

@@ -28,11 +28,8 @@ sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib")]
 import plan_sections
 import python_surfaces
 import script_utils
+from plan_sections import RESEARCH_FILE_NAME, SPEC_FILE_NAME
 
-SPEC_NAME = "spec.md"
-RESEARCH_NAME = "02-research.md"
-EXCLUSION_HEADING = re.compile(r"^#{2,4}\s+What We're NOT Doing\s*$", re.I)
-LIST_ITEM = re.compile(r"^[-*]\s+(.*)$")
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 # A code span followed by a line citation: `name` :12, `name` (`path:12`), `name` (`:12-14`), `name` (12).
 RESEARCH_CITATION = re.compile(r"`(?P<code>[^`\n]+)`\s*(?:\(\s*`?(?:[\w./-]*:)?|:)\d+")
@@ -70,21 +67,12 @@ class Spec:
             raise InputError(f"{spec_path}: no `## Phase <n>` section")
         self.phases = [(phase_id, self.lines[span["start"]:span["end"]]) for phase_id, span in spans]
         self.phase_text = "\n".join(line for _, lines in self.phases for line in lines)
-        self.exclusions = self._exclusion_items()
+        self.exclusions = plan_sections.not_doing_items(self.lines)
         self.index = index
         self.citations = {phase_id: self._phase_citations(lines) for phase_id, lines in self.phases}
 
-    def _exclusion_items(self):
-        items = []
-        inside = False
-        for line in self.lines:
-            if script_utils.MARKDOWN_HEADING.match(line):
-                inside = bool(EXCLUSION_HEADING.match(line))
-                continue
-            item = LIST_ITEM.match(line)
-            if inside and item:
-                items.append(item.group(1))
-        return items
+    def cited_line_count(self):
+        return sum(len(cited) for cited in self.citations.values())
 
     def _phase_citations(self, lines):
         """(path, line, phase line text) for every line a phase cites, and (definition, text) for every class or
@@ -96,7 +84,7 @@ class Spec:
             for span in CODE_SPAN.findall(text):
                 path_match = PATH_CITATION.match(span)
                 resolved = self.index.resolve_path(path_match.group("path")) if path_match else None
-                if resolved:
+                if path_match and resolved:
                     line_file = resolved
                     if plan_sections.FILE_ENTRY.match(text):
                         current_file = resolved
@@ -171,22 +159,23 @@ def research_surface(index, name):
 def check_research(spec, index, research_text):
     problems = []
     for name, number in research_citations(research_text):
-        if spec.settled(name):
-            continue
         if not index.by_name.get(name):
-            if VIEW_NAME.match(name) or SERIALIZER_NAME.match(name):
-                problems.append(f"research: `{name}` ({RESEARCH_NAME}:{number}) is in no phase")
+            if (VIEW_NAME.match(name) or SERIALIZER_NAME.match(name)) and not spec.settled(name):
+                problems.append(f"research: `{name}` ({RESEARCH_FILE_NAME}:{number}) is in no phase")
             continue
         definitions = research_surface(index, name)
-        reached = set().union(*(index.reach(d) for d in definitions)) if definitions else set()
+        if not definitions or spec.settled(name, definitions):
+            continue
+        reached = set().union(*(index.reach(d) for d in definitions))
         model_calls = sorted(reached & index.writing_model_methods)
         is_model_method = any(d.kind == "def" for d in definitions)
-        if not definitions or not (model_calls or is_model_method):
+        if not (model_calls or is_model_method):
             continue
-        if any(spec.placed(other) for other in reached):
+        handed_to = [other for other in reached if other in index.writing_model_methods or index.classes(other)]
+        if any(spec.placed(other) for other in handed_to):
             continue
         via = f", reaches {', '.join(model_calls[:4])}" if model_calls else ""
-        problems.append(f"research: `{name}` ({RESEARCH_NAME}:{number}{via}) is in no phase, "
+        problems.append(f"research: `{name}` ({RESEARCH_FILE_NAME}:{number}{via}) is in no phase, "
                         "nor is anything it reaches")
     return problems
 
@@ -292,7 +281,7 @@ def check_parity(spec, index):
 
 def read_task(task_dir):
     task = pathlib.Path(task_dir)
-    spec_path = task / SPEC_NAME
+    spec_path = task / SPEC_FILE_NAME
     if not spec_path.is_file():
         raise InputError(f"{spec_path}: no such file")
     root = script_utils.repo_root(task)
@@ -307,10 +296,13 @@ def read_task(task_dir):
 def run(args):
     task, spec, index = read_task(args.task_dir)
     if args.verb == "research":
-        research_path = task / RESEARCH_NAME
+        research_path = task / RESEARCH_FILE_NAME
         if not research_path.is_file():
             raise InputError(f"{research_path}: no such file")
-        return check_research(spec, index, research_path.read_text(encoding="utf-8"))
+        research_text = research_path.read_text(encoding="utf-8")
+        if not research_citations(research_text):
+            print(f"research: {RESEARCH_FILE_NAME} cites no name with a line, so nothing was checked", file=sys.stderr)
+        return check_research(spec, index, research_text)
     if not index.paths:
         print(f"{args.verb}: no Python source in the repo, so nothing was checked", file=sys.stderr)
         return []
@@ -320,6 +312,8 @@ def run(args):
             print("census: no --access or --lock, so no rule kind to list", file=sys.stderr)
             return []
         return check_census(spec, index, args.access, lock_models)
+    if not spec.cited_line_count():
+        print("parity: no phase cites a line of the repo's Python, so nothing was checked", file=sys.stderr)
     return check_parity(spec, index)
 
 

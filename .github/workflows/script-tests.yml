@@ -8,6 +8,10 @@ on:
     paths:
       - "claude/.claude/**"
       - "docs/**"
+      - ".githooks/**"
+      - ".claude/merge-gate-paths"
+      - "install/check-script-links"
+      - "opencode/.config/opencode/agents/**"
       - "scripts/.local/bin/**"
       - "scripts/.local/lib/**"
       - "tests/**"
@@ -18,6 +22,10 @@ on:
     paths:
       - "claude/.claude/**"
       - "docs/**"
+      - ".githooks/**"
+      - ".claude/merge-gate-paths"
+      - "install/check-script-links"
+      - "opencode/.config/opencode/agents/**"
       - "scripts/.local/bin/**"
       - "scripts/.local/lib/**"
       - "tests/**"

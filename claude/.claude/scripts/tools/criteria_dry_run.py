@@ -189,9 +189,7 @@ def dry_run(plan_path, repo_dir, skipped, timeout):
     lines = plan_path.read_text().splitlines()
     needs_answer = False
     plan_rel = os.path.relpath(plan_path, repo_dir)
-    assignments = gate_env.repo_gate_env(repo_dir, plan_rel)
-    gate_environment = {**os.environ, **script_utils.environment_from_assignments(assignments)}
-    check_environment = gate_env.check_env(repo_dir, gate_environment)
+    check_environment = gate_env.repo_check_env(repo_dir, plan_rel)
     try:
         criteria = criteria_in_plan(lines, repo_dir, str(plan_path))
     except plan_format.PlanFormatError as error:

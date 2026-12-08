@@ -6,9 +6,8 @@ on:
     branches-ignore:
       - master
     paths:
-      - "claude/.claude/scripts/**"
-      - "claude/.claude/hooks/**"
-      - "claude/.claude/skills/*/scripts/**"
+      - "claude/.claude/**"
+      - "docs/**"
       - "scripts/.local/bin/**"
       - "scripts/.local/lib/**"
       - "tests/**"
@@ -17,9 +16,8 @@ on:
       - ".github/workflows/script-tests.yml"
   pull_request:
     paths:
-      - "claude/.claude/scripts/**"
-      - "claude/.claude/hooks/**"
-      - "claude/.claude/skills/*/scripts/**"
+      - "claude/.claude/**"
+      - "docs/**"
       - "scripts/.local/bin/**"
       - "scripts/.local/lib/**"
       - "tests/**"

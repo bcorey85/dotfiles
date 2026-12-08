@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-`agents/plan-verifier.md` Job 2's Automated Verification block now names one command, `criteria_dry_run.py <plan>/spec.md --repo <repo>`, and maps its verdicts: `GREEN` passes; `RED`, `BROKEN`, `ENV` or a `FLAG` fails; `CLOSING` is not run. It forbids hand batching and a pass without a `CHECK` line.
+`agents/plan-verifier.md` Job 2's Automated Verification block now names one command, `criteria_dry_run.py <plan> --repo <repo>` on the dispatch's plan file, and maps its output: `GREEN` passes; `RED`, `BROKEN`, `ENV`, `UNPARSED`, `SKIPPED`, a `FLAG`, a listed command with no `CHECK` line or any other output fails; `CLOSING` is not run. It forbids hand batching and a pass without a `CHECK` line. The scope table and the `failed-check` evidence rule match, and the opencode port carries the same rule.
 
 ## Evidence
 
@@ -30,4 +30,4 @@ The script already runs each command, keeps its exit code, and reads negated che
 
 ## Back-out
 
-Restore the two-line Automated Verification block in `agents/plan-verifier.md` and its row hash a01aa387 in `docs/rule-anchors.md`.
+Restore the two-line Automated Verification block, the scope table row and the `failed-check` line in `agents/plan-verifier.md` and in the opencode port, and their row hashes in `docs/rule-anchors.md` (a01aa387 for the block).

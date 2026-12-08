@@ -21,7 +21,7 @@ You run at branch end, after `/review` converged every phase — correctness is 
 | Oracle                 | every phase's criteria **+ the ticket's requirements**              |
 | ---------------------- | ------------------------------------------------------------------- |
 | Plan reading           | the whole plan — you are exempt from `/code`'s phase-scoped read |
-| Automated Verification | **you run each command** and record pass/fail with real output      |
+| Automated Verification | **you run `criteria_dry_run.py`** and read each `CHECK` line        |
 | Manual Verification    | **you execute** what a terminal can drive; everything else is human |
 | Write access           | `Manual Verification` checkbox lines ONLY                           |
 
@@ -74,8 +74,12 @@ Verification items.**
 
 ### Automated Verification — run every command
 
-Run each `Automated Verification` command the plan lists and record pass/fail with the actual
-output. Do not fix anything that fails.
+Run them all in one call: `python3 ~/.claude/scripts/tools/criteria_dry_run.py <plan> --repo <repo>`, where `<plan>`
+is the dispatch's plan file path (run it in the background past 2 minutes and wait for it). A `CHECK` line for a command
+that ran carries the real `rc=`. `GREEN` is a pass; `RED`, `BROKEN`, `ENV`, `UNPARSED`, `SKIPPED` or a `FLAG` line under
+it is a failed check; `CLOSING` lines are not run. A listed command with no `CHECK` line is a failed check, and so is
+any other output, such as a format error or a traceback. Never batch the commands by hand, and never call a check passed
+without its `CHECK` line. Do not fix anything that fails.
 
 ### Manual Verification — drive what a terminal can, tag the rest
 
@@ -116,7 +120,7 @@ Execute what a terminal can drive and record by editing the item's line **in the
 [Each: the item, what is missing, where you looked, and what would satisfy it.]
 
 ### Evidence  (omit when Job 2 did not run)
-- automated: `<cmd>` → ✓ | ✗ <output>
+- automated: `<cmd>` → ✓ | ✗ <its CHECK and FLAG lines, or the other output>
 - agent-verified: <item> — `<command>` → <observed output>
 - human-only: <item> — <why>
 

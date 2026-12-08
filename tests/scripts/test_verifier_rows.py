@@ -268,6 +268,17 @@ class ResolveInputsTest(RowsBase):
         self.assertIn("00-ticket.md", message)
         self.assertIn("jira-ticket.md", message)
 
+    def test_a_ticket_put_where_the_advice_says_is_found_with_no_target(self):
+        self.git("checkout", "-q", "-b", "fix/thing")
+        with self.assertRaises(verifier_rows.CriteriaError) as caught:
+            verifier_rows.resolve_inputs(self.repo, "")
+        advised = re.search(r"queue_ticket\.py (\S+) <issue>", str(caught.exception))
+        self.write(advised.group(1), TICKET)
+
+        found = verifier_rows.resolve_inputs(self.repo, "")
+
+        self.assertEqual(found.labels, ["Ticket #1", "Ticket #2", "Ticket #3"])
+
     def test_ticket_labels_ids_and_ticket_lines_come_from_the_ticket_and_the_criteria_file(self):
         self.task_dir()
 
@@ -326,6 +337,18 @@ class ResolveInputsTest(RowsBase):
 
         with self.assertRaises(verifier_rows.CriteriaError):
             self.inputs()
+
+    def test_the_no_criteria_heading_refusal_names_the_drafting_step_that_unblocks_it(self):
+        self.task_dir(ticket="# T\n\nProse only.\n", spec=None, criteria=None)
+
+        with self.assertRaises(verifier_rows.CriteriaError) as caught:
+            self.inputs()
+
+        message = str(caught.exception)
+        self.assertIn("spec-criteria", message)
+        self.assertIn("docs/plans/LED-9-thing/acceptance-criteria.md", message)
+        self.write("docs/plans/LED-9-thing/acceptance-criteria.md", CRITERIA)
+        self.assertEqual(self.inputs().ids, ["AC1", "AC2", "AC3"])
 
 
 class PlanOnlyTest(RowsBase):

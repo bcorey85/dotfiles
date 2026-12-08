@@ -177,14 +177,14 @@ def ticket_only_steps(ticket_path, location_note=""):
     through the Jira ticket file."""
     return ("no plan or task dir found. Ticket-only: for GitHub issues run "
             f"`python3 ~/.claude/scripts/tools/queue_ticket.py {ticket_path} <issue>...`; for any other ticket, fetch "
-            f"it per _shared/jira-ticket.md and write its raw fields to {ticket_path}{location_note}. Then rerun "
-            "with the task dir.")
+            f"it per _shared/jira-ticket.md and write its raw fields to {ticket_path}{location_note}. Then rerun; "
+            "`--criteria ''` finds the branch's folder.")
 
 
 def ticket_file_advice(resolver, top, steps_for=ticket_only_steps):
-    """The exit-4 instruction: put the ticket where the resolver's `--home` puts a plan folder for `<KEY>`.
+    """The exit-4 instruction: put the ticket in the folder the resolver's `--branch-home` names.
     `steps_for(ticket_path, location_note)` words the steps."""
-    home = run(["bash", resolver, "--home", "<KEY>"], cwd=top)
+    home = run(["bash", resolver, "--branch-home"], cwd=top)
     if home.returncode != 0:
         return (steps_for("<ticket file>") + f" The resolver could not name a folder for it "
                 f"(exit {home.returncode}): {home.stderr.strip()}")
@@ -193,8 +193,7 @@ def ticket_file_advice(resolver, top, steps_for=ticket_only_steps):
     reboot_note = ""
     if pathlib.Path(ticket_path).is_relative_to(git_dir):
         reboot_note = " (that folder is in the git dir, so it survives a reboot)"
-    key_note = " (<KEY>: the ticket key, or the area plus the date when there is none)"
-    return steps_for(ticket_path, reboot_note + key_note)
+    return steps_for(ticket_path, reboot_note)
 
 
 def plan_only_inputs(task_dir):

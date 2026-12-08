@@ -5,6 +5,10 @@ Imports nothing. Owner of these names. Import them; never write a second copy.""
 PHASE_START_SCRIPT = "phase_start.py"
 REVIEW_DRIVER_SCRIPT = "review_driver.py"
 WAIT_SCRIPT = "code_wait.py"
+# code_phase.py runs a phase's handoff steps: `start` runs phase_start.py, `after-coder` starts and waits on the review.
+PHASE_SCRIPT = "code_phase.py"
+PHASE_START_VERB = "start"
+AFTER_CODER_VERB = "after-coder"
 WAIT_AGENT_VERB = "agent"
 WAIT_REVIEW_VERB = "review"
 # In a `code_wait.py review` call, the word before the review_driver.py flags; a call with none only waits.

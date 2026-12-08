@@ -30,10 +30,11 @@ import loop_transcript
 import script_utils
 from agent_names import FORK_AGENT_TYPE
 from code_run_names import (
+    AFTER_CODER_VERB,
+    PHASE_SCRIPT,
     PHASE_START_SCRIPT,
+    PHASE_START_VERB,
     REVIEW_DRIVER_SCRIPT,
-    REVIEW_START_ARGS,
-    WAIT_AGENT_VERB,
     WAIT_REVIEW_VERB,
     WAIT_SCRIPT,
     review_start_flags,
@@ -54,13 +55,10 @@ WHOLE_VARIABLE = re.compile(r"\$\{?(?P<name>\w+)\}?")
 
 CODE_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "code"
 
-REASON = ("This /code run dispatched a coder for a phase but ran no review of it and wrote no stop. If a coder of this "
-          "phase is still running, wait for it with "
-          f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {WAIT_AGENT_VERB} <id>` first; then "
-          "run step 5 of the /code skill now: start "
-          f"{REVIEW_DRIVER_SCRIPT} with "
-          f"`python3 {CODE_SCRIPTS_DIR / WAIT_SCRIPT} {REVIEW_START_ARGS}` as that step says. If the run must stop "
-          f"before its review, write the stop to `<run folder>/{STOP_FILE}` first.")
+REASON = ("This /code run dispatched a coder for a phase but ran no review of it and wrote no stop. Run "
+          f"`python3 {CODE_SCRIPTS_DIR / PHASE_SCRIPT} {AFTER_CODER_VERB} <coder agentId>` now, again while it "
+          "prints Still working: it waits on the coder, then starts and waits on the review, as step 4 of the /code "
+          f"skill says. If the run must stop before its review, write the stop to `<run folder>/{STOP_FILE}` first.")
 
 
 class Segment(NamedTuple):
@@ -129,9 +127,11 @@ def writes_stop_file(command):
 
 
 def starts_review(command):
-    """Whether the command starts the review driver: a review_driver.py call, or a code_wait.py review call that
-    hands it flags after `--`."""
+    """Whether the command starts the review driver: a review_driver.py call, a code_phase.py after-coder call, or a
+    code_wait.py review call that hands it flags after `--`."""
     if script_call_arguments(command, REVIEW_DRIVER_SCRIPT):
+        return True
+    if any(call[:1] == [AFTER_CODER_VERB] for call in script_call_arguments(command, PHASE_SCRIPT)):
         return True
     wait_calls = script_call_arguments(command, WAIT_SCRIPT)
     return any(call[:1] == [WAIT_REVIEW_VERB] and review_start_flags(call[1:]) is not None for call in wait_calls)
@@ -143,7 +143,9 @@ def read_bash_call(segments, line_number, command):
 
     # A phase_start.py call opens a new phase only after a phase that needs no review or got one: a fork also calls it
     # mid-phase to read the run state, and a resumed fork's tick coder comes before its first call.
-    if script_call_arguments(command, PHASE_START_SCRIPT) and segment_reviewed(segments[-1]):
+    starts_phase = script_call_arguments(command, PHASE_START_SCRIPT) or any(
+        call[:1] == [PHASE_START_VERB] for call in script_call_arguments(command, PHASE_SCRIPT))
+    if starts_phase and segment_reviewed(segments[-1]):
         segments.append(new_segment())
     segment = segments[-1]
     if writes_stop_file(command):

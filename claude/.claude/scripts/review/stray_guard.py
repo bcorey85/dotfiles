@@ -200,9 +200,10 @@ def put_back_pass(state, state_path, pass_tree=None):
 
 def put_back_strays(state, state_path, strays, check_log):
     """Saves the stray diff as `<state>.round<N>-stray-put-back.diff`, puts back only the stray files and runs the check
-    on the rest. When it passes, and a full_check.py check ran tests, the rest of the pass is kept. Otherwise, or with
-    no check command (no stray diff then), the whole pass goes back as `put_back_pass` does. Returns (the check result
-    or None, the stray diff path or None, the paths of a whole put-back, the whole put-back's diff path or None)."""
+    on the rest. When it passes, and is not a full_check.py run that was skipped, unsatisfied or ran no test step, the
+    rest of the pass is kept. Otherwise, or with no check command (no stray diff then), the whole pass goes back as
+    `put_back_pass` does. Returns (the check result or None, the stray diff path or None, the paths of a whole
+    put-back, the whole put-back's diff path or None)."""
     repo = state["repo"]
     accepted = state["accepted_tree"]
     pass_tree = worktree_snapshot.work_tree_tree(repo)
@@ -210,8 +211,7 @@ def put_back_strays(state, state_path, strays, check_log):
     stray_diff = None
     tested = None
     if state.get("check_cmd"):
-        started_before, _rows = full_check_receipt.latest_run(repo)
-        run_id_before = started_before.get("run_id") if started_before else None
+        run_id_before = full_check_receipt.latest_run_id(repo)
         # Saved first: a killed or crashed check must not lose the edits the put-back removes.
         stray_diff = save_tree_diff(state, state_path, accepted, pass_tree, "stray-put-back", strays)
         put_back_paths(repo, accepted, strays)

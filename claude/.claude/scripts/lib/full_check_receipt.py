@@ -163,13 +163,32 @@ def latest_run(repo):
     return started, [row for row in rows[starts[-1] + 1:] if row.get("run_id") == started.get("run_id")]
 
 
-def run_tested_tree(repo, run_id_before):
-    """Whether the full check run started after `run_id_before` finished satisfied, not skipped, with a step that runs
-    tests; None when no run started since (the check is not full_check.py)."""
+def latest_run_id(repo):
+    """The run id of the latest started run, or None."""
+    started, _rows = latest_run(repo)
+    return started.get("run_id") if started else None
+
+
+def rows_of_run_since(repo, run_id_before):
+    """The rows after the started row of the latest run, or None when no run started after `run_id_before`."""
     started, rows = latest_run(repo)
     if started is None or started.get("run_id") == run_id_before:
         return None
-    finished = next((row for row in reversed(rows) if row.get("kind") == FINISHED), None)
+    return rows
+
+
+def finished_row(rows):
+    """The finished row among one run's rows, or None when the run never finished."""
+    return next((row for row in reversed(rows) if row.get("kind") == FINISHED), None)
+
+
+def run_tested_tree(repo, run_id_before):
+    """Whether the full check run started after `run_id_before` finished satisfied, not skipped, with a step that runs
+    tests; None when no run started since (the check is not full_check.py)."""
+    rows = rows_of_run_since(repo, run_id_before)
+    if rows is None:
+        return None
+    finished = finished_row(rows)
     if finished is None or finished.get("skipped") or not finished.get("satisfied"):
         return False
     return any(row.get("kind") == STEP and row.get("runs_tests") for row in rows)
@@ -183,7 +202,7 @@ def latest_receipt(repo, accepts_skipped=False):
     if started is None:
         return "no full check has run in this work tree", None
 
-    finished = next((row for row in reversed(rows) if row.get("kind") == FINISHED), None)
+    finished = finished_row(rows)
     if finished is None:
         return "the latest full check run never finished (it was killed or is still running)", None
     if finished.get("skipped") and not accepts_skipped:

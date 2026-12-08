@@ -33,7 +33,7 @@ the loop discard every in-scope fix of the pass, which had to be redone by hand.
 ## Result
 
 The new test fails on the old `review_core.py` and passes on the new one; `test_review_core.py` and
-`test_review_driver.py`, `test_full_check.py` and `test_full_check_receipt.py` 253/253.
+`test_review_driver.py`, `test_full_check.py` and `test_full_check_receipt.py` 254/254; a second `test_review_core.py` test pins the whole put-back when a `full_check.py` run was skipped.
 
 ## Watch
 

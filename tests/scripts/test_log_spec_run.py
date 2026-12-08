@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-import fake_ledger
+import row_files
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 REAL_CLAUDE = REPO_ROOT / "claude" / ".claude"
@@ -14,8 +14,8 @@ TELEMETRY_ENABLED_SCRIPT = pathlib.Path(
     os.environ.get("TELEMETRY_ENABLED_SCRIPT") or REAL_CLAUDE / "scripts" / "telemetry" / "telemetry_enabled.sh"
 )
 KV_SCRIPT = REAL_CLAUDE / "scripts" / "lib" / "_kv.sh"
-LEDGER_LIB_SCRIPT = REAL_CLAUDE / "scripts" / "lib" / "_ledger.sh"
 LEDGER_WRITE_SCRIPT = REAL_CLAUDE / "scripts" / "telemetry" / "ledger-write"
+REPO_NAME_SCRIPT = REAL_CLAUDE / "scripts" / "tools" / "repo-name"
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -42,9 +42,10 @@ class LogSpecRunRepoTest(unittest.TestCase):
         shutil.copy2(SCRIPT, self.script)
         shutil.copy2(TELEMETRY_ENABLED_SCRIPT, telemetry_dir / "telemetry_enabled.sh")
         shutil.copy2(KV_SCRIPT, self.scripts_dir / "lib" / "_kv.sh")
-        shutil.copy2(LEDGER_LIB_SCRIPT, self.scripts_dir / "lib" / "_ledger.sh")
         shutil.copy2(LEDGER_WRITE_SCRIPT, telemetry_dir / "ledger-write")
-        self.ledger_env = fake_ledger.install(self.root)
+        (self.scripts_dir / "tools").mkdir()
+        shutil.copy2(REPO_NAME_SCRIPT, self.scripts_dir / "tools" / "repo-name")
+        self.row_env = row_files.install(self.root)
 
         self.main_repo = self.root / "mainrepo"
         self.main_repo.mkdir()
@@ -62,7 +63,7 @@ class LogSpecRunRepoTest(unittest.TestCase):
     def logged_spec_run_row(self, *args):
         out_file = self.root / "never-written.jsonl"
         env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1",
-               **self.ledger_env}
+               **self.row_env}
 
         spec_run = subprocess.run(
             [str(self.script), f"out={out_file}", "slug=my-plan", "verdict=finalized", "criteria=3", *args],
@@ -72,33 +73,31 @@ class LogSpecRunRepoTest(unittest.TestCase):
 
         self.assertFalse(out_file.exists())
 
-        spec_run_rows = fake_ledger.recorded_rows(self.ledger_env, "spec_run")
+        spec_run_rows = row_files.file_rows(self.row_env, "SPEC_RUNS_FILE")
         self.assertEqual(len(spec_run_rows), 1)
         return spec_run_rows[0]
 
-    def test_the_writer_runs_in_the_callers_checkout_and_sends_no_repo(self):
-        spec_run_row = self.logged_spec_run_row()
-        self.assertEqual(spec_run_row["_cwd"], str(self.worktree.resolve()))
-        self.assertNotIn("repo", spec_run_row)
+    def test_a_row_written_in_a_linked_worktree_names_the_main_checkout(self):
+        self.assertEqual(self.logged_spec_run_row()["repo"], "mainrepo")
 
-    def test_a_caller_repo_is_never_sent(self):
-        self.assertNotIn("repo", self.logged_spec_run_row("repo=wt-some-branch"))
+    def test_a_caller_repo_is_never_stored(self):
+        self.assertEqual(self.logged_spec_run_row("repo=wt-some-branch")["repo"], "mainrepo")
 
-    def test_slug_and_out_are_accepted_and_never_sent(self):
+    def test_slug_is_stored_and_out_is_never_stored(self):
         spec_run_row = self.logged_spec_run_row()
-        self.assertEqual((spec_run_row["verdict"], spec_run_row["criteria"]), ("finalized", "3"))
-        self.assertNotIn("slug", spec_run_row)
+        self.assertEqual((spec_run_row["verdict"], spec_run_row["criteria"]), ("finalized", 3))
+        self.assertEqual(spec_run_row["slug"], "my-plan")
         self.assertNotIn("out", spec_run_row)
 
     def test_help_prints_usage_and_writes_nothing(self):
-        env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1", **self.ledger_env}
+        env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1", **self.row_env}
         for flag in ("--help", "-h"):
             with self.subTest(flag=flag):
                 done = subprocess.run([str(self.script), flag], env=env, cwd=self.worktree,
                                       capture_output=True, text=True)
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 self.assertIn("usage: log-spec-run key=value", done.stdout)
-                self.assertEqual(fake_ledger.recorded_rows(self.ledger_env), [])
+                self.assertEqual(row_files.file_rows(self.row_env, "SPEC_RUNS_FILE"), [])
 
 
 if __name__ == "__main__":

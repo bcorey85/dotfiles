@@ -8,7 +8,7 @@
 #   - What is a gate's denominator? (needs the silent runs recorded too)
 #
 # This writer carries both. Two row kinds, discriminated by `kind`, sent through
-# `ledger-write --local` as two row types: `review_run` for kind=run and
+# `ledger-write` as two row types: `review_run` for kind=run and
 # `review_finding` for kind=finding. Both are written whatever the metrics switch
 # says, except under a caller's out= redirect (see below).
 #
@@ -118,9 +118,8 @@
 #       row of another class, is refused.
 #
 # Every value is sent as a JSON string, except n_findings=null, which is sent as JSON null; `ledger-write` types it. The row goes
-# through `ledger-write --local review_run|review_finding` to ~/.claude/review-findings.jsonl
-# (REVIEW_FINDINGS_FILE), which adds the date, repo and session and keys `file=` and `branch=` as
-# file and branch. A later row with the same finding_id supersedes the earlier one for readers that
+# through `ledger-write review_run|review_finding` to ~/.claude/review-findings.jsonl
+# (REVIEW_FINDINGS_FILE), which adds the date, repo and session. A later row with the same finding_id supersedes the earlier one for readers that
 # take the newest row per id. desc, date, schema_version, repo, session, kind, strict and out are
 # accepted and never stored. A caller's out=<path> redirect is a metrics write: it happens only
 # while the metrics switch is on (CLAUDE_TOOLKIT_TELEMETRY=1).
@@ -211,7 +210,7 @@ swallowed_pair=$'[ \t\n\r\f\v][A-Za-z_][A-Za-z0-9_]*='
 #   refused here when it holds a line break, or whitespace followed by name= (the shape
 #   of a swallowed pair). A clean path is left to the default string fold.
 # n_findings=null: a run whose report could not be counted; folded to JSON null, which
-#   ledger-write's local write keeps as null in the file, never 0.
+#   ledger-write keeps as null in the file, never 0.
 # phase=- or an empty phase: no phase; the key is dropped.
 fold_writer_special_values() {
   if [ "$1" = desc ] && [ "$2" = - ]; then
@@ -259,7 +258,7 @@ esac
 
 [ -n "$gate" ] || { echo "refusing to log: gate=<agent name> is required." >&2; exit 1; }
 
-# The repo is not set here: ledger-write's local write gets it from tools/repo-name,
+# The repo is not set here: ledger-write gets it from tools/repo-name,
 # which names a linked worktree by its main checkout.
 
 # `result` is the gate's verdict: one of the four, with spelling and the known
@@ -406,9 +405,9 @@ prune_snapshots() {
 
 # Sends $1 to the local writer and keeps what it printed on stderr in writer_stderr.
 send_row() {
-  local rc=0 writer_args=(--local)
+  local rc=0 writer_args=()
   [ "$strict" != 1 ] || writer_args+=(--strict)
-  { writer_stderr=$(printf '%s\n' "$1" | bash "$ledger_write" "${writer_args[@]}" "review_$kind" 2>&1 >&3); } 3>&1 || rc=$?
+  { writer_stderr=$(printf '%s\n' "$1" | bash "$ledger_write" ${writer_args[@]+"${writer_args[@]}"} "review_$kind" 2>&1 >&3); } 3>&1 || rc=$?
   return "$rc"
 }
 
@@ -437,11 +436,8 @@ if [ -z "$snapshot" ] && [ "$dirty" = 1 ]; then
 fi
 [ -z "$snapshot" ] || json=$(jq -c --arg s "$snapshot" '.snapshot = $s' <<< "$json")
 
-# desc and strict are never stored. file and branch go to the writer as path_key and
-# branch_key; it stores them as file and branch and drops a dash or empty value.
-payload=$(jq -c '
-  del(.desc, .kind, .strict)
-  | with_entries(.key |= (if . == "file" then "path_key" elif . == "branch" then "branch_key" else . end))' <<< "$json")
+# desc and strict are never stored.
+payload=$(jq -c 'del(.desc, .kind, .strict)' <<< "$json")
 
 write_rc=0
 send_row "$payload" || write_rc=$?

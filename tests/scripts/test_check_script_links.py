@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-import toolkit_paths  # noqa: F401  (guards the real ledger for every test process)
+import toolkit_paths  # noqa: F401  (guards the real review row files for every test process)
 
 DOTFILES_DIR = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = DOTFILES_DIR / "install" / "check-script-links"

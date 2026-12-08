@@ -21,7 +21,7 @@ You run at branch end, after `/review` converged every phase — correctness is 
 | Oracle                 | **the ticket's ACs, always** + every phase's criteria               |
 | ---------------------- | ------------------------------------------------------------------- |
 | Plan reading           | the whole plan — you are exempt from `/code`'s phase-scoped read |
-| Automated Verification | **you run each command** and record pass/fail with real output      |
+| Automated Verification | **you run `criteria_dry_run.py`** and read each `CHECK` line        |
 | Manual Verification    | **you execute** what a terminal can drive; everything else is human |
 | Write access           | `Manual Verification` checkbox lines ONLY                           |
 
@@ -75,8 +75,16 @@ but do NOT execute the Manual Verification items.**
 
 ### Automated Verification — run every command
 
-Run each `Automated Verification` command the plan lists and record pass/fail with the actual
-output. Do not fix anything that fails.
+Run them all in one call: `python3 ~/.claude/scripts/tools/criteria_dry_run.py <plan> --repo <repo>`, where `<plan>`
+is the dispatch's `plan:` path (run it in the background past 2 minutes and wait for it). A `CHECK` line for a command
+that ran carries the real `rc=`. `GREEN` is a pass; `RED`, `BROKEN`, `ENV`, `UNPARSED`, `SKIPPED` or a `FLAG` line under
+it is a failed check; `CLOSING` lines are not run. The script exits 1 whenever any check is GREEN, so its exit
+code says nothing at branch end: read only the lines.
+
+An item tagged N/A, none, CI-verified or human-only is not a check. Run each Agent-run item yourself, as its text says,
+and record pass or fail with its `rc=` and output. Any other listed command with no `CHECK` line is a failed check, and
+so is any other output of the script, such as a format error or a traceback. Never batch the script's commands by hand,
+and never call one passed without its `CHECK` line. Do not fix anything that fails.
 
 ### Manual Verification — drive what a terminal can, tag the rest
 
@@ -102,7 +110,7 @@ Execute what a terminal can drive and record by editing the item's line **in the
 Return one JSON object matching the dispatch's schema:
 
 - one row per verdicted item: `item` starts with its label (`Ticket #n`, `ACn`, `Comment #n`); `verdict`; `file`; `line`; `evidence`; `signoff` for `overridden`; `level` and `rule_id` on a gap row only when you grade it by `~/.claude/skills/_shared/severity-core.md`, else omit both.
-- one `failed-check` row per failing Automated Verification command: `item` is the command, `evidence` its failing output.
+- one `failed-check` row per failed check: `item` is the command (the `criteria_dry_run.py` call when the output names none), `evidence` its `CHECK` and `FLAG` lines, or the other output.
 - one `missing` row per MISSING id.
 - `not_applicable: true` with no rows when no criteria are in scope.
 - criteria-id grades map to verdicts: covered or bar-exempt -> `done`, manual -> `needs-manual`, MISSING -> `missing`.

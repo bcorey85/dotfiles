@@ -9,16 +9,16 @@
 #                     ref that scripts/tools/branch-base returns, else empty
 #   paths=<a:b:c>   colon-separated pathspec filter applied to every git call
 #   root=<dir>      run in this directory instead of the current one
-#   caller=<name>   also write one review_scope row through `ledger write`
+#   caller=<name>   also write one review_scope row through `ledger-write`
 #   skill=<name>    skill name on that row (default: review-loop)
 #
 # Prints eight labelled sections and no diff text:
 #   ROOT, BRANCH, MERGE_BASE, STATUS, FILES, NUMSTAT, SHORTSTAT, UNTRACKED
 #
-# With caller=, pipes {skill, caller} to `ledger write review_scope`, which adds the
+# With caller=, pipes {skill, caller} to `ledger-write review_scope`, which adds the
 # time, repo and session. The write runs only while the metrics switch is on and `jq` is on PATH. It
-# never fails the caller and never touches stdout; `ledger write` may still print to stderr.
-# With no ledger found (PATH, then `${CARGO_HOME:-~/.cargo}/bin`) `ledger-write` appends {ts, skill, via, session, repo, caller} to
+# never fails the caller and never touches stdout; `ledger-write` may still print to stderr.
+# `ledger-write` appends {ts, skill, via, session, repo, caller} to
 # ~/.claude/skill-usage.jsonl (SKILL_USAGE_FILE) and prints one stderr line; the scope prints as usual.
 #
 # Exit 3 (reason on stderr, stdout stops after BRANCH) when no merge base is found, no base= was given,

@@ -122,6 +122,36 @@ class BranchBaseTest(unittest.TestCase):
         git(path, "push", "-q", "-u", "origin", "feature")
         self.assert_base(run_script(path), "origin/main origin-main")
 
+    def sprint_feature_repo(self):
+        """A pushed feature branch cut from a pushed sprint branch, origin/HEAD on main."""
+        path = self.repo()
+        self.with_origin(path)
+        git(path, "remote", "set-head", "origin", "main")
+        git(path, "checkout", "-q", "-b", "Sprint-3-2026")
+        git(path, "push", "-q", "-u", "origin", "Sprint-3-2026")
+        git(path, "checkout", "-q", "-b", "feature")
+        git(path, "push", "-q", "-u", "origin", "feature")
+        return path
+
+    def test_open_pr_base_beats_origin_head(self):
+        path = self.sprint_feature_repo()
+        bin_dir = os.path.join(self.tmp, "bin")
+        os.mkdir(bin_dir)
+        fake_gh = os.path.join(bin_dir, "gh")
+        with open(fake_gh, "w") as handle:
+            handle.write("#!/bin/sh\necho Sprint-3-2026\n")
+        os.chmod(fake_gh, 0o755)
+        env = {**GIT_ENV, "PATH": bin_dir + os.pathsep + GIT_ENV["PATH"]}
+        branch_base_run = subprocess.run(
+            [SCRIPT], cwd=path, env=env, capture_output=True, text=True
+        )
+        self.assert_base(branch_base_run, "origin/Sprint-3-2026 pr-base")
+
+    def test_gh_merge_base_config_beats_origin_head(self):
+        path = self.sprint_feature_repo()
+        git(path, "config", "branch.feature.gh-merge-base", "Sprint-3-2026")
+        self.assert_base(run_script(path), "origin/Sprint-3-2026 gh-merge-base")
+
     def test_local_develop_upstream_kept_over_origin_main(self):
         path = self.repo()
         self.with_origin(path)

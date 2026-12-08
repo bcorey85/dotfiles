@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 import fake_jscpd
-import fake_ledger
+import row_files
 import toolkit_paths
 
 SCRIPT = pathlib.Path(
@@ -50,8 +50,8 @@ class RefactorFlowTest(unittest.TestCase):
         self.addCleanup(temp_dir.cleanup)
         self.temp_root = pathlib.Path(temp_dir.name)
         self.home = self.temp_root / "home"
-        self.escapes = self.temp_root / "escapes.jsonl"
-        self.ledger_env = fake_ledger.install(self.temp_root)
+        self.row_env = row_files.install(self.temp_root)
+        self.escapes = pathlib.Path(self.row_env["REVIEW_ESCAPES_FILE"])
         (self.home / ".claude").mkdir(parents=True)
         self.repo = self.make_repo("myrepo")
 
@@ -100,7 +100,7 @@ class RefactorFlowTest(unittest.TestCase):
             "REVIEW_ESCAPES_FILE": str(self.escapes),
             # No test reaches the real jscpd (npx) unless it names a stub.
             "REFACTOR_JSCPD_CMD": "/nonexistent-jscpd",
-            **self.ledger_env,
+            **self.row_env,
             **(extra_env or {}),
         }
         return subprocess.run(
@@ -187,7 +187,7 @@ class RefactorFlowTest(unittest.TestCase):
     def test_every_prep_run_row_is_accepted_by_the_writer(self):
         self.branch_with({"mod/a.py": "x = 1\n"})
         env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1",
-               "REVIEW_ESCAPES_FILE": str(self.escapes), **self.ledger_env}
+               "REVIEW_ESCAPES_FILE": str(self.escapes), **self.row_env}
         cases = ((("branch-prep",), "branch-exit", "smell-reviewer"),
                  (("audit-prep", "mod", "--jscpd-timeout", "1"), "standalone", "smell-reviewer"),
                  (("simplify-prep", "mod"), "standalone", "complexity-reviewer"))

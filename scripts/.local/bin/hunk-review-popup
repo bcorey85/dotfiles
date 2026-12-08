@@ -9,7 +9,7 @@
 #
 # Env (PATH shims, EDITOR) is the caller's job — see the prefix+d binding.
 #
-# Usage: hunk-review-popup [hunk diff args...]
+# Usage: hunk-review-popup [--branch] [hunk diff args...]
 
 set -u
 
@@ -26,6 +26,17 @@ trap cleanup EXIT
 trap 'cleanup; trap - EXIT HUP; kill -HUP $$' HUP
 trap 'cleanup; trap - EXIT INT; kill -INT $$' INT
 trap 'cleanup; trap - EXIT TERM; kill -TERM $$' TERM
+
+# --branch: review the whole branch against the merge base of its base branch
+# (its PR's base, else what branch-base finds), uncommitted work included.
+if [ "${1:-}" = "--branch" ]; then
+  shift
+  base_line=$("$HOME/.claude/scripts/tools/branch-base") || exit 1
+  base_ref=${base_line%% *}
+  merge_base=$(git merge-base HEAD "$base_ref") || { echo "hunk-review-popup: no merge base with $base_ref" >&2; exit 1; }
+  echo "hunk-review-popup: branch review against $base_line" >&2
+  set -- "$merge_base" "$@"
+fi
 
 # Past the untracked-file limit, leave them out; lazygit (C) still lists them.
 untracked_flag=()

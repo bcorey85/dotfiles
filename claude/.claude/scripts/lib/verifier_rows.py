@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan-verifier verdict rows: the inputs a verifier is given, the checks on what it returns, and the ledger rows.
+"""Plan-verifier verdict rows: the inputs a verifier is given, the checks on what it returns, and the logged rows.
 
 Library: resolve_inputs, verifier_prompt, checked_rows, log_rows, checklist; review/review_driver.py --criteria
 calls them.
@@ -490,7 +490,7 @@ def verdict_result(rows, not_applicable):
     return RESULT_NEEDS_CHANGES if any(is_gap(row) for row in rows) else RESULT_PASS
 
 
-# ---------- the ledger ----------
+# ---------- the logged rows ----------
 
 def state_path(repo_name, branch):
     folder = pathlib.Path(os.environ.get(STATE_DIR_ENV) or pathlib.Path.home() / ".claude" / "state") / STATE_FOLDER

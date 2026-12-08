@@ -19,10 +19,10 @@ from toolkit_paths import CLAUDE_DIR, LIB_DIR, REVIEW_DIR, TOOLS_DIR
 
 sys.path.insert(0, str(LIB_DIR))
 import fake_gh
-import fake_ledger
 import full_check_receipt
 import receipt_repo
 import review_credit
+import row_files
 
 sys.path.insert(0, str(REVIEW_DIR))
 import round_cap_coverage
@@ -694,9 +694,8 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
                    "def add(a, b):\n    first = a\n    second = b\n    total = first - second\n    return total\n")
         write_text(os.path.join(repo, "test_app.py"),
                    "from app import add\n\n\ndef test_add():\n    assert add(1, 2)\n")
-        ledger_env = fake_ledger.install(root)
-        env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **ledger_env)
-        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        row_env = row_files.install(root)
+        env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **row_env)
         write_text(os.path.join(root, "bin", "claude"), MUST_FIX_THEN_FIX_CLAUDE)
         os.chmod(os.path.join(root, "bin", "claude"), 0o755)
 
@@ -704,7 +703,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
                                "--max-rounds", "1")
 
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        finding_rows = fake_ledger.local_rows(env, "review_finding")
+        finding_rows = row_files.local_rows(env, "review_finding")
         self.assertEqual(len({row["finding_id"] for row in finding_rows}), 2)
         must_fix_rows = [row for row in finding_rows if row["rule_id"] == "core:M3"]
         should_fix_rows = [row for row in finding_rows if row["rule_id"] == "core:S1"]
@@ -714,13 +713,13 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
             self.assertEqual((row["level"], row["class"], row["blocker"]), ("must-fix", "bug", "yes"))
         for row in should_fix_rows:
             self.assertEqual((row["level"], row["class"], row["blocker"]), ("should-fix", "smell", "no"))
-        run_rows = fake_ledger.local_rows(env, "review_run")
+        run_rows = row_files.local_rows(env, "review_run")
         self.assertEqual(len(run_rows), 1)
         run = run_rows[0]
         self.assertEqual((run["gate"], run["n_findings"], run["result"], run["source"]),
                          ("test-reviewer", 2, "NEEDS CHANGES", "round"))
         self.assertEqual((run["lane"], run["scope"], run["phase"]), ("code", "phase", 1))
-        metrics_rows = fake_ledger.local_rows(env, "review_metrics")
+        metrics_rows = row_files.local_rows(env, "review_metrics")
         self.assertEqual(len(metrics_rows), 1)
         metrics = metrics_rows[0]
         self.assertEqual((metrics["fix"], metrics["fixed"], metrics["blocker"], metrics["level_must_fix"],
@@ -919,9 +918,8 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         verdict = {"rows": [{"item": "Ticket #1: First thing works", "verdict": "done", "file": "app.py", "line": 2,
                              "evidence": "app.py:2"}]}
-        ledger_env = fake_ledger.install(root)
-        env = self.scripted_env(root, FAKE_VERDICT=json.dumps(verdict), CLAUDE_TOOLKIT_TELEMETRY="1", **ledger_env)
-        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        row_env = row_files.install(root)
+        env = self.scripted_env(root, FAKE_VERDICT=json.dumps(verdict), CLAUDE_TOOLKIT_TELEMETRY="1", **row_env)
         write_text(os.path.join(root, "bin", "claude"), VERDICT_CLAUDE)
         os.chmod(os.path.join(root, "bin", "claude"), 0o755)
         receipt_repo.plant_receipt(repo)
@@ -935,28 +933,27 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual([row["item"] for row in criteria["gaps"]], ["Ticket #2"])
         self.assertEqual(criteria["gaps"][0]["evidence"], "not verdicted by plan-verifier")
         self.assertEqual(result["credit"], "recorded")
-        rows = fake_ledger.local_rows(ledger_env)
+        rows = row_files.local_rows(row_env)
         run = [row for row in rows if row["_type"] == "review_run" and row["gate"] == "plan-verifier"]
         self.assertEqual([(row["result"], row["n_findings"]) for row in run], [("NEEDS CHANGES", 1)])
         self.assertEqual([row["class"] for row in rows if row["_type"] != "review_run"], ["plan-drift"])
 
     def run_criteria_driver(self, **fake_replies):
-        """(process, ledger rows) of one --criteria run on a two-criterion ticket."""
+        """(process, logged rows) of one --criteria run on a two-criterion ticket."""
         root, repo = self.make_repo()
         ticket = os.path.join(repo, "docs", "plans", "T-1-thing", "00-ticket.md")
         write_text(ticket, "# T-1: Thing\n\n## Acceptance\n\n- First thing works\n")
         subprocess.run(["git", "-C", repo, "add", "."], check=True)
         subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "ticket"], check=True)
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        ledger_env = fake_ledger.install(root)
-        env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **fake_replies, **ledger_env)
-        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        row_env = row_files.install(root)
+        env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **fake_replies, **row_env)
         write_text(os.path.join(root, "bin", "claude"), VERDICT_CLAUDE)
         os.chmod(os.path.join(root, "bin", "claude"), 0o755)
 
         proc = self.run_driver(root, repo, env, "--criteria", os.path.dirname(ticket))
 
-        rows = fake_ledger.local_rows(ledger_env)
+        rows = row_files.local_rows(row_env)
         return proc, [row for row in rows if row.get("gate") == "plan-verifier"]
 
     def test_a_malformed_verdict_reply_sets_the_criteria_error_and_logs_nothing(self):

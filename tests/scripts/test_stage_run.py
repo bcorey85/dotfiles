@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-import fake_ledger
+import row_files
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 REAL_CLAUDE = REPO_ROOT / "claude" / ".claude"
@@ -33,7 +33,7 @@ class StageRunTest(unittest.TestCase):
         (self.home / ".claude").mkdir(parents=True)
         self.repo = self.temp_root / "myrepo"
         self.repo.mkdir()
-        self.ledger_env = fake_ledger.install(self.temp_root)
+        self.row_env = row_files.install(self.temp_root)
         self.git("init", "-q")
         self.write("README.md", "hello\n")
         self.git("add", "README.md")
@@ -54,7 +54,7 @@ class StageRunTest(unittest.TestCase):
             **GIT_ENV,
             "HOME": str(self.home),
             "CLAUDE_TOOLKIT_TELEMETRY": "1",
-            **self.ledger_env,
+            **self.row_env,
             "STAGE_LOG_SCRIPT": str(log_script or LOG_SCRIPT),
         }
         return subprocess.run(["node", str(SCRIPT), *args], cwd=self.repo, env=env, capture_output=True, text=True)
@@ -64,7 +64,7 @@ class StageRunTest(unittest.TestCase):
         return [line for line in out.split("\n") if line]
 
     def metrics_rows(self):
-        return fake_ledger.local_rows(self.ledger_env, "review_metrics")
+        return row_files.local_rows(self.row_env, "review_metrics")
 
     def jump_rows(self, stdout):
         inside = stdout.split("```jump-queue\n", 1)[1].split("```", 1)[0]
@@ -224,7 +224,7 @@ class StageRunTest(unittest.TestCase):
         empty_repo.mkdir()
         subprocess.run(["git", "init", "-q"], cwd=empty_repo, check=True, env={**os.environ, **GIT_ENV})
         (empty_repo / "index.ts").write_text("export * from './a';\n")
-        env = {**os.environ, **GIT_ENV, **self.ledger_env, "STAGE_LOG_SCRIPT": str(LOG_SCRIPT)}
+        env = {**os.environ, **GIT_ENV, **self.row_env, "STAGE_LOG_SCRIPT": str(LOG_SCRIPT)}
         result = subprocess.run(["node", str(SCRIPT), "--run"], cwd=empty_repo, env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("stage: --run failed", result.stderr)

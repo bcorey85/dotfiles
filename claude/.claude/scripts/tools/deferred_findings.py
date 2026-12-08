@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ledger_deferred.py: print the deferred-findings queue of the current repo and branch from review-findings.jsonl.
+"""deferred_findings.py: print the deferred-findings queue of the current repo and branch from review-findings.jsonl.
 
 Reads REVIEW_FINDINGS_FILE (default ~/.claude/review-findings.jsonl) and prints deferred finding rows
 (`kind == "finding"`, `actioned == "deferred"`) for the current git checkout's repo and branch.

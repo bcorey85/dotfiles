@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# log-scan — write one scan_run row through `ledger write` per deterministic-scan RUN.
+# log-scan — write one scan_run row through `ledger-write` per deterministic-scan RUN.
 #
 # Why this exists: a scan that is never scored is unfalsifiable. The review_escape
 # rows record what a HUMAN caught downstream; the review rows record what the
@@ -44,13 +44,10 @@
 #     fp=<candidates dismissed as false positives>
 #     note="one line — what the confirmed ones were, or why all were dismissed"
 #       accepted for the caller's own record; never stored
-#     branch=<branch name>   sent as branch_key (a keyed hash)
-#                       (with no ledger, stored raw in the local jsonl file)
+#     branch=<branch name>   stored raw
 #
-# Every value is sent as a JSON string; `ledger write` types it, stores an
-# unknown scan or stage as `other`, and adds date, repo and session. With no
-# ledger found (PATH, then `${CARGO_HOME:-~/.cargo}/bin`) `ledger-write` appends the row to ~/.claude/scan-runs.jsonl and
-# prints one stderr line. A row `ledger write` refuses exits 2.
+# Every value is sent as a JSON string; `ledger-write` types it, adds date, repo and session,
+# appends the row to ~/.claude/scan-runs.jsonl and prints one stderr line.
 set -euo pipefail
 
 script_dir=$(dirname -- "${BASH_SOURCE[0]}")
@@ -88,5 +85,5 @@ fi
 
 "$script_dir/telemetry_enabled.sh" 2>/dev/null || exit 0
 
-payload=$(jq -c 'del(.note) | with_entries(.key |= ({"branch": "branch_key"}[.] // .))' <<< "$json")
-printf '%s\n' "$payload" | bash "$script_dir/ledger-write" --fallback scan_run
+payload=$(jq -c 'del(.note)' <<< "$json")
+printf '%s\n' "$payload" | bash "$script_dir/ledger-write" scan_run

@@ -197,6 +197,24 @@ class PushBranchCli(PushBranchBase):
         self.assertEqual(code, 0, res)
         self.assertEqual(res["reason"], "no-code-change")
 
+    def test_an_unreviewed_branch_that_merges_master_does_not_count_masters_code(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "bench-base")
+        self.write_file("app.py", "already on the remote\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "code pushed earlier")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "bench-base")
+        other = pathlib.Path(self.directory) / "other"
+        self.run_git(self.directory, "clone", "-q", "-b", "master", str(self.remote), str(other))
+        (other / "other.py").write_text("landed on master\n", encoding="utf-8")
+        self.run_git(other, "commit", "-q", "-a", "-m", "master code")
+        self.run_git(other, "push", "-q", "origin", "master")
+        self.run_git(self.repo, "fetch", "-q", "origin")
+        self.run_git(self.repo, "merge", "-q", "--no-edit", "origin/master")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["pushed"])
+
     def test_a_branch_that_changes_no_code_is_pushed_in_a_repo_with_a_credit_row(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/reviewed")
         self.write_file("app.py", "reviewed\n")

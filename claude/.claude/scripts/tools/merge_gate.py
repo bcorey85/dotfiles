@@ -1,13 +1,14 @@
 """Usage: merge_gate.py <lane worktree> [--base master] [--remote origin] [--local-tests]
        merge_gate.py --help
 
-Lands a lane branch on <remote>/<base> with no user step when every check passes. The main checkout is the top of the
-repo that holds this script. Steps, in order:
+Lands a lane branch on <remote>/<base> with no user step when every check passes. The gate checkout is the top of the
+repo that holds this script; <main> is the main checkout of the lane's repo, read from the lane's git common dir.
+Steps, in order:
   1. The script's repo must not be a linked worktree, and no file the gate runs (this file, every module it imports
      from the scripts folder, repo-name, rule-anchors.sh,
-     .githooks/change-file-check) may be untracked at HEAD or have local changes in the main checkout; else the run
+     .githooks/change-file-check) may be untracked at HEAD or have local changes in the gate checkout; else the run
      stops.
-  2. The lane must be inside a git work tree other than the main checkout, and clean.
+  2. The lane must be inside a git work tree other than <main>, and clean.
   3. `git pull --rebase=merges --no-autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read
      by the checks below.
   4. The saved merge-base review credit of the lane (lib/review_credit.py) is read once, before any merge.
@@ -409,7 +410,7 @@ def check_settled(lane, entries):
     return CheckResult(SETTLED, details)
 
 
-def static_checks(credit, credited_head, main):
+def static_checks(credit, credited_head, gate_checkout):
     """The check_pass closure for land_lane.land: it runs and prints every check against the diff of this pass and
     raises GateFailed when any fails, NothingToLandError when there is nothing to push. Fail-closed: a check whose
     tool exits non-zero or is missing from agent-evals counts as failed; a git or tool call that cannot run stops the
@@ -424,10 +425,10 @@ def static_checks(credit, credited_head, main):
         results = [
             check_excluded(lane, base_ref, entries),
             check_verify_branch(credit, credited_head, lane, base_ref, vouched.head),
-            check_change_file(lane, main, base_ref, vouched.head),
+            check_change_file(lane, gate_checkout, base_ref, vouched.head),
             check_kind_fields(lane),
             check_rule_meter(lane, entries, paths),
-            check_rule_anchors(lane, main),
+            check_rule_anchors(lane, gate_checkout),
             check_collapse(lane, base_ref),
             check_settled(lane, entries),
         ]
@@ -489,13 +490,15 @@ def trusted_main():
     return main
 
 
-def lane_top_outside_main(lane, main):
+def lane_top_outside_main(lane):
+    """The lane's top level and the main checkout of its repo."""
     top = script_utils.repo_root(lane)
     if top is None:
         raise land_lane.LandError(f"{lane} is not inside a git repository")
-    if top.resolve() == main.resolve():
+    main = pathlib.Path(land_lane.lane_main_checkout(str(top)))
+    if top.resolve() == main:
         raise land_lane.LandError(f"{lane} is the main checkout; the gate lands a lane worktree")
-    return str(top)
+    return str(top), main
 
 
 def pull_lane(lane):
@@ -514,12 +517,10 @@ def read_gate_arguments(argv):
     return parser.parse_args(argv)
 
 
-def user_line(lane, main, args, user_checks):
+def user_line(lane, args, user_checks):
     """The land_lane.py line that lands the lane the way this run was asked to, for a stop the gate does not clear.
     `user_checks` names the failed checks behind the stop."""
     command = f"python3 ~/.claude/scripts/tools/land_lane.py {shlex.quote(lane)}"
-    if main.resolve() != pathlib.Path(land_lane.DEFAULT_MAIN).expanduser().resolve():
-        command += f" --main {shlex.quote(str(main))}"
     if args.base != land_lane.DEFAULT_BASE:
         command += f" --base {shlex.quote(args.base)}"
     if args.remote != land_lane.DEFAULT_REMOTE:
@@ -581,7 +582,7 @@ def print_stop(stop, lane, main, args):
     if isinstance(stop, land_lane.GithubRunStopError) and stop.to_user:
         say(refused_dispatch_line(lane))
     elif stop.to_user:
-        say(user_line(lane, main, args, stop.user_checks))
+        say(user_line(lane, args, stop.user_checks))
     say(rerun_line(lane, args))
     return EXIT_USER if stop.to_user else EXIT_FAILED
 
@@ -634,13 +635,13 @@ def land_with_checks(lane, args):
     main = None
     try:
         stop_if_paused()
-        main = trusted_main()
-        lane = lane_top_outside_main(lane, main)
+        gate_checkout = trusted_main()
+        lane, main = lane_top_outside_main(lane)
         land_lane.stop_on_dirty_lane(lane)
         pull_lane(lane)
         credited_head = land_lane.land_git_text(lane, "rev-parse", "HEAD")
         credit = read_branch_credit(lane)
-        checks = static_checks(credit, credited_head, main)
+        checks = static_checks(credit, credited_head, gate_checkout)
         test_source = land_lane.test_source_for(args.local_tests)
         landed = land_lane.land(lane, str(main), args.remote, args.base, check_pass=checks,
                                 before_push=stop_if_paused, push_guard=hold_gate_lock, test_source=test_source)

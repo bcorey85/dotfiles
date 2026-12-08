@@ -157,6 +157,44 @@ def changes_code(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_
     return computed.fingerprint != reviewed_tree.NO_CHANGE_FINGERPRINT
 
 
+def adds_own_code(top, start, base_ref, *, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
+    """True when `target` (None: the work tree) changes a code path against `start` with the newest `base_ref`
+    commit that `target` holds merged in, so commits reachable from `base_ref` never count; a conflicted merge leaves
+    its markers in, so a hand resolution counts. False when it changes none, None when git cannot read it."""
+    merged = start
+    if base_ref:
+        base_commit = compute_merge_base(top, base_ref, target=target, timeout=timeout)
+        if base_commit is None:
+            return None
+        try:
+            finished = script_utils.run_or_raise(["git", "merge-tree", "--write-tree", start, base_commit],
+                                                 ReviewCreditError, cwd=top, check=True, ok_codes=(0, 1),
+                                                 timeout=timeout)
+        except ReviewCreditError:
+            return None
+        merged = finished.stdout.split("\n", 1)[0]
+    notes_entries = notes_paths.reported_notes_list(top, "review-credit", timeout=timeout)
+    try:
+        fingerprint = reviewed_tree.tree_fingerprint(top, base=merged, timeout=timeout, notes_entries=notes_entries,
+                                                     target=target, exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES)
+    except reviewed_tree.TreeFingerprintError:
+        return None
+    return fingerprint != reviewed_tree.NO_CHANGE_FINGERPRINT
+
+
+def own_head(top, base_ref, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
+    """The commit `target` reaches by peeling each trailing first-parent merge that adds no code of its own beyond
+    `base_ref` (adds_own_code); None when there is none to peel."""
+    commit = script_utils.git_output(top, "rev-parse", "--verify", "--quiet", target, timeout=timeout)
+    peeled = None
+    while commit and script_utils.git_output(top, "rev-parse", "--verify", "--quiet", f"{commit}^2", timeout=timeout):
+        first_parent = script_utils.git_output(top, "rev-parse", f"{commit}^1", timeout=timeout)
+        if not first_parent or adds_own_code(top, first_parent, base_ref, target=commit, timeout=timeout) is not False:
+            break
+        commit = peeled = first_parent
+    return peeled
+
+
 def pushes_default_branch(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
     """True when `branch` is the default base ref's own branch: it has no branch diff for a review to credit."""
     default_ref = default_base_ref(top, timeout=timeout)
@@ -167,9 +205,10 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
                     timeout=GIT_TIMEOUT_SECONDS):
     """The UnreviewedPush decision for a push from a repo with no review credit row. The default branch with no
     `base_ref`, and a push that adds no code, may go. A branch with a `<remote>/<branch>` tracking ref is judged on
-    what the push adds over it; one without, or any branch with `over_upstream` False (a pull request), is judged
-    against `base_ref` (None: the default base ref). A branch the repo's `Push without review` entry in the
-    machine-local CLAUDE.local.md lists (lib/local_check.py) may push too, but not with `over_upstream` False."""
+    what the push adds over it, leaving out commits reachable from `base_ref` (None: the default base ref); one
+    without, or any branch with `over_upstream` False (a pull request), is judged against `base_ref`. A branch the
+    repo's `Push without review` entry in the machine-local CLAUDE.local.md lists (lib/local_check.py) may push too,
+    but not with `over_upstream` False."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
         return UnreviewedPush("no review is recorded and the folder is not a git repository", False)
@@ -182,8 +221,11 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
         return UnreviewedPush(None, True, LISTED_UNREVIEWED_BRANCH)
     tracking_ref = f"refs/remotes/{remote}/{branch}"
     has_upstream = over_upstream and bool(branch) and _ref_exists(top, tracking_ref, timeout=timeout)
-    judged_ref = tracking_ref if has_upstream else base_ref
-    adds_code = changes_code(top, base_ref=judged_ref, target=target, timeout=timeout)
+    if has_upstream:
+        landed_ref = base_ref or default_base_ref(top, timeout=timeout)
+        adds_code = adds_own_code(top, tracking_ref, landed_ref, target=target, timeout=timeout)
+    else:
+        adds_code = changes_code(top, base_ref=base_ref, target=target, timeout=timeout)
     if adds_code is None:
         return UnreviewedPush("no review is recorded for this branch and its code change cannot be read: no base ref "
                               "resolves, or the tree cannot be fingerprinted; rerun with --base <ref>", False)
@@ -315,6 +357,11 @@ def check_credit(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_
         return CreditCheck(CREDIT_NO_RECORD, None, "no review credit recorded for this repo")
 
     matched = _matching_record(top, rows, base_ref=base_ref, target=target, timeout=timeout)
+    if matched is None and target:
+        landed_ref = base_ref or default_base_ref(top, timeout=timeout)
+        peeled = own_head(top, landed_ref, target, timeout) if landed_ref else None
+        if peeled:
+            matched = _matching_record(top, rows, base_ref=base_ref, target=peeled, timeout=timeout)
     if matched is None:
         return CreditCheck(CREDIT_CHANGED, None, "code paths changed since the last recorded review")
     return CreditCheck(CREDIT_MATCHED, matched, None)

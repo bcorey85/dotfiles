@@ -243,6 +243,18 @@ class MergeGateTest(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertEqual((self.agent_evals / "cwd-log").read_text(), os.path.realpath(self.lane))
 
+    def test_a_lane_of_another_repo_lands_and_pulls_that_repo(self):
+        other_main = self.tmp / "other-main"
+        git(self.tmp, "clone", "-q", str(self.remote), str(other_main))
+        self.lane = self.tmp / "other-lane"
+        git(other_main, "worktree", "add", "-q", "-b", "lane", str(self.lane))
+        write(self.agent_evals, "expected-lane", os.path.realpath(self.lane))
+        self.ready_lane()
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertEqual(self.origin_master(), self.lane_head())
+        self.assertTrue((other_main / "tests/scripts/new.txt").exists())
+
     def test_a_lane_that_deletes_a_file_lands(self):
         git(self.lane, "rm", "-q", "tests/scripts/other.txt")
         write(self.lane, NOTE_PATH, "A note.\n")
@@ -1133,14 +1145,12 @@ class MergeGateTest(unittest.TestCase):
 
     def test_user_line_carries_the_arguments_of_the_run(self):
         gate = importlib.import_module("merge_gate")
-        default_main = pathlib.Path(gate.land_lane.DEFAULT_MAIN).expanduser()
         defaults = gate.read_gate_arguments(["lane"])
-        plain = gate.user_line("/tmp/lane", default_main, defaults, [gate.EXCLUDED])
+        plain = gate.user_line("/tmp/lane", defaults, [gate.EXCLUDED])
         self.assertTrue(plain.endswith(": python3 ~/.claude/scripts/tools/land_lane.py /tmp/lane"), plain)
         asked = gate.read_gate_arguments(["lane", "--base", "release", "--remote", "fork"])
-        line = gate.user_line("/tmp/my lane", pathlib.Path("/tmp/other main"), asked, [gate.EXCLUDED])
-        expected = ("python3 ~/.claude/scripts/tools/land_lane.py '/tmp/my lane' --main '/tmp/other main' "
-                    "--base release --remote fork")
+        line = gate.user_line("/tmp/my lane", asked, [gate.EXCLUDED])
+        expected = "python3 ~/.claude/scripts/tools/land_lane.py '/tmp/my lane' --base release --remote fork"
         self.assertTrue(line.endswith(f": {expected}"), line)
 
     def test_print_stop_names_the_real_main_path_for_a_git_step_failure(self):

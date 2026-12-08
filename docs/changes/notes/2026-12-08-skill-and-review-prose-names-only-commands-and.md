@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-Procedure and deletion edits only, no judgment rule: `audit/review.md` reads `~/.claude/spec-runs.jsonl` and `~/.claude/review-escapes.jsonl` in place of `ledger query`; `close-branch/SKILL.md` runs `tools/deferred_findings.py` and drops the hung-ledger timeout note; `escape/SKILL.md` names the local escape files; `log-review-check` is deleted; `log-review-finding`, `log-review-metrics`, `review-scope` and `review-scope-check` drop the ledger key rename, the `--local` flag and the ledger test block from their headers and bodies.
+Procedure and deletion edits only, no judgment rule: `audit/review.md` replaces the paragraph that marked counts from the escapes, scans and plans files partial when a ledger was found with a rule that marks windows before 2026-12-08 partial on a machine that had one; `close-branch/SKILL.md` runs `tools/deferred_findings.py` and drops the hung-ledger timeout note; `escape/SKILL.md` names the local escape files; `log-review-check` is deleted; `log-review-finding`, `log-review-metrics`, `review-scope` and `review-scope-check` drop the ledger key rename, the `--local` flag and the ledger test block from their headers and bodies.
 
 ## Evidence
 

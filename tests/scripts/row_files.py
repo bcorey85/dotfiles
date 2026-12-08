@@ -14,6 +14,8 @@ ROW_FILES = {
     "ESCAPE_TEXT_FILE": "escape-text.jsonl",
     "SPEC_RUNS_FILE": "spec-runs.jsonl",
     "SCAN_RUNS_FILE": "scan-runs.jsonl",
+    "SKILL_USAGE_FILE": "skill-usage.jsonl",
+    "SECOND_DRAFT_FILE": "second-draft.jsonl",
 }
 
 

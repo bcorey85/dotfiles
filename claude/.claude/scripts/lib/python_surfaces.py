@@ -13,6 +13,8 @@ import subprocess
 import warnings
 from typing import NamedTuple
 
+import python_calls
+
 SKIPPED_PATH = re.compile(r"(^|/)(migrations|tests?)/|(^|/)(test_[^/]*|tests|conftest)\.py$")
 MODELS_PATH = re.compile(r"(^|/)models(\.py$|/)")
 GENERIC_TOKENS = ("ContentType", "content_type", "model_type", "GenericForeignKey", "get_for_model")
@@ -48,16 +50,21 @@ class Definition(NamedTuple):
         return f"{self.path}:{self.line}"
 
 
-def _call_name(func):
-    if isinstance(func, ast.Attribute):
-        return func.attr
-    if isinstance(func, ast.Name):
-        return func.id
+def _expression_name(node):
+    """The last name of a dotted expression such as a base class: `views.APIView` gives `APIView`."""
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Name):
+        return node.id
     return ""
 
 
+def _call_name(call):
+    return python_calls.called_name(call) or ""
+
+
 def _base_names(node):
-    return [_call_name(base) for base in node.bases]
+    return [_expression_name(base) for base in node.bases]
 
 
 def _calls(node):
@@ -166,7 +173,7 @@ class PythonIndex:
     def reach(self, definition):
         """The names the definition hands work to: methods it calls, its bases defined in its own module and its
         serializer_class."""
-        called = {_call_name(call.func) for call in _calls(definition.node)}
+        called = {_call_name(call) for call in _calls(definition.node)}
         reached = {name for name in called if name[:1].islower() and name not in REACH_STOP and name not in BUILTINS
                    and not name.startswith("validate")}
         if definition.kind == "class":
@@ -198,6 +205,13 @@ class PythonIndex:
         """The model class with this name, or None."""
         return next((cls for cls in self.classes(name) if self.is_model(cls)), None)
 
+    def app_folder(self, cls):
+        """The app folder a model class sits in: the folder of models.py, or the parent of a models/ package."""
+        parts = cls.path.split("/")
+        app_end = parts.index("models") if "models" in parts[:-1] else len(parts) - 1
+        parts = parts[:app_end]
+        return "/".join(parts) + "/" if parts else ""
+
     def copy_paths(self, folder):
         """Functions under the folder that copy a row by clearing its pk or id, and every override of their names in
         the same files."""
@@ -213,7 +227,7 @@ def _serializer_class_names(node):
         if not isinstance(statement, ast.Assign):
             continue
         if any(isinstance(target, ast.Name) and target.id == "serializer_class" for target in statement.targets):
-            names.add(_call_name(statement.value))
+            names.add(_expression_name(statement.value))
     return names - {""}
 
 
@@ -237,7 +251,7 @@ def _clears_pk(node):
 def writes_rows(definition):
     """Whether the function saves, deletes, bulk-writes or copies a row."""
     calls = _calls(definition.node)
-    if any(_call_name(call.func) in ROW_WRITES for call in calls):
+    if any(_call_name(call) in ROW_WRITES for call in calls):
         return True
     if any(_is_queryset_update(call) for call in calls):
         return True
@@ -246,7 +260,7 @@ def writes_rows(definition):
 
 def _is_queryset_update(call):
     """A QuerySet.update(field=value) call; dict.update takes a positional mapping instead."""
-    return _call_name(call.func) == "update" and not call.args and bool(call.keywords)
+    return _call_name(call) == "update" and not call.args and bool(call.keywords)
 
 
 def create_handlers(cls):
@@ -261,7 +275,7 @@ def serializers_without_context(definition):
     """Line numbers of the calls in the definition that build a serializer with no context keyword."""
     lines = []
     for call in _calls(definition.node):
-        name = _call_name(call.func)
+        name = _call_name(call)
         if not (name.endswith("Serializer") or name == "serializer_class"):
             continue
         if any(keyword.arg == "context" for keyword in call.keywords):

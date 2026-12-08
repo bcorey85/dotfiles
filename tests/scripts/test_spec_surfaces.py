@@ -43,7 +43,7 @@ SOURCE = {
 
         class NotesImageList(ListCreateAPI):
             def get_queryset(self):
-                return self.queryset
+                return self.queryset.filter(note__model_type=self.kwargs['type'])
 
             def perform_create(self, serializer):
                 serializer.save()
@@ -106,7 +106,7 @@ class SpecSurfacesTest(unittest.TestCase):
 
     def test_census_lists_the_generic_endpoint_and_the_lifecycle_and_copy_paths(self):
         self.write_spec()
-        census = run("census", self.task, "--access", "--lock", "Item,Order")
+        census = run("census", self.task, "--access", "--lock", "Item")
         self.assertEqual(census.returncode, 1, census.stderr)
         for name in ("InstanceInfoView", "disassemble", "clean_line_item"):
             self.assertIn(f"`{name}`", census.stdout)

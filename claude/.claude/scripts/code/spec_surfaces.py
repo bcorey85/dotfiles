@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """spec_surfaces.py: the surface checks /eng-spec runs on a saved spec before it is final.
 
-  research <task dir>                          a view, serializer or model method `02-research.md` cites that no phase
-                                               of `spec.md` places and nothing it reaches is placed
+  research <task dir>                          a view or serializer `02-research.md` cites that reaches a row-writing
+                                               model method, or such a model method, when no phase of `spec.md` names
+                                               it or anything it reaches; outside Python, a cited View or Serializer
+                                               name no phase names
   census <task dir> [--access] [--lock M,...]  for an access or visibility rule, the generic endpoints that pick their
                                                model from a type field; for a lock or invariant rule on models M, the
                                                methods of M that write a row and the copy paths in M's app
@@ -19,7 +21,6 @@ REST names (lib/python_surfaces.py), and the census and parity checks find nothi
 import argparse
 import pathlib
 import re
-import subprocess
 import sys
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
@@ -203,13 +204,13 @@ def census_surfaces(index, access, lock_models):
         for method in index.methods_of(model):
             if python_surfaces.writes_rows(method):
                 surfaces.setdefault((f"lock {model_name}", method.name), []).append(method)
-        folder = model.path.rsplit("/", 1)[0] + "/" if "/" in model.path else ""
-        for copier in index.copy_paths(folder):
+        for copier in index.copy_paths(index.app_folder(model)):
             surfaces.setdefault((f"copy {model_name}", copier.name), []).append(copier)
     merged = {}
     for (rule, name), definitions in surfaces.items():
-        merged.setdefault(name, (rule, definitions))
-    return [(rule, name, definitions) for name, (rule, definitions) in merged.items()]
+        places = tuple(d.place for d in definitions)
+        merged.setdefault((name, places), (rule, definitions))
+    return [(rule, name, definitions) for (name, _), (rule, definitions) in merged.items()]
 
 
 def check_census(spec, index, access, lock_models):
@@ -253,7 +254,7 @@ def parity_problems(index, phase_id, phase_lines, touched):
             continue
         if names_create_path(phase_lines, cls):
             continue
-        problems.append((f"{cls.name}.{creates[0]}", f"parity: Phase {phase_id} changes `{cls.name}` "
+        problems.append((cls.name, f"parity: Phase {phase_id} changes `{cls.name}` "
                          f"{', '.join(sorted(methods))} ({cls.place}) but not its create path {creates[0]}"))
     return problems
 
@@ -289,20 +290,15 @@ def check_parity(spec, index):
     return problems
 
 
-def repo_root(task_dir):
-    result = subprocess.run(["git", "-C", str(task_dir), "rev-parse", "--show-toplevel"], capture_output=True,
-                            text=True)
-    if result.returncode != 0:
-        raise InputError(f"{task_dir}: not inside a git work tree")
-    return pathlib.Path(result.stdout.strip())
-
-
 def read_task(task_dir):
     task = pathlib.Path(task_dir)
     spec_path = task / SPEC_NAME
     if not spec_path.is_file():
         raise InputError(f"{spec_path}: no such file")
-    index = python_surfaces.PythonIndex(repo_root(task))
+    root = script_utils.repo_root(task)
+    if root is None:
+        raise InputError(f"{task}: not inside a git work tree")
+    index = python_surfaces.PythonIndex(root)
     for unparsed in index.unparsed:
         print(f"not read: {unparsed}", file=sys.stderr)
     return task, Spec(spec_path, index), index
@@ -315,10 +311,14 @@ def run(args):
         if not research_path.is_file():
             raise InputError(f"{research_path}: no such file")
         return check_research(spec, index, research_path.read_text(encoding="utf-8"))
+    if not index.paths:
+        print(f"{args.verb}: no Python source in the repo, so nothing was checked", file=sys.stderr)
+        return []
     if args.verb == "census":
         lock_models = [name.strip() for name in (args.lock or "").split(",") if name.strip()]
         if not args.access and not lock_models:
-            raise InputError("census needs --access, --lock <Model,...> or both")
+            print("census: no --access or --lock, so no rule kind to list", file=sys.stderr)
+            return []
         return check_census(spec, index, args.access, lock_models)
     return check_parity(spec, index)
 
@@ -339,9 +339,9 @@ def main(argv=None):
         print(problem)
     if problems:
         print(f"{len(problems)} to place in a phase, or to exclude under What We're NOT Doing as "
-              "- `<name>`: <reason>; then rerun")
+              "- `<name>`: <reason>; then rerun", file=sys.stderr)
         return 1
-    print(f"{args.verb}: clean")
+    print(f"{args.verb}: clean", file=sys.stderr)
     return 0
 
 

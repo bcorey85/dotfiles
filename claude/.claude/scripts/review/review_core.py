@@ -706,7 +706,9 @@ def command_verify(args):
     grown = stray_guard.grown_paths(repo, base_commit)
     pending_fix_files = {f["file"] for f in state["findings"] if f["status"] == FIX}
     restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
-    out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown)
+    log_path = f"{os.path.abspath(args.state)}.check.log"
+    run_id_before = latest_check_run_id(repo)
+    out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown, log_path)
     out["restored_untracked"] = restored
     out["kept_grown_files"] = sorted(grown - scope)
 
@@ -721,13 +723,13 @@ def command_verify(args):
     if blocker is not None:
         stop(state, reason, blocker)
         save_and_log(args.state, state)
-        print(json.dumps({**out, "check": None, "next": next_action(state)}, indent=2))
+        print(json.dumps({**out, "next": next_action(state)}, indent=2))
         return 0
 
-    run_id_before = latest_check_run_id(repo)
-    log_path = f"{os.path.abspath(args.state)}.check.log"
-    check_result = stray_guard.run_check_cmd(repo, state.get("check_cmd"), state["round"], log_path)
-    out["check"] = check_result
+    check_result = out["check"]
+    if check_result is None:
+        check_result = stray_guard.run_check_cmd(repo, state.get("check_cmd"), state["round"], log_path)
+        out["check"] = check_result
     if check_result is not None:
         state["checks"].append(check_result)
         if check_result["exit_code"] != 0:

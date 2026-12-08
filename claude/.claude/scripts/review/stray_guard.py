@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fix-round guard of the review loop. A fix round may change the review scope and the files its accepted findings
-name, and may add files or lines anywhere. A pass that changes other existing files, or removes a transaction or a
-lock, is put back whole, so the loop never ends on a tree whose kept edits call code the put-back removed. A removed
-guard stops for a person: a suite whose runner wraps each test in a transaction passes with the transaction gone."""
+name, and may add files or lines anywhere. A pass that changes other existing files has those files put back and is
+kept only when the check passes without them; otherwise, or with no check, it is put back whole, so the loop never ends
+on a tree whose kept edits call code the put-back removed. A pass that removes a transaction or a lock is put back
+whole and stops for a person: a suite whose runner wraps each test in a transaction passes with the transaction gone."""
 
 import os
 import pathlib
@@ -62,10 +63,11 @@ def run_check_cmd(repo, check_cmd, round_num, log_path=None):
     return result
 
 
-def save_tree_diff(state, state_path, from_tree, to_tree, kind):
+def save_tree_diff(state, state_path, from_tree, to_tree, kind, paths=()):
     """Saves the diff from `from_tree` to `to_tree` beside the state as `<state>.round<N>-<kind>.diff`, binary
-    changes included and ending in one newline. Returns the diff path."""
-    diff_text = core_git(state["repo"], "diff", "--binary", from_tree, to_tree)
+    changes included and ending in one newline; with `paths`, only those paths. Returns the diff path."""
+    pathspec = ["--", *paths] if paths else []
+    diff_text = core_git(state["repo"], "--literal-pathspecs", "diff", "--binary", from_tree, to_tree, *pathspec)
     if diff_text and not diff_text.endswith("\n"):
         diff_text += "\n"
     diff_path = f"{os.path.abspath(state_path)}.round{state['round']}-{kind}.diff"
@@ -164,16 +166,10 @@ def removed_guards(repo, from_tree, to_tree):
     return guards
 
 
-def put_back_pass(state, state_path):
-    """Puts the work tree back to the last tree a verify accepted: every file changed since then, new files removed.
-    Saves the diff it undoes beside the state. Returns (the paths put back, the diff path)."""
-    repo = state["repo"]
-    accepted = state["accepted_tree"]
-    now_tree = worktree_snapshot.work_tree_tree(repo)
-    diff_path = save_tree_diff(state, state_path, accepted, now_tree, "put-back")
-    touched = changed_paths(repo, accepted, now_tree)
+def put_back_paths(repo, accepted, touched):
+    """Puts `touched` back to their content in the tree `accepted`, unstaged; a path `accepted` lacks is removed."""
     if not touched:
-        return [], diff_path
+        return
     core_git(repo, "--literal-pathspecs", "reset", "-q", "--", *touched)
     tree_listing = core_git(repo, "--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", accepted, "--", *touched)
     in_accepted = [path for path in tree_listing.split("\0") if path]
@@ -183,25 +179,60 @@ def put_back_pass(state, state_path):
         abs_path = os.path.join(repo, rel_path)
         if os.path.lexists(abs_path):
             os.remove(abs_path)
+
+
+def put_back_pass(state, state_path, pass_tree=None):
+    """Puts the work tree back to the last tree a verify accepted: every file changed since then, new files removed.
+    Saves the diff it undoes, from the accepted tree to `pass_tree` (default: the work tree now), beside the state.
+    Returns (the paths put back, the diff path)."""
+    repo = state["repo"]
+    accepted = state["accepted_tree"]
+    now_tree = worktree_snapshot.work_tree_tree(repo)
+    diff_path = save_tree_diff(state, state_path, accepted, pass_tree or now_tree, "put-back")
+    touched = changed_paths(repo, accepted, now_tree)
+    put_back_paths(repo, accepted, touched)
     return touched, diff_path
 
 
-def guard_pass(state, state_path, allowed_files):
-    """Puts the fix pass back whole when it changed existing lines of a file outside `allowed_files` or removed a
-    transaction or a lock. Returns (the verify output fields, the stop reason, the stop text); no put-back gives
-    (fields, None, None)."""
+def put_back_strays(state, state_path, strays, check_log):
+    """Puts back only the stray files and runs the check on the rest. When it passes, the rest of the pass is kept and
+    the stray diff is saved as `<state>.round<N>-stray-put-back.diff`. Otherwise, or with no check command, the whole
+    pass goes back as `put_back_pass` does. Returns (the check result or None, the stray diff path or None, the
+    paths of a whole put-back, the whole put-back's diff path or None)."""
     repo = state["repo"]
-    out = {"reverted_outside_scope": [], "put_back_pass": []}
+    accepted = state["accepted_tree"]
+    pass_tree = worktree_snapshot.work_tree_tree(repo)
+    check_result = None
+    if state.get("check_cmd"):
+        put_back_paths(repo, accepted, strays)
+        check_result = run_check_cmd(repo, state["check_cmd"], state["round"], check_log)
+    if check_result is not None and check_result["exit_code"] == 0:
+        stray_diff = save_tree_diff(state, state_path, accepted, pass_tree, "stray-put-back", strays)
+        return check_result, stray_diff, [], None
+    touched, diff_path = put_back_pass(state, state_path, pass_tree)
+    return check_result, None, touched, diff_path
+
+
+def guard_pass(state, state_path, allowed_files, check_log=None):
+    """Guards a fix pass. A pass that changed existing lines of files outside `allowed_files` has those files put
+    back; the rest is kept when the check passes without them, else the whole pass goes back. A pass that removed a
+    transaction or a lock goes back whole. Returns (the verify output fields, the stop reason, the stop text); no
+    stop gives (fields, None, None). `check` in the fields holds the check result a stray put-back ran, else None."""
+    repo = state["repo"]
+    out = {"reverted_outside_scope": [], "put_back_pass": [], "stray_put_back_diff": None, "check": None}
     changed = changed_paths(repo, "--diff-filter=MDT", state["base_commit"])
     strays = sorted(set(changed) - allowed_files)
     if strays:
         out["reverted_outside_scope"] = strays
-        out["put_back_pass"], diff_path = put_back_pass(state, state_path)
-        return out, STRAY_FILES, (
-            f"the fix pass changed existing lines of {', '.join(strays)}, which no accepted finding names and the "
-            f"review scope does not hold; the loop put the work tree back to the last tree a verify accepted, and "
-            f"the undone diff is in {diff_path}"
+        out["check"], out["stray_put_back_diff"], out["put_back_pass"], diff_path = put_back_strays(
+            state, state_path, strays, check_log
         )
+        if diff_path is not None:
+            return out, STRAY_FILES, (
+                f"the fix pass changed existing lines of {', '.join(strays)}, which no accepted finding names and the "
+                f"review scope does not hold, and the check did not pass with only those files put back; the loop put "
+                f"the work tree back to the last tree a verify accepted, and the undone diff is in {diff_path}"
+            )
     now_tree = worktree_snapshot.work_tree_tree(repo)
     guards = removed_guards(repo, state["accepted_tree"], now_tree)
     if not guards:

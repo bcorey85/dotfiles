@@ -1146,9 +1146,9 @@ class EscapesTest(RowsBase):
         self.assertIn("detached HEAD", done.stderr)
 
 
+@unittest.skipUnless(toolkit_paths.REAL_PLANS_ENABLED, toolkit_paths.REAL_PLANS_SKIP_REASON)
 class RealPlansTest(unittest.TestCase):
-    """Real task dirs under ~/dev/*/docs/{plans,eng-specs}/ with a criteria file, spec.md or *-05-plan.md:
-    the criteria parse, and no id is silently dropped."""
+    """Real task dirs under ~/dev/*/docs/{plans,eng-specs}/: the criteria parse, and no id is silently dropped."""
 
     BOLD_ID_LINE = re.compile(r"^\s*[-*]\s+\*\*(AC[^*]*)\*\*", re.M)
 

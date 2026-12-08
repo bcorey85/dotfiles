@@ -528,7 +528,7 @@ class CloseTest(HerdrLaneResumeTest):
 
     def test_a_failed_agent_list_that_prints_only_to_stdout_gives_that_text_in_the_stop(self):
         self.arrange_open_lane()
-        real_python = sys.executable
+        real_python = toolkit_paths.REAL_PYTHON
         write_stub(self.bin_dir / "python3", f'if [ "$2" = agents-in ]; then echo "list text on stdout"; exit 1; fi\n'
                                              f'exec {real_python} "$@"')
 
@@ -540,7 +540,7 @@ class CloseTest(HerdrLaneResumeTest):
 
     def test_stderr_noise_from_a_successful_agent_list_does_not_break_a_close(self):
         self.arrange_open_lane()
-        real_python = sys.executable
+        real_python = toolkit_paths.REAL_PYTHON
         write_stub(self.bin_dir / "python3", f'''if [ "$2" = agents-in ]; then echo 'WARN mise is not reachable' >&2; fi
 exec {real_python} "$@"''')
 
@@ -552,7 +552,7 @@ exec {real_python} "$@"''')
 
     def test_a_failed_agent_list_still_prints_its_stderr_reason(self):
         self.arrange_open_lane()
-        real_python = sys.executable
+        real_python = toolkit_paths.REAL_PYTHON
         write_stub(self.bin_dir / "python3", f'''if [ "$2" = agents-in ]; then
   echo '[]'; echo 'herdr server unreachable' >&2; exit 2
 fi

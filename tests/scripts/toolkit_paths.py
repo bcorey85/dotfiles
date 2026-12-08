@@ -7,6 +7,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 
 TREE_CLAUDE_DIR = pathlib.Path(__file__).resolve().parents[2] / "claude" / ".claude"
@@ -83,6 +84,9 @@ def first_python_that_starts(names):
 # A Python older than 3.14, or None: its pathlib raises on a path test of a word longer than a file name may be, where
 # 3.14 returns False, so a long-text test runs the script under it.
 PRE_314_PYTHON = first_python_that_starts(("python3.13", "python3.12", "python3.11"))
+# The interpreter running the tests, never a version-manager shim: sys.executable is the shim when Python found itself
+# through one on PATH, and a test's python3 stub that execs the shim loops back into itself.
+REAL_PYTHON = str(pathlib.Path(sys.base_prefix) / "bin" / f"python{sys.version_info.major}.{sys.version_info.minor}")
 # The sweeps that parse every real plan under ~/dev run only with REAL_PLANS=1: a stale plan in some worktree is not a
 # toolkit break, so it never fails the default suite.
 REAL_PLANS_ENABLED = os.environ.get("REAL_PLANS") == "1"

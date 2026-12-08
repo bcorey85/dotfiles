@@ -75,8 +75,10 @@ but do NOT execute the Manual Verification items.**
 
 ### Automated Verification — run every command
 
-Run each `Automated Verification` command the plan lists and record pass/fail with the actual
-output. Do not fix anything that fails.
+Run them all in one call: `python3 ~/.claude/scripts/tools/criteria_dry_run.py <plan>/spec.md --repo <repo>`
+(run it in the background past 2 minutes and wait for it). Each `CHECK` line carries the real `rc=`. `GREEN` is a
+pass; `RED`, `BROKEN`, `ENV` or a `FLAG` line under it is a failed check; `CLOSING` lines are not run. Never batch
+the commands by hand, and never call a check passed without its `CHECK` line. Do not fix anything that fails.
 
 ### Manual Verification — drive what a terminal can, tag the rest
 

@@ -41,9 +41,9 @@
       Single-layer phases only when the work genuinely is.
 
     Write before step 16b, without a save question. After each write run
-    `python3 ~/.claude/scripts/code/plan_check.py check <task dir>/spec.md`;
-    exit 1: fix each line, rerun. All later checks use this saved spec. Persist every revision to the same file before
-    continuing; never leave a repair only in conversation.
+    `python3 ~/.claude/scripts/code/plan_check.py check <task dir>/spec.md`, then `spec_surfaces.py research <task dir>`
+    and `spec_surfaces.py census <task dir>`, `--access` for an access or visibility rule, `--lock <guarded models>`
+    for a lock or invariant rule (both in `~/.claude/scripts/code/`); exit 1: fix each line, rerun.
 
 16b. **Dry-run the verification criteria** — two failure modes of the plan's
 `#### Automated Verification:` commands survive reading. Resolve each with the user before Phase 7.
@@ -92,8 +92,6 @@ these before Phase 7 and resolve every miss with the user like a `DESIGN GAP`.
     - **Superseded deliverables** — check whether each phase's deliverable already landed on base while the spec was written. Re-building shipped work is a plan defect, not a merge conflict.
 
     STANDARD path: counts + names only; the rest run only on surfaces the architect flagged.
-
-    Future claims (what a later phase produces) are 16b's and the testability lint's problem, not this step's.
 
 17. **If the ticket has behavioral criteria**, dispatch **`spec-criteria`**
 with `00-ticket.md`, `03-decisions.md`, the saved `spec.md`, and the task directory.

@@ -62,7 +62,10 @@ later, or that the budget leaves no time to retry) is a setup fault: it never de
 cap, a run with only setup faults has the result "setup-fault", and the stamp names each one with its output tail.
 Two exit-0 runs still deny: one whose runner summary counts failures, and a filtered run that matched no test. A
 denial lists the failing tests above the output tail. With no gate, a gate older than 6 hours, or another agent type,
-the hand-back goes through untouched. Parallel coders take turns.
+the hand-back goes through untouched. Parallel coders take turns. The commands run in the environment
+gate_env.repo_check_env gives (the personal gate-env file and the plans' variables, the stored --env over them) and in
+the shared memory-capped slice. A tracked file that was clean before the run and is gone after it is put back from
+the index, and the stamp, the denial or the finish output names it.
 A failure whose output names a path that does not exist where the command ran (pytest's `file or directory not
 found`, python's `can't open file`, a shell or `cd` error) is a command error: the command is wrong, not the code. It
 never denies the call or counts toward the cap, a run whose only failures are command errors has the result
@@ -96,6 +99,7 @@ import hook_input
 import memory_cap_scope
 import script_utils
 import shell_command
+import worktree_snapshot
 from agent_names import FORK_AGENT_TYPE
 from ansi_text import strip_ansi
 from check_output import (
@@ -189,6 +193,8 @@ NO_RESULT_STAMP_SECTIONS = (
      "were too slow. Run the repo's own test command for these files.",
      "\n  `{command}`"),
 )
+RESTORED_NOTE = ("\nHAND-BACK GATE TREE: the gate's test run deleted these tracked files, and the gate put them back "
+                 "from the index: {paths}")
 
 
 def gate_path(cwd):
@@ -352,13 +358,15 @@ def _finish_under_lock(gate_file, checked_gate):
             return None
 
         started = time.time()
-        failures, skipped, timed_out, not_started = run_commands(gate, GATE_BUDGET_SECONDS)
+        (failures, skipped, timed_out, not_started), restored = run_commands_restoring(gate, GATE_BUDGET_SECONDS)
         seconds = round(time.time() - started)
         sorted_failures = sort_failures(failures, gate["repoRoot"])
         real_failures, setup_faults, command_errors = sorted_failures
         earlier = gate.get(FINISH_KEY, {})
         finish = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
                   "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
+        if restored:
+            finish["restored"] = restored
         outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
         _apply_outcome(finish, outcome)
         gate[FINISH_KEY] = finish
@@ -394,7 +402,7 @@ def finish_gate():
     command_lists = ", ".join(f"{label}: {joined_commands(finish, outcome)}"
                               for outcome, label in CLEAR_COMMAND_OUTCOMES)
     print(f"coder gate: no coder handed back through the hook; ran the stored commands: {finish['result']} after "
-          f"{finish['runs']} run(s), {command_lists}")
+          f"{finish['runs']} run(s), {command_lists}{restored_note(finish)}")
     if finish["result"] == "deny":
         print(failure_text(report.failures))
         print("The coder ended without handing back through the gate, and these checks fail. SendMessage this output "
@@ -506,7 +514,7 @@ def run_commands(gate, budget_seconds=None):
     # far, the timeout it got), never failures. With a budget, each command gets at most the budget left, and a
     # command that cannot start with MIN_COMMAND_SECONDS left is in not_started: no command runs past the budget.
     run = CommandRun([], [], [], [])
-    environment = gate_env.check_env(gate["repoRoot"], {**os.environ, **gate.get("env", {})})
+    environment = gate_env.repo_check_env(gate["repoRoot"], overrides=gate.get("env", {}))
     started = time.monotonic()
     for command in gate["commands"]:
         filled_command = fill_files(command, gate["repoRoot"])
@@ -530,6 +538,21 @@ def run_commands(gate, budget_seconds=None):
         if failure is not None:
             run.failures.append(failure)
     return run
+
+
+def run_commands_restoring(gate, budget_seconds):
+    # (run_commands' result, the tracked files the run deleted and the gate put back).
+    before = worktree_snapshot.take(gate["repoRoot"])
+    run = run_commands(gate, budget_seconds)
+    restored = worktree_snapshot.restore_deleted(before)
+    return run, restored
+
+
+def restored_note(coder):
+    restored = coder.get("restored", [])
+    if not restored:
+        return ""
+    return RESTORED_NOTE.format(paths=", ".join(restored))
 
 
 def missing_path_line(command, output, repo_root):
@@ -651,6 +674,7 @@ def stamped_handback(tool_input, coder):
             lines += line_format.format(command=command, detail=detail, timeout_seconds=command_timeout,
                                         tool_note=tool_note)
         stamp += heading.format(budget_seconds=GATE_BUDGET_SECONDS) + lines + advice
+    stamp += restored_note(coder)
     stamped_input = dict(tool_input)
     stamped_input["message"] = str(tool_input.get("message", "")) + stamp
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
@@ -710,7 +734,7 @@ def _run_stored_gate(gate, event, hook_started):
     # Runs the gate's commands for the coder of the event, stores the coder's result in the gate and reports the run.
     budget_seconds = GATE_BUDGET_SECONDS - (time.monotonic() - hook_started)
     started = time.time()
-    failures, skipped, timed_out, not_started = run_commands(gate, budget_seconds)
+    (failures, skipped, timed_out, not_started), restored = run_commands_restoring(gate, budget_seconds)
     seconds = round(time.time() - started)
 
     sorted_failures = sort_failures(failures, gate["repoRoot"])
@@ -721,6 +745,8 @@ def _run_stored_gate(gate, event, hook_started):
     earlier = gate["coders"].get(agent_id, {})
     coder = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
              "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
+    if restored:
+        coder["restored"] = restored
     outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
     _apply_outcome(coder, outcome)
     gate["coders"][agent_id] = coder
@@ -789,7 +815,7 @@ def run_hook():
     log_gate_run(report.gate, report.coder, report.seconds, report.counts)
 
     if report.coder["result"] == "deny":
-        hook_input.emit_decision("deny", denial(report.failures))
+        hook_input.emit_decision("deny", denial(report.failures) + restored_note(report.coder))
         return
 
     tool_input = event.get("tool_input") or {}

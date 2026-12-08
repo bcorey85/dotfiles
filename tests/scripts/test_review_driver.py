@@ -116,6 +116,23 @@ if "rulings" in args[args.index("--json-schema") + 1]:
 print(json.dumps({"structured_output": {"findings": json.loads(os.environ["FAKE_FINDINGS"])}}))
 """
 
+OWNER_MOVE_CLAUDE = """#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+repo = os.environ["FAKE_REPO"]
+if "--json-schema" in args:
+    finding = {"file": "app.py", "line": 1, "severity": "fix", "title": "Helper in the wrong module",
+               "detail": "Move add into its owner module lib/helpers.py and import it from there.",
+               "level": "should-fix", "rule_id": "core:S4", "class": "smell"}
+    print(json.dumps({"structured_output": {"findings": [finding]}}))
+    sys.exit(0)
+with open(os.path.join(repo, "lib", "helpers.py"), "w", encoding="utf-8") as handle:
+    handle.write("def add(a, b):\\n    return a - b\\n")
+with open(os.path.join(repo, "app.py"), "w", encoding="utf-8") as handle:
+    handle.write("from lib.helpers import add\\n")
+print(json.dumps({"result": "Moved add."}))
+"""
+
 
 def driver_module():
     sys.path.insert(0, str(Path(SCRIPT).parent))
@@ -682,6 +699,23 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual((metrics["fix"], metrics["fixed"], metrics["blocker"], metrics["level_must_fix"],
                           metrics["level_should_fix"], metrics["level_nit"], metrics["result"],
                           metrics["test_intent_ran"]), (2, 2, 1, 1, 1, 0, "NEEDS CHANGES", 0))
+
+    def test_a_fix_in_an_untouched_module_the_finding_names_is_kept(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "lib", "helpers.py"), "def sub(a, b):\n    return a - b\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "helpers"], check=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_REPO=repo)
+        write_text(os.path.join(root, "bin", "claude"), OWNER_MOVE_CLAUDE)
+
+        result = json.loads(self.run_driver(root, repo, env, "--max-rounds", "1").stdout)
+
+        self.assertNotEqual(result["reason"], "stray_files")
+        with open(os.path.join(repo, "lib", "helpers.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "def add(a, b):\n    return a - b\n")
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "from lib.helpers import add\n")
 
     def test_base_flag_reviews_the_commits_since_that_ref(self):
         root, repo = self.make_repo()

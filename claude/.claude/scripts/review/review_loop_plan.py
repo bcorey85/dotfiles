@@ -329,8 +329,11 @@ COMMENT_FINDING_RULE = (
 
 
 def finding_text(item):
-    """A finding as the fixer and the ask ruler read it: `file:line title: detail`, then its plan_impact record."""
+    """A finding as the fixer and the ask ruler read it: `file:line title: detail`, the ruling that accepted it, then
+    its plan_impact record."""
     text = f"{item['file']}:{item['line']} {item['title']}: {item['detail']}"
+    if item.get("ruling_reason"):
+        text = f"{text}\nRuling: {item['ruling_reason']}"
     if not item.get("plan_impact"):
         return text
     record = plan_impact.record_from_fields(item["plan_impact"])

@@ -1,16 +1,44 @@
 #!/usr/bin/env python3
-"""Stray-file gate of the review loop: a fix pass that changed existing lines outside the review scope is kept whole
-when the check shows the fix needs them, and put back whole otherwise."""
+"""Fix-round guard of the review loop. A fix round may change the review scope and the files its accepted findings
+name, and may add files or lines anywhere. A pass that changes other existing files, or removes a transaction or a
+lock, is put back whole, so the loop never ends on a tree whose kept edits call code the put-back removed. A removed
+guard stops for a person: a suite whose runner wraps each test in a transaction passes with the transaction gone."""
 
 import os
 import pathlib
+import re
 import subprocess
 import sys
+from collections import Counter
 
-sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in ("../lib",)]
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
+import change_removal
+import finding_paths
 import numstat
+import review_loop_plan
 import script_utils
+import source_paths
+import source_text
 import worktree_snapshot
+
+STRAY_FILES = "stray_files"
+GUARD_REMOVED = "fix_removed_guard"
+
+# Transaction control and SQL lock forms. A `transaction` that is not called is left out: it is a common model name.
+GUARD_PHRASE = re.compile(
+    r"transaction\.(?:non_atomic_requests|on_commit|commit|rollback|savepoint\w*|begin\w*)"
+    r"|(?-i:(?<![\w$])\$?transaction(?=\s*\(|\s+do\b))|\.begin\(\)|^begin(?: transaction)?;"
+    r"|for_update|for update|savepoint|begin_nested|begintx",
+    re.IGNORECASE,
+)
+IDENTIFIER = re.compile(r"[A-Za-z_$][\w$]*")
+WORD_PART = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+")
+# A whole identifier in GUARD_NAMES, or one whose last word is in LOCK_WORDS (`_lock`, `RLock`, `db_mutex`), names
+# a guard; `lockedInvoices`, `unlock` and `block` do not.
+GUARD_NAMES = {"atomic", "transactional", "synchronized"}
+LOCK_WORDS = {"lock", "mutex", "semaphore", "flock"}
+SQL_LOCK_FORM = re.compile(r"for update|savepoint", re.IGNORECASE)
+IMPORT_LINE = re.compile(r"(?:import|from\s+\S+\s+import)\s")
 
 
 def core_git(repo, *args):
@@ -45,55 +73,23 @@ def save_tree_diff(state, state_path, from_tree, to_tree, kind):
     return diff_path
 
 
-def put_back(repo, base_commit, rel_paths):
-    for rel_path in rel_paths:
-        core_git(repo, "checkout", base_commit, "--", rel_path)
-
-
-def read_pass_bytes(repo, rel_paths):
-    """Each path's bytes as the pass left them; None for a file the pass deleted."""
-    saved = {}
-    for rel_path in rel_paths:
-        abs_path = os.path.join(repo, rel_path)
-        if not os.path.isfile(abs_path):
-            saved[rel_path] = None
-            continue
-        with open(abs_path, "rb") as handle:
-            saved[rel_path] = handle.read()
-    return saved
-
-
-def restore_pass_bytes(repo, saved, rel_paths):
-    for rel_path in rel_paths:
-        abs_path = os.path.join(repo, rel_path)
-        if saved[rel_path] is None:
-            if os.path.exists(abs_path):
-                os.remove(abs_path)
-            continue
-        script_utils.write_text_atomically(abs_path, saved[rel_path])
-
-
-def stray_text(strays, reason, diff_path):
-    pronoun = "it" if len(strays) == 1 else "them"
-    return (
-        f"the fix pass changed existing lines of {', '.join(strays)} outside the review scope and "
-        f"{reason.format(it=pronoun)}; the loop put the work tree back to the last tree a verify accepted, "
-        f"and the undone diff is in {diff_path}"
-    )
-
-
-def check_passes(repo, check_cmd):
-    return run_check_cmd(repo, check_cmd, 0)["exit_code"] == 0
-
-
-def paths_differing_from_head(repo, head, *diff_options):
-    """The paths whose work tree text differs from `head`, a deleted file and both sides of a rename included."""
-    if head is None:
+def finding_targets(repo, findings):
+    """Each finding's file and every repo file its text or its ruling names, such as the owner module a move finding
+    sends code to."""
+    if not findings:
         return set()
-    listing = script_utils.git_output(repo, "diff", "--name-only", "-z", "--no-renames", *diff_options, head)
-    if listing is None:
-        raise script_utils.GitCallError(f"scope guard: `git diff {head}` failed in {repo}")
-    return {path for path in listing.split("\0") if path}
+    known_paths = script_utils.repo_file_paths_or_raise(repo)
+    texts = [review_loop_plan.finding_text(f) for f in findings]
+    named = finding_paths.named_repo_files(texts, repo, known_paths)
+    return {f["file"] for f in findings} | named
+
+
+def changed_paths(repo, *diff_arguments):
+    """The paths `git diff` names, a deleted file and both sides of a rename included."""
+    paths = script_utils.diff_paths(repo, *diff_arguments)
+    if paths is None:
+        raise script_utils.GitCallError(f"git diff {' '.join(diff_arguments)} failed in {repo}")
+    return sorted(paths)
 
 
 def grown_paths(repo, base_commit):
@@ -113,33 +109,59 @@ def grown_paths(repo, base_commit):
     return grown
 
 
-def stray_files(repo, base_commit, allowed_files):
-    """The existing files outside the scope whose lines the pass changed or deleted."""
-    changed = paths_differing_from_head(repo, base_commit, "--diff-filter=MDT")
-    return sorted(changed - allowed_files)
+def guard_words(line):
+    words = Counter(match.group(0).lower().removeprefix("transaction.") for match in GUARD_PHRASE.finditer(line))
+    for name in IDENTIFIER.findall(line):
+        parts = WORD_PART.findall(name)
+        if name.lower() in GUARD_NAMES:
+            words[name.lower()] += 1
+        elif parts and parts[-1].lower() in LOCK_WORDS:
+            words[parts[-1].lower()] += 1
+    return words
 
 
-def stray_put_back_reason(repo, base_commit, strays, check_cmd):
-    """None when the check shows the fix needs the strays as one unit: it fails with them put back and passes with
-    the pass whole. Otherwise why the whole pass goes back."""
-    if not check_cmd:
-        return "no gate ran to show that the fix needs {it}"
-    saved = read_pass_bytes(repo, strays)
-    put_back(repo, base_commit, strays)
-    passes_without = check_passes(repo, check_cmd)
-    restore_pass_bytes(repo, saved, strays)
-    if passes_without:
-        return "the gate passes without {it}"
-    if not check_passes(repo, check_cmd):
-        return "the gate fails with {it} and without {it}"
-    return None
+def prose_lines(text, rel_path):
+    """The stripped comment and triple-quoted lines of a source file. A Python triple-quoted line with an SQL row lock
+    is left out: it can be a query."""
+    style = source_text.comment_style_of(rel_path)
+    if style is None:
+        return set()
+    lines = text.splitlines()
+    numbers = source_text.comment_line_numbers(lines, style)
+    prose = {lines[number - 1].strip() for number in numbers}
+    if style != "hash_triple":
+        return prose
+    return {line for line in prose if line.startswith("#") or not SQL_LOCK_FORM.search(line)}
 
 
-def changed_paths(repo, from_tree, to_tree):
-    paths = script_utils.diff_paths(repo, from_tree, to_tree)
-    if paths is None:
-        raise script_utils.GitCallError(f"git diff {from_tree} {to_tree} failed in {repo}")
-    return sorted(paths)
+def removed_guards(repo, from_tree, to_tree):
+    """The (path, line) source lines of `from_tree` that `to_tree` no longer holds and that name a transaction or
+    a lock, tests left out. A word the pass also wrote in a code line, in any file, is a move or a rewrite, and is
+    not counted."""
+    removed_lines = []
+    written_words = Counter()
+    for rel_path in changed_paths(repo, from_tree, to_tree):
+        if source_paths.is_test_path(rel_path) or not source_paths.counts_toward_size(rel_path):
+            continue
+        before_text = script_utils.git_output(repo, "show", f"{from_tree}:{rel_path}") or ""
+        after_text = script_utils.git_output(repo, "show", f"{to_tree}:{rel_path}") or ""
+        added_prose = prose_lines(after_text, rel_path)
+        for line in change_removal.added_lines(before_text, after_text, rel_path).elements():
+            if line not in added_prose:
+                written_words += guard_words(line)
+        removed_prose = prose_lines(before_text, rel_path)
+        for line in change_removal.added_lines(after_text, before_text, rel_path).elements():
+            if line not in removed_prose and not IMPORT_LINE.match(line):
+                removed_lines.append((rel_path, line))
+
+    guards = []
+    for rel_path, line in removed_lines:
+        words = guard_words(line)
+        rewritten = words & written_words
+        written_words -= rewritten
+        if words - rewritten:
+            guards.append((rel_path, line))
+    return guards
 
 
 def put_back_pass(state, state_path):
@@ -164,15 +186,31 @@ def put_back_pass(state, state_path):
     return touched, diff_path
 
 
-def guard_outside_writes(state, state_path, allowed_files):
-    """Live /review's stray-file gate. A pass that changed existing lines outside the scope is kept whole when the
-    check shows the fix needs those files, and put back whole otherwise, so the loop never ends on a tree whose
-    in-scope edits call code the put-back removed. Returns (the verify output fields, the stop text or None)."""
-    repo, base_commit = state["repo"], state["base_commit"]
-    strays = stray_files(repo, base_commit, allowed_files)
-    reason = stray_put_back_reason(repo, base_commit, strays, state.get("check_cmd")) if strays else None
-    if reason is None:
-        return {"reverted_outside_scope": [], "kept_outside_scope": strays, "put_back_pass": []}, None
-    touched, diff_path = put_back_pass(state, state_path)
-    out = {"reverted_outside_scope": strays, "kept_outside_scope": [], "put_back_pass": touched}
-    return out, stray_text(strays, reason, diff_path)
+def guard_pass(state, state_path, allowed_files):
+    """Puts the fix pass back whole when it changed existing lines of a file outside `allowed_files` or removed a
+    transaction or a lock. Returns (the verify output fields, the stop reason, the stop text); no put-back gives
+    (fields, None, None)."""
+    repo = state["repo"]
+    out = {"reverted_outside_scope": [], "put_back_pass": []}
+    changed = changed_paths(repo, "--diff-filter=MDT", state["base_commit"])
+    strays = sorted(set(changed) - allowed_files)
+    if strays:
+        out["reverted_outside_scope"] = strays
+        out["put_back_pass"], diff_path = put_back_pass(state, state_path)
+        return out, STRAY_FILES, (
+            f"the fix pass changed existing lines of {', '.join(strays)}, which no accepted finding names and the "
+            f"review scope does not hold; the loop put the work tree back to the last tree a verify accepted, and "
+            f"the undone diff is in {diff_path}"
+        )
+    now_tree = worktree_snapshot.work_tree_tree(repo)
+    guards = removed_guards(repo, state["accepted_tree"], now_tree)
+    if not guards:
+        return out, None, None
+    out["put_back_pass"], diff_path = put_back_pass(state, state_path)
+    named = "; ".join(f"{rel_path}: `{line}`" for rel_path, line in guards)
+    return out, GUARD_REMOVED, (
+        f"the fix pass removed a transaction or a lock ({named}). The code it wrapped may need it, and a suite whose "
+        "runner wraps each test in a transaction passes without it. The loop put the work tree back to the last "
+        f"tree a verify accepted, and the undone diff is in {diff_path}. Remove the block only by hand, after a "
+        "test that runs outside the test transaction passes without it"
+    )

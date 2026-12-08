@@ -76,6 +76,14 @@ def texts_name_path_by_suffix(finding_texts, path, root, known_paths):
     return False
 
 
+def named_repo_files(finding_texts, root, known_paths):
+    """The `known_paths` that `texts_name_repo_file` finds in the texts. Only a path whose file name occurs in them is
+    matched, which keeps the cost low in a large repo."""
+    joined_text = "\n".join(texts_relative_to(finding_texts, root))
+    candidates = [path for path in known_paths if path.rsplit("/", 1)[-1] in joined_text]
+    return {path for path in candidates if texts_name_repo_file(finding_texts, path, root, known_paths)}
+
+
 def texts_name_repo_file(finding_texts, path, root, known_paths):
     """Whether the finding texts name `path`: in full, with a `./` prefix, or by a trailing part of it that no other of
     `known_paths` ends with."""

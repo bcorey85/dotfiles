@@ -142,6 +142,20 @@ def phase_section(lines, phase_id):
     return next((section for section_id, section in spans if section_id == phase_id), None)
 
 
+def not_doing_items(lines):
+    """The text of every list item under a `What We're NOT Doing` heading, in file order."""
+    items = []
+    inside = False
+    for line in lines:
+        if script_utils.MARKDOWN_HEADING.match(line):
+            inside = bool(NOT_DOING_HEADING.match(line))
+            continue
+        item = TOP_LEVEL_BULLET.match(line)
+        if inside and item:
+            items.append(line[item.end():])
+    return items
+
+
 def named_paths(text, repo_dir):
     """The file paths the text names in backticks, in order, once each: every path with a folder, and every bare
     `name.ext` that is a file at the root of repo_dir (a pathlib.Path)."""
@@ -470,6 +484,7 @@ AUTOMATED_ITEM = re.compile(r"^- \[[ x]\]")
 TOP_LEVEL_LIST_ITEM = re.compile(r"^(?:[-*+]|\d+[.)])\s")
 AUTOMATED_ITEM_BOX = re.compile(r"^- \[[ x]\]\s*")
 SPEC_FILE_NAME = "spec.md"
+NOT_DOING_HEADING = re.compile(r"^#{2,4}\s+What We're NOT Doing\s*$", re.I)
 QUESTIONS_FILE_NAME = "01-questions.md"
 RESEARCH_FILE_NAME = "02-research.md"
 PLANS_DIR = "docs/plans/"

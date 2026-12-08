@@ -61,6 +61,11 @@ if [ -n "$git_dir" ]; then
   plans_root="$git_dir/claude-plans"
 fi
 
+# The upper-cased ticket prefix of the current branch; prints nothing when it has none.
+branch_ticket() {
+  git rev-parse --abbrev-ref HEAD 2>/dev/null | grep -oE '^[a-zA-Z]+-[0-9]+' | tr '[:lower:]' '[:upper:]' || true
+}
+
 # The --branch-home slug of the current branch; prints nothing on a detached HEAD or outside a git repo.
 branch_slug() {
   local branch key
@@ -68,7 +73,7 @@ branch_slug() {
   if [ -z "$branch" ] || [ "$branch" = "HEAD" ]; then
     return 0
   fi
-  key=$(printf '%s' "$branch" | grep -oE '^[a-zA-Z]+-[0-9]+' | tr '[:lower:]' '[:upper:]' || true)
+  key=$(branch_ticket)
   if [ -n "$key" ]; then
     printf '%s' "$key"
     return 0
@@ -122,7 +127,7 @@ ticket=""
 if printf '%s' "$arg" | grep -qE '^[A-Za-z]+-[0-9]+$'; then
   ticket=$(printf '%s' "$arg" | tr '[:lower:]' '[:upper:]')
 else
-  ticket=$(git rev-parse --abbrev-ref HEAD 2>/dev/null | grep -oE '^[a-zA-Z]+-[0-9]+' | tr '[:lower:]' '[:upper:]' || true)
+  ticket=$(branch_ticket)
 fi
 
 if [ -z "$ticket" ] && [ -z "$arg" ]; then

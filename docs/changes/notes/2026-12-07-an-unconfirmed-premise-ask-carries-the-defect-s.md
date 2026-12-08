@@ -27,6 +27,8 @@ Procedure rule under METHOD § Rule-meter runs: it names an output field the mod
 
 The /close-branch review of feat/finding-rows-log-severity-level (2026-12-08 03:12-03:22Z, lane verify, scope branch-exit) wrote two ask rows to `~/.claude/review-findings.jsonl` that carry a level: `disposition=ask level=should-fix rule_id=core:S2` and `disposition=ask level=should-fix rule_id=smell:S2`.
 
+The merge gate cleared this note through its any-note pass (the lane's kind-fix note), not through this note's own evidence; the gate bug is queued.
+
 ## Watch
 
 -

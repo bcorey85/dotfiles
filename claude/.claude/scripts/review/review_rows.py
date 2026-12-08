@@ -55,7 +55,7 @@ def actioned_of(entry):
     return NOT_ACTIONED
 
 
-def is_blocker(entry):
+def is_must_fix_to_fix(entry):
     return entry.get("level") == review_row_vocab.MUST_FIX and disposition_of(entry) == FIX_DISPOSITION
 
 
@@ -76,7 +76,7 @@ def finding_row_fields(rows, entry):
     fields["file"] = entry["file"]
     fields["line"] = str(entry["line"])
     fields["actioned"] = actioned_of(entry)
-    fields["blocker"] = "yes" if is_blocker(entry) else "no"
+    fields["blocker"] = "yes" if is_must_fix_to_fix(entry) else "no"
     if disposition == FIX_DISPOSITION:
         fields["source"] = ROUND_SOURCE
     if entry.get("ask_outcome"):
@@ -86,7 +86,7 @@ def finding_row_fields(rows, entry):
     return fields
 
 
-def result_of(entries):
+def worst_result(entries):
     """The worst disposition among the entries: NEEDS CHANGES for a fix or an ask, PASS WITH WARNINGS for nits only."""
     dispositions = {disposition_of(entry) for entry in entries}
     if dispositions & {FIX_DISPOSITION, ASK_DISPOSITION}:
@@ -127,7 +127,7 @@ def run_row_args(state, role):
         f"source={ROUND_SOURCE}",
         f"diff_base={state['base_commit']}",
         f"n_findings={len(round_entries)}",
-        f"result={result_of(round_entries)}",
+        f"result={worst_result(round_entries)}",
     ]
 
 
@@ -138,7 +138,7 @@ def count_where(entries, test):
 def metrics_args(state):
     """The logger words of the loop's metrics row, over every finding, seeded ones included."""
     entries = state["findings"]
-    result = result_of(entries)
+    result = worst_result(entries)
     if state.get("done_reason") == review_core.EMPTY_DIFF:
         result = RESULT_NOT_DISPATCHED
     levels = {level: count_where(entries, lambda entry, wanted=level: entry.get("level") == wanted)
@@ -148,7 +148,7 @@ def metrics_args(state):
         f"fix={count_where(entries, lambda entry: disposition_of(entry) == FIX_DISPOSITION)}",
         f"ask={count_where(entries, lambda entry: disposition_of(entry) == ASK_DISPOSITION)}",
         f"nit={count_where(entries, lambda entry: disposition_of(entry) == NIT_DISPOSITION)}",
-        f"blocker={count_where(entries, is_blocker)}",
+        f"blocker={count_where(entries, is_must_fix_to_fix)}",
         f"fixed={count_where(entries, lambda entry: entry['status'] == review_core.FIXED)}",
         f"skipped_fp={count_where(entries, lambda entry: actioned_of(entry) == 'skipped_fp')}",
         f"smells={count_where(entries, lambda entry: entry.get('class') == 'smell')}",
@@ -162,7 +162,7 @@ def metrics_args(state):
     ]
 
 
-def call_logger(argv, repo, kind):
+def send_row(argv, repo, kind):
     """True when the logger exited 0, else False after one stderr line naming the row kind and the end of its output."""
     try:
         code, output = script_utils.run_command(argv, cwd=repo, timeout=LOGGER_TIMEOUT_SECONDS)
@@ -197,7 +197,7 @@ def write_finding_rows(state):
             continue
         words = [f"{name}={value}" for name, value in fields.items()]
         argv = ["bash", finding_logger(), "kind=finding", *words, STRICT_WORD]
-        if call_logger(argv, state["repo"], "finding"):
+        if send_row(argv, state["repo"], "finding"):
             entry["row_logged"] = fields
 
 
@@ -208,14 +208,14 @@ def write_run_rows(state, reviewed_round):
     outcomes = []
     for role in state["reviewers"]:
         argv = ["bash", finding_logger(), *run_row_args(state, role), STRICT_WORD]
-        outcomes.append(call_logger(argv, state["repo"], "run"))
+        outcomes.append(send_row(argv, state["repo"], "run"))
     if all(outcomes):
         rows["run_rounds_logged"].append(reviewed_round)
 
 
 def write_metrics_row(state):
     argv = ["bash", metrics_logger(), *metrics_args(state), STRICT_WORD]
-    if call_logger(argv, state["repo"], "metrics"):
+    if send_row(argv, state["repo"], "metrics"):
         state["rows"]["metrics_logged"] = True
 
 

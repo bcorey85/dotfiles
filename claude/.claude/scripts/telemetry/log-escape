@@ -185,7 +185,7 @@ fi
 
 stage_founds="cc walkthrough refactor q-verify verify pr-human pr-bot peer-review prod phase-gate plan-review other"
 stage_found=$(jq -r '.stage_found' <<< "$json")
-# An unknown stage would read as `other`, a hand-catch stage, so a typo would look like a hand catch.
+# An unknown stage would be stored as typed, and no count by stage would include it.
 if [[ " $stage_founds " != *" $stage_found "* ]]; then
   echo "refusing to log: stage_found='$stage_found' is not one of: $stage_founds." >&2
   exit 1

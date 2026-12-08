@@ -3,7 +3,6 @@
 #
 # usage: ledger-write [--strict] <type>   (the row is read from stdin)
 #
-# --local is accepted for old callers and ignored: every row is local.
 # --strict: a row it drops (HOME unset, invalid JSON, failed append) exits 3 in place of 0; the
 # stderr line stays. Without --strict a dropped row still exits 0.
 #
@@ -34,10 +33,6 @@ script_dir=$(dirname -- "${BASH_SOURCE[0]}")
 # shellcheck source=../lib/_kv.sh
 source "$script_dir/../lib/_kv.sh"
 kv_help_exit "${BASH_SOURCE[0]}" "$@"
-
-if [ "${1:-}" = "--local" ]; then
-  shift
-fi
 
 drop_exit=0
 if [ "${1:-}" = "--strict" ]; then

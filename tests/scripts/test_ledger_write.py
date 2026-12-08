@@ -225,7 +225,7 @@ class LedgerWriteTest(unittest.TestCase):
         self.assertIn("row dropped", done.stderr)
 
     def test_a_call_with_no_type_prints_a_usage_error_and_exits_2(self):
-        for args in (["--strict"], ["--local"], []):
+        for args in (["--strict"], []):
             with self.subTest(args=args):
                 done = self.run_script(LEDGER_WRITE, args)
                 self.assertEqual(done.returncode, 2, done.stderr)
@@ -272,7 +272,7 @@ class LedgerWriteTest(unittest.TestCase):
             "ticket": "77",
             "branch": "2026",
         }
-        done = self.run_script(LEDGER_WRITE, ["--local", "escape_text"], stdin=json.dumps(row_fields))
+        done = self.run_script(LEDGER_WRITE, ["escape_text"], stdin=json.dumps(row_fields))
         self.assertEqual(done.returncode, 0, done.stderr)
         appended_row = self.logged_rows("escape-text.jsonl")[-1]
         self.assertEqual(appended_row["line"], 12)

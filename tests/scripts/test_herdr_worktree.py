@@ -84,9 +84,10 @@ echo '{CREATED_WORKSPACE}'""")
         write_stub(self.bin_dir / "herdr-lane-sweep", "exit 0")
 
     def run_herdr_worktree(self, cwd, *args, fork_start_timeout="30", base_path=None, watch_seconds=None,
-                           lanes_cli=None, session_id=None, script=None, unset_env=()):
-        env = {key: value for key, value in os.environ.items()
-               if key not in ("TUIOS_SOCKET", "HERDR_WORKTREE_WATCH_SECONDS", "CLAUDE_CODE_SESSION_ID", *unset_env)}
+                           lanes_cli=None, session_id=None, script=None):
+        dropped = ("TUIOS_SOCKET", "HERDR_WORKTREE_WATCH_SECONDS", "CLAUDE_CODE_SESSION_ID",
+                   "MISE_DATA_DIR", "XDG_DATA_HOME")
+        env = {key: value for key, value in os.environ.items() if key not in dropped}
         env["HERDR_LANES_CLI"] = str(lanes_cli or LANES_CLI)
         env["HERDR_SESSION_PANE"] = str(SESSION_PANE)
         env["XDG_STATE_HOME"] = str(self.state_home)
@@ -307,12 +308,11 @@ echo '{CREATED_WORKSPACE}'""")
         write_stub(shims_dir / "pnpm", f'echo "$PWD pnpm $*" >> {installs}')
         self.commit_lockfiles("pnpm-lock.yaml")
 
-        finished = self.run_herdr_worktree(self.main_checkout, "fix/new-thing",
-                                           unset_env=("MISE_DATA_DIR", "XDG_DATA_HOME"))
+        finished = self.run_herdr_worktree(self.main_checkout, "fix/new-thing")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
         worktree = self.root / "repo-new-thing"
-        self.assertEqual(installs.read_text().splitlines(), [f"{worktree} pnpm install --frozen-lockfile"])
+        self.assertEqual(installs.read_text().splitlines(),[f"{worktree} pnpm install --frozen-lockfile"])
 
     def test_an_installer_that_reads_stdin_does_not_swallow_the_remaining_lockfiles(self):
         installs = self.root / "installs"

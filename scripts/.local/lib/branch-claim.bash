@@ -40,9 +40,10 @@ claim_branch() {
 
     # Run inside a subshell so the EXIT trap stays local and always releases the lockdir.
     (
+        # The trap reads only this subshell-global: bash 3.2 runs it after function locals unwind.
         lock_held=""
         cleanup_claim_lock() {
-            [ -z "$lock_held" ] || rmdir "$lock_dir" 2>/dev/null || true
+            [ -z "$lock_held" ] || rmdir "$lock_held" 2>/dev/null || true
         }
         trap cleanup_claim_lock EXIT
 
@@ -59,7 +60,7 @@ claim_branch() {
             fi
             sleep 0.05
         done
-        lock_held=1
+        lock_held="$lock_dir"
 
         slot=0
         while :; do

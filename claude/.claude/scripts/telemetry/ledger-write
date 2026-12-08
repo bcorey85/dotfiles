@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ledger-write — append one telemetry row to its local jsonl file, the one place the metrics writers share.
 #
-# usage: ledger-write [--local] [--strict] <type>   (the row is read from stdin)
+# usage: ledger-write [--strict] <type>   (the row is read from stdin)
 #
-# --local is accepted and changes nothing: every row is local.
+# --local is accepted for old callers and ignored: every row is local.
 # --strict: a row it drops (HOME unset, invalid JSON, failed append) exits 3 in place of 0; the
 # stderr line stays. Without --strict a dropped row still exits 0.
 #
@@ -46,7 +46,7 @@ if [ "${1:-}" = "--strict" ]; then
 fi
 
 if [ $# -lt 1 ]; then
-  echo "ledger-write: usage: ledger-write [--local] [--strict] <type>" >&2
+  echo "ledger-write: usage: ledger-write [--strict] <type>" >&2
   exit 2
 fi
 

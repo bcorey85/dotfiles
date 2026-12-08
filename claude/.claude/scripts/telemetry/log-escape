@@ -212,5 +212,5 @@ fi
 
 # ledger-write prints one stderr line per row and exits 0 even when the append fails: telemetry never
 # blocks a caller. The text row carries the catch text and the miss_reason; the escape row drops desc.
-jq -c 'del(.scan_flagged)' <<< "$json" | bash "$script_dir/ledger-write" --local escape_text || true
-jq -c 'del(.desc, .scan_flagged)' <<< "$json" | bash "$script_dir/ledger-write" --local review_escape || true
+jq -c 'del(.scan_flagged)' <<< "$json" | bash "$script_dir/ledger-write" escape_text || true
+jq -c 'del(.desc, .scan_flagged)' <<< "$json" | bash "$script_dir/ledger-write" review_escape || true

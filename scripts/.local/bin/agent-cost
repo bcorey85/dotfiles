@@ -1,7 +1,7 @@
 #!/bin/bash
-# agent-cost — where the subagent token spend actually goes.
+# agent-cost — peak context per subagent dispatch, not billed spend.
 #
-# PEAK (default) reads the per-subagent records Claude Code writes under
+# PEAK reads the per-subagent records Claude Code writes under
 #   ~/.claude/projects/<project>/<session>/subagents/
 #     agent-<id>.jsonl        full transcript, per-turn message.usage
 #     agent-<id>.meta.json    {agentType, description, toolUseId, spawnDepth}
@@ -29,7 +29,7 @@
 # trimming words from a skill file is noise against it, while removing or
 # merging a dispatch saves the bootstrap plus the work.
 #
-# PEAK (default) — how big did this dispatch's context get:
+# PEAK — how big did this dispatch's context get:
 #   sum(output_tokens over assistant turns)
 #   + final turn's (input_tokens + cache_creation + cache_read)
 # Only the FINAL turn's input counts, because input on turn N mostly re-sends

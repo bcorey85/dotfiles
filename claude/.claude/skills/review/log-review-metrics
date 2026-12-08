@@ -4,7 +4,7 @@
 # usage: log-review-metrics key=value [key=value ...]
 #   e.g. log-review-metrics iter=2 fix=1 fixed=2 skipped_fp=1 ask=0 result=PASS
 #
-# Every value is sent as a JSON string; `ledger-write --local review_metrics` types it.
+# Every value is sent as a JSON string; `ledger-write review_metrics` types it.
 # strict=1 (never stored) makes a row the writer drops exit 3.
 # `specialists=` and `fixed_classes=` are counts by name, as a JSON object
 # (`{"code-reviewer":2}`) or as `name:count,name:count`; names are stored lowercase
@@ -19,7 +19,7 @@
 # it is never stored.
 # date, schema_version, repo, session, desc, diff_base and strict are accepted and never stored; the
 # writer adds the date, repo and session, and stores `branch=` as branch.
-# `ledger-write --local` appends the row to ~/.claude/review-metrics.jsonl (REVIEW_METRICS_FILE)
+# `ledger-write` appends the row to ~/.claude/review-metrics.jsonl (REVIEW_METRICS_FILE)
 # and prints one stderr line; the script exits with the writer's code.
 #
 # Second-draft telemetry retired 2026-07-16; a second_draft= key still routes the
@@ -120,6 +120,6 @@ if [ -n "$out" ]; then
   exit 0
 fi
 
-writer_args=(--local)
+writer_args=()
 [ "$strict" != 1 ] || writer_args+=(--strict)
-printf '%s\n' "$payload" | bash "$script_dir/../../scripts/telemetry/ledger-write" "${writer_args[@]}" review_metrics
+printf '%s\n' "$payload" | bash "$script_dir/../../scripts/telemetry/ledger-write" ${writer_args[@]+"${writer_args[@]}"} review_metrics

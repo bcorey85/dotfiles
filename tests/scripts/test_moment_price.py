@@ -45,8 +45,7 @@ class MomentPriceTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
         self.config = self.folder / "config"
-        self.env = {**os.environ, "PATH": os.pathsep.join([str(self.folder), "/usr/bin", "/bin"]),
-                    "CARGO_HOME": str(self.folder / "no-cargo"),
+        self.env = {**os.environ, "PATH": os.pathsep.join(["/usr/bin", "/bin"]),
                     "CLAUDE_CONFIG_DIR": str(self.config)}
 
     def run_script(self, *args):

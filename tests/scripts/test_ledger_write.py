@@ -330,7 +330,7 @@ class LedgerWriteTest(unittest.TestCase):
             with self.subTest(flag=flag):
                 done = self.run_script(LEDGER_WRITE, [flag], stdin='{"verdict":"finalized"}')
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
-                self.assertIn("usage: ledger-write [--local]", done.stdout)
+                self.assertIn("usage: ledger-write [--strict]", done.stdout)
                 self.assertFalse((self.home / ".claude").exists())
 
 

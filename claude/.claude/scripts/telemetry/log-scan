@@ -86,4 +86,4 @@ fi
 "$script_dir/telemetry_enabled.sh" 2>/dev/null || exit 0
 
 payload=$(jq -c 'del(.note)' <<< "$json")
-printf '%s\n' "$payload" | bash "$script_dir/ledger-write" --local scan_run
+printf '%s\n' "$payload" | bash "$script_dir/ledger-write" scan_run

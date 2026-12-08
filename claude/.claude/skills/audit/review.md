@@ -41,7 +41,7 @@ Read it by class, not by gate — the two sides only meet at the class. Three co
 
 Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gate on unmeasured recall; propose the missing capture point first.
 
-1e. **Planning denominator** — read `~/.claude/spec-runs.jsonl` (`SPEC_RUNS_FILE`). Skip with one line if the file is absent or the rows are thin. The numerator is `eng_spec_escapes` from the `--recall` output of step 1d (the `gate_missed=eng-spec` escapes). Report defects per finalized plan AND per criterion (`sum(criteria)` across rows). Report `sum(falsified)` beside them — sweep yield is `falsified / (falsified + eng-spec escapes)`; a yield trending to zero over 10+ plans means the sweep is not running or is checking the wrong claims. Count `verdict=abandoned` rows separately, never drop them.
+1e. **Planning denominator** — read `~/.claude/spec-runs.jsonl` (`SPEC_RUNS_FILE`). Skip with one line if the file is absent or the rows are thin. The numerator is the count of `gate_missed=eng-spec` rows in `~/.claude/review-escapes.jsonl` (`REVIEW_ESCAPES_FILE`). Report defects per finalized plan AND per criterion (`sum(criteria)` across rows). Report `sum(falsified)` beside them — sweep yield is `falsified / (falsified + eng-spec escapes)`; a yield trending to zero over 10+ plans means the sweep is not running or is checking the wrong claims. Count `verdict=abandoned` rows separately, never drop them.
 
 2. **Aggregate the `review_metrics` rows** from `~/.claude/review-metrics.jsonl` (`REVIEW_METRICS_FILE`), with jq/awk in a single pass over its output (redirect to a temp file if long). Compute:
    - **Run count** total and per repo. Exclude `lane=stage`, `lane=phase-gate`, and `lane=test-audit` rows from all loop math; they feed only their own metrics below.
@@ -53,7 +53,7 @@ Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gat
    - **Cull volume**: sum(`culled`) and per-run average — diff-added tests the loop had to delete (`[test-cull]`).
    - **Smell yield**: sum(`smells`) and findings per run. Compare against `class=smell|duplication` escape volume.
    - **Complexity escapes**: count `class=complexity` rows (logged by `/refactor simplify`) separately from `smell`/`duplication` — Zero rows means the mode has not run — check that before reading the count.
-   - **Result distribution**: `PASS` / `PASS WITH WARNINGS` / `NEEDS CHANGES`, with `NOT DISPATCHED` reported as its own bucket. Any other value on a pre-2026-09-01 row counts as no-verdict-recorded (the writer now stores an unknown verdict as `other`, counted in the yield header).
+   - **Result distribution**: `PASS` / `PASS WITH WARNINGS` / `NEEDS CHANGES`, with `NOT DISPATCHED` reported as its own bucket. Any other value on a pre-2026-09-01 row counts as no-verdict-recorded (`log-review-metrics` refuses an unknown verdict, so only those older rows can hold one).
    - **Escapes** (`~/.claude/review-escapes.jsonl`, `REVIEW_ESCAPES_FILE`; skip with one line if the file is absent): counts by `gate_missed`, by `class`, by `stage_found`; level mix from `~/.claude/escape-text.jsonl` (`ESCAPE_TEXT_FILE`; legacy rows by `severity`); per repo; by `lane` (`eng-spec` vs bare `code`); guard-rung distribution, bucketed by `guard` and split by `gate_missed`; counts by `class` and `miss_reason`. Headline per gate: **escape ratio** = its escapes vs. its catch volume over the same period.
    - If a repo filter was passed in arguments, scope everything to that repo.
 

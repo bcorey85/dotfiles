@@ -44,6 +44,9 @@ def graded(finding):
     return {"level": level, "rule_id": rule_id, "class": finding_class, **finding}
 
 
+IMPORTS_APP = f"{sys.executable} -B -c 'import app'"
+
+
 def write_findings(path, findings):
     write_text(path, json.dumps({"findings": [graded(finding) for finding in findings]}))
 
@@ -169,6 +172,9 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(ver["reverted_outside_scope"], ["other.py"])
         self.assertEqual(ver["restored_untracked"], ["notes.tmp"])
+        self.assertEqual(ver["next"]["reason"], "stray_files")
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "def add(a, b):\n    return a - b\n")
         with open(os.path.join(repo, "other.py"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "VALUE = 1\n")
         with open(untracked, encoding="utf-8") as handle:
@@ -385,7 +391,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         broken = "def add(a, b):\n    return a - b\n"
         write_text(os.path.join(repo, "app.py"), broken)
         state = os.path.join(root, "state.json")
-        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", IMPORTS_APP)
         fpath = os.path.join(root, "f.json")
         write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
         run_core("record", "--state", state, "--in", fpath)
@@ -402,6 +408,111 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
             self.assertEqual(handle.read(), broken)
         self.assertFalse(os.path.exists(os.path.join(repo, "moved.py")))
         self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
+        self.assertEqual(ver["put_back_pass"], ["app.py", "moved.py", "other.py"])
+        with open(f"{state}.round1-put-back.diff", encoding="utf-8") as handle:
+            undone = handle.read()
+        self.assertIn("b/app.py", undone)
+        self.assertIn("b/other.py", undone)
+
+    def test_stray_put_back_keeps_the_in_scope_fix_when_the_check_passes_without_it(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        check = f"{sys.executable} -B -c 'import app; assert app.add(1, 1) == 2'"
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", check)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        fixed = "def add(a, b):\n    return b + a\n"
+        write_text(os.path.join(repo, "app.py"), fixed)
+        write_text(os.path.join(repo, "other.py"), "VALUE: int = 1\n")
+
+        rc, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(ver["reverted_outside_scope"], ["other.py"])
+        self.assertEqual(ver["next"]["action"], "review")
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), fixed)
+        with open(os.path.join(repo, "other.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "VALUE = 1\n")
+        with open(ver["stray_put_back_diff"], encoding="utf-8") as handle:
+            self.assertIn("+VALUE: int = 1", handle.read())
+
+    def test_stray_put_back_takes_the_whole_pass_when_the_full_check_was_skipped(self):
+        root, repo = self.make_repo()
+        broken = "def add(a, b):\n    return a - b\n"
+        write_text(os.path.join(repo, "app.py"), broken)
+        check_script = os.path.join(root, "skipped_check.py")
+        write_text(
+            check_script,
+            "import sys\n"
+            f"sys.path.insert(0, {str(LIB_DIR)!r})\n"
+            "import full_check_receipt\n"
+            "repo = sys.argv[1]\n"
+            "run_id = full_check_receipt.write_started_row(repo, 'make test', 'make test')\n"
+            "tree = full_check_receipt.current_tree(repo)\n"
+            "full_check_receipt.write_finished_row(repo, run_id, 'not run', 0, False, False, True, tree, '',"
+            " skipped=True)\n",
+        )
+        state = os.path.join(root, "state.json")
+        check = f"{sys.executable} -B {check_script} {repo}"
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", check)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        write_text(os.path.join(repo, "other.py"), "VALUE: int = 1\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "stray_files")
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), broken)
+
+    def verify_stray_pass_under_full_check(self, runs_tests):
+        """Verifies a fix of app.py with a stray edit of other.py, under a check that writes the receipt of a passing
+        full check whose one step has `runs_tests`."""
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        check_script = os.path.join(root, "passing_check.py")
+        write_text(
+            check_script,
+            "import sys\n"
+            f"sys.path.insert(0, {str(LIB_DIR)!r})\n"
+            "import full_check_receipt\n"
+            "repo = sys.argv[1]\n"
+            "run_id = full_check_receipt.write_started_row(repo, 'make check', 'make check')\n"
+            f"full_check_receipt.write_step_row(repo, run_id, 0, 'make check', {runs_tests}, 'whole')\n"
+            "tree = full_check_receipt.current_tree(repo)\n"
+            "full_check_receipt.write_finished_row(repo, run_id, 'passed', 0, False, False, True, tree, '')\n",
+        )
+        state = os.path.join(root, "state.json")
+        check = f"{sys.executable} -B {check_script} {repo}"
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", check)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # fix\n")
+        write_text(os.path.join(repo, "other.py"), "VALUE: int = 1\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+        return repo, ver
+
+    def test_stray_put_back_keeps_the_fix_when_the_full_check_ran_tests(self):
+        repo, _ver = self.verify_stray_pass_under_full_check(runs_tests=True)
+
+        self.assertEqual(Path(repo, "app.py").read_text(), "def add(a, b):\n    return a + b  # fix\n")
+        self.assertEqual(Path(repo, "other.py").read_text(), "VALUE = 1\n")
+
+    def test_stray_put_back_takes_the_whole_pass_when_the_full_check_ran_no_test(self):
+        repo, ver = self.verify_stray_pass_under_full_check(runs_tests=False)
+
+        self.assertEqual(ver["next"]["reason"], "stray_files")
+        self.assertEqual(Path(repo, "app.py").read_text(), "def add(a, b):\n    return a - b\n")
 
     def test_fix_pass_that_removes_a_transaction_is_put_back_and_stops(self):
         root, repo = self.make_repo()
@@ -427,6 +538,46 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), guarded)
         self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
+
+    def test_removed_guard_beside_a_stray_puts_back_the_whole_pass_without_running_the_check(self):
+        root, repo = self.make_repo()
+        guarded = "def save(order):\n    with transaction.atomic():\n        put(order)\n"
+        write_text(os.path.join(repo, "app.py"), guarded)
+        state = os.path.join(root, "state.json")
+        check_marker = os.path.join(root, "check-ran")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", f"touch {check_marker}")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Redundant", "detail": "x"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def save(order):\n    put(order)\n")
+        write_text(os.path.join(repo, "other.py"), "VALUE: int = 1\n")
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "fix_removed_guard")
+        self.assertFalse(os.path.exists(check_marker))
+        with open(f"{state}.round1-put-back.diff", encoding="utf-8") as handle:
+            self.assertIn("+VALUE: int = 1", handle.read())
+
+    def test_guard_moved_into_a_stray_file_puts_back_the_whole_pass(self):
+        root, repo = self.make_repo()
+        guarded = "def save(order):\n    with transaction.atomic():\n        put(order)\n"
+        write_text(os.path.join(repo, "app.py"), guarded)
+        state = os.path.join(root, "state.json")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Move it", "detail": "x"}])
+        run_core("record", "--state", state, "--in", fpath)
+
+        write_text(os.path.join(repo, "app.py"), "def save(order):\n    put(order)\n")
+        write_text(os.path.join(repo, "other.py"), guarded)
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], "fix_removed_guard")
+        self.assertIsNone(ver["check"])
+        self.assertEqual(Path(repo, "app.py").read_text(), guarded)
 
     def test_comment_naming_the_removed_transaction_does_not_pass_the_gate(self):
         root, repo = self.make_repo()
@@ -487,7 +638,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         state = os.path.join(root, "state.json")
-        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
+        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "false")
         fpath = os.path.join(root, "f.json")
         write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
         run_core("record", "--state", state, "--in", fpath)

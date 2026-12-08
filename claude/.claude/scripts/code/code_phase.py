@@ -18,7 +18,8 @@ resume that only reruns the review. The coder and gate waits end at code_wait.WA
 blocks until the driver ends, up to REVIEW_WAIT_SECONDS. While work runs past those it prints `Still working` and the
 command to run again. Progress is kept in `<run folder>/after-coder.json`, so a call with
 the same agent id and flags goes on where the last one stopped; a new agent id or new flags start over. With `-`,
-every call that names flags starts a new review, keeping the earlier call's flags.
+every call that names flags starts a new review, keeping the earlier call's flags. After `TICKED`, a call that goes on
+with the saved progress, not one that starts over, only prints `TICKED` again.
 
 Each call prints one route line, last except for `start`'s packet: `NEXT: <step>`, `STOP: <reason>`,
 `TICKED: <phase>` or `Still working`. A refused plan impact ends on code_wait.py's `PLAN-IMPACT-REFUSED:` lines
@@ -50,16 +51,18 @@ RUN_NOTES_FILE = "run-notes.txt"
 # An eng-spec plan is its task folder's spec.md; the review lane follows from it.
 ENG_SPEC_PLAN_NAME = "spec.md"
 REVIEW_FLAGS = ("--harness", "claude", "--full-check", "--max-rounds", "2", "--rule-asks", "--scope", "phase")
-# A call with fewer seconds left than this ends before the coder gate's checks, which can run long: every call must
-# end before the harness's background limit.
+# A call with fewer seconds left than this ends before the coder gate's checks, which can run long and must finish
+# before the call deadline.
 GATE_MIN_SECONDS = 60
 STAGE_CODER = "coder"
 STAGE_GATE = "gate"
 STAGE_REVIEW = "review"
 STAGE_RESULT = "result"
 STAGE_PHASE_END = "phase-end"
+STAGE_TICKED = "ticked"
 STILL_WORKING = "Still working."
-# The review wait blocks past the call deadline, so the fork spends one turn on a review, not one per poll.
+# The review wait blocks past the call deadline, so the fork spends one turn on a review, not one per poll. If the
+# harness kills the wait first, the detached driver runs on and the same command resumes the wait.
 REVIEW_WAIT_SECONDS = 3 * 3600
 PACKET_BEGIN = "-----BEGIN PACKET-----"
 PACKET_END = "-----END PACKET-----"
@@ -89,13 +92,6 @@ def stop_on_failure(name, result):
     print_output(result)
     print(f"STOP: {name} exited {result.code}; the lines above say why.")
     return True
-
-
-def last_line(text):
-    lines = text.strip().splitlines()
-    if not lines:
-        return ""
-    return lines[-1].strip()
 
 
 def run_folder(repo):
@@ -173,7 +169,8 @@ def start(repo, words):
         return 1
     if started.stderr.strip():
         print(started.stderr.rstrip())
-    base = last_line(started.stdout)
+    lines = started.stdout.splitlines()
+    base = script_utils.last_nonblank_line(lines).strip()
 
     if not set_coder_gate(repo, plan, phase):
         return 1
@@ -264,7 +261,18 @@ def route_result(result, result_file):
     return True
 
 
-def end_phase(repo, phase_record, agent_id):
+def save_progress(folder, progress):
+    write_json(folder / PROGRESS_FILE, progress)
+
+
+def print_ticked(phase_record):
+    if phase_record["plan"] == NO_PLAN:
+        print("TICKED: no plan file; the phase ends.")
+        return
+    print(f"TICKED: Phase {phase_record['phase']}")
+
+
+def end_phase(repo, phase_record, agent_id, progress):
     change_file = run_script("phase_change_file.py", [], repo)
     if change_file.code == 1:
         print_output(change_file)
@@ -274,14 +282,15 @@ def end_phase(repo, phase_record, agent_id):
         return 1
     print_output(change_file)
     plan = phase_record["plan"]
-    if plan == NO_PLAN:
-        print("TICKED: no plan file; the phase ends.")
-        return 0
-    tick = run_script("plan_edit.py", ["tick", plan, phase_record["phase"]], repo)
-    if stop_on_failure("plan_edit.py tick", tick):
-        return 1
-    print_output(tick)
-    print(f"TICKED: Phase {phase_record['phase']}")
+    if plan != NO_PLAN:
+        tick = run_script("plan_edit.py", ["tick", plan, phase_record["phase"]], repo)
+        if stop_on_failure("plan_edit.py tick", tick):
+            return 1
+        print_output(tick)
+    progress["stage"] = STAGE_TICKED
+    folder = run_folder(repo)
+    save_progress(folder, progress)
+    print_ticked(phase_record)
     return 0
 
 
@@ -294,6 +303,10 @@ def wait_coder(agent_id, progress, deadline):
         return False
     for line in outcome.lines:
         print(line)
+    if outcome.impact == code_wait.IMPACT_NO_REPORT:
+        print(f"NEXT: read the transcript, SendMessage agent {agent_id} for its report, then run "
+              f"`{after_coder_command(agent_id)}` again.")
+        return False
     if outcome.impact == code_wait.IMPACT_REFUSED:
         return False
     if outcome.impact == code_wait.IMPACT_STOP:
@@ -315,14 +328,15 @@ def finish_coder_gate(repo, agent_id, progress):
     return True
 
 
-def wait_on_review(repo, progress, phase_record, folder, deadline):
+def wait_on_review(repo, progress, phase_record, folder):
     """Whether the review driver has ended. Starts it on the first call of this stage."""
     started = None
     if not progress.get("review_started"):
         flags = review_flags(folder, phase_record, progress["flags"])
         started = code_wait.start_or_join_review(repo, flags)
         progress["review_started"] = True
-        print(REVIEW_RUNS_LINE)
+        save_progress(folder, progress)
+        print(REVIEW_RUNS_LINE, flush=True)
     code_wait.record_result_folder(repo)
 
     if not code_wait.wait_for_driver(repo, started, REVIEW_WAIT_SECONDS):
@@ -366,42 +380,49 @@ def after_coder(repo, words):
     phase_record = read_json(folder / PHASE_FILE)
     if phase_record is None:
         raise UsageError(f"no {folder / PHASE_FILE}: run `code_phase.py {PHASE_START_VERB}` first")
-    progress_file = folder / PROGRESS_FILE
-    saved = read_json(progress_file)
+    saved = read_json(folder / PROGRESS_FILE)
     progress = current_progress(saved, agent_id, extra_flags)
     # Printed first as well: the transcript keeps only the head of a large result.
     if progress.get("review_started"):
-        print(REVIEW_RUNS_LINE)
+        print(REVIEW_RUNS_LINE, flush=True)
+    if progress["stage"] == STAGE_TICKED:
+        print_ticked(phase_record)
+        return 0
 
     deadline = time.monotonic() + code_wait.WAIT_SECONDS
     try:
         return advance(repo, agent_id, progress, phase_record, folder, deadline)
     finally:
-        write_json(progress_file, progress)
+        save_progress(folder, progress)
 
 
 def advance(repo, agent_id, progress, phase_record, folder, deadline):
-    if progress["stage"] == STAGE_CODER and not wait_coder(agent_id, progress, deadline):
-        return 0
+    if progress["stage"] == STAGE_CODER:
+        if not wait_coder(agent_id, progress, deadline):
+            return 0
+        save_progress(folder, progress)
     if progress["stage"] == STAGE_GATE:
         if deadline - time.monotonic() < GATE_MIN_SECONDS:
             print(f"NEXT: run `{after_coder_command(agent_id)}` again: it runs the coder gate and the review.")
             return 0
         if not finish_coder_gate(repo, agent_id, progress):
             return 0
-    if progress["stage"] == STAGE_REVIEW and not wait_on_review(repo, progress, phase_record, folder, deadline):
+        save_progress(folder, progress)
+    if progress["stage"] == STAGE_REVIEW and not wait_on_review(repo, progress, phase_record, folder):
         print(f"{STILL_WORKING} The review runs. Run `{after_coder_command(agent_id)}` again.")
         return 0
     if progress["stage"] == STAGE_RESULT:
-        result = code_wait.review_result(folder)
+        # A joined driver may have sent its output elsewhere, leaving an earlier phase's result in the file.
+        is_fresh = code_wait.result_is_from_last_driver(folder)
+        result = code_wait.review_result(folder) if is_fresh else None
         if result is None:
-            code_wait.print_review_end(repo, started_here=True)
+            code_wait.print_review_end(repo, started_here=is_fresh)
             print("STOP: the review driver left no result; the log lines above say why.")
             return 1
         if not route_result(result, folder / code_wait.REVIEW_RESULT_FILE):
             return 0
         progress["stage"] = STAGE_PHASE_END
-    return end_phase(repo, phase_record, agent_id)
+    return end_phase(repo, phase_record, agent_id, progress)
 
 
 def run(argv):

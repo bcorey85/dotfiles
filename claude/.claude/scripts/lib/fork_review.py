@@ -55,7 +55,9 @@ CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
 # A write target that is one variable: `$f` or `${f}`.
 WHOLE_VARIABLE = re.compile(r"\$\{?(?P<name>\w+)\}?")
 
-CODE_SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "code"
+NOTIFIED_OUTPUT = re.compile(r"<tool-use-id>\s*([\w-]+)\s*</tool-use-id>\s*<output-file>\s*([^<]+?)\s*</output-file>")
+
+CODE_SCRIPTS_DIR =pathlib.Path(__file__).resolve().parents[1] / "code"
 
 REASON = ("This /code run dispatched a coder for a phase but ran no review of it and wrote no stop. Run "
           f"`python3 {CODE_SCRIPTS_DIR / PHASE_SCRIPT} {AFTER_CODER_VERB} <coder agentId>` now, again while it "
@@ -197,11 +199,43 @@ def read_after_coder_results(segment, line_number, record):
             segment.review_wait_lines.append(line_number)
 
 
+def notification_text(record):
+    """The text a record delivers as a task notification: a user record's, or a queued attachment's prompt."""
+    attachment = record.get("attachment")
+    if isinstance(attachment, dict):
+        return str(attachment.get("prompt") or "")
+    if record.get("type") != "user":
+        return ""
+    texts = loop_transcript.record_texts(record)
+    return " ".join(texts)
+
+
+def read_after_coder_notifications(segment, line_number, record):
+    """A call the harness moved to the background prints into the output file its task notification names."""
+    text = notification_text(record)
+    for notification in NOTIFIED_OUTPUT.finditer(text):
+        call_id, output_file = notification.groups()
+        if call_id not in segment.after_coder_ids:
+            continue
+        try:
+            output = pathlib.Path(output_file).read_text(encoding="utf-8", errors="replace")
+        except OSError as error:
+            print(f"fork-review: cannot read the background output {output_file}: {error}", file=sys.stderr)
+            continue
+        if REVIEW_RUNS_LINE in output:
+            segment.review_start_lines.append(line_number)
+            segment.review_wait_lines.append(line_number)
+
+
 def read_line(segments, line_number, line):
     """Reads one transcript line into the segments. Returns whether the line's own calls include a Skill call of
     /close-branch."""
     record = script_utils.transcript_record(line)
-    if record is None or not script_utils.makes_own_calls(record):
+    if record is None:
+        return False
+    # Before the own-calls test: a queued notification is an attachment record.
+    read_after_coder_notifications(segments[-1], line_number, record)
+    if not script_utils.makes_own_calls(record):
         return False
 
     read_after_coder_results(segments[-1], line_number, record)

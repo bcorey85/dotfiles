@@ -17,6 +17,7 @@ import code_phase  # noqa: E402
 import code_wait  # noqa: E402
 import script_core  # noqa: E402
 
+REAL_AGENT_REPORT = code_wait.agent_report
 AGENT_ID = "a1817e9d1060d81ea"
 BASE = "abc123"
 DONE = {"action": "done", "credit": code_phase.CREDIT_RECORDED}
@@ -24,6 +25,8 @@ ASK = {"action": "ask", "asks": [{"id": "f1", "file": "x.py", "line": 3, "title"
 # A review_driver.py stand-in: records its flags and prints the result file beside it.
 STUB_DRIVER = """import json, pathlib, sys
 here = pathlib.Path(__file__).parent
+state_file = pathlib.Path(sys.argv[sys.argv.index("--state") + 1])
+(state_file.parent / "pid").write_text("0")
 with open(here / "starts", "a") as starts:
     starts.write(json.dumps(sys.argv[1:]) + "\\n")
 results = json.loads((here / "results").read_text())
@@ -43,6 +46,7 @@ class CodePhaseTest(unittest.TestCase):
         driver = self.root / "review_driver.py"
         driver.write_text(STUB_DRIVER)
         self.step_calls = []
+        self.step_args = {}
         self.step_codes = {}
         previous_folder = os.getcwd()
         os.chdir(self.repo)
@@ -62,6 +66,7 @@ class CodePhaseTest(unittest.TestCase):
     def run_step(self, name, args, repo):
         step = f"{name} {args[0]}" if name in ("coder_gate.py", "plan_edit.py") else name
         self.step_calls.append(step)
+        self.step_args[step] = list(args)
         outputs = {"phase_start.py": f"{BASE}\n", "gate_commands.py": "pytest x\n", "coder_packet.py": "packet\n"}
         return script_core.ProcessResult(self.step_codes.get(step, 0), outputs.get(name, ""), "")
 
@@ -123,6 +128,104 @@ class CodePhaseTest(unittest.TestCase):
 
         self.assertEqual([], self.driver_starts())
         self.assertNotIn("coder_gate.py finish", self.step_calls)
+        wait_command = self.agent_report.call_args.kwargs["wait_command"]
+        self.assertIn(f"after-coder {AGENT_ID}", wait_command)
+
+    def test_a_coder_with_no_report_is_asked_for_one_before_the_gate(self):
+        transcript = self.root / "agent.jsonl"
+        transcript.write_text("")
+        self.patch(code_wait, "agent_report", REAL_AGENT_REPORT)
+        self.patch(code_wait, "new_finished_transcript", lambda agent_id, printed: transcript)
+        self.patch(code_wait, "AGENT_REPORTS_DIR", self.root / "agent-reports")
+        self.patch(code_wait, "SETTLE_SECONDS", 0)
+        self.review_results(DONE)
+        self.start()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("NEXT: read the transcript", output)
+        self.assertNotIn("coder_gate.py finish", self.step_calls)
+        self.assertEqual([], self.driver_starts())
+
+    def test_start_forwards_a_new_run_and_the_gate_evidence(self):
+        self.code_phase("start", str(self.plan), "2", "--new-run", "--gate-evidence", "x")
+
+        self.assertIn("coder_gate.py clear", self.step_calls)
+        self.assertEqual(["--new-run"], self.step_args["phase_start.py"])
+        self.assertEqual(["--gate-evidence", "x"], self.step_args["coder_packet.py"][-2:])
+
+    def test_a_resume_start_keeps_the_gate(self):
+        self.code_phase("start", str(self.plan), "2", "--resume")
+
+        self.assertNotIn("coder_gate.py clear", self.step_calls)
+        self.assertEqual(["--resume"], self.step_args["phase_start.py"])
+
+    def test_a_run_with_no_plan_reviews_in_the_code_lane_and_ends(self):
+        self.review_results(DONE)
+        self.code_phase("start", "-", "1")
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("TICKED:", output)
+        self.assertNotIn("coder_packet.py", self.step_calls)
+        self.assertNotIn("plan_edit.py tick", self.step_calls)
+        flags = self.driver_starts()[0]
+        self.assertNotIn("--plan", flags)
+        self.assertNotIn("--phase", flags)
+        self.assertEqual("code", flags[flags.index("--lane") + 1])
+
+    def test_the_run_notes_reach_the_review(self):
+        self.review_results(DONE)
+        self.start()
+        notes = code_wait.phase_dir(str(self.repo)) / "run-notes.txt"
+        notes.write_text("a ruling\n")
+
+        self.code_phase("after-coder", AGENT_ID)
+
+        flags = self.driver_starts()[0]
+        self.assertEqual(str(notes), flags[flags.index("--notes-file") + 1])
+
+    def test_a_rerun_after_ticked_does_not_tick_again(self):
+        self.review_results(DONE)
+        self.start()
+        self.code_phase("after-coder", AGENT_ID)
+        self.step_calls.clear()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("TICKED: Phase 2", output)
+        self.assertEqual([], self.step_calls)
+
+    def test_the_started_review_is_saved_before_the_wait(self):
+        self.review_results(DONE)
+        self.start()
+        progress_file = code_wait.phase_dir(str(self.repo)) / "after-coder.json"
+        saved = []
+        wait_for_driver = code_wait.wait_for_driver
+
+        def read_progress_then_wait(repo, started, seconds):
+            saved.append(json.loads(progress_file.read_text()))
+            return wait_for_driver(repo, started, seconds)
+
+        with mock.patch.object(code_wait, "wait_for_driver", read_progress_then_wait):
+            self.code_phase("after-coder", AGENT_ID)
+
+        self.assertTrue(saved[0]["review_started"])
+
+    def test_an_older_result_than_the_joined_driver_is_not_ticked(self):
+        self.start()
+        folder = code_wait.phase_dir(str(self.repo))
+        result_file = folder / code_wait.REVIEW_RESULT_FILE
+        result_file.write_text(json.dumps(DONE))
+        os.utime(result_file, (1, 1))
+        (folder / code_wait.PID_FILE).write_text("0")
+        (folder / code_wait.REVIEW_LOG_FILE).write_text("")
+
+        with mock.patch.object(code_wait, "start_or_join_review", return_value=None):
+            output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("STOP:", output)
+        self.assertNotIn("plan_edit.py tick", self.step_calls)
 
     def test_a_refused_change_file_ticks_only_after_the_rerun_and_reviews_once(self):
         self.review_results(DONE)

@@ -56,6 +56,7 @@ PLAN_IMPACT_ASKED_KEY = "plan_impact_asked"
 IMPACT_RECORDS = "records"
 IMPACT_REFUSED = "refused"
 IMPACT_STOP = "stop"
+IMPACT_NO_REPORT = "no-report"
 AGENT_ID = re.compile(r"a[0-9a-f]{16}")
 AGENT_ID_FORM = "the agentId an Agent call returned: `a` and 16 hex digits"
 PHASE_DIR_NAME = "code-phase"
@@ -380,7 +381,7 @@ def print_still_working(agent_id, printed):
 
 class AgentReport(NamedTuple):
     """A finished agent's new report: the lines to print, and the plan-impact outcome (an IMPACT_* constant, None for
-    an agent that is not a coder or left no report)."""
+    an agent that is not a coder; IMPACT_NO_REPORT for any agent that left no report)."""
     lines: list
     impact: str | None
 
@@ -396,7 +397,7 @@ def agent_report(agent_id, seconds=WAIT_SECONDS, wait_command=None):
     read = settled_agent_read(transcript)
     report = report_of(read)
     if not report.strip():
-        return AgentReport([f"{NO_REPORT} Transcript: {transcript}"], None)
+        return AgentReport([f"{NO_REPORT} Transcript: {transcript}"], IMPACT_NO_REPORT)
     lines = [report]
     impact = None
     asked = printed.get(PLAN_IMPACT_ASKED_KEY, False)

@@ -35,6 +35,9 @@ worth shipping; the watch reads the real cut.
 After the bench, `after-coder` waits on the review in one call instead of returning every 90 s: B's Phase 1 spent 7 of
 its 15 handoff turns on those reruns.
 
+The branch review then made `after-coder` save a checkpoint at each finished stage, so a killed call resumes where it
+stopped; scripts/CLAUDE.md's once-per-run write rule names that exception.
+
 ## Watch
 
 code-fork cache read per dispatch (`agent_cache_read_per_dispatch`, class code-fork) and requests per dispatch (`agent_responses_per_dispatch`, class code-fork) from data-ingest/agent-tokens.txt, both down. Baseline week 202649: 2.0M cache read and 27 requests per dispatch.

@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""spec_surfaces.py: the surface checks /eng-spec runs on a saved spec before it is final.
+
+  research <task dir>                          a view, serializer or model method `02-research.md` cites that no phase
+                                               of `spec.md` places and nothing it reaches is placed
+  census <task dir> [--access] [--lock M,...]  for an access or visibility rule, the generic endpoints that pick their
+                                               model from a type field; for a lock or invariant rule on models M, the
+                                               methods of M that write a row and the copy paths in M's app
+  parity <task dir>                            for each endpoint or function a phase cites: a create handler the phase
+                                               leaves out while it changes the read side, and a serializer built with
+                                               no context
+
+A surface is placed when a phase names it or cites a line inside it, and excluded when a `What We're NOT Doing` item
+names it in backticks and gives a reason. Exit 0 clean, 1 one line per surface to place or exclude, 2 bad input.
+
+The research check reads names in any language; the code side of every check reads Python with Django and Django
+REST names (lib/python_surfaces.py), and the census and parity checks find nothing in other languages."""
+
+import argparse
+import pathlib
+import re
+import subprocess
+import sys
+
+SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib")]
+import plan_sections
+import python_surfaces
+import script_utils
+
+SPEC_NAME = "spec.md"
+RESEARCH_NAME = "02-research.md"
+EXCLUSION_HEADING = re.compile(r"^#{2,4}\s+What We're NOT Doing\s*$", re.I)
+LIST_ITEM = re.compile(r"^[-*]\s+(.*)$")
+CODE_SPAN = re.compile(r"`([^`\n]+)`")
+# A code span followed by a line citation: `name` :12, `name` (`path:12`), `name` (`:12-14`), `name` (12).
+RESEARCH_CITATION = re.compile(r"`(?P<code>[^`\n]+)`\s*(?:\(\s*`?(?:[\w./-]*:)?|:)\d+")
+IDENTIFIER = re.compile(r"^[A-Za-z_][\w.:]*")
+VIEW_NAME = re.compile(r"^[A-Z]\w*(View|ViewSet|List|Detail|Controller|Handler|Endpoint)$")
+SERIALIZER_NAME = re.compile(r"^[A-Z]\w*Serializer$")
+PATH_CITATION = re.compile(r"^(?P<path>[\w./-]+\.\w+)(?::(?P<line>\d+)(?:-\d+)?)?$")
+LINE_CITATION = re.compile(r"^:(?P<line>\d+)(?:-\d+)?$")
+CLASS_NAME = re.compile(r"^(?P<cls>[A-Z]\w*)(?:\.(?P<method>\w+))?(?:\(.*\))?$")
+ENDPOINT_SUFFIX = re.compile(r"(List|Detail|View|ViewSet|Mixin|API)+$")
+CREATE_WORDS = re.compile(r"\b(create|creates|post|upload|uploads|perform_create|add|adds)\b", re.I)
+CONTEXT_WORD = re.compile(r"\bcontext\b", re.I)
+REASON_WORDS = 3
+
+
+class InputError(Exception):
+    """A task folder or argument the checks cannot read."""
+
+
+def word_pattern(name):
+    return re.compile(rf"(?<![\w]){re.escape(name)}(?![\w])")
+
+
+class Spec:
+    """A saved spec's phase sections, the code lines each phase cites, and its exclusion items."""
+
+    def __init__(self, spec_path, index):
+        self.path = spec_path
+        self.lines = spec_path.read_text(encoding="utf-8").splitlines()
+        spans, failures = plan_sections.phase_spans(self.lines)
+        if failures:
+            failure = failures[0]
+            raise InputError(f"{spec_path}:{failure['line']}: {failure['detail']}")
+        if not spans:
+            raise InputError(f"{spec_path}: no `## Phase <n>` section")
+        self.phases = [(phase_id, self.lines[span["start"]:span["end"]]) for phase_id, span in spans]
+        self.phase_text = "\n".join(line for _, lines in self.phases for line in lines)
+        self.exclusions = self._exclusion_items()
+        self.index = index
+        self.citations = {phase_id: self._phase_citations(lines) for phase_id, lines in self.phases}
+
+    def _exclusion_items(self):
+        items = []
+        inside = False
+        for line in self.lines:
+            if script_utils.MARKDOWN_HEADING.match(line):
+                inside = bool(EXCLUSION_HEADING.match(line))
+                continue
+            item = LIST_ITEM.match(line)
+            if inside and item:
+                items.append(item.group(1))
+        return items
+
+    def _phase_citations(self, lines):
+        """(path, line, phase line text) for every line a phase cites, and (definition, text) for every class or
+        Class.method a phase names in backticks."""
+        cited = []
+        current_file = None
+        for text in lines:
+            line_file = None
+            for span in CODE_SPAN.findall(text):
+                path_match = PATH_CITATION.match(span)
+                resolved = self.index.resolve_path(path_match.group("path")) if path_match else None
+                if resolved:
+                    line_file = resolved
+                    if plan_sections.FILE_ENTRY.match(text):
+                        current_file = resolved
+                    if path_match.group("line"):
+                        cited.append((resolved, int(path_match.group("line")), text))
+                    continue
+                line_match = LINE_CITATION.match(span)
+                target = line_file or current_file
+                if line_match and target:
+                    cited.append((target, int(line_match.group("line")), text))
+                    continue
+                cited.extend((d.path, d.line, text) for d in self._named_definitions(span))
+        return cited
+
+    def _named_definitions(self, span):
+        name = CLASS_NAME.match(span)
+        if not name:
+            return []
+        classes = self.index.classes(name.group("cls"))
+        if len(classes) != 1:
+            return []
+        if not name.group("method"):
+            return classes
+        return [m for m in self.index.methods_of(classes[0]) if m.name == name.group("method")]
+
+    def placed(self, name, definitions=()):
+        """Whether a phase names the surface or cites a line inside one of its definitions."""
+        if word_pattern(name).search(self.phase_text):
+            return True
+        return any(d.path == path and d.line <= line <= d.end
+                   for cited in self.citations.values() for path, line, _ in cited for d in definitions)
+
+    def excluded(self, name):
+        pattern = word_pattern(name)
+        for item in self.exclusions:
+            named = [span for span in CODE_SPAN.findall(item) if pattern.search(span)]
+            reason = CODE_SPAN.sub("", item).split()
+            if named and len(reason) >= REASON_WORDS:
+                return True
+        return False
+
+    def settled(self, name, definitions=()):
+        return self.placed(name, definitions) or self.excluded(name)
+
+
+def research_citations(text):
+    """(name, line number) for every code span the research file cites with a line, once per name."""
+    seen = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        for match in RESEARCH_CITATION.finditer(line):
+            identifier = IDENTIFIER.match(match.group("code"))
+            if not identifier:
+                continue
+            name = re.split(r"\.|::", identifier.group(0).rstrip(".:"))[-1]
+            if name:
+                seen.setdefault(name, number)
+    return list(seen.items())
+
+
+def research_surface(index, name):
+    """The definitions a cited name resolves to that count as a view, serializer or model method, or None when it
+    resolves to none of them."""
+    found = []
+    for definition in index.by_name.get(name, []):
+        if definition.kind == "class" and (SERIALIZER_NAME.match(name) or python_surfaces.is_endpoint(definition.node)):
+            found.append(definition)
+        if definition.kind == "def" and name in index.writing_model_methods and python_surfaces.writes_rows(definition):
+            found.append(definition)
+    return found
+
+
+def check_research(spec, index, research_text):
+    problems = []
+    for name, number in research_citations(research_text):
+        if spec.settled(name):
+            continue
+        if not index.by_name.get(name):
+            if VIEW_NAME.match(name) or SERIALIZER_NAME.match(name):
+                problems.append(f"research: `{name}` ({RESEARCH_NAME}:{number}) is in no phase")
+            continue
+        definitions = research_surface(index, name)
+        reached = set().union(*(index.reach(d) for d in definitions)) if definitions else set()
+        model_calls = sorted(reached & index.writing_model_methods)
+        is_model_method = any(d.kind == "def" for d in definitions)
+        if not definitions or not (model_calls or is_model_method):
+            continue
+        if any(spec.placed(other) for other in reached):
+            continue
+        via = f", reaches {', '.join(model_calls[:4])}" if model_calls else ""
+        problems.append(f"research: `{name}` ({RESEARCH_NAME}:{number}{via}) is in no phase, "
+                        "nor is anything it reaches")
+    return problems
+
+
+def census_surfaces(index, access, lock_models):
+    """(rule, name, definitions) for every surface the rule kinds list, once per name."""
+    surfaces = {}
+    if access:
+        for cls in index.generic_endpoints():
+            surfaces.setdefault(("access", cls.name), []).append(cls)
+    for model_name in lock_models:
+        model = index.model_class(model_name)
+        if model is None:
+            raise InputError(f"--lock {model_name}: no model class of that name in a models module")
+        for method in index.methods_of(model):
+            if python_surfaces.writes_rows(method):
+                surfaces.setdefault((f"lock {model_name}", method.name), []).append(method)
+        folder = model.path.rsplit("/", 1)[0] + "/" if "/" in model.path else ""
+        for copier in index.copy_paths(folder):
+            surfaces.setdefault((f"copy {model_name}", copier.name), []).append(copier)
+    merged = {}
+    for (rule, name), definitions in surfaces.items():
+        merged.setdefault(name, (rule, definitions))
+    return [(rule, name, definitions) for name, (rule, definitions) in merged.items()]
+
+
+def check_census(spec, index, access, lock_models):
+    problems = []
+    for rule, name, definitions in census_surfaces(index, access, lock_models):
+        if spec.settled(name, definitions):
+            continue
+        bases = [base for d in definitions if d.kind == "class" for base in index.local_bases(d)]
+        if any(spec.settled(base.name, [base]) for base in bases):
+            continue
+        places = ", ".join(d.place for d in definitions[:3])
+        problems.append(f"census ({rule}): `{name}` ({places}) is in no phase")
+    return problems
+
+
+def touched_definitions(index, cited):
+    """{definition: [phase line texts]} for the innermost definition around each cited line."""
+    touched = {}
+    for path, line, text in cited:
+        definition = index.enclosing(path, line)
+        if definition is not None:
+            touched.setdefault(definition, []).append(text)
+    return touched
+
+
+def names_create_path(lines, cls):
+    stem = ENDPOINT_SUFFIX.sub("", cls.name) or cls.name
+    return any(stem.lower() in line.lower() and CREATE_WORDS.search(line) for line in lines)
+
+
+def parity_problems(index, phase_id, phase_lines, touched):
+    problems = []
+    by_class = {}
+    for definition in touched:
+        cls = index.owner_class(definition)
+        if cls is not None and definition.kind == "def":
+            by_class.setdefault(cls, set()).add(definition.name)
+    for cls, methods in by_class.items():
+        creates = python_surfaces.create_handlers(cls)
+        if not creates or not methods <= python_surfaces.READ_HANDLERS:
+            continue
+        if names_create_path(phase_lines, cls):
+            continue
+        problems.append((f"{cls.name}.{creates[0]}", f"parity: Phase {phase_id} changes `{cls.name}` "
+                         f"{', '.join(sorted(methods))} ({cls.place}) but not its create path {creates[0]}"))
+    return problems
+
+
+def context_problems(phase_id, phase_lines, touched):
+    problems = []
+    for definition, texts in touched.items():
+        if definition.kind != "def":
+            continue
+        lines = python_surfaces.serializers_without_context(definition)
+        if not lines:
+            continue
+        naming = [line for line in phase_lines if word_pattern(definition.name).search(line)] + texts
+        if any(CONTEXT_WORD.search(line) for line in naming):
+            continue
+        problems.append((definition.name, f"context: Phase {phase_id} changes `{definition.name}` "
+                         f"({definition.path}:{lines[0]}), which builds a serializer with no context"))
+    return problems
+
+
+def check_parity(spec, index):
+    problems = []
+    seen = set()
+    for phase_id, phase_lines in spec.phases:
+        touched = touched_definitions(index, spec.citations[phase_id])
+        found = parity_problems(index, phase_id, phase_lines, touched) + context_problems(phase_id, phase_lines,
+                                                                                          touched)
+        for key, problem in found:
+            if key in seen or spec.excluded(key):
+                continue
+            seen.add(key)
+            problems.append(problem)
+    return problems
+
+
+def repo_root(task_dir):
+    result = subprocess.run(["git", "-C", str(task_dir), "rev-parse", "--show-toplevel"], capture_output=True,
+                            text=True)
+    if result.returncode != 0:
+        raise InputError(f"{task_dir}: not inside a git work tree")
+    return pathlib.Path(result.stdout.strip())
+
+
+def read_task(task_dir):
+    task = pathlib.Path(task_dir)
+    spec_path = task / SPEC_NAME
+    if not spec_path.is_file():
+        raise InputError(f"{spec_path}: no such file")
+    index = python_surfaces.PythonIndex(repo_root(task))
+    for unparsed in index.unparsed:
+        print(f"not read: {unparsed}", file=sys.stderr)
+    return task, Spec(spec_path, index), index
+
+
+def run(args):
+    task, spec, index = read_task(args.task_dir)
+    if args.verb == "research":
+        research_path = task / RESEARCH_NAME
+        if not research_path.is_file():
+            raise InputError(f"{research_path}: no such file")
+        return check_research(spec, index, research_path.read_text(encoding="utf-8"))
+    if args.verb == "census":
+        lock_models = [name.strip() for name in (args.lock or "").split(",") if name.strip()]
+        if not args.access and not lock_models:
+            raise InputError("census needs --access, --lock <Model,...> or both")
+        return check_census(spec, index, args.access, lock_models)
+    return check_parity(spec, index)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("verb", choices=("research", "census", "parity"))
+    parser.add_argument("task_dir")
+    parser.add_argument("--access", action="store_true", help="census: the ticket has an access or visibility rule")
+    parser.add_argument("--lock", help="census: models a lock or invariant rule guards, comma-separated")
+    args = parser.parse_args(argv)
+    try:
+        problems = run(args)
+    except InputError as error:
+        print(f"spec_surfaces: {error}", file=sys.stderr)
+        return 2
+    for problem in problems:
+        print(problem)
+    if problems:
+        print(f"{len(problems)} to place in a phase, or to exclude under What We're NOT Doing as "
+              "- `<name>`: <reason>; then rerun")
+        return 1
+    print(f"{args.verb}: clean")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

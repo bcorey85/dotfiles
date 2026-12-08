@@ -240,6 +240,8 @@ def resolve_inputs(repo, target):
     try:
         mode, ticket_path, plan_path = resolve_files(top, target)
         return read_criteria(top, mode, ticket_path, plan_path)
+    except plan_format.NoCriteriaHeadingError as error:
+        raise CriteriaError(f"{error}; {plan_format.draft_criteria_step(ticket_path)}") from error
     except plan_format.PlanFormatError as error:
         raise CriteriaError(str(error)) from error
 

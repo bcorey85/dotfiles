@@ -13,16 +13,20 @@
 #
 # usage: resolve-task-dir.sh [<path-or-ticket>]
 #        resolve-task-dir.sh --home <slug>
+#        resolve-task-dir.sh --branch-home
 #   <path>    existing directory -> used directly
 #   <ticket>  e.g. ABC-400 (case-insensitive) -> glob docs/plans/ABC-400-*/
 #             (task dir), then the same under docs/eng-specs and the git-dir root,
 #             else docs/plans/ABC-400*.md (legacy flat plan)
-#   (empty)   infer ticket from the current branch name (TICKET-NUM-prefix)
+#   (empty)   infer ticket from the current branch name (TICKET-NUM-prefix); a branch with no ticket prefix
+#             resolves the folder --branch-home names when it exists
 #   --home    <slug> is non-empty, not '.' or '..', no '/'.
 #             Prints, ABSOLUTE, where a new plan folder for <slug> goes: <top>/docs/plans/<slug>
 #             when the repo top level has a docs/plans directory, or git ignores docs/plans/<slug>,
 #             else <git dir>/claude-plans/<slug>.
 #             Outside a git repo: $PWD/docs/plans/<slug> when ./docs/plans exists, else exit 2
+#   --branch-home  --home for the current branch: its ticket prefix, else the branch name with each '/' as '-'.
+#             Exit 4 on a detached HEAD or outside a git repo.
 #
 # exit 0: exactly one task DIRECTORY match, printed on stdout. The plan inside
 #         it is plan.md (spec.md in older folders); the ticket is 00-ticket.md. (--home: the path.)
@@ -55,6 +59,30 @@ git_dir=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
 plans_root=""
 if [ -n "$git_dir" ]; then
   plans_root="$git_dir/claude-plans"
+fi
+
+# The --branch-home slug of the current branch; prints nothing on a detached HEAD or outside a git repo.
+branch_slug() {
+  local branch key
+  branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+  if [ -z "$branch" ] || [ "$branch" = "HEAD" ]; then
+    return 0
+  fi
+  key=$(printf '%s' "$branch" | grep -oE '^[a-zA-Z]+-[0-9]+' | tr '[:lower:]' '[:upper:]' || true)
+  if [ -n "$key" ]; then
+    printf '%s' "$key"
+    return 0
+  fi
+  printf '%s' "${branch//\//-}"
+}
+
+if [ "${1:-}" = "--branch-home" ]; then
+  slug=$(branch_slug)
+  if [ -z "$slug" ]; then
+    echo "no branch: --branch-home needs a checked-out branch" >&2
+    exit 4
+  fi
+  set -- --home "$slug"
 fi
 
 if [ "${1:-}" = "--home" ]; then
@@ -95,6 +123,17 @@ if printf '%s' "$arg" | grep -qE '^[A-Za-z]+-[0-9]+$'; then
   ticket=$(printf '%s' "$arg" | tr '[:lower:]' '[:upper:]')
 else
   ticket=$(git rev-parse --abbrev-ref HEAD 2>/dev/null | grep -oE '^[a-zA-Z]+-[0-9]+' | tr '[:lower:]' '[:upper:]' || true)
+fi
+
+if [ -z "$ticket" ] && [ -z "$arg" ]; then
+  slug=$(branch_slug)
+  if [ -n "$slug" ]; then
+    branch_globs=("$specs/$slug/")
+    if [ -n "$plans_root" ]; then
+      branch_globs+=("$plans_root/$slug/")
+    fi
+    print_dir_matches "${branch_globs[@]}"
+  fi
 fi
 
 if [ -z "$ticket" ]; then

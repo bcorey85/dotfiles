@@ -474,9 +474,19 @@ def resolved_base(repo, base):
 
 
 def launch_plan(repo, given):
-    """The plan path relative to the repo root, or '' for no plan."""
+    """The plan path relative to the repo root, or '' for no plan. A plan folder gives its plan file, and a folder
+    with none (a ticket-only task dir) gives no plan."""
     if not given:
         return ""
+    folder = repo / given
+    if folder.is_dir():
+        try:
+            plan_file = plan_format.find_plan_in_dir(folder)
+        except plan_format.PlanFormatError as error:
+            raise LaunchError(f"--plan {given}: {error}") from error
+        if plan_file is None:
+            return ""
+        given = plan_file
     relative = script_utils.repo_relative(repo, given)
     if relative is None or not (repo / relative).is_file():
         raise LaunchError(f"--plan {given} is not a file inside the repo {repo}")

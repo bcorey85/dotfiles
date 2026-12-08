@@ -30,7 +30,7 @@ plus two branch hygiene checks on `<base>...HEAD`: (a) grep branch-touched doc f
 
 The ticket's ACs are always in scope, plan or no plan. Never check them yourself in place of plan-verifier.
 
-For a ticket-only run with no task dir: GitHub issues go to `python3 ~/.claude/scripts/tools/queue_ticket.py <task dir>/00-ticket.md <issue>...`; any other ticket is fetched per `~/.claude/skills/_shared/jira-ticket.md` into `<task dir>/00-ticket.md`.
+For a ticket-only run with no task dir: GitHub issues go to `python3 ~/.claude/scripts/tools/queue_ticket.py <issue>...`, each issue as its url or `owner/name#n`; any other ticket is fetched per `~/.claude/skills/_shared/jira-ticket.md` into `00-ticket.md` in the folder `bash ~/.claude/scripts/tools/resolve-task-dir.sh --branch-home` prints. That folder is the task dir, and `--criteria ''` finds it. When `queue_ticket.py` says the issues hold no criteria, do the step it names before Step 2.
 
 ## Step 2: two reviewers in parallel
 

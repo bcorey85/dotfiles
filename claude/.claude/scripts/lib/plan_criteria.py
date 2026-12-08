@@ -197,6 +197,13 @@ def parse_criteria_file(text, name=CRITERIA_FILE_NAME):
     return entries, manual_entries
 
 
+def draft_criteria_step(ticket_path):
+    """The step that gives a ticket with no criteria heading its criteria: spec-criteria drafts the file beside it."""
+    folder = pathlib.Path(ticket_path).parent
+    return (f"dispatch the `spec-criteria` agent with {ticket_path} and the task dir {folder} (no plan) to write "
+            f"{folder / CRITERIA_FILE_NAME}, then pass {folder} as the criteria")
+
+
 def no_criteria_message(name):
     return f"{name} exists but holds no `- **ACn** — text` lines"
 

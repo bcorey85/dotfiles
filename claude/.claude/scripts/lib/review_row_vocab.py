@@ -1,5 +1,5 @@
-"""review_row_vocab.py: the allowed values of a review finding's level, rule_id and class, and of a row's lane and
-scope. Imports only review_scope_names, the owner of the scope words.
+"""review_row_vocab.py: the allowed values of a review finding's level, rule_id and class, the lanes and scopes a
+review loop takes, and the result words of its rows. Imports only review_scope_names, the owner of the scope words.
 Owner of the review-row vocabulary. Import it; never list these values again.
 
   review_row_vocab.py check KEY=VALUE ...   exit 0 when every value is valid, else 1 with one stderr line per bad field
@@ -30,6 +30,11 @@ RULE_ID_FORM = "<source>:M<n>, <source>:S<n> or <source>:N"
 LANES = ("eng-spec", "code", "verify", "stage", "test-audit", "none")
 
 SCOPES = (SCOPE_PHASE, SCOPE_BRANCH_EXIT, SCOPE_STANDALONE)
+
+RESULT_NEEDS_CHANGES = "NEEDS CHANGES"
+RESULT_PASS_WITH_WARNINGS = "PASS WITH WARNINGS"
+RESULT_PASS = "PASS"
+RESULT_NOT_DISPATCHED = "NOT DISPATCHED"
 
 LEVEL_KEY = "level"
 RULE_ID_KEY = "rule_id"

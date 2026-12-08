@@ -6,7 +6,8 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
 
   start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
           [--plan PATH --phase N] [--lane LANE --scope SCOPE]   a lane opts the loop in to writing its rows
-          [--seeded-findings-follow]   an empty diff writes no metrics row yet: `record --seeded` reopens the loop
+          [--seeded-findings-follow]   an empty diff writes no metrics row at start; the `record --seeded` that
+          follows writes it, or reopens the loop when a seeded finding is actionable
   set-notes --state FILE --notes TEXT      replace the saved run notes (a resumed run's new feedback)
   record  --state FILE --in FINDINGS_JSON [--seeded]   seeded findings get no finding or run rows
   rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT] [--decided-by user|session]

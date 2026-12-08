@@ -16,20 +16,15 @@ import sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
 import review_core
 import review_loop_plan
+import review_row_logger
 import review_row_vocab
-import script_utils
 
 LOGGER_TIMEOUT_SECONDS = 60
-LOG_TAIL_CHARACTERS = 300
 FIX_DISPOSITION = "fix"
 ASK_DISPOSITION = "ask"
 NIT_DISPOSITION = "nit"
 NOT_ACTIONED = "none"
 ROUND_SOURCE = "round"
-RESULT_NEEDS_CHANGES = "NEEDS CHANGES"
-RESULT_PASS_WITH_WARNINGS = "PASS WITH WARNINGS"
-RESULT_PASS = "PASS"
-RESULT_NOT_DISPATCHED = "NOT DISPATCHED"
 STRICT_WORD = "strict=1"
 
 
@@ -90,10 +85,10 @@ def worst_result(entries):
     """The worst disposition among the entries: NEEDS CHANGES for a fix or an ask, PASS WITH WARNINGS for nits only."""
     dispositions = {disposition_of(entry) for entry in entries}
     if dispositions & {FIX_DISPOSITION, ASK_DISPOSITION}:
-        return RESULT_NEEDS_CHANGES
+        return review_row_vocab.RESULT_NEEDS_CHANGES
     if dispositions:
-        return RESULT_PASS_WITH_WARNINGS
-    return RESULT_PASS
+        return review_row_vocab.RESULT_PASS_WITH_WARNINGS
+    return review_row_vocab.RESULT_PASS
 
 
 def lane_words(state):
@@ -140,7 +135,7 @@ def metrics_args(state):
     entries = state["findings"]
     result = worst_result(entries)
     if state.get("done_reason") == review_core.EMPTY_DIFF:
-        result = RESULT_NOT_DISPATCHED
+        result = review_row_vocab.RESULT_NOT_DISPATCHED
     levels = {level: count_where(entries, lambda entry, wanted=level: entry.get("level") == wanted)
               for level in review_row_vocab.LEVELS}
     return [
@@ -163,25 +158,12 @@ def metrics_args(state):
 
 
 def send_row(argv, repo, kind):
-    """True when the logger exited 0, else False after one stderr line naming the row kind and the end of its output."""
-    try:
-        code, output = script_utils.run_command(argv, cwd=repo, timeout=LOGGER_TIMEOUT_SECONDS)
-    except OSError as error:
-        print(f"review_core: {kind} row not logged: {error}", file=sys.stderr)
-        return False
-    if code == 0:
+    """True when the logger exited 0, else False after one stderr line naming the row kind and the failure."""
+    failure = review_row_logger.call_logger(argv, repo, timeout=LOGGER_TIMEOUT_SECONDS)
+    if failure is None:
         return True
-    tail = script_utils.one_line(output[-LOG_TAIL_CHARACTERS:], LOG_TAIL_CHARACTERS)
-    print(f"review_core: {kind} row not logged: {tail or f'exit {code}'}", file=sys.stderr)
+    print(f"review_core: {kind} row not logged: {failure}", file=sys.stderr)
     return False
-
-
-def finding_logger():
-    return script_utils.toolkit_script("LOG_REVIEW_FINDING_SCRIPT", "skills/review/log-review-finding")
-
-
-def metrics_logger():
-    return script_utils.toolkit_script("LOG_REVIEW_METRICS_SCRIPT", "skills/review/log-review-metrics")
 
 
 def write_finding_rows(state):
@@ -196,7 +178,7 @@ def write_finding_rows(state):
         if fields == entry.get("row_logged"):
             continue
         words = [f"{name}={value}" for name, value in fields.items()]
-        argv = ["bash", finding_logger(), "kind=finding", *words, STRICT_WORD]
+        argv = ["bash", review_row_logger.finding_logger(), "kind=finding", *words, STRICT_WORD]
         if send_row(argv, state["repo"], "finding"):
             entry["row_logged"] = fields
 
@@ -207,14 +189,14 @@ def write_run_rows(state, reviewed_round):
         return
     outcomes = []
     for role in state["reviewers"]:
-        argv = ["bash", finding_logger(), *run_row_args(state, role), STRICT_WORD]
+        argv = ["bash", review_row_logger.finding_logger(), *run_row_args(state, role), STRICT_WORD]
         outcomes.append(send_row(argv, state["repo"], "run"))
     if all(outcomes):
         rows["run_rounds_logged"].append(reviewed_round)
 
 
 def write_metrics_row(state):
-    argv = ["bash", metrics_logger(), *metrics_args(state), STRICT_WORD]
+    argv = ["bash", review_row_logger.metrics_logger(), *metrics_args(state), STRICT_WORD]
     if send_row(argv, state["repo"], "metrics"):
         state["rows"]["metrics_logged"] = True
 

@@ -12,7 +12,7 @@ watches: []
 test: "tests/scripts/test_review_driver.py"
 asked: "2026-12-07: finding rows log the severity-core level and rule id (agent-evals #267); user ruling the same day that agent-ledger is deprecated and rows go to the local file"
 proof: []
-unmeasured: "Pending until the branch ends: the real review run whose rows show level and rule_id, and an ask carrying a level."
+unmeasured: "The agent-evals work intake (work_rows.py --by level) over rows from a work repo: no work-repo loop has run on this toolkit yet."
 ---
 
 ## Change
@@ -31,7 +31,7 @@ user request: agent-evals #267, with the rulings in the plan folder's decision l
 
 ## Result
 
-Filled at branch end.
+The branch's own /close-branch review (lane verify, scope branch-exit, 2026-12-08 03:12-03:22Z) wrote graded rows to `~/.claude/review-findings.jsonl`: every finding row carries level and rule_id, including two asks (`disposition=ask`, `level=should-fix`, `rule_id` core:S2 and smell:S2) with `ask_outcome` and `ask_decided_by=session`; one run row per reviewer per round; and one metrics row per loop with `level_must_fix`, `level_should_fix` and `level_nit`. `work_rows.py --by level` reads the field as given; it counts rows, not findings.
 
 ## Watch
 

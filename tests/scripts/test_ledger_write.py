@@ -2,7 +2,8 @@
 
 Each writer appends its row to the jsonl file its type used before the ledger, with date, schema_version,
 repo and session added, and prints one stderr line. With the ledger present the row goes to the ledger
-and no file is written. Every case runs in a temp git repo with HOME set to a temp dir.
+and no file is written, except the review_finding, review_run and review_metrics rows, which always go to
+their local file. Every case runs in a temp git repo with HOME set to a temp dir.
 
 Script location: LEDGER_WRITE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/ledger-write.
 """

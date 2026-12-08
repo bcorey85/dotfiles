@@ -5,12 +5,12 @@ title: "code runs a phase's handoff steps through code_phase.py"
 description: "One step script, code_phase.py, runs /code's phase start, coder gate, packet, coder wait, review start and wait, result route, change-file check and tick, so the code-fork spends two calls per phase on them instead of about nine turns."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-08T07:48:46-06:00"}
 seq: 3
-kind: "user-rule"
+kind: "step-removal"
 components: ["agent/code-fork", "skill/code", "script/code-wait", "script/code-phase"]
-evidence: ["transcript read", "work logs", "user rule"]
+evidence: ["transcript read", "work logs", "bench run", "user rule"]
 watches: ["code-fork-handoff-cache-read", "code-fork-handoff-responses"]
 test: ""
-asked: "2026-12-08: script the /code coder-to-review handoff; a cut of about 20 percent is worth shipping, measured after ship by the work watch"
+proof: ["2026-12-08-scripting-the-code-phase-handoff-cuts-code-fork"]
 ---
 
 ## Change
@@ -27,7 +27,10 @@ Transcript read of 114 home code-forks since 2026-12-01 and the 33 forks of rawk
 
 ## Result
 
-Bench pending: one run per arm on rawkit WH-200 phases 0-1, A at 1a2eecd65, B at this change.
+rawkit WH-200, n=1 per arm. Phase 0: code-fork turns 48 to 30, handoff turns 21 to 14, code-fork cache read 1.26M to
+0.85M. Phase 1 does not compare (B stopped once on an environment check and resumed; A did not stop): 16 to 21 turns.
+Both arms ticked both phases with the same environment test failures. The user ruled 2026-12-08 that a cut near 20% is
+worth shipping; the watch reads the real cut.
 
 ## Watch
 

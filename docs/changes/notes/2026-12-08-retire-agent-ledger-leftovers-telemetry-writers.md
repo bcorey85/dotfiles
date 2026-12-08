@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-The telemetry writers (`ledger-write`, `log-escape`, `log-scan`, `log-spec-run`, the review log writers) write only to their local jsonl files. `log-escape-check`, `log-review-check`, `_ledger.sh` and `fake_ledger.py` are deleted with their tests. `agent-cost` drops its SPEND section. `ledger_deferred.py` is renamed `deferred_findings`. The writers no longer pass `--local`, and `ledger-write` no longer accepts it. `/audit review` reads the eng-spec escape count from review-escapes.jsonl.
+The telemetry writers (`ledger-write`, `log-escape`, `log-scan`, `log-spec-run`, the review log writers) write only to their local jsonl files. `log-escape-check`, `log-review-check`, `_ledger.sh` and `fake_ledger.py` are deleted with their tests. `agent-cost` drops its SPEND section. `ledger_deferred.py` is renamed `deferred_findings`. The writers no longer pass `--local`, and `ledger-write` no longer accepts it; `ledger-write --local-path <type>` still prints a type's file for the audit lanes. `/audit review` reads the eng-spec escape count from review-escapes.jsonl.
 
 ## Evidence
 

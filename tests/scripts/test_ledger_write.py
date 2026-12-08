@@ -224,8 +224,28 @@ class LedgerWriteTest(unittest.TestCase):
         self.assertIn("could not append", done.stderr)
         self.assertIn("row dropped", done.stderr)
 
+    def test_local_path_prints_the_home_file_and_writes_nothing(self):
+        done = self.run_script(LEDGER_WRITE, ["--local-path", "escape_text"])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout, f"{self.home}/.claude/escape-text.jsonl\n")
+        self.assertFalse((self.home / ".claude").exists(), "the verb wrote a file")
+
+    def test_local_path_prints_the_file_override_when_set(self):
+        override_path = self.temp_root / "override.jsonl"
+        done = self.run_script(
+            LEDGER_WRITE, ["--local-path", "escape_text"], extra_env={"ESCAPE_TEXT_FILE": str(override_path)}
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout, f"{override_path}\n")
+
+    def test_local_path_exits_1_with_no_output_for_an_unknown_type_or_an_unset_home(self):
+        unknown_type = self.run_script(LEDGER_WRITE, ["--local-path", "bogus"])
+        self.assertEqual((unknown_type.returncode, unknown_type.stdout), (1, ""))
+        no_home = self.run_script(LEDGER_WRITE, ["--local-path", "escape_text"], home_set=False)
+        self.assertEqual((no_home.returncode, no_home.stdout), (1, ""))
+
     def test_a_call_with_no_type_prints_a_usage_error_and_exits_2(self):
-        for args in (["--strict"], []):
+        for args in (["--local-path"], ["--strict"], []):
             with self.subTest(args=args):
                 done = self.run_script(LEDGER_WRITE, args)
                 self.assertEqual(done.returncode, 2, done.stderr)

@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-`agents/plan-verifier.md` Job 2's Automated Verification block now names one command, `criteria_dry_run.py <plan> --repo <repo>` on the dispatch's plan file, and maps its output: `GREEN` passes; `RED`, `BROKEN`, `ENV`, `UNPARSED`, `SKIPPED`, a `FLAG`, a listed command with no `CHECK` line or any other output fails; `CLOSING` is not run. It forbids hand batching and a pass without a `CHECK` line. The scope table and the `failed-check` evidence rule match, and the opencode port carries the same rule.
+`agents/plan-verifier.md` Job 2's Automated Verification block now names one command, `criteria_dry_run.py <plan> --repo <repo>` on the dispatch's plan file, and maps its output: `GREEN` passes; `RED`, `BROKEN`, `ENV`, `UNPARSED`, `SKIPPED`, a `FLAG` or any other output fails; `CLOSING` is not run. Items tagged N/A, none, CI-verified or human-only are not checks, and the verifier runs each Agent-run item itself. Any other listed command with no `CHECK` line fails. It forbids hand batching of the script's commands and a pass for one without a `CHECK` line. The scope table and the `failed-check` evidence rule match, and the opencode port carries the same rule.
 
 ## Evidence
 

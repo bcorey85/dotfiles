@@ -79,9 +79,12 @@ Run them all in one call: `python3 ~/.claude/scripts/tools/criteria_dry_run.py <
 is the dispatch's `plan:` path (run it in the background past 2 minutes and wait for it). A `CHECK` line for a command
 that ran carries the real `rc=`. `GREEN` is a pass; `RED`, `BROKEN`, `ENV`, `UNPARSED`, `SKIPPED` or a `FLAG` line under
 it is a failed check; `CLOSING` lines are not run. The script exits 1 whenever any check is GREEN, so its exit
-code says nothing at branch end: read only the lines. A listed command with no `CHECK` line is a failed check, and so is
-any other output, such as a format error or a traceback. Never batch the commands by hand, and never call a check passed
-without its `CHECK` line. Do not fix anything that fails.
+code says nothing at branch end: read only the lines.
+
+An item tagged N/A, none, CI-verified or human-only is not a check. Run each Agent-run item yourself, as its text says,
+and record pass or fail with its `rc=` and output. Any other listed command with no `CHECK` line is a failed check, and
+so is any other output of the script, such as a format error or a traceback. Never batch the script's commands by hand,
+and never call one passed without its `CHECK` line. Do not fix anything that fails.
 
 ### Manual Verification — drive what a terminal can, tag the rest
 

@@ -541,17 +541,11 @@ def run_commands(gate, budget_seconds=None):
 
 
 def run_commands_restoring(gate, budget_seconds):
-    # (run_commands' result, the tracked files the run deleted and the gate put back). A file clean before the run and
-    # gone after it was deleted by a test command; a file the coder had changed is never touched.
+    # (run_commands' result, the tracked files the run deleted and the gate put back).
     before = worktree_snapshot.take(gate["repoRoot"])
     run = run_commands(gate, budget_seconds)
-    changed, _rewrote_edited, _created = worktree_snapshot.changes_since(before)
-    root = gate["repoRoot"]
-    deleted = [path for path in changed if not os.path.lexists(os.path.join(root, path))]
-    if deleted:
-        script_utils.run_or_raise(["git", "checkout", "--", *deleted], script_utils.GitCallError, cwd=root,
-                                  check=True)
-    return run, deleted
+    restored = worktree_snapshot.restore_deleted(before)
+    return run, restored
 
 
 def restored_note(coder):

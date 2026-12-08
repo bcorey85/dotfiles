@@ -14,7 +14,7 @@ test: "tests/scripts/test_coder_gate.py::CoderGateEnvironmentTests.test_a_tracke
 
 ## Change
 
-`gate_env.repo_check_env` gives the environment a repo's check commands run in: the personal gate-env file and the plans' variables, the caller's overrides, then `check_env`. The coder gate (the stored `--env` as overrides), full_check.py, criteria_dry_run.py and gate_commands.py call it. The move of /code onto review_driver had dropped the personal file from the gate and the full check. The coder gate also snapshots the work tree before its commands run; a tracked file clean before and gone after is checked out from the index, and the hand-back stamp, the denial or the finish output names it.
+`gate_env.repo_check_env` gives the environment a repo's check commands run in: the personal gate-env file and the plans' variables, the caller's overrides, then `check_env`. The coder gate (the stored `--env` as overrides), full_check.py, criteria_dry_run.py and gate_commands.py call it. The move of /code onto review_driver had dropped the personal file from the gate and the full check. The coder gate also snapshots the work tree before its commands run; a tracked file clean before and gone after is checked out from the index with literal pathspecs (`worktree_snapshot.restore_deleted`), and the hand-back stamp, the denial or the finish output names it.
 
 ## Evidence
 

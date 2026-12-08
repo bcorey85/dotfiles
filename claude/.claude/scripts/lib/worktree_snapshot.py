@@ -1,5 +1,6 @@
 """The working-tree state of a git repo before and after a command, and the report of what the command changed: a
-tracked file it rewrote and a file it created are named, and both stay as they are. Any repo, any command."""
+tracked file it rewrote and a file it created are named, and both stay as they are; restore_deleted puts back the
+clean tracked files it deleted. Any repo, any command."""
 import hashlib
 import os
 import pathlib
@@ -164,3 +165,18 @@ def changes_since(before):
     rewrote_edited = [path for path, saved_hash in before["hashes"].items() if file_hash(root, path) != saved_hash]
     created = [path for path, code in after.items() if code == UNTRACKED and path not in before["codes"]]
     return sorted(changed), sorted(rewrote_edited), sorted(created)
+
+
+def restore_deleted(before):
+    """Put back from the index each tracked file that was clean at `before` (from take) and is gone now, and return
+    those paths. A file that was already dirty or deleted at `before` is never touched."""
+    changed, _rewrote_edited, _created = changes_since(before)
+    if not changed:
+        return []
+
+    root = before["root"]
+    deleted = [path for path in changed if not os.path.lexists(root / path)]
+    if deleted:
+        # Literal pathspecs: a name holding `*` or `[` would otherwise also match, and reset, other files.
+        run_or_raise(["git", "--literal-pathspecs", "checkout", "--", *deleted], GitCallError, cwd=root, check=True)
+    return deleted

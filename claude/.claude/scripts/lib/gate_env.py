@@ -1,6 +1,6 @@
 """The environment variables a repo's gate commands need: the plans' `NAME=value` words and the ones a personal
-per-repo file lists. `repo_check_env` owns the environment the coder gate, full_check.py, criteria_dry_run.py and
-gate_commands.py run a repo's check commands in: those variables, then `check_env` (the pyenv pin and pnpm PATH).
+per-repo file lists. `repo_check_env` owns the environment a repo's check commands run in: those variables, then
+`check_env` (the pyenv pin and pnpm PATH).
 The linters of lib/format_files.py run in the caller's own environment.
 
 The personal file is `~/.claude/gate-env.json` (the file `CLAUDE_GATE_ENV_FILE` names instead, when set), shaped
@@ -125,8 +125,8 @@ def _apply_pnpm_path(repo, environment):
 
 
 def check_env(repo, env=None):
-    """The full environment the coder gate, full_check.py, criteria_dry_run.py and gate_commands.project_python_runner
-    run a check command of `repo` in: `env` (default `os.environ`) as a new dict. The repo's Python pin is the
+    """The pyenv and pnpm step of `repo_check_env`, also called alone by gate_commands.project_python_runner: `env`
+    (default `os.environ`) as a new dict. The repo's Python pin is the
     nearest `.python-version` from `repo` up to the top of its work tree, else the main checkout's. When only the
     main checkout pins a version, PYENV_VERSION is that file's first non-empty line, unless `env` already sets
     PYENV_VERSION, which wins as in pyenv's own order. With a pin, `$PYENV_ROOT/shims` (default `~/.pyenv/shims`)

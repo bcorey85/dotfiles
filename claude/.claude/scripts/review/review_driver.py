@@ -25,6 +25,7 @@ import full_check_base
 import full_check_receipt
 import harness_call
 import merge_free_base
+import notes_paths
 import plan_format
 import review_core
 import review_credit
@@ -33,6 +34,7 @@ import review_row_vocab
 import round_cap_coverage
 import script_utils
 import session_registry
+import stray_guard
 import verifier_rows
 import worktree_snapshot
 from harness_call import invoke_harness
@@ -369,8 +371,22 @@ def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
     return CREDIT_RECORDED
 
 
+def moved_credit_paths(repo, saved_tree, now_tree):
+    """The paths that differ between the two trees and count for review credit."""
+    notes_entries = notes_paths.reported_notes_list(repo, "review-credit")
+    moved = []
+    for path in stray_guard.changed_paths(repo, saved_tree, now_tree):
+        if any(script_utils.path_is_under(path, prefix) for prefix in review_credit.DEFAULT_EXCLUDE_PREFIXES):
+            continue
+        if notes_paths.is_notes_path(path, notes_entries):
+            continue
+        moved.append(path)
+    return moved
+
+
 def refuse_moved_done_state(repo, state_path):
-    """A LaunchError when the saved run ended done on a credited reason and the work tree has moved since."""
+    """A LaunchError when the saved run ended done on a credited reason and a path that counts for credit has
+    changed since."""
     state = review_core.load_state(state_path)
     reason = state.get("done_reason")
     if state["phase"] != "done" or reason not in CREDITED_REASONS:
@@ -379,11 +395,15 @@ def refuse_moved_done_state(repo, state_path):
     # The round cap ends after a verified fix pass that no later round reviews.
     if reason == review_core.MAX_ROUNDS_REACHED:
         creditable.add(state.get("accepted_tree"))
-    if worktree_snapshot.work_tree_tree(repo) in creditable:
-        return
-    raise LaunchError(
-        f"the saved run ended done on a tree that is not the work tree's. Start a review without --resume: {state_path}"
-    )
+    now_tree = worktree_snapshot.work_tree_tree(repo)
+    refusal = f"Start a review without --resume: {state_path}"
+    try:
+        for saved_tree in filter(None, creditable):
+            if not moved_credit_paths(repo, saved_tree, now_tree):
+                return
+    except script_utils.GitCallError as error:
+        raise LaunchError(f"the saved run's tree cannot be compared ({error}). {refusal}") from error
+    raise LaunchError(f"the saved run ended done on code that is not the work tree's. {refusal}")
 
 
 def criteria_inputs(repo, target):

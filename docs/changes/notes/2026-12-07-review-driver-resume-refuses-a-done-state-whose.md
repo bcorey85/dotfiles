@@ -14,7 +14,7 @@ test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest.test_
 
 ## Change
 
-review_driver `--resume` on a state in phase `done` with a credited ending now checks the work tree before any driver step. When the tree is not `review_tree` (at the round cap, `review_tree` or `accepted_tree`), it exits 2 with "Start a review without --resume" and writes no credit. Other endings, a resume after `review_core.py rule`, and an unchanged tree still work.
+review_driver `--resume` on a state in phase `done` with a credited ending now checks the work tree before any driver step. When a path that counts for review credit differs from `review_tree` (at the round cap, from both `review_tree` and `accepted_tree`), it exits 2 with "Start a review without --resume" and writes no credit. Other endings, a resume after `review_core.py rule`, an unchanged tree, and a change only to notes paths or `docs/changes/` still work.
 
 ## Evidence
 
@@ -22,7 +22,7 @@ incident: a resume of a done state credited a tree that no review round had seen
 
 ## Result
 
-The test resumes a done state after the tree moved: exit 2, empty stdout, the refusal on stderr.
+The test resumes a done state after a change note (credited), then after a code change: exit 2, empty stdout, the refusal on stderr.
 
 ## Watch
 

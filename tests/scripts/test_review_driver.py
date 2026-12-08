@@ -403,6 +403,11 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         env = self.scripted_env(root, FAKE_FINDINGS="[]")
         receipt_repo.plant_receipt(repo)
         self.assertEqual(json.loads(self.run_driver(root, repo, env).stdout)["credit"], "recorded")
+        os.makedirs(os.path.join(repo, "docs", "changes"))
+        write_text(os.path.join(repo, "docs", "changes", "note.md"), "A note.\n")
+        noted = self.run_driver(root, repo, env, "--resume")
+        self.assertEqual(noted.returncode, 0, noted.stderr)
+        self.assertEqual(json.loads(noted.stdout)["credit"], "recorded")
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
 
         proc = self.run_driver(root, repo, env, "--resume")

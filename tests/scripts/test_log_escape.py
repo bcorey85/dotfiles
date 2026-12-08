@@ -91,17 +91,27 @@ class LogEscapeTest(unittest.TestCase):
         self.assertNotIn("desc", row)
         self.assertNotIn("scan_flagged", row)
 
-    def test_level_and_rule_id_reach_the_row_and_the_local_file_when_the_ledger_refuses_them(self):
-        done = self.run_escape(*VALID_ARGS, "level=must-fix", "rule_id=core:M3")
+    def test_level_and_rule_id_reach_the_row_and_a_ledger_that_refuses_them_gets_the_row_without_them(self):
+        done = self.run_escape(*VALID_ARGS, "level=must-fix", "rule_id=core:M3", env=self.text_env())
         self.assertEqual(done.returncode, 0, done.stderr)
         sent = self.escape_rows()[0]
         self.assertEqual((sent["level"], sent["rule_id"]), ("must-fix", "core:M3"))
 
         refused = self.run_escape(*VALID_ARGS, "level=nit", "rule_id=core:N",
-                                  env=self.environment(FAKE_LEDGER_UNKNOWN_FIELDS="level,rule_id"))
+                                  env=self.text_env(FAKE_LEDGER_UNKNOWN_FIELDS="level,rule_id"))
         self.assertEqual(refused.returncode, 0, refused.stderr)
-        (kept,) = self.local_rows()
+        resent = self.escape_rows()[1]
+        self.assertNotIn("level", resent)
+        self.assertNotIn("rule_id", resent)
+        kept = self.text_rows()[1]
         self.assertEqual((kept["level"], kept["rule_id"]), ("nit", "core:N"))
+
+    def test_a_refused_key_that_only_starts_with_a_droppable_field_name_does_not_loop(self):
+        env = self.environment(FAKE_LEDGER_UNKNOWN_FIELDS="levels")
+        done = subprocess.run(["bash", str(SCRIPT), *VALID_ARGS, "levels=x"], cwd=self.repo, env=env,
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("field_unknown levels", done.stderr)
 
     def test_a_level_or_rule_id_off_the_ladder_is_refused_and_writes_no_row(self):
         for bad in ("level=high", "rule_id=core:X9"):

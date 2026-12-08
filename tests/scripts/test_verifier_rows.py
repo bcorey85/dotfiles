@@ -889,6 +889,14 @@ class LogRowsTest(RowsBase):
         self.assertNotIn("level", ungraded)
         self.assertNotIn("rule_id", ungraded)
 
+    def test_a_graded_gap_sent_as_split_labels_logs_its_level_and_rule_id(self):
+        self.log(self.built({**done_row("AC2"), "item": "AC2a: first half"},
+                            {**done_row("AC2"), "item": "AC2b: second half", "verdict": "missing",
+                             "file": "src/f2.py", "line": 2, "level": "must-fix", "rule_id": "core:M4"}))
+
+        (finding,) = fake_ledger.local_rows(self.ledger_env)[1:]
+        self.assertEqual(("must-fix", "core:M4"), (finding.get("level"), finding.get("rule_id")))
+
     def test_a_clean_run_logs_a_pass_row_and_no_finding(self):
         self.log(self.built())
 

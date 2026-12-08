@@ -16,9 +16,10 @@ import sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import review_core
 import script_utils
+from review_row_vocab import LEVEL_KEY, RULE_ID_KEY, field_problem
 
 ESCAPE_KEYS = ("file", "class", "gate_missed", "guard", "desc")
-GRADE_KEYS = ("level", "rule_id")
+GRADE_KEYS = (LEVEL_KEY, RULE_ID_KEY)
 LEGACY_SEVERITY_KEY = "severity"
 LOG_ESCAPE = pathlib.Path(__file__).resolve().parents[1] / "telemetry" / "log-escape"
 DEFAULT_ESCAPE_LANE = "code"
@@ -40,6 +41,12 @@ def escape_spec(spec):
     extra = sorted(set(fields) - {*ESCAPE_KEYS, *GRADE_KEYS, LEGACY_SEVERITY_KEY, "lane"})
     if extra:
         raise argparse.ArgumentTypeError(f"--escape has unknown keys: {', '.join(extra)}")
+    for key in GRADE_KEYS:
+        if not fields.get(key):
+            continue
+        problem = field_problem(key, fields[key])
+        if problem:
+            raise argparse.ArgumentTypeError(f"--escape {spec!r}: {problem}")
     return fields
 
 

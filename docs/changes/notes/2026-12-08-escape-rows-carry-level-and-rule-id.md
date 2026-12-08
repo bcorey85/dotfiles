@@ -9,12 +9,12 @@ kind: "fix"
 components: ["script/log-escape", "script/fix-loop-end", "skill/escape"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_log_escape.py::LogEscapeTest::test_level_and_rule_id_reach_the_row_and_the_local_file_when_the_ledger_refuses_them"
+test: "tests/scripts/test_log_escape.py::LogEscapeTest::test_level_and_rule_id_reach_the_row_and_a_ledger_that_refuses_them_gets_the_row_without_them"
 ---
 
 ## Change
 
-log-escape accepts `level` (must-fix, should-fix or nit) and `rule_id`, checked by review_row_vocab.py as log-review-finding does; a value off the ladder is refused. The legacy `severity` field is still accepted, and old rows stay as they are. The /escape, /cc, /commit, /pr-comments, /fix, /close-branch and refactor row templates, the plan-review escape line, fix_loop_end.py escape, and the prod_escape.py hint now ask for `level` and `rule_id`. A ledger build whose registry lacks the two fields refuses the row; log-escape then keeps it, with both fields, in the local escape file.
+log-escape accepts `level` (must-fix, should-fix or nit) and `rule_id`, checked by review_row_vocab.py as log-review-finding does; a value off the ladder is refused. The legacy `severity` field is still accepted, and old rows stay as they are. The /escape, /cc, /commit, /pr-comments, /fix, /close-branch and refactor row templates, fix_loop_end.py escape, and the prod_escape.py hint now ask for `level` and `rule_id`; the plan-review escape line asks for `level` only. A ledger build whose registry lacks the two fields refuses them; log-escape then sends the row without them, and both stay in the local escape-text file.
 
 ## Evidence
 

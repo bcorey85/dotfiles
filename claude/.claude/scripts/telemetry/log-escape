@@ -67,8 +67,7 @@
 #     level=must-fix|should-fix|nit   the severity-core level of the defect (optional)
 #     rule_id=<pack>:<rule>   the severity rule, such as core:M3 or code:S1 (optional; omit when no rule applies)
 #       Both are checked by lib/review_row_vocab.py and refused when off the ladder, as in log-review-finding.
-#       A ledger build whose registry lacks them refuses the row (`reject: field_unknown`); the row, with both
-#       fields, then goes to the local file.
+#       A ledger build whose registry lacks them gets the row without them; both stay in the escape-text file.
 #     severity=high|medium|low   LEGACY: old rows and callers keep it; new callers pass level= instead.
 #     guard=type|convention|gotcha|rule|check|none|n-a   (REQUIRED — the ratchet
 #       rung applied so this class of defect cannot recur; see
@@ -265,21 +264,36 @@ payload=$(jq -c 'del(.desc, .scan_flagged) | with_entries(.key |= ({"file": "pat
 write_rc=0
 ledger_send_row "$script_dir/ledger-write" review_escape "$payload" || write_rc=$?
 
-# An older ledger build refuses miss_reason. The ledger never blocks a caller, so the row lands without it.
-if [ "$write_rc" -eq 2 ] && [[ $writer_stderr == *"field_unknown miss_reason"* ]]; then
+# note_unstored <fields> <it|them> <what is kept> says which fields the ledger row goes without.
+note_unstored() {
+  local text_file
   text_file=$(bash "$script_dir/ledger-write" --local-path escape_text) || text_file=""
   if [ -n "$text_file" ] && [ -n "$escape_text_kept" ]; then
-    echo "note: this ledger build does not store miss_reason; the row is logged without it, and the miss_reason is in $text_file" >&2
+    echo "note: this ledger build does not store $1; the row is logged without $2, and $3 in $text_file" >&2
     escape_text_note=""
   else
     # The text append failed or no file is known: its own note says why, so no claim that the text was kept.
-    echo "note: this ledger build does not store miss_reason; the row is logged without it" >&2
+    echo "note: this ledger build does not store $1; the row is logged without $2" >&2
     print_escape_text_note
   fi
-  payload=$(jq -c 'del(.miss_reason)' <<< "$payload")
+}
+
+# The ledger never blocks a caller, so a row with a field this build refuses lands without it.
+refused_miss_reason='field_unknown miss_reason($|[[:space:]])'
+refused_grade='field_unknown (level|rule_id)($|[[:space:]])'
+while [ "$write_rc" -eq 2 ]; do
+  if [[ $writer_stderr =~ $refused_miss_reason ]]; then
+    note_unstored miss_reason it "the miss_reason is"
+    payload=$(jq -c 'del(.miss_reason)' <<< "$payload")
+  elif [[ $writer_stderr =~ $refused_grade ]]; then
+    note_unstored "level or rule_id" them "both are"
+    payload=$(jq -c 'del(.level, .rule_id)' <<< "$payload")
+  else
+    break
+  fi
   write_rc=0
   ledger_send_row "$script_dir/ledger-write" review_escape "$payload" || write_rc=$?
-fi
+done
 
 if [ "$write_rc" -eq 0 ]; then
   print_escape_text_note

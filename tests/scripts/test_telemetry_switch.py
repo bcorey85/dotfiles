@@ -392,7 +392,8 @@ class SwitchTest(unittest.TestCase):
     def test_log_spec_run(self):
         script = str(self.script_path("log-spec-run"))
         args = [script, "slug=my-plan", "verdict=finalized", "criteria=3"]
-        self.assert_switch("spec-runs.jsonl", lambda: self.run_command(args), quiet=False)
+        finished = self.assert_switch("spec-runs.jsonl", lambda: self.run_command(args))
+        self.assertEqual(finished.stdout, "")
         row = json.loads(self.lines("spec-runs.jsonl")[0])
         self.assertEqual((row["slug"], row["verdict"], row["criteria"]), ("my-plan", "finalized", 3))
 

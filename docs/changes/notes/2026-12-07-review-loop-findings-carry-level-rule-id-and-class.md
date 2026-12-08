@@ -23,6 +23,8 @@ log-review-finding and log-review-metrics now write through `ledger-write --loca
 
 A /code, /fix, /review or /close-branch loop opts in with `--lane` and `--scope` on `review_driver.py` and `review_core.py start`; with no lane it writes no rows. `review_core` then writes, before every state save, one finding row whenever a finding's row fields change, one run row per reviewer role of each recorded round, and one metrics row when the loop first ends (an empty diff included, as NOT DISPATCHED). Findings handed to /fix from outside are counted in the metrics row and get no finding or run rows. An ask ruling records its outcome and who decided it; the driver's ruler records `session`. A row the logger cannot write never stops the loop: one stderr line names it. The row builders live in `review/review_rows.py`, with names no other toolkit module defines.
 
+The scripts CLAUDE.md now lists `review_rows.py`, `review_row_vocab.py` and `toolkit_script` as owners. The audit review step now reads the metrics and per-finding rows from `~/.claude/review-metrics.jsonl`, written by the review loop with level and rule_id.
+
 ## Evidence
 
 user request: agent-evals #267, with the rulings in the plan folder's decision log.

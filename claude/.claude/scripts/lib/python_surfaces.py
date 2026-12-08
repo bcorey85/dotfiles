@@ -9,11 +9,12 @@ import ast
 import builtins
 import pathlib
 import re
-import subprocess
 import warnings
 from typing import NamedTuple
 
+import finding_paths
 import python_calls
+import script_utils
 
 SKIPPED_PATH = re.compile(r"(^|/)(migrations|tests?)/|(^|/)(test_[^/]*|tests|conftest)\.py$")
 MODELS_PATH = re.compile(r"(^|/)models(\.py$|/)")
@@ -100,9 +101,10 @@ class PythonIndex:
         self.definitions = []
         self.unparsed = []
         self.paths = []
-        listed = subprocess.run(["git", "-C", str(self.root), "ls-files", "*.py"], capture_output=True, text=True,
-                                check=True).stdout.split("\n")
-        for path in listed:
+        listing = script_utils.git_output(self.root, "ls-files", "-z", "*.py")
+        if listing is None:
+            raise script_utils.GitCallError(f"`git ls-files` failed in {self.root}")
+        for path in listing.split("\0"):
             if not path or SKIPPED_PATH.search(path):
                 continue
             self._read(path)
@@ -127,12 +129,7 @@ class PythonIndex:
     def resolve_path(self, cited):
         """The indexed path the cited path names: itself, or the one indexed path that ends with it; else None."""
         cited = cited.removeprefix("./")
-        if cited in self.paths:
-            return cited
-        matches = [path for path in self.paths if path.endswith("/" + cited)]
-        if len(matches) == 1:
-            return matches[0]
-        return None
+        return finding_paths.matching_repo_path(cited, self.paths, self.root)
 
     def enclosing(self, path, line):
         """The innermost definition in the file whose lines hold the line, or None."""

@@ -250,7 +250,7 @@ def touched_definitions(index, cited):
     return touched
 
 
-def names_path(lines, cls, words):
+def names_write_path(lines, cls, words):
     stem = ENDPOINT_SUFFIX.sub("", cls.name) or cls.name
     return any(stem.lower() in line.lower() and words.search(line) for line in lines)
 
@@ -263,7 +263,7 @@ def changed_classes(index, touched_by_phase, handlers):
 
 def path_is_covered(index, spec, cls, changed, words):
     inherited_changed = any(base in changed for base in index.local_bases(cls))
-    return cls in changed or inherited_changed or names_path(spec.phase_lines, cls, words)
+    return cls in changed or inherited_changed or names_write_path(spec.phase_lines, cls, words)
 
 
 def parity_message(phase_id, cls, methods, path_text):
@@ -349,7 +349,10 @@ def read_task(task_dir):
     root = script_utils.repo_root(task)
     if root is None:
         raise InputError(f"{task}: not inside a git work tree")
-    index = python_surfaces.PythonIndex(root)
+    try:
+        index = python_surfaces.PythonIndex(root)
+    except script_utils.GitCallError as error:
+        raise InputError(str(error)) from error
     for unparsed in index.unparsed:
         print(f"not read: {unparsed}", file=sys.stderr)
     return task, Spec(spec_path, index), index

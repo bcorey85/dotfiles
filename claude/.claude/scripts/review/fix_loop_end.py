@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The /fix commands that run after the review loop ends, over the state file review_core.py keeps:
 
-  escape  --state FILE --escape "file=<p>|class=<c>|severity=<s>|gate_missed=<g>|guard=<r>|desc=<one line>"...
+  escape  --state FILE --escape "file=<p>|class=<c>|level=<l>[|rule_id=<r>]|gate_missed=<g>|guard=<r>|desc=<text>"...
           [--lane LANE]        log an escape row per fixed file, once
   reply   --state FILE --aikido "<path>:<line>=<comment id>"... [--pr N]
                                reply to each Aikido PR comment on the finished loop's outcome, once
@@ -17,7 +17,9 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder
 import review_core
 import script_utils
 
-ESCAPE_KEYS = ("file", "class", "severity", "gate_missed", "guard", "desc")
+ESCAPE_KEYS = ("file", "class", "gate_missed", "guard", "desc")
+GRADE_KEYS = ("level", "rule_id")
+LEGACY_SEVERITY_KEY = "severity"
 LOG_ESCAPE = pathlib.Path(__file__).resolve().parents[1] / "telemetry" / "log-escape"
 DEFAULT_ESCAPE_LANE = "code"
 
@@ -31,9 +33,11 @@ def escape_spec(spec):
             raise argparse.ArgumentTypeError(f"--escape part {part!r} is not key=value (separate parts with |)")
         fields[name.strip()] = value.strip()
     missing = [name for name in ESCAPE_KEYS if not fields.get(name)]
+    if not fields.get("level") and not fields.get(LEGACY_SEVERITY_KEY):
+        missing.append("level")
     if missing:
         raise argparse.ArgumentTypeError(f"--escape {spec!r} lacks {', '.join(missing)}")
-    extra = sorted(set(fields) - {*ESCAPE_KEYS, "lane"})
+    extra = sorted(set(fields) - {*ESCAPE_KEYS, *GRADE_KEYS, LEGACY_SEVERITY_KEY, "lane"})
     if extra:
         raise argparse.ArgumentTypeError(f"--escape has unknown keys: {', '.join(extra)}")
     return fields
@@ -61,10 +65,13 @@ def log_escape(state, fields, lane):
     repo = state["repo"]
     command = [
         "bash", str(LOG_ESCAPE), f"repo={script_utils.repo_name(repo)}", "stage_found=walkthrough",
-        f"gate_missed={fields['gate_missed']}", f"class={fields['class']}", f"severity={fields['severity']}",
+        f"gate_missed={fields['gate_missed']}", f"class={fields['class']}",
         f"lane={fields.get('lane') or lane}", f"guard={fields['guard']}", "miss_reason=unknown",
         f"desc={script_utils.one_line(fields['desc'])}", f"file={named_file}",
     ]
+    for key in (*GRADE_KEYS, LEGACY_SEVERITY_KEY):
+        if fields.get(key):
+            command.append(f"{key}={fields[key]}")
     code, output = script_utils.run_command(command, cwd=repo)
     if code != 0:
         return f"escape log FAILED for {named_file}: {output}. Mention it and continue."

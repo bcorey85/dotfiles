@@ -879,6 +879,16 @@ class LogRowsTest(RowsBase):
         self.assertEqual(["plan-drift", "plan-drift"], [f["class"] for f in findings])
         self.assertEqual(["src/f2.py", "src/f3.py"], [f["file"] for f in findings])
 
+    def test_a_gap_the_verifier_graded_logs_its_level_and_rule_id_and_an_ungraded_gap_logs_neither(self):
+        self.log(self.built({**done_row("AC2"), "verdict": "missing", "file": "src/f2.py", "line": 2,
+                             "level": "must-fix", "rule_id": "core:M4"},
+                            {**done_row("AC3"), "verdict": "partial", "file": "src/f3.py", "line": 3}))
+
+        graded, ungraded = fake_ledger.local_rows(self.ledger_env)[1:]
+        self.assertEqual(("must-fix", "core:M4"), (graded["level"], graded["rule_id"]))
+        self.assertNotIn("level", ungraded)
+        self.assertNotIn("rule_id", ungraded)
+
     def test_a_clean_run_logs_a_pass_row_and_no_finding(self):
         self.log(self.built())
 
@@ -1042,8 +1052,9 @@ class EscapesTest(RowsBase):
         return fake_ledger.recorded_rows(self.ledger_env, "review_escape")
 
     def test_a_gap_with_a_guard_logs_a_drift_gate_escape(self):
-        done = self.run_escapes([self.gap, {**self.gap, "item": "AC3: third", "file": "src/f3.py",
-                                            "guard": "none"}])
+        graded = {**self.gap, "level": "must-fix", "rule_id": "core:M3"}
+
+        done = self.run_escapes([graded, {**self.gap, "item": "AC3: third", "file": "src/f3.py", "guard": "none"}])
 
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual({"logged": 2, "skipped_duplicates": 0}, json.loads(done.stdout))
@@ -1051,6 +1062,7 @@ class EscapesTest(RowsBase):
         self.assertEqual(["check", "none"], [e["guard"] for e in escapes])
         self.assertEqual("drift-gate", escapes[0]["gate_missed"])
         self.assertEqual("medium", escapes[0]["severity"])
+        self.assertEqual(("must-fix", "core:M3"), (escapes[0]["level"], escapes[0]["rule_id"]))
 
     def test_the_same_escape_is_not_logged_twice_across_calls(self):
         self.run_escapes([self.gap])

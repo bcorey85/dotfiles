@@ -64,7 +64,12 @@
 #       Rows before 2026-08-11 also carry four retired values (dead-code,
 #       pattern-misalignment, stale-test, wrong-altitude) — 5 rows total. Report
 #       them as legacy; never remap them into the current vocabulary.
-#     severity=high|medium|low
+#     level=must-fix|should-fix|nit   the severity-core level of the defect (optional)
+#     rule_id=<pack>:<rule>   the severity rule, such as core:M3 or code:S1 (optional; omit when no rule applies)
+#       Both are checked by lib/review_row_vocab.py and refused when off the ladder, as in log-review-finding.
+#       A ledger build whose registry lacks them refuses the row (`reject: field_unknown`); the row, with both
+#       fields, then goes to the local file.
+#     severity=high|medium|low   LEGACY: old rows and callers keep it; new callers pass level= instead.
 #     guard=type|convention|gotcha|rule|check|none|n-a   (REQUIRED — the ratchet
 #       rung applied so this class of defect cannot recur; see
 #       ~/.claude/skills/_shared/escape-ratchet.md. `check` is the plan-stage
@@ -174,6 +179,15 @@ fi
 if [ "$(jq -r '.gate_missed' <<< "$json")" != eng-spec ] && [ -z "$(jq -r '.file // ""' <<< "$json")" ]; then
   echo "refusing to log: file= is required (the repo-relative path of the defect; add line= when known)." >&2
   exit 1
+fi
+
+grade_args=()
+for grade_key in level rule_id; do
+  grade_arg=$(jq -r --arg k "$grade_key" 'if has($k) then "\($k)=\(.[$k])" else empty end' <<< "$json")
+  [ -z "$grade_arg" ] || grade_args+=("$grade_arg")
+done
+if [ "${#grade_args[@]}" -gt 0 ]; then
+  python3 "$script_dir/../lib/review_row_vocab.py" check "${grade_args[@]}" || exit 1
 fi
 
 guard=$(jq -r '.guard // ""' <<< "$json")

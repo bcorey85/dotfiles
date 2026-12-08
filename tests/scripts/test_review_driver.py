@@ -40,7 +40,8 @@ args = sys.argv[1:]
 prompt = args[args.index("-p") + 1]
 if "--json-schema" in args:
     finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Stale comment",
-               "detail": "The comment says add subtracts b; that claim does not hold."}
+               "detail": "The comment says add subtracts b; that claim does not hold.",
+               "level": "should-fix", "rule_id": "core:S1", "class": "docs"}
     print(json.dumps({"structured_output": {"findings": [finding]}}))
 else:
     with open(os.environ["CODER_PROMPT_FILE"], "w", encoding="utf-8") as handle:
@@ -111,6 +112,12 @@ def write_text(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
+
+
+def graded(finding):
+    """The finding with the level, rule_id and class the findings schema requires."""
+    grade = {"level": "should-fix", "rule_id": "core:S4", "class": "bug"}
+    return {**grade, **finding}
 
 
 class ReviewDriverFailureClassesTest(unittest.TestCase):
@@ -511,7 +518,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         subprocess.run([sys.executable, str(CORE), "start", "--repo", repo, "--base", "HEAD", "--state", state,
                         "--max-rounds", "1"], check=True, capture_output=True)
         findings = os.path.join(root, "findings.json")
-        finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}
+        finding = graded({"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"})
         write_text(findings, json.dumps({"findings": [finding]}))
         subprocess.run([sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True,
                        capture_output=True)
@@ -609,7 +616,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
     def test_coder_skipping_every_finding_ends_credited_with_a_passed_check(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "?"}
+        finding = graded({"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "?"})
         env = self.scripted_env(
             root, FAKE_FINDINGS=json.dumps([finding]), FAKE_CODER_REPLY="SKIPPED 1: false positive"
         )
@@ -733,7 +740,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
     def test_ask_pauses_the_driver_and_a_rejected_ask_resumes_to_done(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        ask = graded({"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"})
         env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
 
         paused = json.loads(self.run_driver(root, repo, env).stdout)
@@ -757,7 +764,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
     def test_rejecting_the_last_ask_runs_the_check_on_resume_not_in_the_rule_call_and_records_credit(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        ask = graded({"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"})
         env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
         check = self.fake_full_check(root, repo)
         paused = json.loads(self.run_driver(root, repo, env, "--check", check).stdout)
@@ -774,7 +781,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
     def test_rule_asks_hands_a_protected_file_ask_to_the_user_and_never_to_the_ruler(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "CLAUDE.md"), "# Rules\n")
-        ask = {"file": "CLAUDE.md", "line": 1, "severity": "ask", "title": "Reword rule?", "detail": "?"}
+        ask = graded({"file": "CLAUDE.md", "line": 1, "severity": "ask", "title": "Reword rule?", "detail": "?"})
         marker = os.path.join(root, "ruler-marker")
         env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]), RULER_MARKER=marker)
         fake = os.path.join(root, "bin", "claude")
@@ -846,7 +853,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(verifier_run_rows, [])
 
     def test_a_loop_that_ends_on_ask_skips_the_criteria_stage(self):
-        ask = {"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}
+        ask = graded({"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"})
 
         proc, verifier_run_rows = self.run_criteria_driver(FAKE_FINDINGS=json.dumps([ask]))
 

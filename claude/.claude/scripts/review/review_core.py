@@ -32,6 +32,7 @@ import full_check_receipt
 import guard_removal
 import plan_impact
 import review_loop_plan
+import review_row_vocab
 import reviewed_tree
 import ruled_change_text
 import script_utils
@@ -82,12 +83,15 @@ FINDINGS_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object",
-                "required": ["file", "line", "severity", "title", "detail"],
+                "required": ["file", "line", "severity", "title", "detail", "level", "rule_id", "class"],
                 "additionalProperties": False,
                 "properties": {
                     "file": {"type": "string", "minLength": 1},
                     "line": {"type": "integer", "minimum": 1},
                     "severity": {"type": "string", "enum": list(VALID_SEVERITIES)},
+                    "level": {"type": "string", "enum": list(review_row_vocab.LEVELS)},
+                    "rule_id": {"type": "string", "minLength": 1},
+                    "class": {"type": "string", "enum": list(review_row_vocab.FINDING_CLASSES)},
                     "title": {"type": "string", "minLength": 1},
                     "detail": {"type": "string", "minLength": 1},
                     "reviewer": {"type": "string"},
@@ -315,10 +319,29 @@ def command_start(args):
     return 0
 
 
+def graded_fields(idx, raw):
+    """The finding's level, rule_id and class. A bad level or class raises; a malformed rule_id is kept as None with
+    one stderr line, so the finding still reaches the fixer."""
+    for key in (review_row_vocab.LEVEL_KEY, review_row_vocab.CLASS_KEY):
+        problem = review_row_vocab.field_problem(key, raw[key])
+        if problem:
+            raise ValueError(f"findings[{idx}].{problem}")
+    rule_id = raw[review_row_vocab.RULE_ID_KEY]
+    rule_problem = review_row_vocab.field_problem(review_row_vocab.RULE_ID_KEY, rule_id)
+    if rule_problem:
+        print(f"findings[{idx}] {str(raw['title']).strip()!r}: {rule_problem}; kept with rule_id null", file=sys.stderr)
+        rule_id = None
+    return {
+        "level": raw[review_row_vocab.LEVEL_KEY],
+        "rule_id": rule_id,
+        "class": raw[review_row_vocab.CLASS_KEY],
+    }
+
+
 def validate_one_finding(idx, raw):
     if not isinstance(raw, dict):
         raise ValueError(f"findings[{idx}] is not an object")
-    for key in ("file", "line", "severity", "title", "detail"):
+    for key in ("file", "line", "severity", "title", "detail", "level", "rule_id", "class"):
         if key not in raw:
             raise ValueError(f"findings[{idx}] missing required key {key!r}")
     if not isinstance(raw["file"], str) or not raw["file"].strip():
@@ -334,6 +357,7 @@ def validate_one_finding(idx, raw):
         "title": str(raw["title"]).strip(),
         "detail": str(raw["detail"]).strip(),
         "reviewer": str(raw.get("reviewer", "reviewer")).strip() or "reviewer",
+        **graded_fields(idx, raw),
     }
     if "plan_impact" in raw:
         record = plan_impact.record_from_fields(raw["plan_impact"])

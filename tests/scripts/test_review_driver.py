@@ -49,6 +49,21 @@ else:
     print(json.dumps({"result": "Edited the comment."}))
 """
 
+MUST_FIX_THEN_FIX_CLAUDE = """#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+if "--json-schema" in args:
+    finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong operator",
+               "detail": "total subtracts b; add must add it.", "level": "must-fix", "rule_id": "core:M3",
+               "class": "bug"}
+    print(json.dumps({"structured_output": {"findings": [finding]}}))
+else:
+    with open("app.py", "w", encoding="utf-8") as handle:
+        handle.write("def add(a, b):\\n    first = a\\n    second = b\\n    total = first + second\\n"
+                     "    return total\\n")
+    print(json.dumps({"result": "Fixed the operator."}))
+"""
+
 ARGV_RECORDING_CLAUDE = """#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
@@ -627,6 +642,38 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(result["reason"], "all_fixes_skipped")
         self.assertEqual(len(result["skipped"]), 1)
         self.assertEqual(result["credit"], "recorded")
+
+    def test_a_lane_run_writes_graded_finding_run_and_metrics_rows_to_the_local_files(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"),
+                   "def add(a, b):\n    first = a\n    second = b\n    total = first - second\n    return total\n")
+        ledger_env = fake_ledger.install(root)
+        env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **ledger_env)
+        env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"
+        write_text(os.path.join(root, "bin", "claude"), MUST_FIX_THEN_FIX_CLAUDE)
+        os.chmod(os.path.join(root, "bin", "claude"), 0o755)
+
+        proc = self.run_driver(root, repo, env, "--lane", "code", "--scope", "phase", "--phase", "1",
+                               "--max-rounds", "1")
+
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        finding_rows = fake_ledger.local_rows(env, "review_finding")
+        self.assertEqual(len({row["finding_id"] for row in finding_rows}), 1)
+        self.assertEqual([row["actioned"] for row in finding_rows], ["none", "fixed"])
+        for row in finding_rows:
+            self.assertEqual((row["level"], row["rule_id"], row["class"], row["blocker"]),
+                             ("must-fix", "core:M3", "bug", "yes"))
+        run_rows = fake_ledger.local_rows(env, "review_run")
+        self.assertEqual(len(run_rows), 1)
+        run = run_rows[0]
+        self.assertEqual((run["gate"], run["n_findings"], run["result"], run["source"]),
+                         ("code-reviewer", 1, "NEEDS CHANGES", "round"))
+        self.assertEqual((run["lane"], run["scope"], run["phase"]), ("code", "phase", 1))
+        metrics_rows = fake_ledger.local_rows(env, "review_metrics")
+        self.assertEqual(len(metrics_rows), 1)
+        metrics = metrics_rows[0]
+        self.assertEqual((metrics["fix"], metrics["fixed"], metrics["blocker"], metrics["level_must_fix"],
+                          metrics["test_intent_ran"]), (1, 1, 1, 1, 0))
 
     def test_base_flag_reviews_the_commits_since_that_ref(self):
         root, repo = self.make_repo()

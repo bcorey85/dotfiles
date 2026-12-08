@@ -26,10 +26,12 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
    Take them from the args: `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), a `/review` report, or findings the caller pasted. Then run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`:
 
    ```bash
-   python3 ~/.claude/scripts/code/code_wait.py review <repo> -- --harness claude --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json [flags]
+   python3 ~/.claude/scripts/code/code_wait.py review <repo> -- --harness claude --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json --lane <lane> --scope <scope> [flags]
    ```
 
    While it prints `Still working`, run the command that line names.
+
+   `<lane>` is the args' lane, else `eng-spec` when `plan=` names an eng-spec `spec.md`, else `code`. `<scope>` is `branch-exit` with `base=`, else `standalone`.
 
    Flags from the args:
    - `base=<ref>`: `--base <ref>`

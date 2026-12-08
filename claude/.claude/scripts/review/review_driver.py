@@ -29,6 +29,7 @@ import plan_format
 import review_core
 import review_credit
 import review_loop_plan
+import review_row_vocab
 import round_cap_coverage
 import script_utils
 import session_registry
@@ -181,7 +182,7 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
     combined = []
     for role, findings in zip(roles, results, strict=True):
         for item in findings:
-            item.setdefault("reviewer", role)
+            item["reviewer"] = role
             combined.append(item)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
     script_utils.write_text_atomically(findings_file, json.dumps({"findings": combined}))
@@ -228,17 +229,20 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
         decision = ruling["decision"]
         reason = ruling.get("reason") or "no reason given"
         _, res = run_core(
-            "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason
+            "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason,
+            "--decided-by", review_core.DECIDED_BY_SESSION,
         )
         last_next = res["next"]
     return last_next
 
 
 def start_action(
-    harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None
+    harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None,
+    lane=None, scope=None,
 ):
-    """The first action of the run: the saved run's next action on a resume, else a new run's (seeded with
-    `findings_path` as round-one findings when given). Refuses a checkout another live session holds: its edits would
+    """The first action of the run: the saved run's next action on a resume (its lane and scope stay as saved), else
+    a new run's (seeded with `findings_path` as round-one findings when given, and writing rows when `lane` and
+    `scope` are given). Refuses a checkout another live session holds: its edits would
     join the scope, and a fix pass or a put-back would revert them."""
     exit_if_checkout_held(repo)
     if resume and os.path.isfile(state_path):
@@ -250,12 +254,14 @@ def start_action(
     for flag, value in optional:
         if value:
             start_args += [flag, value]
+    if lane:
+        start_args += ["--lane", lane, "--scope", scope]
     protected = harness_call.HARNESS_PROTECTED_FILES.get(harness, ())
     if protected:
         start_args += ["--protected-files", *protected]
     _, step = run_core(*start_args)
     if findings_path:
-        _, rec = run_core("record", "--state", state_path, "--in", os.path.abspath(findings_path))
+        _, rec = run_core("record", "--state", state_path, "--in", os.path.abspath(findings_path), "--seeded")
         return rec["next"]
     return step["next"]
 
@@ -274,11 +280,14 @@ def drive_review(
     rule_asks=False,
     resume=False,
     findings_path=None,
+    lane=None,
+    scope=None,
 ):
     if resume and notes and os.path.exists(state_path):
         run_core("set-notes", "--state", state_path, "--notes", notes)
     action = start_action(
-        harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path
+        harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path,
+        lane, scope,
     )
     user_asks = set()
 
@@ -582,7 +591,16 @@ def main(argv=None):
         default=None,
         help="a ticket, task dir or plan: after a clean loop, plan-verifier checks its criteria and logs its verdicts",
     )
+    parser.add_argument(
+        "--lane",
+        default=None,
+        choices=review_row_vocab.LANES,
+        help="the lane this loop's finding, run and metrics rows are written for; with no lane no rows are written",
+    )
+    parser.add_argument("--scope", default=None, choices=review_row_vocab.SCOPES, help="the scope of the rows")
     args = parser.parse_args(argv)
+    if (args.lane is None) != (args.scope is None):
+        parser.error("--lane and --scope go together: give both or neither")
     if args.max_rounds < review_core.MIN_ROUNDS:
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
     if args.ci_gate and not args.full_check:
@@ -628,6 +646,8 @@ def main(argv=None):
         rule_asks=args.rule_asks,
         resume=args.resume,
         findings_path=args.findings,
+        lane=args.lane,
+        scope=args.scope,
     )
     reviewed_base = state_base_commit(state_path)
     payload = dict(result)

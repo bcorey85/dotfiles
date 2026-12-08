@@ -5,10 +5,10 @@ Zero LLM calls, zero Claude Code or agy dependencies. Round one's lens text, the
 rulings come from the live review loop's modules in this tree. Both harnesses call this plain CLI:
 
   start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
-          [--plan PATH --phase N]
+          [--plan PATH --phase N] [--lane LANE --scope SCOPE]   a lane opts the loop in to writing its rows
   set-notes --state FILE --notes TEXT      replace the saved run notes (a resumed run's new feedback)
-  record  --state FILE --in FINDINGS_JSON
-  rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT]
+  record  --state FILE --in FINDINGS_JSON [--seeded]   seeded findings get no finding or run rows
+  rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT] [--decided-by user|session]
   verify  --state FILE [--skipped SKIPS_JSON]
   check-final --state FILE
   status  --state FILE
@@ -23,19 +23,23 @@ import hashlib
 import json
 import os
 import pathlib
+import secrets
 import sys
 from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
+import ask_outcome_words
 import change_removal
 import full_check_receipt
 import guard_removal
 import plan_impact
 import review_loop_plan
 import review_row_vocab
+import review_rows
 import reviewed_tree
 import ruled_change_text
 import script_utils
+import signoff_lines
 import standing_rulings
 import stray_guard
 import worktree_snapshot
@@ -68,6 +72,10 @@ VALID_SEVERITIES = (FIX, ASK, ADVISORY)
 ACCEPT = "accept"
 REJECT = "reject"
 VALID_DECISIONS = (ACCEPT, REJECT)
+SKIPPED_BY_CODER = "coder"
+DECIDED_BY_USER = "user"
+DECIDED_BY_SESSION = "session"
+DECIDERS = (DECIDED_BY_USER, DECIDED_BY_SESSION)
 # Two findings make the same claim when their titles are at least this much alike (`text_similarity`).
 SAME_CLAIM_RATIO = 0.6
 # The statuses of an earlier round's finding that a repeat of each status merges into: an advisory already shown, an
@@ -182,6 +190,8 @@ def merge_finding(findings, entry):
         return True
     if saved["status"] == ADVISORY and entry["status"] != ADVISORY:
         entry["merged_ids"] = [*saved.get("merged_ids", []), saved["id"]]
+        if "row_id" in saved:
+            entry["row_id"] = saved["row_id"]
         findings[findings.index(saved)] = entry
         return False
     saved.setdefault("merged_ids", []).append(entry["id"])
@@ -202,6 +212,14 @@ def save_state(state_path, state):
     parent = os.path.dirname(os.path.abspath(state_path))
     os.makedirs(parent, exist_ok=True)
     script_utils.write_text_atomically(state_path, json.dumps(state, indent=2) + "\n")
+
+
+def save_and_log(state_path, state, reviewed_round=None):
+    """Writes the rows the state owes, then saves it. `reviewed_round` is the round whose reviewers were just
+    recorded, for the run rows."""
+    done = next_action(state)["action"] == "done"
+    review_rows.write_rows(state, done, reviewed_round)
+    save_state(state_path, state)
 
 
 def next_action(state):
@@ -280,9 +298,27 @@ def gutted_blocker(state):
     return change_removal.removal_blocker(change.added, removed, written)
 
 
+def initial_rows(args):
+    """The state's `rows` entry: None for a loop with no lane, else what write_rows needs to log the loop."""
+    if args.lane is None:
+        return None
+    phase = args.phase if args.scope == review_row_vocab.SCOPE_PHASE else None
+    return {
+        "lane": args.lane,
+        "scope": args.scope,
+        "phase": phase,
+        "run_key": secrets.token_hex(8),
+        "run_rounds_logged": [],
+        "metrics_logged": False,
+    }
+
+
 def command_start(args):
     if args.max_rounds < MIN_ROUNDS:
         print(f"--max-rounds must be at least {MIN_ROUNDS}", file=sys.stderr)
+        return 2
+    if (args.lane is None) != (args.scope is None):
+        print("--lane and --scope go together: give both or neither", file=sys.stderr)
         return 2
     repo = os.path.abspath(args.repo)
     base_commit = resolve_commit(repo, args.base)
@@ -312,8 +348,9 @@ def command_start(args):
         "rulings": {},
         "checks": [],
         "failed_check_passes": 0,
+        "rows": initial_rows(args),
     }
-    save_state(args.state, state)
+    save_and_log(args.state, state)
     out = {"state": os.path.abspath(args.state), "diff": summary, "next": next_action(state)}
     print(json.dumps(out, indent=2))
     return 0
@@ -398,6 +435,9 @@ def apply_standing_ruling(entry, ruling):
     if not standing_rulings.impact_rewords_criterion([record]):
         return
     entry["status"] = FIX
+    entry["ask_outcome"] = ask_outcome_words.ACCEPTED
+    ruled_by = f"Standing ruling by {ruling['who']}"
+    entry["decided_by"] = DECIDED_BY_SESSION if signoff_lines.is_session_ruled(ruled_by) else DECIDED_BY_USER
     label = standing_rulings.ruling_label(ruling)
     entry["ruling_reason"] = f"covered by the standing ruling by {label}: {ruling['summary']}"
 
@@ -421,6 +461,8 @@ def command_record(args):
             continue
         status = resolve_finding_status(item, state["rulings"].get(fid), state.get("protected_files", ()))
         entry = {"id": fid, "round": state["round"], "status": status, **item}
+        if args.seeded:
+            entry["seeded"] = True
         apply_standing_ruling(entry, standing)
         existing_ids.add(fid)
         if merge_finding(state["findings"], entry):
@@ -436,7 +478,8 @@ def command_record(args):
         stop(state, NO_ACTIONABLE_FINDINGS, None)
         check_final_tree(state)
     state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
-    save_state(args.state, state)
+    reviewed_round = None if args.seeded else state["round"]
+    save_and_log(args.state, state, reviewed_round)
     out = {"added": added, "merged": merged, "dropped_missing_files": dropped_missing, "next": next_action(state)}
     print(json.dumps(out, indent=2))
     return 0
@@ -450,6 +493,8 @@ def command_rule(args):
         return 1
     state["rulings"][args.id] = args.decision
     matched["status"] = FIX if args.decision == ACCEPT else REJECTED
+    matched["ask_outcome"] = ask_outcome_words.ACCEPTED if args.decision == ACCEPT else ask_outcome_words.REJECTED
+    matched["decided_by"] = args.decided_by
     if args.reason:
         matched["ruling_reason"] = args.reason
     if matched["status"] == FIX and ruled_change_text.is_no_code_ruling(args.reason or ""):
@@ -467,7 +512,7 @@ def command_rule(args):
     elif not loop_stopped:
         stop(state, ALL_ASKS_REJECTED, None)
         state["final_check_due"] = final_check_needed(state)
-    save_state(args.state, state)
+    save_and_log(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
 
@@ -505,7 +550,7 @@ def command_check_final(args):
     if state.get("final_check_due"):
         check_final_tree(state)
         state["final_check_due"] = False
-        save_state(args.state, state)
+        save_and_log(args.state, state)
     print(json.dumps({"next": next_action(state)}, indent=2))
     return 0
 
@@ -594,6 +639,7 @@ def apply_skips(state, skips):
         if item["status"] == FIX and item["id"] in skips:
             item["status"] = SKIPPED
             item["skip_reason"] = skips[item["id"]]
+            item["skipped_by"] = SKIPPED_BY_CODER
 
 
 def settle_fixes(state, skips):
@@ -667,7 +713,7 @@ def command_verify(args):
     reason, blocker = pass_blocker(state, args.state, out, stray_blocker)
     if blocker is not None:
         stop(state, reason, blocker)
-        save_state(args.state, state)
+        save_and_log(args.state, state)
         print(json.dumps({**out, "check": None, "next": next_action(state)}, indent=2))
         return 0
 
@@ -679,7 +725,7 @@ def command_verify(args):
         state["checks"].append(check_result)
         if check_result["exit_code"] != 0:
             next_step = failed_check_step(state, check_result, unrunnable_check_result(repo, run_id_before))
-            save_state(args.state, state)
+            save_and_log(args.state, state)
             print(json.dumps({**out, "next": next_step}, indent=2))
             return 1
         state["failed_check_passes"] = 0
@@ -710,7 +756,7 @@ def command_verify(args):
         end_unchanged_pass(state, pending_skips)
     state["pending_skips"] = {}
 
-    save_state(args.state, state)
+    save_and_log(args.state, state)
     print(json.dumps({**out, "next": next_action(state)}, indent=2))
     return 0
 
@@ -749,6 +795,9 @@ def main(argv=None):
     p_start.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS)
     p_start.add_argument("--plan", default=None, help="repo-relative plan path: reviewers get its brief and rulings")
     p_start.add_argument("--phase", default=None, help="the plan phase under review")
+    p_start.add_argument("--lane", default=None, choices=review_row_vocab.LANES,
+                         help="the lane this loop's rows are written for; with --scope, opts the loop in to rows")
+    p_start.add_argument("--scope", default=None, choices=review_row_vocab.SCOPES, help="the scope of the rows")
     p_start.set_defaults(func=command_start)
 
     p_notes = sub.add_parser("set-notes", help="replace the run notes the reviewers and fixers read")
@@ -759,6 +808,7 @@ def main(argv=None):
     p_record = sub.add_parser("record", help="validate and record reviewer findings JSON")
     p_record.add_argument("--state", required=True)
     p_record.add_argument("--in", dest="input", required=True)
+    p_record.add_argument("--seeded", action="store_true", help="the findings came from outside the loop")
     p_record.set_defaults(func=command_record)
 
     p_rule = sub.add_parser("rule", help="record accept/reject ruling on an ask finding")
@@ -766,6 +816,7 @@ def main(argv=None):
     p_rule.add_argument("--id", required=True)
     p_rule.add_argument("--decision", required=True, choices=VALID_DECISIONS)
     p_rule.add_argument("--reason", default=None)
+    p_rule.add_argument("--decided-by", default=DECIDED_BY_USER, choices=DECIDERS)
     p_rule.set_defaults(func=command_rule)
 
     p_verify = sub.add_parser("verify", help="verify fix pass, run check command, advance round")

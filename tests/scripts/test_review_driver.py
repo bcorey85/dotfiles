@@ -56,7 +56,10 @@ if "--json-schema" in args:
     finding = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong operator",
                "detail": "total subtracts b; add must add it.", "level": "must-fix", "rule_id": "core:M3",
                "class": "bug"}
-    print(json.dumps({"structured_output": {"findings": [finding]}}))
+    smell = {"file": "app.py", "line": 3, "severity": "fix", "title": "Needless temporary",
+             "detail": "second only renames b; use b directly.", "level": "should-fix", "rule_id": "core:S1",
+             "class": "smell"}
+    print(json.dumps({"structured_output": {"findings": [finding, smell]}}))
 else:
     with open("app.py", "w", encoding="utf-8") as handle:
         handle.write("def add(a, b):\\n    first = a\\n    second = b\\n    total = first + second\\n"
@@ -658,22 +661,27 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(proc.returncode, 0, proc.stderr)
         finding_rows = fake_ledger.local_rows(env, "review_finding")
-        self.assertEqual(len({row["finding_id"] for row in finding_rows}), 1)
-        self.assertEqual([row["actioned"] for row in finding_rows], ["none", "fixed"])
-        for row in finding_rows:
-            self.assertEqual((row["level"], row["rule_id"], row["class"], row["blocker"]),
-                             ("must-fix", "core:M3", "bug", "yes"))
+        self.assertEqual(len({row["finding_id"] for row in finding_rows}), 2)
+        must_fix_rows = [row for row in finding_rows if row["rule_id"] == "core:M3"]
+        should_fix_rows = [row for row in finding_rows if row["rule_id"] == "core:S1"]
+        self.assertEqual([row["actioned"] for row in must_fix_rows], ["none", "fixed"])
+        self.assertEqual([row["actioned"] for row in should_fix_rows], ["none", "fixed"])
+        for row in must_fix_rows:
+            self.assertEqual((row["level"], row["class"], row["blocker"]), ("must-fix", "bug", "yes"))
+        for row in should_fix_rows:
+            self.assertEqual((row["level"], row["class"], row["blocker"]), ("should-fix", "smell", "no"))
         run_rows = fake_ledger.local_rows(env, "review_run")
         self.assertEqual(len(run_rows), 1)
         run = run_rows[0]
         self.assertEqual((run["gate"], run["n_findings"], run["result"], run["source"]),
-                         ("code-reviewer", 1, "NEEDS CHANGES", "round"))
+                         ("code-reviewer", 2, "NEEDS CHANGES", "round"))
         self.assertEqual((run["lane"], run["scope"], run["phase"]), ("code", "phase", 1))
         metrics_rows = fake_ledger.local_rows(env, "review_metrics")
         self.assertEqual(len(metrics_rows), 1)
         metrics = metrics_rows[0]
         self.assertEqual((metrics["fix"], metrics["fixed"], metrics["blocker"], metrics["level_must_fix"],
-                          metrics["test_intent_ran"]), (1, 1, 1, 1, 0))
+                          metrics["level_should_fix"], metrics["level_nit"], metrics["result"],
+                          metrics["test_intent_ran"]), (2, 2, 1, 1, 1, 0, "NEEDS CHANGES", 0))
 
     def test_base_flag_reviews_the_commits_since_that_ref(self):
         root, repo = self.make_repo()

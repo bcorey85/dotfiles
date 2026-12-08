@@ -86,7 +86,6 @@
 # inherit the pane cwd (prefix+d, prefix+g, prefix+space, ...) see it too.
 
 set -euo pipefail
-export PATH="$HOME/.local/bin:${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims:$PATH"
 bin_dir="$(cd "$(dirname "$0")" && pwd)"
 # $0 is a stow symlink, so the library is found from the script's real path.
 script_dir="$(dirname "$(readlink -f "$0")")"
@@ -98,6 +97,9 @@ script_dir="$(dirname "$(readlink -f "$0")")"
 . "$script_dir/../lib/branch-claim.bash"
 # shellcheck source-path=SCRIPTDIR/../lib source=base-gap.bash
 . "$script_dir/../lib/base-gap.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=mise-shims.bash
+. "$script_dir/../lib/mise-shims.bash"
+export PATH="$HOME/.local/bin:$mise_shims_dir:$PATH"
 
 fail() {
     echo "herdr-worktree: $*" >&2

@@ -4,7 +4,7 @@ Monthly audit of `~/.claude/skills/`: find skills whose always-loaded descriptio
 
 ## Inputs
 
-1. **Telemetry**: the file `~/.claude/scripts/telemetry/ledger-write --local-path review_scope` prints. `via: agent` rows come from `~/.claude/skills/review/review-scope` (read its header); `via: user` and `via: model` rows are older history. When `ledger-write` finds a ledger (read its header), new rows go there and not to this file: give the file's newest `ts` and mark every usage-based flag provisional. If the file is missing or empty, still run the static checks below.
+1. **Telemetry**: the file `~/.claude/scripts/telemetry/ledger-write --local-path review_scope` prints. `via` is `user` for a typed slash command, `model` for a Skill-tool call and `agent` for a `review-scope` row (read its header). Give each `via`'s newest `ts`; when `ledger-write` finds a ledger (read its header) or a `via`'s newest row is over 7 days old, mark the usage flags that read it provisional. If the file is missing or empty, still run the static checks below.
 2. **Inventory**: every `~/.claude/skills/*/SKILL.md` — name, description, body line count.
 
 ## Exempt list (never flag)
@@ -16,7 +16,7 @@ Monthly audit of `~/.claude/skills/`: find skills whose always-loaded descriptio
 ## Process (single pass, jq/awk — don't re-read the log per skill)
 
 1. Build the inventory table: skill | description length | body lines.
-2. From telemetry: invocation counts per skill for the last 30 and 90 days, split user/model. Drop log entries that don't match any skill directory (built-in commands like `/clear`, `/model` land in the log too).
+2. From telemetry: invocation counts per skill for the last 30 and 90 days, split by `via`. Drop log entries that don't match any skill directory (built-in commands like `/clear`, `/model` land in the log too).
 3. Flag, with thresholds. Judge cost vs. value, not raw counts: never flag a skill only for being niche.
    - **Untriggered ≥ 30 days** (with ≥ 30 days of telemetry history) → retire/merge candidate.
    - **Description > ~4 lines or body > 150 lines** on a low-use skill → trim candidate.

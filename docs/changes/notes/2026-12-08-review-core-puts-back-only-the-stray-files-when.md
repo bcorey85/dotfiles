@@ -23,7 +23,9 @@ only when its receipt shows a satisfied, unskipped run with a step that runs tes
 ran no test, or the run has no check command, the whole pass goes back to `accepted_tree` and the loop stops with
 `stray_files` as before. The pass stays one unit for that decision: a kept rest is a tree a check that ran accepted
 without the strays, so no kept edit calls code the put-back removed unseen. The verify output adds
-`stray_put_back_diff` and fills `check` on a stray stop.
+`stray_put_back_diff` and fills `check` on a stray stop. A pass that removed a transaction or a lock is found before
+the stray put-back: it goes back whole, strays included in the undone diff, and no check runs. A guard the pass moved
+into a stray file shows up only after the stray put-back, so there the check runs and its result is dropped.
 
 ## Evidence
 

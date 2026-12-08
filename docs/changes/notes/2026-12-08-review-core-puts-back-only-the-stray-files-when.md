@@ -16,11 +16,14 @@ test: "tests/scripts/test_review_core.py::ReviewCoreFailureClassesTest.test_stra
 
 `review_core.py verify` no longer puts back a whole fix pass for a stray file at once. It puts back only the stray
 files (outside the scope, existing lines changed or deleted) to the last accepted tree and runs the check on the rest.
-When the check passes, the rest of the pass is kept, the verify goes on with that check result, and the undone stray
-diff is saved as `<state>.round<N>-stray-put-back.diff`. When the check fails, or the run has no check command, the
-whole pass goes back to `accepted_tree` and the loop stops with `stray_files` as before. The pass stays one unit for
-that decision: a kept rest is a tree the check accepted without the strays, so no kept edit calls code the put-back
-removed unseen. The verify output adds `stray_put_back_diff` and fills `check` on a stray stop.
+Their diff is saved first, as `<state>.round<N>-stray-put-back.diff`, so a killed check loses nothing. When the check
+passes, the rest of the pass is kept and the verify goes on with that check result. A `full_check.py` check counts
+only when its receipt shows a satisfied, unskipped run with a step that runs tests
+(`full_check_receipt.run_tested_tree`); a skipped or test-free run exits 0 but keeps nothing. When the check fails or
+ran no test, or the run has no check command, the whole pass goes back to `accepted_tree` and the loop stops with
+`stray_files` as before. The pass stays one unit for that decision: a kept rest is a tree a check that ran accepted
+without the strays, so no kept edit calls code the put-back removed unseen. The verify output adds
+`stray_put_back_diff` and fills `check` on a stray stop.
 
 ## Evidence
 
@@ -30,7 +33,7 @@ the loop discard every in-scope fix of the pass, which had to be redone by hand.
 ## Result
 
 The new test fails on the old `review_core.py` and passes on the new one; `test_review_core.py` and
-`test_review_driver.py` 85/85.
+`test_review_driver.py`, `test_full_check.py` and `test_full_check_receipt.py` 253/253.
 
 ## Watch
 

@@ -172,6 +172,9 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(ver["reverted_outside_scope"], ["other.py"])
         self.assertEqual(ver["restored_untracked"], ["notes.tmp"])
+        self.assertEqual(ver["next"]["reason"], "stray_files")
+        with open(os.path.join(repo, "app.py"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "def add(a, b):\n    return a - b\n")
         with open(os.path.join(repo, "other.py"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "VALUE = 1\n")
         with open(untracked, encoding="utf-8") as handle:
@@ -405,6 +408,11 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
             self.assertEqual(handle.read(), broken)
         self.assertFalse(os.path.exists(os.path.join(repo, "moved.py")))
         self.assertEqual([item["status"] for item in ver["next"]["open"]], ["fix"])
+        self.assertEqual(ver["put_back_pass"], ["app.py", "moved.py", "other.py"])
+        with open(f"{state}.round1-put-back.diff", encoding="utf-8") as handle:
+            undone = handle.read()
+        self.assertIn("b/app.py", undone)
+        self.assertIn("b/other.py", undone)
 
     def test_stray_put_back_keeps_the_in_scope_fix_when_the_check_passes_without_it(self):
         root, repo = self.make_repo()
@@ -429,6 +437,8 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
             self.assertEqual(handle.read(), fixed)
         with open(os.path.join(repo, "other.py"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "VALUE = 1\n")
+        with open(ver["stray_put_back_diff"], encoding="utf-8") as handle:
+            self.assertIn("+VALUE: int = 1", handle.read())
 
     def test_fix_pass_that_removes_a_transaction_is_put_back_and_stops(self):
         root, repo = self.make_repo()

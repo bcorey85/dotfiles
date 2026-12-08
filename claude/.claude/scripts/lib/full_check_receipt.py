@@ -163,6 +163,18 @@ def latest_run(repo):
     return started, [row for row in rows[starts[-1] + 1:] if row.get("run_id") == started.get("run_id")]
 
 
+def run_tested_tree(repo, run_id_before):
+    """Whether the full check run started after `run_id_before` finished satisfied, not skipped, with a step that runs
+    tests; None when no run started since (the check is not full_check.py)."""
+    started, rows = latest_run(repo)
+    if started is None or started.get("run_id") == run_id_before:
+        return None
+    finished = next((row for row in reversed(rows) if row.get("kind") == FINISHED), None)
+    if finished is None or finished.get("skipped") or not finished.get("satisfied"):
+        return False
+    return any(row.get("kind") == STEP and row.get("runs_tests") for row in rows)
+
+
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the
     latest run, or None when it never finished). Reads the receipts file once. A run the caller or the setting skipped

@@ -15,6 +15,7 @@ from collections import Counter
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
 import finding_paths
+import full_check_receipt
 import numstat
 import review_loop_plan
 import script_utils
@@ -188,26 +189,35 @@ def put_back_pass(state, state_path, pass_tree=None):
     repo = state["repo"]
     accepted = state["accepted_tree"]
     now_tree = worktree_snapshot.work_tree_tree(repo)
-    diff_path = save_tree_diff(state, state_path, accepted, pass_tree or now_tree, "put-back")
-    touched = changed_paths(repo, accepted, now_tree)
+    undone_tree = pass_tree or now_tree
+    diff_path = save_tree_diff(state, state_path, accepted, undone_tree, "put-back")
+    undone_paths = changed_paths(repo, accepted, undone_tree)
+    left_paths = changed_paths(repo, accepted, now_tree)
+    touched = sorted(set(undone_paths) | set(left_paths))
     put_back_paths(repo, accepted, touched)
     return touched, diff_path
 
 
 def put_back_strays(state, state_path, strays, check_log):
-    """Puts back only the stray files and runs the check on the rest. When it passes, the rest of the pass is kept and
-    the stray diff is saved as `<state>.round<N>-stray-put-back.diff`. Otherwise, or with no check command, the whole
-    pass goes back as `put_back_pass` does. Returns (the check result or None, the stray diff path or None, the
-    paths of a whole put-back, the whole put-back's diff path or None)."""
+    """Saves the stray diff as `<state>.round<N>-stray-put-back.diff`, puts back only the stray files and runs the check
+    on the rest. When it passes, and a full_check.py check ran tests, the rest of the pass is kept. Otherwise, or with
+    no check command (no stray diff then), the whole pass goes back as `put_back_pass` does. Returns (the check result
+    or None, the stray diff path or None, the paths of a whole put-back, the whole put-back's diff path or None)."""
     repo = state["repo"]
     accepted = state["accepted_tree"]
     pass_tree = worktree_snapshot.work_tree_tree(repo)
     check_result = None
+    stray_diff = None
+    tested = None
     if state.get("check_cmd"):
+        started_before, _rows = full_check_receipt.latest_run(repo)
+        run_id_before = started_before.get("run_id") if started_before else None
+        # Saved first: a killed or crashed check must not lose the edits the put-back removes.
+        stray_diff = save_tree_diff(state, state_path, accepted, pass_tree, "stray-put-back", strays)
         put_back_paths(repo, accepted, strays)
         check_result = run_check_cmd(repo, state["check_cmd"], state["round"], check_log)
-    if check_result is not None and check_result["exit_code"] == 0:
-        stray_diff = save_tree_diff(state, state_path, accepted, pass_tree, "stray-put-back", strays)
+        tested = full_check_receipt.run_tested_tree(repo, run_id_before)
+    if check_result is not None and check_result["exit_code"] == 0 and tested is not False:
         return check_result, stray_diff, [], None
     touched, diff_path = put_back_pass(state, state_path, pass_tree)
     return check_result, None, touched, diff_path
@@ -230,8 +240,9 @@ def guard_pass(state, state_path, allowed_files, check_log=None):
         if diff_path is not None:
             return out, STRAY_FILES, (
                 f"the fix pass changed existing lines of {', '.join(strays)}, which no accepted finding names and the "
-                f"review scope does not hold, and the check did not pass with only those files put back; the loop put "
-                f"the work tree back to the last tree a verify accepted, and the undone diff is in {diff_path}"
+                f"review scope does not hold, and the check did not pass, or ran no test, with only those files put "
+                f"back; the loop put the work tree back to the last tree a verify accepted, and the undone diff is in "
+                f"{diff_path}"
             )
     now_tree = worktree_snapshot.work_tree_tree(repo)
     guards = removed_guards(repo, state["accepted_tree"], now_tree)

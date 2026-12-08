@@ -185,9 +185,9 @@ class PythonIndex:
                 found.append(cls)
         return found
 
-    def model_class(self, name):
-        """The model class with this name, or None."""
-        return next((cls for cls in self.classes(name) if self.is_model(cls)), None)
+    def model_classes(self, name):
+        """Every model class with this name; two apps may each define one."""
+        return [cls for cls in self.classes(name) if self.is_model(cls)]
 
     def app_folder(self, cls):
         """The app folder a model class sits in: the folder of models.py, or the parent of a models/ package."""

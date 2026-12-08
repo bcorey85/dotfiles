@@ -117,7 +117,7 @@ class SpecSurfacesTest(unittest.TestCase):
         parity = run("parity", self.task)
         self.assertEqual(parity.returncode, 1, parity.stderr)
         self.assertIn("perform_create", parity.stdout)
-        self.assertIn("`format_matched_response`", parity.stdout)
+        self.assertIn("`BarcodeMixin.format_matched_response`", parity.stdout)
 
 
 if __name__ == "__main__":

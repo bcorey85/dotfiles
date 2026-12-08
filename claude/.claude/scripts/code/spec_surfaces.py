@@ -8,8 +8,8 @@
   census <task dir> [--access] [--lock M,...]  for an access or visibility rule, the generic endpoints that pick their
                                                model from a type field; for a lock or invariant rule on models M, the
                                                methods of M that write a row and the copy paths in M's app
-  parity <task dir>                            for each endpoint or function a phase cites: a create handler the phase
-                                               leaves out while it changes the read side, and a serializer built with
+  parity <task dir>                            for each endpoint or function a phase cites: a create handler no phase
+                                               changes while a phase changes the read side, and a serializer built with
                                                no context
 
 A surface is placed when a phase names it in backticks or cites a line inside it, and excluded when a `What We're NOT
@@ -23,15 +23,19 @@ import argparse
 import pathlib
 import re
 import sys
+from typing import NamedTuple
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib")]
 import plan_sections
 import python_surfaces
 import script_utils
+import source_paths
 from plan_sections import RESEARCH_FILE_NAME, SPEC_FILE_NAME
 
-CODE_SPAN = re.compile(r"`([^`\n]+)`")
+# Tells a bare `models.py` from a dotted name such as `Class.method`.
+SOURCE_SUFFIXES = (".py", ".go", ".rs", ".rb", ".java", ".kt", ".php", ".sql", ".sh", ".md", ".yaml", ".yml", ".toml",
+                   *source_paths.PACKAGE_SUFFIXES, *source_paths.UI_SUFFIXES)
 # A code span followed by a line citation: `name` :12, `name` (`path:12`), `name` (`:12-14`), `name` (12).
 RESEARCH_CITATION = re.compile(r"`(?P<code>[^`\n]+)`\s*(?:\(\s*`?(?:[\w./-]*:)?|:)\d+")
 IDENTIFIER = re.compile(r"^[A-Za-z_][\w.:]*")
@@ -50,8 +54,19 @@ class InputError(Exception):
     """A task folder or argument the checks cannot read."""
 
 
+class Finding(NamedTuple):
+    key: str
+    name: str
+    message: str
+
+
 def word_pattern(name):
     return re.compile(rf"(?<![\w]){re.escape(name)}(?![\w])")
+
+
+def names_file(path_match):
+    path = path_match.group("path")
+    return "/" in path or bool(path_match.group("line")) or path.lower().endswith(SOURCE_SUFFIXES)
 
 
 class Spec:
@@ -67,7 +82,7 @@ class Spec:
         if not spans:
             raise InputError(f"{spec_path}: no `## Phase <n>` section")
         self.phases = [(phase_id, self.lines[span["start"]:span["end"]]) for phase_id, span in spans]
-        self.phase_text = "\n".join(line for _, lines in self.phases for line in lines)
+        self.phase_lines = [line for _, lines in self.phases for line in lines]
         self.exclusions = plan_sections.not_doing_items(self.lines)
         self.index = index
         self.citations = {phase_id: self._phase_citations(lines) for phase_id, lines in self.phases}
@@ -81,19 +96,18 @@ class Spec:
         cited = []
         current_file = None
         for text in lines:
-            line_file = None
-            for span in CODE_SPAN.findall(text):
+            target = current_file
+            for span in script_utils.backticked_spans(text):
                 path_match = PATH_CITATION.match(span)
                 resolved = self.index.resolve_path(path_match.group("path")) if path_match else None
-                if path_match and resolved:
-                    line_file = resolved
+                if path_match and (resolved or names_file(path_match)):
+                    target = resolved
                     if plan_sections.FILE_ENTRY.match(text):
                         current_file = resolved
-                    if path_match.group("line"):
+                    if resolved and path_match.group("line"):
                         cited.append((resolved, int(path_match.group("line")), text))
                     continue
                 line_match = LINE_CITATION.match(span)
-                target = line_file or current_file
                 if line_match and target:
                     cited.append((target, int(line_match.group("line")), text))
                     continue
@@ -114,7 +128,7 @@ class Spec:
     def placed(self, name, definitions=()):
         """Whether a phase names the surface in backticks or cites a line inside one of its definitions."""
         pattern = word_pattern(name)
-        if any(pattern.search(span) for span in CODE_SPAN.findall(self.phase_text)):
+        if any(pattern.search(span) for line in self.phase_lines for span in script_utils.backticked_spans(line)):
             return True
         return any(d.path == path and d.line <= line <= d.end
                    for cited in self.citations.values() for path, line, _ in cited for d in definitions)
@@ -122,8 +136,8 @@ class Spec:
     def excluded(self, name):
         pattern = word_pattern(name)
         for item in self.exclusions:
-            named = [span for span in CODE_SPAN.findall(item) if pattern.search(span)]
-            reason = CODE_SPAN.sub("", item).split()
+            named = [span for span in script_utils.backticked_spans(item) if pattern.search(span)]
+            reason = script_utils.without_backticked_spans(item).split()
             if named and len(reason) >= REASON_WORDS:
                 return True
         return False
@@ -183,22 +197,23 @@ def check_research(spec, index, research_text):
 
 
 def census_surfaces(index, access, lock_models):
-    """(rule, name, definitions) for every surface the rule kinds list, once per name."""
+    """(rule, name, definitions) for every surface the rule kinds list, once per name and model class."""
     surfaces = {}
     if access:
         for cls in index.generic_endpoints():
-            surfaces.setdefault(("access", cls.name), []).append(cls)
+            surfaces.setdefault(("access", cls.name, ""), []).append(cls)
     for model_name in lock_models:
-        model = index.model_class(model_name)
-        if model is None:
+        models = index.model_classes(model_name)
+        if not models:
             raise InputError(f"--lock {model_name}: no model class of that name in a models module")
-        for method in index.methods_of(model):
-            if python_surfaces.writes_rows(method):
-                surfaces.setdefault((f"lock {model_name}", method.name), []).append(method)
-        for copier in index.copy_paths(index.app_folder(model)):
-            surfaces.setdefault((f"copy {model_name}", copier.name), []).append(copier)
+        for model in models:
+            for method in index.methods_of(model):
+                if python_surfaces.writes_rows(method):
+                    surfaces.setdefault((f"lock {model_name}", method.name, model.place), []).append(method)
+            for copier in index.copy_paths(index.app_folder(model)):
+                surfaces.setdefault((f"copy {model_name}", copier.name, model.place), []).append(copier)
     merged = {}
-    for (rule, name), definitions in surfaces.items():
+    for (rule, name, _), definitions in surfaces.items():
         places = tuple(d.place for d in definitions)
         merged.setdefault((name, places), (rule, definitions))
     return [(rule, name, definitions) for (name, _), (rule, definitions) in merged.items()]
@@ -232,7 +247,13 @@ def names_create_path(lines, cls):
     return any(stem.lower() in line.lower() and CREATE_WORDS.search(line) for line in lines)
 
 
-def parity_problems(index, phase_id, phase_lines, touched):
+def changed_create_classes(index, touched_by_phase):
+    """The classes whose create handler any phase cites."""
+    return {index.owner_class(definition) for touched in touched_by_phase.values() for definition in touched
+            if definition.kind == "def" and definition.name in python_surfaces.CREATE_HANDLERS}
+
+
+def parity_problems(index, spec, phase_id, touched, create_changed):
     problems = []
     by_class = {}
     for definition in touched:
@@ -243,14 +264,23 @@ def parity_problems(index, phase_id, phase_lines, touched):
         creates = python_surfaces.create_handlers(cls)
         if not creates or not methods <= python_surfaces.READ_HANDLERS:
             continue
-        if names_create_path(phase_lines, cls):
+        inherited_changed = any(base in create_changed for base in index.local_bases(cls))
+        if cls in create_changed or inherited_changed or names_create_path(spec.phase_lines, cls):
             continue
-        problems.append((cls.name, f"parity: Phase {phase_id} changes `{cls.name}` "
-                         f"{', '.join(sorted(methods))} ({cls.place}) but not its create path {creates[0]}"))
+        message = (f"parity: Phase {phase_id} changes `{cls.name}` {', '.join(sorted(methods))} ({cls.place}) "
+                   f"but no phase changes its create path {creates[0]}")
+        problems.append(Finding(cls.place, cls.name, message))
     return problems
 
 
-def context_problems(phase_id, phase_lines, touched):
+def qualified_name(index, definition):
+    cls = index.owner_class(definition)
+    if cls is None:
+        return definition.name
+    return f"{cls.name}.{definition.name}"
+
+
+def context_problems(index, phase_id, phase_lines, touched):
     problems = []
     for definition, texts in touched.items():
         if definition.kind != "def":
@@ -261,23 +291,27 @@ def context_problems(phase_id, phase_lines, touched):
         naming = [line for line in phase_lines if word_pattern(definition.name).search(line)] + texts
         if any(CONTEXT_WORD.search(line) for line in naming):
             continue
-        problems.append((definition.name, f"context: Phase {phase_id} changes `{definition.name}` "
-                         f"({definition.path}:{lines[0]}), which builds a serializer with no context"))
+        name = qualified_name(index, definition)
+        message = (f"context: Phase {phase_id} changes `{name}` ({definition.path}:{lines[0]}), "
+                   "which builds a serializer with no context")
+        problems.append(Finding(definition.place, name, message))
     return problems
 
 
 def check_parity(spec, index):
     problems = []
     seen = set()
+    touched_by_phase = {phase_id: touched_definitions(index, cited) for phase_id, cited in spec.citations.items()}
+    create_changed = changed_create_classes(index, touched_by_phase)
     for phase_id, phase_lines in spec.phases:
-        touched = touched_definitions(index, spec.citations[phase_id])
-        found = parity_problems(index, phase_id, phase_lines, touched) + context_problems(phase_id, phase_lines,
-                                                                                          touched)
-        for key, problem in found:
-            if key in seen or spec.excluded(key):
+        touched = touched_by_phase[phase_id]
+        found = parity_problems(index, spec, phase_id, touched, create_changed)
+        found += context_problems(index, phase_id, phase_lines, touched)
+        for finding in found:
+            if finding.key in seen or spec.excluded(finding.name):
                 continue
-            seen.add(key)
-            problems.append(problem)
+            seen.add(finding.key)
+            problems.append(finding.message)
     return problems
 
 

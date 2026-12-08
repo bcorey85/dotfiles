@@ -91,6 +91,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    Make no edit in the repo until it prints `TICKED:` or `STOP:`. Route on its last line:
    - `Still working` → run the command it names.
+   - Moved to the background (the review wait blocks until the review ends) → wait for its exit notice, then route on its output.
    - `NEXT:` → do the step it names, then run the command it names.
    - `PLAN-IMPACT-REFUSED:` lines → do what their last line says. `PLAN-IMPACT-RECORDS: <json>` → put each record on the phase-end list.
    - `STOP:` → STOP. For review asks, put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself. For other stops, report the digest it printed; the phase is not done.

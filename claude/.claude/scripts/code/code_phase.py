@@ -14,8 +14,9 @@ gate_commands.py, and runs coder_packet.py (no packet with `-` as the plan). Rec
 `coder_gate.py finish`, starts the review driver with the phase's base, plan and phase plus the flags after `--`
 (`--notes-file` added when `<run folder>/run-notes.txt` exists), waits on it, and routes its result. On a clean
 `done` it runs phase_change_file.py and ticks the phase. `-` as the agent id skips the coder wait and the gate: a
-resume that only reruns the review. Each call waits at most code_wait.WAIT_SECONDS; while work runs it prints
-`Still working` and the command to run again. Progress is kept in `<run folder>/after-coder.json`, so a call with
+resume that only reruns the review. The coder and gate waits end at code_wait.WAIT_SECONDS; the review wait
+blocks until the driver ends, up to REVIEW_WAIT_SECONDS. While work runs past those it prints `Still working` and the
+command to run again. Progress is kept in `<run folder>/after-coder.json`, so a call with
 the same agent id and flags goes on where the last one stopped; a new agent id or new flags start over. With `-`,
 every call that names flags starts a new review, keeping the earlier call's flags.
 
@@ -58,6 +59,8 @@ STAGE_REVIEW = "review"
 STAGE_RESULT = "result"
 STAGE_PHASE_END = "phase-end"
 STILL_WORKING = "Still working."
+# The review wait blocks past the call deadline, so the fork spends one turn on a review, not one per poll.
+REVIEW_WAIT_SECONDS = 3 * 3600
 PACKET_BEGIN = "-----BEGIN PACKET-----"
 PACKET_END = "-----END PACKET-----"
 LISTED_FINDINGS = ("fixed", "skipped", "advisory", "rejected")
@@ -322,8 +325,7 @@ def wait_on_review(repo, progress, phase_record, folder, deadline):
         print(REVIEW_RUNS_LINE)
     code_wait.record_result_folder(repo)
 
-    seconds = max(deadline - time.monotonic(), 0)
-    if not code_wait.wait_for_driver(repo, started, seconds):
+    if not code_wait.wait_for_driver(repo, started, REVIEW_WAIT_SECONDS):
         return False
     progress["stage"] = STAGE_RESULT
     return True

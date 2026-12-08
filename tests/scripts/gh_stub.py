@@ -1,5 +1,6 @@
-"""A stub `gh` for the merge gate and land_lane tests. It answers `gh run list` and `gh workflow run` from a state file
-the test writes, and logs every call. Imported by test_merge_gate.py, test_land_lane.py and test_github_run.py."""
+"""A stub `gh` for the merge gate and land_lane tests. It answers `gh issue list` (the `issues` state),
+`gh run list` and the workflow dispatch call from a state file the test writes, and logs every call.
+Imported by test_merge_gate.py, test_land_lane.py and test_github_run.py."""
 import json
 import os
 import pathlib
@@ -42,6 +43,12 @@ if arguments[:2] == ["run", "list"]:
     sequence = state["after_dispatch"] if counters["dispatched"] and "after_dispatch" in state else state["list"]
     index = min(counters["list"], len(sequence)) - 1
     answer(sequence[index], commit)
+if arguments[:2] == ["issue", "list"]:
+    fields = arguments[arguments.index("--json") + 1].split(",")
+    issues = [{{name: issue[name] for name in fields if name in issue}} for issue in state.get("issues", [])]
+    sys.stdout.write(json.dumps(issues))
+    sys.stderr.write(state.get("issues_stderr", ""))
+    sys.exit(state.get("issues_exit", 0))
 if arguments[:2] == ["workflow", "run"]:
     counters["dispatched"] = state.get("dispatch_exit", 0) == 0
     counters["list"] = 0

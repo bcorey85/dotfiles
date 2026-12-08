@@ -24,6 +24,7 @@ the file's last collapse pass, for the files the gate counts.
 import pathlib
 import re
 import sys
+from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 from fix_churn import COLLAPSE_THRESHOLD, churn_summary, fix_commit_counts
@@ -73,7 +74,6 @@ def concentration_gate(repo_dir, base):
         "trigger": trigger,
         "split": split_counts(numstat_text),
         "new_split": split_counts(new_files_numstat),
-        "godfiles": godfile_warnings(repo_dir, numstat_text, new_paths),
         "test_fanout": rust_test_fanout_warnings(repo_dir, new_paths),
         "numstat": numstat_text,
     }
@@ -90,8 +90,16 @@ def committed_file_text(repo_dir, path):
     return git_output(repo_dir, "show", f"HEAD:{path}")
 
 
-def godfile_warnings(repo_dir, numstat_text, new_paths):
-    warnings = []
+class GrownFile(NamedTuple):
+    path: str
+    net_growth: int
+    line_count: int
+    limit: int
+
+
+def net_grown_files(repo_dir, numstat_text, new_paths):
+    """The existing counted files the diff grows by net lines, with each one's committed line count and limit."""
+    grown = []
     for path, (added, deleted) in sorted(changed_lines_by_path(numstat_text).items()):
         net_growth = added - deleted
         if path in new_paths or net_growth <= 0:
@@ -102,14 +110,46 @@ def godfile_warnings(repo_dir, numstat_text, new_paths):
         text = committed_file_text(repo_dir, path)
         if text is None:
             continue
-        line_count = len(text.splitlines())
         limit = TEST_HELPER_SINK_LIMIT if is_test_helper_sink(path) else GODFILE_LINE_LIMIT
-        if line_count > limit:
-            warnings.append(
-                f"GODFILE: {path} ({line_count} lines, +{net_growth}, limit {limit}): "
-                "split a domain-named sibling module instead of appending."
-            )
-    return warnings
+        grown.append(GrownFile(path, net_growth, len(text.splitlines()), limit))
+    return grown
+
+
+class CollapseFinding(NamedTuple):
+    path: str
+    net_growth: int
+    line_count: int
+    limit: int
+    fix_commits: int
+
+    @property
+    def oversized(self):
+        return self.line_count > self.limit
+
+    @property
+    def churned(self):
+        return self.fix_commits >= COLLAPSE_THRESHOLD
+
+
+def collapse_findings(repo_dir, base):
+    """The CollapseFinding of each file the diff `base...HEAD` grows by net lines that is over its line limit or has
+    COLLAPSE_THRESHOLD fix commits since its last collapse pass, or None when git cannot read the diff or the log."""
+    numstat_text = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", f"{base}...HEAD")
+    new_files_numstat = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=A",
+                                   f"{base}...HEAD")
+    if numstat_text is None or new_files_numstat is None:
+        return None
+
+    new_paths = set(changed_lines_by_path(new_files_numstat))
+    grown = net_grown_files(repo_dir, numstat_text, new_paths)
+    if not grown:
+        return []
+    counts = fix_commit_counts(repo_dir, paths=[file.path for file in grown])
+    if counts is None:
+        return None
+
+    findings = [CollapseFinding(*file, counts.get(file.path, 0)) for file in grown]
+    return [finding for finding in findings if finding.oversized or finding.churned]
 
 
 def rust_test_fanout_warnings(repo_dir, new_paths):
@@ -199,7 +239,7 @@ def main(argv):
 
     print(gate_line(gate))
     print(split_line(gate["split"], gate["new_split"]))
-    for warning in gate["godfiles"] + gate["test_fanout"]:
+    for warning in gate["test_fanout"]:
         print(warning)
     touched = sorted(changed_lines_by_path(gate["numstat"]))
     if touched:

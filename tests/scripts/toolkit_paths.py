@@ -23,7 +23,6 @@ LIB_DIR = SCRIPTS_DIR / "lib"
 TOOLS_DIR = SCRIPTS_DIR / "tools"
 GATES_DIR = SCRIPTS_DIR / "gates"
 LAND_LANE_SCRIPT = pathlib.Path(os.environ.get("LAND_LANE_SCRIPT") or TOOLS_DIR / "land_lane.py")
-MERGE_GATE_PATHS_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_PATHS_SCRIPT") or LIB_DIR / "merge_gate_paths.py")
 MERGE_GATE_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_SCRIPT") or TOOLS_DIR / "merge_gate.py")
 MERGE_GATE_REVERT_SCRIPT = pathlib.Path(
     os.environ.get("MERGE_GATE_REVERT_SCRIPT") or TOOLS_DIR / "merge_gate_revert.py")

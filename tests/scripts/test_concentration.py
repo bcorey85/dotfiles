@@ -6,8 +6,12 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 import toolkit_paths
+
+sys.path.insert(0, str(toolkit_paths.CODE_DIR))
+import concentration
 
 CONCENTRATION = toolkit_paths.CODE_DIR / "concentration.py"
 GIT_IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
@@ -183,36 +187,6 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("usage: concentration.py <base-sha>", done.stderr)
 
-    def test_growing_an_existing_file_past_the_godfile_limit_is_flagged(self):
-        self.commit_files({"src/utils.ts": 800})
-        self.base = self.git("rev-parse", "HEAD").stdout.strip()
-        self.commit_files({"src/utils.ts": 805})
-
-        done = self.run_gate(self.base)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("GODFILE: src/utils.ts (805 lines, +5, limit 800)", done.stdout)
-
-    def test_shrinking_an_existing_godfile_is_not_flagged(self):
-        self.commit_files({"src/utils.ts": 850})
-        self.base = self.git("rev-parse", "HEAD").stdout.strip()
-        self.commit_files({"src/utils.ts": 840})
-
-        done = self.run_gate(self.base)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotIn("GODFILE:", done.stdout)
-
-    def test_growing_a_shared_test_helper_sink_past_500_lines_is_flagged(self):
-        self.commit_files({"tests/conftest.py": 500})
-        self.base = self.git("rev-parse", "HEAD").stdout.strip()
-        self.commit_files({"tests/conftest.py": 505})
-
-        done = self.run_gate(self.base)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("GODFILE: tests/conftest.py (505 lines, +5, limit 500)", done.stdout)
-
     def test_rust_standalone_integration_binary_importing_common_is_flagged(self):
         self.write("Cargo.toml", "[package]\nname = \"demo\"\n")
         self.git("add", "-A")
@@ -287,6 +261,28 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertIn("    1  src/a/one.py", done.stdout)
         self.assertIn("    1  src/c/three.py", done.stdout)
         self.assertIn("    1  src/d/four.py", done.stdout)
+
+    def commit_on_base(self, name, count):
+        self.commit_files({name: count})
+        self.base = self.git("rev-parse", "HEAD").stdout.strip()
+
+    def test_growing_the_test_helper_sink_past_its_own_limit_reports_that_limit(self):
+        self.commit_on_base("tests/conftest.py", 500)
+        self.commit_files({"tests/conftest.py": 505})
+
+        findings = concentration.collapse_findings(self.repo, self.base)
+
+        self.assertEqual([(finding.path, finding.limit) for finding in findings], [("tests/conftest.py", 500)])
+
+    def test_no_fix_log_is_read_when_no_file_grows(self):
+        self.commit_on_base("src/a/one.py", 20)
+        self.commit_files({"src/a/one.py": 10})
+
+        with unittest.mock.patch.object(concentration, "fix_commit_counts") as read_counts:
+            findings = concentration.collapse_findings(self.repo, self.base)
+
+        self.assertEqual(findings, [])
+        read_counts.assert_not_called()
 
 
 if __name__ == "__main__":

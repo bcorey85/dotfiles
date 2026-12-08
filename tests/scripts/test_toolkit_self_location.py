@@ -53,6 +53,8 @@ ALLOWED_HITS = [
      "judges a loaded file's path against the main checkout's git-ignored folders"),
     ("scripts/lib/steering_files.py", 'resolved.parent == real_home / ".claude"',
      "judges a loaded file's path against the user's own rules folder"),
+    ("scripts/lib/merge_gate_paths.py", "HOOK_SCRIPT_PATTERN = ",
+     "matches the script paths written in settings.json hook commands; nothing is loaded from the home folder"),
     ("scripts/gates/inline_interpreter_hint.py", "PILOT_OFF_SWITCH = ",
      "flag file the user touches to turn the security pilot off: a marker under the home folder, not code"),
     ("scripts/gates/emit_orchestration.py", "SessionStart hook: inject", "docstring text"),

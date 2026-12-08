@@ -14,7 +14,7 @@ test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest.test_
 
 ## Change
 
-`stray_guard.py` is the one fix-round guard. `finding_targets` gives each accepted finding's file plus every repo file its title or detail names; `review_core.round_scope` joins them to the review scope for the fix action, the check-fix action and the verify step. `guard_pass` puts the pass back whole once, for a stray file or for a removed lock or transaction. `guard_removal.py` is folded in and deleted, and the check-based keep of stray files is gone. A guard word is now a whole name (`atomic`, `transactional`, `synchronized`) or a name whose last word is lock, mutex, semaphore or flock, so `lockedInvoices`, `unlock` and `block` no longer count.
+`stray_guard.py` is the one fix-round guard. `finding_targets` gives each accepted finding's file plus every repo file its title or detail names; `review_core.round_scope` joins the accepted findings' targets to the review scope, once, for the fix action, the check-fix action and the verify step. `guard_pass` puts the pass back whole once, for a stray file or for a removed lock or transaction. `guard_removal.py` is folded in and deleted, and the check-based keep of stray files is gone. A guard word is now a whole name (`atomic`, `transactional`, `synchronized`) or a name whose last word is lock, mutex, semaphore or flock, so `lockedInvoices`, `unlock` and `block` no longer count.
 
 ## Evidence
 

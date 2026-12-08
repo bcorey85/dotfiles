@@ -49,8 +49,6 @@ ALL_FIXES_SKIPPED = "all_fixes_skipped"
 CHECK_SETUP_FAULT = "check_setup_fault"
 MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
-STRAY_FILES = stray_guard.STRAY_FILES
-GUARD_REMOVED = stray_guard.GUARD_REMOVED
 SKIPPED = "skipped"
 FIX = "fix"
 FIXED = "fixed"
@@ -199,25 +197,26 @@ def save_state(state_path, state):
     script_utils.write_text_atomically(state_path, json.dumps(state, indent=2) + "\n")
 
 
-def finding_targets(state):
-    """The files the accepted findings name. With the review scope, they are what a fix round may change."""
+def accepted_targets(state):
     accepted = [f for f in state["findings"] if f["status"] in (FIX, FIXED)]
     return stray_guard.finding_targets(state["repo"], accepted)
 
 
-def round_scope(state):
-    return set(state.get("scope_files", [])) | finding_targets(state)
+def round_scope(state, targets):
+    """The files a fix round may change: the review scope and `targets`, the files the accepted findings name."""
+    return set(state.get("scope_files", [])) | targets
 
 
 def next_action(state):
     """Fixes, then the next review round, then the asks: an ask waits for the end of the loop, as in live /review."""
     pending_fixes = [f for f in state["findings"] if f["status"] == FIX]
     if pending_fixes and state["phase"] != "done":
+        scope = round_scope(state, accepted_targets(state))
         return {
             "action": "fix",
             "round": state["round"],
             "fixes": pending_fixes,
-            "files": sorted(round_scope(state)),
+            "files": sorted(scope),
             "notes": state.get("notes"),
         }
     if state["phase"] == "review" and state["round"] <= state["max_rounds"]:
@@ -526,7 +525,8 @@ def record_check_failure(state, check_result):
     """A fix pass for the failing check, or past MAX_CHECK_FIX_PASSES in a row, done with the check named."""
     state["failed_check_passes"] = state.get("failed_check_passes", 0) + 1
     if state["failed_check_passes"] <= MAX_CHECK_FIX_PASSES:
-        files = sorted(round_scope(state))
+        scope = round_scope(state, accepted_targets(state))
+        files = sorted(scope)
         return {"action": "fix_checks", "round": state["round"], "check": check_result, "files": files,
                 "notes": state.get("notes")}
     if reviewed_tree.work_tree_fingerprint(state["repo"], base=state["base_commit"]) != state["last_fingerprint"]:
@@ -619,8 +619,8 @@ def command_verify(args):
     pending_skips.update(read_skips(args.skipped))
     repo = state["repo"]
     base_commit = state["base_commit"]
-    targets = finding_targets(state)
-    scope = set(state.get("scope_files", [])) | targets
+    targets = accepted_targets(state)
+    scope = round_scope(state, targets)
     grown = stray_guard.grown_paths(repo, base_commit)
     restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), targets)
     out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown)

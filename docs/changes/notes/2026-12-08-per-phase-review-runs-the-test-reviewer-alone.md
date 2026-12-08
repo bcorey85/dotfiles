@@ -18,7 +18,7 @@ queue: "289"
 
 ## Change
 
-`review_core.select_reviewers` takes the loop's scope. At `--scope phase` (every /code phase) it returns the test-reviewer when a test file changed, else no reviewer, in every round; the full check and review credit still run at the loop's end. The scope is kept in the state as `review_scope`. `branch-exit` and `standalone` loops (/close-branch, /review, /fix) keep the code-reviewers, the test-reviewer and the smell-reviewer. The README's phase sequence says so.
+`review_core.select_reviewers` takes the loop's scope. At `--scope phase` (every /code phase) it returns the test-reviewer when a test file changed, else no reviewer, in every round; the full check and review credit still run at the loop's end. The scope is kept in the state as `review_scope`, and the reviewers that ran as `reviewers_run`. Each review credit row the driver writes carries `review: {scope, reviewers}`, so a phase credit with no reviewer reads apart from a reviewed one; a phase credit still passes the push check (agent-evals-cc ruling, 2026-12-08: merge_gate needs /close-branch, which runs the one end code review). `branch-exit` and `standalone` loops (/close-branch, /review, /fix) keep the code-reviewers, the test-reviewer and the smell-reviewer. The README's phase sequence says so.
 
 ## Evidence
 
@@ -34,4 +34,4 @@ Branch-exit must-fix counts at work, before and after: `work_rows.py review-find
 
 ## Back-out
 
-Revert the `select_reviewers` hunk and the `review_scope` state key in `review_core.py`, the README line and the test's routing edit.
+Revert the `select_reviewers` hunk, the `review_scope` and `reviewers_run` state keys in `review_core.py`, the `review` credit entry in `review_credit.py` and `review_driver.py`, the README line and the test's routing edit.

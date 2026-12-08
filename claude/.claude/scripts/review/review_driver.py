@@ -359,12 +359,18 @@ def state_base_commit(state_path):
     return base if isinstance(base, str) and base else None
 
 
-def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
+def state_review(state_path):
+    """The credit row's `review` entry: the loop's scope and the reviewers that ran, from its state file."""
+    state = script_utils.read_json_object(state_path)
+    return {"scope": state.get("review_scope"), "reviewers": state.get("reviewers_run", [])}
+
+
+def record_review_credit(action, repo, base_ref, harness, criteria_run=False, review=None):
     """'recorded', or the reason no credit was recorded. `base_ref` is the base the review measured from."""
     refusal = credit_refusal(action, repo, criteria_run)
     if refusal:
         return refusal
-    credit_args = {"base_ref": base_ref, "target": None}
+    credit_args = {"base_ref": base_ref, "target": None, "review": review}
     credit_args["by"] = os.environ.get("CLAUDE_CODE_SESSION_ID") or f"review-driver/{harness}"
     if review_credit.write_credit(repo, **credit_args) is None:
         return "no credit was recorded: no default base ref, or the tree could not be fingerprinted"
@@ -689,7 +695,8 @@ def main(argv=None):
     payload = dict(result)
     if criteria is not None:
         payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, opts, result)
-    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None)
+    review = state_review(state_path)
+    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None, review)
     print(json.dumps(payload, indent=2))
     return 0
 

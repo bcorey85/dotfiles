@@ -495,6 +495,9 @@ def command_record(args):
         check_final_tree(state)
     state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
     reviewed_round = None if args.seeded else state["round"]
+    if not args.seeded:
+        ran = {review_loop_plan.base_role(role) for role in state["reviewers"]}
+        state["reviewers_run"] = sorted(ran.union(state.get("reviewers_run", [])))
     save_and_log(args.state, state, reviewed_round)
     out = {"added": added, "merged": merged, "dropped_missing_files": dropped_missing, "next": next_action(state)}
     print(json.dumps(out, indent=2))

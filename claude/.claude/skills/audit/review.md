@@ -10,7 +10,7 @@ Analyze the flywheel from five logs. Before you count a log, read its writer's u
 
 ## Instructions
 
-1. **Locate the rows**: if the catches file is missing or empty, say so and stop. If the escapes file is missing or empty, analyze catches and say no escapes are logged yet; never read an empty escape log as proof of trust.
+1. **Locate the rows**: if the catches file is missing or empty, say so and stop. If the escapes file is missing or empty, analyze catches and say no escapes are logged yet; never read an empty escape log as proof of trust. The escapes, scans and plans files get a row only when `ledger-write` finds no ledger or its write fails (read its header). When it finds one, mark every number from those files partial, give each file's newest `date`, and never read a low or zero count from them as a result.
 
 1a. **Per-gate contribution** — from the per-finding file. Skip with one line if it is missing or thin. Otherwise, per `gate`, with each `-deep` tier kept apart from its base agent:
 

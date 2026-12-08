@@ -15,7 +15,7 @@ queue: "293"
 
 ## Change
 
-`audit/review.md` replaced five inline field lists, file paths and caller lists with one line per log: its type and its writer, whose usage header owns the fields, and `ledger-write --local-path <type>` for the file. The newest-row-per-`finding_id` rule is stated once, not three times. Writer-owned asides (`REVIEW_METRICS_FILE`, the `--correct` second row, the `other` result store, `/refactor simplify` as the complexity source) are cut. `audit/skills.md` points to `review-scope` for `via: agent` rows, and drops the rationale opener, and folds the Boundaries rule into the flag step. No step or lane is cut. Line counts: review.md 82 to 79, skills.md 29 to 26.
+`audit/review.md` replaced five inline field lists, file paths and caller lists with one line per log: its type and its writer, whose usage header owns the fields, and `ledger-write --local-path <type>` for the file. The newest-row-per-`finding_id` rule is stated once, not three times. Writer-owned asides (`REVIEW_METRICS_FILE`, the `--correct` second row, the `other` result store, `/refactor simplify` as the complexity source) are cut. `audit/skills.md` points to `review-scope` for `via: agent` rows, and drops the rationale opener, and folds the Boundaries rule into the flag step. No step or lane is cut. Line counts: review.md 82 to 79, skills.md 29 to 25.
 
 ## Evidence
 

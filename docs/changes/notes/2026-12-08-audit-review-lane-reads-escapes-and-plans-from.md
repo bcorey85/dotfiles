@@ -19,11 +19,11 @@ queue: "293"
 
 ## Evidence
 
-census: the ledger readers were retired in bc1a2e12d; `rg -- --recall` finds no producer; `review_loop_plan.py` holds no smell size trigger.
+census: bc1a2e12d moved the audit lanes from ledger reads to the jsonl files; `rg -- --recall` finds no toolkit script that prints it; `review_loop_plan.py` holds no smell size trigger.
 
 ## Result
 
-Every step of the lane names a source a session can read today.
+No step of the lane reads the ledger. The writers still send escape, scan and plan rows to an installed ledger, so on such a machine those files are partial and the lane reports their numbers as partial.
 
 ## Watch
 

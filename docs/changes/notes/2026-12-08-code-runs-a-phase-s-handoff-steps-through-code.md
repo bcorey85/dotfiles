@@ -27,6 +27,13 @@ Transcript read of 114 home code-forks since 2026-12-01 and the 33 forks of rawk
 
 ## Result
 
+Handoff turns per code-fork turns, finding 2026-12-08-scripting-the-code-phase-handoff-cuts-code-fork:
+
+| Phase | off (A, master's path, 1a2eecd65) | on (B, code_phase, 154465998) |
+| --- | --- | --- |
+| 0 | 21 of 48 turns, 1.26M cache read | 14 of 30 turns, 0.85M cache read |
+| 1 | 9 of 16 turns, 0.46M cache read | 15 of 21 turns, 0.54M cache read |
+
 rawkit WH-200, n=1 per arm. Phase 0: code-fork turns 48 to 30, handoff turns 21 to 14, code-fork cache read 1.26M to
 0.85M. Phase 1 does not compare (B stopped once on an environment check and resumed; A did not stop): 16 to 21 turns.
 Both arms ticked both phases with the same environment test failures. The user ruled 2026-12-08 that a cut near 20% is

@@ -5,19 +5,19 @@ title: "Review loop findings carry level, rule_id and class"
 description: "Reviewer findings now require the severity-core level, rule_id and class; the review loop writes its finding, run and metrics rows again, to the local files."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-07T19:56:37-06:00"}
 seq: 32
-kind: "user-rule"
+kind: "fix"
 components: ["script/review-core", "script/review-driver", "script/log-review-finding", "script/log-review-metrics"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_review_driver.py"
-asked: "2026-12-07: finding rows log the severity-core level and rule id (agent-evals #267); user ruling the same day that agent-ledger is deprecated and rows go to the local file"
+test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest::test_a_lane_run_writes_graded_finding_run_and_metrics_rows_to_the_local_files"
+asked: ""
 proof: []
 unmeasured: "The agent-evals work intake (work_rows.py --by level) over rows from a work repo: no work-repo loop has run on this toolkit yet."
 ---
 
 ## Change
 
-Reviewer findings now require level, rule_id and class. A bad level or class is refused; a malformed rule_id is kept as null with one stderr line. severity-core's gate line and Consumer mapping name the level an ask carries.
+Reviewer findings now require level, rule_id and class. A bad level or class is refused; a malformed rule_id is kept as null with one stderr line.
 
 log-review-finding and log-review-metrics now write through `ledger-write --local` to the local review files, and the field_unknown retry loop is gone. `ledger-write --strict` exits 3 on a row it drops. log-review-finding refuses a `level` or `rule_id` off the ladder, an empty one included. The unused `review_finding_label` type is gone from `ledger-write`. The test suite points REVIEW_FINDINGS_FILE and REVIEW_METRICS_FILE at a temp folder, so a test never appends to the real files.
 

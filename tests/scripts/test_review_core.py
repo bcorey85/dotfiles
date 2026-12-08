@@ -12,11 +12,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from toolkit_paths import LIB_DIR, REVIEW_DIR
+from toolkit_paths import CODE_DIR, LIB_DIR, REVIEW_DIR
 
+sys.path.insert(0, str(CODE_DIR))
+sys.path.insert(0, str(LIB_DIR))
 sys.path.insert(0, str(REVIEW_DIR))
-import guard_removal
 import review_loop_plan
+import stray_guard
 
 SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(REVIEW_DIR / "review_core.py"))
 
@@ -470,7 +472,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
     def test_sqlalchemy_row_lock_and_go_transaction_are_guard_words(self):
         for line in ("stmt = select(User).with_for_update()", "tx, err := db.BeginTx(ctx, nil)"):
             with self.subTest(line=line):
-                self.assertTrue(guard_removal.guard_words(line))
+                self.assertTrue(stray_guard.guard_words(line))
 
     def test_put_back_pass_unstages_a_move_the_pass_staged(self):
         root, repo = self.make_repo()

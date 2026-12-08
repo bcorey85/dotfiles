@@ -28,9 +28,7 @@ from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
-import finding_paths
 import full_check_receipt
-import guard_removal
 import plan_impact
 import review_loop_plan
 import reviewed_tree
@@ -51,8 +49,8 @@ ALL_FIXES_SKIPPED = "all_fixes_skipped"
 CHECK_SETUP_FAULT = "check_setup_fault"
 MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
-STRAY_FILES = "stray_files"
-GUARD_REMOVED = "fix_removed_guard"
+STRAY_FILES = stray_guard.STRAY_FILES
+GUARD_REMOVED = stray_guard.GUARD_REMOVED
 SKIPPED = "skipped"
 FIX = "fix"
 FIXED = "fixed"
@@ -201,29 +199,25 @@ def save_state(state_path, state):
     script_utils.write_text_atomically(state_path, json.dumps(state, indent=2) + "\n")
 
 
-def fix_round_files(state):
-    """The files the round's pending fixes may change: each finding's file and every repo file its title or detail
-    names, such as the owner module a move finding sends code to."""
-    pending_fixes = [f for f in state["findings"] if f["status"] == FIX]
-    if not pending_fixes:
-        return set()
-    repo = state["repo"]
-    known_paths = script_utils.repo_file_paths_or_raise(repo)
-    texts = [f"{f['title']}: {f['detail']}" for f in pending_fixes]
-    named = {path for path in known_paths if finding_paths.texts_name_repo_file(texts, path, repo, known_paths)}
-    return {f["file"] for f in pending_fixes} | named
+def finding_targets(state):
+    """The files the accepted findings name. With the review scope, they are what a fix round may change."""
+    accepted = [f for f in state["findings"] if f["status"] in (FIX, FIXED)]
+    return stray_guard.finding_targets(state["repo"], accepted)
+
+
+def round_scope(state):
+    return set(state.get("scope_files", [])) | finding_targets(state)
 
 
 def next_action(state):
     """Fixes, then the next review round, then the asks: an ask waits for the end of the loop, as in live /review."""
     pending_fixes = [f for f in state["findings"] if f["status"] == FIX]
     if pending_fixes and state["phase"] != "done":
-        scope = set(state.get("scope_files", [])) | fix_round_files(state)
         return {
             "action": "fix",
             "round": state["round"],
             "fixes": pending_fixes,
-            "files": sorted(scope),
+            "files": sorted(round_scope(state)),
             "notes": state.get("notes"),
         }
     if state["phase"] == "review" and state["round"] <= state["max_rounds"]:
@@ -532,7 +526,7 @@ def record_check_failure(state, check_result):
     """A fix pass for the failing check, or past MAX_CHECK_FIX_PASSES in a row, done with the check named."""
     state["failed_check_passes"] = state.get("failed_check_passes", 0) + 1
     if state["failed_check_passes"] <= MAX_CHECK_FIX_PASSES:
-        files = sorted(state.get("scope_files", []))
+        files = sorted(round_scope(state))
         return {"action": "fix_checks", "round": state["round"], "check": check_result, "files": files,
                 "notes": state.get("notes")}
     if reviewed_tree.work_tree_fingerprint(state["repo"], base=state["base_commit"]) != state["last_fingerprint"]:
@@ -619,42 +613,28 @@ def stop(state, reason, blocker):
     state["blocker"] = blocker
 
 
-def pass_blocker(state, state_path, out, stray_blocker):
-    """(the stop reason, the stop text) of a fix pass the loop refuses, or (None, None): strays put back, a removed
-    transaction or lock put back, or the change gutted."""
-    if stray_blocker is not None:
-        return STRAY_FILES, stray_blocker
-    now_tree = worktree_snapshot.work_tree_tree(state["repo"])
-    out["put_back_pass"], guard_blocker = guard_removal.put_back_removed_guards(state, state_path, now_tree)
-    if guard_blocker is not None:
-        return GUARD_REMOVED, guard_blocker
-    blocker = gutted_blocker(state)
-    if blocker is not None:
-        return CHANGE_GUTTED, blocker
-    return None, None
-
-
 def command_verify(args):
     state = load_state(args.state)
     pending_skips = state.setdefault("pending_skips", {})
     pending_skips.update(read_skips(args.skipped))
     repo = state["repo"]
     base_commit = state["base_commit"]
-    fix_targets = fix_round_files(state)
+    targets = finding_targets(state)
+    scope = set(state.get("scope_files", [])) | targets
     grown = stray_guard.grown_paths(repo, base_commit)
-    allowed_files = set(state.get("scope_files", [])) | fix_targets | grown
-    restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), fix_targets)
-    out, stray_blocker = stray_guard.guard_outside_writes(state, args.state, allowed_files)
+    restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), targets)
+    out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown)
     out["restored_untracked"] = restored
-    out["kept_grown_files"] = sorted(grown - set(state.get("scope_files", [])) - fix_targets)
+    out["kept_grown_files"] = sorted(grown - scope)
 
     new_fp = reviewed_tree.work_tree_fingerprint(repo, base=base_commit)
     changed_since_review = new_fp != state["last_fingerprint"]
     out["changed_since_review"] = changed_since_review
-    scope = review_loop_plan.base_scope(repo, base_commit)
-    summary = diff_summary(scope)
+    summary = diff_summary(review_loop_plan.base_scope(repo, base_commit))
 
-    reason, blocker = pass_blocker(state, args.state, out, stray_blocker)
+    if blocker is None:
+        blocker = gutted_blocker(state)
+        reason = CHANGE_GUTTED
     if blocker is not None:
         stop(state, reason, blocker)
         save_state(args.state, state)
@@ -678,10 +658,7 @@ def command_verify(args):
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
         settle_fixes(state, pending_skips)
-        fixed = {item["file"] for item in state["findings"] if item["status"] == FIXED}
-        kept = set(out["kept_outside_scope"])
-        changed_targets = fix_targets & set(summary["files"])
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed | changed_targets | grown | kept)
+        state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown)
         state["accepted_tree"] = worktree_snapshot.work_tree_tree(repo)
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp

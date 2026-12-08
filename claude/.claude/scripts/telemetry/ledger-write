@@ -3,11 +3,15 @@
 #
 # usage: ledger-write <type>   (the row is read from stdin)
 #        ledger-write --fallback <type>   (write to local file and exit 0 if `ledger write` fails)
-#        ledger-write --local <type>
+#        ledger-write --local [--strict] <type>
 #        ledger-write --local-path <type>   (prints the local file of <type>; exit 1 with no file)
 #
 # --local skips the ledger and appends the row to its local file, as with no ledger. A writer uses
 # it to keep a row the ledger refused or failed on, or to write a local-only type (escape_text).
+# review_finding, review_run and review_metrics always come with --local, and with --strict from
+# review_core's writes.
+# --strict (with --local): a row it drops (HOME unset, invalid JSON, failed append) exits 3 in
+# place of 0; the stderr line stays. Without --strict a dropped row still exits 0.
 #
 # The ledger is the first `ledger` on PATH, else the one in ${CARGO_HOME:-~/.cargo}/bin (ledger_bin).
 #
@@ -22,13 +26,11 @@
 # raw in the local jsonl file with no ledger. Keys ending in _id, and head, dirty, snapshot, desc,
 # file, commit, branch and ticket, stay strings. A result is stored with spaces (PASS WITH WARNINGS). A review_scope row is
 # {ts, skill, via, session, repo, caller}, the shape the skill-usage file always held. If the
-# append fails, or HOME is unset, it prints one stderr line and exits 0: a telemetry write never
-# blocks the workflow. A type with no file is dropped with one stderr line.
+# append fails, or HOME is unset, it prints one stderr line and exits 0 (3 with --strict): a telemetry
+# write never blocks the workflow. A type with no file is dropped with one stderr line.
 #
 # Files, each overridden by the variable beside it:
 #   review_finding, review_run  ~/.claude/review-findings.jsonl  REVIEW_FINDINGS_FILE
-#   review_finding_label        ~/.claude/review-finding-labels.jsonl  REVIEW_FINDING_LABELS_FILE
-#     (--local only: {finding_id, docs_kind} of a row whose label the ledger refused)
 #   escape_text                 ~/.claude/escape-text.jsonl      ESCAPE_TEXT_FILE
 #     (--local only: a review_escape row's catch text and its miss_reason, written by log-escape)
 #   review_metrics              ~/.claude/review-metrics.jsonl   REVIEW_METRICS_FILE
@@ -62,6 +64,12 @@ if [ "${1:-}" = "--local" ]; then
   shift
 fi
 
+drop_exit=0
+if [ "${1:-}" = "--strict" ]; then
+  drop_exit=3
+  shift
+fi
+
 path_only=""
 if [ "${1:-}" = "--local-path" ]; then
   path_only=1
@@ -70,7 +78,7 @@ if [ "${1:-}" = "--local-path" ]; then
 fi
 
 if [ $# -lt 1 ]; then
-  echo "ledger-write: usage: ledger-write [--fallback | --local | --local-path] <type>" >&2
+  echo "ledger-write: usage: ledger-write [--fallback | --local [--strict] | --local-path] <type>" >&2
   exit 2
 fi
 
@@ -112,13 +120,12 @@ row_type="$1"
 if [ -z "${HOME:-}" ]; then
   [ -z "$path_only" ] || exit 1
   echo "ledger-write: $local_reason; HOME is unset, row dropped" >&2
-  exit 0
+  exit "$drop_exit"
 fi
 
 case "$row_type" in
   review_finding) log_file="${REVIEW_FINDINGS_FILE:-$HOME/.claude/review-findings.jsonl}"; schema_version=3; kind=finding ;;
   review_run) log_file="${REVIEW_FINDINGS_FILE:-$HOME/.claude/review-findings.jsonl}"; schema_version=3; kind=run ;;
-  review_finding_label) log_file="${REVIEW_FINDING_LABELS_FILE:-$HOME/.claude/review-finding-labels.jsonl}"; schema_version=1; kind="" ;;
   review_metrics) log_file="${REVIEW_METRICS_FILE:-$HOME/.claude/review-metrics.jsonl}"; schema_version=2; kind="" ;;
   review_escape) log_file="${REVIEW_ESCAPES_FILE:-$HOME/.claude/review-escapes.jsonl}"; schema_version=2; kind="" ;;
   escape_text) log_file="${ESCAPE_TEXT_FILE:-$HOME/.claude/escape-text.jsonl}"; schema_version=2; kind="" ;;
@@ -169,12 +176,12 @@ if ! jsonl_row=$(printf '%s\n' "$input_row" | jq -c --argjson sv "$schema_versio
     + (if $kind != "" then {kind: $kind} else {} end)
     + .' 2>/dev/null); then
   echo "ledger-write: $local_reason; $row_type row is not valid JSON, row dropped" >&2
-  exit 0
+  exit "$drop_exit"
 fi
 
 if ! { mkdir -p -- "$(dirname -- "$log_file")" && printf '%s\n' "$jsonl_row" >> "$log_file"; } 2>/dev/null; then
   echo "ledger-write: $local_reason; could not append $row_type row to $log_file, row dropped" >&2
-  exit 0
+  exit "$drop_exit"
 fi
 
 echo "ledger-write: $local_reason; row appended to $log_file" >&2

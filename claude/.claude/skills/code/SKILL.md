@@ -84,7 +84,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 5. **Dispatch review**: run this review for every phase, a pure move or rename too. Run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`. When `<repo>` is not your starting directory's repo, `review-result.json`, `review-driver.log` and `review-core-state.json`, here and on resume, are in the folder `git -C '<repo>' rev-parse --path-format=absolute --git-path code-phase` prints, not in `<run folder>`:
 
    ```bash
-   python3 ~/.claude/scripts/code/code_wait.py review '<repo>' -- --harness claude --base <phase base> --full-check --max-rounds 2 --rule-asks [flags]
+   python3 ~/.claude/scripts/code/code_wait.py review '<repo>' -- --harness claude --base <phase base> --full-check --max-rounds 2 --rule-asks --lane <eng-spec when the plan is an eng-spec spec.md, else code> --scope phase [flags]
    ```
 
    While it prints `Still working`, run the command that line names.

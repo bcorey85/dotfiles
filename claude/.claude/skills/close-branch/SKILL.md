@@ -57,7 +57,7 @@ Dispatch `coder` ONCE with the blocking list (split into two sequential `coder` 
 Run, with the ticket, task dir or plan from `## Arguments` below as `<criteria>`, and `--plan <plan>` when a plan exists:
 
 ```bash
-python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --base <base> --state <scratchpad>/close-review-state.json --full-check --rule-asks --criteria <criteria> [--plan <plan>] > <scratchpad>/close-review-result.json 2> <scratchpad>/close-review-driver.log
+python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --base <base> --state <scratchpad>/close-review-state.json --full-check --rule-asks --lane verify --scope branch-exit --criteria <criteria> [--plan <plan>] > <scratchpad>/close-review-result.json 2> <scratchpad>/close-review-driver.log
 ```
 
 Make no repo edit until it exits. Then read the result JSON and act:

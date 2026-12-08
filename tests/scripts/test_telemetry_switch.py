@@ -2,7 +2,7 @@
 (CLAUDE_TOOLKIT_TELEMETRY=1).
 
 For each writer: with the switch absent it writes nothing and exits 0 (log-escape prints one line); with the
-switch present it writes. log-review-finding's default `ledger write` happens with the switch off too; only an
+switch present it writes. log-review-finding's default local write happens with the switch off too; only an
 `out=` redirect obeys the switch.
 
 Every case copies the writer and its helpers into a temp layout (claude/scripts, claude/skills/review) and
@@ -284,10 +284,10 @@ class SwitchTest(unittest.TestCase):
 
     def test_log_review_metrics_default_file(self):
         script = str(self.review / "log-review-metrics")
-        _, row = self.assert_ledger_switch(
-            "review_metrics", lambda: self.run_command([script, "iter=1", "result=PASS"])
-        )
-        self.assertEqual(row, {"iter": "1", "result": "PASS"})
+        self.assert_switch("review-metrics.jsonl", lambda: self.run_command([script, "iter=1", "result=PASS"]))
+        row = json.loads(self.lines("review-metrics.jsonl")[0])
+        self.assertEqual((row["iter"], row["result"]), (1, "PASS"))
+        self.assertEqual(self.ledger_calls(), [])
 
     def test_log_review_metrics_second_draft_route(self):
         script = str(self.review / "log-review-metrics")
@@ -359,8 +359,7 @@ class SwitchTest(unittest.TestCase):
 
     def invalid(self, args):
         """The same arguments with one value the logger itself refuses: a missing guard for log-escape, a kind
-        outside run|finding for log-review-finding (both pass an unknown class on to `ledger write`, which stores
-        it as other)."""
+        outside run|finding for log-review-finding (which writes with `ledger-write --local` and checks no class)."""
         return [argument.replace("kind=finding", "kind=nonsense") for argument in args if argument != "guard=none"]
 
     def test_check_valid_arguments_exit_zero_and_write_nothing_with_switch_on_or_off(self):
@@ -394,9 +393,9 @@ class SwitchTest(unittest.TestCase):
                     self.assertEqual(check_call.stderr, real_call.stderr)
                     self.assertEqual(check_call.stdout, real_call.stdout)
 
-    def test_review_finding_passes_an_unknown_class_to_the_ledger_as_given(self):
-        """The class vocabulary lives in `ledger write`, so log-review-finding exits 0 and sends the value as given;
-        --check refuses nothing for it either."""
+    def test_review_finding_writes_an_unknown_class_to_the_local_file_as_given(self):
+        """log-review-finding writes with `ledger-write --local` and checks no class, so it exits 0 and the
+        local file stores the value as given; --check refuses nothing for it either."""
         self.turn("on")
         bad_args = self.finding_check_args()
         bad_args[bad_args.index("class=bug")] = "class=nonsense"
@@ -404,13 +403,14 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual((check_call.returncode, check_call.stdout, check_call.stderr), (0, "", ""))
         real_call = self.run_command(bad_args)
         self.assertEqual(real_call.returncode, 0, real_call.stderr)
-        calls = self.ledger_calls()
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0]["row"]["class"], "nonsense")
+        rows = self.lines("review-findings.jsonl")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(json.loads(rows[0])["class"], "nonsense")
+        self.assertEqual(self.ledger_calls(), [])
 
     def test_review_finding_refuses_a_missing_kind_a_missing_gate_and_a_value_with_a_space(self):
-        """Malformed input (no kind, no gate, a space in a value) exits nonzero with the switch on or off and sends
-        nothing to the ledger."""
+        """Malformed input (no kind, no gate, a space in a value) exits nonzero with the switch on or off and writes
+        nothing."""
         finding = str(self.review / "log-review-finding")
         no_kind = [finding, "gate=code-reviewer", "class=bug", "disposition=fix"]
         no_gate = [finding, "kind=finding", "class=bug", "disposition=fix"]
@@ -464,31 +464,29 @@ class SwitchTest(unittest.TestCase):
     def finding_args(self, *extra):
         return [str(self.review / "log-review-finding"), "kind=run", "gate=code-reviewer", "n_findings=0", *extra]
 
-    def assert_run_row_sent(self, finished):
-        """The one recorded call is the run row for finding_args(), and stdout names the id the row carries."""
-        calls = self.ledger_calls()
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0]["args"][:2], ["write", "review_run"])
-        row = calls[0]["row"]
-        self.assertEqual((row["gate"], row["n_findings"]), ("code-reviewer", "0"))
+    def assert_run_row_written(self, finished, row_lines):
+        """The one line is the run row for finding_args(), no ledger call was made, and stdout names the id the row
+        carries."""
+        self.assertEqual(len(row_lines), 1)
+        row = json.loads(row_lines[0])
+        self.assertEqual((row["kind"], row["gate"], row["n_findings"]), ("run", "code-reviewer", 0))
         self.assertEqual(finished.stdout, f"run_id={row['run_id']}\n")
+        self.assertEqual(self.ledger_calls(), [])
 
-    def test_review_findings_default_path_is_kept_and_env_file_ignored_when_off(self):
+    def test_review_findings_are_written_to_the_env_file_when_off(self):
         target = self.root / "queue.jsonl"
         self.turn("off")
         finished = self.run_command(self.finding_args(), extra={"REVIEW_FINDINGS_FILE": str(target)})
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assert_run_row_sent(finished)
-        self.assertFalse(target.exists())
+        self.assert_run_row_written(finished, target.read_text().splitlines())
         self.assertEqual(list((self.home / ".claude").glob("*.jsonl")), [])
 
     def test_review_findings_out_redirect_obeys_switch(self):
         target = self.home_file("review-calibration.jsonl")
-        finished, row = self.assert_ledger_switch(
-            "review_run", lambda: self.run_command(self.finding_args(f"out={target}")), quiet=False)
-        self.assertEqual(finished.stdout, f"run_id={row['run_id']}\n")
+        finished = self.assert_switch(
+            "review-findings.jsonl", lambda: self.run_command(self.finding_args(f"out={target}")), quiet=False)
+        self.assert_run_row_written(finished, self.lines("review-findings.jsonl"))
         self.assertFalse(target.exists())
-        self.assertEqual(self.lines("review-findings.jsonl"), [])
 
     # ---- helpers
 

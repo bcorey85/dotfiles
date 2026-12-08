@@ -2,17 +2,17 @@
 
 Analyze both sides of the flywheel:
 
-- **Catches** — what the live loop (`/code`, `/fix`) logs on every run (via `log-review-metrics`): repo, iter, disposition counts (`fix`/`ask`/`nit`/`blocker`), outcome buckets (`fixed`/`skipped_fp`), `test_intent`, `culled`, `result`. `/review` runs through `review_driver` and writes no rows. Every row also carries `comment_noise`, always 0 and not reported. Rows dated before 2026-09-01 also carry `class_closed` and `fixed_classes`; do not report either.
+- **Catches** — what the review loop (`/code`, `/fix`, `/review`, `/close-branch`) logs once per run (via `log-review-metrics`): repo, iter, disposition counts (`fix`/`ask`/`nit`/`blocker`), outcome buckets (`fixed`/`skipped_fp`), `test_intent`, `culled`, `result`, `level_must_fix`, `level_should_fix`, `level_nit`. Every row also carries `comment_noise`, always 0 and not reported. Rows dated before 2026-09-01 also carry `class_closed` and `fixed_classes`; do not report either.
 - **Escapes** — what got PAST the gates (`~/.claude/review-escapes.jsonl` via `~/.claude/scripts/telemetry/log-escape`, fed by `/cc`, `/refactor`, `/close-branch`, and manual `/escape`): `stage_found`, `gate_missed`, `class`, `severity`, `guard`, `miss_reason`, `file`.
 - **Scans** — what the deterministic scans found and how much was real (`~/.claude/scan-runs.jsonl` via `~/.claude/scripts/telemetry/log-scan`, fed by `/code` prohibition scans): `scan`, `stage`, `exit`, `candidates`, `confirmed`, `fixed`, `fp`.
 - **Plans** — one row per finalized (or abandoned) plan (`~/.claude/spec-runs.jsonl` via `~/.claude/scripts/telemetry/log-spec-run`, fed by `/eng-spec`): `verdict`, `phases`, `criteria`, `decisions`, `research_q`, `gaps`, `falsified`.
-- **Per-finding rows** — the same catches at finding granularity (`~/.claude/review-findings.jsonl` via `~/.claude/skills/review/log-review-finding`, fed by the live loop (`/code`, `/fix`), `/refactor`, `/close-branch`; `/review` writes none): `kind=run` rows carry `gate`, `scope`, `diff_loc`, `n_findings` including the silent runs; `kind=finding` rows carry `gate`, `disposition` (+ optional `blocker`), `class`, `file`, `line`, `actioned`. This is the only source with a per-gate denominator and a per-finding join key.
+- **Per-finding rows** — the same catches at finding granularity (`~/.claude/review-findings.jsonl` via `~/.claude/skills/review/log-review-finding`, fed by the review loop (`/code`, `/fix`, `/review`, `/close-branch`) and `/refactor`): `kind=run` rows carry `gate`, `scope`, `diff_loc`, `n_findings` including the silent runs; `kind=finding` rows carry `gate`, `disposition` (+ optional `blocker`), `class`, `level`, `rule_id`, `file`, `line`, `actioned`. A finding has one `kind=finding` row per field change: keep only the newest row (latest `date`) per `finding_id` before counting. This is the only source with a per-gate denominator and a per-finding join key.
 
 ## Instructions
 
 1. **Locate the rows**: read `~/.claude/review-findings.jsonl`, `~/.claude/review-metrics.jsonl`, `~/.claude/review-escapes.jsonl`, `~/.claude/scan-runs.jsonl`, and `~/.claude/spec-runs.jsonl`. If `review-metrics.jsonl` is missing or empty, say so and stop. If `review-escapes.jsonl` is missing or empty, analyze catches and note that no escapes have been logged yet — don't interpret an empty escape log as proof of trustworthiness until catch volume is substantial.
 
-1a. **Per-gate contribution** — read `~/.claude/review-findings.jsonl`. Skip with one line if missing or thin. Otherwise, per `gate`:
+1a. **Per-gate contribution** — read `~/.claude/review-findings.jsonl`. Skip with one line if missing or thin. Otherwise keep only the newest row (latest `date`) per `finding_id`, then per `gate`:
 
 - **Yield and denominator**: findings per run, and the share of runs with `n_findings=0`. Report the raw pair; read it with the next two before judging.
 - **Action rate**: `actioned=fixed` over all its findings. `skipped_fp` is the false-positive rate; `deferred` is the branch-exit queue this gate is feeding.
@@ -29,7 +29,7 @@ Analyze both sides of the flywheel:
 
 1d. **Per-class recall** — join `review-findings.jsonl` (`kind=finding`) and `review-escapes.jsonl` on `class`. Per class report the raw pair:
 
-- **caught** = `kind=finding` rows of that class, listed by `gate`.
+- **caught** = `kind=finding` rows of that class (newest row per `finding_id` only), listed by `gate`.
 - **missed** = `review-escapes.jsonl` rows of that class, listed by `gate_missed`.
 - **recall** = caught / (caught + missed), reported with both numbers beside it and never alone.
 
@@ -43,17 +43,17 @@ Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gat
 
 1e. **Planning denominator** — read `ledger query` over `spec_run`. Skip with one line if `ledger` is absent or the rows are thin. The numerator is `eng_spec_escapes` from the `--recall` output of step 1d (the `gate_missed=eng-spec` escapes). Report defects per finalized plan AND per criterion (`sum(criteria)` across rows). Report `sum(falsified)` beside them — sweep yield is `falsified / (falsified + eng-spec escapes)`; a yield trending to zero over 10+ plans means the sweep is not running or is checking the wrong claims. Count `verdict=abandoned` rows separately, never drop them.
 
-2. **Aggregate the `review_metrics` rows** from `ledger query` (skip the step if `ledger` is absent), with jq/awk in a single pass over its output (redirect to a temp file if long). Compute:
+2. **Aggregate the `review_metrics` rows** from `~/.claude/review-metrics.jsonl` (`REVIEW_METRICS_FILE`), with jq/awk in a single pass over its output (redirect to a temp file if long). Compute:
    - **Run count** total and per repo. Exclude `lane=stage`, `lane=phase-gate`, and `lane=test-audit` rows from all loop math; they feed only their own metrics below.
    - **Iteration distribution**: runs at `iter=0`, `1`, `2`. A run reaches 2 whenever its first review's `fix` findings got a coder, so 2 is no tail — read it beside the share of runs with `fixed > 0`. Count rows at `3` or `oneshot` apart: they predate the present counter.
    - **Disposition totals and per-run averages**: `fix` / `ask` / `nit`, plus `blocker` as a share of `fix`.
    - **False-positive rate**: `sum(skipped_fp) / sum(fixed + skipped_fp + ask)` across runs where triage ran. This is the key calibration signal.
-   - **Ask rate**: `sum(ask)` over the same denominator — high means findings are chronically arriving without a decidable correction. Exclude rows carrying `ask_outcome` from every yield denominator here (they are resolutions of an earlier `ask`, not new findings); report their split (`accepted`/`rejected`/`modified`) beside the ask rate instead, counting only the last `ask_outcome` row per `finding_id` (latest `ts`), since `--correct` logs a second row for a corrected ask — rejected-heavy means the gate cries wolf.
+   - **Ask rate**: `sum(ask)` over the same denominator — high means findings are chronically arriving without a decidable correction. Exclude rows carrying `ask_outcome` from every yield denominator here (they are resolutions of an earlier `ask`, not new findings); report their split (`accepted`/`rejected`/`modified`) beside the ask rate instead, counting only the last `ask_outcome` row per `finding_id` (latest `date`), since `--correct` logs a second row for a corrected ask — rejected-heavy means the gate cries wolf.
    - **Test-intent yield**: firings = rows with `test_intent_ran=1`; findings = sum(`test_intent`). Findings-per-firing, split by `lane` (`phase-gate` = bug-pinning half, `test-audit` = cull + coverage-net + weak half, whose rows also carry `coverage_lost`).
    - **Cull volume**: sum(`culled`) and per-run average — diff-added tests the loop had to delete (`[test-cull]`).
    - **Smell yield**: sum(`smells`) and findings per run. Compare against `class=smell|duplication` escape volume.
    - **Complexity escapes**: count `class=complexity` rows (logged by `/refactor simplify`) separately from `smell`/`duplication` — Zero rows means the mode has not run — check that before reading the count.
-   - **Result distribution**: PASS / PASS_WITH_WARNINGS / NEEDS_CHANGES. Any other value on a pre-2026-09-01 row counts as no-verdict-recorded (the writer now stores an unknown verdict as `other`, counted in the yield header).
+   - **Result distribution**: `PASS` / `PASS WITH WARNINGS` / `NEEDS CHANGES`, with `NOT DISPATCHED` reported as its own bucket. Any other value on a pre-2026-09-01 row counts as no-verdict-recorded (the writer now stores an unknown verdict as `other`, counted in the yield header).
    - **Escapes** (`ledger query` over `review_escape`; skip with one line if `ledger` is absent): counts by `gate_missed`, by `class`, by `stage_found`; severity mix; per repo; by `lane` (`eng-spec` vs bare `code`); guard-rung distribution, bucketed by `guard` and split by `gate_missed`; counts by `class` and `miss_reason`. Headline per gate: **escape ratio** = its escapes vs. its catch volume over the same period.
    - If a repo filter was passed in arguments, scope everything to that repo.
 

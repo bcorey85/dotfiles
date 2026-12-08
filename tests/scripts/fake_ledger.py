@@ -16,6 +16,9 @@ to a nonzero number. FAKE_LEDGER_FAIL_WRITE_CALL=N fails only the Nth write call
 (failed calls count), exit 2. It refuses a row that carries a key named in FAKE_LEDGER_UNKNOWN_FIELDS (comma
 separated) as an older build does: `reject: field_unknown <key>` on stderr, exit 2.
 
+The review row writers send finding, run and metrics rows to local files, never to the ledger: `install` also
+returns REVIEW_FINDINGS_FILE and REVIEW_METRICS_FILE in `directory`, and `local_rows(env)` reads them.
+
 `path_without_ledger(path)` returns `path` with every directory that holds a `ledger` left out.
 
 The real writer keys the branch before it stores it; this stand-in compares the raw branch the
@@ -99,6 +102,8 @@ def install(directory):
     return {
         "PATH": f"{bin_directory}{os.pathsep}{os.environ['PATH']}",
         "FAKE_LEDGER_ROWS": str(pathlib.Path(directory) / "fake-ledger-rows.jsonl"),
+        "REVIEW_FINDINGS_FILE": str(pathlib.Path(directory) / "review-findings.jsonl"),
+        "REVIEW_METRICS_FILE": str(pathlib.Path(directory) / "review-metrics.jsonl"),
     }
 
 
@@ -114,6 +119,24 @@ def write_call_count(env):
     if not calls_path.is_file():
         return 0
     return int(calls_path.read_text())
+
+
+def local_rows(env, row_type=None):
+    """The review rows the writers appended to the local files `install` names, oldest first (findings file, then
+    metrics file), each with `_type` added: review_finding or review_run by its kind, review_metrics for the metrics
+    file. Only those of `row_type` when given."""
+    rows = []
+    for variable, fixed_type in (("REVIEW_FINDINGS_FILE", None), ("REVIEW_METRICS_FILE", "review_metrics")):
+        rows_path = pathlib.Path(env[variable])
+        if not rows_path.is_file():
+            continue
+        for line in rows_path.read_text().splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            row["_type"] = fixed_type or f"review_{row['kind']}"
+            rows.append(row)
+    return [row for row in rows if row_type is None or row["_type"] == row_type]
 
 
 def recorded_rows(env, row_type=None):

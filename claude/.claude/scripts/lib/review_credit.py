@@ -107,7 +107,12 @@ def compute_merge_base(top, base_ref, target="HEAD", timeout=GIT_TIMEOUT_SECONDS
     return base_commit or None
 
 
-def code_fingerprint(repo_dir, base_ref, *, target="HEAD", exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES,
+def counts_for_credit(path, notes_entries):
+    """True when a change to the repo-relative `path` moves the credit fingerprint."""
+    return not reviewed_tree.is_excluded_path(path, None, DEFAULT_EXCLUDE_PREFIXES, notes_entries)
+
+
+def code_fingerprint(repo_dir,base_ref, *, target="HEAD", exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES,
                      timeout=GIT_TIMEOUT_SECONDS):
     """Compute CreditFingerprint of code paths against `merge-base(base_ref, target)`; None when unreadable."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)

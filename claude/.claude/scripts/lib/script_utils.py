@@ -145,6 +145,12 @@ def repo_file_paths_or_raise(directory):
     return paths
 
 
+def toolkit_script(env_name, relative):
+    """The script an environment variable names, else its installed place `relative` to the toolkit folder."""
+    toolkit_dir = pathlib.Path(__file__).resolve().parents[2]
+    return os.environ.get(env_name) or str(toolkit_dir / relative)
+
+
 def read_text_lines(path):
     """The file's lines as (line number, text) pairs from 1, or None when it is not UTF-8 text (it holds a NUL or
     bytes that do not decode) or cannot be read. A failed read is returned as None, not raised: the caller treats it

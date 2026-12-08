@@ -12,11 +12,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from toolkit_paths import LIB_DIR, REVIEW_DIR
+from toolkit_paths import CODE_DIR, LIB_DIR, REVIEW_DIR
 
+sys.path.insert(0, str(CODE_DIR))
+sys.path.insert(0, str(LIB_DIR))
 sys.path.insert(0, str(REVIEW_DIR))
-import guard_removal
 import review_loop_plan
+import stray_guard
 
 SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(REVIEW_DIR / "review_core.py"))
 
@@ -33,8 +35,17 @@ def write_text(path, text):
         handle.write(text)
 
 
+GRADES = {"advisory": ("nit", "core:N", "other")}
+DEFAULT_GRADE = ("should-fix", "core:S4", "bug")
+
+
+def graded(finding):
+    level, rule_id, finding_class = GRADES.get(finding["severity"], DEFAULT_GRADE)
+    return {"level": level, "rule_id": rule_id, "class": finding_class, **finding}
+
+
 def write_findings(path, findings):
-    write_text(path, json.dumps({"findings": findings}))
+    write_text(path, json.dumps({"findings": [graded(finding) for finding in findings]}))
 
 
 class ReviewCoreFailureClassesTest(unittest.TestCase):
@@ -470,7 +481,7 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
     def test_sqlalchemy_row_lock_and_go_transaction_are_guard_words(self):
         for line in ("stmt = select(User).with_for_update()", "tx, err := db.BeginTx(ctx, nil)"):
             with self.subTest(line=line):
-                self.assertTrue(guard_removal.guard_words(line))
+                self.assertTrue(stray_guard.guard_words(line))
 
     def test_put_back_pass_unstages_a_move_the_pass_staged(self):
         root, repo = self.make_repo()

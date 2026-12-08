@@ -5,10 +5,12 @@ Zero LLM calls, zero Claude Code or agy dependencies. Round one's lens text, the
 rulings come from the live review loop's modules in this tree. Both harnesses call this plain CLI:
 
   start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
-          [--plan PATH --phase N]
+          [--plan PATH --phase N] [--lane LANE --scope SCOPE]   a lane opts the loop in to writing its rows
+          [--seeded-findings-follow]   an empty diff writes no metrics row at start; the `record --seeded` that
+          follows writes it, or reopens the loop when a seeded finding is actionable
   set-notes --state FILE --notes TEXT      replace the saved run notes (a resumed run's new feedback)
-  record  --state FILE --in FINDINGS_JSON
-  rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT]
+  record  --state FILE --in FINDINGS_JSON [--seeded]   seeded findings get no finding or run rows
+  rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT] [--decided-by user|session]
   verify  --state FILE [--skipped SKIPS_JSON]
   check-final --state FILE
   status  --state FILE
@@ -23,18 +25,22 @@ import hashlib
 import json
 import os
 import pathlib
+import secrets
 import sys
 from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
+import ask_outcome_words
 import change_removal
 import full_check_receipt
-import guard_removal
 import plan_impact
 import review_loop_plan
+import review_row_vocab
+import review_rows
 import reviewed_tree
 import ruled_change_text
 import script_utils
+import signoff_lines
 import standing_rulings
 import stray_guard
 import worktree_snapshot
@@ -50,8 +56,6 @@ ALL_FIXES_SKIPPED = "all_fixes_skipped"
 CHECK_SETUP_FAULT = "check_setup_fault"
 MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
-STRAY_FILES = "stray_files"
-GUARD_REMOVED = "fix_removed_guard"
 SKIPPED = "skipped"
 FIX = "fix"
 FIXED = "fixed"
@@ -67,6 +71,10 @@ VALID_SEVERITIES = (FIX, ASK, ADVISORY)
 ACCEPT = "accept"
 REJECT = "reject"
 VALID_DECISIONS = (ACCEPT, REJECT)
+SKIPPED_BY_CODER = "coder"
+DECIDED_BY_USER = "user"
+DECIDED_BY_SESSION = "session"
+DECIDERS = (DECIDED_BY_USER, DECIDED_BY_SESSION)
 # Two findings make the same claim when their titles are at least this much alike (`text_similarity`).
 SAME_CLAIM_RATIO = 0.6
 # The statuses of an earlier round's finding that a repeat of each status merges into: an advisory already shown, an
@@ -82,12 +90,15 @@ FINDINGS_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object",
-                "required": ["file", "line", "severity", "title", "detail"],
+                "required": ["file", "line", "severity", "title", "detail", "level", "rule_id", "class"],
                 "additionalProperties": False,
                 "properties": {
                     "file": {"type": "string", "minLength": 1},
                     "line": {"type": "integer", "minimum": 1},
                     "severity": {"type": "string", "enum": list(VALID_SEVERITIES)},
+                    "level": {"type": "string", "enum": list(review_row_vocab.LEVELS)},
+                    "rule_id": {"type": "string", "minLength": 1},
+                    "class": {"type": "string", "enum": list(review_row_vocab.FINDING_CLASSES)},
                     "title": {"type": "string", "minLength": 1},
                     "detail": {"type": "string", "minLength": 1},
                     "reviewer": {"type": "string"},
@@ -178,6 +189,8 @@ def merge_finding(findings, entry):
         return True
     if saved["status"] == ADVISORY and entry["status"] != ADVISORY:
         entry["merged_ids"] = [*saved.get("merged_ids", []), saved["id"]]
+        if "row_id" in saved:
+            entry["row_id"] = saved["row_id"]
         findings[findings.index(saved)] = entry
         return False
     saved.setdefault("merged_ids", []).append(entry["id"])
@@ -200,11 +213,29 @@ def save_state(state_path, state):
     script_utils.write_text_atomically(state_path, json.dumps(state, indent=2) + "\n")
 
 
+def save_and_log(state_path, state, reviewed_round=None):
+    """Writes the rows the state owes, then saves it. `reviewed_round` is the round whose reviewers were just
+    recorded, for the run rows."""
+    done = next_action(state)["action"] == "done"
+    review_rows.write_rows(state, done, reviewed_round)
+    save_state(state_path, state)
+
+
+def accepted_targets(state):
+    accepted = [f for f in state["findings"] if f["status"] in (FIX, FIXED)]
+    return stray_guard.finding_targets(state["repo"], accepted)
+
+
+def round_scope(state, targets):
+    """The files a fix round may change: the review scope and `targets`, the files the accepted findings name."""
+    return set(state.get("scope_files", [])) | targets
+
+
 def next_action(state):
     """Fixes, then the next review round, then the asks: an ask waits for the end of the loop, as in live /review."""
     pending_fixes = [f for f in state["findings"] if f["status"] == FIX]
     if pending_fixes and state["phase"] != "done":
-        scope = set(state.get("scope_files", [])) | {f["file"] for f in pending_fixes}
+        scope = round_scope(state, accepted_targets(state))
         return {
             "action": "fix",
             "round": state["round"],
@@ -276,9 +307,27 @@ def gutted_blocker(state):
     return change_removal.removal_blocker(change.added, removed, written)
 
 
+def initial_rows(args):
+    """The state's `rows` entry: None for a loop with no lane, else what write_rows needs to log the loop."""
+    if args.lane is None:
+        return None
+    phase = args.phase if args.scope == review_row_vocab.SCOPE_PHASE else None
+    return {
+        "lane": args.lane,
+        "scope": args.scope,
+        "phase": phase,
+        "run_key": secrets.token_hex(8),
+        "run_rounds_logged": [],
+        "metrics_logged": False,
+    }
+
+
 def command_start(args):
     if args.max_rounds < MIN_ROUNDS:
         print(f"--max-rounds must be at least {MIN_ROUNDS}", file=sys.stderr)
+        return 2
+    if (args.lane is None) != (args.scope is None):
+        print("--lane and --scope go together: give both or neither", file=sys.stderr)
         return 2
     repo = os.path.abspath(args.repo)
     base_commit = resolve_commit(repo, args.base)
@@ -308,17 +357,40 @@ def command_start(args):
         "rulings": {},
         "checks": [],
         "failed_check_passes": 0,
+        "rows": initial_rows(args),
     }
-    save_state(args.state, state)
+    if args.seeded_findings_follow:
+        save_state(args.state, state)
+    else:
+        save_and_log(args.state, state)
     out = {"state": os.path.abspath(args.state), "diff": summary, "next": next_action(state)}
     print(json.dumps(out, indent=2))
     return 0
 
 
+def graded_fields(idx, raw):
+    """The finding's level, rule_id and class. A bad level or class raises; a malformed rule_id is kept as None with
+    one stderr line, so the finding still reaches the fixer."""
+    for key in (review_row_vocab.LEVEL_KEY, review_row_vocab.CLASS_KEY):
+        problem = review_row_vocab.field_problem(key, raw[key])
+        if problem:
+            raise ValueError(f"findings[{idx}].{problem}")
+    rule_id = raw[review_row_vocab.RULE_ID_KEY]
+    rule_problem = review_row_vocab.field_problem(review_row_vocab.RULE_ID_KEY, rule_id)
+    if rule_problem:
+        print(f"findings[{idx}] {str(raw['title']).strip()!r}: {rule_problem}; kept with rule_id null", file=sys.stderr)
+        rule_id = None
+    return {
+        "level": raw[review_row_vocab.LEVEL_KEY],
+        "rule_id": rule_id,
+        "class": raw[review_row_vocab.CLASS_KEY],
+    }
+
+
 def validate_one_finding(idx, raw):
     if not isinstance(raw, dict):
         raise ValueError(f"findings[{idx}] is not an object")
-    for key in ("file", "line", "severity", "title", "detail"):
+    for key in ("file", "line", "severity", "title", "detail", "level", "rule_id", "class"):
         if key not in raw:
             raise ValueError(f"findings[{idx}] missing required key {key!r}")
     if not isinstance(raw["file"], str) or not raw["file"].strip():
@@ -334,6 +406,7 @@ def validate_one_finding(idx, raw):
         "title": str(raw["title"]).strip(),
         "detail": str(raw["detail"]).strip(),
         "reviewer": str(raw.get("reviewer", "reviewer")).strip() or "reviewer",
+        **graded_fields(idx, raw),
     }
     if "plan_impact" in raw:
         record = plan_impact.record_from_fields(raw["plan_impact"])
@@ -374,6 +447,9 @@ def apply_standing_ruling(entry, ruling):
     if not standing_rulings.impact_rewords_criterion([record]):
         return
     entry["status"] = FIX
+    entry["ask_outcome"] = ask_outcome_words.ACCEPTED
+    ruled_by = f"Standing ruling by {ruling['who']}"
+    entry["decided_by"] = DECIDED_BY_SESSION if signoff_lines.is_session_ruled(ruled_by) else DECIDED_BY_USER
     label = standing_rulings.ruling_label(ruling)
     entry["ruling_reason"] = f"covered by the standing ruling by {label}: {ruling['summary']}"
 
@@ -397,6 +473,8 @@ def command_record(args):
             continue
         status = resolve_finding_status(item, state["rulings"].get(fid), state.get("protected_files", ()))
         entry = {"id": fid, "round": state["round"], "status": status, **item}
+        if args.seeded:
+            entry["seeded"] = True
         apply_standing_ruling(entry, standing)
         existing_ids.add(fid)
         if merge_finding(state["findings"], entry):
@@ -412,7 +490,8 @@ def command_record(args):
         stop(state, NO_ACTIONABLE_FINDINGS, None)
         check_final_tree(state)
     state["review_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
-    save_state(args.state, state)
+    reviewed_round = None if args.seeded else state["round"]
+    save_and_log(args.state, state, reviewed_round)
     out = {"added": added, "merged": merged, "dropped_missing_files": dropped_missing, "next": next_action(state)}
     print(json.dumps(out, indent=2))
     return 0
@@ -426,6 +505,8 @@ def command_rule(args):
         return 1
     state["rulings"][args.id] = args.decision
     matched["status"] = FIX if args.decision == ACCEPT else REJECTED
+    matched["ask_outcome"] = ask_outcome_words.ACCEPTED if args.decision == ACCEPT else ask_outcome_words.REJECTED
+    matched["decided_by"] = args.decided_by
     if args.reason:
         matched["ruling_reason"] = args.reason
     if matched["status"] == FIX and ruled_change_text.is_no_code_ruling(args.reason or ""):
@@ -443,7 +524,7 @@ def command_rule(args):
     elif not loop_stopped:
         stop(state, ALL_ASKS_REJECTED, None)
         state["final_check_due"] = final_check_needed(state)
-    save_state(args.state, state)
+    save_and_log(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
 
@@ -481,7 +562,7 @@ def command_check_final(args):
     if state.get("final_check_due"):
         check_final_tree(state)
         state["final_check_due"] = False
-        save_state(args.state, state)
+        save_and_log(args.state, state)
     print(json.dumps({"next": next_action(state)}, indent=2))
     return 0
 
@@ -518,7 +599,8 @@ def record_check_failure(state, check_result):
     """A fix pass for the failing check, or past MAX_CHECK_FIX_PASSES in a row, done with the check named."""
     state["failed_check_passes"] = state.get("failed_check_passes", 0) + 1
     if state["failed_check_passes"] <= MAX_CHECK_FIX_PASSES:
-        files = sorted(state.get("scope_files", []))
+        scope = round_scope(state, accepted_targets(state))
+        files = sorted(scope)
         return {"action": "fix_checks", "round": state["round"], "check": check_result, "files": files,
                 "notes": state.get("notes")}
     if reviewed_tree.work_tree_fingerprint(state["repo"], base=state["base_commit"]) != state["last_fingerprint"]:
@@ -570,6 +652,7 @@ def apply_skips(state, skips):
         if item["status"] == FIX and item["id"] in skips:
             item["status"] = SKIPPED
             item["skip_reason"] = skips[item["id"]]
+            item["skipped_by"] = SKIPPED_BY_CODER
 
 
 def settle_fixes(state, skips):
@@ -605,45 +688,32 @@ def stop(state, reason, blocker):
     state["blocker"] = blocker
 
 
-def pass_blocker(state, state_path, out, stray_blocker):
-    """(the stop reason, the stop text) of a fix pass the loop refuses, or (None, None): strays put back, a removed
-    transaction or lock put back, or the change gutted."""
-    if stray_blocker is not None:
-        return STRAY_FILES, stray_blocker
-    now_tree = worktree_snapshot.work_tree_tree(state["repo"])
-    out["put_back_pass"], guard_blocker = guard_removal.put_back_removed_guards(state, state_path, now_tree)
-    if guard_blocker is not None:
-        return GUARD_REMOVED, guard_blocker
-    blocker = gutted_blocker(state)
-    if blocker is not None:
-        return CHANGE_GUTTED, blocker
-    return None, None
-
-
 def command_verify(args):
     state = load_state(args.state)
     pending_skips = state.setdefault("pending_skips", {})
     pending_skips.update(read_skips(args.skipped))
     repo = state["repo"]
     base_commit = state["base_commit"]
-    fix_targets = {f["file"] for f in state["findings"] if f["status"] == FIX}
+    targets = accepted_targets(state)
+    scope = round_scope(state, targets)
     grown = stray_guard.grown_paths(repo, base_commit)
-    allowed_files = set(state.get("scope_files", [])) | fix_targets | grown
-    restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), fix_targets)
-    out, stray_blocker = stray_guard.guard_outside_writes(state, args.state, allowed_files)
+    pending_fix_files = {f["file"] for f in state["findings"] if f["status"] == FIX}
+    restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
+    out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown)
     out["restored_untracked"] = restored
-    out["kept_grown_files"] = sorted(grown - set(state.get("scope_files", [])) - fix_targets)
+    out["kept_grown_files"] = sorted(grown - scope)
 
     new_fp = reviewed_tree.work_tree_fingerprint(repo, base=base_commit)
     changed_since_review = new_fp != state["last_fingerprint"]
     out["changed_since_review"] = changed_since_review
-    scope = review_loop_plan.base_scope(repo, base_commit)
-    summary = diff_summary(scope)
+    summary = diff_summary(review_loop_plan.base_scope(repo, base_commit))
 
-    reason, blocker = pass_blocker(state, args.state, out, stray_blocker)
+    if blocker is None:
+        blocker = gutted_blocker(state)
+        reason = CHANGE_GUTTED
     if blocker is not None:
         stop(state, reason, blocker)
-        save_state(args.state, state)
+        save_and_log(args.state, state)
         print(json.dumps({**out, "check": None, "next": next_action(state)}, indent=2))
         return 0
 
@@ -655,7 +725,7 @@ def command_verify(args):
         state["checks"].append(check_result)
         if check_result["exit_code"] != 0:
             next_step = failed_check_step(state, check_result, unrunnable_check_result(repo, run_id_before))
-            save_state(args.state, state)
+            save_and_log(args.state, state)
             print(json.dumps({**out, "next": next_step}, indent=2))
             return 1
         state["failed_check_passes"] = 0
@@ -664,9 +734,7 @@ def command_verify(args):
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
         settle_fixes(state, pending_skips)
-        fixed = {item["file"] for item in state["findings"] if item["status"] == FIXED}
-        kept = set(out["kept_outside_scope"])
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed | grown | kept)
+        state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown)
         state["accepted_tree"] = worktree_snapshot.work_tree_tree(repo)
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp
@@ -686,7 +754,7 @@ def command_verify(args):
         end_unchanged_pass(state, pending_skips)
     state["pending_skips"] = {}
 
-    save_state(args.state, state)
+    save_and_log(args.state, state)
     print(json.dumps({**out, "next": next_action(state)}, indent=2))
     return 0
 
@@ -725,6 +793,11 @@ def main(argv=None):
     p_start.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS)
     p_start.add_argument("--plan", default=None, help="repo-relative plan path: reviewers get its brief and rulings")
     p_start.add_argument("--phase", default=None, help="the plan phase under review")
+    p_start.add_argument("--lane", default=None, choices=review_row_vocab.LANES,
+                         help="the lane this loop's rows are written for; with --scope, opts the loop in to rows")
+    p_start.add_argument("--scope", default=None, choices=review_row_vocab.SCOPES, help="the scope of the rows")
+    p_start.add_argument("--seeded-findings-follow", action="store_true",
+                         help="a `record --seeded` follows: write no metrics row at an empty-diff start")
     p_start.set_defaults(func=command_start)
 
     p_notes = sub.add_parser("set-notes", help="replace the run notes the reviewers and fixers read")
@@ -735,6 +808,7 @@ def main(argv=None):
     p_record = sub.add_parser("record", help="validate and record reviewer findings JSON")
     p_record.add_argument("--state", required=True)
     p_record.add_argument("--in", dest="input", required=True)
+    p_record.add_argument("--seeded", action="store_true", help="the findings came from outside the loop")
     p_record.set_defaults(func=command_record)
 
     p_rule = sub.add_parser("rule", help="record accept/reject ruling on an ask finding")
@@ -742,6 +816,7 @@ def main(argv=None):
     p_rule.add_argument("--id", required=True)
     p_rule.add_argument("--decision", required=True, choices=VALID_DECISIONS)
     p_rule.add_argument("--reason", default=None)
+    p_rule.add_argument("--decided-by", default=DECIDED_BY_USER, choices=DECIDERS)
     p_rule.set_defaults(func=command_rule)
 
     p_verify = sub.add_parser("verify", help="verify fix pass, run check command, advance round")

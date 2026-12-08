@@ -25,11 +25,12 @@ import gate_env
 import iso_time
 import numstat
 import plan_format
+import review_row_logger
 import script_utils
 import verifier_report
+from review_row_vocab import RESULT_NEEDS_CHANGES, RESULT_PASS
 from review_scope_names import SCOPE_BRANCH_EXIT
 
-TOOLKIT_DIR = pathlib.Path(__file__).resolve().parents[2]
 STATE_DIR_ENV = "TOOLKIT_STATE_DIR"
 STATE_FOLDER = "verifier-rows"
 VERIFIER_OUTPUT_FOLDER = "verify-output"
@@ -57,8 +58,6 @@ VERDICT_SCHEMA = {
         "not_applicable": {"type": "boolean"},
     },
 }
-RESULT_PASS = "PASS"
-RESULT_NEEDS_CHANGES = "NEEDS CHANGES"
 RESULT_NA = "NA"
 NOT_VERDICTED = "not verdicted by plan-verifier"
 LEADING_MARKS = r"[\s*_`]*"
@@ -107,11 +106,6 @@ class CriteriaInputs(typing.NamedTuple):
 
 
 run = functools.partial(script_utils.run_or_raise, error_type=CriteriaError)
-
-
-def script_path(env_name, installed_relative):
-    """The script an environment variable names, else its installed place under the toolkit folder."""
-    return os.environ.get(env_name) or str(TOOLKIT_DIR / installed_relative)
 
 
 def ticket_label(ticket):
@@ -209,7 +203,7 @@ def plan_only_inputs(task_dir):
 def resolve_files(top, target):
     """(mode, ticket path|None, plan path|None) for `target`. Exit 3 of the resolver asks which; exit 4 gives the
     ticket-only steps."""
-    resolver = script_path("RESOLVE_TASK_DIR_SCRIPT", "scripts/tools/resolve-task-dir.sh")
+    resolver = script_utils.toolkit_script("RESOLVE_TASK_DIR_SCRIPT", "scripts/tools/resolve-task-dir.sh")
     done = run(["bash", resolver, folder_of_plan_file(against_cwd(target), top)], cwd=top)
     output = done.stdout.strip()
     code = done.returncode
@@ -517,20 +511,11 @@ def save_rows_state(path, state, head, rows=None):
     script_utils.write_text_atomically(path, json.dumps(state, indent=1))
 
 
-def call_logger(argv, cwd):
-    """None when the logger exited 0, else a neutral failure text."""
-    done = run(argv, cwd=cwd)
-    if done.returncode == 0:
-        return None
-    detail = (done.stderr.strip() or done.stdout.strip())[:400]
-    return f"logger failed (exit {done.returncode}): {detail}"
-
-
 def check_all(writes, cwd):
     """Run every logger call once with `--check` first. Nothing is written; one refusal stops the run."""
     for write in writes:
         argv = write["argv"]
-        failure = call_logger([*argv[:2], "--check", *argv[2:]], cwd)
+        failure = review_row_logger.call_logger([*argv[:2], "--check", *argv[2:]], cwd)
         if failure:
             raise CriteriaError(f"{failure}\n  rejected row: {write['label']}\n  nothing was written")
 
@@ -538,7 +523,7 @@ def check_all(writes, cwd):
 def write_all(writes, cwd, after_write=None):
     """Run every logger call in order. A failure stops the run and names the rows that were not logged."""
     for position, write in enumerate(writes):
-        failure = call_logger(write["argv"], cwd)
+        failure = review_row_logger.call_logger(write["argv"], cwd)
         if failure:
             not_logged = "\n".join(f"  NOT logged: {pending['label']}" for pending in writes[position:])
             raise CriteriaError(f"{failure}\n{not_logged}")
@@ -556,7 +541,7 @@ def log_rows(repo, branch, base, inputs, rows, result):
     """Log the plan-verifier run row (`diff_base=<base>`, no result for NA) and one plan-drift finding per gap, each
     call checked with `--check` first so a refusal writes nothing. Saves the rows to the state. Raises CriteriaError."""
     repo_name = script_utils.repo_name(pathlib.Path(repo))
-    finder = script_path("LOG_REVIEW_FINDING_SCRIPT", "skills/review/log-review-finding")
+    finder = review_row_logger.finding_logger()
     gaps = [row for row in rows if is_gap(row)]
     prefix = finding_prefix(repo_name, branch)
     run_argv = ["bash", finder, "kind=run", *prefix, f"n_findings={len(gaps)}", f"diff_base={base}"]
@@ -660,7 +645,7 @@ def log_escapes(repo, rows):
     repo_name = script_utils.repo_name(top)
     path = state_path(repo_name, branch)
     state = load_rows_state(path)
-    escaper = script_path("LOG_ESCAPE_SCRIPT", "scripts/telemetry/log-escape")
+    escaper = script_utils.toolkit_script("LOG_ESCAPE_SCRIPT", "scripts/telemetry/log-escape")
     writes = []
     skipped = 0
     seen = set(state["escapes"])

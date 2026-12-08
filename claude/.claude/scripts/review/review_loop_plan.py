@@ -12,6 +12,7 @@ import numstat
 import path_summary
 import plan_format
 import plan_impact
+import review_row_vocab
 import script_utils
 import source_paths
 import worktree_snapshot
@@ -328,8 +329,11 @@ COMMENT_FINDING_RULE = (
 
 
 def finding_text(item):
-    """A finding as the fixer and the ask ruler read it: `file:line title: detail`, then its plan_impact record."""
+    """A finding as the fixer and the ask ruler read it: `file:line title: detail`, the ruling that accepted it, then
+    its plan_impact record."""
     text = f"{item['file']}:{item['line']} {item['title']}: {item['detail']}"
+    if item.get("ruling_reason"):
+        text = f"{text}\nRuling: {item['ruling_reason']}"
     if not item.get("plan_impact"):
         return text
     record = plan_impact.record_from_fields(item["plan_impact"])
@@ -469,6 +473,10 @@ def role_review_prompt(role, action, repo, agents_dir=None):
         "\nReturn ONLY JSON matching the enforced schema (ignore any prose report format). "
         "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
         "or multiple corrections are defensible, 'advisory' for minor nits. "
+        "Every finding carries 'level' and 'rule_id', graded by ~/.claude/skills/_shared/severity-core.md and your "
+        "pack (form 'core:M3', 'code:S1'), and 'class', one of "
+        f"{', '.join(review_row_vocab.FINDING_CLASSES)}: 'fix' carries must-fix or should-fix, 'advisory' carries "
+        "nit, 'ask' carries the level its defect would get. "
         "Return an empty findings list if there are no issues."
     )
 

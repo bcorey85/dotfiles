@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "fixed"
 title: "review_driver --resume refuses a done state whose tree moved on"
-description: "review_driver --resume on a done state exits 2 when the work tree matches neither the reviewed nor the accepted tree, so it credits no unreviewed tree."
+description: "review_driver --resume on a credited done state exits 2 when the work tree moved past what the run covered, so it credits no unreviewed tree."
 generated: {"by": "claude-code/claude-sonnet-5-5", "at": "2026-12-07T22:05:32-06:00"}
 seq: 34
 kind: "fix"
@@ -14,7 +14,7 @@ test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest.test_
 
 ## Change
 
-review_driver `--resume` on a state in phase `done` now checks the work tree before any driver step. When the tree equals neither `review_tree` nor `accepted_tree`, it exits 2 with "Start a review without --resume" and writes no credit. A resume after `review_core.py rule`, or with an unchanged tree, still works.
+review_driver `--resume` on a state in phase `done` with a credited ending now checks the work tree before any driver step. When the tree is not `review_tree` (at the round cap, `review_tree` or `accepted_tree`), it exits 2 with "Start a review without --resume" and writes no credit. Other endings, a resume after `review_core.py rule`, and an unchanged tree still work.
 
 ## Evidence
 

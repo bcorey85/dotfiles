@@ -370,12 +370,16 @@ def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
 
 
 def refuse_moved_done_state(repo, state_path):
-    """A LaunchError when the saved run ended done and the work tree is no tree it reviewed or accepted."""
+    """A LaunchError when the saved run ended done on a credited reason and the work tree has moved since."""
     state = review_core.load_state(state_path)
-    if state["phase"] != "done":
+    reason = state.get("done_reason")
+    if state["phase"] != "done" or reason not in CREDITED_REASONS:
         return
-    reviewed = {state.get("review_tree"), state.get("accepted_tree")}
-    if worktree_snapshot.work_tree_tree(repo) in reviewed:
+    creditable = {state.get("review_tree")}
+    # The round cap ends after a verified fix pass that no later round reviews.
+    if reason == review_core.MAX_ROUNDS_REACHED:
+        creditable.add(state.get("accepted_tree"))
+    if worktree_snapshot.work_tree_tree(repo) in creditable:
         return
     raise LaunchError(
         f"the saved run ended done on a tree that is not the work tree's. Start a review without --resume: {state_path}"

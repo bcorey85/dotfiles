@@ -397,6 +397,45 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(checked.status, review_credit.CREDIT_MATCHED)
         self.assertEqual(checked.record["by"], "driver-test")
 
+    def test_resume_of_a_done_state_refuses_once_the_tree_moved_past_what_it_reviewed(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
+        self.assertEqual(json.loads(self.run_driver(root, repo, env).stdout)["credit"], "recorded")
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+
+        proc = self.run_driver(root, repo, env, "--resume")
+
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("without --resume", proc.stderr)
+
+    def test_resume_of_an_unfinished_state_goes_on_to_the_fix_step_on_an_edited_tree(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        state = os.path.join(root, "state.json")
+        subprocess.run([sys.executable, str(CORE), "start", "--repo", repo, "--base", "HEAD", "--state", state,
+                        "--max-rounds", "1"], check=True, capture_output=True)
+        findings = os.path.join(root, "findings.json")
+        finding = graded({"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"})
+        write_text(findings, json.dumps({"findings": [finding]}))
+        subprocess.run([sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True,
+                       capture_output=True)
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+        argv_log = os.path.join(root, "argv.jsonl")
+        env = self.scripted_env(root, ARGV_LOG=argv_log)
+        write_text(os.path.join(root, "bin", "claude"), ARGV_RECORDING_CLAUDE)
+
+        proc = self.run_driver(root, repo, env, "--resume")
+
+        self.assertNotIn("without --resume", proc.stderr)
+        self.assertNotEqual(proc.returncode, 2)
+        with open(argv_log, encoding="utf-8") as handle:
+            calls = [json.loads(line) for line in handle]
+        self.assertTrue(calls)
+        self.assertNotIn("--json-schema", calls[0])
+
     def test_a_review_measured_from_head_gives_the_merge_gate_no_branch_credit(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
@@ -545,8 +584,12 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
 
-    def round_capped_setting_skipped_repo(self):
-        """(root, repo) of a loop that hit its round cap on a check the suites-on-GitHub setting skipped."""
+    def round_capped_setting_skipped_repo(self, commit_fix=False):
+        """(root, repo) of a loop that hit its round cap on a check the suites-on-GitHub setting skipped.
+
+        With commit_fix, the fix is committed before verify ends the loop at its round cap, so HEAD holds the tree the
+        loop accepted.
+        """
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         state = os.path.join(root, "state.json")
@@ -558,6 +601,9 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         subprocess.run([sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True,
                        capture_output=True)
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
+        if commit_fix:
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
+                            "the fix"], check=True, capture_output=True)
         subprocess.run([sys.executable, str(CORE), "verify", "--state", state], check=True, capture_output=True)
         run_id = full_check_receipt.write_started_row(repo, "make test", "make test")
         tree = full_check_receipt.current_tree(repo)
@@ -605,10 +651,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
                 self.assertIs(ended["credit"] == "recorded", credited)
 
     def test_round_cap_on_a_setting_skipped_check_is_credited_when_a_green_github_run_covers_head(self):
-        root, repo = self.round_capped_setting_skipped_repo()
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # moved past the receipt\n")
-        subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
-                        "the fix"], check=True, capture_output=True)
+        root, repo = self.round_capped_setting_skipped_repo(commit_fix=True)
         head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
                               text=True).stdout.strip()
         listed = [{"databaseId": 42, "headSha": head, "event": "push", "status": "completed",

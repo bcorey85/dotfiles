@@ -34,6 +34,7 @@ import round_cap_coverage
 import script_utils
 import session_registry
 import verifier_rows
+import worktree_snapshot
 from harness_call import invoke_harness
 
 
@@ -368,6 +369,19 @@ def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
     return CREDIT_RECORDED
 
 
+def refuse_moved_done_state(repo, state_path):
+    """A LaunchError when the saved run ended done and the work tree is no tree it reviewed or accepted."""
+    state = review_core.load_state(state_path)
+    if state["phase"] != "done":
+        return
+    reviewed = {state.get("review_tree"), state.get("accepted_tree")}
+    if worktree_snapshot.work_tree_tree(repo) in reviewed:
+        return
+    raise LaunchError(
+        f"the saved run ended done on a tree that is not the work tree's. Start a review without --resume: {state_path}"
+    )
+
+
 def criteria_inputs(repo, target):
     """The CriteriaInputs for --criteria, or a LaunchError naming what cannot be read."""
     try:
@@ -616,7 +630,9 @@ def main(argv=None):
     base = args.base
     try:
         plan = launch_plan(pathlib.Path(repo), args.plan) or None
-        if not (args.resume and os.path.isfile(state_path)):
+        if args.resume and os.path.isfile(state_path):
+            refuse_moved_done_state(repo, state_path)
+        else:
             base = start_base(repo, args.base, plan)
         criteria = None if args.criteria is None else criteria_inputs(repo, args.criteria)
     except LaunchError as error:

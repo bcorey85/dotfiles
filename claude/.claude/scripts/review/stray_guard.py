@@ -11,10 +11,11 @@ import subprocess
 import sys
 from collections import Counter
 
-sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in ("../lib", "../code")]
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
 import finding_paths
 import numstat
+import review_loop_plan
 import script_utils
 import source_paths
 import source_text
@@ -73,13 +74,13 @@ def save_tree_diff(state, state_path, from_tree, to_tree, kind):
 
 
 def finding_targets(repo, findings):
-    """Each finding's file and every repo file its title or detail names, such as the owner module a move finding
+    """Each finding's file and every repo file its text or its ruling names, such as the owner module a move finding
     sends code to."""
     if not findings:
         return set()
     known_paths = script_utils.repo_file_paths_or_raise(repo)
-    texts = [f"{f['title']}: {f['detail']}" for f in findings]
-    named = {path for path in known_paths if finding_paths.texts_name_repo_file(texts, path, repo, known_paths)}
+    texts = [review_loop_plan.finding_text(f) for f in findings]
+    named = finding_paths.named_repo_files(texts, repo, known_paths)
     return {f["file"] for f in findings} | named
 
 

@@ -22,7 +22,7 @@ Three /review runs in a row on one branch ended stray_files with no credit: a sm
 
 ## Result
 
-The new driver test fails on the old core with reason stray_files and passes with the change. Edits to files no finding names are still put back whole. review/ goes from 3865 to 3791 lines; the two guard files from 281 to 215.
+The new driver test fails on the old core with reason stray_files and passes with the change. Edits to files no finding names are still put back whole. review/ goes from 3865 to 3796 lines; the two guard files from 281 to 216. A target named only in an ask's accepting ruling counts too: `finding_text` now carries the ruling, and the fixer reads the same text.
 
 ## Watch
 

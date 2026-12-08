@@ -622,7 +622,8 @@ def command_verify(args):
     targets = accepted_targets(state)
     scope = round_scope(state, targets)
     grown = stray_guard.grown_paths(repo, base_commit)
-    restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), targets)
+    pending_fix_files = {f["file"] for f in state["findings"] if f["status"] == FIX}
+    restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
     out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown)
     out["restored_untracked"] = restored
     out["kept_grown_files"] = sorted(grown - scope)

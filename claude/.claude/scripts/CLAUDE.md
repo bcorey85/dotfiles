@@ -67,7 +67,7 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 - ISO 8601 timestamps (a trailing Z reads as UTC on Python 3.10) and the ledger's UTC millisecond form: `lib/iso_time.py` (`parse_iso_timestamp`, `parse_zoned_iso_timestamp`, `utc_millisecond_text`).
 - TOML files: `lib/toml_file.py` `read_toml`. Never import tomllib elsewhere: the scripts run on Python 3.10.
 - State file paths and writes: `lib/script_utils.py` (`state_file_path`, `write_text_atomically`, `read_jsonl`); a run file renamed aside so the next one is new: `move_aside`.
-- Matching repo-relative paths inside review findings and prose (`names_path`, `texts_name_repo_file`, `path_in_repo`, `matching_repo_path`): `lib/finding_paths.py`.
+- Matching repo-relative paths inside review findings and prose (`names_path`, `texts_name_repo_file`, `named_repo_files`, `path_in_repo`, `matching_repo_path`): `lib/finding_paths.py`.
 - How alike two strings are: `lib/script_utils.py` `text_similarity`; two sequences of items: `lib/sequence_similarity.py`.
 - Clone detection for /refactor and the duplicate-code gate: `skills/refactor/scripts/clone_pairs.py` (jscpd pairs on changed lines) and `skills/refactor/scripts/shape_clones.py` (function bodies with names and literals stripped; the functions of named files, `read_path_functions`). Syntax trees from the tree-sitter CLI: `lib/tree_sitter_xml.py`.
 - Whether the live `settings.json` lacks a deny rule that git tracks in dotfiles (`denied_rules`, `missing_rules_report`): `gates/deny_rule_check.py`, run at session start by `gates/calibration_guard.py`.

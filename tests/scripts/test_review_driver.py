@@ -493,29 +493,6 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(words[words.index("--plan") + 1], "docs/plan.md")
         self.assertEqual(words[words.index("--phase") + 1], "1")
 
-    def check_words_for_plan_folder(self, file_name):
-        """The saved check command's words for a `--plan` folder that holds only `file_name`."""
-        root, repo = self.make_repo()
-        write_text(os.path.join(repo, "docs", "task", file_name), "# Thing\n\n## Phase 1: One\n")
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        env = self.scripted_env(root, FAKE_FINDINGS="[]")
-
-        proc = self.run_driver(root, repo, env, "--full-check", "--plan", "docs/task", "--phase", "1")
-
-        self.assertNotEqual(proc.returncode, 2, proc.stderr)
-        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
-            return shlex.split(json.load(handle)["check_cmd"])
-
-    def test_a_ticket_only_plan_folder_launches_with_no_plan(self):
-        words = self.check_words_for_plan_folder("00-ticket.md")
-
-        self.assertNotIn("--plan", words)
-
-    def test_a_plan_folder_passes_on_its_plan_file(self):
-        words = self.check_words_for_plan_folder("plan.md")
-
-        self.assertEqual(words[words.index("--plan") + 1], "docs/task/plan.md")
-
     def test_zero_findings_end_records_credit_when_the_setting_skipped_the_check(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

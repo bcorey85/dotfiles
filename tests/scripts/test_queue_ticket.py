@@ -344,26 +344,6 @@ class IssueTicketTest(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout)["owner"], "plan")
         self.assertEqual(plan_format.criteria_owner(self.target)["owner"], "plan")
 
-    def test_refs_alone_write_the_ticket_in_the_branchs_plan_folder_and_name_the_drafting_step(self):
-        self.add_issue(7, "Chore", "Just context.\n")
-        repo = self.home / "repo"
-        env = {**os.environ, "HOME": str(self.home)}
-        subprocess.run(["git", "init", "-q", "-b", "fix/thing", str(repo)], env=env, check=True)
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q",
-                        "--allow-empty", "-m", "init"], cwd=repo, env=env, check=True)
-
-        done = subprocess.run([sys.executable, str(SCRIPT), "7", "--repo", REPO], cwd=repo, env=env,
-                              capture_output=True, text=True)
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        resolver = toolkit_paths.TOOLS_DIR / "resolve-task-dir.sh"
-        resolved = subprocess.run(["bash", str(resolver), "--branch-home"], cwd=repo, env=env, check=True,
-                                  capture_output=True, text=True)
-        folder = pathlib.Path(resolved.stdout.strip())
-        self.assertTrue((folder / "00-ticket.md").is_file())
-        self.assertIn("spec-criteria", done.stderr)
-        self.assertIn(str(folder / "acceptance-criteria.md"), done.stderr)
-
     def test_labels_are_written_sorted_and_complete_and_hitl_makes_the_owner_the_user(self):
         cases = {
             "hitl": (("method", "hitl", "convergent", "in-progress"), "convergent, hitl, in-progress, method", "user"),

@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "changed"
 title: "Per-phase review runs the test-reviewer alone"
-description: "A /code phase's review loop runs only the Sonnet test-reviewer; code-reviewer and smell-reviewer run once, in /close-branch's whole-branch review_driver run."
+description: "A /code phase's review loop runs only the Sonnet test-reviewer; code-reviewer (each round) and smell-reviewer (round one, on a large diff or a new file) run in /close-branch's whole-branch review_driver run."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-08T06:52:53-06:00"}
 seq: 1
 kind: "user-rule"

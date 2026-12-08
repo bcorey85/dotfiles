@@ -56,7 +56,8 @@ Each phase runs this sequence:
 
 1. `coder` implements the phase and writes its tests.
 2. the review loop script runs review → fix until it converges, with `test-reviewer` alone, when
-   tests changed. `code-reviewer` and `smell-reviewer` run once on the whole branch in `/close-branch`.
+   tests changed. `code-reviewer` (each round) and `smell-reviewer` (round one, on a large diff or a new file) run
+   in `/close-branch`'s whole-branch review loop, after its Step 2 smell finder.
 3. Phase gates: drift gate, then `test-intent-reviewer` (when tests changed).
 4. `/stage` stages the mechanical SAFE tier and orders the rest as a read queue.
 5. The phase line in `## Phase Status` is checked off.

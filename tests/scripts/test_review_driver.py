@@ -692,7 +692,8 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"),
                    "def add(a, b):\n    first = a\n    second = b\n    total = first - second\n    return total\n")
-        write_text(os.path.join(repo, "test_app.py"), "from app import add\n\n\ndef test_add():\n    assert add(1, 2)\n")
+        write_text(os.path.join(repo, "test_app.py"),
+                   "from app import add\n\n\ndef test_add():\n    assert add(1, 2)\n")
         ledger_env = fake_ledger.install(root)
         env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **ledger_env)
         env["PATH"] = f"{os.path.join(root, 'bin')}{os.pathsep}{ledger_env['PATH']}"

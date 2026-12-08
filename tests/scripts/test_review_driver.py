@@ -605,6 +605,13 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
         self.assertEqual(credited["credit"], "recorded")
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
+
+        moved = self.run_driver(root, repo, env, "--resume")
+
+        self.assertEqual(moved.returncode, 2)
+        self.assertEqual(moved.stdout, "")
+        self.assertIn("without --resume", moved.stderr)
 
     def test_round_cap_is_credited_on_a_ci_gate_check_and_refused_on_a_check_that_found_nothing_to_run(self):
         root, repo = self.round_capped_setting_skipped_repo()

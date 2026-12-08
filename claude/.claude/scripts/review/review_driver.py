@@ -374,14 +374,8 @@ def record_review_credit(action, repo, base_ref, harness, criteria_run=False):
 def moved_credit_paths(repo, saved_tree, now_tree):
     """The paths that differ between the two trees and count for review credit."""
     notes_entries = notes_paths.reported_notes_list(repo, "review-credit")
-    moved = []
-    for path in stray_guard.changed_paths(repo, saved_tree, now_tree):
-        if any(script_utils.path_is_under(path, prefix) for prefix in review_credit.DEFAULT_EXCLUDE_PREFIXES):
-            continue
-        if notes_paths.is_notes_path(path, notes_entries):
-            continue
-        moved.append(path)
-    return moved
+    changed = stray_guard.changed_paths(repo, saved_tree, now_tree)
+    return [path for path in changed if review_credit.counts_for_credit(path, notes_entries)]
 
 
 def refuse_moved_done_state(repo, state_path):
@@ -395,13 +389,13 @@ def refuse_moved_done_state(repo, state_path):
     # The round cap ends after a verified fix pass that no later round reviews.
     if reason == review_core.MAX_ROUNDS_REACHED:
         creditable.add(state.get("accepted_tree"))
-    now_tree = worktree_snapshot.work_tree_tree(repo)
     refusal = f"Start a review without --resume: {state_path}"
     try:
+        now_tree = worktree_snapshot.work_tree_tree(repo)
         for saved_tree in filter(None, creditable):
             if not moved_credit_paths(repo, saved_tree, now_tree):
                 return
-    except script_utils.GitCallError as error:
+    except (script_utils.GitCallError, worktree_snapshot.WorkTreeTreeError) as error:
         raise LaunchError(f"the saved run's tree cannot be compared ({error}). {refusal}") from error
     raise LaunchError(f"the saved run ended done on code that is not the work tree's. {refusal}")
 

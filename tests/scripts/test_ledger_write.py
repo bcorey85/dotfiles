@@ -84,6 +84,8 @@ CASES = {
     ),
 }
 SWITCHED_WRITERS = ("review_escape", "scan_run", "spec_run", "review_metrics")
+# The row types the review writers always send with `--local`: with a ledger present they still reach no ledger.
+LOCAL_ROW_TYPES = ("review_finding", "review_run", "review_metrics")
 
 
 class LedgerWriteTest(unittest.TestCase):
@@ -161,14 +163,19 @@ class LedgerWriteTest(unittest.TestCase):
                 stderr_lines = self.writer_stderr_lines(done)
                 self.assertEqual(len(stderr_lines), 1, done.stderr)
                 log_path = self.home / ".claude" / file_name
-                self.assertIn(f"no ledger found; row appended to {log_path}", stderr_lines[0])
+                reason = "kept out of the ledger" if row_type in LOCAL_ROW_TYPES else "no ledger found"
+                self.assertIn(f"{reason}; row appended to {log_path}", stderr_lines[0])
 
-    def test_with_the_ledger_the_row_goes_to_the_ledger_and_no_file_is_written(self):
+    def test_with_the_ledger_the_row_goes_to_the_ledger_and_no_file_is_written_except_for_the_local_review_rows(self):
         for row_type, (script, args, file_name, _expected_fields) in CASES.items():
             with self.subTest(row_type=row_type):
                 done = self.run_script(script, args, with_ledger=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertNotIn("no ledger found", done.stderr)
+                if row_type in LOCAL_ROW_TYPES:
+                    self.assertEqual(fake_ledger.recorded_rows(self.ledger_env, row_type), [])
+                    self.assertTrue((self.home / ".claude" / file_name).exists())
+                    continue
                 self.assertEqual(len(fake_ledger.recorded_rows(self.ledger_env, row_type)), 1)
                 self.assertFalse((self.home / ".claude" / file_name).exists())
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# log-review-metrics — one metrics row per live-loop run (/code, /fix; /review runs through review_driver and writes none), written through `ledger write`
+# log-review-metrics — one metrics row per review loop run, written by review_core at the loop's end and by test-audit and stage, to the local file only
 #
 # usage: log-review-metrics key=value [key=value ...]
 #   e.g. log-review-metrics iter=2 fix=1 fixed=2 skipped_fp=1 ask=0 result=PASS
 #
-# Every value is sent as a JSON string; `ledger write review_metrics` types it.
+# Every value is sent as a JSON string; `ledger-write --local review_metrics` types it.
+# strict=1 (never stored) makes a row the writer drops exit 3.
 # `specialists=` and `fixed_classes=` are counts by name, as a JSON object
 # (`{"code-reviewer":2}`) or as `name:count,name:count`; names are stored lowercase
 # with underscores for hyphens (`code_reviewer`). `result=` takes the spaced
@@ -12,21 +13,19 @@
 # underscores, and `PASS (NITS ONLY)` is stored as PASS_WITH_WARNINGS, as
 # log-review-finding folds it. clean, residue and findings are stored as sent.
 # Every call, with or without `out=` and with telemetry off, exits 2 and writes nothing on an
-# arg with no `=` (the words a spaced value leaves unquoted). A ledger row also needs
+# arg with no `=` (the words a spaced value leaves unquoted). A local row also needs
 # `result=` from that set: any other value or a missing one exits 2, with telemetry off too.
 # root=<path> runs the script in the reviewed repo or worktree, for a call from another folder;
 # it is never stored.
-# date, schema_version, repo, session, desc and diff_base are accepted and never stored; the
-# writer adds the date, repo and session, and keys `branch=` into branch_key (with no
-# ledger, stored raw in the local jsonl file).
-# With no ledger found (PATH, then `${CARGO_HOME:-~/.cargo}/bin`) `ledger-write` appends the row to
-# ~/.claude/review-metrics.jsonl and prints one stderr line. A row `ledger write`
-# refuses exits 2.
+# date, schema_version, repo, session, desc, diff_base and strict are accepted and never stored; the
+# writer adds the date, repo and session, and stores `branch=` as branch.
+# `ledger-write --local` appends the row to ~/.claude/review-metrics.jsonl (REVIEW_METRICS_FILE)
+# and prints one stderr line; the script exits with the writer's code.
 #
 # Second-draft telemetry retired 2026-07-16; a second_draft= key still routes the
 # row to the second-draft log, as a corruption backstop for stale callers. An
 # explicit out=<path> writes the row there as one JSONL line instead of to the
-# ledger. Both redirects write only while the metrics switch is on.
+# review-metrics file. Both redirects write only while the metrics switch is on.
 set -euo pipefail
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -79,6 +78,9 @@ fold_counts_by_name() {
 kv_fold "*" fold_counts_by_name "$@"
 [ -z "$kv_out_seen" ] || out="$kv_out"
 
+strict=$(jq -r '.strict // ""' <<< "$json")
+json=$(jq -c 'del(.strict)' <<< "$json")
+
 # The caller's shell may leave ~ after = unexpanded (zsh does), so expand a
 # bare ~ or a leading ~/ here (~user is left alone).
 case "$out" in
@@ -86,7 +88,7 @@ case "$out" in
   "~/"*) out="$HOME/${out#"~/"}" ;;
 esac
 
-# A ledger row's verdict is checked before the telemetry switch, so a bad call fails the same way with it off.
+# A local row's verdict is checked before the telemetry switch, so a bad call fails the same way with it off.
 if [ -z "$out" ]; then
   payload=$(jq -c '
     def result_verdict:
@@ -119,4 +121,6 @@ if [ -n "$out" ]; then
   exit 0
 fi
 
-printf '%s\n' "$payload" | bash "$script_dir/../../scripts/telemetry/ledger-write" review_metrics
+writer_args=(--local)
+[ "$strict" != 1 ] || writer_args+=(--strict)
+printf '%s\n' "$payload" | bash "$script_dir/../../scripts/telemetry/ledger-write" "${writer_args[@]}" review_metrics

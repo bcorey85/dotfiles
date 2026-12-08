@@ -19,6 +19,8 @@ unmeasured: "Pending until the branch ends: the real review run whose rows show 
 
 Reviewer findings now require level, rule_id and class. A bad level or class is refused; a malformed rule_id is kept as null with one stderr line. severity-core's gate line and Consumer mapping name the level an ask carries.
 
+log-review-finding and log-review-metrics now write through `ledger-write --local` to the local review files, and the field_unknown retry loop is gone. `ledger-write --strict` exits 3 on a row it drops. log-review-finding refuses a `level` or `rule_id` off the ladder, an empty one included. The unused `review_finding_label` type is gone from `ledger-write`. The test suite points REVIEW_FINDINGS_FILE and REVIEW_METRICS_FILE at a temp folder, so a test never appends to the real files.
+
 ## Evidence
 
 user request: agent-evals #267, with the rulings in the plan folder's decision log.

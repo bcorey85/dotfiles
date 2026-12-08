@@ -819,9 +819,9 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual([row["item"] for row in criteria["gaps"]], ["Ticket #2"])
         self.assertEqual(criteria["gaps"][0]["evidence"], "not verdicted by plan-verifier")
         self.assertEqual(result["credit"], "recorded")
-        rows = fake_ledger.recorded_rows(ledger_env)
+        rows = fake_ledger.local_rows(ledger_env)
         run = [row for row in rows if row["_type"] == "review_run" and row["gate"] == "plan-verifier"]
-        self.assertEqual([(row["result"], row["n_findings"]) for row in run], [("NEEDS_CHANGES", "1")])
+        self.assertEqual([(row["result"], row["n_findings"]) for row in run], [("NEEDS CHANGES", 1)])
         self.assertEqual([row["class"] for row in rows if row["_type"] != "review_run"], ["plan-drift"])
 
     def run_criteria_driver(self, **fake_replies):
@@ -840,7 +840,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         proc = self.run_driver(root, repo, env, "--criteria", os.path.dirname(ticket))
 
-        rows = fake_ledger.recorded_rows(ledger_env)
+        rows = fake_ledger.local_rows(ledger_env)
         return proc, [row for row in rows if row.get("gate") == "plan-verifier"]
 
     def test_a_malformed_verdict_reply_sets_the_criteria_error_and_logs_nothing(self):

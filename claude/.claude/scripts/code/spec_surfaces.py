@@ -12,8 +12,9 @@
                                                leaves out while it changes the read side, and a serializer built with
                                                no context
 
-A surface is placed when a phase names it or cites a line inside it, and excluded when a `What We're NOT Doing` item
-names it in backticks and gives a reason. Exit 0 clean, 1 one line per surface to place or exclude, 2 bad input.
+A surface is placed when a phase names it in backticks or cites a line inside it, and excluded when a `What We're NOT
+Doing` item names it in backticks and gives a reason. Exit 0 clean, 1 one line per surface to place or exclude, 2 bad
+input.
 
 The research check reads names in any language; the code side of every check reads Python with Django and Django
 REST names (lib/python_surfaces.py), and the census and parity checks find nothing in other languages."""
@@ -111,8 +112,9 @@ class Spec:
         return [m for m in self.index.methods_of(classes[0]) if m.name == name.group("method")]
 
     def placed(self, name, definitions=()):
-        """Whether a phase names the surface or cites a line inside one of its definitions."""
-        if word_pattern(name).search(self.phase_text):
+        """Whether a phase names the surface in backticks or cites a line inside one of its definitions."""
+        pattern = word_pattern(name)
+        if any(pattern.search(span) for span in CODE_SPAN.findall(self.phase_text)):
             return True
         return any(d.path == path and d.line <= line <= d.end
                    for cited in self.citations.values() for path, line, _ in cited for d in definitions)

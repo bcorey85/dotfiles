@@ -76,8 +76,7 @@ kv_refuse_bare_words() {
 
 # kv_require_whole_numbers <int_keys>: after kv_fold, exits the calling script 1 when any
 # listed key in `json` holds a string that is not a whole number, such as the empty
-# `line=` a zsh loop over `set -- $row` sends. `ledger write` refuses that row with
-# field_kind_mismatch. JSON null passes.
+# `line=` a zsh loop over `set -- $row` sends. JSON null passes.
 kv_require_whole_numbers() {
   local bad_pairs bad_pair
   bad_pairs=$(jq -r --arg keys "$1" '
@@ -136,7 +135,7 @@ kv_unfold() {
 # usage: kv_enter_root [arg ...]
 #
 # Enters the folder a root=<path> arg names, so a writer run from outside the reviewed repo reads
-# that repo's git state and `ledger write` names that repo. Sets kv_args to the args without
+# that repo's git state and `ledger-write` names that repo. Sets kv_args to the args without
 # root=. Exits the calling script 1 when the folder cannot be entered. Call it before any git read.
 kv_enter_root() {
   local kv root

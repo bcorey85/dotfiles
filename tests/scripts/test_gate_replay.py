@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 import gate_replay
-import toolkit_paths  # guards the real ledger before any gate runs
+import toolkit_paths  # guards the real review row files before any gate runs
 
 SCRIPT = pathlib.Path(os.environ.get("GATE_REPLAY_SCRIPT")
                       or pathlib.Path(__file__).resolve().with_name("gate_replay.py"))

@@ -3,14 +3,17 @@
 A live session has one `<pid>.json` row in the sessions folder (fields `name`, `sessionId`, `pid`);
 `row_for_name` and `row_for_session_id` find one live row; `live_row` finds the one session a name or id names.
 The sessions and projects folders are under `$CLAUDE_CONFIG_DIR` when it is set, else under the home config
-folder. Standard library and `process_group` and `script_utils` only (neither imports any other toolkit module at
-load time)."""
+folder. Standard library and `process_group`, `script_utils` and `transcript_lines` only (none imports any other
+toolkit module at load time)."""
 import json
 import os
 import pathlib
 
 import script_utils
+import transcript_lines
 from process_group import pid_is_alive
+
+FILE_WRITE_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
 
 
 def config_dir_override():
@@ -209,13 +212,33 @@ def live_owner_label(session_id):
     return None
 
 
+def wrote_inside(session_id, folder):
+    """True when the session or one of its subagents made an Edit, Write, MultiEdit or NotebookEdit call on a file
+    inside `folder`. False for a session with no transcript or with no such call."""
+    folder_path = pathlib.Path(folder).resolve()
+    for transcript in session_and_subagent_transcripts(session_id):
+        with transcript_lines.mapped_file(transcript) as mapped:
+            for found in transcript_lines.records_forward(mapped, b'"tool_use"'):
+                for block in script_utils.record_blocks(found.record, "tool_use"):
+                    if block.get("name") not in FILE_WRITE_TOOLS:
+                        continue
+                    tool_input = script_utils.block_input(block)
+                    target = tool_input.get("file_path") or tool_input.get("notebook_path")
+                    if isinstance(target, str) and pathlib.Path(target).resolve().is_relative_to(folder_path):
+                        return True
+    return False
+
+
 def checkout_holder_refusal(repo, own_session_id, caller):
-    """The refusal text when another live session holds `repo` (its cwd is `repo` or inside it), naming each holder;
-    None when no other live session holds `repo` or `own_session_id` is empty. Linked worktrees are their own checkouts
-    with their own `repo` path, so a session in another worktree never matches."""
+    """The refusal text when another live session holds `repo` (its cwd is `repo` or inside it, and it has written a
+    file inside `repo`), naming each holder; None when no other live session holds `repo` or `own_session_id` is
+    empty. A session that only reads the checkout, such as a peer review working in its own worktree, holds nothing.
+    Linked worktrees are their own checkouts with their own `repo` path, so a session in another worktree never
+    matches."""
     if not own_session_id:
         return None
-    others = other_live_sessions_in(repo, own_session_id)
+    in_checkout = other_live_sessions_in(repo, own_session_id)
+    others = [row for row in in_checkout if wrote_inside(row.get("sessionId"), repo)]
     if not others:
         return None
     holders = ", ".join(dict.fromkeys(holder_label(row) for row in others))

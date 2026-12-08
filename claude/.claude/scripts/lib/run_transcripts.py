@@ -1,5 +1,5 @@
 """run_transcripts.py: the transcripts, stored results and workers of Claude Code sessions, read straight from the
-projects folder (`session_registry.projects_dir`). Needs no ledger.
+projects folder (`session_registry.projects_dir`).
 
 A session's transcripts are its top-level file `<projects>/*/<id>.jsonl` and every `*.jsonl` below
 `<projects>/*/<id>/` outside `tool-results`.

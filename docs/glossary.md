@@ -202,12 +202,6 @@ The forked agent that runs the `/code` and `/fix` steps.
 
 Avoid: "fork" alone (also a herdr worktree fork)
 
-### ledger
-
-_noun_ · `claude/.claude/scripts/telemetry/ledger-write`
-
-The optional store of past session and metric rows.
-
 ### run folder
 
 _noun_ · `PHASE_DIR_NAME` in `claude/.claude/scripts/code/code_wait.py`

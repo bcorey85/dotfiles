@@ -1,7 +1,7 @@
-"""Checks for tools/ledger_deferred.py: reads deferred findings for the current repo and branch from
+"""Checks for tools/deferred_findings.py: reads deferred findings for the current repo and branch from
 review-findings.jsonl.
 
-run: python3 tests/scripts/test_ledger_deferred.py
+run: python3 tests/scripts/test_deferred_findings.py
 """
 import json
 import os
@@ -12,10 +12,10 @@ import unittest
 
 from toolkit_paths import TOOLS_DIR
 
-SCRIPT = pathlib.Path(os.environ.get("LEDGER_DEFERRED_SCRIPT") or TOOLS_DIR / "ledger_deferred.py")
+SCRIPT = pathlib.Path(os.environ.get("DEFERRED_FINDINGS_SCRIPT") or TOOLS_DIR / "deferred_findings.py")
 
 
-class LedgerDeferredTest(unittest.TestCase):
+class DeferredFindingsTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

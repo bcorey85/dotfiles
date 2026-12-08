@@ -6,6 +6,7 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
 
   start   --repo DIR --base REF --state FILE [--check CMD] [--max-rounds 2] [--notes TEXT] [--protected-files F ...]
           [--plan PATH --phase N] [--lane LANE --scope SCOPE]   a lane opts the loop in to writing its rows
+          [--seeded-findings-follow]   an empty diff writes no metrics row yet: `record --seeded` reopens the loop
   set-notes --state FILE --notes TEXT      replace the saved run notes (a resumed run's new feedback)
   record  --state FILE --in FINDINGS_JSON [--seeded]   seeded findings get no finding or run rows
   rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT] [--decided-by user|session]
@@ -350,7 +351,10 @@ def command_start(args):
         "failed_check_passes": 0,
         "rows": initial_rows(args),
     }
-    save_and_log(args.state, state)
+    if args.seeded_findings_follow:
+        save_state(args.state, state)
+    else:
+        save_and_log(args.state, state)
     out = {"state": os.path.abspath(args.state), "diff": summary, "next": next_action(state)}
     print(json.dumps(out, indent=2))
     return 0
@@ -798,6 +802,8 @@ def main(argv=None):
     p_start.add_argument("--lane", default=None, choices=review_row_vocab.LANES,
                          help="the lane this loop's rows are written for; with --scope, opts the loop in to rows")
     p_start.add_argument("--scope", default=None, choices=review_row_vocab.SCOPES, help="the scope of the rows")
+    p_start.add_argument("--seeded-findings-follow", action="store_true",
+                         help="a `record --seeded` follows: write no metrics row at an empty-diff start")
     p_start.set_defaults(func=command_start)
 
     p_notes = sub.add_parser("set-notes", help="replace the run notes the reviewers and fixers read")

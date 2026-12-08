@@ -1,5 +1,5 @@
 """review_row_vocab.py: the allowed values of a review finding's level, rule_id and class, and of a row's lane and
-scope. Standard library only, imports nothing of the toolkit.
+scope. Imports only review_scope_names, the owner of the scope words.
 Owner of the review-row vocabulary. Import it; never list these values again.
 
   review_row_vocab.py check KEY=VALUE ...   exit 0 when every value is valid, else 1 with one stderr line per bad field
@@ -8,6 +8,8 @@ Owner of the review-row vocabulary. Import it; never list these values again.
 import pathlib
 import re
 import sys
+
+from review_scope_names import SCOPE_BRANCH_EXIT, SCOPE_PHASE, SCOPE_STANDALONE
 
 MUST_FIX = "must-fix"
 SHOULD_FIX = "should-fix"
@@ -27,9 +29,6 @@ RULE_ID_FORM = "<source>:M<n>, <source>:S<n> or <source>:N"
 
 LANES = ("eng-spec", "code", "verify", "stage", "test-audit", "none")
 
-SCOPE_PHASE = "phase"
-SCOPE_BRANCH_EXIT = "branch-exit"
-SCOPE_STANDALONE = "standalone"
 SCOPES = (SCOPE_PHASE, SCOPE_BRANCH_EXIT, SCOPE_STANDALONE)
 
 LEVEL_KEY = "level"

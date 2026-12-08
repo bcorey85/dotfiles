@@ -359,8 +359,7 @@ class SwitchTest(unittest.TestCase):
 
     def invalid(self, args):
         """The same arguments with one value the logger itself refuses: a missing guard for log-escape, a kind
-        outside run|finding for log-review-finding (both pass an unknown class on to `ledger write`, which stores
-        it as other)."""
+        outside run|finding for log-review-finding (which writes with `ledger-write --local` and checks no class)."""
         return [argument.replace("kind=finding", "kind=nonsense") for argument in args if argument != "guard=none"]
 
     def test_check_valid_arguments_exit_zero_and_write_nothing_with_switch_on_or_off(self):
@@ -394,9 +393,9 @@ class SwitchTest(unittest.TestCase):
                     self.assertEqual(check_call.stderr, real_call.stderr)
                     self.assertEqual(check_call.stdout, real_call.stdout)
 
-    def test_review_finding_passes_an_unknown_class_to_the_ledger_as_given(self):
-        """The class vocabulary lives in `ledger write`, so log-review-finding exits 0 and sends the value as given;
-        --check refuses nothing for it either."""
+    def test_review_finding_writes_an_unknown_class_to_the_local_file_as_given(self):
+        """log-review-finding writes with `ledger-write --local` and checks no class, so it exits 0 and the
+        local file stores the value as given; --check refuses nothing for it either."""
         self.turn("on")
         bad_args = self.finding_check_args()
         bad_args[bad_args.index("class=bug")] = "class=nonsense"
@@ -410,8 +409,8 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual(self.ledger_calls(), [])
 
     def test_review_finding_refuses_a_missing_kind_a_missing_gate_and_a_value_with_a_space(self):
-        """Malformed input (no kind, no gate, a space in a value) exits nonzero with the switch on or off and sends
-        nothing to the ledger."""
+        """Malformed input (no kind, no gate, a space in a value) exits nonzero with the switch on or off and writes
+        nothing."""
         finding = str(self.review / "log-review-finding")
         no_kind = [finding, "gate=code-reviewer", "class=bug", "disposition=fix"]
         no_gate = [finding, "kind=finding", "class=bug", "disposition=fix"]

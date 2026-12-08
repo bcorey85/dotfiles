@@ -256,6 +256,8 @@ def start_action(
             start_args += [flag, value]
     if lane:
         start_args += ["--lane", lane, "--scope", scope]
+    if findings_path:
+        start_args.append("--seeded-findings-follow")
     protected = harness_call.HARNESS_PROTECTED_FILES.get(harness, ())
     if protected:
         start_args += ["--protected-files", *protected]

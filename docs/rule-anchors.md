@@ -18,6 +18,8 @@ To change an anchored block:
 After a merge or rebase that conflicts on the hashes, run
 `~/.claude/scripts/tools/rule-anchors.sh rehash`, then `git add docs/rule-anchors.md`.
 It merges the rows while ignoring hashes, then rewrites every hash from its block.
+It exits 1 and names each row it cannot rehash; fix those rows and run it again
+before `git add`.
 
 Evidence kinds: `gate ranking`, `census`, `removal round`, `seeded round`,
 `controlled replay`, `rule meter` (a one-rule round with hidden behavior checks), `judgment` (nobody measured it), `unproven` (never exercised).

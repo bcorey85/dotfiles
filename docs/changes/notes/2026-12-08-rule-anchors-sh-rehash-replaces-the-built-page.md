@@ -14,7 +14,7 @@ test: "tests/scripts/test_rule_anchors.py::RuleAnchorsTest.test_rehash_resolves_
 
 ## Change
 
-`rule-anchors.sh rehash` merges an unmerged `docs/rule-anchors.md` with every row hash blanked, then rewrites each row's hash from the block its section names. `check` ends a failure with the command to run, and `git_preflight.py` keeps that last line when it cuts the output. `.gitattributes` is deleted.
+`rule-anchors.sh rehash` merges an unmerged `docs/rule-anchors.md` with every row hash blanked, then rewrites each row's hash from the block its section names. `check` ends a failure with the command to run, and `git_preflight.py` keeps that last line when it cuts the output. `.gitattributes` is deleted. `check` and `rehash` read rows through one parser. `rehash` skips the stage merge once the sidecar holds no conflict markers, and exits 1 naming each row it cannot rehash.
 
 ## Evidence
 

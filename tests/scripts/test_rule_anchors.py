@@ -166,6 +166,61 @@ class RuleAnchorsTest(unittest.TestCase):
             self.assertIn("rows conflict beyond their hashes", result.stdout)
             self.assertEqual(fixture.sidecar.read_bytes(), merged_bytes)
 
+    def test_rehash_keeps_a_hand_resolved_sidecar_that_is_not_yet_added(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fixture = SidecarRepo(pathlib.Path(temp_dir))
+            fixture.merge_left_into_right(
+                lambda: fixture.replace_reason("one", "left reason"),
+                lambda: fixture.replace_reason("one", "right reason"))
+            fixture.run_script("rehash")
+            fixture.git("checkout", "--ours", "docs/rule-anchors.md")
+            fixture.replace_reason("right reason", "hand resolved")
+
+            result = fixture.run_script("rehash")
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("| hand resolved |", fixture.sidecar.read_text())
+
+    def test_rehash_keeps_the_row_edits_of_both_branches(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fixture = SidecarRepo(pathlib.Path(temp_dir))
+
+            def write_three_blocks(second, third):
+                fixture.rules.write_text(f"# One\n\nfirst\n\n# Two\n\n{second}\n\n# Three\n\n{third}\n")
+
+            def edit_left():
+                write_three_blocks("second changed", "third")
+                fixture.replace_reason("one", "left reason")
+
+            def edit_right():
+                write_three_blocks("second", "third changed")
+                fixture.replace_reason("three", "right reason")
+
+            write_three_blocks("second", "third")
+            with fixture.sidecar.open("a") as sidecar:
+                sidecar.write("| 00000000 | rules.md | # Three | judgment | three |\n")
+            fixture.run_script("rehash")
+            fixture.git("commit", "-qam", "third block")
+            merged = fixture.merge_left_into_right(edit_left, edit_right)
+            self.assertNotEqual(merged.returncode, 0, "the fixture must conflict on the sidecar")
+
+            result = fixture.run_script("rehash")
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("| left reason |", fixture.sidecar.read_text())
+            self.assertIn("| right reason |", fixture.sidecar.read_text())
+
+    def test_rehash_fails_on_a_row_whose_section_has_no_block(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fixture = SidecarRepo(pathlib.Path(temp_dir))
+            fixture.rules.write_text("# One\n\nfirst\n")
+
+            result = fixture.run_script("rehash")
+
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("rules.md", result.stdout)
+            self.assertIn("# Two", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

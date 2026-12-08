@@ -51,7 +51,8 @@ Tracked files the command rewrote and files it created are left in place and nam
 (`rewrote edited files: <paths>`). Exit 0 with a runner summary that counts failures is a failure.
 A command past the limit is killed with its whole process group, so no test process outlives the check. A repo
 pinned by a `.python-version` file, its own or the main checkout's, runs the command with the pyenv shims first on
-PATH (gate_env.check_env); when only the main checkout pins a version, PYENV_VERSION is set to it. A failed check
+PATH, with the repo's gate-env variables set (gate_env.repo_check_env); when only the main checkout pins a
+version, PYENV_VERSION is set to it. A failed check
 whose log says `No module named X`, for an X that the repo declares as a dependency (requirements*.txt,
 pyproject.toml, setup.cfg or Pipfile, by normalized name), prints
 `not run (environment gap: No module named 'X')`. A check that exits 127 with a shell line that names the missing
@@ -363,7 +364,7 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     if run_id:
         write_step_rows(repo, run_id, check_command)
 
-    env = gate_env.check_env(repo, env)
+    env = gate_env.repo_check_env(repo, env=env)
     before = take(repo)
     exit_code = run_check_command_retrying_collision(repo, check_command, log, timeout, env, on_start)
 

@@ -593,7 +593,9 @@ def main(argv):
     if repo_dir is None:
         sys.exit("gate_commands: run it from inside the repo")
 
-    commands, _ = plan_gate_commands(repo_dir, argv[1], argv[2])
+    plan_rel = None if argv[1] == NO_PLAN else argv[1]
+    check_environment = gate_env.repo_check_env(repo_dir, plan_rel)
+    commands, _ = plan_gate_commands(repo_dir, argv[1], argv[2], check_environment)
     print("\n".join(commands))
 
 

@@ -640,6 +640,23 @@ class CoderGateEnvironmentTests(unittest.TestCase):
 
         self.assertEqual("pass", self.stored_gate()["coders"]["a1"]["result"])
 
+    def test_a_tracked_file_a_gate_command_deletes_is_back_after_the_hand_back(self):
+        fixture = self.repo / "tests" / "fixture.json"
+        fixture.parent.mkdir()
+        fixture.write_text("{}\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True, env=self.env)
+        subprocess.run(["git", "commit", "-qm", "fixture"], cwd=self.repo, check=True, env=self.env)
+        self.gate_set("rm tests/fixture.json")
+
+        done = self.gate_hook()
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual("{}\n", fixture.read_text())
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=self.repo,
+                                capture_output=True, text=True, check=True)
+        self.assertEqual("", status.stdout)
+        self.assertIn("tests/fixture.json", done.stdout)
+
 
 class RunCommandsTests(unittest.TestCase):
     def setUp(self):

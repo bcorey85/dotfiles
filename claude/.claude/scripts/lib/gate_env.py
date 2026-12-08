@@ -1,6 +1,6 @@
 """The environment variables a repo's gate commands need: the plans' `NAME=value` words and the ones a personal
-per-repo file lists. Also `check_env`, the owner of the environment the coder gate, full_check.py,
-criteria_dry_run.py and gate_commands.project_python_runner run a check command in (the pyenv pin).
+per-repo file lists. `repo_check_env` owns the environment the coder gate, full_check.py, criteria_dry_run.py and
+gate_commands.py run a repo's check commands in: those variables, then `check_env` (the pyenv pin and pnpm PATH).
 The linters of lib/format_files.py run in the caller's own environment.
 
 The personal file is `~/.claude/gate-env.json` (the file `CLAUDE_GATE_ENV_FILE` names instead, when set), shaped
@@ -136,6 +136,17 @@ def check_env(repo, env=None):
     _apply_pyenv_env(repo, environment)
     _apply_pnpm_path(repo, environment)
     return environment
+
+
+def repo_check_env(repo, plan_rel=None, overrides=None, env=None):
+    """The environment every test or check command of `repo` runs in: `env` (default `os.environ`), the repo's gate-env
+    assignments (`repo_gate_env`) over it, the name-to-value dict `overrides` over those, then `check_env`. Raises
+    ValueError when the personal file is malformed."""
+    assignments = repo_gate_env(repo, plan_rel)
+    environment = dict(os.environ if env is None else env)
+    environment.update(script_utils.environment_from_assignments(assignments))
+    environment.update(overrides or {})
+    return check_env(repo, environment)
 
 
 def repo_gate_env(repo_root, plan_rel=None):

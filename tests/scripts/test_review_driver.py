@@ -559,12 +559,8 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
 
-    def round_capped_setting_skipped_repo(self, commit_fix=False):
-        """(root, repo) of a loop that hit its round cap on a check the suites-on-GitHub setting skipped.
-
-        With commit_fix, the fix is committed before verify ends the loop at its round cap, so HEAD holds the tree the
-        loop accepted.
-        """
+    def round_capped_setting_skipped_repo(self):
+        """(root, repo) of a loop that hit its round cap on a check the suites-on-GitHub setting skipped."""
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         state = os.path.join(root, "state.json")
@@ -576,9 +572,6 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         subprocess.run([sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True,
                        capture_output=True)
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
-        if commit_fix:
-            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
-                            "the fix"], check=True, capture_output=True)
         subprocess.run([sys.executable, str(CORE), "verify", "--state", state], check=True, capture_output=True)
         run_id = full_check_receipt.write_started_row(repo, "make test", "make test")
         tree = full_check_receipt.current_tree(repo)
@@ -626,7 +619,9 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
                 self.assertIs(ended["credit"] == "recorded", credited)
 
     def test_round_cap_on_a_setting_skipped_check_is_credited_when_a_green_github_run_covers_head(self):
-        root, repo = self.round_capped_setting_skipped_repo(commit_fix=True)
+        root, repo = self.round_capped_setting_skipped_repo()
+        subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
+                        "the fix"], check=True, capture_output=True)
         head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True,
                               text=True).stdout.strip()
         listed = [{"databaseId": 42, "headSha": head, "event": "push", "status": "completed",

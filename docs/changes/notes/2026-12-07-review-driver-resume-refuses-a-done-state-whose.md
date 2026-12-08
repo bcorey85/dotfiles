@@ -22,7 +22,7 @@ incident: a resume of a done state credited a tree that no review round had seen
 
 ## Result
 
-The test resumes a done state after the tree moved: exit 2, no credit row written.
+The test resumes a done state after the tree moved: exit 2, empty stdout, the refusal on stderr.
 
 ## Watch
 

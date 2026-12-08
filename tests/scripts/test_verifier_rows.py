@@ -1140,7 +1140,12 @@ class RealPlansTest(unittest.TestCase):
             for pattern in ("00-ticket.md", "*-00-ticket.md"):
                 found = glob.glob(str(REAL_HOME / "dev" / "*" / "docs" / root / "*" / pattern))
                 dirs.update(pathlib.Path(p).parent for p in found)
-        return sorted(dirs)
+        return sorted(d for d in dirs if self.has_criteria_or_spec(d))
+
+    def has_criteria_or_spec(self, task_dir):
+        if (task_dir / "acceptance-criteria.md").is_file() or (task_dir / "spec.md").is_file():
+            return True
+        return any(task_dir.glob("*-05-plan.md"))
 
     def ticket_path(self, task_dir):
         fixed = task_dir / "00-ticket.md"

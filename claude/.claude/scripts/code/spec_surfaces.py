@@ -8,9 +8,10 @@
   census <task dir> [--access] [--lock M,...]  for an access or visibility rule, the generic endpoints that pick their
                                                model from a type field; for a lock or invariant rule on models M, the
                                                methods of M that write a row and the copy paths in M's app
-  parity <task dir>                            for each endpoint or function a phase cites: a create handler no phase
-                                               changes while a phase changes the read side, and a serializer built with
-                                               no context
+  parity <task dir>                            for each endpoint or function a phase cites: a create handler, and
+                                               unless a queryset handler changes, an update or destroy handler, that no
+                                               phase changes while a phase changes the read side, and a serializer
+                                               built with no context
 
 A surface is placed when a phase names it in backticks or cites a line inside it, and excluded when a `What We're NOT
 Doing` item names it in backticks and gives a reason. Exit 0 clean, 1 one line per surface to place or exclude, 2 bad
@@ -46,12 +47,19 @@ LINE_CITATION = re.compile(r"^:(?P<line>\d+)(?:-\d+)?$")
 CLASS_NAME = re.compile(r"^(?P<cls>[A-Z]\w*)(?:\.(?P<method>\w+))?(?:\(.*\))?$")
 ENDPOINT_SUFFIX = re.compile(r"(List|Detail|View|ViewSet|Mixin|API)+$")
 CREATE_WORDS = re.compile(r"\b(create|creates|post|upload|uploads|perform_create|add|adds)\b", re.I)
-CONTEXT_WORD = re.compile(r"\bcontext\b", re.I)
+UPDATE_WORDS = re.compile(r"\b(update|updates|patch|patches|put|edit|edits|delete|deletes|destroy|destroys|"
+                          r"perform_update|perform_destroy|partial_update)\b", re.I)
+CONTEXT_WORD =re.compile(r"\bcontext\b", re.I)
 REASON_WORDS = 3
 
 
 class InputError(Exception):
     """A task folder or argument the checks cannot read."""
+
+
+class ChangedClasses(NamedTuple):
+    create: set
+    update: set
 
 
 class Finding(NamedTuple):
@@ -242,34 +250,51 @@ def touched_definitions(index, cited):
     return touched
 
 
-def names_create_path(lines, cls):
+def names_path(lines, cls, words):
     stem = ENDPOINT_SUFFIX.sub("", cls.name) or cls.name
-    return any(stem.lower() in line.lower() and CREATE_WORDS.search(line) for line in lines)
+    return any(stem.lower() in line.lower() and words.search(line) for line in lines)
 
 
-def changed_create_classes(index, touched_by_phase):
-    """The classes whose create handler any phase cites."""
+def changed_classes(index, touched_by_phase, handlers):
+    """The classes whose handler among `handlers` any phase cites."""
     return {index.owner_class(definition) for touched in touched_by_phase.values() for definition in touched
-            if definition.kind == "def" and definition.name in python_surfaces.CREATE_HANDLERS}
+            if definition.kind == "def" and definition.name in handlers}
 
 
-def parity_problems(index, spec, phase_id, touched, create_changed):
-    problems = []
+def path_is_covered(index, spec, cls, changed, words):
+    inherited_changed = any(base in changed for base in index.local_bases(cls))
+    return cls in changed or inherited_changed or names_path(spec.phase_lines, cls, words)
+
+
+def parity_message(phase_id, cls, methods, path_text):
+    return (f"parity: Phase {phase_id} changes `{cls.name}` {', '.join(sorted(methods))} ({cls.place}) "
+            f"but no phase changes its {path_text}")
+
+
+def read_only_classes(index, touched):
+    """{class: changed handler names} for each endpoint class whose changed handlers are all reads."""
     by_class = {}
     for definition in touched:
         cls = index.owner_class(definition)
         if cls is not None and definition.kind == "def":
             by_class.setdefault(cls, set()).add(definition.name)
-    for cls, methods in by_class.items():
+    return {cls: methods for cls, methods in by_class.items() if methods <= python_surfaces.READ_HANDLERS}
+
+
+def parity_problems(index, spec, phase_id, touched, changed):
+    problems = []
+    for cls, methods in read_only_classes(index, touched).items():
         creates = python_surfaces.create_handlers(cls)
-        if not creates or not methods <= python_surfaces.READ_HANDLERS:
+        if creates and not path_is_covered(index, spec, cls, changed.create, CREATE_WORDS):
+            message = parity_message(phase_id, cls, methods, f"create path {creates[0]}")
+            problems.append(Finding(cls.place, cls.name, message))
+        writes = python_surfaces.update_handlers(cls)
+        if methods & python_surfaces.QUERYSET_HANDLERS or not writes:
             continue
-        inherited_changed = any(base in create_changed for base in index.local_bases(cls))
-        if cls in create_changed or inherited_changed or names_create_path(spec.phase_lines, cls):
+        if path_is_covered(index, spec, cls, changed.update, UPDATE_WORDS):
             continue
-        message = (f"parity: Phase {phase_id} changes `{cls.name}` {', '.join(sorted(methods))} ({cls.place}) "
-                   f"but no phase changes its create path {creates[0]}")
-        problems.append(Finding(cls.place, cls.name, message))
+        message = parity_message(phase_id, cls, methods, f"update/destroy path {', '.join(writes)}")
+        problems.append(Finding(f"{cls.place}:write", cls.name, message))
     return problems
 
 
@@ -302,10 +327,11 @@ def check_parity(spec, index):
     problems = []
     seen = set()
     touched_by_phase = {phase_id: touched_definitions(index, cited) for phase_id, cited in spec.citations.items()}
-    create_changed = changed_create_classes(index, touched_by_phase)
+    changed = ChangedClasses(changed_classes(index, touched_by_phase, python_surfaces.CREATE_HANDLERS),
+                             changed_classes(index, touched_by_phase, python_surfaces.UPDATE_HANDLERS))
     for phase_id, phase_lines in spec.phases:
         touched = touched_by_phase[phase_id]
-        found = parity_problems(index, spec, phase_id, touched, create_changed)
+        found = parity_problems(index, spec, phase_id, touched, changed)
         found += context_problems(index, phase_id, phase_lines, touched)
         for finding in found:
             if finding.key in seen or spec.excluded(finding.name):

@@ -23,6 +23,10 @@ HTTP_HANDLERS = {"get", "post", "put", "patch", "delete"}
 READ_HANDLERS = {"get", "list", "retrieve", "get_queryset", "filter_queryset", "get_object"}
 CREATE_HANDLERS = {"post", "create", "perform_create"}
 CREATE_BASE = re.compile(r"Create|^ModelViewSet$")
+QUERYSET_HANDLERS = {"get_queryset", "get_object"}
+UPDATE_HANDLERS = {"put", "patch", "delete", "update", "partial_update", "destroy", "perform_update",
+                   "perform_destroy"}
+UPDATE_BASE = re.compile(r"Update|Destroy|^ModelViewSet$")
 ROW_WRITES = {"save", "delete", "bulk_create", "bulk_update"}
 COPY_FIELDS = {"pk", "id"}
 BUILTINS = set(dir(builtins))
@@ -253,6 +257,13 @@ def create_handlers(cls):
     if own:
         return sorted(own)
     return [base for base in _base_names(cls.node) if CREATE_BASE.search(base)][:1]
+
+
+def update_handlers(cls):
+    """The update and destroy handlers the endpoint class defines, then the bases it inherits them from."""
+    own = sorted(_own_method_names(cls.node) & UPDATE_HANDLERS)
+    inherited = [base for base in _base_names(cls.node) if UPDATE_BASE.search(base)]
+    return own + inherited
 
 
 def serializers_without_context(definition):

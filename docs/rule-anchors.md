@@ -15,6 +15,10 @@ To change an anchored block:
 3. Replace the row's hash. Set `evidence` and `reason` to what backs the new text.
 4. Run `claude-doctor`. Git history keeps the old rows.
 
+After a merge or rebase that conflicts on the hashes, run
+`~/.claude/scripts/tools/rule-anchors.sh rehash`, then `git add docs/rule-anchors.md`.
+It merges the rows while ignoring hashes, then rewrites every hash from its block.
+
 Evidence kinds: `gate ranking`, `census`, `removal round`, `seeded round`,
 `controlled replay`, `rule meter` (a one-rule round with hidden behavior checks), `judgment` (nobody measured it), `unproven` (never exercised).
 

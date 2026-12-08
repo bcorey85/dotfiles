@@ -4,6 +4,7 @@
 #
 #   rule-anchors.sh list <file>...   hash, file, heading: one line per block
 #   rule-anchors.sh check  every file the sidecar names, against the sidecar (in the dotfiles checkout holding the cwd, else the script's own)
+#   rule-anchors.sh rehash  rewrite every row's hash from its block; first merges an unmerged sidecar, ignoring hashes
 #
 # A block is a heading line plus the text under it, up to the next heading outside a
 # code fence. Whitespace runs collapse to one space before hashing, so a formatter's
@@ -31,6 +32,60 @@ blocks() { # <file> -> hash TAB heading
   done
 }
 
+ROW_HASH='^\| [0-9a-f]{8} \|'
+
+merge_unmerged_sidecar() { # merge the sidecar's three stages with every row hash blanked; 1 when rows still conflict
+  local sidecar_dir sidecar_name unmerged work stage blob
+  sidecar_dir="$(dirname "$SIDECAR")"
+  sidecar_name="$(basename "$SIDECAR")"
+  unmerged=$(git -C "$sidecar_dir" ls-files -u -- "$sidecar_name" 2>/dev/null)
+  [[ -n "$unmerged" ]] || return 0
+  work="$(mktemp -d)"
+  for stage in 1 2 3; do
+    : >"$work/$stage"
+    blob=$(awk -v s="$stage" '$3 == s { print $2 }' <<<"$unmerged")
+    [[ -n "$blob" ]] || continue
+    git -C "$sidecar_dir" cat-file blob "$blob" | sed -E "s/$ROW_HASH/| 00000000 |/" >"$work/$stage"
+  done
+  if git merge-file -p "$work/2" "$work/1" "$work/3" >"$work/merged"; then
+    cp "$work/merged" "$SIDECAR"
+    rm -rf "$work"
+    return 0
+  fi
+  rm -rf "$work"
+  echo "$SIDECAR: rows conflict beyond their hashes. Resolve the conflict by hand, then run rule-anchors.sh rehash again."
+  return 1
+}
+
+rehash_sidecar() { # rewrite each row's hash from the block its section names
+  [[ -f "$SIDECAR" ]] || { echo "no sidecar at $SIDECAR"; exit 1; }
+  merge_unmerged_sidecar || exit 1
+  local cache out line hash rest rel section cached new_hash
+  cache="$(mktemp -d)"
+  out="$cache/sidecar"
+  : >"$out"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" =~ ^\|\ ([0-9a-f]+)\ \|\ ([^|]+)\ \|\ ([^|]+)\ \| ]]; then
+      hash="${BASH_REMATCH[1]}"
+      rel="${BASH_REMATCH[2]# }"; rel="${rel% }"
+      section="${BASH_REMATCH[3]# }"; section="${section% }"
+      cached="$cache/$(printf '%s' "$rel" | tr '/' '_')"
+      if [[ ! -f "$cached" && -f "$CLAUDE_DIR/$rel" ]]; then
+        blocks "$CLAUDE_DIR/$rel" >"$cached"
+      fi
+      new_hash=""
+      [[ -f "$cached" ]] && new_hash=$(awk -F'\t' -v s="$section" '{ h = $2; gsub(/^ +| +$/, "", h); if (h == s) { print $1; exit } }' "$cached")
+      if [[ -n "$new_hash" ]]; then
+        rest="${line#"| $hash "}"
+        line="| $new_hash $rest"
+      fi
+    fi
+    printf '%s\n' "$line" >>"$out"
+  done <"$SIDECAR"
+  cp "$out" "$SIDECAR"
+  rm -rf "$cache"
+}
+
 case "${1:-}" in
   list)
     shift
@@ -56,6 +111,10 @@ case "${1:-}" in
         grep -q "^$hash"$'\t' <<<"$current" || { echo "STALE  $rel  $hash  $section"; status=1; }
       done <<<"$anchored"
     done
+    if [[ $status -ne 0 ]]; then
+      echo "After a merge or rebase, rule-anchors.sh rehash rewrites the hashes; after an edit, also update the row's evidence and reason."
+    fi
     exit $status ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  rehash) rehash_sidecar ;;
+  *) sed -n '2,11p' "$0"; exit 2 ;;
 esac

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-import fake_ledger
+import row_files
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
@@ -177,10 +177,10 @@ class RowsBase(unittest.TestCase):
         (self.temp_root / "home" / ".claude").mkdir(parents=True)
         self.repo = self.temp_root / "myrepo"
         self.repo.mkdir()
-        self.ledger_env = fake_ledger.install(self.temp_root)
+        self.row_env = row_files.install(self.temp_root)
         self.escapes_file = self.temp_root / "escapes.jsonl"
         self.env = {
-            **os.environ, **GIT_ENV, **self.ledger_env, "HOME": str(self.temp_root / "home"),
+            **os.environ, **GIT_ENV, **self.row_env, "HOME": str(self.temp_root / "home"),
             "CLAUDE_TOOLKIT_TELEMETRY": "1", "TOOLKIT_STATE_DIR": str(self.temp_root / "state"),
             "REVIEW_ESCAPES_FILE": str(self.escapes_file), "RESOLVE_TASK_DIR_SCRIPT": str(RESOLVER),
             "LOG_REVIEW_FINDING_SCRIPT": str(FINDER), "LOG_ESCAPE_SCRIPT": str(ESCAPER),
@@ -221,9 +221,6 @@ class RowsBase(unittest.TestCase):
 
     def inputs(self, target="docs/plans/LED-9-thing"):
         return verifier_rows.resolve_inputs(self.repo, target)
-
-    def ledger_rows(self, row_type):
-        return fake_ledger.local_rows(self.ledger_env, row_type)
 
     def failing_write_logger(self, real_logger, failing_arg):
         """A logger that passes every `--check` and fails the write whose arguments hold `failing_arg`."""
@@ -843,7 +840,7 @@ class ClosePassRowTest(RowsBase):
 
         verifier_rows.log_rows(str(self.repo), "LED-9-thing", self.base, self.found, kept, verifier_rows.RESULT_PASS)
 
-        logged = json.dumps(fake_ledger.local_rows(self.ledger_env))
+        logged = json.dumps(row_files.local_rows(self.row_env))
         self.assertEqual(1, len(deferred))
         self.assertNotIn("close pass", logged)
 
@@ -867,7 +864,7 @@ class LogRowsTest(RowsBase):
         self.log(self.built({**done_row("AC2"), "verdict": "partial", "file": "src/f2.py", "line": 2},
                             {**done_row("AC3"), "verdict": "missing", "file": "src/f3.py", "line": 3}))
 
-        logged = fake_ledger.local_rows(self.ledger_env)
+        logged = row_files.local_rows(self.row_env)
         run = logged[0]
         self.assertEqual((run["_type"], run["gate"], run["scope"], run["n_findings"], run["result"]),
                          ("review_run", "plan-verifier", "branch-exit", 2, "NEEDS CHANGES"))
@@ -879,10 +876,28 @@ class LogRowsTest(RowsBase):
         self.assertEqual(["plan-drift", "plan-drift"], [f["class"] for f in findings])
         self.assertEqual(["src/f2.py", "src/f3.py"], [f["file"] for f in findings])
 
+    def test_a_gap_the_verifier_graded_logs_its_level_and_rule_id_and_an_ungraded_gap_logs_neither(self):
+        self.log(self.built({**done_row("AC2"), "verdict": "missing", "file": "src/f2.py", "line": 2,
+                             "level": "must-fix", "rule_id": "core:M4"},
+                            {**done_row("AC3"), "verdict": "partial", "file": "src/f3.py", "line": 3}))
+
+        graded, ungraded = row_files.local_rows(self.row_env)[1:]
+        self.assertEqual(("must-fix", "core:M4"), (graded["level"], graded["rule_id"]))
+        self.assertNotIn("level", ungraded)
+        self.assertNotIn("rule_id", ungraded)
+
+    def test_a_graded_gap_sent_as_split_labels_logs_its_level_and_rule_id(self):
+        self.log(self.built({**done_row("AC2"), "item": "AC2a: first half"},
+                            {**done_row("AC2"), "item": "AC2b: second half", "verdict": "missing",
+                             "file": "src/f2.py", "line": 2, "level": "must-fix", "rule_id": "core:M4"}))
+
+        (finding,) = row_files.local_rows(self.row_env)[1:]
+        self.assertEqual(("must-fix", "core:M4"), (finding.get("level"), finding.get("rule_id")))
+
     def test_a_clean_run_logs_a_pass_row_and_no_finding(self):
         self.log(self.built())
 
-        logged = fake_ledger.local_rows(self.ledger_env)
+        logged = row_files.local_rows(self.row_env)
         self.assertEqual(1, len(logged))
         self.assertEqual("PASS", logged[0]["result"])
         self.assertEqual(0, logged[0]["n_findings"])
@@ -890,20 +905,20 @@ class LogRowsTest(RowsBase):
     def test_a_not_applicable_run_logs_a_run_row_with_no_result(self):
         self.log([], verifier_rows.RESULT_NA)
 
-        logged = fake_ledger.local_rows(self.ledger_env)
+        logged = row_files.local_rows(self.row_env)
         self.assertEqual(1, len(logged))
         self.assertNotIn("result", logged[0])
 
     def test_a_gap_without_a_file_logs_the_repo_relative_plan_path(self):
         self.log(self.built({"item": "AC1: x", "verdict": "missing", "evidence": "e"}))
 
-        self.assertEqual("docs/plans/LED-9-thing/spec.md", fake_ledger.local_rows(self.ledger_env)[1]["file"])
+        self.assertEqual("docs/plans/LED-9-thing/spec.md", row_files.local_rows(self.row_env)[1]["file"])
 
     def test_a_multiline_item_with_quotes_logs_as_one_finding(self):
         self.log(self.built({"item": "AC1: first\nsecond \"quoted\"", "verdict": "missing", "file": "src/a.py",
                              "line": 1, "evidence": "e"}))
 
-        self.assertEqual(2, len(fake_ledger.local_rows(self.ledger_env)))
+        self.assertEqual(2, len(row_files.local_rows(self.row_env)))
 
     def test_a_row_the_logger_refuses_in_the_check_pass_writes_nothing(self):
         rows = self.built({**done_row("AC1"), "verdict": "missing", "file": "src/a.py", "line": 1})
@@ -913,7 +928,7 @@ class LogRowsTest(RowsBase):
             self.log(rows)
 
         self.assertIn("nothing was written", str(caught.exception))
-        self.assertEqual([], fake_ledger.local_rows(self.ledger_env))
+        self.assertEqual([], row_files.local_rows(self.row_env))
 
     def test_a_logger_failing_mid_run_names_the_rows_not_logged_and_keeps_what_was_written(self):
         rows = self.built({"item": "AC1: first", "verdict": "missing", "evidence": "e"},
@@ -925,7 +940,7 @@ class LogRowsTest(RowsBase):
 
         self.assertIn("NOT logged: plan-drift finding: AC2: second", str(caught.exception))
         self.assertNotIn("NOT logged: plan-verifier run row", str(caught.exception))
-        logged = fake_ledger.local_rows(self.ledger_env)
+        logged = row_files.local_rows(self.row_env)
         self.assertEqual(["review_run", "review_finding"], [row["_type"] for row in logged])
 
     def test_the_state_keeps_the_last_rows_and_the_head(self):
@@ -1039,11 +1054,12 @@ class EscapesTest(RowsBase):
                               env=self.env)
 
     def escape_rows(self):
-        return fake_ledger.recorded_rows(self.ledger_env, "review_escape")
+        return row_files.file_rows(self.env, "REVIEW_ESCAPES_FILE")
 
     def test_a_gap_with_a_guard_logs_a_drift_gate_escape(self):
-        done = self.run_escapes([self.gap, {**self.gap, "item": "AC3: third", "file": "src/f3.py",
-                                            "guard": "none"}])
+        graded = {**self.gap, "level": "must-fix", "rule_id": "core:M3"}
+
+        done = self.run_escapes([graded, {**self.gap, "item": "AC3: third", "file": "src/f3.py", "guard": "none"}])
 
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual({"logged": 2, "skipped_duplicates": 0}, json.loads(done.stdout))
@@ -1051,6 +1067,7 @@ class EscapesTest(RowsBase):
         self.assertEqual(["check", "none"], [e["guard"] for e in escapes])
         self.assertEqual("drift-gate", escapes[0]["gate_missed"])
         self.assertEqual("medium", escapes[0]["severity"])
+        self.assertEqual(("must-fix", "core:M3"), (escapes[0]["level"], escapes[0]["rule_id"]))
 
     def test_the_same_escape_is_not_logged_twice_across_calls(self):
         self.run_escapes([self.gap])
@@ -1129,8 +1146,9 @@ class EscapesTest(RowsBase):
         self.assertIn("detached HEAD", done.stderr)
 
 
+@unittest.skipUnless(toolkit_paths.REAL_PLANS_ENABLED, toolkit_paths.REAL_PLANS_SKIP_REASON)
 class RealPlansTest(unittest.TestCase):
-    """Every real task dir under ~/dev/*/docs/{plans,eng-specs}/: the criteria parse, and no id is silently dropped."""
+    """Real task dirs under ~/dev/*/docs/{plans,eng-specs}/: the criteria parse, and no id is silently dropped."""
 
     BOLD_ID_LINE = re.compile(r"^\s*[-*]\s+\*\*(AC[^*]*)\*\*", re.M)
 
@@ -1140,7 +1158,12 @@ class RealPlansTest(unittest.TestCase):
             for pattern in ("00-ticket.md", "*-00-ticket.md"):
                 found = glob.glob(str(REAL_HOME / "dev" / "*" / "docs" / root / "*" / pattern))
                 dirs.update(pathlib.Path(p).parent for p in found)
-        return sorted(dirs)
+        return sorted(d for d in dirs if self.has_criteria_or_spec(d))
+
+    def has_criteria_or_spec(self, task_dir):
+        if (task_dir / "acceptance-criteria.md").is_file() or (task_dir / "spec.md").is_file():
+            return True
+        return any(task_dir.glob("*-05-plan.md"))
 
     def ticket_path(self, task_dir):
         fixed = task_dir / "00-ticket.md"

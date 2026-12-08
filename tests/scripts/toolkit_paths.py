@@ -1,12 +1,13 @@
 """Where the toolkit files under test live: the claude/.claude folder of the tree these tests sit in, or the folder
 TOOLKIT_CLAUDE_DIR names.
 
-Importing it also guards the real ledger (see guard_real_ledger) and the real review row files (see
-guard_real_review_files), and sets MISE_OFFLINE (see set_mise_offline)."""
+Importing it also guards the real review row files (see guard_real_review_files), and sets MISE_OFFLINE (see
+set_mise_offline)."""
 import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 
 TREE_CLAUDE_DIR = pathlib.Path(__file__).resolve().parents[2] / "claude" / ".claude"
@@ -24,7 +25,6 @@ LIB_DIR = SCRIPTS_DIR / "lib"
 TOOLS_DIR = SCRIPTS_DIR / "tools"
 GATES_DIR = SCRIPTS_DIR / "gates"
 LAND_LANE_SCRIPT = pathlib.Path(os.environ.get("LAND_LANE_SCRIPT") or TOOLS_DIR / "land_lane.py")
-MERGE_GATE_PATHS_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_PATHS_SCRIPT") or LIB_DIR / "merge_gate_paths.py")
 MERGE_GATE_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_SCRIPT") or TOOLS_DIR / "merge_gate.py")
 MERGE_GATE_REVERT_SCRIPT = pathlib.Path(
     os.environ.get("MERGE_GATE_REVERT_SCRIPT") or TOOLS_DIR / "merge_gate_revert.py")
@@ -85,6 +85,9 @@ def first_python_that_starts(names):
 # A Python older than 3.14, or None: its pathlib raises on a path test of a word longer than a file name may be, where
 # 3.14 returns False, so a long-text test runs the script under it.
 PRE_314_PYTHON = first_python_that_starts(("python3.13", "python3.12", "python3.11"))
+# The interpreter running the tests, never a version-manager shim: sys.executable is the shim when Python found itself
+# through one on PATH, and a test's python3 stub that execs the shim loops back into itself.
+REAL_PYTHON = str(pathlib.Path(sys.base_prefix) / "bin" / f"python{sys.version_info.major}.{sys.version_info.minor}")
 # The sweeps that parse every real plan under ~/dev run only with REAL_PLANS=1: a stale plan in some worktree is not a
 # toolkit break, so it never fails the default suite.
 REAL_PLANS_ENABLED = os.environ.get("REAL_PLANS") == "1"
@@ -109,36 +112,6 @@ def scripts_copy_with_sentinel_boxes(source, target):
     shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
     with open(pathlib.Path(target) / "lib" / "close_pass_boxes.py", "a", encoding="utf-8") as reader_file:
         reader_file.write(SENTINEL_BOX_READER)
-
-
-# The env var that names the guard folder, so a reload or a child test process reuses it.
-LEDGER_GUARD_VARIABLE = "TOOLKIT_TEST_LEDGER_GUARD"
-# The exit code of the guard's `ledger`: EX_SOFTWARE, so a script that reaches it reports a failed ledger call.
-LEDGER_GUARD_EXIT = 70
-LEDGER_GUARD_SOURCE = f"""#!/bin/sh
-echo "ledger: a test reached the real ledger; install fake_ledger or hide the ledger from PATH" >&2
-exit {LEDGER_GUARD_EXIT}
-"""
-
-
-def guard_real_ledger():
-    """Put a `ledger` that always fails first on PATH and point CARGO_HOME at a folder with no ledger, so a test that
-    plants no stand-in can never write rows to the ledger this machine installed. A stand-in from fake_ledger.install
-    goes ahead of the guard on PATH. Runs once per process tree: a child process inherits the guard."""
-    guard_folder = os.environ.get(LEDGER_GUARD_VARIABLE)
-    if guard_folder and os.path.isfile(os.path.join(guard_folder, "ledger")):
-        return pathlib.Path(guard_folder)
-
-    global _ledger_guard
-    _ledger_guard = tempfile.TemporaryDirectory(prefix="ledger-guard-")
-    guard_ledger = pathlib.Path(_ledger_guard.name) / "ledger"
-    guard_ledger.write_text(LEDGER_GUARD_SOURCE)
-    guard_ledger.chmod(0o755)
-
-    os.environ[LEDGER_GUARD_VARIABLE] = _ledger_guard.name
-    os.environ["PATH"] = f"{_ledger_guard.name}{os.pathsep}{os.environ.get('PATH', '')}"
-    os.environ["CARGO_HOME"] = _ledger_guard.name
-    return pathlib.Path(_ledger_guard.name)
 
 
 # The env var that names the folder of the review row files, so a child test process reuses it.
@@ -187,7 +160,6 @@ def set_mise_offline():
     os.environ.setdefault("MISE_OFFLINE", "1")
 
 
-guard_real_ledger()
 guard_real_review_files()
 force_suites_setting_off()
 absolutize_import_paths()

@@ -9,7 +9,7 @@ nested repository raises.
 A `git add` of a new file, a new symlink or a staged move leaves the value as it was; `git rm --cached` changes it.
 The reviewed tree leaves the repo's notes paths (notes_paths.py) out of both parts, so an edit of a plan or note
 after the review keeps the credit and any other edit voids it.
-Verify stores a `tree_fingerprint` value (its context and ledger review rows), not the reviewed value,
+Verify stores a `tree_fingerprint` value (its context and review rows), not the reviewed value,
 taken against the merge base, with the context's `excludeRel` and the notes paths (docs/ Markdown and Markdown at the
 saved `notesEntries`; notes_paths.py) left out of both parts; a context with no `notesEntries` key leaves out only
 `excludeRel`.

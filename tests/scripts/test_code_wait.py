@@ -334,7 +334,8 @@ class ReviewWaitTest(unittest.TestCase):
         result_file = run_folder / "review-result.json"
         self.assertTrue(code_wait.script_utils.wait_for(lambda: result_file.stat().st_size, 20, 0.05))
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
+        # The driver prints its result before it exits, so the wait call needs time to see the exit under load.
+        with contextlib.redirect_stdout(output), mock.patch.object(code_wait, "WAIT_SECONDS", 20):
             code = code_wait.main(["code_wait.py", "review", str(repo)])
 
         self.assertIn("exited 0", output.getvalue())

@@ -73,7 +73,7 @@ The user's comments come from two readers, Neovim and hunk. Both are explicit us
 7. **Log escapes.** Every comment that resulted in a real fix is ground truth: the human caught something the automated gates blessed. For each entry **fixed** (not answered, not skipped-as-FP, not deferred), log one line. A run with no `change` entries logs nothing here.
 
    ```bash
-   ~/.claude/scripts/telemetry/log-escape stage_found=cc gate_missed=review class=<bug|smell|duplication|plan-drift|test-gap|docs|other> severity=<high|medium|low> lane=<eng-spec|code|other> guard=<...> miss_reason=<...> desc="<comment gist>" file=<path>
+   ~/.claude/scripts/telemetry/log-escape stage_found=cc gate_missed=review class=<bug|smell|duplication|plan-drift|test-gap|docs|other> level=<must-fix|should-fix|nit> [rule_id=<pack>:<rule>] lane=<eng-spec|code|other> guard=<...> miss_reason=<...> desc="<comment gist>" file=<path>
    ```
 
    `class`: a comment that says a comment, doc or description is false or stale about the code is `docs`, never `smell` or `other`. `guard` is the ratchet rung and `miss_reason` the label; before you pick either, read `~/.claude/skills/_shared/escape-ratchet.md` (batch `guard` by `class` across the resolved comments); surface the proposed guard in step 8's summary and apply it on approval.

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Plan-verifier verdict rows: the inputs a verifier is given, the checks on what it returns, and the ledger rows.
+"""Plan-verifier verdict rows: the inputs a verifier is given, the checks on what it returns, and the logged rows.
 
 Library: resolve_inputs, verifier_prompt, checked_rows, log_rows, checklist; review/review_driver.py --criteria
 calls them.
 CLI: verifier_rows.py escapes --repo <repo> --rows <file|->
-  Logs a drift-gate escape row for each gap row that carries a `guard` (and optionally a `severity`). A gap already
+  Logs a drift-gate escape row for each gap row that carries a `guard` (and optionally a `level`, a `rule_id` or
+  the legacy `severity`). A gap already
   logged for this repo and branch is not logged again. Prints {"logged": n, "skipped_duplicates": m}.
   Exit 0 done, 2 bad input with nothing logged.
 """
@@ -28,7 +29,7 @@ import plan_format
 import review_row_logger
 import script_utils
 import verifier_report
-from review_row_vocab import RESULT_NEEDS_CHANGES, RESULT_PASS
+from review_row_vocab import LEVEL_KEY, LEVELS, RESULT_NEEDS_CHANGES, RESULT_PASS, RULE_ID_KEY, RULE_ID_PATTERN
 from review_scope_names import SCOPE_BRANCH_EXIT
 
 STATE_DIR_ENV = "TOOLKIT_STATE_DIR"
@@ -52,6 +53,8 @@ VERDICT_SCHEMA = {
                     "line": {"type": ["integer", "string"]},
                     "evidence": {"type": "string"},
                     "signoff": {"type": "string"},
+                    LEVEL_KEY: {"enum": list(LEVELS)},
+                    RULE_ID_KEY: {"type": "string", "pattern": RULE_ID_PATTERN},
                 },
             },
         },
@@ -487,7 +490,7 @@ def verdict_result(rows, not_applicable):
     return RESULT_NEEDS_CHANGES if any(is_gap(row) for row in rows) else RESULT_PASS
 
 
-# ---------- the ledger ----------
+# ---------- the logged rows ----------
 
 def state_path(repo_name, branch):
     folder = pathlib.Path(os.environ.get(STATE_DIR_ENV) or pathlib.Path.home() / ".claude" / "state") / STATE_FOLDER
@@ -537,6 +540,16 @@ def finding_prefix(repo_name, branch, gate="plan-verifier"):
             "iter=0", f"gate={gate}"]
 
 
+def grade_args(row):
+    """The `level=` and `rule_id=` logger arguments for the keys the verifier set on the row."""
+    args = []
+    for key in (LEVEL_KEY, RULE_ID_KEY):
+        value = row.get(key)
+        if value:
+            args.append(f"{key}={value}")
+    return args
+
+
 def log_rows(repo, branch, base, inputs, rows, result):
     """Log the plan-verifier run row (`diff_base=<base>`, no result for NA) and one plan-drift finding per gap, each
     call checked with `--check` first so a refusal writes nothing. Saves the rows to the state. Raises CriteriaError."""
@@ -549,10 +562,10 @@ def log_rows(repo, branch, base, inputs, rows, result):
         run_argv.append(f"result={result}")
     writes = [{"label": "plan-verifier run row", "argv": run_argv}]
     for row in gaps:
-        writes.append({"label": f"plan-drift finding: {log_text(row['item'], 80)}",
-                       "argv": ["bash", finder, "kind=finding", *prefix, "disposition=fix", "class=plan-drift",
-                                f"file={row['file'] or inputs.plan_rel}", f"line={row['line']}", "actioned=none",
-                                f"desc={log_text(row['item'])}"]})
+        argv = ["bash", finder, "kind=finding", *prefix, "disposition=fix", "class=plan-drift",
+                f"file={row['file'] or inputs.plan_rel}", f"line={row['line']}", "actioned=none",
+                f"desc={log_text(row['item'])}", *grade_args(row)]
+        writes.append({"label": f"plan-drift finding: {log_text(row['item'], 80)}", "argv": argv})
     check_all(writes, repo)
     write_all(writes, repo)
     head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
@@ -658,6 +671,7 @@ def log_escapes(repo, rows):
         argv = ["bash", escaper, f"repo={repo_name}", "stage_found=verify", "gate_missed=drift-gate",
                 "class=plan-drift", "lane=eng-spec", f"guard={row['guard']}", "miss_reason=unknown",
                 f"desc={log_text(row['item'])}", f"file={row['file']}"]
+        argv.extend(grade_args(row))
         if row.get("severity"):
             argv.append(f"severity={row['severity']}")
         writes.append({"label": f"drift-gate escape: {log_text(row['item'], 80)}", "argv": argv, "key": key})

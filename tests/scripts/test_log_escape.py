@@ -1,7 +1,7 @@
-"""Checks for log-escape: it writes one review_escape row through `ledger write`.
+"""Checks for log-escape: it appends one review_escape row and one escape-text row to the local files.
 
-A stand-in `ledger` (fake_ledger) records what the script sends. Every case runs in a temp git repo with HOME
-set to a temp dir, so nothing reaches a real log.
+Every case runs in a temp git repo with HOME set to a temp dir and the row files in it, so nothing reaches a
+real log.
 
 Script location: LOG_ESCAPE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/log-escape.
 """
@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import unittest
 
-import fake_ledger
+import row_files
 import toolkit_paths
 
 SCRIPT = pathlib.Path(os.environ.get("LOG_ESCAPE_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "log-escape")
@@ -28,15 +28,10 @@ PROMPT_DIRS = ("skills", "agents", "commands")
 TEMPLATE_PAIR = re.compile(r'(\w+)=("[^"]*"|<[^>]*>|[^\s`)]+)')
 # A placeholder with no options of its own (`<...>`, `<comment gist>`) takes this value for its key.
 PLACEHOLDER_VALUES = {"stage_found": "cc", "gate_missed": "review", "class": "bug", "severity": "low",
-                      "lane": "code", "guard": "none", "miss_reason": "overlooked", "line": "1"}
+                      "level": "nit", "rule_id": "core:M3", "lane": "code", "guard": "none",
+                      "miss_reason": "overlooked", "line": "1"}
 MISS_REASONS = ("out-of-scope", "needs-other-file", "needs-runtime", "plan-gap", "seen-dismissed", "rule-absent",
                 "overlooked", "unknown")
-
-
-def jsonl_rows(log_file):
-    if not log_file.exists():
-        return []
-    return [json.loads(line) for line in log_file.read_text().splitlines()]
 
 
 class LogEscapeTest(unittest.TestCase):
@@ -46,7 +41,7 @@ class LogEscapeTest(unittest.TestCase):
         self.temp_root = pathlib.Path(temp_dir.name).resolve()
         self.home = self.temp_root / "home"
         (self.home / ".claude").mkdir(parents=True)
-        self.ledger_env = fake_ledger.install(self.temp_root)
+        self.row_env = row_files.install(self.temp_root)
         self.repo = self.temp_root / "repo"
         self.repo.mkdir()
         self.git("init", "-q", "-b", PLANTED_BRANCH)
@@ -61,7 +56,7 @@ class LogEscapeTest(unittest.TestCase):
     def environment(self, **extra):
         caller_env = {key: value for key, value in os.environ.items()
                      if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")}
-        return {**caller_env, **GIT_ENV, **self.ledger_env, "HOME": str(self.home),
+        return {**caller_env, **GIT_ENV, **self.row_env, "HOME": str(self.home),
                 "CLAUDE_TOOLKIT_TELEMETRY": "1", **extra}
 
     def run_escape(self, *args, env=None):
@@ -69,19 +64,25 @@ class LogEscapeTest(unittest.TestCase):
                               capture_output=True, text=True)
 
     def escape_rows(self):
-        return fake_ledger.recorded_rows(self.ledger_env, "review_escape")
+        return row_files.file_rows(self.row_env, "REVIEW_ESCAPES_FILE")
 
-    def test_writes_review_escape_with_string_values(self):
+    def text_file(self):
+        return pathlib.Path(self.row_env["ESCAPE_TEXT_FILE"])
+
+    def text_rows(self):
+        return row_files.file_rows(self.row_env, "ESCAPE_TEXT_FILE")
+
+    def test_writes_review_escape_and_one_stderr_line_per_file(self):
         done = self.run_escape(*VALID_ARGS, "line=7", "lane=code")
         self.assertEqual((done.returncode, done.stdout), (0, ""))
-        self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
+        self.assertEqual(len(done.stderr.splitlines()), 2, done.stderr)
         self.assertIn("escape-text.jsonl", done.stderr)
+        self.assertIn("review-escapes.jsonl", done.stderr)
         rows = self.escape_rows()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["gate_missed"], "review")
-        self.assertEqual(rows[0]["line"], "7")
-        for field in ("date", "schema_version", "repo", "session"):
-            self.assertNotIn(field, rows[0])
+        self.assertEqual(rows[0]["line"], 7)
+        self.assertEqual((rows[0]["repo"], rows[0]["schema_version"]), ("repo", 2))
 
     def test_drops_desc_and_scan_flagged(self):
         done = self.run_escape(*VALID_ARGS, "desc=planted description zq", "scan_flagged=1")
@@ -90,26 +91,40 @@ class LogEscapeTest(unittest.TestCase):
         self.assertNotIn("desc", row)
         self.assertNotIn("scan_flagged", row)
 
-    def test_renames_file_and_branch_to_keyed_fields(self):
+    def test_level_and_rule_id_reach_the_row_and_the_text_row(self):
+        done = self.run_escape(*VALID_ARGS, "level=must-fix", "rule_id=core:M3")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for row in (self.escape_rows()[0], self.text_rows()[0]):
+            self.assertEqual((row["level"], row["rule_id"]), ("must-fix", "core:M3"))
+
+    def test_a_level_or_rule_id_off_the_ladder_is_refused_and_writes_no_row(self):
+        for bad in ("level=high", "rule_id=core:X9"):
+            with self.subTest(bad=bad):
+                done = self.run_escape(*VALID_ARGS, bad)
+                self.assertEqual(done.returncode, 1)
+                self.assertIn(bad.split("=")[0], done.stderr)
+        self.assertEqual(self.escape_rows(), [])
+
+    def test_stores_file_and_branch_raw(self):
         done = self.run_escape(*VALID_ARGS, "file=src/planted_widget_zq.rs", "branch=caller-branch")
         self.assertEqual(done.returncode, 0, done.stderr)
         row = self.escape_rows()[0]
-        self.assertEqual(row["path_key"], "src/planted_widget_zq.rs")
-        self.assertEqual(row["branch_key"], "caller-branch")
-        self.assertNotIn("file", row)
-        self.assertNotIn("branch", row)
+        self.assertEqual(row["file"], "src/planted_widget_zq.rs")
+        self.assertEqual(row["branch"], "caller-branch")
+        self.assertNotIn("path_key", row)
+        self.assertNotIn("branch_key", row)
 
     def test_seeds_head_and_branch_from_git(self):
         done = self.run_escape(*VALID_ARGS)
         self.assertEqual(done.returncode, 0, done.stderr)
         row = self.escape_rows()[0]
         self.assertEqual(row["head"], self.git("rev-parse", "HEAD"))
-        self.assertEqual(row["branch_key"], PLANTED_BRANCH)
+        self.assertEqual(row["branch"], PLANTED_BRANCH)
 
     def test_caller_branch_wins(self):
         done = self.run_escape(*VALID_ARGS, "branch=caller-branch")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.escape_rows()[0]["branch_key"], "caller-branch")
+        self.assertEqual(self.escape_rows()[0]["branch"], "caller-branch")
 
     def test_an_empty_line_is_refused_and_writes_no_row(self):
         done = self.run_escape(*VALID_ARGS, "line=")
@@ -155,26 +170,17 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual(self.escape_rows(), [])
         done = self.run_escape(*VALID_ARGS, "file=src/my dir/a b.py")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.escape_rows()[0]["path_key"], "src/my dir/a b.py")
+        self.assertEqual(self.escape_rows()[0]["file"], "src/my dir/a b.py")
 
-    def test_desc_with_spaces_is_accepted_and_kept_out_of_the_ledger_row(self):
+    def test_desc_with_spaces_is_accepted_and_kept_out_of_the_escape_row(self):
         done = self.run_escape(*VALID_ARGS, "desc=free text, with spaces")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertNotIn("desc", self.escape_rows()[0])
 
-    def text_file(self):
-        return self.temp_root / "escape-text.jsonl"
-
-    def text_env(self, **extra):
-        return self.environment(ESCAPE_TEXT_FILE=str(self.text_file()), **extra)
-
-    def text_rows(self):
-        return jsonl_rows(self.text_file())
-
-    def test_desc_row_lands_in_the_text_file_and_not_in_the_ledger_payload(self):
+    def test_desc_row_lands_in_the_text_file_and_not_in_the_escape_row(self):
         done = self.run_escape(*VALID_ARGS, "desc=planted text zq", "file=src/a b.py", "ticket=T-1",
                                "scan_flagged=1", "repo=evil", "date=x", "session=evil", "schema_version=9",
-                               env=self.text_env(CLAUDE_CODE_SESSION_ID="sess-1"))
+                               env=self.environment(CLAUDE_CODE_SESSION_ID="sess-1"))
         self.assertEqual(done.returncode, 0, done.stderr)
         (row,) = self.text_rows()
         self.assertNotIn("scan_flagged", row)
@@ -193,8 +199,7 @@ class LogEscapeTest(unittest.TestCase):
                  ("42", "7", "99", "3", "5"))
         for desc, file_path, commit, branch, ticket in cases:
             done = self.run_escape(*VALID_ARGS, f"desc={desc}", f"file={file_path}",
-                                   f"commit={commit}", f"branch={branch}", f"ticket={ticket}",
-                                   env=self.text_env())
+                                   f"commit={commit}", f"branch={branch}", f"ticket={ticket}")
             self.assertEqual(done.returncode, 0, done.stderr)
         rows = self.text_rows()
         self.assertEqual([row["desc"] for row in rows], ["404", "nan", "42"])
@@ -203,42 +208,34 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual([row["branch"] for row in rows], ["2026", "1.10", "3"])
         self.assertEqual([row["ticket"] for row in rows], ["0123", "007", "5"])
 
-    def test_a_hand_catch_text_write_prints_one_stderr_line_naming_the_text_file(self):
-        done = self.run_escape(*VALID_ARGS, "desc=noted zq", env=self.text_env())
+    def test_a_text_write_prints_one_stderr_line_naming_the_text_file(self):
+        done = self.run_escape(*VALID_ARGS, "desc=noted zq")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
-        self.assertIn(str(self.text_file()), done.stderr)
+        text_lines = [line for line in done.stderr.splitlines() if str(self.text_file()) in line]
+        self.assertEqual(len(text_lines), 1, done.stderr)
 
     def test_text_rows_append(self):
         for desc in ("a", "b"):
-            done = self.run_escape(*VALID_ARGS, f"desc={desc}", env=self.text_env())
+            done = self.run_escape(*VALID_ARGS, f"desc={desc}")
             self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([row["desc"] for row in self.text_rows()], ["a", "b"])
 
-    def test_text_row_defaults_to_the_claude_folder_under_home(self):
-        done = self.run_escape(*VALID_ARGS, "desc=default zq")
+    def test_rows_default_to_the_claude_folder_under_home(self):
+        env = self.environment()
+        for variable in row_files.ROW_FILES:
+            del env[variable]
+        done = self.run_escape(*VALID_ARGS, "desc=default zq", env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
-        rows = jsonl_rows(self.home / ".claude/escape-text.jsonl")
-        self.assertEqual([row["desc"] for row in rows], ["default zq"])
-
-    def test_text_row_lands_when_there_is_no_ledger(self):
-        no_ledger_path = fake_ledger.path_without_ledger(self.ledger_env["PATH"])
-        env = self.text_env(PATH=no_ledger_path, CARGO_HOME=str(self.temp_root / "no-cargo"))
-        done = self.run_escape(*VALID_ARGS, "desc=offline zq", env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual([row["desc"] for row in self.text_rows()], ["offline zq"])
-
-    def test_text_row_lands_when_the_ledger_fails(self):
-        done = self.run_escape(*VALID_ARGS, "desc=kept zq", env=self.text_env(FAKE_LEDGER_WRITE_EXIT="1"))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual([row["desc"] for row in self.text_rows()], ["kept zq"])
+        text_rows = [json.loads(line) for line in (self.home / ".claude/escape-text.jsonl").read_text().splitlines()]
+        self.assertEqual([row["desc"] for row in text_rows], ["default zq"])
+        self.assertTrue((self.home / ".claude/review-escapes.jsonl").is_file())
 
     def test_every_stage_keeps_its_desc_in_the_text_row(self):
         stages = ("cc", "walkthrough", "pr-human", "peer-review", "prod", "other",
                   "pr-bot", "plan-review", "phase-gate", "refactor", "verify", "q-verify")
         args = [arg for arg in VALID_ARGS if not arg.startswith(("stage_found=", "desc="))]
         for stage in stages:
-            done = self.run_escape(*args, f"stage_found={stage}", f"desc=from-{stage}", env=self.text_env())
+            done = self.run_escape(*args, f"stage_found={stage}", f"desc=from-{stage}")
             self.assertEqual(done.returncode, 0, done.stderr)
         rows = self.text_rows()
         self.assertEqual([row["stage_found"] for row in rows], list(stages))
@@ -249,7 +246,7 @@ class LogEscapeTest(unittest.TestCase):
         for missing in ([], ["desc=   "]):
             with self.subTest(missing=missing):
                 args = [arg for arg in VALID_ARGS if not arg.startswith("desc=")]
-                done = self.run_escape(*args, *missing, env=self.text_env())
+                done = self.run_escape(*args, *missing)
                 self.assertEqual(done.returncode, 1)
                 self.assertIn("desc= is required", done.stderr)
         self.assertEqual(self.escape_rows(), [])
@@ -257,7 +254,7 @@ class LogEscapeTest(unittest.TestCase):
 
     def test_a_row_with_no_file_is_refused_outside_the_plan_gate(self):
         args = [arg for arg in VALID_ARGS if not arg.startswith("file=")]
-        done = self.run_escape(*args, env=self.text_env())
+        done = self.run_escape(*args)
         self.assertEqual(done.returncode, 1)
         self.assertIn("file= is required", done.stderr)
         self.assertEqual(self.escape_rows(), [])
@@ -265,64 +262,40 @@ class LogEscapeTest(unittest.TestCase):
     def test_an_eng_spec_row_needs_no_file(self):
         args = [arg for arg in VALID_ARGS
                 if not arg.startswith(("miss_reason=", "gate_missed=", "stage_found=", "file="))]
-        done = self.run_escape(*args, "gate_missed=eng-spec", "stage_found=plan-review", env=self.text_env())
+        done = self.run_escape(*args, "gate_missed=eng-spec", "stage_found=plan-review")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([row["desc"] for row in self.text_rows()], ["planted gist zq"])
 
-    def test_a_ledger_that_refuses_miss_reason_leaves_it_in_the_text_file_and_the_note_names_the_file(self):
-        env = self.text_env(FAKE_LEDGER_UNKNOWN_FIELDS="miss_reason")
-        args = [arg for arg in VALID_ARGS if not arg.startswith("stage_found=")]
-        done = self.run_escape(*args, "stage_found=refactor", env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("does not store miss_reason", done.stderr)
-        self.assertIn(f"the miss_reason is in {self.text_file()}", done.stderr)
-        self.assertNotIn("kept out of the ledger", done.stderr)
-        (row,) = self.text_rows()
-        self.assertEqual(row["miss_reason"], "overlooked")
-        self.assertNotIn("miss_reason", self.escape_rows()[0])
-
-    def test_the_refusal_note_does_not_claim_a_kept_row_when_the_text_append_fails(self):
-        blocker = self.temp_root / "blocker"
-        blocker.write_text("a file, not a folder\n")
-        env = self.environment(ESCAPE_TEXT_FILE=str(blocker / "escape-text.jsonl"),
-                               FAKE_LEDGER_UNKNOWN_FIELDS="miss_reason")
-        done = self.run_escape(*VALID_ARGS, env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("could not append escape_text row", done.stderr)
-        self.assertNotIn("row appended to", done.stderr)
-
-    def test_the_refusal_note_does_not_claim_a_kept_row_when_the_append_fails_on_a_file_with_older_rows(self):
-        self.text_file().write_text('{"older": "row"}\n')
-        self.text_file().chmod(0o444)
-        env = self.text_env(FAKE_LEDGER_UNKNOWN_FIELDS="miss_reason")
-        done = self.run_escape(*VALID_ARGS, env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("could not append escape_text row", done.stderr)
-        self.assertNotIn("the miss_reason is in", done.stderr)
-
     def test_a_refused_call_with_desc_writes_no_text_row(self):
         bad_enum_args = [arg for arg in VALID_ARGS if not arg.startswith("miss_reason=")]
-        done = self.run_escape(*bad_enum_args, "miss_reason=not-a-reason", "desc=refused text zq",
-                               env=self.text_env())
+        done = self.run_escape(*bad_enum_args, "miss_reason=not-a-reason", "desc=refused text zq")
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertFalse(self.text_file().exists())
 
     def test_text_row_is_not_written_when_telemetry_is_off_or_on_check(self):
-        off = self.run_escape(*VALID_ARGS, "desc=x", env=self.text_env(CLAUDE_TOOLKIT_TELEMETRY="0"))
+        off = self.run_escape(*VALID_ARGS, "desc=x", env=self.environment(CLAUDE_TOOLKIT_TELEMETRY="0"))
         self.assertEqual(off.returncode, 0, off.stderr)
-        check = self.run_escape("--check", *VALID_ARGS, "desc=x", env=self.text_env())
+        check = self.run_escape("--check", *VALID_ARGS, "desc=x")
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertFalse(self.text_file().exists())
 
-    def test_an_unwritable_text_file_exits_0_with_one_stderr_line(self):
+    def test_an_unwritable_text_file_still_logs_the_escape_row_and_exits_0(self):
         blocker = self.temp_root / "blocker"
         blocker.write_text("a file, not a folder\n")
         env = self.environment(ESCAPE_TEXT_FILE=str(blocker / "escape-text.jsonl"))
         done = self.run_escape(*VALID_ARGS, "desc=x", env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
         self.assertIn("could not append escape_text row", done.stderr)
         self.assertEqual(len(self.escape_rows()), 1)
+
+    def test_an_unwritable_escape_file_exits_0_and_still_logs_the_text_row(self):
+        blocker = self.temp_root / "blocker"
+        blocker.write_text("a file, not a folder\n")
+        env = self.environment(REVIEW_ESCAPES_FILE=str(blocker / "review-escapes.jsonl"))
+        done = self.run_escape(*VALID_ARGS, "desc=x", env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("could not append review_escape row", done.stderr)
+        self.assertEqual(len(self.text_rows()), 1)
 
     def test_missing_guard_is_refused_with_the_ratchet_pointer(self):
         args = [argument for argument in VALID_ARGS if argument != "guard=none"]
@@ -332,7 +305,7 @@ class LogEscapeTest(unittest.TestCase):
         self.assertIn("escape-ratchet.md", done.stderr)
         self.assertEqual(self.escape_rows(), [])
 
-    def test_each_miss_reason_reaches_the_ledger_as_plain_text(self):
+    def test_each_miss_reason_is_stored_as_plain_text(self):
         for label in MISS_REASONS:
             with self.subTest(label=label):
                 args = [argument for argument in VALID_ARGS if not argument.startswith("miss_reason=")]
@@ -348,18 +321,16 @@ class LogEscapeTest(unittest.TestCase):
         self.assertIn("escape-ratchet.md", done.stderr)
         self.assertEqual(self.escape_rows(), [])
 
-    def test_an_eng_spec_escape_needs_no_miss_reason_and_sends_none(self):
+    def test_an_eng_spec_escape_needs_no_miss_reason_and_stores_none(self):
         args = [argument for argument in VALID_ARGS
                 if not argument.startswith(("miss_reason=", "gate_missed=", "stage_found="))]
-        env = self.environment(FAKE_LEDGER_UNKNOWN_FIELDS="miss_reason")
-        done = self.run_escape(*args, "gate_missed=eng-spec", "stage_found=plan-review", env=env)
+        done = self.run_escape(*args, "gate_missed=eng-spec", "stage_found=plan-review")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotIn("does not store miss_reason", done.stderr)
         (row,) = self.escape_rows()
         self.assertNotIn("miss_reason", row)
         self.assertEqual(row["gate_missed"], "eng-spec")
 
-    def test_an_eng_spec_escape_with_an_empty_miss_reason_sends_none(self):
+    def test_an_eng_spec_escape_with_an_empty_miss_reason_stores_none(self):
         args = [argument for argument in VALID_ARGS
                 if not argument.startswith(("miss_reason=", "gate_missed="))]
         done = self.run_escape(*args, "gate_missed=eng-spec", "miss_reason=")
@@ -401,7 +372,7 @@ class LogEscapeTest(unittest.TestCase):
         for stage in ("pr-humna", "walk-through", "Other"):
             with self.subTest(stage=stage):
                 args = [argument for argument in VALID_ARGS if not argument.startswith("stage_found=")]
-                done = self.run_escape(*args, f"stage_found={stage}", "desc=the-catch", env=self.text_env())
+                done = self.run_escape(*args, f"stage_found={stage}", "desc=the-catch")
                 self.assertEqual(done.returncode, 1)
                 self.assertIn(f"refusing to log: stage_found='{stage}'", done.stderr)
         self.assertEqual(self.escape_rows(), [])
@@ -409,18 +380,18 @@ class LogEscapeTest(unittest.TestCase):
 
     def test_check_refuses_a_stage_found_outside_the_list(self):
         args = [argument for argument in VALID_ARGS if not argument.startswith("stage_found=")]
-        done = self.run_escape("--check", *args, "stage_found=pr-humna", "desc=x", env=self.text_env())
+        done = self.run_escape("--check", *args, "stage_found=pr-humna", "desc=x")
         self.assertEqual(done.returncode, 1)
         self.assertIn("refusing to log: stage_found='pr-humna'", done.stderr)
         self.assertFalse(self.text_file().exists())
 
-    def test_unknown_class_reaches_the_ledger(self):
+    def test_unknown_class_is_stored_as_given(self):
         args = [argument.replace("class=bug", "class=nonsense") for argument in VALID_ARGS]
         done = self.run_escape(*args)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.escape_rows()[0]["class"], "nonsense")
 
-    def test_unknown_guard_reaches_the_ledger_as_given(self):
+    def test_unknown_guard_is_stored_as_given(self):
         args = [argument.replace("guard=none", "guard=vibes") for argument in VALID_ARGS]
         done = self.run_escape(*args)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -437,30 +408,7 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual(done.stdout, "not logged: toolkit telemetry is off\n")
         self.assertEqual(self.escape_rows(), [])
 
-    def local_rows(self):
-        return jsonl_rows(self.home / ".claude" / "review-escapes.jsonl")
-
-    def test_a_ledger_failure_keeps_the_row_locally_with_one_note_and_exit_0(self):
-        for code in (2, 1, 75):
-            with self.subTest(code=code):
-                done = self.run_escape(*VALID_ARGS, env=self.environment(FAKE_LEDGER_WRITE_EXIT=str(code)))
-                self.assertEqual(done.returncode, 0, done.stderr)
-                note_lines = [line for line in done.stderr.splitlines() if line.startswith("note:")]
-                self.assertEqual(len(note_lines), 1, done.stderr)
-                self.assertIn(f"ledger write exit {code}", done.stderr)
-                self.assertEqual(self.local_rows()[-1]["miss_reason"], "overlooked")
-        self.assertEqual(len(self.local_rows()), 3)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_the_local_row_names_the_file_and_branch_as_the_no_ledger_path_does(self):
-        env = self.environment(FAKE_LEDGER_WRITE_EXIT="1")
-        done = self.run_escape(*VALID_ARGS, "file=src/planted_widget_zq.rs", env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        (row,) = self.local_rows()
-        self.assertEqual(row["file"], "src/planted_widget_zq.rs")
-        self.assertEqual(row["branch"], PLANTED_BRANCH)
-
-    def test_each_required_field_is_refused_before_the_ledger(self):
+    def test_each_required_field_is_refused_before_any_write(self):
         for field in ("gate_missed", "stage_found", "class"):
             with self.subTest(field=field):
                 args = [argument for argument in VALID_ARGS if not argument.startswith(f"{field}=")]
@@ -468,41 +416,7 @@ class LogEscapeTest(unittest.TestCase):
                 self.assertEqual(done.returncode, 1)
                 self.assertIn(f"refusing to log: {field}= is required.", done.stderr)
         self.assertEqual(self.escape_rows(), [])
-        self.assertFalse((self.home / ".claude" / "review-escapes.jsonl").exists())
-
-    def test_a_ledger_build_without_miss_reason_gets_the_row_without_it_and_the_caller_goes_on(self):
-        done = self.run_escape(*VALID_ARGS, env=self.environment(FAKE_LEDGER_UNKNOWN_FIELDS="miss_reason"))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("does not store miss_reason", done.stderr)
-        self.assertNotIn("field_unknown", done.stderr)
-        (row,) = self.escape_rows()
-        self.assertNotIn("miss_reason", row)
-        self.assertEqual(row["gate_missed"], "review")
-
-    def test_a_refusal_of_another_field_keeps_the_row_locally_with_its_miss_reason(self):
-        done = self.run_escape(*VALID_ARGS, env=self.environment(FAKE_LEDGER_UNKNOWN_FIELDS="guard"))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("field_unknown guard", done.stderr)
-        self.assertNotIn("does not store", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-        (row,) = self.local_rows()
-        self.assertEqual(row["miss_reason"], "overlooked")
-
-    def test_a_refusal_after_the_miss_reason_retry_keeps_the_row_locally(self):
-        env = self.environment(FAKE_LEDGER_UNKNOWN_FIELDS="miss_reason,guard")
-        done = self.run_escape(*VALID_ARGS, env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-        self.assertEqual(len(self.local_rows()), 1)
-
-    def test_with_no_ledger_the_row_lands_in_the_local_file_with_its_miss_reason(self):
-        no_ledger_path = fake_ledger.path_without_ledger(self.ledger_env["PATH"])
-        env = self.environment(PATH=no_ledger_path, CARGO_HOME=str(self.home / ".cargo"))
-        done = self.run_escape(*VALID_ARGS, env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("no ledger found; row appended to", done.stderr)
-        (row,) = self.local_rows()
-        self.assertEqual(row["miss_reason"], "overlooked")
+        self.assertFalse(self.text_file().exists())
 
     def test_help_prints_usage_and_writes_nothing(self):
         for flag in ("--help", "-h"):
@@ -510,7 +424,7 @@ class LogEscapeTest(unittest.TestCase):
                 done = self.run_escape(flag)
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 self.assertIn("usage: log-escape [--check] key=value", done.stdout)
-                self.assertEqual(fake_ledger.recorded_rows(self.ledger_env), [])
+                self.assertEqual(self.escape_rows(), [])
 
     def test_every_prompt_template_passes_check(self):
         templates = prompt_templates()

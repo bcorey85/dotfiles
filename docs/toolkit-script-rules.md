@@ -30,10 +30,9 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 - Before you change a script's output, exit code or arguments, list every caller with `python3 claude/.claude/scripts/tools/callers.py <script>`. Check that each caller still reads the new output.
 - For a hook script, capture one real event of each type that it reads, and keep it as a fixture. Write the code against the captured fields. Never assume that a field holds a result at that event: an agent launch event fires before the agent finishes.
 
-## The ledger is optional
+## Telemetry rows
 
-- No skill, agent or script needs `ledger` to finish. A script reads it through `ledger_cli.read_ledger`; a skill step that runs `ledger` itself checks the exit code. When the ledger is not installed, stays busy or fails, go on without its answer, and print what was not read and the command that reads it. Never treat an unread ledger as an empty answer.
-- Write ledger rows through `telemetry/ledger-write`, which keeps the row in a local file when the ledger is absent.
+- Write a telemetry row through `telemetry/ledger-write`, which appends it to the local jsonl file of its type. A telemetry write never blocks a skill, agent or script.
 
 ## Changes during a run
 

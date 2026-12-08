@@ -5,7 +5,6 @@ Checks what the watcher logs and shows when the forked workspace is still open a
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import tempfile
 import time
@@ -186,7 +185,7 @@ esac""")
     def test_stderr_noise_from_the_lane_lookup_still_finds_the_entry(self):
         self.add_lane()
         self.stub_herdr_api(workspace_open=False, pane=PANE_WITH_SESSION)
-        real_python = shutil.which("python3")
+        real_python = toolkit_paths.REAL_PYTHON
         write_stub(self.bin_dir / "python3", f"echo 'WARN mise is not reachable' >&2\nexec {real_python} \"$@\"")
 
         finished = self.run_watch()

@@ -27,6 +27,8 @@ import script_utils
 CHANGE_FILE_HOOK = REPO_ROOT / ".githooks" / "change-file-check"
 SCRIPTS_RELATIVE = "claude/.claude/scripts"
 GATE_RELATIVE = f"{SCRIPTS_RELATIVE}/tools/merge_gate.py"
+SETTINGS_RELATIVE = "claude/.claude/settings.json"
+SETTINGS_SOURCE = REPO_ROOT / SETTINGS_RELATIVE
 ANCHORED_FILE = "claude/.claude/scripts/anchored.md"
 NOTE_PATH = "docs/changes/notes/2026-11-28-x.md"
 SIDECAR_HEADER = "# Rule anchors\n\n| hash | file | section | evidence | reason |\n|---|---|---|---|---|\n"
@@ -44,7 +46,12 @@ def log_launch(event, arguments):
 sys.addaudithook(log_launch)
 runpy.run_path(gate, run_name="__main__")
 """
-CONFIG_TEXT = "# landable paths\nclaude/.claude/scripts/\ntests/scripts/\ndocs/changes/\n"
+STUB_GH_QUEUE = """import json, pathlib, sys
+folder = pathlib.Path(__file__).resolve().parents[1]
+with (folder / "queue-log").open("a") as log:
+    log.write(json.dumps(sys.argv[1:]) + "\\n")
+print("https://example.invalid/issues/9")
+"""
 STUB_BUILD_CHANGES = """import os, pathlib, sys
 folder = pathlib.Path(__file__).resolve().parents[1]
 lane = (folder / "expected-lane").read_text()
@@ -73,14 +80,16 @@ def write(folder, name, text):
 
 
 def build_seed(seed):
-    """The repo every test starts from: the scripts folder under test, the change-file hook, the path list, a sidecar
-    with one anchored file, a note folder and a suite that touches a marker."""
+    """The repo every test starts from: the scripts folder under test, the change-file hook, the settings file, a CI
+    workflow, a sidecar with one anchored file, a note folder and a suite that touches a marker."""
     seed.mkdir()
     git(seed, "init", "-q", "-b", "master")
     shutil.copytree(SCRIPTS_SOURCE, seed / SCRIPTS_RELATIVE, ignore=shutil.ignore_patterns("__pycache__"))
     write(seed, ".githooks/change-file-check", CHANGE_FILE_HOOK.read_text())
     (seed / ".githooks" / "change-file-check").chmod(0o755)
-    write(seed, ".claude/merge-gate-paths", CONFIG_TEXT)
+    write(seed, ".githooks/pre-commit",
+          f'python3 "$hooks_dir/../{SCRIPTS_RELATIVE}/tools/callers.py" --staged\n')
+    write(seed, SETTINGS_RELATIVE, SETTINGS_SOURCE.read_text())
     write(seed, ANCHORED_FILE, "# Title\nbody\n")
     anchors = subprocess.run([str(seed / SCRIPTS_RELATIVE / "tools" / "rule-anchors.sh"), "list",
                               str(seed / ANCHORED_FILE)], capture_output=True, text=True, cwd=seed, check=True)
@@ -89,6 +98,7 @@ def build_seed(seed):
           SIDECAR_HEADER + f"| {anchor_hash} | scripts/anchored.md | # Title | judgment | test |\n")
     write(seed, "docs/changes/notes/.gitkeep", "")
     write(seed, "tests/run.sh", 'touch "$SUITE_MARKER"\n')
+    write(seed, ".github/workflows/script-tests.yml", "run: bash tests/run.sh\n")
     write(seed, "tests/scripts/other.txt", "1\n")
     write(seed, "tests/scripts/shared.txt", "1\n")
     git(seed, "add", "-A")
@@ -104,6 +114,32 @@ def write_lane_credit(lane, merge_base=None):
     store_path.parent.mkdir(parents=True, exist_ok=True)
     store = {computed.top: [record]}
     script_utils.write_text_atomically(store_path, json.dumps(store) + "\n")
+
+
+STUB_BUILD_FINDINGS = """import pathlib, sys
+folder = pathlib.Path(__file__).resolve().parents[1]
+if len(sys.argv) == 1:
+    for unbuilt in folder.glob("unbuilt/*"):
+        unbuilt.replace(folder / "settled" / unbuilt.name)
+    sys.exit(0)
+settled = folder / "settled" / sys.argv[2].replace("/", "-")
+if not settled.exists():
+    sys.stderr.write("components/" + sys.argv[2] + ".md: no page; no finding names it\\n")
+    sys.exit(1)
+sys.stdout.write(settled.read_text())
+"""
+AVOID_SETTLED = """Settled for skill/code:
+
+# Settled
+
+## Keep
+
+- An older keep. ([2026-11-01](../../findings/2026-11-01-a.md))
+
+## Avoid
+
+- Do not move it. ([2026-12-06](../../findings/2026-12-06-b.md))
+"""
 
 
 class MergeGateTest(unittest.TestCase):
@@ -125,6 +161,7 @@ class MergeGateTest(unittest.TestCase):
         self.agent_evals = self.tmp / "agent-evals"
         write(self.agent_evals, "bin/build_changes.py", STUB_BUILD_CHANGES)
         write(self.agent_evals, "exit-code", "0")
+        write(self.agent_evals, "bin/gh_queue.py", STUB_GH_QUEUE)
         self.gh = GhStub(self.tmp / "gh")
         self.gh.set_state(list=[listing(run_entry(1, GREEN))])
         environment = {**GIT_ENV, **self.gh.environment(), "CLAUDE_CONFIG_DIR": str(config_dir),
@@ -170,12 +207,11 @@ class MergeGateTest(unittest.TestCase):
         git(self.lane, "reset", "-q", "--hard", "origin/master")
         shutil.rmtree(self.tmp / "review-gate", ignore_errors=True)
 
-    def mover(self, name, text, config=None):
+    def mover(self, name, text):
         """A shell command that pushes one commit to origin master from a fresh clone."""
         clone = self.tmp / f"mover-{name.replace('/', '-')}"
-        config_step = f"printf '%s' '{config}' > .claude/merge-gate-paths && " if config is not None else ""
         return (f"rm -rf {clone} && git clone -q {self.remote} {clone} && cd {clone} && "
-                f"mkdir -p $(dirname {name}) && printf '%s' '{text}' > {name} && {config_step}"
+                f"mkdir -p $(dirname {name}) && printf '%s' '{text}' > {name} && "
                 f"git add -A && git commit -qm mover && git push -q origin HEAD:master")
 
     def assert_failed_check(self, finished, name):
@@ -197,7 +233,7 @@ class MergeGateTest(unittest.TestCase):
         finished = self.run_gate()
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         head = self.lane_head()
-        for name in ("paths", "excluded", "verify-branch", "change-file", "kind-fields", "rule-meter",
+        for name in ("excluded", "verify-branch", "change-file", "kind-fields", "rule-meter",
                      "rule-anchors"):
             self.assertIn(f"merge_gate: check {name}: pass", finished.stdout)
         self.assertIn(f"merge_gate: no merge, script-tests.yml green on {head[:7]}; pushed {head[:7]} to "
@@ -225,7 +261,7 @@ class MergeGateTest(unittest.TestCase):
         self.assertEqual(self.origin_master(), self.lane_head())
 
     def test_a_subfolder_lane_that_stops_names_the_lane_top_in_the_user_and_rerun_lines(self):
-        self.lane_change("README.md", "readme\n")
+        self.lane_change(GATE_RELATIVE, (self.main / GATE_RELATIVE).read_text() + "# edit\n")
         self.credit_lane()
         before = self.origin_master()
         subfolder = self.lane / "tests" / "scripts"
@@ -292,13 +328,13 @@ class MergeGateTest(unittest.TestCase):
         self.assertIn("tests/scripts/elsewhere.txt", listed)
 
     def test_a_tag_named_like_the_base_does_not_replace_it(self):
-        self.lane_change("README.md", "readme\n")
+        self.lane_change(GATE_RELATIVE, (self.main / GATE_RELATIVE).read_text() + "# edit\n")
         self.credit_lane()
         git(self.lane, "tag", "origin/master", "HEAD")
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 3, before)
-        self.assert_failed_check(finished, "paths")
+        self.assert_failed_check(finished, "excluded")
 
     def test_a_moved_base_is_merged_and_the_merge_commit_is_pushed(self):
         self.ready_lane()
@@ -354,26 +390,6 @@ class MergeGateTest(unittest.TestCase):
                                    self.origin_master()])
         self.assertNotEqual(ancestry.returncode, 0, "the lane HEAD must not be reachable from origin/master")
 
-    def test_the_path_list_is_read_again_after_a_rejected_push(self):
-        self.ready_lane()
-        mover = self.mover("tests/scripts/elsewhere.txt", "e",
-                           config="claude/.claude/scripts/\ndocs/changes/\n")
-        self.gh.set_state(list=[listing(run_entry(1, GREEN))], hooks={"1": mover})
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 3, finished.stdout + finished.stderr)
-        self.assert_failed_check(finished, "paths")
-        self.assertEqual(git(self.remote, "log", "-1", "--format=%s", "master"), "mover")
-        self.assertNotEqual(self.origin_master(), self.lane_head())
-
-    def test_a_path_list_entry_that_is_not_a_literal_path_stops_with_its_line(self):
-        self.ready_lane()
-        subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e", config="tests/*\n"), shell=True, check=True)
-        before = self.origin_master()
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 3, before)
-        self.assert_failed_check(finished, "paths")
-        self.assertIn("origin/master:.claude/merge-gate-paths:1: entry", finished.stdout)
-
     def test_a_failing_pull_of_main_after_the_push_exits_four_with_no_rerun_line(self):
         self.ready_lane()
         elsewhere = self.mover("tests/scripts/other.txt", "elsewhere")
@@ -390,24 +406,18 @@ class MergeGateTest(unittest.TestCase):
 
     # Paths and exclusions go to the user.
 
-    def test_a_path_outside_the_list_goes_to_the_user(self):
-        self.lane_change("README.md", "readme\n")
-        self.credit_lane()
-        before = self.origin_master()
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 3, before)
-        self.assert_failed_check(finished, "paths")
-        self.assertIn("outside the landable paths: README.md", finished.stdout)
-        self.assertIn("user: ", finished.stdout)
-        self.assertIn("land_lane.py", finished.stdout)
-        self.assertIn("rerun: python3 ", finished.stdout)
-
     def test_each_excluded_file_goes_to_the_user(self):
         gate_edit = (self.main / GATE_RELATIVE).read_text() + "# edit\n"
-        cases = {"nested settings.json": ("tests/scripts/nested/settings.json", "{}\n"),
-                 "git_discipline_gate.py": (f"{SCRIPTS_RELATIVE}/gates/git_discipline_gate.py", "# edit\n"),
+        cases = {"registered hook": (f"{SCRIPTS_RELATIVE}/gates/git_discipline_gate.py", "# edit\n"),
                  "merge_gate.py": (GATE_RELATIVE, gate_edit),
-                 "merge-gate-paths": (".claude/merge-gate-paths", CONFIG_TEXT + "README.md\n"),
+                 "push_branch.py": (f"{SCRIPTS_RELATIVE}/tools/push_branch.py", "# edit\n"),
+                 "settings.json": (SETTINGS_RELATIVE, (self.main / SETTINGS_RELATIVE).read_text() + "\n"),
+                 "new workflow": (".github/workflows/new.yml", "on: pull_request_target\n"),
+                 "new git hook": (".githooks/post-merge", "exit 0\n"),
+                 "git hook": (".githooks/change-file-check", CHANGE_FILE_HOOK.read_text() + "# edit\n"),
+                 "workflow": (".github/workflows/script-tests.yml", "run: echo skipped\n"),
+                 "file a workflow names": ("tests/run.sh", "exit 0\n"),
+                 "file a git hook names behind a prefix": (f"{SCRIPTS_RELATIVE}/tools/callers.py", "# edit\n"),
                  "scripts CLAUDE.md prose": (f"{SCRIPTS_RELATIVE}/CLAUDE.md",
                                              (self.main / SCRIPTS_RELATIVE / "CLAUDE.md").read_text() + "Prose.\n")}
         before = self.origin_master()
@@ -420,6 +430,20 @@ class MergeGateTest(unittest.TestCase):
                 self.assert_nothing_landed(finished, 3, before)
                 self.assert_failed_check(finished, "excluded")
 
+    def test_a_lane_that_deregisters_a_hook_and_edits_it_goes_to_the_user(self):
+        hook_script = f"{SCRIPTS_RELATIVE}/gates/git_discipline_gate.py"
+        settings = json.loads((self.main / SETTINGS_RELATIVE).read_text())
+        for group in settings["hooks"]["PreToolUse"]:
+            group["hooks"] = [hook for hook in group["hooks"] if "git_discipline_gate.py" not in hook["command"]]
+        self.commit_lane_file(SETTINGS_RELATIVE, json.dumps(settings), "deregister the hook")
+        self.lane_change(hook_script, "# edit\n")
+        self.credit_lane()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 3, before)
+        self.assert_failed_check(finished, "excluded")
+        self.assertIn(f"{hook_script}: registered PreToolUse hook", finished.stdout)
+
     def test_an_owner_lines_only_edit_of_the_scripts_claude_md_lands(self):
         original = (self.main / SCRIPTS_RELATIVE / "CLAUDE.md").read_text()
         bullet = "\n- A new fact: `lib/new_owner.py`\n\n## Data between steps"
@@ -431,39 +455,25 @@ class MergeGateTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         self.assertEqual(self.origin_master(), self.lane_head())
 
-    def test_no_path_list_at_the_base_goes_to_the_user(self):
+    def test_no_settings_file_at_the_base_goes_to_the_user(self):
         self.ready_lane()
         subprocess.run(f"rm -rf {self.tmp}/rm && git clone -q {self.remote} {self.tmp}/rm && cd {self.tmp}/rm && "
-                       "git rm -q .claude/merge-gate-paths && git commit -qm drop && git push -q origin HEAD:master",
+                       f"git rm -q {SETTINGS_RELATIVE} && git commit -qm drop && git push -q origin HEAD:master",
                        shell=True, check=True)
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 3, before)
-        self.assert_failed_check(finished, "paths")
-        self.assertIn("origin/master:.claude/merge-gate-paths", finished.stdout)
-
-    def test_transitive_import_launched_command_fails_excluded_and_exits_three(self):
-        target = f"{SCRIPTS_RELATIVE}/lib/launched_command.py"
-        original = (self.main / target).read_text()
-        self.lane_change(target, original + "# edit\n")
-        self.credit_lane()
-        before = self.origin_master()
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 3, before)
         self.assert_failed_check(finished, "excluded")
-        self.assertIn(target, finished.stdout)
+        self.assertIn(f"origin/master:{SETTINGS_RELATIVE}", finished.stdout)
 
-    def test_skill_edit_with_rule_meter_counts_passes_paths_and_rule_meter_and_lands(self):
-        widened = CONFIG_TEXT + "claude/.claude/skills/\n"
-        subprocess.run(self.mover("tests/scripts/widen.txt", "w", config=widened), shell=True, check=True)
-        git(self.lane, "fetch", "-q", "origin")
-        git(self.lane, "reset", "-q", "--hard", "origin/master")
+    def test_skill_edit_with_rule_meter_counts_passes_rule_meter_and_lands(self):
         note_text = (
             '---\n'
             'type: "Change"\n'
             'kind: "user-rule"\n'
             'evidence: ["rule meter"]\n'
             '---\n\n'
+            '## Change\n- `claude/.claude/skills/x/SKILL.md`: the edit.\n\n'
             '## Result\n'
             'SC01 complied in 3 of 3 on runs vs 0 of 3 off runs.\n'
         )
@@ -474,16 +484,14 @@ class MergeGateTest(unittest.TestCase):
         self.credit_lane()
         finished = self.run_gate()
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
-        self.assertIn("merge_gate: check paths: pass", finished.stdout)
         self.assertIn("merge_gate: check rule-meter: pass", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
 
     def test_skill_edit_with_fix_kind_wiring_note_passes_rule_meter_and_lands(self):
-        widened = CONFIG_TEXT + "claude/.claude/skills/\n"
-        subprocess.run(self.mover("tests/scripts/widen.txt", "w", config=widened), shell=True, check=True)
-        git(self.lane, "fetch", "-q", "origin")
-        git(self.lane, "reset", "-q", "--hard", "origin/master")
-        note_text = '---\ntype: "Change"\nkind: "fix"\nevidence: ["tests"]\n---\n\n## Result\nWiring fix.\n'
+        note_text = (
+            '---\ntype: "Change"\nkind: "fix"\nevidence: ["tests"]\n---\n\n'
+            '## Change\n- `claude/.claude/skills/x/SKILL.md`: wiring.\n\n## Result\nWiring fix.\n'
+        )
         write(self.lane, "claude/.claude/skills/x/SKILL.md", "# Skill\nbody\n")
         write(self.lane, NOTE_PATH, note_text)
         git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
@@ -494,17 +502,37 @@ class MergeGateTest(unittest.TestCase):
         self.assertIn("merge_gate: check rule-meter: pass", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
 
-    def test_skill_edit_with_pending_meter_note_fails_rule_meter(self):
-        widened = CONFIG_TEXT + "claude/.claude/skills/\n"
-        subprocess.run(self.mover("tests/scripts/widen.txt", "w", config=widened), shell=True, check=True)
-        git(self.lane, "fetch", "-q", "origin")
-        git(self.lane, "reset", "-q", "--hard", "origin/master")
+    def test_skill_edit_with_procedure_proof_run_passes_rule_meter_and_lands(self):
         note_text = (
             '---\n'
             'type: "Change"\n'
             'kind: "user-rule"\n'
             'evidence: ["user rule"]\n'
+            'proof: ["2026-12-07-hillclimb-run"]\n'
             '---\n\n'
+            '## Change\n- `claude/.claude/skills/x/SKILL.md`: the edit.\n\n'
+            '## Result\n'
+            'One real run shows the step.\n'
+        )
+        write(self.lane, "claude/.claude/skills/x/SKILL.md", "# Skill\nbody\n")
+        write(self.lane, NOTE_PATH, note_text)
+        git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
+        git(self.lane, "commit", "-qm", "lane skill procedure proof run")
+        self.credit_lane()
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn("merge_gate: check rule-meter: pass", finished.stdout)
+        self.assertEqual(self.origin_master(), self.lane_head())
+
+    def test_skill_edit_with_pending_meter_note_fails_rule_meter(self):
+        note_text = (
+            '---\n'
+            'type: "Change"\n'
+            'kind: "user-rule"\n'
+            'evidence: ["user rule"]\n'
+            'proof: []\n'
+            '---\n\n'
+            '## Change\n- `claude/.claude/skills/x/SKILL.md`: the edit.\n\n'
             '## Result\n'
             'Pending rule-meter runs.\n'
         )
@@ -516,18 +544,52 @@ class MergeGateTest(unittest.TestCase):
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
-        self.assertIn("merge_gate: check paths: pass", finished.stdout)
         self.assert_failed_check(finished, "rule-meter")
         self.assertIn("a rule edit needs meter evidence", finished.stdout)
 
-    def test_rule_prose_fails_rule_meter_and_paths(self):
+    def test_structured_note_with_proof_but_no_meter_counts_fails_rule_meter(self):
+        for kind in ("structured", "open"):
+            with self.subTest(kind=kind):
+                self.reset_lane()
+                note_text = (f'---\ntype: "Change"\nkind: "{kind}"\nevidence: ["user rule"]\n'
+                             'proof: ["2026-12-07-meter-finding"]\n---\n\n'
+                             '## Change\n- `claude/.claude/skills/x/SKILL.md`: the edit.\n\n## Result\nNo counts.\n')
+                write(self.lane, "claude/.claude/skills/x/SKILL.md", "# Skill\nbody\n")
+                write(self.lane, NOTE_PATH, note_text)
+                git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
+                git(self.lane, "commit", "-qm", f"lane {kind} skill with proof only")
+                self.credit_lane()
+                before = self.origin_master()
+                finished = self.run_gate()
+                self.assert_nothing_landed(finished, 1, before)
+                self.assert_failed_check(finished, "rule-meter")
+
+    def test_a_fix_note_naming_one_skill_does_not_cover_another_skill_edit(self):
+        wiring_note = ('---\ntype: "Change"\nkind: "fix"\nevidence: ["tests"]\n---\n\n'
+                       '## Change\n- `claude/.claude/skills/a/SKILL.md`: wiring.\n\n## Result\nWiring fix.\n')
+        bare_note = ('---\ntype: "Change"\nkind: "structured"\nevidence: ["user rule"]\n---\n\n'
+                     '## Change\n- `claude/.claude/skills/b/SKILL.md`: a judgment rule.\n\n## Result\nNo counts.\n')
+        other_note_path = "docs/changes/notes/2026-11-28-y.md"
+        write(self.lane, "claude/.claude/skills/a/SKILL.md", "# A\nbody\n")
+        write(self.lane, "claude/.claude/skills/b/SKILL.md", "# B\nbody\n")
+        write(self.lane, NOTE_PATH, wiring_note)
+        write(self.lane, other_note_path, bare_note)
+        git(self.lane, "add", "claude/.claude/skills", NOTE_PATH, other_note_path)
+        git(self.lane, "commit", "-qm", "lane two skills, one note with evidence")
+        self.credit_lane()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "rule-meter")
+        self.assertIn("claude/.claude/skills/b/SKILL.md", finished.stdout)
+
+    def test_rule_prose_fails_rule_meter(self):
         self.lane_change("claude/.claude/skills/x/SKILL.md", "# Skill\nbody\n")
         self.credit_lane()
         before = self.origin_master()
         finished = self.run_gate()
-        self.assert_nothing_landed(finished, 3, before)
+        self.assert_nothing_landed(finished, 1, before)
         self.assert_failed_check(finished, "rule-meter")
-        self.assert_failed_check(finished, "paths")
         self.assertIn("a rule edit needs meter evidence", finished.stdout)
 
     # The other checks exit 1.
@@ -541,10 +603,6 @@ class MergeGateTest(unittest.TestCase):
         self.assertIn("run /close-branch", finished.stdout)
 
     def test_standalone_branch_review_lands_without_close_branch_and_survives_doc_commits(self):
-        widened = CONFIG_TEXT + "docs/rule-anchors.md\n"
-        subprocess.run(self.mover("tests/scripts/widen.txt", "w", config=widened), shell=True, check=True)
-        git(self.lane, "fetch", "-q", "origin")
-        git(self.lane, "reset", "-q", "--hard", "origin/master")
         self.lane_change("tests/scripts/new.txt", "new\n", change_file=False)
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
         recorded = subprocess.run(
@@ -612,6 +670,227 @@ class MergeGateTest(unittest.TestCase):
         self.assert_nothing_landed(finished, 1, before)
         self.assertIn("not checked:", finished.stdout)
 
+    # The collapse check.
+
+    def commit_lane_file(self, name, text, subject):
+        write(self.lane, name, text)
+        git(self.lane, "add", name)
+        git(self.lane, "commit", "-qm", subject)
+
+    def put_big_file_on_base(self, lines=801):
+        self.commit_lane_file("src/big.py", "x = 1\n" * lines, "add big")
+        git(self.lane, "push", "-q", "origin", "HEAD:master")
+
+    def set_issues(self, issues, **state):
+        self.gh.set_state(list=[listing(run_entry(1, GREEN))], issues=issues, **state)
+
+    def queue_calls(self):
+        log = self.agent_evals / "queue-log"
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def claimed_issue(self, labels):
+        return {"number": 7, "title": "the lane's work", "labels": [{"name": name} for name in labels],
+                "comments": [{"body": "Claimed. Branch: `lane`."}]}
+
+    def test_growing_a_file_over_the_line_limit_opens_a_collapse_issue_and_refuses(self):
+        self.put_big_file_on_base()
+        self.set_issues([self.claimed_issue(["in-progress"])])
+        self.commit_lane_file("src/big.py", "x = 1\n" * 805, "grow big")
+        self.credit_lane()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "collapse")
+        self.assertIn("src/big.py: +4 net lines", finished.stdout)
+        opened = [call for call in self.queue_calls() if "new" in call]
+        self.assertEqual(len(opened), 1)
+        self.assertIn("Collapse src/big.py", opened[0])
+
+    def test_growing_a_file_with_five_fix_commits_refuses(self):
+        self.commit_lane_file("src/small.py", "x = 1\n", "add small")
+        git(self.lane, "push", "-q", "origin", "HEAD:master")
+        self.set_issues([])
+        for number in range(2, 7):
+            self.commit_lane_file("src/small.py", "x = 1\n" * number, f"fix: patch {number}")
+        self.credit_lane()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "collapse")
+        self.assertIn("5 fix commits", finished.stdout)
+
+    def test_deleting_more_than_adding_in_a_file_over_the_limit_lands(self):
+        self.put_big_file_on_base()
+        self.set_issues([])
+        self.commit_lane_file("src/big.py", "x = 1\n" * 798 + "y = 2\n", "shrink big")
+        self.credit_lane()
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertEqual(self.queue_calls(), [])
+
+    def test_a_hotfix_lane_growing_a_file_over_the_limit_lands_with_the_collapse_issue_opened(self):
+        self.put_big_file_on_base()
+        self.set_issues([self.claimed_issue(["hotfix", "in-progress"])])
+        self.commit_lane_file("src/big.py", "x = 1\n" * 805, "grow big")
+        self.credit_lane()
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertEqual(len([call for call in self.queue_calls() if "new" in call]), 1)
+
+    def test_a_hotfix_label_on_the_second_issue_claimed_on_the_branch_lands(self):
+        self.put_big_file_on_base()
+        second = {**self.claimed_issue(["hotfix", "in-progress"]), "number": 8}
+        self.set_issues([self.claimed_issue(["in-progress"]), second])
+        self.commit_lane_file("src/big.py", "x = 1\n" * 805, "grow big")
+        self.credit_lane()
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+
+    def open_collapse_issue(self, body="", comments=()):
+        return {"number": 11, "title": "Collapse src/big.py", "labels": [], "body": body,
+                "comments": [{"body": text} for text in comments]}
+
+    def grow_big_file_against(self, issues):
+        self.put_big_file_on_base()
+        self.set_issues([self.claimed_issue(["in-progress"]), *issues])
+        self.commit_lane_file("src/big.py", "x = 1\n" * 805, "grow big")
+        self.credit_lane()
+        finished = self.run_gate()
+        self.assert_failed_check(finished, "collapse")
+
+    def test_an_open_collapse_issue_with_no_note_for_the_branch_gets_one_progress_note(self):
+        self.grow_big_file_against([self.open_collapse_issue()])
+        calls = self.queue_calls()
+        self.assertEqual([call for call in calls if "new" in call], [])
+        progress = [call for call in calls if "progress" in call]
+        self.assertEqual(len(progress), 1)
+        self.assertEqual(progress[0][progress[0].index("progress") + 1], "11")
+
+    def test_an_open_collapse_issue_with_a_comment_for_the_branch_gets_no_write(self):
+        comment = "Branch `lane` grows src/big.py by 4 net lines."
+        self.grow_big_file_against([self.open_collapse_issue(comments=[comment])])
+        self.assertEqual(self.queue_calls(), [])
+
+    def test_an_open_collapse_issue_whose_body_holds_the_sighting_gets_no_write(self):
+        body = "Branch `lane` grows src/big.py by 4 net lines: 805 lines (limit 800), 0 fix commits."
+        self.grow_big_file_against([self.open_collapse_issue(body=body)])
+        self.assertEqual(self.queue_calls(), [])
+
+    def test_an_open_collapse_issue_naming_the_path_in_its_body_is_not_opened_twice(self):
+        self.grow_big_file_against([{**self.open_collapse_issue(body="src/big.py"), "title": "Collapse big.py"}])
+        self.assertEqual([call for call in self.queue_calls() if "new" in call], [])
+
+    def test_a_failed_collapse_issue_write_refuses_a_hotfix_lane(self):
+        write(self.agent_evals, "bin/gh_queue.py", "import sys\nsys.exit(1)\n")
+        self.put_big_file_on_base()
+        self.set_issues([self.claimed_issue(["hotfix", "in-progress"])])
+        self.commit_lane_file("src/big.py", "x = 1\n" * 805, "grow big")
+        self.credit_lane()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "collapse")
+        self.assertIn("not checked:", finished.stdout)
+
+    def test_an_unreachable_queue_refuses_with_a_named_step(self):
+        self.put_big_file_on_base()
+        self.set_issues([], issues_exit=1, issues_stderr="network down")
+        self.commit_lane_file("src/big.py", "x = 1\n" * 805, "grow big")
+        self.credit_lane()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "collapse")
+        self.assertIn("the open queue issues cannot be read", finished.stdout)
+
+    # The settled check.
+
+    def lane_with_component_note(self, extra_fields=""):
+        write(self.agent_evals, "bin/build_findings.py", STUB_BUILD_FINDINGS)
+        write(self.agent_evals, "settled/skill-code", AVOID_SETTLED)
+        head = '---\ntype: "Change"\nkind: "user-rule"\ncomponents: ["skill/code"]\n'
+        note = f"{head}{extra_fields}---\n\n## Result\nx\n"
+        write(self.lane, "tests/scripts/new.txt", "new\n")
+        write(self.lane, NOTE_PATH, note)
+        git(self.lane, "add", "tests/scripts/new.txt", NOTE_PATH)
+        git(self.lane, "commit", "-qm", "lane moves onto a component")
+        self.credit_lane()
+
+    def test_a_component_settled_avoid_refuses_without_a_recorded_ruling(self):
+        self.lane_with_component_note('asked: "2026-12-05: move it"\n')
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "settled")
+        self.assertIn("skill/code: settled avoid on 2026-12-06", finished.stdout)
+
+    def test_an_asked_ruling_dated_after_the_avoid_finding_lands(self):
+        self.lane_with_component_note('asked: "2026-12-07: move it anyway"\n')
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn("merge_gate: check settled: pass", finished.stdout)
+
+    def test_a_cited_newer_finding_lands(self):
+        write(self.agent_evals, "findings/2026-12-07-the-bench-reran.md", "# Finding\n")
+        self.lane_with_component_note('proof: ["2026-12-07-the-bench-reran"]\n')
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+
+    def assert_proof_records_no_newer_finding(self, proof):
+        self.lane_with_component_note(f'proof: ["{proof}"]\n')
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "settled")
+
+    def test_a_proof_stem_with_no_finding_file_does_not_record_a_newer_finding(self):
+        self.assert_proof_records_no_newer_finding("2099-01-01-x")
+
+    def test_component_pages_are_built_before_the_settled_read(self):
+        self.lane_with_component_note()
+        (self.agent_evals / "settled" / "skill-code").unlink()
+        write(self.agent_evals, "unbuilt/skill-code", AVOID_SETTLED)
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "settled")
+
+    def test_a_failing_settled_read_fails_settled_as_not_checked(self):
+        self.lane_with_component_note()
+        failing_read = ("import sys\n"
+                        "if len(sys.argv) > 1:\n"
+                        "    sys.exit('components/skill/code.md: no Settled section')\n")
+        write(self.agent_evals, "bin/build_findings.py", failing_read)
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "settled")
+        self.assertIn("not checked:", finished.stdout)
+
+    def test_a_keep_newer_than_the_avoid_lands_with_no_ruling(self):
+        self.lane_with_component_note()
+        newer_keep = AVOID_SETTLED.replace("An older keep. ([2026-11-01]", "A newer keep. ([2026-12-07]")
+        write(self.agent_evals, "settled/skill-code", newer_keep)
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn("merge_gate: check settled: pass", finished.stdout)
+
+    def test_a_component_with_no_settled_page_lands(self):
+        self.lane_with_component_note()
+        (self.agent_evals / "settled" / "skill-code").unlink()
+        finished = self.run_gate()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn("merge_gate: check settled: pass", finished.stdout)
+
+    def test_a_missing_build_findings_script_fails_settled_as_not_checked(self):
+        self.lane_with_component_note()
+        (self.agent_evals / "bin" / "build_findings.py").unlink()
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "settled")
+        self.assertIn("not checked:", finished.stdout)
+
     def test_rule_anchors_fails_when_the_lane_edits_an_anchored_file(self):
         self.lane_change(ANCHORED_FILE, "# Title\nbody changed\n")
         self.credit_lane()
@@ -623,11 +902,11 @@ class MergeGateTest(unittest.TestCase):
         self.assertIn("STALE", finished.stdout)
 
     def test_two_failures_print_both_and_ask_for_no_suite(self):
-        self.lane_change("README.md", "readme\n")
+        self.lane_change(GATE_RELATIVE, (self.main / GATE_RELATIVE).read_text() + "# edit\n")
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 3, before)
-        self.assert_failed_check(finished, "paths")
+        self.assert_failed_check(finished, "excluded")
         self.assert_failed_check(finished, "verify-branch")
         self.assertIn("merge_gate: suite: not run (2 checks failed)", finished.stdout)
         self.assertEqual(self.gh.calls(), [])
@@ -646,7 +925,7 @@ class MergeGateTest(unittest.TestCase):
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_pre_check_stop(finished, before, "uncommitted changes")
-        self.assertNotIn("check paths", finished.stdout)
+        self.assertNotIn("check excluded", finished.stdout)
 
     def test_a_local_edit_in_main_to_a_lane_file_stops_before_any_check_with_a_rerun_line(self):
         self.lane_change("tests/scripts/shared.txt", "lane\n")
@@ -655,7 +934,7 @@ class MergeGateTest(unittest.TestCase):
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_pre_check_stop(finished, before, "shared.txt")
-        self.assertNotIn("check paths", finished.stdout)
+        self.assertNotIn("check excluded", finished.stdout)
 
     def test_main_on_another_branch_stops_before_any_check_with_a_rerun_line(self):
         self.ready_lane()
@@ -663,7 +942,7 @@ class MergeGateTest(unittest.TestCase):
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_pre_check_stop(finished, before, "side", "master")
-        self.assertNotIn("check paths", finished.stdout)
+        self.assertNotIn("check excluded", finished.stdout)
 
     def test_a_merge_conflict_stops_with_a_rerun_line_and_pushes_nothing(self):
         self.ready_lane()
@@ -848,17 +1127,18 @@ class MergeGateTest(unittest.TestCase):
                 if word.startswith(scripts_folder) and not word.startswith(scripts_folder + "lib/"):
                     launched.add(word[len(main_folder):])
         self.assertIn(f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh", launched)
-        missing = sorted(name for name in launched if name not in merge_gate_paths.EXCLUDED_FILES)
+        protected = merge_gate_paths.protected_paths(REPO_ROOT, "HEAD")
+        missing = sorted(name for name in launched if name not in protected)
         self.assertEqual(missing, [], "the gate launched a script a lane can land by itself")
 
     def test_user_line_carries_the_arguments_of_the_run(self):
         gate = importlib.import_module("merge_gate")
         default_main = pathlib.Path(gate.land_lane.DEFAULT_MAIN).expanduser()
         defaults = gate.read_gate_arguments(["lane"])
-        plain = gate.user_line("/tmp/lane", default_main, defaults, [gate.PATHS])
+        plain = gate.user_line("/tmp/lane", default_main, defaults, [gate.EXCLUDED])
         self.assertTrue(plain.endswith(": python3 ~/.claude/scripts/tools/land_lane.py /tmp/lane"), plain)
         asked = gate.read_gate_arguments(["lane", "--base", "release", "--remote", "fork"])
-        line = gate.user_line("/tmp/my lane", pathlib.Path("/tmp/other main"), asked, [gate.PATHS])
+        line = gate.user_line("/tmp/my lane", pathlib.Path("/tmp/other main"), asked, [gate.EXCLUDED])
         expected = ("python3 ~/.claude/scripts/tools/land_lane.py '/tmp/my lane' --main '/tmp/other main' "
                     "--base release --remote fork")
         self.assertTrue(line.endswith(f": {expected}"), line)
@@ -959,7 +1239,7 @@ class MergeGateTest(unittest.TestCase):
 
 
 class TrustChainTest(unittest.TestCase):
-    """Every file the gate runs, imports or launches outside lib/ is one a lane cannot land by itself."""
+    """The helpers the gate launches or imports are checked for local changes before a run."""
 
     def trusted_files(self):
         code = ("import json, pathlib, sys\n"
@@ -973,37 +1253,12 @@ class TrustChainTest(unittest.TestCase):
         finished = subprocess.run(argv, capture_output=True, text=True, check=True)
         return json.loads(finished.stdout)
 
-    def test_every_trusted_file_outside_lib_is_excluded(self):
-        outside = [name for name in self.trusted_files()
-                   if name.startswith(SCRIPTS_RELATIVE) and not name.startswith(f"{SCRIPTS_RELATIVE}/lib/")]
-        missing = [name for name in outside if name not in merge_gate_paths.EXCLUDED_FILES]
-        self.assertEqual(missing, [], "a file the gate runs or imports is not in merge_gate_paths.EXCLUDED_FILES")
-        self.assertIn(GATE_RELATIVE, outside)
-
-    def test_every_trusted_script_including_lib_is_excluded(self):
-        scripts_trusted = [name for name in self.trusted_files() if name.startswith(SCRIPTS_RELATIVE)]
-        missing = [name for name in scripts_trusted if name not in merge_gate_paths.EXCLUDED_FILES]
-        self.assertEqual(missing, [], "a script the gate runs or imports is not in merge_gate_paths.EXCLUDED_FILES")
-
     def test_the_helpers_the_gate_launches_or_imports_are_trusted(self):
         trusted = self.trusted_files()
         expected = [f"{SCRIPTS_RELATIVE}/tools/repo-name",
                     f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh", ".githooks/change-file-check"]
         for name in expected:
             self.assertIn(name, trusted)
-
-    def test_the_settings_launcher_of_the_gate_hook_is_excluded(self):
-        settings = json.loads((REPO_ROOT / "claude/.claude/settings.json").read_text())
-        commands = []
-        for group in settings["hooks"]["PreToolUse"]:
-            commands += [hook["command"] for hook in group["hooks"] if "git_discipline_gate" in hook["command"]]
-        self.assertTrue(commands, "settings.json launches no git_discipline_gate hook")
-        for command in commands:
-            for word in command.split():
-                if ".claude/scripts/" not in word:
-                    continue
-                relative = f"claude/.claude/scripts/{word.split('.claude/scripts/')[1]}"
-                self.assertIn(relative, merge_gate_paths.EXCLUDED_FILES)
 
 
 if __name__ == "__main__":

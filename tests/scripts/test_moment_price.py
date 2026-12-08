@@ -45,8 +45,7 @@ class MomentPriceTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
         self.config = self.folder / "config"
-        self.env = {**os.environ, "PATH": os.pathsep.join([str(self.folder), "/usr/bin", "/bin"]),
-                    "CARGO_HOME": str(self.folder / "no-cargo"),
+        self.env = {**os.environ, "PATH": os.pathsep.join(["/usr/bin", "/bin"]),
                     "CLAUDE_CONFIG_DIR": str(self.config)}
 
     def run_script(self, *args):
@@ -57,11 +56,6 @@ class MomentPriceTest(unittest.TestCase):
         export_file = self.folder / "export.md"
         export_file.write_text(text)
         return export_file
-
-    def plant_ledger(self, body):
-        stub = self.folder / "ledger"
-        stub.write_text("#!/bin/sh\n" + body)
-        stub.chmod(0o755)
 
     def live_args(self, session="7f3a-2c"):
         return ["price", "--session", session, "--since", SINCE, "--until", UNTIL]
@@ -306,7 +300,7 @@ class MomentPriceTest(unittest.TestCase):
 
         self.assertEqual(1, json.loads(done.stdout)["minutes"])
 
-    def test_a_since_after_until_stops_before_the_ledger_runs(self):
+    def test_a_since_after_until_stops_with_a_reason(self):
         done = self.run_script("price", "--session", "7f3a-2c", "--since", UNTIL, "--until", SINCE)
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
@@ -337,15 +331,11 @@ class MomentPriceTest(unittest.TestCase):
         self.assertEqual((1, ""), (done.returncode, done.stdout))
         self.assertIn("no transcript calls", done.stderr)
 
-    def test_session_with_no_transcript_stops_without_starting_ledger(self):
-        ran_marker = self.folder / "ledger_ran"
-        self.plant_ledger(f'touch "{ran_marker}"\nexit 0\n')
-
+    def test_session_with_no_transcript_stops(self):
         done = self.run_script(*self.live_args("dead-beef-1234"))
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
         self.assertIn("dead-beef-1234", done.stderr)
-        self.assertFalse(ran_marker.exists())
 
     def test_a_session_id_that_could_carry_a_quote_is_refused(self):
         done = self.run_script(*self.live_args("x'; drop table t; --"))
@@ -743,7 +733,7 @@ class MomentPriceTest(unittest.TestCase):
         expected = f"moment_price price: no transcript calls for session 7f3a-2c in the window {SINCE}..{UNTIL}\n"
         self.assertEqual(expected, done.stderr)
 
-    # A session priced from its transcripts, with no ledger on PATH.
+    # A session priced from its transcripts.
 
     TRANSCRIPT_SESSION = "4eec32e2-1966-42a2-97f9-7fbdb1197ac3"
     AGENT_ID = "a1b2c3d4e5f6a7b8"

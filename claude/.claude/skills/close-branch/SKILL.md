@@ -26,7 +26,7 @@ python3 ~/.claude/scripts/code/concentration.py <base>
 
 plus two branch hygiene checks on `<base>...HEAD`: (a) grep branch-touched doc files for stale merge-blocking placeholders (`pending.*(gate|phase|run)|TBD|TODO|FIXME`), and (b) list any newly added ticket-named one-off scripts under `scripts/` or `bin/` (`*<ticket-id>*`).
 
-`concentration.py` counts commits only, so commit the last feature phase first. Keep both concentration counts and the `Diff split:` line for the recap; when it prints `TRIGGERED` or a `Collapse pass:` line, the recap's `Next:` line starts with that `/refactor simplify` run. Each `OVERSIZED:`, `GODFILE:`, and `TEST-FANOUT:` line, and each hygiene hit, is a finding for Step 3.
+`concentration.py` counts commits only, so commit the last feature phase first. Keep both concentration counts and the `Diff split:` line for the recap; when it prints `TRIGGERED` or a `Collapse pass:` line, the recap's `Next:` line starts with that `/refactor simplify` run. Each `OVERSIZED:` and `TEST-FANOUT:` line, and each hygiene hit, is a finding for Step 3.
 
 The ticket's ACs are always in scope, plan or no plan. Never check them yourself in place of plan-verifier.
 
@@ -46,7 +46,7 @@ While they run, read the diff yourself for a surprise neither is placed to see (
 Merge the two reports, the hygiene and concentration findings and your own findings into one list, deduplicated by file and line. Each item keeps its file, line, source and proposed change. Split it into **blocking** (for the coder) and **non-blocking** (deferred to one follow-up item):
 
 - **Blocking (goes to the coder):** items that grade must-fix by `~/.claude/skills/_shared/severity-core.md` (a reviewer's `[blocker]`, or your own finding by the same ladder). Any test an item asks for must meet the test bar (a bug a person will likely hit in normal use that loses work, writes a wrong record, crashes, or ships a defect unseen, and no existing test catches; never a private helper or verbatim wording/markdown test).
-- **Non-blocking (deferred, not dispatched to the coder):** every should-fix and nit item, out-of-bar test requests, feature creep, `OVERSIZED`/`GODFILE`/`TEST-FANOUT` cleanups, and `REQUIRES-MUTATION` culls. Group them into one follow-up item under `Open items` in Step 6.
+- **Non-blocking (deferred, not dispatched to the coder):** every should-fix and nit item, out-of-bar test requests, feature creep, `OVERSIZED`/`TEST-FANOUT` cleanups, and `REQUIRES-MUTATION` culls. Group them into one follow-up item under `Open items` in Step 6.
 
 An `ask` that cuts or changes a ticket AC goes to the user, not to the coder. Other blocking asks take their proposed change; non-blocking asks defer.
 
@@ -68,7 +68,7 @@ Make no repo edit until it exits. Then read the result JSON and act:
 - `criteria.error`: an open item; put its text under Open items.
 - `criteria.result` of `NA`: not a pass; surface it to the user.
 - `criteria.deferred`: list each row in the recap.
-- `criteria.gaps`: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` and `"severity"` to each gap row, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/fix` (or `/code` for net-new work) and rerun `/close-branch` after.
+- `criteria.gaps`: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` to each gap row, and `"level"` and `"rule_id"` (graded by `~/.claude/skills/_shared/severity-core.md`) when the verifier set none, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/fix` (or `/code` for net-new work) and rerun `/close-branch` after.
 
 ## Step 5: log the smell review
 
@@ -86,10 +86,10 @@ git diff --stat <base>
 rg -n -i 'sign-?off' <the plan's folder>/03-decisions.md <the spec path>
 ```
 
-Run the deferred queue read in its own Bash call with a `timeout` of `600000` (on a busy or hung ledger it can take minutes):
+Run the deferred queue read:
 
 ```bash
-~/.claude/scripts/tools/ledger_deferred.py
+~/.claude/scripts/tools/deferred_findings.py
 ```
 
 Companion branches: for each other repo the spec's phases or handover list name, run `gh pr list --repo <owner/name> --head <branch> --state all` on the branch the plan names. Tell a pushed branch from a never-pushed one with `git ls-remote --heads <remote-url> <branch>` (empty output: not pushed). A pushed branch with no PR goes first under **Companion branches** as `<repo>@<branch> — no PR`, and the recap's `Next:` line starts with opening that PR. A branch that is not pushed is listed as `<repo>@<branch> — not pushed`, and `Next:` never says to open a PR for it; it says to push it. No other repo named → `none` under **Companion branches**.
@@ -105,7 +105,7 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 ### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; the driver's rounds, check, credit and criteria result; deferred close-pass rows)
 ### Criteria changes              (each sign-off line rg printed: the criterion, what changed, who signed, when)
 ### Concentration                 (largest module and branch counts, and the Diff split line)
-### Deferred findings             (ledger_deferred.py's line as printed, or each row triaged fixed / stale / carried)
+### Deferred findings             (deferred_findings.py's line as printed, or each row triaged fixed / stale / carried)
 ### Companion branches            (<repo>@<branch> — <PR url, or "no PR", or "not pushed">; or "none")
 ### Smoke-test checklist          (criteria.checklist from the driver result, every human-only item with concrete steps)
 ### Open items                    (asks, one consolidated follow-up item for deferred non-blocking findings, Step 7's status line when it is not `adr: done`)

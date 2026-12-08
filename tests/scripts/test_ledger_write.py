@@ -1,9 +1,7 @@
-"""Checks for ledger-write and the metrics writers when no ledger is found (PATH, then `${CARGO_HOME:-~/.cargo}/bin`).
+"""Checks for ledger-write and the metrics writers that go through it.
 
-Each writer appends its row to the jsonl file its type used before the ledger, with date, schema_version,
-repo and session added, and prints one stderr line. With the ledger present the row goes to the ledger
-and no file is written, except the review_finding, review_run and review_metrics rows, which always go to
-their local file. Every case runs in a temp git repo with HOME set to a temp dir.
+Each writer appends its row to the jsonl file of its type, with date, schema_version, repo and session
+added, and prints one stderr line. Every case runs in a temp git repo with HOME set to a temp dir.
 
 Script location: LEDGER_WRITE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/ledger-write.
 """
@@ -11,12 +9,10 @@ Script location: LEDGER_WRITE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import tempfile
 import unittest
 
-import fake_ledger
 import toolkit_paths
 
 LEDGER_WRITE = pathlib.Path(os.environ.get("LEDGER_WRITE_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "ledger-write")
@@ -75,7 +71,7 @@ CASES = {
         toolkit_paths.TELEMETRY_DIR / "log-spec-run",
         ["slug=my-plan", "verdict=finalized", "criteria=3"],
         "spec-runs.jsonl",
-        {"criteria": 3},
+        {"criteria": 3, "slug": "my-plan"},
     ),
     "scan_run": (
         toolkit_paths.TELEMETRY_DIR / "log-scan",
@@ -85,8 +81,6 @@ CASES = {
     ),
 }
 SWITCHED_WRITERS = ("review_escape", "scan_run", "spec_run", "review_metrics")
-# The row types the review writers always send with `--local`: with a ledger present they still reach no ledger.
-LOCAL_ROW_TYPES = ("review_finding", "review_run", "review_metrics")
 
 
 class LedgerWriteTest(unittest.TestCase):
@@ -102,14 +96,13 @@ class LedgerWriteTest(unittest.TestCase):
         (self.repo / "kept.txt").write_text("one\n")
         self.git("add", "kept.txt")
         self.git("commit", "-q", "-m", "base")
-        self.ledger_env = fake_ledger.install(self.temp_root)
 
     def git(self, *args):
         return subprocess.run(
             ["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True, capture_output=True, text=True
         ).stdout.strip()
 
-    def run_script(self, script, args, with_ledger=False, stdin=None, telemetry="1", extra_env=None, home_set=True):
+    def run_script(self, script, args, stdin=None, telemetry="1", extra_env=None, home_set=True):
         caller_env = {
             key: value
             for key, value in os.environ.items()
@@ -119,7 +112,6 @@ class LedgerWriteTest(unittest.TestCase):
             **caller_env,
             **GIT_ENV,
             "HOME": str(self.home),
-            "CARGO_HOME": str(self.home / ".cargo"),
             "CLAUDE_TOOLKIT_TELEMETRY": telemetry,
             "CLAUDE_CODE_SESSION_ID": SESSION,
             **(extra_env or {}),
@@ -128,12 +120,6 @@ class LedgerWriteTest(unittest.TestCase):
             env.setdefault("ESCAPE_TEXT_FILE", str(self.escape_text_file()))
         if not home_set:
             del env["HOME"]
-        if with_ledger:
-            env["PATH"] = self.ledger_env["PATH"]
-            env["FAKE_LEDGER_ROWS"] = self.ledger_env["FAKE_LEDGER_ROWS"]
-        else:
-            env["PATH"] = fake_ledger.path_without_ledger(os.environ["PATH"])
-            self.assertIsNone(shutil.which("ledger", path=env["PATH"]))
         return subprocess.run(
             ["bash", str(script), *args], cwd=self.repo, env=env, capture_output=True, text=True, input=stdin
         )
@@ -150,7 +136,7 @@ class LedgerWriteTest(unittest.TestCase):
         log_path = self.home / ".claude" / file_name
         return [json.loads(line) for line in log_path.read_text().splitlines()]
 
-    def test_no_ledger_appends_the_completed_row_to_the_type_file_and_prints_one_stderr_line(self):
+    def test_appends_the_completed_row_to_the_type_file_and_prints_one_stderr_line(self):
         for row_type, (script, args, file_name, expected_fields) in CASES.items():
             with self.subTest(row_type=row_type):
                 done = self.run_script(script, args)
@@ -164,35 +150,7 @@ class LedgerWriteTest(unittest.TestCase):
                 stderr_lines = self.writer_stderr_lines(done)
                 self.assertEqual(len(stderr_lines), 1, done.stderr)
                 log_path = self.home / ".claude" / file_name
-                reason = "kept out of the ledger" if row_type in LOCAL_ROW_TYPES else "no ledger found"
-                self.assertIn(f"{reason}; row appended to {log_path}", stderr_lines[0])
-
-    def test_with_the_ledger_the_row_goes_to_the_ledger_and_no_file_is_written_except_for_the_local_review_rows(self):
-        for row_type, (script, args, file_name, _expected_fields) in CASES.items():
-            with self.subTest(row_type=row_type):
-                done = self.run_script(script, args, with_ledger=True)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertNotIn("no ledger found", done.stderr)
-                if row_type in LOCAL_ROW_TYPES:
-                    self.assertEqual(fake_ledger.recorded_rows(self.ledger_env, row_type), [])
-                    self.assertTrue((self.home / ".claude" / file_name).exists())
-                    continue
-                self.assertEqual(len(fake_ledger.recorded_rows(self.ledger_env, row_type)), 1)
-                self.assertFalse((self.home / ".claude" / file_name).exists())
-
-    def test_a_ledger_in_the_cargo_bin_folder_gets_the_row_when_path_has_none(self):
-        cargo_bin = self.home / ".cargo" / "bin"
-        cargo_bin.mkdir(parents=True)
-        fake_ledger_binary = shutil.which("ledger", path=self.ledger_env["PATH"])
-        shutil.copy2(fake_ledger_binary, cargo_bin / "ledger")
-        script, args, file_name, _expected_fields = CASES["review_escape"]
-
-        done = self.run_script(script, args, extra_env={"FAKE_LEDGER_ROWS": self.ledger_env["FAKE_LEDGER_ROWS"]})
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotIn("no ledger found", done.stderr)
-        self.assertEqual(len(fake_ledger.recorded_rows(self.ledger_env, "review_escape")), 1)
-        self.assertFalse((self.home / ".claude" / file_name).exists())
+                self.assertIn(f"row appended to {log_path}", stderr_lines[0])
 
     def test_a_deferred_review_loop_fix_row_is_logged_only_for_an_open_class_member_or_the_scoped_reviewer(self):
         script, args, _file_name, _expected_fields = CASES["review_finding"]
@@ -202,12 +160,12 @@ class LedgerWriteTest(unittest.TestCase):
         for source, logged in sources:
             with self.subTest(source=source):
                 source_args = [f"source={source}"] if source else []
-                done = self.run_script(script, [*deferred_args, *source_args], with_ledger=True)
+                done = self.run_script(script, [*deferred_args, *source_args])
                 self.assertEqual(done.returncode == 0, logged, done.stderr)
                 if not logged:
                     self.assertIn("defers only as an open class member", done.stderr)
 
-    def test_telemetry_off_writes_no_file_without_a_ledger(self):
+    def test_telemetry_off_writes_no_file(self):
         for row_type in SWITCHED_WRITERS:
             script, args, file_name, _expected_fields = CASES[row_type]
             with self.subTest(row_type=row_type):
@@ -251,7 +209,11 @@ class LedgerWriteTest(unittest.TestCase):
     def test_an_unset_home_drops_the_row_with_one_stderr_line_and_exits_0(self):
         done = self.run_script(LEDGER_WRITE, ["review_escape"], stdin='{"class":"bug"}', home_set=False)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stderr.strip(), "ledger-write: no ledger found; HOME is unset, row dropped")
+        self.assertEqual(done.stderr.strip(), "ledger-write: HOME is unset, row dropped")
+
+    def test_strict_exits_3_for_a_dropped_row(self):
+        done = self.run_script(LEDGER_WRITE, ["--strict", "review_escape"], stdin='{"class":"bug"}', home_set=False)
+        self.assertEqual(done.returncode, 3, done.stderr)
 
     def test_a_failed_append_prints_one_stderr_line_and_exits_0(self):
         script, args, _file_name, _expected_fields = CASES["review_escape"]
@@ -262,13 +224,11 @@ class LedgerWriteTest(unittest.TestCase):
         self.assertIn("could not append", done.stderr)
         self.assertIn("row dropped", done.stderr)
 
-    def test_local_path_prints_the_home_file_and_writes_nothing_even_with_a_ledger(self):
-        for with_ledger in (False, True):
-            with self.subTest(with_ledger=with_ledger):
-                done = self.run_script(LEDGER_WRITE, ["--local-path", "escape_text"], with_ledger=with_ledger)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertEqual(done.stdout, f"{self.home}/.claude/escape-text.jsonl\n")
-                self.assertFalse((self.home / ".claude").exists(), "the verb wrote a file")
+    def test_local_path_prints_the_home_file_and_writes_nothing(self):
+        done = self.run_script(LEDGER_WRITE, ["--local-path", "escape_text"])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout, f"{self.home}/.claude/escape-text.jsonl\n")
+        self.assertFalse((self.home / ".claude").exists(), "the verb wrote a file")
 
     def test_local_path_prints_the_file_override_when_set(self):
         override_path = self.temp_root / "override.jsonl"
@@ -285,7 +245,7 @@ class LedgerWriteTest(unittest.TestCase):
         self.assertEqual((no_home.returncode, no_home.stdout), (1, ""))
 
     def test_a_call_with_no_type_prints_a_usage_error_and_exits_2(self):
-        for args in (["--local-path"], ["--local"], []):
+        for args in (["--local-path"], ["--strict"], []):
             with self.subTest(args=args):
                 done = self.run_script(LEDGER_WRITE, args)
                 self.assertEqual(done.returncode, 2, done.stderr)
@@ -330,9 +290,9 @@ class LedgerWriteTest(unittest.TestCase):
             "file": "123",
             "commit": "1234e56",
             "ticket": "77",
-            "branch_key": "2026",
+            "branch": "2026",
         }
-        done = self.run_script(LEDGER_WRITE, ["--local", "escape_text"], with_ledger=True, stdin=json.dumps(row_fields))
+        done = self.run_script(LEDGER_WRITE, ["escape_text"], stdin=json.dumps(row_fields))
         self.assertEqual(done.returncode, 0, done.stderr)
         appended_row = self.logged_rows("escape-text.jsonl")[-1]
         self.assertEqual(appended_row["line"], 12)
@@ -372,15 +332,7 @@ class LedgerWriteTest(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(self.logged_rows("review-metrics.jsonl")[-1]["result"], stored)
 
-    def test_a_spec_run_row_keeps_its_slug_without_a_ledger_and_loses_it_with_one(self):
-        script, args, _file_name, _expected_fields = CASES["spec_run"]
-        self.run_script(script, args)
-        self.assertEqual(self.logged_rows("spec-runs.jsonl")[-1]["slug"], "my-plan")
-        self.run_script(script, args, with_ledger=True)
-        (spec_run_row,) = fake_ledger.recorded_rows(self.ledger_env, "spec_run")
-        self.assertNotIn("slug", json.dumps(spec_run_row))
-
-    def test_review_scope_falls_back_to_the_skill_usage_file_in_the_shape_it_always_held(self):
+    def test_review_scope_writes_the_skill_usage_file_in_the_shape_it_always_held(self):
         done = self.run_script(REVIEW_SKILL_DIR / "review-scope", ["caller=code", "skill=review"])
         self.assertEqual(done.returncode, 0, done.stderr)
         appended_row = self.logged_rows("skill-usage.jsonl")[-1]
@@ -396,28 +348,10 @@ class LedgerWriteTest(unittest.TestCase):
     def test_help_prints_usage_and_writes_nothing(self):
         for flag in ("--help", "-h"):
             with self.subTest(flag=flag):
-                done = self.run_script(LEDGER_WRITE, [flag], with_ledger=True, stdin='{"verdict":"finalized"}')
+                done = self.run_script(LEDGER_WRITE, [flag], stdin='{"verdict":"finalized"}')
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
-                self.assertIn("usage: ledger-write <type>", done.stdout)
-                self.assertEqual(fake_ledger.recorded_rows(self.ledger_env), [])
-
-    def test_fallback_writes_locally_and_exits_zero_when_ledger_fails(self):
-        failing_cargo = self.temp_root / "failing-cargo"
-        (failing_cargo / "bin").mkdir(parents=True)
-        failing_ledger = failing_cargo / "bin" / "ledger"
-        failing_ledger.write_text("#!/usr/bin/env bash\necho 'database is locked' >&2\nexit 1\n")
-        failing_ledger.chmod(0o755)
-        extra_env = {"CARGO_HOME": str(failing_cargo)}
-
-        for row_type in ("scan_run", "spec_run"):
-            with self.subTest(row_type=row_type):
-                script, args, file_name, expected_fields = CASES[row_type]
-                done = self.run_script(script, args, extra_env=extra_env)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertIn("ledger write exit 1", done.stderr)
-                row = self.logged_rows(file_name)[-1]
-                for key, value in expected_fields.items():
-                    self.assertEqual(row[key], value)
+                self.assertIn("usage: ledger-write [--strict]", done.stdout)
+                self.assertFalse((self.home / ".claude").exists())
 
 
 if __name__ == "__main__":

@@ -1,7 +1,6 @@
 import importlib
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -116,29 +115,6 @@ class FirstPythonThatStartsTest(unittest.TestCase):
 
     def test_no_name_on_the_search_path_gives_none(self):
         self.assertIsNone(self.first_started(("python3.13",)))
-
-
-class RealLedgerGuardTest(unittest.TestCase):
-    def test_a_test_that_plants_no_stand_in_reaches_only_the_failing_guard(self):
-        guard_folder = pathlib.Path(os.environ[toolkit_paths.LEDGER_GUARD_VARIABLE])
-
-        found_ledger = shutil.which("ledger")
-        write = subprocess.run(["ledger", "write", "review_run"], input="{}", capture_output=True, text=True)
-
-        self.assertEqual(str(guard_folder / "ledger"), found_ledger)
-        self.assertEqual(toolkit_paths.LEDGER_GUARD_EXIT, write.returncode)
-        self.assertIn("a test reached the real ledger", write.stderr)
-        self.assertFalse((pathlib.Path(os.environ["CARGO_HOME"]) / "bin" / "ledger").exists())
-
-    def test_a_reload_keeps_the_one_guard(self):
-        guard_folder = os.environ[toolkit_paths.LEDGER_GUARD_VARIABLE]
-        path_before = os.environ["PATH"]
-
-        importlib.reload(toolkit_paths)
-
-        self.assertEqual(guard_folder, os.environ[toolkit_paths.LEDGER_GUARD_VARIABLE])
-        self.assertEqual(path_before, os.environ["PATH"])
-        self.assertTrue(pathlib.Path(guard_folder, "ledger").is_file())
 
 
 if __name__ == "__main__":

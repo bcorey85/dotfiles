@@ -28,6 +28,7 @@ from collections import Counter
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 import change_removal
+import finding_paths
 import full_check_receipt
 import guard_removal
 import plan_impact
@@ -200,11 +201,24 @@ def save_state(state_path, state):
     script_utils.write_text_atomically(state_path, json.dumps(state, indent=2) + "\n")
 
 
+def fix_round_files(state):
+    """The files the round's pending fixes may change: each finding's file and every repo file its title or detail
+    names, such as the owner module a move finding sends code to."""
+    pending_fixes = [f for f in state["findings"] if f["status"] == FIX]
+    if not pending_fixes:
+        return set()
+    repo = state["repo"]
+    known_paths = script_utils.repo_file_paths_or_raise(repo)
+    texts = [f"{f['title']}: {f['detail']}" for f in pending_fixes]
+    named = {path for path in known_paths if finding_paths.texts_name_repo_file(texts, path, repo, known_paths)}
+    return {f["file"] for f in pending_fixes} | named
+
+
 def next_action(state):
     """Fixes, then the next review round, then the asks: an ask waits for the end of the loop, as in live /review."""
     pending_fixes = [f for f in state["findings"] if f["status"] == FIX]
     if pending_fixes and state["phase"] != "done":
-        scope = set(state.get("scope_files", [])) | {f["file"] for f in pending_fixes}
+        scope = set(state.get("scope_files", [])) | fix_round_files(state)
         return {
             "action": "fix",
             "round": state["round"],
@@ -626,7 +640,7 @@ def command_verify(args):
     pending_skips.update(read_skips(args.skipped))
     repo = state["repo"]
     base_commit = state["base_commit"]
-    fix_targets = {f["file"] for f in state["findings"] if f["status"] == FIX}
+    fix_targets = fix_round_files(state)
     grown = stray_guard.grown_paths(repo, base_commit)
     allowed_files = set(state.get("scope_files", [])) | fix_targets | grown
     restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), fix_targets)
@@ -666,7 +680,8 @@ def command_verify(args):
         settle_fixes(state, pending_skips)
         fixed = {item["file"] for item in state["findings"] if item["status"] == FIXED}
         kept = set(out["kept_outside_scope"])
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed | grown | kept)
+        changed_targets = fix_targets & set(summary["files"])
+        state["scope_files"] = sorted(set(state.get("scope_files", [])) | fixed | changed_targets | grown | kept)
         state["accepted_tree"] = worktree_snapshot.work_tree_tree(repo)
         state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
         state["last_fingerprint"] = new_fp

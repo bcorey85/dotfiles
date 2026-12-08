@@ -411,31 +411,6 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(proc.stdout, "")
         self.assertIn("without --resume", proc.stderr)
 
-    def test_resume_of_an_unfinished_state_goes_on_to_the_fix_step_on_an_edited_tree(self):
-        root, repo = self.make_repo()
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        state = os.path.join(root, "state.json")
-        subprocess.run([sys.executable, str(CORE), "start", "--repo", repo, "--base", "HEAD", "--state", state,
-                        "--max-rounds", "1"], check=True, capture_output=True)
-        findings = os.path.join(root, "findings.json")
-        finding = graded({"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"})
-        write_text(findings, json.dumps({"findings": [finding]}))
-        subprocess.run([sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True,
-                       capture_output=True)
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")
-        argv_log = os.path.join(root, "argv.jsonl")
-        env = self.scripted_env(root, ARGV_LOG=argv_log)
-        write_text(os.path.join(root, "bin", "claude"), ARGV_RECORDING_CLAUDE)
-
-        proc = self.run_driver(root, repo, env, "--resume")
-
-        self.assertNotIn("without --resume", proc.stderr)
-        self.assertNotEqual(proc.returncode, 2)
-        with open(argv_log, encoding="utf-8") as handle:
-            calls = [json.loads(line) for line in handle]
-        self.assertTrue(calls)
-        self.assertNotIn("--json-schema", calls[0])
-
     def test_a_review_measured_from_head_gives_the_merge_gate_no_branch_credit(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a * b\n")

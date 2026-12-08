@@ -119,25 +119,51 @@ class CodePhaseTest(unittest.TestCase):
         self.assertNotIn(code_phase.REVIEW_RUNS_LINE, output)
         self.assertEqual([], self.driver_starts())
 
-    def test_a_refused_plan_impact_starts_no_review(self):
-        refused = code_wait.AgentReport([code_wait.PLAN_IMPACT_REFUSED], code_wait.IMPACT_REFUSED)
-        self.agent_report.return_value = refused
-        self.start()
-
+        self.step_codes.clear()
+        self.step_calls.clear()
+        self.review_results(DONE)
         self.code_phase("after-coder", AGENT_ID)
 
-        self.assertEqual([], self.driver_starts())
-        self.assertNotIn("coder_gate.py finish", self.step_calls)
-        wait_command = self.agent_report.call_args.kwargs["wait_command"]
-        self.assertIn(f"after-coder {AGENT_ID}", wait_command)
+        self.assertEqual(2, self.agent_report.call_count)
+        self.assertIn("coder_gate.py finish", self.step_calls)
 
-    def test_a_coder_with_no_report_is_asked_for_one_before_the_gate(self):
+    def test_new_flags_after_the_coder_stage_are_refused(self):
+        self.review_results(ASK)
+        self.start()
+        self.code_phase("after-coder", AGENT_ID)
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            self.code_phase("after-coder", AGENT_ID, "--", "--resume")
+
+        self.assertIn("after-coder - -- --resume", errors.getvalue())
+        self.assertEqual(1, self.agent_report.call_count)
+
+    def real_coder_report(self, *records):
+        """Run the real coder wait on a coder transcript that holds these records."""
         transcript = self.root / "agent.jsonl"
-        transcript.write_text("")
+        transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
+        transcript.with_suffix(".meta.json").write_text(json.dumps({"agentType": "coder"}))
         self.patch(code_wait, "agent_report", REAL_AGENT_REPORT)
         self.patch(code_wait, "new_finished_transcript", lambda agent_id, printed: transcript)
         self.patch(code_wait, "AGENT_REPORTS_DIR", self.root / "agent-reports")
         self.patch(code_wait, "SETTLE_SECONDS", 0)
+
+    def test_a_refused_plan_impact_names_after_coder_and_starts_no_review(self):
+        content = [{"type": "text", "text": "Done.\nPLAN-IMPACT: yes"}]
+        self.real_coder_report({"type": "assistant", "message": {"content": content}})
+        self.start()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn(code_wait.PLAN_IMPACT_REFUSED, output)
+        self.assertIn(f"after-coder {AGENT_ID}", output)
+        self.assertNotIn("code_wait.py agent", output)
+        self.assertEqual([], self.driver_starts())
+        self.assertNotIn("coder_gate.py finish", self.step_calls)
+
+    def test_a_coder_with_no_report_is_asked_for_one_before_the_gate(self):
+        self.real_coder_report()
         self.review_results(DONE)
         self.start()
 

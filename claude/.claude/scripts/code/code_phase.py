@@ -17,7 +17,8 @@ gate_commands.py, and runs coder_packet.py (no packet with `-` as the plan). Rec
 resume that only reruns the review. The coder and gate waits end at code_wait.WAIT_SECONDS; the review wait
 blocks until the driver ends, up to REVIEW_WAIT_SECONDS. While work runs past those it prints `Still working` and the
 command to run again. Progress is kept in `<run folder>/after-coder.json`, so a call with
-the same agent id and flags goes on where the last one stopped; a new agent id or new flags start over. With `-`,
+the same agent id and flags goes on where the last one stopped; a new agent id starts over. New flags with the same
+agent id start over before its coder stage is done, and are refused after it. With `-`,
 every call that names flags starts a new review, keeping the earlier call's flags. After `TICKED`, a call that goes on
 with the saved progress, not one that starts over, only prints `TICKED` again.
 
@@ -38,7 +39,9 @@ import code_wait
 import review_core
 import script_utils
 from code_run_names import AFTER_CODER_VERB, DRIVER_FLAGS_MARK, PHASE_START_VERB, REVIEW_RUNS_LINE
+from plan_format import SPEC_FILE_NAME
 from review_driver import CREDIT_RECORDED
+from review_scope_names import SCOPE_PHASE
 
 CODE_DIR = pathlib.Path(__file__).resolve().parent
 NO_PLAN = "-"
@@ -48,9 +51,7 @@ GATE_EVIDENCE_FLAG = "--gate-evidence"
 PHASE_FILE = "phase.json"
 PROGRESS_FILE = "after-coder.json"
 RUN_NOTES_FILE = "run-notes.txt"
-# An eng-spec plan is its task folder's spec.md; the review lane follows from it.
-ENG_SPEC_PLAN_NAME = "spec.md"
-REVIEW_FLAGS = ("--harness", "claude", "--full-check", "--max-rounds", "2", "--rule-asks", "--scope", "phase")
+REVIEW_FLAGS = ("--harness", "claude", "--full-check", "--max-rounds", "2", "--rule-asks", "--scope", SCOPE_PHASE)
 # A call with fewer seconds left than this ends before the coder gate's checks, which can run long and must finish
 # before the call deadline.
 GATE_MIN_SECONDS = 60
@@ -108,10 +109,6 @@ def read_json(path):
     except ValueError as error:
         raise UsageError(f"{path} is not the JSON this script writes ({error}); delete it and run "
                          f"`code_phase.py {PHASE_START_VERB}` again") from error
-
-
-def write_json(path, value):
-    script_utils.write_text_atomically(path, json.dumps(value, indent=2) + "\n")
 
 
 def start_options(options):
@@ -181,7 +178,7 @@ def start(repo, words):
             return 1
 
     folder = run_folder(repo)
-    write_json(folder / PHASE_FILE, {"plan": plan, "phase": phase, "base": base})
+    script_utils.write_json_atomically(folder / PHASE_FILE,{"plan": plan, "phase": phase, "base": base})
     (folder / PROGRESS_FILE).unlink(missing_ok=True)
     print(f"Phase base: {base}")
     if packet is None:
@@ -201,7 +198,7 @@ def review_flags(folder, phase_record, extra_flags):
     lane = "code"
     if plan != NO_PLAN:
         flags += ["--plan", plan, "--phase", phase_record["phase"]]
-        if pathlib.Path(plan).name == ENG_SPEC_PLAN_NAME:
+        if pathlib.Path(plan).name == SPEC_FILE_NAME:
             lane = "eng-spec"
     flags += ["--lane", lane]
     notes = folder / RUN_NOTES_FILE
@@ -262,7 +259,7 @@ def route_result(result, result_file):
 
 
 def save_progress(folder, progress):
-    write_json(folder / PROGRESS_FILE, progress)
+    script_utils.write_json_atomically(folder / PROGRESS_FILE, progress)
 
 
 def print_ticked(phase_record):
@@ -367,6 +364,11 @@ def current_progress(saved, agent_id, extra_flags):
             return saved
         if agent_id != NO_AGENT and extra_flags == saved.get("flags"):
             return saved
+        # This coder's report is already printed, so a wait for it would never end.
+        if agent_id != NO_AGENT and saved.get("stage") != STAGE_CODER:
+            rerun = shlex.join([AFTER_CODER_VERB, NO_AGENT, DRIVER_FLAGS_MARK, *extra_flags])
+            raise UsageError(f"agent {agent_id} is past its coder wait; to rerun the review with new flags, run "
+                             f"`code_phase.py {rerun}`")
     if agent_id != NO_AGENT:
         return {"agent_id": agent_id, "flags": extra_flags or [], "stage": STAGE_CODER}
     earlier_flags = saved.get("flags", []) if saved else []

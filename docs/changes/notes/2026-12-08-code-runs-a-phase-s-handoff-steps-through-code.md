@@ -17,7 +17,7 @@ proof: ["2026-12-08-scripting-the-code-phase-handoff-cuts-code-fork"]
 
 - `scripts/code/code_phase.py` (new): `start <plan> <N> [--new-run|--resume] [--gate-evidence]` runs coder_gate clear, phase_start, gate_commands into coder_gate set, and coder_packet, and prints the packet for the fork to paste into the coder prompt. `after-coder <agentId|-> [-- flags]` waits on the coder through code_wait, runs coder_gate finish, starts and waits on review_driver with the phase's flags, prints one digest of review-result.json, and on a clean done runs phase_change_file.py and plan_edit tick. Each call prints one route line: `NEXT:`, `STOP:`, `TICKED:` or `Still working`.
 - `scripts/code/code_wait.py`: the agent wait returns its report as `agent_report` (lines plus the plan-impact outcome) so code_phase reuses it; the `agent` and `review` verbs print as before.
-- `skills/code/SKILL.md`: steps 3 to 5 become step 3 (`start`, then the coder dispatch) and step 4 (`after-coder` and its routes). Resume after an ask runs `after-coder - -- --resume`.
+- `skills/code/SKILL.md`: steps 3 to 5 become step 3 (`start`, then the coder dispatch) and step 4 (`after-coder` and its routes). Resume after an ask runs `after-coder - -- --resume`. With two parallel coders, the fork waits on one with `code_wait.py agent` first and runs `after-coder` with the other's id.
 - `lib/fork_review.py`, `lib/code_run_names.py`: the hand-back gate counts `code_phase.py start` as a phase start and an `after-coder` call whose output says the review driver started as a review start, and its reason names `after-coder`.
 - The fork keeps the coder dispatch and every stop; it gets no Edit or Write. The coder packet stays inline in the coder prompt.
 

@@ -85,6 +85,8 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    python3 ~/.claude/scripts/code/code_phase.py after-coder <coder agentId> [-- <flags>]
    ```
 
+   With two parallel coders, first wait on one with `code_wait.py agent <agentId>` (`_shared/fork-runner.md`): keep its report, put its `PLAN-IMPACT-RECORDS:` on the phase-end list, do what its `PLAN-IMPACT-REFUSED:` lines say, and STOP on its `PLAN-IMPACT-STOP:`. Only then run `after-coder` with the other coder's id.
+
    It waits on the coder, runs its hand-back gate, runs the review, routes the result and ticks the phase. Flags, only on the first call:
    - When the run dispatches coders on a model (`+fast`, or run notes that name one): `--fix-model <model>` (`haiku` for `+fast`).
    - When the user ruled that a CI run is the test gate: `--ci-gate <run>`; the check step then reads `not run (CI gate: <run>)`, or reads as a run with no `--ci-gate` when the suites-on-GitHub setting is on and the run is green but behind the tree.

@@ -43,7 +43,7 @@ Set `caller`: `own-branch` when the PR author's login equals `gh api user --jq .
 ```bash
 if "$HOME/.claude/scripts/telemetry/telemetry_enabled.sh" 2>/dev/null; then
   jq -cn --arg caller "<own-branch|teammate>" '{skill: "peer-review", caller: $caller}' \
-    | "$HOME/.claude/scripts/telemetry/ledger-write" review_scope >/dev/null || true
+    | "$HOME/.claude/scripts/telemetry/append-jsonl-row" review_scope >/dev/null || true
 fi
 ```
 

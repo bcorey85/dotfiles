@@ -135,7 +135,7 @@ kv_unfold() {
 # usage: kv_enter_root [arg ...]
 #
 # Enters the folder a root=<path> arg names, so a writer run from outside the reviewed repo reads
-# that repo's git state and `ledger-write` names that repo. Sets kv_args to the args without
+# that repo's git state and `append-jsonl-row` names that repo. Sets kv_args to the args without
 # root=. Exits the calling script 1 when the folder cannot be entered. Call it before any git read.
 kv_enter_root() {
   local kv root

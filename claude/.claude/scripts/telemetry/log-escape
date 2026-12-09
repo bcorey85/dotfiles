@@ -9,7 +9,7 @@
 #
 # usage: log-escape [--check] key=value [key=value ...]
 #   canonical fields:
-#     repo, date and session are added by `ledger-write`; passing them is harmless
+#     repo, date and session are added by `append-jsonl-row`; passing them is harmless
 #       and they are never stored from the caller.
 #     stage_found=cc|walkthrough|refactor|q-verify|verify|pr-human|pr-bot|
 #                 peer-review|prod|phase-gate|plan-review|other
@@ -83,7 +83,7 @@
 #     desc="one line"   REQUIRED: the catch text, enough to find and fix the defect later. Appended with the
 #                       row's other fields except scan_flagged to
 #                       ${ESCAPE_TEXT_FILE:-~/.claude/escape-text.jsonl} on this machine
-#                       through `ledger-write escape_text`, at every stage. Not stored in review-escapes.jsonl.
+#                       through `append-jsonl-row escape_text`, at every stage. Not stored in review-escapes.jsonl.
 #     file=path         REQUIRED unless gate_missed=eng-spec. Stored raw in review-escapes.jsonl and in the
 #                       escape-text file
 #     lane=q-plan|eng-spec|code|other   (optional: planning lane that produced
@@ -94,9 +94,9 @@
 #       unreferenced symbols), was never populated on a single row, and nothing
 #       reads it. Historical rows keep it; the audit reports it nowhere.
 #
-# Every value is sent as a JSON string; `ledger-write` types it and adds date, repo and session.
-# desc and scan_flagged are dropped from the review_escape row, which `ledger-write` appends to
-# ~/.claude/review-escapes.jsonl. Each logged call prints ledger-write's line for the escape-text row
+# Every value is sent as a JSON string; `append-jsonl-row` types it and adds date, repo and session.
+# desc and scan_flagged are dropped from the review_escape row, which `append-jsonl-row` appends to
+# ~/.claude/review-escapes.jsonl. Each logged call prints append-jsonl-row's line for the escape-text row
 # and for the escape row (the file it was appended to, or why it was dropped), and exits 0.
 # gate_missed, stage_found, class and guard are required, and stage_found and miss_reason must be
 # on their lists here; a call that breaks either rule exits 1.
@@ -210,7 +210,7 @@ if ! "$script_dir/telemetry_enabled.sh" 2>/dev/null; then
   exit 0
 fi
 
-# ledger-write prints one stderr line per row and exits 0 even when the append fails: telemetry never
+# append-jsonl-row prints one stderr line per row and exits 0 even when the append fails: telemetry never
 # blocks a caller. The text row carries the catch text and the miss_reason; the escape row drops desc.
-jq -c 'del(.scan_flagged)' <<< "$json" | bash "$script_dir/ledger-write" escape_text || true
-jq -c 'del(.desc, .scan_flagged)' <<< "$json" | bash "$script_dir/ledger-write" review_escape || true
+jq -c 'del(.scan_flagged)' <<< "$json" | bash "$script_dir/append-jsonl-row" escape_text || true
+jq -c 'del(.desc, .scan_flagged)' <<< "$json" | bash "$script_dir/append-jsonl-row" review_escape || true

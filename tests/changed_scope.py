@@ -48,7 +48,7 @@ PROMPT_READER_SIGNAL = re.compile(
 SIGNAL_BUT_NO_PROMPT_READ = {
     "test_clone_pairs.py": "runs a skill's Python script",
     "test_goal_blind_research.py": "runs a skill's Python script",
-    "test_ledger_write.py": "runs a skill's script",
+    "test_append_jsonl_row.py": "runs a skill's script",
     "test_log_review_metrics.py": "runs a review skill's script",
     "test_merge_gate.py": "copies the scripts tree, reads no markdown",
     "test_prod_escape.py": "runs a skill's Python script",

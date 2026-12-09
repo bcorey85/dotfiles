@@ -90,8 +90,8 @@ class LandLaneFixture(unittest.TestCase):
         if suite:
             self.write_suite(suite)
         env = {**os.environ, **(extra_env or {})}
-        return subprocess.run([sys.executable, str(self.land_script()), str(self.lane), "--main", str(self.main),
-                               *extra_arguments], capture_output=True, text=True, env=env)
+        return subprocess.run([sys.executable, str(self.land_script()), str(self.lane), *extra_arguments],
+                              capture_output=True, text=True, env=env)
 
     def record_green_receipt(self, scope="full"):
         """A green suite receipt for the lane's work tree, written through suite_receipt.py record."""
@@ -396,14 +396,14 @@ class LandLaneTest(LandLaneFixture):
                 self.assertFalse(self.marker.exists())
                 self.assertEqual(self.origin_master(), before)
 
-    def test_main_that_is_not_a_repository_stops_as_a_git_step_not_a_detached_head(self):
-        self.lane_commit("lane.txt", "lane\n")
+    def test_a_lane_outside_any_repository_stops_with_no_main_checkout(self):
         not_a_repo = self.tmp / "plain-folder"
         not_a_repo.mkdir()
-        finished = self.land(extra_arguments=("--main", str(not_a_repo)))
+        finished = subprocess.run([sys.executable, str(self.land_script()), str(not_a_repo)],
+                                  capture_output=True, text=True)
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         self.assertNotIn("detached", finished.stdout)
-        self.assertIn("inspect with", finished.stdout)
+        self.assertIn("main checkout", finished.stdout)
         self.assertNotIn("Traceback", finished.stderr)
 
     def test_main_changed_during_the_suite_stops_before_the_push(self):
@@ -459,12 +459,12 @@ class LandLaneTest(LandLaneFixture):
     def test_rerun_line_uses_resolved_paths_and_the_given_options(self):
         self.lane_commit("lane.txt", "lane\n")
         self.write_suite("exit 3")
-        finished = subprocess.run([sys.executable, str(self.land_script()), "lane", "--main", "main", "--remote",
-                                   "origin"], capture_output=True, text=True, cwd=self.tmp)
+        finished = subprocess.run([sys.executable, str(self.land_script()), "lane", "--remote", "origin"],
+                                  capture_output=True, text=True, cwd=self.tmp)
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         rerun_line = next(line for line in finished.stdout.splitlines() if line.startswith("rerun: "))
         self.assertIn(str(self.lane), rerun_line)
-        self.assertIn(str(self.main), rerun_line)
+        self.assertNotIn("--main", rerun_line)
         self.assertIn("--base master", rerun_line)
         self.assertIn("--remote origin", rerun_line)
 

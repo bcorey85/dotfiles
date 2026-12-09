@@ -23,7 +23,7 @@ review
 
 ## Result
 
-A revert after an agent-evals lane landed through the gate runs in the agent-evals checkout, not in ~/dotfiles. Two new merge_gate_revert tests pin the revert in the row's checkout and the pass over another checkout's row.
+A revert after an agent-evals lane landed through the gate runs in the agent-evals checkout, not in ~/dotfiles. Four new merge_gate_revert tests pin the revert in the row's checkout, the pass over another checkout's row, the stop of a legacy row with no checkout that asks for `--main`, and a legacy row with `--main` given.
 
 ## Watch
 

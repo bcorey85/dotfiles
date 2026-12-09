@@ -7,8 +7,8 @@
 
 Reverts the newest commit landed by merge_gate.py on <remote>/<base>, pushes the revert commit, and pauses the
 merge gate until resumed. <checkout> is the main checkout the merge landed in, read from its history row unless
-given; with --main, only a merge into that checkout is reverted. Subcommands also pause, resume, inspect status, or
-report the 30-day revert rate."""
+given; with --main, a merge into that checkout or a row that names no checkout is reverted. Subcommands also pause,
+resume, inspect status, or report the 30-day revert rate."""
 import argparse
 import json
 import pathlib

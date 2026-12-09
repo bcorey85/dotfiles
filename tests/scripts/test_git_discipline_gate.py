@@ -11,6 +11,7 @@ import tempfile
 import unittest
 import unittest.mock
 
+import in_process
 import toolkit_paths
 from merge_fixtures import git, write_and_commit
 
@@ -24,7 +25,8 @@ import suites_on_github
 
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR")
                       or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
-# Loaded from SCRIPT, so HOOK_SCRIPTS_DIR still picks the gate copy that runs in process.
+# The in-process gate reuses the lib modules imported above, so a HOOK_SCRIPTS_DIR run uses a subprocess instead,
+# which loads that directory's gate and libs together.
 _gate_spec = importlib.util.spec_from_file_location("git_discipline_gate_under_test", SCRIPT)
 GATE = importlib.util.module_from_spec(_gate_spec)
 _gate_spec.loader.exec_module(GATE)
@@ -63,7 +65,10 @@ class GateCaseBase(unittest.TestCase):
                               env=self.hook_env(env_extra), cwd=str(cwd))
 
     def run_payload(self, stdin, cwd):
-        """Runs the gate's main() in this process, with the env, cwd and stdin its own process would get."""
+        """Runs the gate's main() in this process, with the env, cwd and stdin its own process would get.
+        Under HOOK_SCRIPTS_DIR it runs the gate as its own process."""
+        if os.environ.get("HOOK_SCRIPTS_DIR"):
+            return self.run_raw(stdin, cwd)
         stdin_stream = io.TextIOWrapper(io.BytesIO(stdin.encode("utf-8")), encoding="utf-8")
         stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
         stderr = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
@@ -76,7 +81,7 @@ class GateCaseBase(unittest.TestCase):
             try:
                 GATE.hook_input.run_gate(GATE.main)
             except SystemExit as exit_request:
-                returncode = exit_request.code
+                returncode = in_process.process_exit_code(exit_request, stderr)
             finally:
                 os.chdir(start_dir)
         stdout.flush()
@@ -1160,10 +1165,20 @@ class DirectoryEmptyingGateTest(GateCaseBase):
         no_temp_roots = unittest.mock.patch.object(GATE.hook_input, "temp_roots", return_value=[])
         no_temp_roots.start()
         self.addCleanup(no_temp_roots.stop)
+        # The patch does not reach a gate subprocess, so a sitecustomize on its PYTHONPATH does the same there.
+        self.hook_dir = self.tmp / "no_temp_roots"
+        self.hook_dir.mkdir()
+        gate_lib_dir = SCRIPT.resolve().parent.parent / "lib"
+        (self.hook_dir / "sitecustomize.py").write_text(
+            f"import sys\nsys.path.insert(0, {str(gate_lib_dir)!r})\n"
+            "import hook_input\nhook_input.temp_roots = lambda: []\n")
         self.folder = self.root / "d"
         self.folder.mkdir()
         (self.folder / "a").write_text("x")
         (self.folder / "b").write_text("x")
+
+    def run_raw(self, stdin, cwd, env_extra=None):
+        return super().run_raw(stdin, cwd, {"PYTHONPATH": str(self.hook_dir), **(env_extra or {})})
 
     def test_a_delete_naming_every_entry_is_denied_with_the_recursive_form(self):
         reason = self.assert_denied("rm d/a d/b", self.DENIED, cwd=self.root)

@@ -146,13 +146,13 @@ def code_reviewers(summary, round_num):
 
 
 def select_reviewers(summary, round_num=1, scope=None):
-    """The reviewers for a `diff_summary` result: the code-reviewers, the test-reviewer when a test file changed,
-    and in round one the smell-reviewer on a diff of SMELL_MIN_ADDED_LINES added lines or a new file. A phase-scope
-    loop runs the test-reviewer alone; code and smell review run at branch exit."""
+    """The reviewers for a `diff_summary` result: the code-reviewers, the docs-reviewer, the test-reviewer when a test
+    file changed, and in round one the smell-reviewer on a diff of SMELL_MIN_ADDED_LINES added lines or a new file. A phase-scope
+    loop runs the test-reviewer alone; code, docs and smell review run at branch exit."""
     has_test = any("test" in os.path.basename(p).lower() or "/tests/" in f"/{p}" for p in summary["files"])
     if scope == review_row_vocab.SCOPE_PHASE:
         return ["test-reviewer"] if has_test else []
-    reviewers = code_reviewers(summary, round_num)
+    reviewers = [*code_reviewers(summary, round_num), "docs-reviewer"]
     if has_test:
         reviewers.append("test-reviewer")
     if round_num == 1 and (summary["added_lines"] >= SMELL_MIN_ADDED_LINES or summary["new_files"]):

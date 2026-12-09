@@ -32,7 +32,7 @@
 #       standalone  direct invocation, no enclosing loop
 #     phase=<index|name>          (omit it when scope is not `phase`; a "-" or empty value is dropped)
 #     iter=<N>                    review-loop iteration this dispatch belongs to; a non-numeric value is refused
-#     gate=code-reviewer|smell-reviewer|smell-reviewer-deep
+#     gate=code-reviewer|docs-reviewer|smell-reviewer|smell-reviewer-deep
 #         |security-reviewer|security-reviewer-deep|perf-reviewer
 #         |perf-reviewer-deep|complexity-reviewer|complexity-reviewer-deep
 #         |test-intent-reviewer|test-reviewer|plan-verifier|drift-gate|stage

@@ -17,11 +17,12 @@ test: "tests/scripts/test_code_phase.py::CodePhaseTest::test_a_settled_question_
 `code_phase.py after-coder` gains a stage between the coder wait and the coder gate. It reads the coder report's
 `OPEN QUESTIONS` line (`coder_report.open_questions`) and gives each question no earlier report of that coder asked to
 one headless read-only ruler call inside `code_phase.py` (`rule_questions`, Read/Glob/Grep tools, the coder role's model); no new script. The ruler
-gets every tracked `glossary.md`, the plan and the criteria, ticket and decision log beside it
+gets every tracked `glossary.md`, the plan and, when the plan has a folder of its own, the criteria, ticket and decision log in it
 (`review_loop_plan.domain_sources`), and the prompt `review_loop_plan.coder_questions_prompt`. Each question comes back
 `settled` (answer, file:line source, needs_edit) or `user` (a tradeoff, a contract or criterion change, a step only the
-user can take, or nothing answers it). A failed call, or one that outlasts the step's wait deadline, leaves every
-question to the user, and each question for the user prints with its reason. Rulings are appended to
+user can take, or nothing answers it). The call has its own 10-minute timeout, apart from the step's wait deadline. A failed or timed-out
+call saves nothing and the next `after-coder` call retries it; after the second failure every question goes to the user,
+and each question for the user prints with its reason. Rulings are appended to
 `<run folder>/coder-questions.json`. The step prints `CODER QUESTIONS SETTLED` and `CODER QUESTIONS FOR THE USER`;
 a settled answer that needs an edit prints a `NEXT:` that sends the coder back before the gate and review. The /code
 skill lists settled questions under the phase-end block's `Coder questions settled` and only the rest under

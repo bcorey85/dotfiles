@@ -118,11 +118,20 @@ class CodePhaseTest(unittest.TestCase):
         self.assertIn("CODER QUESTIONS SETTLED", first)
         self.assertIn("NEXT: SendMessage", first)
         self.assertEqual([], self.driver_starts())
-        self.agent_report.return_value = code_wait.AgentReport([report_text], code_wait.IMPACT_RECORDS, report_text)
+        self.assertEqual(1, self.agent_report.call_count)
+        edit_report = code_wait.AgentReport([report_text], code_wait.IMPACT_RECORDS, report_text)
+
+        def edit_report_after_wait(*args, **kwargs):
+            self.step_calls.append("coder report read")
+            return edit_report
+
+        self.agent_report.side_effect = edit_report_after_wait
 
         second = self.code_phase("after-coder", AGENT_ID)
 
         self.assertEqual(1, rule.call_count)
+        self.assertEqual(2, self.agent_report.call_count)
+        self.assertLess(self.step_calls.index("coder report read"), self.step_calls.index("coder_gate.py finish"))
         self.assertIn("TICKED: Phase 2", second)
 
     def coder_asks(self, *questions):
@@ -134,7 +143,7 @@ class CodePhaseTest(unittest.TestCase):
         """Stub the harness call under the real rule_questions."""
         return self.patch(code_phase.harness_call, "invoke_harness", mock.Mock(**behavior))
 
-    def test_the_ruler_runs_on_a_named_model_within_the_call_s_deadline(self):
+    def test_the_ruler_runs_on_a_named_model_with_a_timeout_of_its_own(self):
         self.coder_asks("one?")
         invoke = self.ruler(return_value={"rulings": []})
         self.review_results(DONE)
@@ -143,10 +152,9 @@ class CodePhaseTest(unittest.TestCase):
         self.code_phase("after-coder", AGENT_ID)
 
         self.assertTrue(invoke.call_args.kwargs["model"])
-        self.assertGreater(invoke.call_args.kwargs["timeout"], 0)
-        self.assertLessEqual(invoke.call_args.kwargs["timeout"], code_wait.WAIT_SECONDS)
+        self.assertEqual(code_phase.RULER_TIMEOUT_SECONDS, invoke.call_args.kwargs["timeout"])
 
-    def test_a_failed_ruler_call_leaves_every_question_to_the_user_and_says_why(self):
+    def test_a_failed_ruler_call_is_retried_and_the_second_failure_leaves_the_questions_to_the_user(self):
         failures = {
             "harness error": (RuntimeError("claude failed"), "claude failed"),
             "timeout": (subprocess.TimeoutExpired(["claude"], 60), "timed out"),
@@ -154,17 +162,23 @@ class CodePhaseTest(unittest.TestCase):
         for label, (error, reason) in failures.items():
             with self.subTest(label):
                 self.coder_asks(f"first {label}?", f"second {label}?")
-                self.ruler(side_effect=error)
+                invoke = self.ruler(side_effect=error)
                 self.review_results(DONE)
                 self.start()
 
-                output = self.code_phase("after-coder", AGENT_ID)
+                first = self.code_phase("after-coder", AGENT_ID)
 
-                for_user = output.partition("CODER QUESTIONS FOR THE USER:")[2]
+                self.assertIn("NEXT: run", first)
+                self.assertNotIn("CODER QUESTIONS FOR THE USER:", first)
+                self.assertNotIn("TICKED:", first)
+                second = self.code_phase("after-coder", AGENT_ID)
+
+                self.assertEqual(2, invoke.call_count)
+                for_user = second.partition("CODER QUESTIONS FOR THE USER:")[2]
                 self.assertIn(f"- first {label}? (", for_user)
                 self.assertIn(f"- second {label}? (", for_user)
                 self.assertIn(reason, for_user)
-                self.assertIn("TICKED:", output)
+                self.assertIn("TICKED:", second)
 
     def test_each_ruling_stays_with_its_question_and_an_unruled_one_goes_to_the_user(self):
         self.coder_asks("one?", "two?", "three?")
@@ -483,7 +497,7 @@ class DomainSourcesTest(unittest.TestCase):
 
         self.assertEqual(["docs/Glossary.md", plan, criteria, decisions], sources)
 
-    def test_a_git_dir_plan_outside_the_work_tree_keeps_its_absolute_paths(self):
+    def test_a_plan_with_no_folder_of_its_own_lists_no_file_beside_it(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         root = pathlib.Path(folder.name).resolve()
@@ -491,18 +505,13 @@ class DomainSourcesTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         plan_folder = root / "git-dir" / "claude-plans" / "feature"
         plan_folder.mkdir(parents=True)
-        names = (
-            plan_format.SPEC_FILE_NAME,
-            plan_format.CRITERIA_FILE_NAME,
-            plan_format.TICKET_FILE_NAME,
-            plan_format.DECISION_LOG_NAME,
-        )
-        for name in names:
+        for name in (plan_format.SPEC_FILE_NAME, plan_format.TICKET_FILE_NAME, plan_format.DECISION_LOG_NAME):
             (plan_folder / name).write_text("text\n")
+        plan = str(plan_folder / plan_format.SPEC_FILE_NAME)
 
-        sources = review_loop_plan.domain_sources(str(repo), str(plan_folder / plan_format.SPEC_FILE_NAME))
+        sources = review_loop_plan.domain_sources(str(repo), plan)
 
-        self.assertEqual([str(plan_folder / name) for name in names], sources)
+        self.assertEqual([plan], sources)
 
 
 if __name__ == "__main__":

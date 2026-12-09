@@ -493,8 +493,8 @@ def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
 
 def domain_sources(repo, plan):
     """The files a ruler reads before it hands a coder's question to the user: every glossary the repo tracks, then the
-    plan and the criteria, ticket and decision log beside it that exist. `plan` is absolute or repo-relative; a plan
-    outside the repo and the files beside it are listed by absolute path."""
+    plan and, when the plan has a folder of its own under the plans directory, the criteria, ticket and decision log
+    in it that exist. `plan` is absolute or repo-relative; a plan outside the repo is listed by absolute path, alone."""
     listing = script_utils.git_output(repo, "ls-files", "-z", "--", GLOSSARY_PATHSPEC) or ""
     sources = [path for path in listing.split("\0") if path]
     if not plan:
@@ -502,12 +502,14 @@ def domain_sources(repo, plan):
     repo_root = pathlib.Path(repo).resolve()
     listed_plan = script_utils.repo_relative(repo_root, plan) or str(plan)
     sources.append(listed_plan)
-    folder = pathlib.Path(listed_plan).parent
+    folder = plan_format.plan_folder(listed_plan)
+    if not folder:
+        return sources
     names = (plan_format.CRITERIA_FILE_NAME, plan_format.TICKET_FILE_NAME, plan_format.DECISION_LOG_NAME)
     for name in names:
-        candidate = folder / name
+        candidate = f"{folder}{name}"
         if (repo_root / candidate).is_file():
-            sources.append(str(candidate))
+            sources.append(candidate)
     return sources
 
 

@@ -78,6 +78,8 @@ QUESTIONS_FILE = "coder-questions.json"
 QUESTION_SETTLED = "settled"
 QUESTION_FOR_USER = "user"
 RULER_TOOLS = "Read,Glob,Grep"
+RULER_TIMEOUT_SECONDS = 10 * 60
+RULER_MAX_TRIES = 2
 RULINGS_SCHEMA = {
     "type": "object",
     "required": ["rulings"],
@@ -367,9 +369,12 @@ def questions_for_user(questions, why):
     return [question_for_user(question, why) for question in questions]
 
 
-def rule_questions(repo, plan, questions, model=None, timeout=None):
-    """One ruling per question, in order. A failed or timed-out ruler call leaves every question to the user, with the
-    reason."""
+class RulerError(Exception):
+    """The ruler call timed out or failed; the message says why."""
+
+
+def rule_questions(repo, plan, questions, model=None, timeout=RULER_TIMEOUT_SECONDS):
+    """One ruling per question, in order. Raises RulerError when the ruler call times out or fails."""
     sources = review_loop_plan.domain_sources(repo, plan)
     prompt = review_loop_plan.coder_questions_prompt(questions, sources)
     schema_json = json.dumps(RULINGS_SCHEMA, separators=(",", ":"))
@@ -378,9 +383,9 @@ def rule_questions(repo, plan, questions, model=None, timeout=None):
                                             tools=RULER_TOOLS, read_only=True, timeout=timeout)
     except subprocess.TimeoutExpired as error:
         # The error's own text holds the whole command, prompt included.
-        return questions_for_user(questions, f"the ruler call timed out after {error.timeout:.0f} s")
+        raise RulerError(f"the ruler call timed out after {error.timeout:.0f} s") from error
     except (RuntimeError, OSError, ValueError) as error:
-        return questions_for_user(questions, f"the ruler call failed: {error}")
+        raise RulerError(f"the ruler call failed: {error}") from error
     items = reply.get("rulings") if isinstance(reply, dict) else None
     by_number = {}
     for item in items if isinstance(items, list) else []:
@@ -440,10 +445,19 @@ def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadl
         print(f"NEXT: run `{after_coder_command(agent_id)}` again: it settles the coder's questions, then runs the "
               "coder gate and the review.")
         return False
-    progress.pop("questions")
     plan = None if phase_record["plan"] == NO_PLAN else phase_record["plan"]
     model = model_for_role("coder", {"agents_dir": AGENTS_DIR})
-    rulings = rule_questions(repo, plan, questions, model=model, timeout=seconds_left)
+    try:
+        rulings = rule_questions(repo, plan, questions, model=model)
+    except RulerError as error:
+        tries = progress.get("ruler_tries", 0) + 1
+        if tries < RULER_MAX_TRIES:
+            progress["ruler_tries"] = tries
+            print(f"The ruler failed ({error}). NEXT: run `{after_coder_command(agent_id)}` again to retry it.")
+            return False
+        rulings = questions_for_user(questions, str(error))
+    progress.pop("questions")
+    progress.pop("ruler_tries", None)
     save_question_rulings(folder, agent_id, rulings)
     for line in question_ruling_lines(rulings):
         print(line)

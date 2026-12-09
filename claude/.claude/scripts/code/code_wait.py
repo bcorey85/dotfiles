@@ -230,17 +230,6 @@ def live_driver_pid(repo):
     return pid if code_run_names.REVIEW_DRIVER_SCRIPT in command else None
 
 
-class DetachedDriver(NamedTuple):
-    """A review driver this call started: the pid of its watcher and the file the watcher writes its exit status to."""
-    watcher_pid: int
-    exit_file: pathlib.Path
-
-    def has_ended(self):
-        if self.exit_file.exists():
-            return True
-        return not process_group.pid_is_alive(self.watcher_pid)
-
-
 def start_review(repo, flags):
     """Start review_driver.py where a kill of this Bash call's process tree does not reach it, so it outlives the
     call. The driver writes its own pid."""
@@ -253,13 +242,12 @@ def start_review(repo, flags):
                for name in (REVIEW_RESULT_FILE, REVIEW_LOG_FILE)]
     exit_file = folder / REVIEW_EXIT_FILE
     try:
-        watcher_pid = process_group.start_detached(driver_argv, repo, streams[0], streams[1], exit_file)
+        return process_group.start_detached(driver_argv, repo, streams[0], streams[1], exit_file)
     except process_group.DetachedStartError as error:
         raise UsageError(f"{error}; its traceback is in {folder / REVIEW_LOG_FILE}") from error
     finally:
         for stream in streams:
             os.close(stream)
-    return DetachedDriver(watcher_pid, exit_file)
 
 
 def review_result(folder):
@@ -438,9 +426,11 @@ class AgentReport(NamedTuple):
     report: str = ""
 
 
-def agent_report(agent_id, seconds=WAIT_SECONDS, wait_command=None):
+def agent_report(agent_id, seconds=None, wait_command=None):
     """The AgentReport of the agent's newest unprinted report, recorded as printed; None while the agent still works
-    after `seconds`. `wait_command` goes to plan_impact_lines."""
+    after `seconds` (WAIT_SECONDS, read at call time, when None). `wait_command` goes to plan_impact_lines."""
+    if seconds is None:
+        seconds = WAIT_SECONDS
     printed = printed_report(agent_id)
     transcript = script_utils.wait_for(lambda: new_finished_transcript(agent_id, printed), seconds, POLL_SECONDS)
     if not transcript:

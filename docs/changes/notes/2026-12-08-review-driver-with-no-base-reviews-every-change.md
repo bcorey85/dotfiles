@@ -11,7 +11,7 @@ evidence: ["judgment"]
 watches: []
 test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest.test_no_base_after_a_credited_review_reviews_only_the_commits_since_the_reviewed_commit"
 asked: ""
-proof: []
+proof: ["2026-12-08, collapse/review-driver-scope: review_driver.start_base with no --base printed `No --base was given: reviewing every change since bb2219986964bcce54db571200260c6cb090dad3, the branch's merge base with the default branch (the whole branch).`"]
 unmeasured: ""
 impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 ---
@@ -22,7 +22,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 - With no `--base`, `start_base` picks the newest first-parent branch commit whose tree a recorded credit matches (`review_credit.last_reviewed_commit`), else the branch's merge base with the default branch (the whole branch), else HEAD. Uncommitted work is always reviewed.
 - When the newest reviewed commit cannot be folded because of a merge conflict, the driver falls back to the merge base and prints why.
-- The clean-tree helpers `default_base` and `clean_tree_base` are removed, and `--base` help and `skills/review/SKILL.md` state the new default.
+- The clean-tree helpers `default_base` and `clean_tree_base` are removed, and `--base` help and `claude/.claude/skills/review/SKILL.md` state the new default.
 
 `scripts/lib/review_credit.py` gains `last_reviewed_commit`; an unused helper is dropped from `scripts/lib/plan_format.py`.
 

@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/review-driver"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_review_driver.py::ReviewDriverFailureClassesTest.test_resume_over_a_done_run_with_no_credit_starts_a_new_run_that_takes_the_resume_findings"
+test: "tests/scripts/test_review_driver_resume.py::ReviewDriverResumeTest.test_resume_over_a_done_run_with_no_credit_starts_a_new_run_that_takes_the_resume_findings"
 ---
 
 ## Change

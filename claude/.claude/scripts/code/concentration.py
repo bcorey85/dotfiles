@@ -4,8 +4,9 @@
 Prints the added source lines of the branch's largest module and of the whole branch (`git diff <base-sha>...HEAD`),
 leaving out the lines git's move detection marks as moved, then either the module to run `/refactor simplify` on and
 why, or that the gate does not trigger. A module is a directory; tests, lockfiles, generated files (migration
-snapshots and journals included) and anything under a docs folder do not count. Only committed work
-counts: uncommitted and untracked changes are left out, so commit the finished phase before running the gate.
+snapshots and journals included), Markdown, data/config files (.json, .jsonl, .yml, .yaml, .toml) and anything under a
+docs folder do not count. Only committed work counts: uncommitted and untracked changes are left out, so commit the
+finished phase before running the gate.
 
 A second line splits the same committed diff's added lines into docs, tests and code:
 `Diff split: docs <n> (<p>%), tests <n> (<p>%), code <n> (<p>%) of <total> added lines.` A test file is tests, any other
@@ -31,7 +32,7 @@ from fix_churn import COLLAPSE_THRESHOLD, churn_summary, fix_commit_counts
 from moved_lines import moved_added_lines
 from numstat import added_lines_by_group, changed_lines_by_path
 from script_utils import git_output, rounded_percent
-from source_paths import is_doc_path, is_gate_counted, is_test_path, is_uncounted_path, module_of
+from source_paths import is_code_path, is_doc_path, is_gate_counted, is_test_path, is_uncounted_path, module_of
 
 MODULE_TRIGGER_LINES = 100
 BRANCH_TRIGGER_LINES = 300
@@ -104,7 +105,7 @@ def net_grown_files(repo_dir, numstat_text, new_paths):
         net_growth = added - deleted
         if path in new_paths or net_growth <= 0:
             continue
-        if is_uncounted_path(path) or is_doc_path(path):
+        if not is_code_path(path):
             continue
 
         text = committed_file_text(repo_dir, path)

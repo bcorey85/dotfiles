@@ -9,6 +9,7 @@ kind: "fix"
 components: ["script/telemetry", "skill/review", "skill/audit", "skill/peer-review"]
 evidence: ["census"]
 watches: []
+asked: "2026-12-08: the user approved renaming the writer in the three skill/review scripts; it adds no code there and moves nothing onto review_core"
 proof: ["2026-12-08 tests/scripts/test_append_jsonl_row.py run: 21 tests OK, append-jsonl-row appended each row to its jsonl file"]
 test: "tests/scripts/test_append_jsonl_row.py::AppendJsonlRowTest.test_a_ledger_on_path_still_gets_each_row_appended_to_its_jsonl_file"
 ---

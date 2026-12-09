@@ -296,9 +296,27 @@ def path_list(paths, list_file, in_scope=()):
     return f"{', '.join(entries)} (every path is listed in {list_file})"
 
 
-def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes=""):
+def fix_plan_lines(repo, plan, phase):
+    """The fix coder's lines naming the plan, the phase's section and the criteria, which bound what a fix may
+    remove; [] with no plan."""
+    if not plan:
+        return []
+    lines = [f"Plan: `{plan}`"]
+    read_line = plan_read_line(repo, plan, phase)
+    if read_line:
+        lines.append(read_line)
+    folder = plan_format.plan_folder(plan)
+    if not folder:
+        return lines
+    criteria = f"{folder}{plan_format.CRITERIA_FILE_NAME}"
+    if (pathlib.Path(repo) / criteria).is_file():
+        lines.append(f"Acceptance criteria: `{criteria}`")
+    return lines
+
+
+def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes="", plan_lines_text=()):
     """The fix coder's brief."""
-    body = [f"Repo root: {repo}", "", FENCE, "", "## Issues", ""]
+    body = [f"Repo root: {repo}", *plan_lines_text, "", FENCE, "", "## Issues", ""]
     body += listed_texts(findings, list_dir / "issues.txt", "issue")
     body += [
         "",
@@ -484,7 +502,9 @@ def role_review_prompt(role, action, repo, agents_dir=None):
 def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
     """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
     out-of-scope rule), with the coder role text and the comment rule."""
-    brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "")
+    plan_lines_text = fix_plan_lines(repo, action.get("plan"), action.get("phase"))
+    brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "",
+                         plan_lines_text=plan_lines_text)
     instructions = strip_output_format(harness_call.role_body(agents_dir, "coder"))
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
     return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"

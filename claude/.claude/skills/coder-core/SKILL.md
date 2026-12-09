@@ -51,13 +51,15 @@ For each async action you add to a view, decide what every control does while it
 
 ## Fixing a review finding
 
+A review finding is a claim, not a grant of scope. Skip it and give the reason when its fix would remove, narrow or undo what the plan, its acceptance criteria or your brief ask for, add a test the bar under **Tests are yours** does not allow, or break a rule the repo's docs set for the code it touches. When no file in your scope causes a failing check, skip it and edit no file outside your scope.
+
 When you fix a review finding, search the code for every other site with the same defect and fix those too. Name each site in your report.
 
 When you fix a review finding, update every comment, docstring, doc file and user-facing message that describes the old behavior, in the same change. Search for the old wording and the old value, and name each place you updated.
 
 ## Tests are yours
 
-Write a test only for a ticket acceptance criterion, a plan/test-strategy test, a review-finding test, the two async tests above, or a failure that is (1) reached in normal use, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow). Non-ticket criteria follow that bar. Every new case, row, assertion, or fixture meets the same bar. A test checks one behavior — never grow one for another fix.
+Write a test only for a ticket acceptance criterion, a plan/test-strategy test, the two async tests above, or a failure that is (1) reached in normal use, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow). Non-ticket criteria follow that bar. Every new case, row, assertion, or fixture meets the same bar. A test checks one behavior — never grow one for another fix.
 
 - Follow the project's test layout and assert plan/AC behavior, not implementation details. Keep test and helper modules cohesive (split >600–800-line god files by domain; in Rust use submodules under `tests/<domain>/main.rs`). Prefer in-process calls over CLI subprocesses unless testing CLI parsing, exit codes, or process lifecycle.
 - Search the suite at every layer before adding a test. Delete any test that duplicates an existing catch, only checks/self-mocks its unit, calls a private helper directly, pins verbatim markdown/message wording, tests the framework, restates code, or copies a constant/registry value no AC names.

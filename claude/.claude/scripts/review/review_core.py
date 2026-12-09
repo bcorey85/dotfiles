@@ -245,6 +245,8 @@ def next_action(state):
             "fixes": pending_fixes,
             "files": sorted(scope),
             "notes": state.get("notes"),
+            "plan": state.get("plan"),
+            "phase": state.get("phase_name"),
         }
     if state["phase"] == "review" and state["round"] <= state["max_rounds"]:
         state_lens, inputs_lens = review_loop_plan.lenses_for_paths(state["diff"]["files"])
@@ -604,7 +606,7 @@ def record_check_failure(state, check_result):
         scope = round_scope(state, accepted_targets(state))
         files = sorted(scope)
         return {"action": "fix_checks", "round": state["round"], "check": check_result, "files": files,
-                "notes": state.get("notes")}
+                "notes": state.get("notes"), "plan": state.get("plan"), "phase": state.get("phase_name")}
     if reviewed_tree.work_tree_fingerprint(state["repo"], base=state["base_commit"]) != state["last_fingerprint"]:
         settle_fixes(state, state["pending_skips"])
     stop(state, CHECK_STILL_FAILING, None)

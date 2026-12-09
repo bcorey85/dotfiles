@@ -1,4 +1,4 @@
-"""Usage: merge_gate_revert.py [revert] [--main ~/dotfiles] [--base master] [--remote origin]
+"""Usage: merge_gate_revert.py [revert] [--main <checkout>] [--base master] [--remote origin]
        merge_gate_revert.py pause [--reason TEXT]
        merge_gate_revert.py resume
        merge_gate_revert.py status
@@ -6,7 +6,9 @@
        merge_gate_revert.py --help
 
 Reverts the newest commit landed by merge_gate.py on <remote>/<base>, pushes the revert commit, and pauses the
-merge gate until resumed. Subcommands also pause, resume, inspect status, or report the 30-day revert rate."""
+merge gate until resumed. <checkout> is the main checkout the merge landed in, read from its history row unless
+given; with --main, a merge into that checkout or a row that names no checkout is reverted. Subcommands also pause,
+resume, inspect status, or report the 30-day revert rate."""
 import argparse
 import json
 import pathlib
@@ -20,7 +22,6 @@ import merge_gate_state
 import script_utils
 
 PREFIX = "merge_gate_revert: "
-DEFAULT_MAIN = "~/dotfiles"
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -40,14 +41,18 @@ def is_merge_commit(repo, commit):
 
 def revert_last_merge(main_path, remote, base):
     """Revert the newest unreverted gate merge on <base>, push it, record the revert, and pause the gate."""
-    main = str(pathlib.Path(main_path).expanduser().resolve())
+    given_main = str(pathlib.Path(main_path).expanduser().resolve()) if main_path else None
     try:
         with merge_gate_state.hold_lock():
-            target_row = merge_gate_state.newest_unreverted_merge()
+            target_row = merge_gate_state.newest_unreverted_merge(given_main)
             if target_row is None:
                 report("no unreverted merge-gate commit found in history; nothing reverted")
                 return EXIT_FAILED
             target_commit = target_row["commit"]
+            main = given_main or target_row.get("main")
+            if not main:
+                raise land_lane.LandError(f"the history row of {target_commit[:12]} names no main checkout; "
+                                          "rerun with --main <checkout>")
             land_lane.stop_unless_main_has_base(main, base)
             dirty = {name: code for name, code in land_lane.dirty_files(main).items() if code != "??"}
             if dirty:
@@ -152,7 +157,7 @@ def read_revert_arguments(argv):
     sub = parser.add_subparsers(dest="command", required=True)
 
     rev = sub.add_parser("revert", add_help=False)
-    rev.add_argument("--main", default=DEFAULT_MAIN)
+    rev.add_argument("--main")
     rev.add_argument("--base", default=land_lane.DEFAULT_BASE)
     rev.add_argument("--remote", default=land_lane.DEFAULT_REMOTE)
 

@@ -340,6 +340,7 @@ def command_start(args):
         "base_commit": base_commit,
         "last_fingerprint": reviewed_tree.work_tree_fingerprint(repo, base=base_commit),
         "accepted_tree": worktree_snapshot.work_tree_tree(repo),
+        "start_head": resolve_commit(repo, "HEAD"),
         "scope_files": list(summary["files"]),
         "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
         "change_at_start": change_at_start(repo) if summary["files"] else None,
@@ -689,6 +690,28 @@ def stop(state, reason, blocker):
     state["blocker"] = blocker
 
 
+def accept_changed_pass(state, state_path, summary, grown, new_fp):
+    """Settles the fix findings of a pass that changed the tree, then starts the next review round or stops."""
+    settle_fixes(state, state["pending_skips"])
+    state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown)
+    state["accepted_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
+    state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
+    state["last_fingerprint"] = new_fp
+    state["diff"] = summary
+    resume_reason = state.pop("resume_reason", None)
+    if resume_reason:
+        stop(state, resume_reason, None)
+        return
+    if state["round"] >= state["max_rounds"]:
+        state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
+        stop(state, MAX_ROUNDS_REACHED, None)
+        return
+    state["fix_diff_path"] = write_fix_diff(state, state_path)
+    state["round"] += 1
+    state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
+    state["phase"] = "review"
+
+
 def command_verify(args):
     state = load_state(args.state)
     pending_skips = state.setdefault("pending_skips", {})
@@ -699,7 +722,10 @@ def command_verify(args):
     scope = round_scope(state, targets)
     grown = stray_guard.grown_paths(repo, base_commit)
     pending_fix_files = {f["file"] for f in state["findings"] if f["status"] == FIX}
-    restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
+    head_moved = stray_guard.foreign_head(repo, state.get("start_head")) is not None
+    restored = []
+    if not head_moved:
+        restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
     log_path = f"{os.path.abspath(args.state)}.check.log"
     run_id_before = full_check_receipt.latest_run_id(repo)
     out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown, log_path)
@@ -736,23 +762,7 @@ def command_verify(args):
     if changed_since_review and not summary["files"]:
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
-        settle_fixes(state, pending_skips)
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown)
-        state["accepted_tree"] = worktree_snapshot.work_tree_tree(repo)
-        state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
-        state["last_fingerprint"] = new_fp
-        state["diff"] = summary
-        resume_reason = state.pop("resume_reason", None)
-        if resume_reason:
-            stop(state, resume_reason, None)
-        elif state["round"] < state["max_rounds"]:
-            state["fix_diff_path"] = write_fix_diff(state, args.state)
-            state["round"] += 1
-            state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
-            state["phase"] = "review"
-        else:
-            state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
-            stop(state, MAX_ROUNDS_REACHED, None)
+        accept_changed_pass(state, args.state, summary, grown, new_fp)
     else:
         end_unchanged_pass(state, pending_skips)
     state["pending_skips"] = {}

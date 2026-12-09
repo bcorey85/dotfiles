@@ -75,6 +75,7 @@ def invoke_harness(
     skip_permissions=False,
     read_only=False,
     system_append="",
+    timeout=None,
 ):
     if system_append and harness != "claude":
         prompt = f"{system_append}\n\n---\n\n{prompt}"
@@ -89,7 +90,7 @@ def invoke_harness(
     print(f"review_driver: {harness} call: prompt {len(prompt)} chars, system append {len(system_append)} chars",
           file=sys.stderr, flush=True)
     harness_env = {**os.environ, "CLAUDE_CODE_ENTRYPOINT": "dotfiles-review"}
-    proc = subprocess.run(cmd, cwd=repo, env=harness_env, capture_output=True, text=True)
+    proc = subprocess.run(cmd, cwd=repo, env=harness_env, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
         stdout_error = harness_error_text(proc.stdout)
         raise RuntimeError(f"{harness} failed (rc={proc.returncode}): {proc.stderr.strip()} {stdout_error}".strip())

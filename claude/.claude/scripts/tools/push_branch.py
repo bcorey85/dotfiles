@@ -17,7 +17,6 @@ from typing import NamedTuple
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
 import direct_edit_repo
-import full_check_base
 import full_check_receipt
 import git_calls
 import git_preflight
@@ -89,7 +88,7 @@ def _first_push_for_ci(top, remote, branch):
     if git_calls.has_tracking_ref(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
         return False
     problem, finished = full_check_receipt.latest_receipt(top, accepts_skipped=True)
-    return problem is None and finished.get("result") == full_check_base.NOT_RUN_CI
+    return problem is None and full_check_receipt.defers_to_ci(finished)
 
 
 def _credit_decision(top, remote, base_ref):

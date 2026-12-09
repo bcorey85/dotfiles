@@ -28,6 +28,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { groupedOrder } from "./lib/file-groups.ts";
+
 // Declared locally rather than imported from `hunkdiff/extension`: this file is
 // a single-file extension with no node_modules to resolve that package from.
 type NotifyType = "info" | "warning" | "error";
@@ -908,7 +910,8 @@ export default function claudeReview(hunk: HunkApi): void {
     const show = (files: DiffFile[]): Changeset => {
       loadedReviews.set(root, {
         given,
-        visible: files.map((file) => ({
+        // Grouped like the feed, whichever extension transforms first.
+        visible: groupedOrder(files).map((file) => ({
           id: file.id,
           path: file.path,
           hash: patchHash(file),

@@ -11,8 +11,8 @@ WAIT_AGENT_COMMAND = "python3 ~/.claude/scripts/code/code_wait.py agent a1"
 PHASE_START_NEW_RUN_COMMAND = "python3 ~/.claude/scripts/code/phase_start.py --new-run"
 PHASE_START_COMMAND = "python3 ~/.claude/scripts/code/phase_start.py"
 # What the send-back text must tell the fork: what it missed, and where to find the review step.
-REASON_PHRASES = ("ran no review of it and wrote no stop", "step 5 of the /code skill", "review_driver.py",
-                  "stop.md", "code_wait.py agent", "still running")
+REASON_PHRASES = ("ran no review of it and wrote no stop", "step 4 of the /code skill", "code_phase.py",
+                  "stop.md", "after-coder", "Still working")
 STOP_FILE_PATH = "/tmp/repo/.git/code-phase/stop.md"
 
 
@@ -28,6 +28,12 @@ def tool_record(name, tool_input):
 
 def bash_record(command):
     return tool_record("Bash", {"command": command})
+
+
+def bash_records(command, output):
+    """A Bash call and the result the harness records for it."""
+    result = {"type": "tool_result", "tool_use_id": "toolu_1", "content": output}
+    return [bash_record(command), {"type": "user", "message": {"role": "user", "content": [result]}}]
 
 
 def coder_record(subagent_type="coder"):

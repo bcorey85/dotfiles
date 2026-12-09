@@ -19,6 +19,7 @@ AGENT_MESSAGE = re.compile(r"<agent-message\s+from=\"([\w-]+)\">(.*?)(?=</agent-
 # A task notification's tool_use_id, and its result when it carries one: a killed dispatch reports with none.
 NOTIFICATION = re.compile(r"<tool-use-id>\s*([\w-]+)\s*</tool-use-id>(?:(?:(?!</task-notification>).)*?"
                           r"<result>((?:(?!</task-notification>).)*?)</result>)?", re.S)
+NOTIFIED_OUTPUT = re.compile(r"<tool-use-id>\s*([\w-]+)\s*</tool-use-id>\s*<output-file>\s*([^<]+?)\s*</output-file>")
 # A task notification's task id. For an agent it is the agent id, and a notification for an agent that died (killed,
 # rate-limited or errored) can carry it with no tool_use_id.
 NOTIFIED_TASK = re.compile(r"<task-notification>\s*<task-id>\s*([\w-]+)\s*</task-id>")
@@ -26,6 +27,24 @@ NOTIFIED_TASK = re.compile(r"<task-notification>\s*<task-id>\s*([\w-]+)\s*</task
 
 def text_of(content):
     return " ".join(block_texts(content))
+
+
+def notification_carrier(record):
+    """The text a record can deliver a task notification in: a user record's text, and an attachment's prompt."""
+    user_text = ""
+    if record.get("type") == "user":
+        texts = record_texts(record)
+        user_text = " ".join(texts)
+    attachment = record.get("attachment")
+    prompt = ""
+    if isinstance(attachment, dict):
+        prompt = str(attachment.get("prompt") or "")
+    return user_text + " " + prompt
+
+
+def notified_output_files(carrier):
+    """The (tool_use_id, output file) of each task notification in `carrier` that names an output file."""
+    return NOTIFIED_OUTPUT.findall(carrier)
 
 
 def background_fork_id(tool_use_result):
@@ -83,8 +102,7 @@ class LoopTranscript:
 
     def read_record(self, n, rec):
         content = (rec.get("message") or {}).get("content")
-        carrier = text_of(content) if rec.get("type") == "user" else ""
-        carrier += " " + str((rec.get("attachment") or {}).get("prompt") or "")
+        carrier = notification_carrier(rec)
         self.read_reports(n, carrier)
 
         if not script_utils.makes_own_calls(rec):

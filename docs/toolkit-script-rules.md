@@ -32,7 +32,7 @@ These rules apply to every script under `claude/.claude/scripts/` and `claude/.c
 
 ## Telemetry rows
 
-- Write a telemetry row through `telemetry/ledger-write`, which appends it to the local jsonl file of its type. A telemetry write never blocks a skill, agent or script.
+- Write a telemetry row through `telemetry/append-jsonl-row`, which appends it to the local jsonl file of its type. A telemetry write never blocks a skill, agent or script.
 
 ## Changes during a run
 

@@ -49,7 +49,7 @@
 #       taken is a reader talking past the owner, and the ratio is the number to
 #       read, not the count.
 #
-# Every value is sent as a JSON string to `ledger-write spec_run`, which types it, adds the
+# Every value is sent as a JSON string to `append-jsonl-row spec_run`, which types it, adds the
 # date, repo and session, appends the row, slug included, to ~/.claude/spec-runs.jsonl and
 # prints one stderr line. date, schema_version, repo and out are accepted and never stored.
 set -euo pipefail
@@ -85,4 +85,4 @@ fi
 
 "$script_dir/telemetry_enabled.sh" 2>/dev/null || exit 0
 
-printf '%s\n' "$json" | bash "$script_dir/ledger-write" spec_run
+printf '%s\n' "$json" | bash "$script_dir/append-jsonl-row" spec_run

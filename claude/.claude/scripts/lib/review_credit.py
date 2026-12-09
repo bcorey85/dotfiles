@@ -318,7 +318,7 @@ def write_credit(repo_dir, *, base_ref=None, by="review", target=None, review=No
             if not (row.get("base_ref") == stored_base_ref and row.get("fingerprint") == computed.fingerprint)
         ]
         store[computed.top] = [*rows, record][-CREDIT_LIMIT:]
-        script_utils.write_text_atomically(store_path, json.dumps(store, indent=2, sort_keys=True) + "\n")
+        script_utils.write_json_atomically(store_path, store, sort_keys=True)
     return record
 
 

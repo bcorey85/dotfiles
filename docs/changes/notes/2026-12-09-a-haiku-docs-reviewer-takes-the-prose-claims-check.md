@@ -16,9 +16,10 @@ asked: "2026-12-09: the user ruled to move the prose-claims check to a Haiku age
 ## Change
 
 - `agents/docs-reviewer.md` (new, `model: haiku`, tools Bash, Read, Grep): its duty is the prose-claims paragraph moved word for word from the code reviewer's Step 2. Findings grade by the severity core with the code pack and carry class `docs`, so the driver's schema, review_core and the finding loggers read them unchanged.
-- `agents/code-reviewer.md`: the prose-claims paragraph and the lens-list entry are gone. The Step 3 Comments bullet (comment bloat) stays with Opus.
+- `agents/code-reviewer.md`: the prose-claims paragraph is gone, and the role line names docs-reviewer as the owner of prose claims. The Step 3 Comments bullet (comment bloat) stays with Opus.
 - `review_core.select_reviewers`: every review outside phase scope adds `docs-reviewer` after the code reviewers, each round. Phase reviews still run the test-reviewer alone.
 - `/peer-review` step 4 dispatches `docs-reviewer` beside `code-reviewer`, so a peer review still checks prose claims.
+- `opencode/.config/opencode/agents/docs-reviewer.md` (new): the opencode port, with opencode frontmatter and the same body, so opencode's `/peer-review` finds the agent.
 - `log-review-finding` lists `docs-reviewer` as a gate name, refuses a deferred source-less docs-reviewer fix row at phase or standalone scope as it does for code-reviewer, the README names it in the close-branch loop.
 
 ## Evidence

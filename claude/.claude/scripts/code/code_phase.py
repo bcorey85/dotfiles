@@ -10,17 +10,17 @@ Run both from the repo root.
 gate_commands.py, and runs coder_packet.py (no packet with `-` as the plan). Records the phase in
 `<run folder>/phase.json` and prints the phase base, the route line, then the packet between markers.
 
-`after-coder`: waits on the coder and prints its report once, with its plan-impact line (code_wait.py), runs
-`coder_gate.py finish`, starts the review driver with the phase's base, plan and phase plus the flags after `--`
-(`--notes-file` added when `<run folder>/run-notes.txt` exists), waits on it, and routes its result. On a clean
-`done` it runs phase_change_file.py and ticks the phase. `-` as the agent id skips the coder wait and the gate: a
-resume that only reruns the review. The coder and gate waits end at code_wait.WAIT_SECONDS; the review wait
-blocks until the driver ends, up to REVIEW_WAIT_SECONDS. While work runs past those it prints `Still working` and the
-command to run again. Progress is kept in `<run folder>/after-coder.json`, so a call with
-the same agent id and flags goes on where the last one stopped; a new agent id starts over. New flags with the same
-agent id start over before its coder stage is done, and are refused after it. With `-`,
-every call that names flags starts a new review, keeping the earlier call's flags. After `TICKED`, a call that goes on
-with the saved progress, not one that starts over, only prints `TICKED` again.
+`after-coder`: waits on the coder and prints its report once, with its plan-impact line (code_wait.py), settles its
+open questions (a read-only ruler call, rulings in `<run folder>/coder-questions.json`), runs `coder_gate.py finish`,
+starts the review driver with the phase's base, plan and phase plus the flags after `--` (`--notes-file` added when
+`<run folder>/run-notes.txt` exists), waits on it, and routes its result. On a clean `done` it runs
+phase_change_file.py and ticks the phase. `-` as the agent id skips the coder wait and the gate: a resume that only
+reruns the review. The coder and gate waits end at code_wait.WAIT_SECONDS; the review wait blocks until the driver
+ends, up to REVIEW_WAIT_SECONDS. While work runs past those it prints `Still working` and the command to run again.
+Progress is kept in `<run folder>/after-coder.json`, so a call with the same agent id and flags goes on where the last
+one stopped; a new agent id starts over. New flags with the same agent id start over before its coder stage is done,
+and are refused after it. With `-`, every call that names flags starts a new review, keeping the earlier call's flags.
+After `TICKED`, a call that goes on with the saved progress, not one that starts over, only prints `TICKED` again.
 
 Each call prints one route line, last except for `start`'s packet: `NEXT: <step>`, `STOP: <reason>`,
 `TICKED: <phase>` or `Still working`. A refused plan impact ends on code_wait.py's `PLAN-IMPACT-REFUSED:` lines
@@ -30,20 +30,25 @@ import json
 import os
 import pathlib
 import shlex
+import subprocess
 import sys
 import time
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / "lib"), str(SCRIPTS_DIR / "code"), str(SCRIPTS_DIR / "review")]
 import code_wait
+import coder_report
+import harness_call
 import review_core
+import review_loop_plan
 import script_utils
 from code_run_names import AFTER_CODER_VERB, DRIVER_FLAGS_MARK, PHASE_START_VERB, REVIEW_RUNS_LINE
 from plan_format import SPEC_FILE_NAME
-from review_driver import CREDIT_RECORDED
+from review_driver import CREDIT_RECORDED, model_for_role
 from review_scope_names import SCOPE_PHASE
 
 CODE_DIR = pathlib.Path(__file__).resolve().parent
+AGENTS_DIR = SCRIPTS_DIR.parent / "agents"
 NO_PLAN = "-"
 NO_AGENT = "-"
 START_FLAGS = ("--new-run", "--resume")
@@ -56,6 +61,7 @@ REVIEW_FLAGS = ("--harness", "claude", "--full-check", "--max-rounds", "2", "--r
 # before the call deadline.
 GATE_MIN_SECONDS = 60
 STAGE_CODER = "coder"
+STAGE_QUESTIONS = "questions"
 STAGE_GATE = "gate"
 STAGE_REVIEW = "review"
 STAGE_RESULT = "result"
@@ -68,6 +74,34 @@ REVIEW_WAIT_SECONDS = 3 * 3600
 PACKET_BEGIN = "-----BEGIN PACKET-----"
 PACKET_END = "-----END PACKET-----"
 LISTED_FINDINGS = ("fixed", "skipped", "advisory", "rejected")
+QUESTIONS_FILE = "coder-questions.json"
+QUESTION_SETTLED = "settled"
+QUESTION_FOR_USER = "user"
+RULER_TOOLS = "Read,Glob,Grep"
+RULER_TIMEOUT_SECONDS = 10 * 60
+RULER_MAX_TRIES = 2
+RULINGS_SCHEMA = {
+    "type": "object",
+    "required": ["rulings"],
+    "additionalProperties": False,
+    "properties": {
+        "rulings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["number", "decision", "answer", "source", "needs_edit"],
+                "additionalProperties": False,
+                "properties": {
+                    "number": {"type": "integer", "minimum": 1},
+                    "decision": {"type": "string", "enum": [QUESTION_SETTLED, QUESTION_FOR_USER]},
+                    "answer": {"type": "string"},
+                    "source": {"type": "string"},
+                    "needs_edit": {"type": "boolean"},
+                },
+            },
+        },
+    },
+}
 
 
 class UsageError(Exception):
@@ -309,6 +343,131 @@ def wait_coder(agent_id, progress, deadline):
     if outcome.impact == code_wait.IMPACT_STOP:
         print("STOP: the coder's plan impact is not in the fixed form after one ask.")
         return False
+    progress["questions"] = coder_report.open_questions(outcome.report)
+    progress["stage"] = STAGE_QUESTIONS
+    return True
+
+
+def question_for_user(question, why):
+    return {"question": question, "decision": QUESTION_FOR_USER, "answer": why, "source": "", "needs_edit": False}
+
+
+def question_ruling(question, raw):
+    """The saved ruling of one question from the ruler's raw item; a malformed item leaves the question to the user."""
+    if not isinstance(raw, dict) or raw.get("decision") not in (QUESTION_SETTLED, QUESTION_FOR_USER):
+        return question_for_user(question, "the ruler gave no ruling for this question")
+    return {
+        "question": question,
+        "decision": raw["decision"],
+        "answer": str(raw.get("answer") or ""),
+        "source": str(raw.get("source") or ""),
+        "needs_edit": raw["decision"] == QUESTION_SETTLED and raw.get("needs_edit") is True,
+    }
+
+
+def questions_for_user(questions, why):
+    return [question_for_user(question, why) for question in questions]
+
+
+class RulerError(Exception):
+    """The ruler call timed out or failed; the message says why."""
+
+
+def rule_questions(repo, plan, questions, model=None, timeout=RULER_TIMEOUT_SECONDS):
+    """One ruling per question, in order. Raises RulerError when the ruler call times out or fails."""
+    sources = review_loop_plan.domain_sources(repo, plan)
+    prompt = review_loop_plan.coder_questions_prompt(questions, sources)
+    schema_json = json.dumps(RULINGS_SCHEMA, separators=(",", ":"))
+    try:
+        reply = harness_call.invoke_harness("claude", repo, prompt, schema_json=schema_json, model=model,
+                                            tools=RULER_TOOLS, read_only=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        # The error's own text holds the whole command, prompt included.
+        raise RulerError(f"the ruler call timed out after {error.timeout:.0f} s") from error
+    except (RuntimeError, OSError, ValueError) as error:
+        raise RulerError(f"the ruler call failed: {error}") from error
+    items = reply.get("rulings") if isinstance(reply, dict) else None
+    by_number = {}
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and isinstance(item.get("number"), int):
+            by_number[item["number"]] = item
+    return [question_ruling(question, by_number.get(number)) for number, question in enumerate(questions, 1)]
+
+
+def saved_question_rulings(folder):
+    saved = read_json(pathlib.Path(folder) / QUESTIONS_FILE)
+    return saved if isinstance(saved, list) else []
+
+
+def unruled_questions(folder, agent_id, questions):
+    """The questions no saved ruling of this coder answers yet, so its repeat report is not ruled twice."""
+    saved = saved_question_rulings(folder)
+    ruled = {item.get("question") for item in saved if item.get("agent_id") == agent_id}
+    return [question for question in questions if question not in ruled]
+
+
+def save_question_rulings(folder, agent_id, rulings):
+    saved = saved_question_rulings(folder)
+    saved += [{"agent_id": agent_id, **ruling} for ruling in rulings]
+    script_utils.write_json_atomically(pathlib.Path(folder) / QUESTIONS_FILE, saved)
+
+
+def question_ruling_lines(rulings):
+    """The settled and for-the-user lines the code-fork routes on; empty groups print nothing."""
+    settled = [r for r in rulings if r["decision"] == QUESTION_SETTLED]
+    for_user = [r for r in rulings if r["decision"] == QUESTION_FOR_USER]
+    lines = []
+    if settled:
+        lines.append(f"CODER QUESTIONS SETTLED ({QUESTIONS_FILE}):")
+        lines += [f"- {r['question']} — {r['answer']} ({r['source']})" for r in settled]
+    if for_user:
+        lines.append("CODER QUESTIONS FOR THE USER:")
+        lines += [question_for_user_line(r) for r in for_user]
+    return lines
+
+
+def question_for_user_line(ruling):
+    if not ruling["answer"]:
+        return f"- {ruling['question']}"
+    return f"- {ruling['question']} ({ruling['answer']})"
+
+
+def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadline):
+    """Whether the coder's questions are settled and the gate may run. Rules each question no earlier report of this
+    coder asked, saves the rulings and prints them; sends the coder back when a settled answer calls for an edit."""
+    questions = unruled_questions(folder, agent_id, progress.get("questions", []))
+    if not questions:
+        progress.pop("questions", None)
+        progress["stage"] = STAGE_GATE
+        return True
+    seconds_left = deadline - time.monotonic()
+    if seconds_left < GATE_MIN_SECONDS:
+        print(f"NEXT: run `{after_coder_command(agent_id)}` again: it settles the coder's questions, then runs the "
+              "coder gate and the review.")
+        return False
+    plan = None if phase_record["plan"] == NO_PLAN else phase_record["plan"]
+    model = model_for_role("coder", {"agents_dir": AGENTS_DIR})
+    try:
+        rulings = rule_questions(repo, plan, questions, model=model)
+    except RulerError as error:
+        error_text = script_utils.one_line(error, None)
+        tries = progress.get("ruler_tries", 0) + 1
+        if tries < RULER_MAX_TRIES:
+            progress["ruler_tries"] = tries
+            print(f"The ruler failed ({error_text}).")
+            print(f"NEXT: run `{after_coder_command(agent_id)}` again to retry it.")
+            return False
+        rulings = questions_for_user(questions, error_text)
+    progress.pop("questions")
+    progress.pop("ruler_tries", None)
+    save_question_rulings(folder, agent_id, rulings)
+    for line in question_ruling_lines(rulings):
+        print(line)
+    if any(ruling["needs_edit"] for ruling in rulings):
+        progress["stage"] = STAGE_CODER
+        print(f"NEXT: SendMessage agent {agent_id} each settled answer above that calls for an edit, and ask it to "
+              f"make the edit and report again, then run `{after_coder_command(agent_id)}` again.")
+        return False
     progress["stage"] = STAGE_GATE
     return True
 
@@ -398,18 +557,29 @@ def after_coder(repo, words):
         save_progress(folder, progress)
 
 
-def advance(repo, agent_id, progress, phase_record, folder, deadline):
+def coder_stages(repo, agent_id, progress, phase_record, folder, deadline):
+    """Whether the coder, question and gate stages are done, so the review may run."""
     if progress["stage"] == STAGE_CODER:
         if not wait_coder(agent_id, progress, deadline):
-            return 0
+            return False
+        save_progress(folder, progress)
+    if progress["stage"] == STAGE_QUESTIONS:
+        if not settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadline):
+            return False
         save_progress(folder, progress)
     if progress["stage"] == STAGE_GATE:
         if deadline - time.monotonic() < GATE_MIN_SECONDS:
             print(f"NEXT: run `{after_coder_command(agent_id)}` again: it runs the coder gate and the review.")
-            return 0
+            return False
         if not finish_coder_gate(repo, agent_id, progress):
-            return 0
+            return False
         save_progress(folder, progress)
+    return True
+
+
+def advance(repo, agent_id, progress, phase_record, folder, deadline):
+    if not coder_stages(repo, agent_id, progress, phase_record, folder, deadline):
+        return 0
     if progress["stage"] == STAGE_REVIEW and not wait_on_review(repo, progress, phase_record, folder):
         print(f"{STILL_WORKING} The review runs. Run `{after_coder_command(agent_id)}` again.")
         return 0

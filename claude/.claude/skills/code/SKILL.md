@@ -96,6 +96,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    - Moved to the background (the review wait blocks until the review ends) → wait for its exit notice, then route on its output.
    - `NEXT:` → do the step it names, then run the command it names.
    - `PLAN-IMPACT-REFUSED:` lines → do what their last line says. `PLAN-IMPACT-RECORDS: <json>` → put each record on the phase-end list.
+   - `CODER QUESTIONS SETTLED` → list each under the phase-end block's `Coder questions settled`; never put one to the user. `CODER QUESTIONS FOR THE USER` → list each under `Questions for you` in the stop or the phase-end block.
    - `STOP:` → STOP. For review asks, put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself. For other stops, report the digest it printed; the phase is not done.
    - `TICKED:` → report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, and go to the phase end.
 

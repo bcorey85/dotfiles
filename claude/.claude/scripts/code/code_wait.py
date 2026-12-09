@@ -380,10 +380,11 @@ def print_still_working(agent_id, printed):
 
 
 class AgentReport(NamedTuple):
-    """A finished agent's new report: the lines to print, and the plan-impact outcome (an IMPACT_* constant, None for
-    an agent that is not a coder; IMPACT_NO_REPORT for any agent that left no report)."""
+    """A finished agent's new report: the lines to print, the plan-impact outcome (an IMPACT_* constant, None for
+    an agent that is not a coder; IMPACT_NO_REPORT for any agent that left no report), and the report's text."""
     lines: list
     impact: str | None
+    report: str = ""
 
 
 def agent_report(agent_id, seconds=WAIT_SECONDS, wait_command=None):
@@ -405,7 +406,7 @@ def agent_report(agent_id, seconds=WAIT_SECONDS, wait_command=None):
         impact_lines, asked, impact = plan_impact_lines(agent_id, transcript, report, asked, wait_command)
         lines += impact_lines
     record_printed_report(agent_id, report_line(read), asked)
-    return AgentReport(lines, impact)
+    return AgentReport(lines, impact, report)
 
 
 def wait_agent(agent_id):

@@ -11,7 +11,7 @@ evidence: ["rule meter"]
 watches: []
 test: ""
 proof: ["2026-12-08-a-fix-pass-scope-rule-keeps-the-coder-off-finding"]
-unmeasured: "The undo-a-coder-fix and repo-docs-rule clauses had no scenario of their own; FS03 moved 8/9 against 5/9, a weak gap. Opus fix coders were not run."
+unmeasured: "The undo-what-the-brief-asks and repo-docs-rule clauses had no scenario of their own; FS03 moved 8/9 against 5/9, a weak gap. Opus fix coders were not run."
 ---
 
 ## Change

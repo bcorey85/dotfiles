@@ -1,6 +1,6 @@
 # Lane: review — the review flywheel
 
-Analyze the flywheel from five logs. Before you count a log, read its writer's usage header for the fields, and get its file from `~/.claude/scripts/telemetry/ledger-write --local-path <type>`.
+Analyze the flywheel from five logs. Before you count a log, read its writer's usage header for the fields, and get its file from `~/.claude/scripts/telemetry/append-jsonl-row --local-path <type>`.
 
 - **Catches**: `review_metrics`, by `~/.claude/skills/review/log-review-metrics`. Never report `comment_noise`, nor `class_closed` or `fixed_classes` on rows dated before 2026-09-01.
 - **Per-finding rows**: `review_run` and `review_finding`, by `~/.claude/skills/review/log-review-finding`. Keep only the newest row (latest `date`) per `finding_id` before any count.

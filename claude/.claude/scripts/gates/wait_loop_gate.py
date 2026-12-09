@@ -12,7 +12,7 @@ six shapes, only when the payload shows a subagent (agent_type or agent_id is se
   5. any background job from review-loop or code-fork (run_in_background, a lone &, nohup, setsid, detach, disown): it
      ends its turn waiting on jobs whose results never come back. A code-fork payload with no agent_id is the main
      session's `--agent code-fork` seat and stays exempt. A code-fork runs review_driver.py through
-     `code_wait.py review`, a foreground call this gate passes
+     `code_phase.py after-coder` (/code) or `code_wait.py review` (/fix), foreground calls this gate passes
   6. pkill, killall, and kill with any target that is not a literal pid or `$!` (a job spec, a variable, a
      substitution, a process group, or targets fed by xargs). Only agent_id marks a subagent here: agent_type alone
      is the main session's `--agent` seat.
@@ -30,7 +30,13 @@ sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import tool_call_flags
 from agent_names import FORK_AGENT_TYPE, REVIEW_LOOP_AGENT_TYPE
-from code_run_names import REVIEW_DRIVER_SCRIPT, REVIEW_START_ARGS, WAIT_SCRIPT
+from code_run_names import (
+    AFTER_CODER_VERB,
+    PHASE_SCRIPT,
+    REVIEW_DRIVER_SCRIPT,
+    REVIEW_START_ARGS,
+    WAIT_SCRIPT,
+)
 from harness_limits import BACKGROUND_AFTER_SECONDS
 from shell_command import resolved_command_words, step_words, wrapper_chain
 from shell_statements import clean, shell_code, statements
@@ -62,15 +68,17 @@ FOREGROUND_LIMIT_TEXT = (f"Each foreground call must finish within {BACKGROUND_A
                          "harness moves a longer call to the background. Split a longer job into steps that each "
                          "fit, for example by running tests by name.")
 REVIEW_WAIT_SCRIPT = os.path.join(os.path.dirname(_SCRIPT_DIR), "code", WAIT_SCRIPT)
-DETACH_WORDS = ("nohup", "setsid", "detach", "disown")
+PHASE_SCRIPT_PATH = os.path.join(os.path.dirname(_SCRIPT_DIR), "code", PHASE_SCRIPT)
+DETACH_WORDS = ("nohup","setsid", "detach", "disown")
 DETACH_WORDS_TEXT = ", ".join(DETACH_WORDS[:-1]) + " or " + DETACH_WORDS[-1]
 BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A background job's result does not come back "
                      "to this loop, so it waits for nothing. Run the same command without run_in_background, a "
                      f"trailing &, {DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
 CODE_FORK_BACKGROUND_REASON = ("A background job ends the fork's turn, which hands back before the phase ends. Run "
                                "the command in the foreground: no run_in_background, trailing &, "
-                               f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT} For {REVIEW_DRIVER_SCRIPT}, run "
-                               f"`python3 {REVIEW_WAIT_SCRIPT} {REVIEW_START_ARGS}`: it starts the driver detached "
+                               f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT} For {REVIEW_DRIVER_SCRIPT} in /code, "
+                               f"run `python3 {PHASE_SCRIPT_PATH} {AFTER_CODER_VERB} <agentId>`; in /fix, run "
+                               f"`python3 {REVIEW_WAIT_SCRIPT} {REVIEW_START_ARGS}`. Each starts the driver detached "
                                "and waits.")
 BACKGROUND_REASONS = {REVIEW_LOOP_AGENT_TYPE: BACKGROUND_REASON, FORK_AGENT_TYPE: CODE_FORK_BACKGROUND_REASON}
 # A lone & that sends a job to the background; &&, |&, 2>&1 and &> are not one.

@@ -45,7 +45,8 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 - A session's code-fork launches with their plan paths, and whether a code-fork still runs: `lib/code_fork_runs.py` (`code_forks`, `plan_path`, `fork_is_running`); when a session's process started: `lib/session_registry.py` `process_start_epoch`; the background forked Skill result: `lib/loop_transcript.py` `background_fork_id`.
 - Whether a transcript stops on an API error, and which record: `lib/script_utils.py` (`last_api_error`, `ends_on_api_error`, `TRANSCRIPT_UNREADABLE`); the error's kind and resume time: `lib/api_error_stop.py` (`error_reason`, `resume_epoch`, `LOGIN_WORDS`); an agent's transcript: `herdr_agents.herdr_agent_transcript`.
 - A transcript timestamp as epoch seconds: `lib/transcript_time.py` `epoch_of_timestamp`, standard library and `lib/iso_time.py` only.
-- Which `code_wait.py review` call starts the review driver, and the start form a message shows: `lib/code_run_names.py` (`review_start_flags`, `REVIEW_START_ARGS`, `DRIVER_FLAGS_MARK`); whether a command starts a review: `lib/fork_review.py` `starts_review`.
+- Which `code_wait.py review` call starts the review driver, the start form a message shows, and `code_phase.py`'s verbs: `lib/code_run_names.py` (`review_start_flags`, `REVIEW_START_ARGS`, `DRIVER_FLAGS_MARK`, `PHASE_SCRIPT`, `PHASE_START_VERB`, `AFTER_CODER_VERB`); whether a command starts a review: `lib/fork_review.py` `starts_review` (an `after-coder` call counts only when its output holds `REVIEW_RUNS_LINE`).
+- /code's phase handoff (phase start, coder gate, packet, coder wait, review start and wait, result route, tick): `code/code_phase.py`, over `code/code_wait.py` `agent_report` and the review start and wait functions there.
 - Stop file names (`stop.md`, `review-stop.md`): `lib/stop_file_names.py`, which imports nothing. The Write gate loads it on every code-fork Write in a run folder.
 - The agent type names the gates key on (`FORK_AGENT_TYPE`, `REVIEW_LOOP_AGENT_TYPE`): `lib/agent_names.py`, which imports nothing.
 - The harness's foreground limit on a Bash call (`BACKGROUND_AFTER_SECONDS`) and the size in UTF-8 bytes above which it stores a Bash result (`BASH_RESULT_BYTES`): `lib/harness_limits.py`, which imports nothing.
@@ -85,5 +86,5 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 
 - Never swallow an exception in a hook. Report it on stderr or in the hook's deny or stop message, and name the gate.
 - A gate picks fail-open or fail-closed on purpose, and says which in a comment.
-- A command writes its state in one atomic step (`write_text_atomically`), once per run.
+- A command writes its state in one atomic step (`write_text_atomically`), once per run. Exception: a checkpoint a later call resumes from is written atomically once per completed stage.
 - Put tests for a script under `tests/scripts/`, with paths from `tests/scripts/toolkit_paths.py`.

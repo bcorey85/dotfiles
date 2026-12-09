@@ -1,0 +1,328 @@
+"""Walks of code_phase.py: the verbs the /code fork runs, with stub step scripts and a stub review driver."""
+import contextlib
+import io
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import toolkit_paths
+
+sys.path[:0] = [str(toolkit_paths.LIB_DIR), str(toolkit_paths.CODE_DIR)]
+import code_phase  # noqa: E402
+import code_wait  # noqa: E402
+import script_core  # noqa: E402
+
+REAL_AGENT_REPORT = code_wait.agent_report
+AGENT_ID = "a1817e9d1060d81ea"
+BASE = "abc123"
+DONE = {"action": "done", "credit": code_phase.CREDIT_RECORDED}
+ASK = {"action": "ask", "asks": [{"id": "f1", "file": "x.py", "line": 3, "title": "pick one"}]}
+# A review_driver.py stand-in: records its flags and prints the result file beside it.
+STUB_DRIVER = """import json, pathlib, sys
+here = pathlib.Path(__file__).parent
+state_file = pathlib.Path(sys.argv[sys.argv.index("--state") + 1])
+(state_file.parent / "pid").write_text("0")
+with open(here / "starts", "a") as starts:
+    starts.write(json.dumps(sys.argv[1:]) + "\\n")
+results = json.loads((here / "results").read_text())
+print(json.dumps(results.pop(0)))
+(here / "results").write_text(json.dumps(results))
+"""
+
+
+class CodePhaseTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name).resolve()
+        self.repo = self.root / "repo"
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        self.plan = self.root / "spec.md"
+        driver = self.root / "review_driver.py"
+        driver.write_text(STUB_DRIVER)
+        self.step_calls = []
+        self.step_args = {}
+        self.step_codes = {}
+        previous_folder = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, previous_folder)
+        report = code_wait.AgentReport(["The coder's report."], code_wait.IMPACT_RECORDS)
+        self.agent_report = self.patch(code_wait, "agent_report", mock.Mock(return_value=report))
+        self.patch(code_phase, "run_script", self.run_step)
+        self.patch(code_wait, "REVIEW_DRIVER", driver)
+        self.patch(code_wait, "POLL_SECONDS", 0.05)
+
+    def patch(self, target, name, value):
+        patcher = mock.patch.object(target, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return value
+
+    def run_step(self, name, args, repo):
+        step = f"{name} {args[0]}" if name in ("coder_gate.py", "plan_edit.py") else name
+        self.step_calls.append(step)
+        self.step_args[step] = list(args)
+        outputs = {"phase_start.py": f"{BASE}\n", "gate_commands.py": "pytest x\n", "coder_packet.py": "packet\n"}
+        return script_core.ProcessResult(self.step_codes.get(step, 0), outputs.get(name, ""), "")
+
+    def code_phase(self, *words):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code_phase.main(["code_phase.py", *words])
+        return output.getvalue()
+
+    def start(self):
+        return self.code_phase("start", str(self.plan), "2")
+
+    def review_results(self, *results):
+        (self.root / "results").write_text(json.dumps(results))
+
+    def driver_starts(self):
+        starts = self.root / "starts"
+        if not starts.exists():
+            return []
+        return [json.loads(line) for line in starts.read_text().splitlines()]
+
+    def test_a_clean_phase_reviews_with_the_phase_s_flags_and_ticks(self):
+        self.review_results(DONE)
+        self.start()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("TICKED: Phase 2", output)
+        self.assertIn(code_phase.REVIEW_RUNS_LINE, output)
+        self.assertIn("plan_edit.py tick", self.step_calls)
+        flags = self.driver_starts()[0]
+        for name, value in (("--base", BASE), ("--plan", str(self.plan)), ("--phase", "2"), ("--lane", "eng-spec")):
+            self.assertEqual(value, flags[flags.index(name) + 1])
+
+    def test_a_failed_gate_set_stops_the_start(self):
+        self.step_codes["coder_gate.py set"] = 1
+
+        output = self.start()
+
+        self.assertIn("STOP:", output)
+        self.assertNotIn("NEXT:", output)
+
+    def test_a_failed_coder_gate_starts_no_review(self):
+        self.step_codes["coder_gate.py finish"] = 1
+        self.start()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("NEXT: SendMessage", output)
+        self.assertNotIn(code_phase.REVIEW_RUNS_LINE, output)
+        self.assertEqual([], self.driver_starts())
+
+        self.step_codes.clear()
+        self.step_calls.clear()
+        self.review_results(DONE)
+        self.code_phase("after-coder", AGENT_ID)
+
+        self.assertEqual(2, self.agent_report.call_count)
+        self.assertIn("coder_gate.py finish", self.step_calls)
+
+    def test_new_flags_after_the_coder_stage_are_refused(self):
+        self.review_results(ASK)
+        self.start()
+        self.code_phase("after-coder", AGENT_ID)
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            self.code_phase("after-coder", AGENT_ID, "--", "--resume")
+
+        self.assertIn("after-coder - -- --resume", errors.getvalue())
+        self.assertEqual(1, self.agent_report.call_count)
+
+    def real_coder_report(self, *records):
+        """Run the real coder wait on a coder transcript that holds these records."""
+        transcript = self.root / "agent.jsonl"
+        transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
+        transcript.with_suffix(".meta.json").write_text(json.dumps({"agentType": "coder"}))
+        self.patch(code_wait, "agent_report", REAL_AGENT_REPORT)
+        self.patch(code_wait, "new_finished_transcript", lambda agent_id, printed: transcript)
+        self.patch(code_wait, "AGENT_REPORTS_DIR", self.root / "agent-reports")
+        self.patch(code_wait, "SETTLE_SECONDS", 0)
+
+    def test_a_refused_plan_impact_names_after_coder_and_starts_no_review(self):
+        content = [{"type": "text", "text": "Done.\nPLAN-IMPACT: yes"}]
+        self.real_coder_report({"type": "assistant", "message": {"content": content}})
+        self.start()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn(code_wait.PLAN_IMPACT_REFUSED, output)
+        self.assertIn(f"after-coder {AGENT_ID}", output)
+        self.assertNotIn("code_wait.py agent", output)
+        self.assertEqual([], self.driver_starts())
+        self.assertNotIn("coder_gate.py finish", self.step_calls)
+
+    def test_a_coder_with_no_report_is_asked_for_one_before_the_gate(self):
+        self.real_coder_report()
+        self.review_results(DONE)
+        self.start()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("NEXT: read the transcript", output)
+        self.assertNotIn("coder_gate.py finish", self.step_calls)
+        self.assertEqual([], self.driver_starts())
+
+    def test_start_forwards_a_new_run_and_the_gate_evidence(self):
+        self.code_phase("start", str(self.plan), "2", "--new-run", "--gate-evidence", "x")
+
+        self.assertIn("coder_gate.py clear", self.step_calls)
+        self.assertEqual(["--new-run"], self.step_args["phase_start.py"])
+        self.assertEqual(["--gate-evidence", "x"], self.step_args["coder_packet.py"][-2:])
+
+    def test_a_resume_start_keeps_the_gate(self):
+        self.code_phase("start", str(self.plan), "2", "--resume")
+
+        self.assertNotIn("coder_gate.py clear", self.step_calls)
+        self.assertEqual(["--resume"], self.step_args["phase_start.py"])
+
+    def test_a_run_with_no_plan_reviews_in_the_code_lane_and_ends(self):
+        self.review_results(DONE)
+        self.code_phase("start", "-", "1")
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("TICKED:", output)
+        self.assertNotIn("coder_packet.py", self.step_calls)
+        self.assertNotIn("plan_edit.py tick", self.step_calls)
+        flags = self.driver_starts()[0]
+        self.assertNotIn("--plan", flags)
+        self.assertNotIn("--phase", flags)
+        self.assertEqual("code", flags[flags.index("--lane") + 1])
+
+    def test_the_run_notes_reach_the_review(self):
+        self.review_results(DONE)
+        self.start()
+        notes = code_wait.phase_dir(str(self.repo)) / "run-notes.txt"
+        notes.write_text("a ruling\n")
+
+        self.code_phase("after-coder", AGENT_ID)
+
+        flags = self.driver_starts()[0]
+        self.assertEqual(str(notes), flags[flags.index("--notes-file") + 1])
+
+    def test_a_rerun_after_ticked_does_not_tick_again(self):
+        self.review_results(DONE)
+        self.start()
+        self.code_phase("after-coder", AGENT_ID)
+        self.step_calls.clear()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("TICKED: Phase 2", output)
+        self.assertEqual([], self.step_calls)
+
+    def test_the_started_review_is_saved_before_the_wait(self):
+        self.review_results(DONE)
+        self.start()
+        progress_file = code_wait.phase_dir(str(self.repo)) / "after-coder.json"
+        saved = []
+        wait_for_driver = code_wait.wait_for_driver
+
+        def read_progress_then_wait(repo, started, seconds):
+            saved.append(json.loads(progress_file.read_text()))
+            return wait_for_driver(repo, started, seconds)
+
+        with mock.patch.object(code_wait, "wait_for_driver", read_progress_then_wait):
+            self.code_phase("after-coder", AGENT_ID)
+
+        self.assertTrue(saved[0]["review_started"])
+
+    def test_an_older_result_than_the_joined_driver_is_not_ticked(self):
+        self.start()
+        folder = code_wait.phase_dir(str(self.repo))
+        result_file = folder / code_wait.REVIEW_RESULT_FILE
+        result_file.write_text(json.dumps(DONE))
+        os.utime(result_file, (1, 1))
+        (folder / code_wait.PID_FILE).write_text("0")
+        (folder / code_wait.REVIEW_LOG_FILE).write_text("")
+
+        with mock.patch.object(code_wait, "start_or_join_review", return_value=None):
+            output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("STOP:", output)
+        self.assertNotIn("plan_edit.py tick", self.step_calls)
+
+    def test_a_refused_change_file_ticks_only_after_the_rerun_and_reviews_once(self):
+        self.review_results(DONE)
+        self.step_codes["phase_change_file.py"] = 1
+        self.start()
+        first = self.code_phase("after-coder", AGENT_ID)
+        self.assertNotIn("plan_edit.py tick", self.step_calls)
+        self.step_codes.clear()
+
+        second = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("NEXT:", first)
+        self.assertIn("TICKED:", second)
+        self.assertEqual(1, len(self.driver_starts()))
+
+    def test_a_review_still_running_is_joined_by_the_rerun_not_started_again(self):
+        self.review_results(DONE, DONE)
+        self.start()
+        wait_for_driver = code_wait.wait_for_driver
+
+        def report_still_running(repo, started, seconds):
+            wait_for_driver(repo, started, seconds)
+            return False
+
+        with mock.patch.object(code_wait, "wait_for_driver", report_still_running):
+            first = self.code_phase("after-coder", AGENT_ID)
+        second = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("Still working", first)
+        self.assertIn("TICKED:", second)
+        self.assertEqual(1, len(self.driver_starts()))
+
+    def test_each_ask_resume_reruns_the_review_with_the_first_call_s_flags(self):
+        self.review_results(ASK, ASK, DONE)
+        self.start()
+        self.code_phase("after-coder", AGENT_ID, "--", "--fix-model", "haiku")
+
+        asked = self.code_phase("after-coder", "-", "--", "--resume")
+        ticked = self.code_phase("after-coder", "-", "--", "--resume")
+
+        self.assertIn("STOP:", asked)
+        self.assertIn("TICKED:", ticked)
+        starts = self.driver_starts()
+        self.assertEqual(3, len(starts))
+        self.assertIn("--resume", starts[2])
+        self.assertEqual("haiku", starts[2][starts[2].index("--fix-model") + 1])
+
+    def test_a_result_that_does_not_end_the_phase_is_not_ticked(self):
+        stopping = {
+            "ask": ASK,
+            "blocker": {**DONE, "blocker": "x"},
+            "failed check": {**DONE, "failed_check": "x"},
+            "open finding": {**DONE, "open": [{"id": "f1"}]},
+            "no credit": {**DONE, "credit": "not recorded"},
+        }
+        for label, result in stopping.items():
+            with self.subTest(label):
+                self.review_results(result)
+                self.start()
+
+                output = self.code_phase("after-coder", AGENT_ID)
+
+                self.assertIn("STOP:", output)
+                self.assertNotIn("plan_edit.py tick", self.step_calls)
+
+    def test_an_empty_diff_ends_the_phase_with_no_credit(self):
+        self.review_results({"action": "done", "reason": code_phase.review_core.EMPTY_DIFF})
+        self.start()
+
+        self.assertIn("TICKED:", self.code_phase("after-coder", AGENT_ID))
+
+
+if __name__ == "__main__":
+    unittest.main()

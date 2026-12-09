@@ -30,7 +30,7 @@ SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "
                   "repo-name": "tools", "log_agent_usage.py": "telemetry",
                   "log-escape": "telemetry", "log-scan": "telemetry",
                   "log-spec-run": "telemetry", "coder_gate.py": "code", "_kv.sh": "lib",
-                  "ledger-write": "telemetry",
+                  "append-jsonl-row": "telemetry",
                   **dict.fromkeys(toolkit_paths.HOOK_INPUT_LIB_MODULES, "lib"),
                   **dict.fromkeys(toolkit_paths.CODER_GATE_LIB_MODULES, "lib")}
 SCRIPTS = list(SCRIPT_FOLDERS)
@@ -316,7 +316,7 @@ class SwitchTest(unittest.TestCase):
 
     def invalid(self, args):
         """The same arguments with one value the logger itself refuses: a missing guard for log-escape, a kind
-        outside run|finding for log-review-finding (which writes with `ledger-write` and checks no class)."""
+        outside run|finding for log-review-finding (which writes with `append-jsonl-row` and checks no class)."""
         return [argument.replace("kind=finding", "kind=nonsense") for argument in args if argument != "guard=none"]
 
     def test_check_valid_arguments_exit_zero_and_write_nothing_with_switch_on_or_off(self):
@@ -349,7 +349,7 @@ class SwitchTest(unittest.TestCase):
                     self.assertEqual(check_call.stdout, real_call.stdout)
 
     def test_review_finding_writes_an_unknown_class_to_the_local_file_as_given(self):
-        """log-review-finding writes with `ledger-write` and checks no class, so it exits 0 and the
+        """log-review-finding writes with `append-jsonl-row` and checks no class, so it exits 0 and the
         local file stores the value as given; --check refuses nothing for it either."""
         self.turn("on")
         bad_args = self.finding_check_args()

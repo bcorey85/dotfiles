@@ -85,8 +85,8 @@ echo '{CREATED_WORKSPACE}'""")
 
     def run_herdr_worktree(self, cwd, *args, fork_start_timeout="30", base_path=None, watch_seconds=None,
                            lanes_cli=None, session_id=None):
-        env = {key: value for key, value in os.environ.items()
-               if key not in ("TUIOS_SOCKET", "HERDR_WORKTREE_WATCH_SECONDS", "CLAUDE_CODE_SESSION_ID")}
+        env = {key: value for key, value in os.environ.items() if key not in (
+            "TUIOS_SOCKET", "HERDR_WORKTREE_WATCH_SECONDS", "CLAUDE_CODE_SESSION_ID", "MISE_DATA_DIR", "XDG_DATA_HOME")}
         env["HERDR_LANES_CLI"] = str(lanes_cli or LANES_CLI)
         env["HERDR_SESSION_PANE"] = str(SESSION_PANE)
         env["XDG_STATE_HOME"] = str(self.state_home)

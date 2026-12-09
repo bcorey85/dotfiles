@@ -4,7 +4,7 @@ Monthly audit of `~/.claude/skills/`: find skills whose always-loaded descriptio
 
 ## Inputs
 
-1. **Telemetry**: the file `~/.claude/scripts/telemetry/ledger-write --local-path review_scope` prints. `via` is `user` for a typed slash command, `model` for a Skill-tool call and `agent` for a `review-scope` row (read its header). Give each `via`'s newest `ts`; when a `via`'s newest row is over 7 days old, mark the usage flags that read it provisional. If the file is missing or empty, still run the static checks below.
+1. **Telemetry**: the file `~/.claude/scripts/telemetry/append-jsonl-row --local-path review_scope` prints. `via` is `user` for a typed slash command, `model` for a Skill-tool call and `agent` for a `review-scope` row (read its header). Give each `via`'s newest `ts`; when a `via`'s newest row is over 7 days old, mark the usage flags that read it provisional. If the file is missing or empty, still run the static checks below.
 2. **Inventory**: every `~/.claude/skills/*/SKILL.md` — name, description, body line count.
 
 ## Exempt list (never flag)

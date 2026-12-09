@@ -9,7 +9,7 @@ import unittest
 import unittest.mock
 
 import toolkit_paths
-from git_gate_case import GATE, SCRIPT, GateCaseBase
+from git_gate_case import SCRIPT, GateCaseBase
 from merge_fixtures import git, write_and_commit
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
@@ -1061,7 +1061,7 @@ class DirectoryEmptyingGateTest(GateCaseBase):
         self.root = pathlib.Path(tempfile.mkdtemp(dir=str(self.tmp)))
         # The gate never reports a folder under a temp root, and the fixture is under one, so the test empties the
         # temp roots and the fixture reads as an ordinary folder.
-        no_temp_roots = unittest.mock.patch.object(GATE.hook_input, "temp_roots", return_value=[])
+        no_temp_roots = unittest.mock.patch.object(git_discipline_gate.hook_input, "temp_roots", return_value=[])
         no_temp_roots.start()
         self.addCleanup(no_temp_roots.stop)
         # The patch does not reach a gate subprocess, so a sitecustomize on its PYTHONPATH does the same there.

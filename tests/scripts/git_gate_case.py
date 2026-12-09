@@ -1,6 +1,5 @@
 """GateCaseBase, the helpers test_git_discipline_gate.py runs git_discipline_gate.py through."""
 import functools
-import importlib.util
 import json
 import os
 import pathlib
@@ -16,13 +15,12 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 sys.path.insert(0, str(toolkit_paths.GATES_DIR))
 
+import git_discipline_gate
+
+# The in-process gate is always the toolkit's, so a HOOK_SCRIPTS_DIR run uses a subprocess instead,
+# which loads that directory's gate and libs together.
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR")
                       or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
-# The in-process gate reuses the lib modules already imported, so a HOOK_SCRIPTS_DIR run uses a subprocess instead,
-# which loads that directory's gate and libs together.
-_gate_spec = importlib.util.spec_from_file_location("git_discipline_gate_under_test", SCRIPT)
-GATE = importlib.util.module_from_spec(_gate_spec)
-_gate_spec.loader.exec_module(GATE)
 
 
 class GateCaseBase(unittest.TestCase):
@@ -57,7 +55,7 @@ class GateCaseBase(unittest.TestCase):
         """Runs the gate's main() in this process; under HOOK_SCRIPTS_DIR it runs the gate as its own process."""
         if os.environ.get("HOOK_SCRIPTS_DIR"):
             return self.run_raw(stdin, cwd)
-        gate_run = functools.partial(GATE.hook_input.run_gate, GATE.main)
+        gate_run = functools.partial(git_discipline_gate.hook_input.run_gate, git_discipline_gate.main)
         return in_process.run_hook(gate_run, stdin, cwd, self.hook_env(), [str(SCRIPT)])
 
     def run_command(self, command, cwd=None, branch="feature", transcript_path=None, agent_type=None):

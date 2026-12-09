@@ -19,14 +19,14 @@ def process_exit_code(stopped, output):
 def run_hook(run, stdin, cwd, env, args):
     """Calls `run`, a hook's entry point that ends in sys.exit, in this process, with the stdin, cwd and env (in place
     of the whole environment) its own process would get. Returns what subprocess.run would, with `args` as the
-    command."""
+    command; `args` is also the hook's sys.argv."""
     stdin_stream = io.TextIOWrapper(io.BytesIO(stdin.encode("utf-8")), encoding="utf-8")
     stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     stderr = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     start_dir = os.getcwd()
     returncode = 0
     with (unittest.mock.patch.dict(os.environ, env, clear=True),
-          unittest.mock.patch.multiple(sys, stdin=stdin_stream, stdout=stdout, stderr=stderr),
+          unittest.mock.patch.multiple(sys, argv=list(args), stdin=stdin_stream, stdout=stdout, stderr=stderr),
           unittest.mock.patch.object(tempfile, "tempdir", None)):
         os.chdir(cwd)
         try:

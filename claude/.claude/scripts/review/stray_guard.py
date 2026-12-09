@@ -3,7 +3,8 @@
 name, and may add files or lines anywhere. A pass that changes other existing files has those files put back and is
 kept only when the check passes without them; otherwise, or with no check, it is put back whole, so the loop never ends
 on a tree whose kept edits call code the put-back removed. A pass that removes a transaction or a lock is put back
-whole and stops for a person: a suite whose runner wraps each test in a transaction passes with the transaction gone."""
+whole and stops for a person: a suite whose runner wraps each test in a transaction passes with the transaction gone.
+A pass run after HEAD took in a merge or left the run's start commit puts nothing back and stops."""
 
 import os
 import pathlib
@@ -224,18 +225,20 @@ def put_back_strays(state, state_path, strays, check_log, pass_tree):
 
 
 def foreign_head(repo, start_head):
-    """HEAD's commit when HEAD no longer descends from `start_head` or took in a merge since; None when it is
-    `start_head`, when only plain commits followed it, or when the state predates `start_head`."""
+    """HEAD's commit when HEAD no longer descends from `start_head` (no shared history included), took in a merge
+    since, or git cannot tell; None when it is `start_head`, when only plain commits followed it, or when the state
+    predates `start_head`."""
     if not start_head:
         return None
     head = core_git(repo, "rev-parse", "HEAD").strip()
     if head == start_head:
         return None
-    fork_point = core_git(repo, "merge-base", start_head, head).strip()
-    merges = core_git(repo, "rev-list", "--merges", f"{start_head}..{head}").strip()
-    if fork_point == start_head and not merges:
-        return None
-    return head
+    if not script_utils.is_ancestor(repo, start_head, head):
+        return head
+    merges = script_utils.git_output(repo, "rev-list", "--merges", f"{start_head}..{head}")
+    if merges is None or merges.strip():
+        return head
+    return None
 
 
 def guard_pass(state, state_path, allowed_files, check_log=None):

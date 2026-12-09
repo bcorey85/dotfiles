@@ -47,6 +47,12 @@ def read_json_object(file, report_torn=False):
     return found if isinstance(found, dict) else {}
 
 
+def write_json_atomically(file, value, sort_keys=False):
+    """Replace `file` with `value` as indent-2 JSON and a final newline."""
+    text = json.dumps(value, indent=2, sort_keys=sort_keys) + "\n"
+    write_text_atomically(file, text)
+
+
 def _load_json_file(file):
     """(parsed JSON, None) for `file`, or (None, the OSError or ValueError the read or parse raised)."""
     try:

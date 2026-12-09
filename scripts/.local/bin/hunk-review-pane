@@ -4,7 +4,7 @@
 # Runs `hunk diff --watch`: the current branch's uncommitted changes only, the same diff
 # as the `prefix d` popup, on any branch. With --branch (herdr-dev starts it so), the diff
 # is against the branch's merge base, uncommitted work included, the same diff as the
-# `prefix shift+b` popup; the merge base is looked up again on each start of hunk.
+# `prefix shift+b` popup; the merge base is computed again on each start of hunk, and the base ref when the branch changes.
 # When hunk quits with the target `nvim` or `lazygit` in $HUNK_REVIEW_HANDOFF, runs that tool in the repo root and, when it exits, goes
 # back to hunk. A plain quit of hunk ends the loop; the pane drops back to its shell.
 #
@@ -152,13 +152,21 @@ set_untracked_flag() {
     [ -z "$flag" ] || untracked_flag=("$flag")
 }
 
-# Recomputed each pass: a branch switch or a handoff return can move the base.
+# The merge base is recomputed each pass, locally. branch-base may call the network, so its
+# line is looked up again only when the current branch changes.
 base_args=()
+cached_base_branch=
+cached_base_line=
 set_base_args() {
-    local merge_base
+    local merge_base current_branch
     base_args=()
     [ "$branch_review" = true ] || return 0
-    if ! merge_base=$(branch_review_merge_base); then
+    current_branch=$(git branch --show-current 2>/dev/null)
+    if [ -z "$cached_base_line" ] || [ "$current_branch" != "$cached_base_branch" ]; then
+        cached_base_line=$(branch_review_base_line) || cached_base_line=
+        cached_base_branch=$current_branch
+    fi
+    if [ -z "$cached_base_line" ] || ! merge_base=$(branch_review_merge_base_from "$cached_base_line"); then
         echo "hunk-review-pane: no branch base; falling back to the working-tree review" >&2
         return 0
     fi

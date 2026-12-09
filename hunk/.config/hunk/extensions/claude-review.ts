@@ -963,8 +963,11 @@ export default function claudeReview(hunk: HunkApi): void {
 
     // Drop marks whose file is present but no longer hashes the same — the file
     // changed under the mark, so it needs reviewing again.
+    // Only a `hunk diff` review hashes against the diff the marks were made on:
+    // lazygit's pager and `hunk show` patches hash differently and must not prune.
+    const ownsMarks = ownDiffArgs() !== null;
     let pruned = false;
-    for (const file of changeset.files) {
+    for (const file of ownsMarks ? changeset.files : []) {
       if (
         state.viewed[file.path] &&
         state.viewed[file.path] !== patchHash(file)

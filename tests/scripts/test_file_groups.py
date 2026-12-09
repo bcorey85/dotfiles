@@ -1,4 +1,4 @@
-"""Checks for the review feed order in hunk's shared file-groups table: Code, Tests, Index, Migrations."""
+"""Checks for the review feed order in hunk's shared file-groups table: Contracts first, Generated last."""
 import json
 import pathlib
 import shutil
@@ -81,6 +81,74 @@ class GroupedOrderTest(unittest.TestCase):
         paths = ["app/migrations/foo.ts", "tests/test_a.py"]
 
         expected = ["app/migrations/foo.ts", "tests/test_a.py"]
+        self.assertEqual(self.ordered_paths(paths), expected)
+
+    def test_docs_sit_between_tests_and_index(self):
+        paths = ["src/index.ts", "README.md", "docs/guide.rst", "notes.TXT", "tests/test_a.py", "src/a.ts"]
+
+        expected = ["src/a.ts", "tests/test_a.py", "README.md", "notes.TXT", "docs/guide.rst", "src/index.ts"]
+        self.assertEqual(self.ordered_paths(paths), expected)
+
+    def test_markdown_under_tests_stays_tests(self):
+        paths = ["tests/fixtures/expected.md", "CHANGELOG.md"]
+
+        expected = ["tests/fixtures/expected.md", "CHANGELOG.md"]
+        self.assertEqual(self.ordered_paths(paths), expected)
+
+    def test_files_cluster_by_directory_in_first_appearance_order(self):
+        paths = ["src/b/x.ts", "src/a/y.ts", "src/b/z.ts", "top.ts", "src/a/w.ts"]
+
+        expected = ["src/b/x.ts", "src/b/z.ts", "src/a/y.ts", "src/a/w.ts", "top.ts"]
+        self.assertEqual(self.ordered_paths(paths), expected)
+
+    def test_every_group_in_review_order(self):
+        paths = [
+            "package-lock.json",
+            "app/migrations/0001_a.py",
+            "src/index.ts",
+            ".github/workflows/ci.yml",
+            "README.md",
+            "tests/test_a.py",
+            "src/app.scss",
+            "src/a.ts",
+            "api/user.proto",
+        ]
+
+        expected = [
+            "api/user.proto",
+            "src/a.ts",
+            "src/app.scss",
+            "tests/test_a.py",
+            "README.md",
+            ".github/workflows/ci.yml",
+            "src/index.ts",
+            "app/migrations/0001_a.py",
+            "package-lock.json",
+        ]
+        self.assertEqual(self.ordered_paths(paths), expected)
+
+    def test_snapshots_and_lockfiles_are_generated_even_under_tests(self):
+        paths = ["tests/__snapshots__/a.test.ts.snap", "nvim/lazy-lock.json", "uv.lock", "tests/test_a.py"]
+
+        expected = ["tests/test_a.py", "tests/__snapshots__/a.test.ts.snap", "nvim/lazy-lock.json", "uv.lock"]
+        self.assertEqual(self.ordered_paths(paths), expected)
+
+    def test_generated_directory_is_generated(self):
+        paths = ["src/generated/api.ts", "src/a.ts"]
+
+        expected = ["src/a.ts", "src/generated/api.ts"]
+        self.assertEqual(self.ordered_paths(paths), expected)
+
+    def test_requirements_txt_is_config_not_docs(self):
+        paths = ["requirements-dev.txt", "NOTES.txt"]
+
+        expected = ["NOTES.txt", "requirements-dev.txt"]
+        self.assertEqual(self.ordered_paths(paths), expected)
+
+    def test_openapi_yaml_is_contracts_not_config(self):
+        paths = ["config.yaml", "api/openapi.yaml", "Dockerfile"]
+
+        expected = ["api/openapi.yaml", "config.yaml", "Dockerfile"]
         self.assertEqual(self.ordered_paths(paths), expected)
 
     def test_other_fields_pass_through_untouched(self):

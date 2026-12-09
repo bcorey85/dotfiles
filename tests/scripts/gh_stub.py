@@ -70,7 +70,7 @@ PENDING = {"status": "in_progress", "conclusion": None}
 def run_entry(number, outcome, event="push", sha="@COMMIT"):
     """One `gh run list` entry. `sha` defaults to the commit the call asked about."""
     return {"databaseId": number, "headSha": sha, "event": event, "url": f"https://example.invalid/runs/{number}",
-            **outcome}
+            "attempt": 1, **outcome}
 
 
 def listing(*entries):

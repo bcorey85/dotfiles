@@ -54,6 +54,8 @@ SKIPPED_PROBLEM = "the caller skipped the full check"
 # The finished row's `skipped_by` for a run the suites-on-GitHub setting turned off, and the reader's text for it.
 SKIPPED_BY_SETTING = "setting"
 SETTING_SKIPPED_PROBLEM = "the suites-on-GitHub setting skipped the full check"
+# The finished row's result when the repo leaves its full suite to CI and the check ran nothing.
+NOT_RUN_CI = "not run (CI)"
 
 
 def receipts_path(repo):
@@ -238,6 +240,11 @@ def tree_change_problem(repo, finished):
     if notes_tree or finished.get("tree") != current_tree(repo, log):
         return "the work tree changed after the latest full check run"
     return None
+
+
+def defers_to_ci(finished):
+    """True when the finished row of a run (None for a run that never finished) left the full check to CI."""
+    return finished is not None and finished.get("result") == NOT_RUN_CI
 
 
 def receipt_problem(repo, accepts_skipped=False):

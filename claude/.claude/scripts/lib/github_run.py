@@ -5,8 +5,10 @@ this commit". Import it; never wait for that run another way. A run a caller nam
 then waits for the newest push or workflow_dispatch run of the test workflow on that sha. It returns a summary phrase
 for a green run (status completed, conclusion success) and raises GithubRunError for every other state: a failed or
 cancelled run, a run still pending after the timeout, no run at all, a refused push, an unreadable `gh`. A run is never
-assumed green. A `gh run list` that fails on a GitHub 5xx or a network error is tried again after 15, 30 and 60 seconds,
-while the run timeout lasts. MERGE_GATE_RUN_TIMEOUT (seconds) can only lower the two timeouts."""
+assumed green. A run the first read finds finished and not green gets its failed jobs rerun once (`gh run rerun
+--failed`), and the wait goes on for a newer attempt of that run, which must end green. A `gh run list` that fails on
+a GitHub 5xx or a network error is tried again after 15, 30 and 60 seconds, while the run timeout lasts.
+MERGE_GATE_RUN_TIMEOUT (seconds) can only lower the two timeouts."""
 import json
 import math
 import os
@@ -35,7 +37,7 @@ SKIPPED = "skipped"
 # A finished run with one of these conclusions says nothing about the branch.
 NO_VERDICT_CONCLUSIONS = ("cancelled", "neutral", "stale")
 RUN_LIMIT = 20
-RUN_FIELDS = "databaseId,headSha,event,status,conclusion,url"
+RUN_FIELDS = "databaseId,headSha,event,status,conclusion,url,attempt"
 GH_RETRY_SECONDS = (15, 30, 60)
 TRANSIENT_GH_FAILURE = re.compile(r"HTTP 5\d\d|status code:? 5\d\d|connection reset|connection refused|i/o timeout"
                                   r"|TLS handshake timeout|unexpected EOF"
@@ -64,6 +66,7 @@ class Run(NamedTuple):
     status: str
     conclusion: str
     url: str
+    attempt: int
 
 
 class Timeouts(NamedTuple):
@@ -116,7 +119,7 @@ def remote_repo(lane, remote):
 def parse_run(item):
     """A Run from one `gh run list` entry."""
     return Run(number=item["databaseId"], status=item["status"], conclusion=item["conclusion"] or "",
-               url=item["url"])
+               url=item["url"], attempt=item["attempt"])
 
 
 def counted_event_runs(items):
@@ -176,6 +179,14 @@ def dispatch_run(lane, repo, workflow, branch):
                              f"({started.stderr.strip()})", to_user=True)
 
 
+def rerun_failed_jobs(lane, repo, workflow, run):
+    """Rerun the failed jobs of a finished run that is not green; a refusal stops with the run's own conclusion."""
+    rerun = gh_call(lane, "run", "rerun", str(run.number), "--failed", "--repo", repo, check=False)
+    if rerun.returncode != 0:
+        raise GithubRunError(f"the {workflow} run ended {run.conclusion or 'with no conclusion'}: {run.url}; its "
+                             f"failed jobs could not be rerun: {rerun.stderr.strip()}")
+
+
 def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
     """Push the commit, wait for its script-tests run and return the summary phrase of a green one."""
     if not branch:
@@ -189,14 +200,25 @@ def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
 
     waited_from = clock.now()
     dispatched = False
+    first_read = True
+    rerun = None
     while True:
         waited = clock.now() - waited_from
         runs = kept_runs(lane, repo, workflow, sha, clock, waited_from + timeouts.run)
-        if runs and runs[0].status == COMPLETED:
+        replaced = rerun is not None and runs and runs[0].number == rerun.number and runs[0].attempt <= rerun.attempt
+        if runs and runs[0].status == COMPLETED and not replaced:
             if runs[0].conclusion == SUCCESS:
                 return f"{workflow} green on {sha[:7]}"
+            if first_read:
+                rerun = runs[0]
+                rerun_failed_jobs(lane, repo, workflow, rerun)
+                first_read = False
+                waited_from = clock.now()
+                clock.sleep(POLL_SECONDS)
+                continue
             raise GithubRunError(f"the {workflow} run ended {runs[0].conclusion or 'with no conclusion'}: "
                                  f"{runs[0].url}")
+        first_read = False
         if runs and waited >= timeouts.run:
             raise GithubRunError(f"the {workflow} run on {sha[:7]} was still {runs[0].status} after "
                                  f"{int(timeouts.run)} seconds: {runs[0].url}")

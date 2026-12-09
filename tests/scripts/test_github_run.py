@@ -82,7 +82,7 @@ class GithubRunTest(unittest.TestCase):
         self.assertEqual(self.git(self.remote, "rev-parse", "lane"), self.sha)
         self.assertEqual(self.fake.sleeps, [])
         remote_url = self.git(self.lane, "remote", "get-url", "origin")
-        fields = "databaseId,headSha,event,status,conclusion,url"
+        fields = "databaseId,headSha,event,status,conclusion,url,attempt"
         self.assertEqual(self.gh.calls(), [f"run list --repo {remote_url} --workflow script-tests.yml "
                                            f"--commit {self.sha} --json {fields}"])
         self.assertEqual(self.gh.working_folders(), [os.path.realpath(self.lane)])

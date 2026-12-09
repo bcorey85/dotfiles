@@ -13,7 +13,6 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(SCRIPT_DIR), str(SCRIPT_DIR.parent / "lib")]
 import ci_run
 import full_check
-import full_check_base
 import full_check_receipt
 import github_run
 import suite_receipts
@@ -69,7 +68,7 @@ def round_cap_coverage_problem(repo):
         return setting_skip_coverage_problem(repo)
     if problem is not None:
         return f"{NO_PASSED_CHECK}: {problem}"
-    if finished.get("result") == full_check_base.NOT_RUN_CI:
+    if full_check_receipt.defers_to_ci(finished):
         if ci_run.head_tree_runs_reason(repo):
             return NO_PASSED_CHECK
         return None

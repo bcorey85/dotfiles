@@ -1,11 +1,17 @@
 /**
- * grouped-files — reorders the review feed Code, Tests, Index (stable inside a
- * group) and shows the files sidebar under the same headings.
+ * grouped-files — reorders the review feed into review groups (GROUP_RULES.order)
+ * (files cluster by directory inside a group) and shows the files sidebar under
+ * the same headings, one directory row above its files.
  */
 
 import { createElement, useEffect, useRef } from "react";
 
-import { buildGroups, groupedOrder, type Group } from "./lib/file-groups.ts";
+import {
+  buildGroups,
+  groupedOrder,
+  type DirectoryRun,
+  type Group,
+} from "./lib/file-groups.ts";
 
 // Declared locally rather than imported from `hunkdiff/extension`: this file is
 // a single-file extension with no node_modules to resolve that package from.
@@ -64,6 +70,7 @@ interface HunkApi {
 
 const VIEW_ID = "grouped-files";
 const ROW_ID_PREFIX = "grouped-file-row:";
+const FILE_INDENT = "  ";
 
 /** Keeps the end of a path, where the file name is. */
 function fitPath(path: string, width: number): string {
@@ -73,17 +80,26 @@ function fitPath(path: string, width: number): string {
   return `…${path.slice(path.length - (width - 1))}`;
 }
 
-function stateIcon(file: PaneFile, theme: PaneTheme): { icon: string; color: string } {
+function stateIcon(
+  file: PaneFile,
+  theme: PaneTheme,
+): { icon: string; color: string } {
   if (file.isUntracked) return { icon: "?", color: theme.fileUntracked };
   if (file.changeType === "new") return { icon: "A", color: theme.fileNew };
-  if (file.changeType === "deleted") return { icon: "D", color: theme.fileDeleted };
-  if (file.changeType === "rename-pure" || file.changeType === "rename-changed") {
+  if (file.changeType === "deleted")
+    return { icon: "D", color: theme.fileDeleted };
+  if (
+    file.changeType === "rename-pure" ||
+    file.changeType === "rename-changed"
+  ) {
     return { icon: "R", color: theme.fileRenamed };
   }
   return { icon: "M", color: theme.fileModified };
 }
 
-function statTexts(file: PaneFile): { text: string; kind: "added" | "removed" }[] {
+function statTexts(
+  file: PaneFile,
+): { text: string; kind: "added" | "removed" }[] {
   const stats: { text: string; kind: "added" | "removed" }[] = [];
   if (file.stats.additions > 0) {
     const marker = file.statsTruncated ? "+" : "";
@@ -102,10 +118,41 @@ function headingRow(group: Group<PaneFile>, props: PaneProps) {
     "box",
     {
       key: `heading:${group.name}`,
-      style: { width: "100%", height: 1, paddingLeft: 1, backgroundColor: props.theme.panel },
+      style: {
+        width: "100%",
+        height: 1,
+        paddingLeft: 1,
+        backgroundColor: props.theme.panel,
+      },
     },
     createElement("text", { fg: props.theme.muted }, text),
   );
+}
+
+function directoryRow(
+  groupName: string,
+  run: DirectoryRun<PaneFile>,
+  props: PaneProps,
+) {
+  const label = run.directory === "" ? "./" : `${run.directory}/`;
+  const text = fitPath(label, Math.max(1, props.width - 3));
+  return createElement(
+    "box",
+    {
+      key: `directory:${groupName}:${run.directory}`,
+      style: {
+        width: "100%",
+        height: 1,
+        paddingLeft: 2,
+        backgroundColor: props.theme.panel,
+      },
+    },
+    createElement("text", { fg: props.theme.accent }, text),
+  );
+}
+
+function basename(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 function fileRow(file: PaneFile, props: PaneProps) {
@@ -115,13 +162,19 @@ function fileRow(file: PaneFile, props: PaneProps) {
   const { icon, color } = stateIcon(file, theme);
   const stats = statTexts(file);
   const statsWidth = stats.reduce((sum, stat) => sum + stat.text.length + 1, 0);
-  const nameWidth = Math.max(1, props.width - 2 - 1 - 2 - statsWidth);
-  const name = fitPath(file.path, nameWidth).padEnd(nameWidth, " ");
+  const nameWidth = Math.max(
+    1,
+    props.width - 2 - 1 - FILE_INDENT.length - 2 - statsWidth,
+  );
+  const name = fitPath(basename(file.path), nameWidth).padEnd(nameWidth, " ");
 
   const statCells = stats.map((stat) =>
     createElement(
       "text",
-      { key: stat.kind, fg: stat.kind === "added" ? theme.badgeAdded : theme.badgeRemoved },
+      {
+        key: stat.kind,
+        fg: stat.kind === "added" ? theme.badgeAdded : theme.badgeRemoved,
+      },
       ` ${stat.text}`,
     ),
   );
@@ -131,16 +184,33 @@ function fileRow(file: PaneFile, props: PaneProps) {
     {
       key: file.id,
       id: `${ROW_ID_PREFIX}${file.id}`,
-      style: { width: "100%", height: 1, flexDirection: "row", backgroundColor: background },
+      style: {
+        width: "100%",
+        height: 1,
+        flexDirection: "row",
+        backgroundColor: background,
+      },
       onMouseUp: () => props.actions.selectFile(file.id),
     },
     createElement("box", {
-      style: { width: 1, height: 1, backgroundColor: selected ? theme.accent : background },
+      style: {
+        width: 1,
+        height: 1,
+        backgroundColor: selected ? theme.accent : background,
+      },
     }),
     createElement(
       "box",
-      { style: { flexGrow: 1, height: 1, paddingLeft: 1, flexDirection: "row", backgroundColor: background } },
-      createElement("text", { fg: color }, `${icon} `),
+      {
+        style: {
+          flexGrow: 1,
+          height: 1,
+          paddingLeft: 1,
+          flexDirection: "row",
+          backgroundColor: background,
+        },
+      },
+      createElement("text", { fg: color }, `${FILE_INDENT}${icon} `),
       createElement("text", { fg: theme.text }, name),
       ...statCells,
     ),
@@ -159,8 +229,11 @@ function GroupedFilesPane(props: PaneProps) {
   const rows: unknown[] = [];
   for (const group of buildGroups(props.files)) {
     rows.push(headingRow(group, props));
-    for (const file of group.files) {
-      rows.push(fileRow(file, props));
+    for (const run of group.directories) {
+      rows.push(directoryRow(group.name, run, props));
+      for (const file of run.files) {
+        rows.push(fileRow(file, props));
+      }
     }
   }
 
@@ -180,7 +253,11 @@ function GroupedFilesPane(props: PaneProps) {
       verticalScrollbarOptions: { visible: false },
       horizontalScrollbarOptions: { visible: false },
     },
-    createElement("box", { style: { width: "100%", flexDirection: "column" } }, ...rows),
+    createElement(
+      "box",
+      { style: { width: "100%", flexDirection: "column" } },
+      ...rows,
+    ),
   );
 }
 

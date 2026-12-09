@@ -2,10 +2,9 @@
        land_lane.py --help
 
 Lands a lane branch on <remote>/<base> in one run. <main> is the main checkout of the lane's repo, read from the
-lane's git common dir. The test workflow is read from the
-lane (script-tests.yml, else suite.yml). A push that starts no workflow run (agent-evals runs suite.yml only for
-bin/**, ruff.toml and the workflow file) gets a workflow_dispatch run after 120 seconds with none, and the land
-waits for that run: nothing lands untested.
+lane's git common dir. The test workflow is read from the lane (script-tests.yml, else suite.yml). A push that starts
+no workflow run (agent-evals runs suite.yml only for bin/**, ruff.toml and the workflow file) gets a workflow_dispatch
+run after 120 seconds with none, and the land waits for that run: nothing lands untested.
 Steps, in order:
   0. A lane with uncommitted changes, tracked or untracked (ignored files excepted), stops the run.
   1. <main> must have <base> checked out (a detached HEAD or another branch stops the run).
@@ -16,8 +15,9 @@ Steps, in order:
   4. When <remote>/<base> is not an ancestor of the lane HEAD, merge it in the lane. A conflict is aborted and listed;
      a merge that fails for another reason is reported as that. Merged or not, the lane branch is then pushed to
      <remote> and the run waits for a green run of the lane repo's test workflow on GitHub for that exact commit
-     (github_run.py); a
-     failed, cancelled, missing or pending run stops the run before the push to <base>. A caller may add checks
+     (github_run.py); a failed, cancelled, missing or pending run stops the run before the push to <base>. A failed
+     run that is already finished when the wait starts gets its failed jobs rerun once, and the new attempt must end
+     green. A caller may add checks
      between the merge and this step. With --local-tests (fast-track hotfix lanes only) the local suite replaces the
      GitHub run: it is skipped only when a green suite receipt covers the tree (suite_receipt.py check); else it runs
      (`bash tests/run.sh`, under a memory cap when the machine can run one); a corrupt receipt row stops the run and
@@ -139,8 +139,7 @@ def preflight(main, *incoming):
     if not overlapping:
         return
     print("\n".join(f"  {name}" for name in sorted(overlapping)))
-    raise LandError(f"{main} has local changes to files this pull brings in; commit them or set them aside "
-                    f"in {main}")
+    raise LandError(f"{main} has local changes to files this pull brings in; commit them or set them aside in {main}")
 
 
 def merge_base_into_lane(lane, base_ref, remote_base):
@@ -228,8 +227,7 @@ def push_lane(lane, remote, base, commit):
         return
     if any(word in pushed.stderr for word in REJECTED_WORDS):
         raise PushRejectedError(pushed.stderr.strip())
-    raise LandError(f"the push of {lane} to {remote}/{base} failed: {pushed.stderr.strip()}; "
-                    "fix the cause")
+    raise LandError(f"the push of {lane} to {remote}/{base} failed: {pushed.stderr.strip()}; fix the cause")
 
 
 def checked_out_branch(repo):

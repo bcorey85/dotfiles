@@ -5,9 +5,8 @@ Lands a lane branch on <remote>/<base> with no user step when every check passes
 repo that holds this script; <main> is the main checkout of the lane's repo, read from the lane's git common dir.
 Steps, in order:
   1. The script's repo must not be a linked worktree, and no file the gate runs (this file, every module it imports
-     from the scripts folder, repo-name, rule-anchors.sh,
-     .githooks/change-file-check) may be untracked at HEAD or have local changes in the gate checkout; else the run
-     stops.
+     from the scripts folder, repo-name, rule-anchors.sh, .githooks/change-file-check) may be untracked at HEAD or have
+     local changes in the gate checkout; else the run stops.
   2. The lane must be inside a git work tree other than <main>, and clean.
   3. `git pull --rebase=merges --no-autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read
      by the checks below.
@@ -36,14 +35,14 @@ Steps, in order:
                       in `proof` (settled_ruling.py; the component pages are rebuilt first; a component with no
                       finding passes, a failed build or read fails)
      When any check fails the test result is not asked for and nothing is pushed to <base>.
-  6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit;
-     with --local-tests (fast-track hotfix lanes only) the local suite stands in for that run, as in land_lane.py.
+  6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit (a
+     failed run the first read finds already finished gets its failed jobs rerun once; the new attempt must end
+     green); with --local-tests (hotfix lanes only) the local suite stands in for that run, as in land_lane.py.
   7. `git pull --no-rebase --ff-only` runs on `<main>` after the push.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
-(`excluded` failed: the output names the land_lane.py command the session runs; or
-the GitHub run cannot be started: the output has its own `user:` line, which says to start the run by hand on the
-lane branch), 4 pushed
-but the pull of the main checkout failed (never rerun: the push is done). Every stop except 0, 2 and 4 ends with
+(`excluded` failed: the output names the land_lane.py command the session runs; or the GitHub run cannot be started:
+the output has its own `user:` line, which says to start the run by hand on the lane branch), 4 pushed but the pull
+of the main checkout failed (never rerun: the push is done). Every stop except 0, 2 and 4 ends with
 `rerun: <command>`. Every line the gate itself prints starts with `merge_gate: `; land_lane's preflight names, a local
 suite's log tail and the pull's output are passed through."""
 import argparse
@@ -216,9 +215,9 @@ def check_verify_branch(credit, credited_head, lane, base_ref, head):
     return CheckResult(VERIFY_BRANCH, [])
 
 
-def check_change_file(lane, main, base_ref, head):
+def check_change_file(lane, gate_checkout, base_ref, head):
     stream = land_lane.land_git(lane, "diff", "--name-status", "-z", "--no-renames", base_ref, head).stdout
-    finished = run_tool(["bash", str(main / CHANGE_FILE_CHECK)], lane, stdin=stream)
+    finished = run_tool(["bash", str(gate_checkout / CHANGE_FILE_CHECK)], lane, stdin=stream)
     if finished.returncode == 0:
         return CheckResult(CHANGE_FILE, [])
     stderr = finished.stderr.strip()
@@ -340,9 +339,9 @@ def check_rule_meter(lane, entries, paths):
     return CheckResult(RULE_METER, [*uncovered, RULE_METER_DETAIL])
 
 
-def check_rule_anchors(lane, main):
+def check_rule_anchors(lane, gate_checkout):
     environment = {name: value for name, value in os.environ.items() if name != "RULE_ANCHORS"}
-    finished = run_tool([str(main / RULE_ANCHORS_RELATIVE), "check"], lane, env=environment)
+    finished = run_tool([str(gate_checkout / RULE_ANCHORS_RELATIVE), "check"], lane, env=environment)
     if finished.returncode == 0:
         return CheckResult(RULE_ANCHORS, [])
     return CheckResult(RULE_ANCHORS, output_lines(finished) or [f"rule-anchors.sh exited {finished.returncode}"])
@@ -603,11 +602,11 @@ def finish_landing(landed, main, args):
     short = landed.commit[:7]
     try:
         with merge_gate_state.hold_lock():
-            merge_gate_state.record_merge(landed.commit, args.base)
+            merge_gate_state.record_merge(landed.commit, args.base, main)
             say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
             pull_code = land_lane.pull_main(str(main))
     except file_lock.LockTimeoutError as error:
-        merge_gate_state.record_merge(landed.commit, args.base)
+        merge_gate_state.record_merge(landed.commit, args.base, main)
         say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
         say(str(error))
         pull_code = 1

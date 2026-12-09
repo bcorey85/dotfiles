@@ -25,7 +25,7 @@ call saves nothing and the next `after-coder` call retries it; after the second 
 and each question for the user prints with its reason. Rulings are appended to
 `<run folder>/coder-questions.json`. The step prints `CODER QUESTIONS SETTLED` and `CODER QUESTIONS FOR THE USER`;
 a settled answer that needs an edit prints a `NEXT:` that sends the coder back before the gate and review. The /code
-skill lists settled questions under the phase-end block's `Coder questions settled` and only the rest under
+skill (`claude/.claude/skills/code/SKILL.md`) lists settled questions under the phase-end block's `Coder questions settled` (`claude/.claude/skills/code/phase-end-block.md`) and only the rest under
 `Questions for you`. Deletes nothing.
 
 ## Evidence

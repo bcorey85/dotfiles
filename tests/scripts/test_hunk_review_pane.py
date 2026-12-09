@@ -404,9 +404,15 @@ class BranchAndWorkingTreeMarksTest(unittest.TestCase):
             self.assertEqual(finished.returncode, 0, finished.stderr)
             return finished.stdout
 
-        viewer("repo working tree", "+uncommitted line", "mark")
-        viewer("repo 0123abc", "+committed line\n+uncommitted line", "load")
-        self.assertEqual(viewer("repo working tree", "+uncommitted line", "check"), "true")
+        working_tree = ("repo working tree", "+uncommitted line")
+        branch = ("repo 0123abc", "+committed line\n+uncommitted line")
+        viewer(*working_tree, "mark")
+        viewer(*branch, "load")
+        self.assertEqual(viewer(*working_tree, "check"), "true")
+        self.assertEqual(viewer(*branch, "check"), "false")
+        viewer(*branch, "mark")
+        self.assertEqual(viewer(*working_tree, "check"), "true")
+        self.assertEqual(viewer(*branch, "check"), "true")
 
 
 if __name__ == "__main__":

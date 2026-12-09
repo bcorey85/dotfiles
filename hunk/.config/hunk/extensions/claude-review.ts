@@ -300,8 +300,7 @@ function ownDiffArgs(): string[] | null {
  *
  * The RPC takes a diff spec rather than "whatever this session already had",
  * so it replays this process's own diff args: base ref and `--watch` included,
- * since a reload replaces the session's options. `hunk diff --staged` is
- * refused: it would grow the very files `O` just staged.
+ * since a reload replaces the session's options.
  */
 function reloadReview(
   repoRoot: string,
@@ -345,14 +344,14 @@ function reloadReview(
       // A piped patch (the lazygit pager path) has no source to re-read at
       // all, so it cannot refresh itself even on `r`.
       const diffArgs = ownDiffArgs();
-      if (own.inputKind === "patch" || !diffArgs) {
+      if (own.inputKind === "patch") {
         onError(
           "a piped patch review cannot refresh — reopen to see the result",
         );
         return;
       }
-      if (diffArgs.includes("--staged") || diffArgs.includes("--cached")) {
-        onError("a staged review cannot refresh here — press r to reload");
+      if (!diffArgs) {
+        onError("this review cannot refresh here — press r to reload");
         return;
       }
       const child = spawn(

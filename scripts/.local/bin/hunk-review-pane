@@ -118,7 +118,7 @@ run_viewer() {
         viewer_start_count=$((viewer_start_count + 1))
         unit="hunk-review-$pane_label-$$-$viewer_start_count"
         set_untracked_flag
-        set_base_args || return 1
+        set_base_args
         set_viewer_cap_prefix "$unit"
         start_seconds=$SECONDS
         # The ${a[@]+...} form: macOS /bin/bash 3.2 treats an empty array as unbound under set -u.
@@ -158,7 +158,10 @@ set_base_args() {
     local merge_base
     base_args=()
     [ "$branch_review" = true ] || return 0
-    merge_base=$(branch_review_merge_base) || return 1
+    if ! merge_base=$(branch_review_merge_base); then
+        echo "hunk-review-pane: no branch base; falling back to the working-tree review" >&2
+        return 0
+    fi
     base_args=("$merge_base")
 }
 

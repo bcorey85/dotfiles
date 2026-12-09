@@ -231,41 +231,6 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
             self.assertEqual(json.loads(args[args.index("--mcp-config") + 1]), {"mcpServers": {}})
             self.assertIn("--disable-slash-commands", args)
 
-    def test_round_one_smell_prompt_lists_each_function_of_a_new_source_file(self):
-        root, repo = self.make_repo()
-        write_text(os.path.join(repo, "spans.py"), "def span_days(a, b):\n    return b - a\n\n\ndef clip(x):\n"
-                                                   "    return max(0, x)\n")
-        subprocess.run(["git", "-C", repo, "add", "spans.py"], check=True)
-        subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "spans"], check=True)
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return b + a\n")
-        write_text(os.path.join(repo, "tests", "test_spans.py"), "def test_clip():\n    pass\n")
-        bin_dir = os.path.join(root, "bin")
-        fake = os.path.join(bin_dir, "claude")
-        write_text(fake, ARGV_RECORDING_CLAUDE)
-        os.chmod(fake, 0o755)
-        argv_log = os.path.join(root, "argv.jsonl")
-        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "ARGV_LOG": argv_log}
-
-        subprocess.run(
-            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--base", "HEAD~1", "--max-rounds", "1",
-             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
-            capture_output=True,
-            text=True,
-            env=env,
-        )
-
-        with open(argv_log, encoding="utf-8") as handle:
-            prompts = [args[args.index("-p") + 1] for args in map(json.loads, handle) if "--json-schema" in args]
-        smell_prompts = [prompt for prompt in prompts if prompt.startswith("You are smell-reviewer.")]
-        self.assertEqual(len(smell_prompts), 1)
-        self.assertIn("- spans.py:1 span_days", smell_prompts[0])
-        self.assertIn("- spans.py:5 clip", smell_prompts[0])
-        self.assertNotIn("test_clip", smell_prompts[0])
-        self.assertNotIn("app.py:1 add", smell_prompts[0])
-        other_prompts = [prompt for prompt in prompts if prompt not in smell_prompts]
-        self.assertTrue(other_prompts)
-        self.assertFalse(any("spans.py:1 span_days" in prompt for prompt in other_prompts))
-
     def run_driver_with_failing_claude(self, stdout):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")

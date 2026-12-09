@@ -118,7 +118,7 @@ def diff_summary(scope):
     """The files of a `base_scope` result, the untracked ones, the new ones (untracked or added) and the lines added."""
     return {
         "files": sorted(scope),
-        "new_files": sorted(path for path, entry in scope.items() if entry[1] in review_loop_plan.NEW_FILE_STATUSES),
+        "new_files": sorted(path for path, entry in scope.items() if entry[1] in ("??", "A")),
         "untracked": sorted(path for path, entry in scope.items() if entry[1] == "??"),
         "added_lines": sum(entry[0] for entry in scope.values()),
     }
@@ -261,7 +261,6 @@ def next_action(state):
             "plan": state.get("plan"),
             "phase": state.get("phase_name"),
             "files": state["diff"]["files"],
-            "new_files": state["diff"]["new_files"],
             "base_commit": state["base_commit"],
             "notes": state.get("notes"),
         }

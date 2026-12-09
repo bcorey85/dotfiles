@@ -18,7 +18,7 @@ UI_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".html", ".htm", *STYLE_SUFFIX
 UI_FOLDERS = frozenset({"frontend", "web", "client", "ui", "components", "pages", "views"})
 SHARED_SUFFIXES = (".html", ".json")
 PACKAGE_SUFFIXES = (*SCRIPT_SUFFIXES, ".cjs", ".cts", *SHARED_SUFFIXES)
-NON_CODE_SUFFIXES = (".md", ".json", ".jsonl", ".yml", ".yaml", ".toml")
+DATA_CONFIG_SUFFIXES = (".json", ".jsonl", ".yml", ".yaml", ".toml")
 PYTHON_CONFIG_NAMES = {"pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini", "Pipfile"}
 
 
@@ -150,10 +150,9 @@ def is_counted_source(path):
 def is_code_path(path):
     """Whether a file is code: not a lockfile or generated file, not under any docs folder (plans, ADRs), and not
     Markdown or a data/config file. Extensionless scripts are code. Test files can be code."""
-    folders = pathlib.PurePosixPath(path).parts[:-1]
-    if is_uncounted_path(path) or "docs" in folders:
+    if is_uncounted_path(path) or is_doc_path(path):
         return False
-    return not path.lower().endswith(NON_CODE_SUFFIXES)
+    return not path.lower().endswith(DATA_CONFIG_SUFFIXES)
 
 
 def is_gate_counted(path):

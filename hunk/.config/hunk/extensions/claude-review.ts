@@ -5,7 +5,9 @@
  * `o` (or `-`) marks the selected file viewed, collapses it in place to a single
  * summary row, and moves to the next unviewed file; `o` again reopens it (hunk owns `v`,
  * visual selection). `V` also drops
- * viewed files from the review entirely, `O` stages them, `U` clears the marks,
+ * viewed files from the review entirely, `O` stages them (in a review that is not
+ * the plain working tree, where staging cannot drop a committed file, `O` drops
+ * them like `V`), `U` clears the marks,
  * `A` marks and collapses every file behind a confirm,
  * `X` discards the selected file's working-tree changes behind a confirm.
  * `C` quits into lazygit in the same herdr popup or review pane; `E` quits into nvim. Inline review notes (built-in
@@ -48,6 +50,8 @@ interface DiffFile {
 }
 
 interface Changeset {
+  /** `<repo> working tree` for a plain `hunk diff`; a range or staged review is titled otherwise. */
+  title: string;
   files: DiffFile[];
 }
 
@@ -207,8 +211,20 @@ function slugFor(repoRoot: string): string {
   return `${name.replace(/[^A-Za-z0-9._-]/g, "-")}-${sha(repoRoot, 12)}`;
 }
 
+/**
+ * Which diff the marks are hashed against. The same file hashes differently
+ * against the index and against a merge base, so each review keeps its own
+ * state file: one review's load would otherwise prune the other's marks.
+ * Set from the changeset title, before any state is read.
+ */
+let reviewsWorkingTree = true;
+const isWorkingTreeTitle = (title: string) => title.endsWith("working tree");
+
 const statePath = (repoRoot: string) =>
-  join(STATE_DIR, `${slugFor(repoRoot)}.json`);
+  join(
+    STATE_DIR,
+    `${slugFor(repoRoot)}${reviewsWorkingTree ? "" : ".branch"}.json`,
+  );
 const commentsPath = (repoRoot: string) =>
   join(STATE_DIR, `${slugFor(repoRoot)}.comments.jsonl`);
 
@@ -235,14 +251,15 @@ function loadState(repoRoot: string): State {
 }
 
 function readState(repoRoot: string, fresh = false): State {
-  if (fresh || !stateCache.has(repoRoot)) {
-    stateCache.set(repoRoot, loadState(repoRoot));
+  const path = statePath(repoRoot);
+  if (fresh || !stateCache.has(path)) {
+    stateCache.set(path, loadState(repoRoot));
   }
-  return stateCache.get(repoRoot)!;
+  return stateCache.get(path)!;
 }
 
 function writeState(state: State): void {
-  stateCache.set(state.repoRoot, state);
+  stateCache.set(statePath(state.repoRoot), state);
   mkdirSync(STATE_DIR, { recursive: true });
   writeFileSync(
     statePath(state.repoRoot),
@@ -265,18 +282,28 @@ function hunkCli(): { command: string; args: string[] } {
 }
 
 /**
- * Drop staged files out of the live review without the user pressing `r`.
+ * The arguments this process's `hunk diff` was started with, or null when it
+ * was not started as `hunk diff`.
+ */
+function ownDiffArgs(): string[] | null {
+  const at = process.argv.indexOf("diff", 1);
+  return at < 0 ? null : process.argv.slice(at + 1);
+}
+
+/**
+ * Reload the live review without the user pressing `r`, so a changed filter or
+ * index shows.
  *
  * Everything here is async on purpose: the reload is an RPC the daemon turns
  * around and delivers back to this same process, so blocking on it while
  * handling a keypress would deadlock the UI.
  *
- * Only a plain working-tree review can be reloaded — the RPC takes a diff spec
- * rather than "whatever this session already had", and any other spec would
- * silently swap what the user is looking at. `hunk diff --staged` in particular
- * would grow the very files we just staged.
+ * The RPC takes a diff spec rather than "whatever this session already had",
+ * so it replays this process's own diff args: base ref and `--watch` included,
+ * since a reload replaces the session's options. `hunk diff --staged` is
+ * refused: it would grow the very files `O` just staged.
  */
-function reloadWorkingTreeReview(
+function reloadReview(
   repoRoot: string,
   onError: (message: string) => void,
 ): void {
@@ -315,19 +342,19 @@ function reloadWorkingTreeReview(
         );
         return;
       }
-      if (!String(own.title ?? "").endsWith("working tree")) {
-        // A piped patch (the lazygit pager path) has no source to re-read at
-        // all, so it cannot refresh itself even on `r`.
+      // A piped patch (the lazygit pager path) has no source to re-read at
+      // all, so it cannot refresh itself even on `r`.
+      const diffArgs = ownDiffArgs();
+      if (own.inputKind === "patch" || !diffArgs) {
         onError(
-          own.inputKind === "patch"
-            ? "a piped patch review cannot refresh — reopen to see the result"
-            : "this review is not the working tree — press r to reload",
+          "a piped patch review cannot refresh — reopen to see the result",
         );
         return;
       }
-      // A reload replaces the session's options, so a bare `diff` turns watch
-      // mode off for the rest of the session.
-      const watchFlag = process.argv.includes("--watch") ? ["--watch"] : [];
+      if (diffArgs.includes("--staged") || diffArgs.includes("--cached")) {
+        onError("a staged review cannot refresh here — press r to reload");
+        return;
+      }
       const child = spawn(
         command,
         [
@@ -337,7 +364,7 @@ function reloadWorkingTreeReview(
           own.sessionId,
           "--",
           "diff",
-          ...watchFlag,
+          ...diffArgs,
         ],
         { detached: true, stdio: "ignore" },
       );
@@ -625,20 +652,44 @@ export default function claudeReview(hunk: HunkApi): void {
         landAfterReload(state, ctx.selection.file.path, true);
       }
       // The filter itself only runs at changeset load, so ask for one.
-      reloadWorkingTreeReview(state.repoRoot, (message) =>
+      reloadReview(state.repoRoot, (message) =>
         ctx.notify(`claude-review: ${message}`, "warning"),
       );
     },
   );
 
+  /** Drop viewed files from the review, as `V` does, but never bring them back. */
+  function hideViewed(ctx: CommandCtx, state: State): void {
+    state.hideViewed = true;
+    writeState(state);
+    ctx.notify(
+      `dropping ${Object.keys(state.viewed).length} viewed file(s) from the review`,
+    );
+    if (ctx.selection.file) {
+      landAfterReload(state, ctx.selection.file.path, true);
+    }
+    reloadReview(state.repoRoot, (message) =>
+      ctx.notify(`claude-review: ${message}`, "warning"),
+    );
+  }
+
   hunk.registerCommand(
-    { id: "stageViewed", title: "Stage every viewed file", key: "O" },
+    {
+      id: "stageViewed",
+      title: "Stage every viewed file (drop them outside the working tree)",
+      key: "O",
+    },
     async (ctx) => {
       const state = withState(ctx);
       if (!state) return;
       const marked = Object.keys(state.viewed).sort();
       if (marked.length === 0) {
         ctx.notify("claude-review: nothing marked viewed", "warning");
+        return;
+      }
+      // `git add` leaves a committed file in a review against a merge base.
+      if (!reviewsWorkingTree) {
+        hideViewed(ctx, state);
         return;
       }
 
@@ -690,7 +741,7 @@ export default function claudeReview(hunk: HunkApi): void {
       if (ctx.selection.file) {
         landAfterReload(state, ctx.selection.file.path, true);
       }
-      reloadWorkingTreeReview(state.repoRoot, (message) =>
+      reloadReview(state.repoRoot, (message) =>
         ctx.notify(`claude-review: ${message}`, "warning"),
       );
     },
@@ -746,7 +797,7 @@ export default function claudeReview(hunk: HunkApi): void {
         file.isUntracked ? `deleted ${file.path}` : `discarded ${file.path}`,
       );
       landAfterReload(state, file.path, false);
-      reloadWorkingTreeReview(state.repoRoot, (message) =>
+      reloadReview(state.repoRoot, (message) =>
         ctx.notify(`claude-review: ${message}`, "warning"),
       );
     },
@@ -903,6 +954,7 @@ export default function claudeReview(hunk: HunkApi): void {
   hunk.transformChangeset((changeset, ctx) => {
     const root = rememberRepo(ctx);
     if (!root) return changeset;
+    reviewsWorkingTree = isWorkingTreeTitle(changeset.title);
     const state = readState(root, true);
     const given = new Set(changeset.files.map((file) => file.path));
 
@@ -949,7 +1001,9 @@ export default function claudeReview(hunk: HunkApi): void {
       // Hiding everything leaves nothing to review and no way back from inside
       // the stream; show the changeset and let the user stage or clear.
       ctx.notify(
-        "claude-review: every file is viewed — O to stage, U to clear",
+        reviewsWorkingTree
+          ? "claude-review: every file is viewed — O to stage, U to clear"
+          : "claude-review: every file is viewed — U to clear",
       );
       return show(changeset.files);
     }

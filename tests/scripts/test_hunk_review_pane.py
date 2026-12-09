@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -349,6 +350,63 @@ class HunkReviewPaneViewersTest(StubbedLauncherTest):
         self.assertEqual(result.returncode, 2)
         self.assertIn("HUNK_REVIEW_MEMORY_MAX", result.stderr)
         self.assertEqual(result.stdout, "")
+
+
+CLAUDE_REVIEW = BIN_DIR.parents[2] / "hunk" / ".config" / "hunk" / "extensions" / "claude-review.ts"
+
+# One hunk process: loads the extension, loads a changeset, and either marks its one file
+# viewed with `o` or prints whether the file still shows as viewed.
+VIEWER_SCRIPT = """
+const [title, patch, action] = process.argv.slice(1);
+const { default: claudeReview } = await import(process.env.CLAUDE_REVIEW_URL);
+let transform, view;
+const commands = {};
+claudeReview({
+  registerCommand: (command, handler) => { commands[command.id] = handler; },
+  registerFileView: (registered) => { view = registered; },
+  transformChangeset: (fn) => { transform = fn; },
+  on: () => {},
+  log: () => {},
+});
+const file = { id: "f1", path: "a.txt", patch, stats: { additions: 1, deletions: 0 } };
+const ctx = { cwd: process.cwd(), notify: () => {} };
+transform({ title, files: [file] }, ctx);
+if (action === "mark") {
+  await commands.toggleViewed({
+    ...ctx,
+    selection: { file },
+    fileViews: { select: () => {}, isActive: () => false, refresh: () => {} },
+    navigation: { selectFile: () => {} },
+  });
+}
+if (action === "check") process.stdout.write(String(view.matches(file)));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class BranchAndWorkingTreeMarksTest(unittest.TestCase):
+    def test_a_branch_review_load_keeps_the_working_tree_reviews_marks(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        repo = pathlib.Path(scratch.name)
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        env = {
+            **os.environ,
+            "XDG_STATE_HOME": str(repo / "state"),
+            "CLAUDE_REVIEW_URL": CLAUDE_REVIEW.as_uri(),
+        }
+
+        def viewer(title, patch, action):
+            finished = subprocess.run(
+                ["node", "--input-type=module", "-e", VIEWER_SCRIPT, title, patch, action],
+                cwd=repo, env=env, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(finished.returncode, 0, finished.stderr)
+            return finished.stdout
+
+        viewer("repo working tree", "+uncommitted line", "mark")
+        viewer("repo 0123abc", "+committed line\n+uncommitted line", "load")
+        self.assertEqual(viewer("repo working tree", "+uncommitted line", "check"), "true")
 
 
 if __name__ == "__main__":

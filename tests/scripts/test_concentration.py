@@ -230,6 +230,8 @@ class ConcentrationGateTest(unittest.TestCase):
         for number in range(6):
             commit(f"fix: patch {number}", "src/a/one.py", lines(number + 1))
         commit("Close pass fixes: never collapsed", "src/c/three.py", lines(1))
+        commit("review fixes, then fix pass for x", "src/f/six.py", lines(1))
+        commit("gate refuses empty input", "src/g/seven.py", lines(1))
         commit("fix: before an ordinary merge", "src/d/four.py", lines(1))
         self.git("switch", "-q", "-c", "feature/x")
         commit("feature work", "src/d/four.py", lines(2))
@@ -257,6 +259,8 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertIn("    1  src/a/one.py", done.stdout)
         self.assertIn("    1  src/c/three.py", done.stdout)
         self.assertIn("    1  src/d/four.py", done.stdout)
+        self.assertNotIn("src/f/six.py", done.stdout)
+        self.assertIn("    1  src/g/seven.py", done.stdout)
 
 
 if __name__ == "__main__":

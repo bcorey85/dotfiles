@@ -95,6 +95,38 @@ class ReviewCreditCli(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(chk["status"], "matched")
 
+    def last_reviewed(self):
+        with mock.patch.dict(os.environ, self.env):
+            return review_credit.last_reviewed_commit(self.repo)
+
+    def head_sha(self):
+        return self.run_git(self.repo, "rev-parse", "HEAD").stdout.strip()
+
+    def test_last_reviewed_commit_is_none_with_no_credit_row(self):
+        self.assertIsNone(self.last_reviewed())
+
+    def test_last_reviewed_commit_is_the_newest_commit_a_credit_matches(self):
+        self.run_cli("record", str(self.repo), "--committed")
+        first = self.head_sha()
+        self.write_file("app.py", "feature-two\n")
+        self.run_git(self.repo, "commit", "-q", "-am", "second")
+        self.run_cli("record", str(self.repo), "--committed")
+        second = self.head_sha()
+        self.write_file("other.py", "other-two\n")
+        self.run_git(self.repo, "commit", "-q", "-am", "unreviewed")
+
+        found = self.last_reviewed()
+
+        self.assertEqual(found, second)
+        self.assertNotEqual(found, first)
+
+    def test_last_reviewed_commit_is_none_when_no_commit_matches_a_credit(self):
+        self.run_cli("record", str(self.repo), "--committed")
+        self.write_file("app.py", "feature-edited-after-review\n")
+        self.run_git(self.repo, "commit", "-q", "--amend", "-a", "-m", "feature change, edited")
+
+        self.assertIsNone(self.last_reviewed())
+
     def test_hand_edit_inside_merge_commit_voids_credit(self):
         code, _ = self.run_cli("record", str(self.repo), "--committed")
         self.assertEqual(code, 0)

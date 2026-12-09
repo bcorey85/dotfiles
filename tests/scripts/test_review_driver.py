@@ -402,6 +402,19 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
             state = json.load(handle)
         self.assertIn("Seeded credited finding", [item["title"] for item in state["findings"]])
 
+    def test_resume_with_a_findings_file_holding_nothing_new_continues_a_credited_unmoved_done_run(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
+        self.assertEqual(json.loads(self.run_driver(root, repo, env).stdout)["credit"], "recorded")
+        findings_file = os.path.join(root, "resume-findings.json")
+        write_text(findings_file, json.dumps({"findings": []}))
+
+        proc = self.run_driver(root, repo, env, "--resume", "--findings", findings_file)
+
+        self.assertNotIn("starting a new run", proc.stderr)
+
     def test_resume_over_a_done_run_with_no_credit_starts_a_new_run_that_takes_the_resume_findings(self):
         root, repo = self.make_repo()
         git = ["git", "-C", repo]
@@ -836,6 +849,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         proc = self.run_driver(root, repo, env)
 
         self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("cannot be folded", proc.stderr)
         with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
             started = json.load(handle)["base_commit"]
 
@@ -1041,6 +1055,47 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         self.assertEqual(resumed["reason"], "all_asks_rejected")
         self.assertEqual(resumed["credit"], "recorded")
+
+    def test_resuming_after_the_last_ask_is_rejected_keeps_the_ruled_run_when_findings_are_passed_again(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        ask = graded({"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"})
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
+        check = self.fake_full_check(root, repo)
+        findings_file = os.path.join(root, "fix-findings.json")
+        write_text(findings_file, json.dumps({"findings": [ask]}))
+        paused = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file).stdout)
+        state_path = os.path.join(root, "state.json")
+        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
+                        "--decision", "reject"], check=True, capture_output=True)
+
+        resumed = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file,
+                                             "--resume").stdout)
+
+        self.assertEqual(resumed["reason"], "all_asks_rejected")
+        self.assertEqual(resumed["credit"], "recorded")
+
+    def test_a_second_resume_over_a_finished_all_asks_rejected_run_starts_a_new_run_for_changed_findings(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        ask = graded({"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"})
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([ask]))
+        check = self.fake_full_check(root, repo)
+        findings_file = os.path.join(root, "fix-findings.json")
+        write_text(findings_file, json.dumps({"findings": [ask]}))
+        paused = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file).stdout)
+        state_path = os.path.join(root, "state.json")
+        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
+                        "--decision", "reject"], check=True, capture_output=True)
+        first = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file,
+                                           "--resume").stdout)
+        self.assertEqual(first["credit"], "recorded")
+        newer = graded({"file": "app.py", "line": 2, "severity": "ask", "title": "Overflow?", "detail": "?"})
+        write_text(findings_file, json.dumps({"findings": [newer]}))
+
+        second = self.run_driver(root, repo, env, "--check", check, "--findings", findings_file, "--resume")
+
+        self.assertIn("starting a new run", second.stderr)
 
     def test_rule_asks_hands_a_protected_file_ask_to_the_user_and_never_to_the_ruler(self):
         root, repo = self.make_repo()

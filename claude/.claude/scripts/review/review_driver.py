@@ -382,15 +382,30 @@ def moved_credit_paths(repo, saved_tree, now_tree):
     return [path for path in changed if review_credit.counts_for_credit(path, notes_entries)]
 
 
-def resume_refusal(repo, state_path, findings_given):
+def findings_file_is_new(state, findings_path):
+    """True when the findings file holds a finding the saved run does not already have. An unreadable file counts as
+    new, so the new run reports its error."""
+    if findings_path is None:
+        return False
+    try:
+        with open(findings_path, encoding="utf-8") as handle:
+            incoming = review_core.validate_finding_payload(json.load(handle))
+    except (OSError, ValueError):
+        return True
+    known_ids = {fid for item in state["findings"] for fid in (item["id"], *item.get("merged_ids", []))}
+    return any(review_core.finding_id(item) not in known_ids for item in incoming)
+
+
+def resume_refusal(repo, state_path, findings_path):
     """None when --resume may continue the saved run, else why it cannot: a done run continues only when it ended on a
-    credited reason, no new findings were given, and no path that counts for credit changed since."""
+    credited reason, the findings file holds nothing the saved run lacks (except a run a `rule` call just ended on
+    all_asks_rejected, which this resume finishes), and no path that counts for credit changed since."""
     state = review_core.load_state(state_path)
     if state["phase"] != "done":
         return None
     reason = state.get("done_reason")
     ended = f"ended {reason}"
-    if findings_given:
+    if findings_file_is_new(state, findings_path) and not state.get("rejected_pending_resume"):
         return f"{ended} and new findings were given"
     if reason not in CREDITED_REASONS:
         return ended
@@ -647,7 +662,7 @@ def main(argv=None):
     try:
         plan = launch_plan(pathlib.Path(repo), args.plan) or None
         resume = args.resume and os.path.isfile(state_path)
-        refusal = resume_refusal(repo, state_path, args.findings is not None) if resume else None
+        refusal = resume_refusal(repo, state_path, args.findings) if resume else None
         if refusal:
             print(f"review_driver: the saved run {refusal}; starting a new run: {state_path}", file=sys.stderr)
             resume = False

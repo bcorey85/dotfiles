@@ -528,6 +528,7 @@ def command_rule(args):
     elif not loop_stopped:
         stop(state, ALL_ASKS_REJECTED, None)
         state["final_check_due"] = final_check_needed(state)
+        state["rejected_pending_resume"] = True
     save_and_log(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
@@ -558,9 +559,11 @@ def command_check_final(args):
     """Runs the final check `rule` marked due, then clears the mark. The driver calls it on --resume: a ruling call
     is a short foreground command and must not run a suite."""
     state = load_state(args.state)
-    if state.get("final_check_due"):
-        check_final_tree(state)
+    if state.get("final_check_due") or state.get("rejected_pending_resume"):
+        if state.get("final_check_due"):
+            check_final_tree(state)
         state["final_check_due"] = False
+        state["rejected_pending_resume"] = False
         save_and_log(args.state, state)
     print(json.dumps({"next": next_action(state)}, indent=2))
     return 0

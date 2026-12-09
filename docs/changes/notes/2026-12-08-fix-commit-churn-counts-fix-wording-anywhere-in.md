@@ -15,7 +15,7 @@ queue: "337"
 
 ## Change
 
-`lib/fix_churn.py` `FIX_SUBJECT` is now the pattern from agent-evals `bin/cost_audit.py`: the verb fix or fixes anywhere in the subject, or bug, wrong, refuses, stops or false positive, minus only these noun uses of fix: after a, the, 's, review, "-" or "_", or before coder, pass, diff, induced, finding, only or churn. Any other noun use counts. The old pattern matched only a subject that starts with fix. Every caller (concentration.py, review_loop_plan.py, merge_gate's collapse check, tao_scoreboard) gets it from this one module.
+`lib/fix_churn.py` `FIX_SUBJECT` is now the pattern from agent-evals `bin/cost_audit.py`: the verb fix or fixes anywhere in the subject, or bug, wrong, refuses, stops or false positive, minus only these noun uses of fix: after a, the, 's, review, "-" or "_", or before coder, pass, diff, induced, finding, only or churn. Any other noun use counts. The old pattern matched only a subject that starts with fix, fixes or fixed; a subject that says only "fixed" no longer counts, as in cost_audit. Every caller (concentration.py, review_loop_plan.py, merge_gate's collapse check, tao_scoreboard) gets it from this one module.
 
 ## Evidence
 

@@ -117,13 +117,14 @@ def append_history_row(row):
         handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def record_merge(commit, base, now=None):
-    """Record a commit pushed by merge_gate.py."""
+def record_merge(commit, base, main, now=None):
+    """Record a commit pushed by merge_gate.py and the main checkout of the repo it landed in."""
     append_history_row({
         "at": iso_time.utc_millisecond_text(utc_now(now)),
         "base": base,
         "commit": commit,
         "event": EVENT_MERGE,
+        "main": str(main),
     })
 
 
@@ -164,8 +165,9 @@ def load_history():
     return rows
 
 
-def newest_unreverted_merge():
-    """Newest `merge` row whose commit has no `revert` row, or None."""
+def newest_unreverted_merge(main=None):
+    """Newest `merge` row whose commit has no `revert` row, or None. With `main`, a row naming another main checkout
+    is passed over."""
     rows = load_history()
     reverted = {
         row.get("reverted_commit")
@@ -174,6 +176,8 @@ def newest_unreverted_merge():
     }
     for row in reversed(rows):
         if row.get("event") != EVENT_MERGE:
+            continue
+        if main and row.get("main", main) != main:
             continue
         commit = row.get("commit")
         if isinstance(commit, str) and commit not in reverted:

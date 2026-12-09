@@ -9,6 +9,7 @@ import sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
 
 import check_parts
+import full_check_receipt
 import local_check
 import script_utils
 from toml_file import read_toml
@@ -33,7 +34,7 @@ CHECK_ONLY_PASSED = "passed (check only; CI runs the full suite)"
 # Exit 0 whose runner summary still counts failures: a wrapper that swallowed the runner's exit code.
 FAILED_EXIT_ZERO = "failed (exit 0, summary reports failures)"
 ENVIRONMENT_GAP_PREFIX = "not run (environment gap: "
-NOT_RUN_CI = "not run (CI)"
+NOT_RUN_CI = full_check_receipt.NOT_RUN_CI
 NOT_RUN_TIMEOUT = "not run (timeout)"
 # The caller ruled that a CI run is the test gate: the result names that run.
 NOT_RUN_CALLER_CI_PREFIX = "not run (CI gate: "

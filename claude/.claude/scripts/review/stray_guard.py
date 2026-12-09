@@ -3,7 +3,8 @@
 name, and may add files or lines anywhere. A pass that changes other existing files has those files put back and is
 kept only when the check passes without them; otherwise, or with no check, it is put back whole, so the loop never ends
 on a tree whose kept edits call code the put-back removed. A pass that removes a transaction or a lock is put back
-whole and stops for a person: a suite whose runner wraps each test in a transaction passes with the transaction gone."""
+whole and stops for a person: a suite whose runner wraps each test in a transaction passes with the transaction gone.
+A pass run after HEAD took in a merge or left the run's start commit puts nothing back and stops."""
 
 import os
 import pathlib
@@ -25,6 +26,7 @@ import worktree_snapshot
 
 STRAY_FILES = "stray_files"
 GUARD_REMOVED = "fix_removed_guard"
+HEAD_MOVED = "head_moved"
 
 # Transaction control and SQL lock forms. A `transaction` that is not called is left out: it is a common model name.
 GUARD_PHRASE = re.compile(
@@ -222,14 +224,39 @@ def put_back_strays(state, state_path, strays, check_log, pass_tree):
     return check_result, None, touched, diff_path
 
 
+def foreign_head(repo, start_head):
+    """HEAD's commit when HEAD no longer descends from `start_head` (no shared history included), took in a merge
+    since, or git cannot tell; None when it is `start_head`, when only plain commits followed it, or when the state
+    predates `start_head`."""
+    if not start_head:
+        return None
+    head = core_git(repo, "rev-parse", "HEAD").strip()
+    if head == start_head:
+        return None
+    if not script_utils.is_ancestor(repo, start_head, head):
+        return head
+    merges = script_utils.git_output(repo, "rev-list", "--merges", f"{start_head}..{head}")
+    if merges is None or merges.strip():
+        return head
+    return None
+
+
 def guard_pass(state, state_path, allowed_files, check_log=None):
     """Guards a fix pass. A pass that changed existing lines of files outside `allowed_files` has those files put
     back; the rest is kept when the check passes without them, else the whole pass goes back. A pass that removed a
     transaction or a lock goes back whole. Returns (the verify output fields, the stop reason, the stop text); no
     stop gives (fields, None, None). `check` in the fields holds the check result a stray put-back ran; it is None when
-    no check ran and on a removed-guard stop."""
+    no check ran and on a removed-guard stop. A HEAD that took in a merge or moved off the run's start puts nothing
+    back and stops: the put-back would undo what the merge brought."""
     repo = state["repo"]
     out = {"reverted_outside_scope": [], "put_back_pass": [], "stray_put_back_diff": None, "check": None}
+    moved_to = foreign_head(repo, state.get("start_head"))
+    if moved_to is not None:
+        return out, HEAD_MOVED, (
+            f"HEAD moved from {state['start_head']} to {moved_to} during the run by a merge, reset or switch, so the "
+            "files that move changed differ from the tree the run started on; the loop put nothing back. Start a new "
+            "review from the new HEAD"
+        )
     changed = changed_paths(repo, "--diff-filter=MDT", state["base_commit"])
     strays = sorted(set(changed) - allowed_files)
     out["reverted_outside_scope"] = strays

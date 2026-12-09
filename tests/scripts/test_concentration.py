@@ -9,6 +9,9 @@ import unittest
 
 import toolkit_paths
 
+sys.path.insert(0, str(toolkit_paths.CODE_DIR))
+import concentration
+
 CONCENTRATION = toolkit_paths.CODE_DIR / "concentration.py"
 GIT_IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
 
@@ -215,6 +218,15 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("Not triggered", done.stdout)
 
+    def test_collapse_findings_flag_a_grown_code_file_and_leave_out_a_grown_config_file(self):
+        self.commit_files({"claude/.claude/settings.json": 805, "src/big.py": 805})
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+        self.commit_files({"claude/.claude/settings.json": 809, "src/big.py": 809})
+
+        findings = concentration.collapse_findings(self.repo, base)
+
+        self.assertEqual([finding.path for finding in findings], ["src/big.py"])
+
     def test_churn_counts_only_fix_commits_after_the_last_collapse_merge(self):
         day_ago = int(time.time()) - 86_400
         moment = iter(range(day_ago, day_ago + 3_600, 60))
@@ -229,7 +241,8 @@ class ConcentrationGateTest(unittest.TestCase):
         trunk = self.git("branch", "--show-current").stdout.strip()
         for number in range(6):
             commit(f"fix: patch {number}", "src/a/one.py", lines(number + 1))
-        commit("fix: never collapsed", "src/c/three.py", lines(1))
+        commit("Close pass fixes: never collapsed", "src/c/three.py", lines(1))
+        commit("gate refuses empty input", "src/g/seven.py", lines(1))
         commit("fix: before an ordinary merge", "src/d/four.py", lines(1))
         self.git("switch", "-q", "-c", "feature/x")
         commit("feature work", "src/d/four.py", lines(2))
@@ -257,6 +270,7 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertIn("    1  src/a/one.py", done.stdout)
         self.assertIn("    1  src/c/three.py", done.stdout)
         self.assertIn("    1  src/d/four.py", done.stdout)
+        self.assertIn("    1  src/g/seven.py", done.stdout)
 
 
 if __name__ == "__main__":

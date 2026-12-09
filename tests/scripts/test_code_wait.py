@@ -5,6 +5,7 @@ import io
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -346,6 +347,35 @@ class ReviewWaitTest(unittest.TestCase):
         self.assertEqual((stub_dir / "starts").read_text(), "start\n")
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(result_file.read_text()), {"action": "done"})
+
+    def test_a_driver_outside_the_caller_s_tree_that_a_signal_kills_is_reported_with_the_signal(self):
+        repo = temp_dir(self)
+        init_repo(repo)
+        stub_dir = temp_dir(self)
+        driver = stub_dir / "review_driver.py"
+        driver.write_text(STUB_DRIVER)
+        self.addCleanup((stub_dir / "release").touch)
+        with mock.patch.object(code_wait, "REVIEW_DRIVER", driver), mock.patch.object(code_wait, "WAIT_SECONDS", 0):
+            printed(code_wait.main, ["code_wait.py", "review", str(repo), "--", "--harness", "claude"])
+        pid_file = repo / ".git" / "code-phase" / "pid"
+        self.assertTrue(code_wait.script_utils.wait_for(lambda: pid_file.is_file() and pid_file.read_text(), 20, 0.05))
+        driver_pid = int(pid_file.read_text())
+        # Claude Code stops a Bash call by signalling every process whose parent chain leads to the call.
+        ancestors = []
+        pid = driver_pid
+        while pid > 1:
+            parent = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True).stdout
+            pid = int(parent.strip() or 0)
+            ancestors.append(pid)
+        self.assertNotIn(os.getpid(), ancestors)
+
+        os.kill(driver_pid, signal.SIGKILL)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), mock.patch.object(code_wait, "WAIT_SECONDS", 20):
+            code = code_wait.main(["code_wait.py", "review", str(repo)])
+
+        self.assertEqual(code, 1)
+        self.assertIn("SIGKILL", output.getvalue())
 
 
 if __name__ == "__main__":

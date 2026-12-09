@@ -308,7 +308,7 @@ def fix_plan_lines(repo, plan, phase):
     return lines
 
 
-def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes="", plan_lines_text=()):
+def coder_prompt(repo, findings, files, list_dir, run_notes="", plan_lines_text=()):
     """The fix coder's brief."""
     body = [f"Repo root: {repo}", *plan_lines_text, "", FENCE, "", "## Issues", ""]
     body += listed_texts(findings, list_dir / "issues.txt", "issue")
@@ -325,9 +325,6 @@ def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes="", pla
         "",
         OUT_OF_SCOPE_RULE,
     ]
-    gate_env_text = plan_format.gate_env_text(list(gate_env))
-    if gate_env_text:
-        body += ["", gate_env_text]
     if run_notes:
         body += ["", run_notes_block(run_notes)]
     return "\n".join(body)

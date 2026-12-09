@@ -6,7 +6,6 @@ This shell holds zero loop state of its own; review_core.py owns all state trans
 
 import argparse
 import concurrent.futures
-import contextlib
 import json
 import os
 import pathlib
@@ -21,7 +20,6 @@ import ci_run
 import code_wait
 import coder_report
 import format_files
-import full_check_base
 import full_check_receipt
 import harness_call
 import merge_free_base
@@ -322,7 +320,7 @@ def ci_deferral_problem(repo):
     """"" unless the newest receipt defers the full check to CI; then "" when GitHub shows green runs on the tree,
     else why it does not."""
     _, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
-    if finished is None or finished.get("result") != full_check_base.NOT_RUN_CI:
+    if not full_check_receipt.defers_to_ci(finished):
         return ""
     return ci_run.head_tree_runs_reason(repo)
 
@@ -384,26 +382,45 @@ def moved_credit_paths(repo, saved_tree, now_tree):
     return [path for path in changed if review_credit.counts_for_credit(path, notes_entries)]
 
 
-def refuse_moved_done_state(repo, state_path):
-    """A LaunchError when the saved run ended done on a credited reason and a path that counts for credit has
-    changed since."""
+def findings_file_is_new(state, findings_path):
+    """True when the findings file holds a finding the saved run does not already have. An unreadable file counts as
+    new, so the new run reports its error."""
+    if findings_path is None:
+        return False
+    try:
+        with open(findings_path, encoding="utf-8") as handle:
+            incoming = review_core.validate_finding_payload(json.load(handle))
+    except (OSError, ValueError):
+        return True
+    known_ids = {fid for item in state["findings"] for fid in (item["id"], *item.get("merged_ids", []))}
+    return any(review_core.finding_id(item) not in known_ids for item in incoming)
+
+
+def resume_refusal(repo, state_path, findings_path):
+    """None when --resume may continue the saved run, else why it cannot: a done run continues only when it ended on a
+    credited reason, the findings file holds nothing the saved run lacks (except a run a `rule` call just ended on
+    all_asks_rejected, which this resume finishes), and no path that counts for credit changed since."""
     state = review_core.load_state(state_path)
+    if state["phase"] != "done":
+        return None
     reason = state.get("done_reason")
-    if state["phase"] != "done" or reason not in CREDITED_REASONS:
-        return
+    ended = f"ended {reason}"
+    if findings_file_is_new(state, findings_path) and not state.get("rejected_pending_resume"):
+        return f"{ended} and new findings were given"
+    if reason not in CREDITED_REASONS:
+        return ended
     creditable = {state.get("review_tree")}
     # The round cap ends after a verified fix pass that no later round reviews.
     if reason == review_core.MAX_ROUNDS_REACHED:
         creditable.add(state.get("accepted_tree"))
-    refusal = f"Start a review without --resume: {state_path}"
     try:
         now_tree = worktree_snapshot.work_tree_tree(repo)
         for saved_tree in filter(None, creditable):
             if not moved_credit_paths(repo, saved_tree, now_tree):
-                return
+                return None
     except (script_utils.GitCallError, worktree_snapshot.WorkTreeTreeError) as error:
-        raise LaunchError(f"the saved run's tree cannot be compared ({error}). {refusal}") from error
-    raise LaunchError(f"the saved run ended done on code that is not the work tree's. {refusal}")
+        return f"{ended} and its tree cannot be compared ({error})"
+    return f"{ended} and the work tree moved past the code it reviewed"
 
 
 def criteria_inputs(repo, target):
@@ -471,39 +488,6 @@ def run_criteria_stage(harness, repo, base, inputs, opts, action):
     return entry
 
 
-def default_base(repo):
-    """(base, reason) for a launch with no --base in a clean work tree, or None when HEAD needs no review."""
-    state = review_credit.check_credit(repo)
-    if state.status == review_credit.CREDIT_MATCHED:
-        return None
-    if state.status == review_credit.CREDIT_CHANGED:
-        branch_base = review_credit.review_base(repo)
-        if branch_base:
-            return branch_base, "the merge base with the default branch: the whole branch"
-    parents = script_utils.commit_parents(repo, "HEAD")
-    if parents is None or len(parents) < 2:
-        return None
-    return parents[0], (
-        "the first parent of the HEAD merge commit; only the merge's own change is reviewed, "
-        "merged-in commits folded out"
-    )
-
-
-def clean_tree_base(repo, plan):
-    """The --base when the work tree has no change in scope against HEAD (plan-folder files do not count), else None."""
-    changed = sorted(review_loop_plan.base_scope(repo, "HEAD"))
-    if plan_format.outside_plan_folder(changed, plan):
-        return None
-    picked = default_base(repo)
-    if picked is None:
-        return None
-    base, reason = picked
-    print(
-        f"No --base was given and the work tree has no change in scope: reviewing every change since {base} ({reason})."
-    )
-    return base
-
-
 def resolved_base(repo, base):
     """BaseResolution(given, commit, used) with later merge commits folded out."""
     commit = script_utils.git_output(repo, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
@@ -542,15 +526,32 @@ def launch_plan(repo, given):
     return relative
 
 
-def start_base(repo, base, plan):
-    """The commit a new review diffs against: the given base, else the clean-tree default, else HEAD; then
-    resolved with merge commits folded out."""
-    if base is None:
-        with contextlib.redirect_stdout(sys.stderr):
-            base = clean_tree_base(pathlib.Path(repo), plan or "")
-    if base is None:
-        return "HEAD"
-    return resolved_base(repo, base).used
+def start_base(repo, base):
+    """The commit a new review diffs against, merge commits folded out: the given base, else the newest branch commit
+    whose tree a recorded credit matches, else the branch's merge base with the default branch, else HEAD."""
+    if base is not None:
+        return resolved_base(repo, base).used
+    branch_base = review_credit.review_base(repo)
+    reviewed = review_credit.last_reviewed_commit(repo)
+    if reviewed:
+        try:
+            used = resolved_base(repo, reviewed).used
+        except LaunchError as error:
+            conflict = error.__cause__
+            if not isinstance(conflict, merge_free_base.MergeConflictError) or not branch_base:
+                raise
+            print(f"review_driver: No --base was given: the newest reviewed commit {reviewed} cannot be folded "
+                  f"({str(conflict).rstrip('.')}); reviewing every change since {branch_base}, the branch's merge "
+                  "base with the default branch (the whole branch).", file=sys.stderr)
+            return resolved_base(repo, branch_base).used
+        print(f"review_driver: No --base was given: reviewing every change since {reviewed}, the newest commit "
+              "whose tree was reviewed.", file=sys.stderr)
+        return used
+    if branch_base:
+        print(f"review_driver: No --base was given: reviewing every change since {branch_base}, the branch's merge "
+              "base with the default branch (the whole branch).", file=sys.stderr)
+        return resolved_base(repo, branch_base).used
+    return "HEAD"
 
 
 def full_check_command(repo, state_path, base, plan, phase, ci_gate):
@@ -583,8 +584,9 @@ def main(argv=None):
     parser.add_argument(
         "--base",
         default=None,
-        help=("default: HEAD, or with no change in scope the branch's merge base with the default branch "
-              "(the whole branch), as live /review"),
+        help=("default: the newest branch commit whose tree a recorded review credit matches, else the branch's "
+              "merge base with the default branch (the whole branch), else HEAD; uncommitted work is always "
+              "reviewed"),
     )
     parser.add_argument("--state", required=True)
     check_group = parser.add_mutually_exclusive_group()
@@ -620,7 +622,12 @@ def main(argv=None):
         action="store_true",
         help="headless mode: a model rules each ask; an ask it hands to the user pauses the loop",
     )
-    parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help=("continue the saved run when it is not done, or when it ended credited on an unmoved tree and no "
+              "--findings is given; any other saved run is replaced by a new run (stderr says so)"),
+    )
     parser.add_argument(
         "--findings",
         default=None,
@@ -654,10 +661,13 @@ def main(argv=None):
     base = args.base
     try:
         plan = launch_plan(pathlib.Path(repo), args.plan) or None
-        if args.resume and os.path.isfile(state_path):
-            refuse_moved_done_state(repo, state_path)
-        else:
-            base = start_base(repo, args.base, plan)
+        resume = args.resume and os.path.isfile(state_path)
+        refusal = resume_refusal(repo, state_path, args.findings) if resume else None
+        if refusal:
+            print(f"review_driver: the saved run {refusal}; starting a new run: {state_path}", file=sys.stderr)
+            resume = False
+        if not resume:
+            base = start_base(repo, args.base)
         criteria = None if args.criteria is None else criteria_inputs(repo, args.criteria)
     except LaunchError as error:
         print(f"review_driver: {error}", file=sys.stderr)
@@ -686,7 +696,7 @@ def main(argv=None):
         phase=args.phase,
         max_rounds=args.max_rounds,
         rule_asks=args.rule_asks,
-        resume=args.resume,
+        resume=resume,
         findings_path=args.findings,
         lane=args.lane,
         scope=args.scope,

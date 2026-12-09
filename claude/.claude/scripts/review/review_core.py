@@ -13,7 +13,6 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
   rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT] [--decided-by user|session]
   verify  --state FILE [--skipped SKIPS_JSON]
   check-final --state FILE
-  status  --state FILE
   schema
 
 fix_loop_end.py runs /fix's escape and reply commands over this state.
@@ -63,7 +62,6 @@ ASK = "ask"
 REJECTED = "rejected"
 ADVISORY = "advisory"
 EMPTY_DIFF = "empty_diff"
-CLEAN = "clean"
 FIX_REMOVED_CHANGE = "fix_removed_change"
 NO_CODE_CHANGE = "no_code_change"
 MAX_SNAPSHOT_BYTES = 256 * 1024
@@ -265,7 +263,7 @@ def next_action(state):
     pending_asks = [f for f in state["findings"] if f["status"] == ASK]
     if pending_asks:
         return {"action": "ask", "round": state["round"], "asks": pending_asks, "notes": state.get("notes")}
-    reason = state.get("done_reason", CLEAN)
+    reason = state["done_reason"]
     return {
         "action": "done",
         "round": state["round"],
@@ -340,6 +338,7 @@ def command_start(args):
         "base_commit": base_commit,
         "last_fingerprint": reviewed_tree.work_tree_fingerprint(repo, base=base_commit),
         "accepted_tree": worktree_snapshot.work_tree_tree(repo),
+        "start_head": resolve_commit(repo, "HEAD"),
         "scope_files": list(summary["files"]),
         "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
         "change_at_start": change_at_start(repo) if summary["files"] else None,
@@ -530,6 +529,7 @@ def command_rule(args):
     elif not loop_stopped:
         stop(state, ALL_ASKS_REJECTED, None)
         state["final_check_due"] = final_check_needed(state)
+        state["rejected_pending_resume"] = True
     save_and_log(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
@@ -560,9 +560,11 @@ def command_check_final(args):
     """Runs the final check `rule` marked due, then clears the mark. The driver calls it on --resume: a ruling call
     is a short foreground command and must not run a suite."""
     state = load_state(args.state)
-    if state.get("final_check_due"):
-        check_final_tree(state)
+    if state.get("final_check_due") or state.get("rejected_pending_resume"):
+        if state.get("final_check_due"):
+            check_final_tree(state)
         state["final_check_due"] = False
+        state["rejected_pending_resume"] = False
         save_and_log(args.state, state)
     print(json.dumps({"next": next_action(state)}, indent=2))
     return 0
@@ -689,6 +691,28 @@ def stop(state, reason, blocker):
     state["blocker"] = blocker
 
 
+def accept_changed_pass(state, state_path, summary, grown, new_fp):
+    """Settles the fix findings of a pass that changed the tree, then starts the next review round or stops."""
+    settle_fixes(state, state["pending_skips"])
+    state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown)
+    state["accepted_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
+    state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
+    state["last_fingerprint"] = new_fp
+    state["diff"] = summary
+    resume_reason = state.pop("resume_reason", None)
+    if resume_reason:
+        stop(state, resume_reason, None)
+        return
+    if state["round"] >= state["max_rounds"]:
+        state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
+        stop(state, MAX_ROUNDS_REACHED, None)
+        return
+    state["fix_diff_path"] = write_fix_diff(state, state_path)
+    state["round"] += 1
+    state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
+    state["phase"] = "review"
+
+
 def command_verify(args):
     state = load_state(args.state)
     pending_skips = state.setdefault("pending_skips", {})
@@ -699,7 +723,10 @@ def command_verify(args):
     scope = round_scope(state, targets)
     grown = stray_guard.grown_paths(repo, base_commit)
     pending_fix_files = {f["file"] for f in state["findings"] if f["status"] == FIX}
-    restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
+    head_moved = stray_guard.foreign_head(repo, state.get("start_head")) is not None
+    restored = []
+    if not head_moved:
+        restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
     log_path = f"{os.path.abspath(args.state)}.check.log"
     run_id_before = full_check_receipt.latest_run_id(repo)
     out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown, log_path)
@@ -736,35 +763,13 @@ def command_verify(args):
     if changed_since_review and not summary["files"]:
         stop(state, FIX_REMOVED_CHANGE, None)
     elif changed_since_review:
-        settle_fixes(state, pending_skips)
-        state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown)
-        state["accepted_tree"] = worktree_snapshot.work_tree_tree(repo)
-        state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
-        state["last_fingerprint"] = new_fp
-        state["diff"] = summary
-        resume_reason = state.pop("resume_reason", None)
-        if resume_reason:
-            stop(state, resume_reason, None)
-        elif state["round"] < state["max_rounds"]:
-            state["fix_diff_path"] = write_fix_diff(state, args.state)
-            state["round"] += 1
-            state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
-            state["phase"] = "review"
-        else:
-            state["reviewers"] = select_reviewers(summary, round_num=state["round"], scope=state.get("review_scope"))
-            stop(state, MAX_ROUNDS_REACHED, None)
+        accept_changed_pass(state, args.state, summary, grown, new_fp)
     else:
         end_unchanged_pass(state, pending_skips)
     state["pending_skips"] = {}
 
     save_and_log(args.state, state)
     print(json.dumps({**out, "next": next_action(state)}, indent=2))
-    return 0
-
-
-def command_status(args):
-    state = load_state(args.state)
-    print(json.dumps({"round": state["round"], "phase": state["phase"], "next": next_action(state)}, indent=2))
     return 0
 
 
@@ -830,10 +835,6 @@ def main(argv=None):
     p_final = sub.add_parser("check-final", help="run the final check a rule marked due, then clear the mark")
     p_final.add_argument("--state", required=True)
     p_final.set_defaults(func=command_check_final)
-
-    p_status = sub.add_parser("status", help="print current state and next action")
-    p_status.add_argument("--state", required=True)
-    p_status.set_defaults(func=command_status)
 
     p_schema = sub.add_parser("schema", help="print strict findings JSON Schema")
     p_schema.set_defaults(func=command_schema)

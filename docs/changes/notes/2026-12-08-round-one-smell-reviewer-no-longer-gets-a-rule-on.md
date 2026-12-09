@@ -19,7 +19,7 @@ queue: "255"
 
 ## Change
 
-Reverts the per-function list. `review_loop_plan.role_review_prompt` no longer adds `new_functions_block` for the smell-reviewer; `NEW_FUNCTIONS_RULE`, `NEW_FILE_STATUSES` and the `shape_clones` import go. The review action no longer carries `new_files`. `shape_clones.read_path_functions` folds back into `read_functions`, its only caller. The driver test whose only subject was the list goes with it.
+Reverts the per-function list. `review_loop_plan.role_review_prompt` no longer adds `new_functions_block` for the smell-reviewer; `NEW_FUNCTIONS_RULE`, `NEW_FILE_STATUSES` and the `shape_clones` import go. The review action no longer carries `new_files`. The driver test whose only subject was the list goes with it.
 
 ## Evidence
 

@@ -640,34 +640,24 @@ export default function claudeReview(hunk: HunkApi): void {
     (ctx) => {
       const state = withState(ctx);
       if (!state) return;
-      state.hideViewed = !state.hideViewed;
-      writeState(state);
-      const count = Object.keys(state.viewed).length;
-      ctx.notify(
-        state.hideViewed
-          ? `dropping ${count} viewed file(s) from the review`
-          : "viewed files will stay in the review, collapsed",
-      );
-      if (ctx.selection.file) {
-        landAfterReload(state, ctx.selection.file.path, true);
-      }
-      // The filter itself only runs at changeset load, so ask for one.
-      reloadReview(state.repoRoot, (message) =>
-        ctx.notify(`claude-review: ${message}`, "warning"),
-      );
+      setHideViewed(ctx, state, !state.hideViewed);
     },
   );
 
-  /** Drop viewed files from the review, as `V` does, but never bring them back. */
-  function hideViewed(ctx: CommandCtx, state: State): void {
-    state.hideViewed = true;
+  /** Turn dropping viewed files on or off, then reload the review to apply it. */
+  function setHideViewed(ctx: CommandCtx, state: State, on: boolean): void {
+    state.hideViewed = on;
     writeState(state);
+    const count = Object.keys(state.viewed).length;
     ctx.notify(
-      `dropping ${Object.keys(state.viewed).length} viewed file(s) from the review`,
+      on
+        ? `dropping ${count} viewed file(s) from the review`
+        : "viewed files will stay in the review, collapsed",
     );
     if (ctx.selection.file) {
       landAfterReload(state, ctx.selection.file.path, true);
     }
+    // The filter itself only runs at changeset load, so ask for one.
     reloadReview(state.repoRoot, (message) =>
       ctx.notify(`claude-review: ${message}`, "warning"),
     );
@@ -689,7 +679,7 @@ export default function claudeReview(hunk: HunkApi): void {
       }
       // `git add` leaves a committed file in a review against a merge base.
       if (!reviewsWorkingTree) {
-        hideViewed(ctx, state);
+        setHideViewed(ctx, state, true);
         return;
       }
 

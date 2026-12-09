@@ -86,7 +86,7 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
 def _first_push_for_ci(top, remote, branch):
     """True when the branch has no <remote>/<branch> yet and the newest full check of its tree deferred to CI:
     this push starts the GitHub run that the review credit waits on."""
-    if review_credit.has_tracking_ref(top, remote, branch):
+    if git_calls.has_tracking_ref(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
         return False
     problem, finished = full_check_receipt.latest_receipt(top, accepts_skipped=True)
     return problem is None and finished.get("result") == full_check_base.NOT_RUN_CI
@@ -114,9 +114,9 @@ def _integrate_remote_branch(top, remote, branch):
     problems = git_preflight.check_push_conflicts(str(top), remote=remote, remote_branch=branch)
     if problems:
         raise PushBranchError("; ".join(problems))
-    if not review_credit.has_tracking_ref(top, remote, branch):
+    if not git_calls.has_tracking_ref(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
         return
-    tracking = review_credit.tracking_ref_name(remote, branch)
+    tracking = git_calls.tracking_ref_name(remote, branch)
     if script_utils.is_ancestor(top, tracking, "HEAD", timeout=GIT_TIMEOUT_SECONDS):
         return
     dirty = script_utils.git_output(top, "status", "--porcelain", "--untracked-files=no", timeout=GIT_TIMEOUT_SECONDS)

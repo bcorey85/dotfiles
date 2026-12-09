@@ -232,6 +232,21 @@ def git_call(words, directory=".", context=NO_CONTEXT, resolved_words=None):
                    context.environment_sets_config)
 
 
+def tracking_ref_name(remote, branch):
+    return f"refs/remotes/{remote}/{branch}"
+
+
+def has_tracking_ref(top, remote, branch, timeout=None):
+    """True when `branch` has a `<remote>/<branch>` ref, so it has been pushed or fetched; False when git fails."""
+    ref = f"{tracking_ref_name(remote, branch)}^{{commit}}"
+    try:
+        finished = subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=top, capture_output=True,
+                                  timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return finished.returncode == 0
+
+
 def is_linked_git_folder(directory, git_dir=None):
     """True when `git -C <directory> [--git-dir <git_dir>]` acts on a linked worktree's git folder: its own folder and
     the common folder differ. Fails closed: a call git cannot answer (no repo, no git, a timeout) reads as a main

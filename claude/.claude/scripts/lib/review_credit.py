@@ -25,6 +25,7 @@ from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
 import file_lock
+import git_calls
 import iso_time
 import local_check
 import notes_paths
@@ -80,15 +81,6 @@ def credit_store_path():
 def _ref_exists(top, ref, timeout=GIT_TIMEOUT_SECONDS):
     verified = script_utils.git_output(top, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", timeout=timeout)
     return bool(verified)
-
-
-def tracking_ref_name(remote, branch):
-    return f"refs/remotes/{remote}/{branch}"
-
-
-def has_tracking_ref(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
-    """True when `branch` has a `<remote>/<branch>` ref, so it has been pushed or fetched."""
-    return _ref_exists(top, tracking_ref_name(remote, branch), timeout=timeout)
 
 
 def default_base_ref(top, timeout=GIT_TIMEOUT_SECONDS):
@@ -226,9 +218,9 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
     listed_branches = local_check.local_unreviewed_push_branches(top)
     if over_upstream and branch and branch in listed_branches:
         return UnreviewedPush(None, True, LISTED_UNREVIEWED_BRANCH)
-    has_upstream = over_upstream and bool(branch) and has_tracking_ref(top, remote, branch, timeout=timeout)
+    has_upstream = over_upstream and bool(branch) and git_calls.has_tracking_ref(top, remote, branch, timeout=timeout)
     if has_upstream:
-        tracking_ref = tracking_ref_name(remote, branch)
+        tracking_ref = git_calls.tracking_ref_name(remote, branch)
         landed_ref = base_ref or default_base_ref(top, timeout=timeout)
         adds_code = adds_own_code(top, tracking_ref, landed_ref, target=target, timeout=timeout)
     else:

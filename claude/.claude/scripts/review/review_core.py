@@ -244,9 +244,7 @@ def next_action(state):
             "round": state["round"],
             "fixes": pending_fixes,
             "files": sorted(scope),
-            "notes": state.get("notes"),
-            "plan": state.get("plan"),
-            "phase": state.get("phase_name"),
+            "notes": state.get("notes"), "plan": state.get("plan"), "phase": state.get("phase_name"),
         }
     if state["phase"] == "review" and state["round"] <= state["max_rounds"]:
         state_lens, inputs_lens = review_loop_plan.lenses_for_paths(state["diff"]["files"])

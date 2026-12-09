@@ -16,7 +16,7 @@ unmeasured: "The undo-a-coder-fix and repo-docs-rule clauses had no scenario of 
 
 ## Change
 
-`coder-core`'s review-finding section opens with one rule: a review finding is a claim, not a grant of scope. The coder skips it, with its reason, when the fix would remove, narrow or undo what the plan, its criteria or the brief ask for, add a test the test bar does not allow, or break a rule the repo's docs set. When no file in its scope causes a failing check, it skips it and edits nothing outside its scope. The test bar loses its exemption for a test a review finding asks for.
+`claude/.claude/skills/coder-core/SKILL.md`'s review-finding section opens with one rule: a review finding is a claim, not a grant of scope. The coder skips it, with its reason, when the fix would remove, narrow or undo what the plan, its criteria or the brief ask for, add a test the test bar does not allow, or break a rule the repo's docs set. When no file in its scope causes a failing check, it skips it and edits nothing outside its scope. The test bar loses its exemption for a test a review finding asks for.
 
 The review loop's fix and fix_checks actions carry the plan and phase, and the fix brief names the plan, the phase's section and the criteria file (`review_loop_plan.fix_plan_lines`), so the coder can check a finding against them.
 

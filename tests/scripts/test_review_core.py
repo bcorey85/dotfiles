@@ -194,16 +194,20 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         git("commit", "-qam", "base")
         git("switch", "-q", "lane")
         state = os.path.join(root, "state.json")
+        untracked = os.path.join(repo, "notes.tmp")
+        write_text(untracked, "keep me\n")
         run_core("start", "--repo", repo, "--base", "HEAD~1", "--state", state)
         fpath = os.path.join(root, "f.json")
         write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
         run_core("record", "--state", state, "--in", fpath)
         git("merge", "-q", "--no-edit", "-")
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        os.remove(untracked)
 
         _, ver, _ = run_core("verify", "--state", state)
 
         self.assertEqual(ver["next"]["reason"], stray_guard.HEAD_MOVED)
+        self.assertEqual(ver["restored_untracked"], [])
         status = subprocess.run(["git", "-C", repo, "status", "--short"], capture_output=True, text=True, check=True)
         self.assertEqual(status.stdout, " M app.py\n")
 

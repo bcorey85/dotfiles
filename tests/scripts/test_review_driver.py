@@ -919,13 +919,27 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         write_text(os.path.join(repo, "second.py"), "VALUE = 2\n")
         subprocess.run([*git, "add", "."], check=True)
         subprocess.run([*git, "commit", "-q", "-m", "second"], check=True)
+        head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+        receipt_repo.plant_receipt(repo)
 
-        self.run_driver(root, repo, env, "--state", os.path.join(root, "second-state.json"))
+        proc = self.run_driver(root, repo, env, "--state", os.path.join(root, "second-state.json"))
 
+        self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
         with open(os.path.join(root, "second-state.json"), encoding="utf-8") as handle:
             state = json.load(handle)
         self.assertEqual(state["base_commit"], reviewed)
         self.assertEqual(state["diff"]["files"], ["second.py"])
+
+        sys.path.insert(0, str(TOOLS_DIR))
+        import merge_gate
+        with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
+            credit = merge_gate.read_branch_credit(repo)
+            matched = review_credit.check_credit(repo)
+        checked = merge_gate.check_verify_branch(credit, head, repo, "origin/master", head)
+        self.assertEqual(len(checked.details), 1)
+        self.assertIn("does not contain", checked.details[0])
+        self.assertEqual(matched.status, review_credit.CREDIT_MATCHED)
 
     def commit_file(self, repo, name, text, message):
         git = ["git", "-C", repo]

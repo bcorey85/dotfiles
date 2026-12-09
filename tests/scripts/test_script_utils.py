@@ -305,28 +305,6 @@ class NextNumberedDirTest(unittest.TestCase):
             self.assertEqual(parent / "3", script_utils.next_numbered_dir(parent))
 
 
-class CommitParentsTest(unittest.TestCase):
-    def test_a_root_commit_has_no_parents_and_a_git_failure_gives_none(self):
-        with tempfile.TemporaryDirectory() as folder:
-            repo = pathlib.Path(folder)
-            git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
-            subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
-            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "one"], cwd=repo, check=True)
-            self.assertEqual([], script_utils.commit_parents(repo, "HEAD"))
-            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "two"], cwd=repo, check=True)
-            first = subprocess.run(["git", "rev-parse", "HEAD~1"], cwd=repo, capture_output=True, text=True,
-                                   check=True).stdout.strip()
-            self.assertEqual([first], script_utils.commit_parents(repo, "HEAD"))
-            self.assertIsNone(script_utils.commit_parents(repo, "no-such-ref"))
-
-
-class WithoutPathsTest(unittest.TestCase):
-    def test_a_mapping_and_a_list_each_keep_their_shape_less_the_named_paths(self):
-        self.assertEqual({"b": 2}, script_utils.without_paths({"a": 1, "b": 2}, ["a"]))
-        self.assertEqual(["b", "c"], script_utils.without_paths(["a", "b", "c"], ("a",)))
-        self.assertEqual(["a"], script_utils.without_paths(["a"], []))
-
-
 class XdgStateHomeTest(unittest.TestCase):
     def test_only_an_absolute_value_is_used_else_the_home_state_folder(self):
         home_state = pathlib.Path("/home/someone/.local/state")

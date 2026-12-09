@@ -611,8 +611,8 @@ def main(argv=None):
     parser.add_argument(
         "--resume",
         action="store_true",
-        help=("continue the saved run when it is not done, or ended credited on an unmoved tree; any other saved run "
-              "is replaced by a new run (stderr says so)"),
+        help=("continue the saved run when it is not done, or when it ended credited on an unmoved tree and no "
+              "--findings is given; any other saved run is replaced by a new run (stderr says so)"),
     )
     parser.add_argument(
         "--findings",

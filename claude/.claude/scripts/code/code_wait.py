@@ -48,6 +48,9 @@ POLL_SECONDS = 5
 # How long a finished agent's empty report is re-read before it counts as no report.
 SETTLE_SECONDS = 3
 SETTLE_POLL_SECONDS = 0.25
+# How long a driver that looks ended is given for its watcher to write the exit record.
+EXIT_RECORD_WAIT_SECONDS = 2
+EXIT_RECORD_POLL_SECONDS = 0.05
 STILL_WORKING = "Still working. Run the same command again."
 NO_REPORT = "The agent finished with no report."
 PLAN_IMPACT_REFUSED = "PLAN-IMPACT-REFUSED:"
@@ -279,9 +282,10 @@ def result_is_from_last_driver(folder):
 def driver_end_text(folder):
     """How the last driver ended, from the exit record its watcher wrote. Each start removes the record first."""
     exit_file = folder / REVIEW_EXIT_FILE
+    script_utils.wait_for(exit_file.exists, EXIT_RECORD_WAIT_SECONDS, EXIT_RECORD_POLL_SECONDS)
     returncode = process_group.detached_returncode(exit_file)
     if returncode is None:
-        return f"ended with no exit record in {exit_file}: a signal killed it and its watcher"
+        return f"ended with no exit record in {exit_file}"
     return process_group.returncode_text(returncode)
 
 

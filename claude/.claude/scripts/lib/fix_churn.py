@@ -1,9 +1,10 @@
 """Fix-commit churn: how many bug-fix commits touched each file in a recent window.
 
-A fix commit is one whose subject starts with fix, fixes or fixed, after an optional `<prefix>:`. A collapse pass
-resets a file's count: a collapse lane works on a `collapse/<name>` branch and merges master into it before it lands,
-and git names that merge `Merge ... into collapse/<name>`. Only fix commits newer than the newest such merge whose
-branch changed the file count.
+A fix commit is one whose subject has fix wording anywhere: the verb fix or fixes, bug, wrong, false positive, refuses
+or stops, but not a noun use of fix such as "the fix", "review fixes" or "fix pass". A collapse
+pass resets a file's count: a collapse lane works on a `collapse/<name>` branch and merges master into it before it
+lands, and git names that merge `Merge ... into collapse/<name>`. Only fix commits newer than the newest such merge
+whose branch changed the file count.
 """
 import pathlib
 import re
@@ -17,7 +18,12 @@ CHURN_WINDOW_DAYS = 90
 DEFAULT_SINCE = f"{CHURN_WINDOW_DAYS} days ago"
 COLLAPSE_THRESHOLD = 5
 LISTED_FILES = 10
-FIX_SUBJECT = re.compile(r"^(?:[^\s:]+:\s*)?fix(?:e[sd])?\b", re.IGNORECASE)
+FIX_SUBJECT = re.compile(
+    r"(?<![-_])(?<!\ba )(?<!\bthe )(?<!'s )(?<!\breview )\bfix(es)?\b"
+    r"(?![\s-]+(coders?|pass(es)?|diffs?|induced|findings?|only|churn)\b)"
+    r"|\b(bugs?|wrong|refuses|stops|false positives?)\b",
+    re.IGNORECASE,
+)
 COLLAPSE_MERGE_SUBJECT = re.compile(r"^Merge .* into collapse/\S+$")
 COMMIT_START = "\x1e"
 

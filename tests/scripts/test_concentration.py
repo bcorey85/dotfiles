@@ -229,7 +229,7 @@ class ConcentrationGateTest(unittest.TestCase):
         trunk = self.git("branch", "--show-current").stdout.strip()
         for number in range(6):
             commit(f"fix: patch {number}", "src/a/one.py", lines(number + 1))
-        commit("fix: never collapsed", "src/c/three.py", lines(1))
+        commit("Close pass fixes: never collapsed", "src/c/three.py", lines(1))
         commit("fix: before an ordinary merge", "src/d/four.py", lines(1))
         self.git("switch", "-q", "-c", "feature/x")
         commit("feature work", "src/d/four.py", lines(2))

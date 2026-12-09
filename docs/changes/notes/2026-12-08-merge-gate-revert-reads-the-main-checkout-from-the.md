@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/merge-gate"]
 evidence: ["review"]
 watches: []
-test: ""
+test: "tests/scripts/test_merge_gate_revert.py::MergeGateRevertTest.test_revert_without_main_uses_the_checkout_the_merge_row_records"
 queue: "344"
 ---
 
@@ -23,7 +23,7 @@ review
 
 ## Result
 
-A revert after an agent-evals lane landed through the gate runs in the agent-evals checkout, not in ~/dotfiles. The existing merge_gate and merge_gate_revert tests pass.
+A revert after an agent-evals lane landed through the gate runs in the agent-evals checkout, not in ~/dotfiles. Two new merge_gate_revert tests pin the revert in the row's checkout and the pass over another checkout's row.
 
 ## Watch
 

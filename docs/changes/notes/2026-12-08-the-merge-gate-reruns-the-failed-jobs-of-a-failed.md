@@ -1,15 +1,15 @@
 ---
 type: "Change"
 change_type: "changed"
-title: "The merge gate reruns the failed jobs of a failed run it finds on a retry"
-description: "A merge_gate or land_lane retry on an unchanged sha reruns the failed jobs of the failed GitHub run once and waits for the new attempt to end green."
+title: "The merge gate reruns the failed jobs of a failed run it finds already finished"
+description: "A merge_gate or land_lane run whose first read finds the GitHub run already failed reruns its failed jobs once and waits for the new attempt to end green."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-08T23:56:12-06:00"}
 seq: 14
 kind: "fix"
 components: ["script/merge-gate", "script/land-lane"]
 evidence: ["incident"]
 watches: []
-test: ""
+test: "tests/scripts/test_github_run.py::GithubRunTest.test_a_failed_run_on_the_first_read_gets_its_failed_jobs_rerun_once"
 queue: "339"
 ---
 
@@ -23,7 +23,7 @@ incident
 
 ## Result
 
-A flaky CI failure no longer needs a new commit or a manual rerun: rerunning the gate reruns the failed jobs. Walked by hand over flake-then-green, rerun-fails-again, rerun-refused and fails-while-watched; the existing github_run, land_lane and merge_gate tests pass.
+A flaky CI failure no longer needs a new commit or a manual rerun: rerunning the gate reruns the failed jobs. Walked by hand over flake-then-green, rerun-fails-again, rerun-refused and fails-while-watched; the new github_run tests pin the rerun, the wait past the old attempt and the stop on a failed new attempt.
 
 ## Watch
 

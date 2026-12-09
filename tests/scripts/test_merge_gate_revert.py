@@ -114,6 +114,23 @@ class MergeGateRevertTest(unittest.TestCase):
         second = self.run_revert("--main", str(self.main))
         self.assertEqual(second.returncode, 1)
 
+    def test_revert_without_main_uses_the_checkout_the_merge_row_records(self):
+        self.ready_lane("tests/scripts/added.txt")
+        landed = self.run_gate()
+        self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
+        reverted = self.run_revert()
+        self.assertEqual(reverted.returncode, 0, reverted.stdout + reverted.stderr)
+        self.assertFalse((self.main / "tests/scripts/added.txt").exists())
+
+    def test_revert_for_a_checkout_passes_over_a_newer_row_of_another_checkout(self):
+        self.ready_lane("tests/scripts/added.txt")
+        landed = self.run_gate()
+        self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
+        merge_gate_state.record_merge("f" * 40, "master", self.tmp / "elsewhere")
+        reverted = self.run_revert("--main", str(self.main))
+        self.assertEqual(reverted.returncode, 0, reverted.stdout + reverted.stderr)
+        self.assertFalse((self.main / "tests/scripts/added.txt").exists())
+
     def test_paused_gate_refuses_and_names_pause_file(self):
         paused = self.run_revert("pause", "--reason", "broken deploy")
         self.assertEqual(paused.returncode, 0, paused.stdout + paused.stderr)

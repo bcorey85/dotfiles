@@ -1,5 +1,5 @@
 """A stub `gh` for the merge gate and land_lane tests. It answers `gh issue list` (the `issues` state),
-`gh run list` and the workflow dispatch call from a state file the test writes, and logs every call.
+`gh run list`, `gh run rerun` and the workflow dispatch call from a state file the test writes, and logs every call.
 Imported by test_merge_gate.py, test_land_lane.py and test_github_run.py."""
 import json
 import os
@@ -41,7 +41,10 @@ if arguments[:2] == ["run", "list"]:
         if int(hook_number) == counters["list"]:
             subprocess.run(command, shell=True, check=True)
     sequence = state["after_dispatch"] if counters["dispatched"] and "after_dispatch" in state else state["list"]
-    index = min(counters["list"], len(sequence)) - 1
+    position = counters["list"]
+    if "rerun_from" in counters:
+        sequence, position = state["after_rerun"], counters["list"] - counters["rerun_from"]
+    index = min(position, len(sequence)) - 1
     answer(sequence[index], commit)
 if arguments[:2] == ["issue", "list"]:
     fields = arguments[arguments.index("--json") + 1].split(",")
@@ -49,6 +52,10 @@ if arguments[:2] == ["issue", "list"]:
     sys.stdout.write(json.dumps(issues))
     sys.stderr.write(state.get("issues_stderr", ""))
     sys.exit(state.get("issues_exit", 0))
+if arguments[:2] == ["run", "rerun"] and "after_rerun" in state:
+    counters["rerun_from"] = counters["list"]
+    save()
+    sys.exit(0)
 if arguments[:2] == ["workflow", "run"]:
     counters["dispatched"] = state.get("dispatch_exit", 0) == 0
     counters["list"] = 0
@@ -67,10 +74,10 @@ CANCELLED = {"status": "completed", "conclusion": "cancelled"}
 PENDING = {"status": "in_progress", "conclusion": None}
 
 
-def run_entry(number, outcome, event="push", sha="@COMMIT"):
+def run_entry(number, outcome, event="push", sha="@COMMIT", attempt=1):
     """One `gh run list` entry. `sha` defaults to the commit the call asked about."""
     return {"databaseId": number, "headSha": sha, "event": event, "url": f"https://example.invalid/runs/{number}",
-            "attempt": 1, **outcome}
+            "attempt": attempt, **outcome}
 
 
 def listing(*entries):
@@ -93,7 +100,8 @@ class GhStub:
 
     def set_state(self, **state):
         """Replace the state: `list` (the answers of successive `run list` calls; the last repeats),
-        `after_dispatch` (the answers once `workflow run` succeeded), `dispatch_exit`, `dispatch_stderr` and `hooks`
+        `after_dispatch` (the answers once `workflow run` succeeded), `after_rerun` (the answers once `run rerun` ran;
+        without it `run rerun` is refused), `dispatch_exit`, `dispatch_stderr` and `hooks`
         ({call number: shell command run during that `run list` call})."""
         (self.folder / "state.json").write_text(json.dumps(state))
         (self.folder / "counter.json").unlink(missing_ok=True)

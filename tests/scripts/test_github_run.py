@@ -111,6 +111,26 @@ class GithubRunTest(unittest.TestCase):
         self.gh.set_state(list=[listing(run_entry(5, {"status": "completed", "conclusion": None}))])
         self.assert_stops("ended with no conclusion", "https://example.invalid/runs/5")
 
+    def rerun_calls(self):
+        return [call for call in self.gh.calls() if call.startswith("run rerun")]
+
+    def test_a_failed_run_on_the_first_read_gets_its_failed_jobs_rerun_once(self):
+        remote_url = self.git(self.lane, "remote", "get-url", "origin")
+        self.gh.set_state(list=[listing(run_entry(5, FAILED))], after_rerun=[listing(run_entry(5, GREEN, attempt=2))])
+        self.assertEqual(self.require(), f"script-tests.yml green on {self.sha[:7]}")
+        self.assertEqual(self.rerun_calls(), [f"run rerun 5 --failed --repo {remote_url}"])
+
+    def test_the_old_attempt_still_listed_after_the_rerun_is_not_the_result(self):
+        self.gh.set_state(list=[listing(run_entry(5, FAILED))],
+                          after_rerun=[listing(run_entry(5, FAILED)), listing(run_entry(5, GREEN, attempt=2))])
+        self.require()
+        self.assertEqual(self.fake.sleeps, [30, 30])
+
+    def test_a_rerun_attempt_that_fails_stops_without_a_second_rerun(self):
+        self.gh.set_state(list=[listing(run_entry(5, FAILED))], after_rerun=[listing(run_entry(5, FAILED, attempt=2))])
+        self.assert_stops("ended failure", "https://example.invalid/runs/5")
+        self.assertEqual(len(self.rerun_calls()), 1)
+
     def test_a_pending_run_is_polled_every_thirty_seconds_until_it_is_green(self):
         self.gh.set_state(list=[listing(run_entry(5, PENDING)), listing(run_entry(5, PENDING)),
                                 listing(run_entry(5, GREEN))])

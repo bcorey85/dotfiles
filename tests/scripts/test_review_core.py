@@ -131,11 +131,11 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         fpath = os.path.join(root, "f.json")
         write_findings(fpath, [{"file": "app.py", "line": 1, "severity": "ask", "title": "Floats?", "detail": "?"}])
         run_core("record", "--state", state, "--in", fpath)
-        rc, st, _ = run_core("status", "--state", state)
-        self.assertEqual(rc, 0)
-        self.assertEqual(st["round"], 1)
-        self.assertEqual(st["next"]["action"], "ask")
-        self.assertEqual(st["next"]["notes"], "keep ints only")
+        with open(state, encoding="utf-8") as handle:
+            saved = json.load(handle)
+        self.assertEqual(saved["round"], 1)
+        self.assertEqual([item["status"] for item in saved["findings"]], ["ask"])
+        self.assertEqual(saved["notes"], "keep ints only")
 
     def test_a_rejected_ask_can_be_overturned_by_accepting_it(self):
         root, repo = self.make_repo()

@@ -200,10 +200,9 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         )
 
         self.assertNotEqual(proc.returncode, 0)
-        status = subprocess.run(
-            [sys.executable, str(CORE), "status", "--state", state], capture_output=True, text=True
-        )
-        self.assertEqual(json.loads(status.stdout)["next"]["action"], "review")
+        with open(state, encoding="utf-8") as handle:
+            saved = json.load(handle)
+        self.assertEqual(saved["phase"], "review")
 
     def test_every_reviewer_call_starts_claude_with_no_mcp_servers_and_no_skills(self):
         root, repo = self.make_repo()

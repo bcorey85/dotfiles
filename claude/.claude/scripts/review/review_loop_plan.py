@@ -296,7 +296,7 @@ def path_list(paths, list_file, in_scope=()):
     return f"{', '.join(entries)} (every path is listed in {list_file})"
 
 
-def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes=""):
+def coder_prompt(repo, findings, files, list_dir, run_notes=""):
     """The fix coder's brief."""
     body = [f"Repo root: {repo}", "", FENCE, "", "## Issues", ""]
     body += listed_texts(findings, list_dir / "issues.txt", "issue")
@@ -313,9 +313,6 @@ def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes=""):
         "",
         OUT_OF_SCOPE_RULE,
     ]
-    gate_env_text = plan_format.gate_env_text(list(gate_env))
-    if gate_env_text:
-        body += ["", gate_env_text]
     if run_notes:
         body += ["", run_notes_block(run_notes)]
     return "\n".join(body)

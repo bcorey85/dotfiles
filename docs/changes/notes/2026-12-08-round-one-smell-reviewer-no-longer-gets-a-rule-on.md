@@ -6,6 +6,7 @@ description: "The round-one smell-reviewer prompt no longer lists each function 
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-08T00:00:00-06:00"}
 seq: 10
 kind: "user-rule"
+reverts: "2026-12-07-round-one-smell-reviewer-rules-on-each-function-in"
 components: ["script/review-loop-plan"]
 evidence: ["user ruling"]
 watches: []

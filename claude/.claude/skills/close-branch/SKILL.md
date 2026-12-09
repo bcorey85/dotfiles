@@ -111,7 +111,7 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 ### Open items                    (asks, one consolidated follow-up item for deferred non-blocking findings, Step 7's status line when it is not `adr: done`)
 ### Still unstaged                (from stage.mjs, blast-radius order)
 
-Next: read the residue → run the smoke checklist → stage → /commit → open the PR → /adr <plan folder> → `adr_flow.py status <plan folder>` (`adr: done` ends the branch).
+Next: read the residue → run the smoke checklist → stage → /commit → open the PR → /adr <plan folder> → `adr_flow.py status <plan folder>` → remove the plan folder (`adr: done` and that removal commit end the branch).
 ```
 
 Build Criteria changes from the `rg` output only. A sign-off that another session wrote, not the user, is listed as `not the user's sign-off: the criterion stands`. Write `none` only when `rg` printed no line. Any report that says whether a criterion was cut or narrowed, the hand-back included, repeats this section.
@@ -123,8 +123,9 @@ Run this before the Step 6 print, so its result lands in the recap. Once the PR 
 - `adr: no PR yet`: skip `/adr`; the recap's Next line leaves the step to the user.
 - `adr: not finished`: run `/adr <plan folder>`, then rerun `status` once. On any line but `adr: done`, put that line under the recap's Open items.
 - `adr: cannot tell: <reason>`: put the line under the recap's Open items.
+- `adr: done`: when git tracks the plan folder and `origin/<base>` does not, run `git rm -r -q <plan folder>` and put `commit the plan folder's removal` under the recap's Open items. The plan lives only on its branch, so it never merges.
 
-The branch is not finished until `status` prints `adr: done`.
+The branch is not finished until `status` prints `adr: done` and the plan folder's removal is committed.
 
 ## What NOT to do
 

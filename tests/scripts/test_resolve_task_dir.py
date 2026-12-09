@@ -1,4 +1,4 @@
-"""resolve-task-dir.sh: the git-dir plan root for a repo with no docs/plans, and the --home verb."""
+"""resolve-task-dir.sh: lookups in the retired git-dir plan root, and the --home verb."""
 import os
 import pathlib
 import subprocess
@@ -130,13 +130,13 @@ class ResolveTaskDirTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), str(outside / "docs/plans/s"))
 
-    def test_home_prints_the_git_dir_path_without_docs_plans(self):
+    def test_home_prints_the_docs_plans_path_without_a_docs_plans_folder(self):
         done = self.resolve("--home", "my-slug")
 
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout.strip(), str(self.git_dir(self.repo) / "claude-plans" / "my-slug"))
+        self.assertEqual(done.stdout.strip(), str(self.repo / "docs/plans/my-slug"))
 
-    def test_a_linked_worktree_uses_its_own_git_dir_for_home_and_lookup(self):
+    def test_a_linked_worktree_homes_in_its_own_docs_plans_and_finds_its_git_dir_folder(self):
         linked = self.root / "linked"
         self.git(self.repo, "worktree", "add", "-q", "-b", "LED-5-other", str(linked))
         folder = self.make_plan_folder(linked, "LED-5-y")
@@ -146,7 +146,7 @@ class ResolveTaskDirTest(unittest.TestCase):
 
         linked_git_dir = self.git_dir(linked)
         self.assertNotEqual(linked_git_dir, self.git_dir(self.repo))
-        self.assertEqual(home.stdout.strip(), str(linked_git_dir / "claude-plans" / "s"))
+        self.assertEqual(home.stdout.strip(), str(linked / "docs/plans/s"))
         self.assertEqual(lookup.returncode, 0, lookup.stderr)
         self.assertEqual(lookup.stdout.strip(), str(folder))
 

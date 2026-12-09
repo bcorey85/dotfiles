@@ -5,11 +5,11 @@
 # docs/eng-specs/ is the pre-rename root; both are searched so repos that have
 # not migrated keep resolving. Drop the legacy root once none remain.
 #
-# A repo with no docs/plans that also does not ignore docs/plans/<slug> keeps its plan folders in the git-dir root,
-# <git dir>/claude-plans/, where <git dir> is `git rev-parse --path-format=absolute --git-dir`
-# of the current folder (a linked worktree has its own). The root survives a reboot and adds
-# no file to the tracked tree. Lookups print docs/plans paths relative and git-dir paths absolute;
-# --home always prints absolute.
+# A new plan folder always goes in docs/plans/<slug> at the repo top level, committed on the branch;
+# /close-branch removes it before the branch ends. Lookups also search the retired git-dir root,
+# <git dir>/claude-plans/ (`git rev-parse --path-format=absolute --git-dir` of the current folder),
+# so plan folders made there before still resolve. Lookups print docs/plans paths relative and
+# git-dir paths absolute; --home always prints absolute.
 #
 # usage: resolve-task-dir.sh [<path-or-ticket>]
 #        resolve-task-dir.sh --home <slug>
@@ -21,9 +21,7 @@
 #   (empty)   infer ticket from the current branch name (TICKET-NUM-prefix); a branch with no ticket prefix
 #             resolves the folder --branch-home names when it exists
 #   --home    <slug> is non-empty, not '.' or '..', no '/'.
-#             Prints, ABSOLUTE, where a new plan folder for <slug> goes: <top>/docs/plans/<slug>
-#             when the repo top level has a docs/plans directory, or git ignores docs/plans/<slug>,
-#             else <git dir>/claude-plans/<slug>.
+#             Prints, ABSOLUTE, where a new plan folder for <slug> goes: <top>/docs/plans/<slug>.
 #             Outside a git repo: $PWD/docs/plans/<slug> when ./docs/plans exists, else exit 2
 #   --branch-home  --home for the current branch: its ticket prefix, else the branch name with each '/' as '-'.
 #             Exit 4 on a detached HEAD or outside a git repo.
@@ -96,16 +94,8 @@ if [ "${1:-}" = "--home" ]; then
     ""|.|..|*/*) echo "usage: resolve-task-dir.sh --home <slug>  (slug: non-empty, not '.' or '..', no '/')" >&2; exit 2 ;;
   esac
   top=$(git rev-parse --show-toplevel 2>/dev/null || true)
-  if [ -n "$top" ] && [ -d "$top/$specs" ]; then
+  if [ -n "$top" ]; then
     printf '%s\n' "$top/$specs/$slug"
-    exit 0
-  fi
-  if [ -n "$top" ] && git -C "$top" check-ignore -q "$specs/$slug/"; then
-    printf '%s\n' "$top/$specs/$slug"
-    exit 0
-  fi
-  if [ -n "$plans_root" ]; then
-    printf '%s\n' "$plans_root/$slug"
     exit 0
   fi
   if [ -d "$PWD/$specs" ]; then

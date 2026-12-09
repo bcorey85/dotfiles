@@ -98,6 +98,8 @@ While the reviewers run, reconcile each acceptance criterion against the full di
 
 Unmet ≠ automatically blocking (may be a deliberate first slice) — but an AC the description _claims_ done and the diff doesn't deliver → surface prominently.
 
+For each criterion, also answer peer:Q1 in `~/.claude/skills/_shared/severity-packs/peer.md`: can QA exercise it on a deployed build today, through the product?
+
 ### 4c. Surprise audit (always, before presenting findings)
 
 This pass answers a different question — **"does this code do something a description-trusting reviewer would not expect?"** Runs on every full review, unasked; part of the first pass.
@@ -126,6 +128,8 @@ For each one:
 
 Downgrade a finding whose effect turns out smaller than the reviewer said. Never present an unchecked finding.
 
+Then grade every survivor, your own included, by `~/.claude/skills/_shared/severity-core.md` and its pack, and pass it through `~/.claude/skills/_shared/severity-packs/peer.md`. A finding on its drop floor is not presented; a reroute goes under "Questions for you".
+
 ### 5. Present findings, tiered
 
 **Never a markdown table for a finding** — terminals collapse wide tables. One finding = short heading + prose. Tables only where every cell is a few words.
@@ -153,6 +157,9 @@ Downgrade a finding whose effect turns out smaller than the reviewer said. Never
 ### ⚪ Nits (`nit`)
 
 **4. `path/file.ext:12` — <title>** <one clause.>
+
+### Questions for you (not for the author)
+**5. <title>** <the unmeasured fact or decision only the user can settle.>
 
 ### Already raised by others
 | Author | File:Line | Overlaps finding # |

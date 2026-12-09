@@ -926,7 +926,8 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n" + "# note\n" * 6)
         write_text(os.path.join(repo, "other.py"), "VALUE = 1\n" + "# note\n" * 6)
         self.assertEqual(
-            self.start_reviewers(root, repo), ["code-reviewer@backend-state", "code-reviewer@backend-inputs", "docs-reviewer"]
+            self.start_reviewers(root, repo),
+            ["code-reviewer@backend-state", "code-reviewer@backend-inputs", "docs-reviewer"],
         )
 
     def test_multi_file_change_with_a_ui_file_splits_into_two_ui_lens_reviewers(self):
@@ -935,7 +936,9 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         write_text(os.path.join(repo, "src", "App.tsx"), "export const A = 1;\n" + "// note\n" * 6)
         write_text(os.path.join(repo, "src", "Button.tsx"), "export const B = 2;\n" + "// note\n" * 6)
         write_text(os.path.join(repo, "README.md"), "# Notes\n")
-        self.assertEqual(self.start_reviewers(root, repo), ["code-reviewer@ui-state", "code-reviewer@ui-inputs", "docs-reviewer"])
+        self.assertEqual(
+            self.start_reviewers(root, repo), ["code-reviewer@ui-state", "code-reviewer@ui-inputs", "docs-reviewer"]
+        )
 
     def test_mixed_ui_and_backend_change_gives_each_file_its_own_kind_lens(self):
         root, repo = self.make_repo({"src/App.tsx": "export const A = 1;\n"})

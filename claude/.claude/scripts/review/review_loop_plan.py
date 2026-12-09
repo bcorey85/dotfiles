@@ -503,11 +503,15 @@ def domain_sources(repo, plan):
     folder = plan_format.plan_folder(listed_plan)
     if not folder:
         return sources
-    names = (plan_format.CRITERIA_FILE_NAME, plan_format.TICKET_FILE_NAME, plan_format.DECISION_LOG_NAME)
-    for name in names:
-        candidate = f"{folder}{name}"
-        if (repo_root / candidate).is_file():
-            sources.append(candidate)
+    try:
+        ticket = plan_format.ticket_beside(repo_root / listed_plan)
+    except plan_format.PlanFormatError:
+        ticket = None
+    names = (plan_format.CRITERIA_FILE_NAME, plan_format.DECISION_LOG_NAME)
+    beside = [f"{folder}{name}" for name in names]
+    if ticket is not None:
+        beside.insert(1, script_utils.repo_relative(repo_root, str(ticket)) or str(ticket))
+    sources += [candidate for candidate in beside if (repo_root / candidate).is_file()]
     return sources
 
 

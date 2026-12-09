@@ -450,12 +450,14 @@ def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadl
     try:
         rulings = rule_questions(repo, plan, questions, model=model)
     except RulerError as error:
+        error_text = script_utils.one_line(error, None)
         tries = progress.get("ruler_tries", 0) + 1
         if tries < RULER_MAX_TRIES:
             progress["ruler_tries"] = tries
-            print(f"The ruler failed ({error}). NEXT: run `{after_coder_command(agent_id)}` again to retry it.")
+            print(f"The ruler failed ({error_text}).")
+            print(f"NEXT: run `{after_coder_command(agent_id)}` again to retry it.")
             return False
-        rulings = questions_for_user(questions, str(error))
+        rulings = questions_for_user(questions, error_text)
     progress.pop("questions")
     progress.pop("ruler_tries", None)
     save_question_rulings(folder, agent_id, rulings)

@@ -156,7 +156,7 @@ class CodePhaseTest(unittest.TestCase):
 
     def test_a_failed_ruler_call_is_retried_and_the_second_failure_leaves_the_questions_to_the_user(self):
         failures = {
-            "harness error": (RuntimeError("claude failed"), "claude failed"),
+            "harness error": (RuntimeError("claude failed\nstderr line"), "stderr line"),
             "timeout": (subprocess.TimeoutExpired(["claude"], 60), "timed out"),
         }
         for label, (error, reason) in failures.items():
@@ -168,7 +168,7 @@ class CodePhaseTest(unittest.TestCase):
 
                 first = self.code_phase("after-coder", AGENT_ID)
 
-                self.assertIn("NEXT: run", first)
+                self.assertTrue(first.rstrip().splitlines()[-1].startswith("NEXT: run"))
                 self.assertNotIn("CODER QUESTIONS FOR THE USER:", first)
                 self.assertNotIn("TICKED:", first)
                 second = self.code_phase("after-coder", AGENT_ID)
@@ -178,6 +178,8 @@ class CodePhaseTest(unittest.TestCase):
                 self.assertIn(f"- first {label}? (", for_user)
                 self.assertIn(f"- second {label}? (", for_user)
                 self.assertIn(reason, for_user)
+                fallback_line = next(line for line in for_user.splitlines() if f"- first {label}?" in line)
+                self.assertIn(reason, fallback_line)
                 self.assertIn("TICKED:", second)
 
     def test_each_ruling_stays_with_its_question_and_an_unruled_one_goes_to_the_user(self):
@@ -496,6 +498,44 @@ class DomainSourcesTest(unittest.TestCase):
         sources = review_loop_plan.domain_sources(str(repo), str(repo / plan))
 
         self.assertEqual(["docs/Glossary.md", plan, criteria, decisions], sources)
+
+    def plan_folder_with(self, *names):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        repo = pathlib.Path(folder.name).resolve()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        plan_folder = f"{plan_format.PLANS_DIR}feature/"
+        for name in names:
+            (repo / plan_folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / plan_folder / name).write_text("text\n")
+        return repo, plan_folder
+
+    def test_a_slug_prefixed_ticket_is_listed_between_the_criteria_and_the_decisions(self):
+        ticket_name = "feature-00-ticket.md"
+        repo, plan_folder = self.plan_folder_with(
+            plan_format.SPEC_FILE_NAME, plan_format.CRITERIA_FILE_NAME, ticket_name, plan_format.DECISION_LOG_NAME
+        )
+        plan = f"{plan_folder}{plan_format.SPEC_FILE_NAME}"
+
+        sources = review_loop_plan.domain_sources(str(repo), str(repo / plan))
+
+        expected = [
+            plan,
+            f"{plan_folder}{plan_format.CRITERIA_FILE_NAME}",
+            f"{plan_folder}{ticket_name}",
+            f"{plan_folder}{plan_format.DECISION_LOG_NAME}",
+        ]
+        self.assertEqual(expected, sources)
+
+    def test_several_slug_prefixed_tickets_leave_the_ticket_out_without_an_error(self):
+        repo, plan_folder = self.plan_folder_with(
+            plan_format.SPEC_FILE_NAME, "a-00-ticket.md", "b-00-ticket.md", plan_format.DECISION_LOG_NAME
+        )
+        plan = f"{plan_folder}{plan_format.SPEC_FILE_NAME}"
+
+        sources = review_loop_plan.domain_sources(str(repo), str(repo / plan))
+
+        self.assertEqual([plan, f"{plan_folder}{plan_format.DECISION_LOG_NAME}"], sources)
 
     def test_a_plan_with_no_folder_of_its_own_lists_no_file_beside_it(self):
         folder = tempfile.TemporaryDirectory()

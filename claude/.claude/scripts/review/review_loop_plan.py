@@ -22,6 +22,7 @@ sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / "skills" / "re
 import shape_clones
 
 LENS_SPLIT_MIN_LINES = 10
+GLOSSARY_PATHSPEC = ":(icase,glob)**/glossary.md"
 NEW_FILE_STATUSES = ("??", "A")
 NEW_FUNCTIONS_RULE = ("Functions in the files this change adds. Rule on each one: it stays in its file, or it belongs "
                       "in a shared module. File a finding for each one that belongs elsewhere, naming that module.")
@@ -490,6 +491,26 @@ def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
     return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"
 
 
+def domain_sources(repo, plan):
+    """The files a ruler reads before it hands a coder's question to the user: every glossary the repo tracks, then the
+    plan and the criteria, ticket and decision log beside it that exist. `plan` is absolute or repo-relative; a plan
+    outside the repo and the files beside it are listed by absolute path."""
+    listing = script_utils.git_output(repo, "ls-files", "-z", "--", GLOSSARY_PATHSPEC) or ""
+    sources = [path for path in listing.split("\0") if path]
+    if not plan:
+        return sources
+    repo_root = pathlib.Path(repo).resolve()
+    listed_plan = script_utils.repo_relative(repo_root, plan) or str(plan)
+    sources.append(listed_plan)
+    folder = pathlib.Path(listed_plan).parent
+    names = (plan_format.CRITERIA_FILE_NAME, plan_format.TICKET_FILE_NAME, plan_format.DECISION_LOG_NAME)
+    for name in names:
+        candidate = folder / name
+        if (repo_root / candidate).is_file():
+            sources.append(str(candidate))
+    return sources
+
+
 def rule_asks_prompt(asks, notes=None):
     bullets = "\n".join(f"- [{ask['id']}] {finding_text(ask)}" for ask in asks)
     note_line = f"\nCaller notes: {notes}\n" if notes else ""
@@ -499,4 +520,20 @@ def rule_asks_prompt(asks, notes=None):
         "Return ONLY JSON matching the schema with decision 'accept' (fix it), 'reject' (leave as is) or "
         "'user' (only the user can settle it: a product, scope or acceptance-criteria choice the code and plan "
         f"do not answer) and a short reason for each id:\n{bullets}\n"
+    )
+
+
+def coder_questions_prompt(questions, sources):
+    numbered = "\n".join(f"{number}. {question}" for number, question in enumerate(questions, 1))
+    source_line = f" and these files: {', '.join(sources)}" if sources else ""
+    return (
+        "A coder finished its work and left the questions below for the user. Nobody is at the keyboard.\n"
+        "You are read-only: do NOT edit files and do NOT spawn subagents.\n"
+        f"For each question, read the code it names{source_line}.\n"
+        "- One of them answers it: decision 'settled', the answer in one or two sentences, the file:line that "
+        "answers it as the source, and needs_edit true when the answer calls for a change the coder has not made.\n"
+        "- A tradeoff between defensible behaviors, a change to a contract or acceptance criterion, or a step only "
+        "the user can take (a sign-off, a live check, a credential), or none of them answers it: decision 'user', "
+        "with the files you read as the source.\n"
+        f"Return ONLY JSON matching the schema, one ruling per question number:\n{numbered}\n"
     )

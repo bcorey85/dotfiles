@@ -15,6 +15,8 @@ import toolkit_paths
 sys.path[:0] = [str(toolkit_paths.LIB_DIR), str(toolkit_paths.CODE_DIR)]
 import code_phase  # noqa: E402
 import code_wait  # noqa: E402
+import plan_format  # noqa: E402
+import review_loop_plan  # noqa: E402
 import script_core  # noqa: E402
 
 REAL_AGENT_REPORT = code_wait.agent_report
@@ -101,6 +103,119 @@ class CodePhaseTest(unittest.TestCase):
         for name, value in (("--base", BASE), ("--plan", str(self.plan)), ("--phase", "2"), ("--lane", "eng-spec")):
             self.assertEqual(value, flags[flags.index(name) + 1])
 
+    def test_a_settled_question_that_needs_an_edit_sends_the_coder_back_before_the_review(self):
+        question = "Should the screen read the total from the response?"
+        report_text = f'Done.\nOPEN QUESTIONS: ["{question}"]'
+        self.agent_report.return_value = code_wait.AgentReport([report_text], code_wait.IMPACT_RECORDS, report_text)
+        ruling = {"question": question, "decision": "settled", "answer": "Yes: the response carries it.",
+                  "source": "api/report.py:4", "needs_edit": True}
+        rule = self.patch(code_phase, "rule_questions", mock.Mock(return_value=[ruling]))
+        self.review_results(DONE)
+        self.start()
+
+        first = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("CODER QUESTIONS SETTLED", first)
+        self.assertIn("NEXT: SendMessage", first)
+        self.assertEqual([], self.driver_starts())
+        self.agent_report.return_value = code_wait.AgentReport([report_text], code_wait.IMPACT_RECORDS, report_text)
+
+        second = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertEqual(1, rule.call_count)
+        self.assertIn("TICKED: Phase 2", second)
+
+    def coder_asks(self, *questions):
+        report_text = f"Done.\nOPEN QUESTIONS: {json.dumps(questions)}"
+        report = code_wait.AgentReport([report_text], code_wait.IMPACT_RECORDS, report_text)
+        self.agent_report.return_value = report
+
+    def ruler(self, **behavior):
+        """Stub the harness call under the real rule_questions."""
+        return self.patch(code_phase.harness_call, "invoke_harness", mock.Mock(**behavior))
+
+    def test_the_ruler_runs_on_a_named_model_within_the_call_s_deadline(self):
+        self.coder_asks("one?")
+        invoke = self.ruler(return_value={"rulings": []})
+        self.review_results(DONE)
+        self.start()
+
+        self.code_phase("after-coder", AGENT_ID)
+
+        self.assertTrue(invoke.call_args.kwargs["model"])
+        self.assertGreater(invoke.call_args.kwargs["timeout"], 0)
+        self.assertLessEqual(invoke.call_args.kwargs["timeout"], code_wait.WAIT_SECONDS)
+
+    def test_a_failed_ruler_call_leaves_every_question_to_the_user_and_says_why(self):
+        failures = {
+            "harness error": (RuntimeError("claude failed"), "claude failed"),
+            "timeout": (subprocess.TimeoutExpired(["claude"], 60), "timed out"),
+        }
+        for label, (error, reason) in failures.items():
+            with self.subTest(label):
+                self.coder_asks(f"first {label}?", f"second {label}?")
+                self.ruler(side_effect=error)
+                self.review_results(DONE)
+                self.start()
+
+                output = self.code_phase("after-coder", AGENT_ID)
+
+                for_user = output.partition("CODER QUESTIONS FOR THE USER:")[2]
+                self.assertIn(f"- first {label}? (", for_user)
+                self.assertIn(f"- second {label}? (", for_user)
+                self.assertIn(reason, for_user)
+                self.assertIn("TICKED:", output)
+
+    def test_each_ruling_stays_with_its_question_and_an_unruled_one_goes_to_the_user(self):
+        self.coder_asks("one?", "two?", "three?")
+        rulings = [
+            {"number": 2, "decision": "user", "answer": "a tradeoff", "source": "b.py:2", "needs_edit": True},
+            {"number": 1, "decision": "settled", "answer": "yes", "source": "a.py:1", "needs_edit": False},
+        ]
+        self.ruler(return_value={"rulings": rulings})
+        self.review_results(DONE)
+        self.start()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        settled, _, for_user = output.partition("CODER QUESTIONS FOR THE USER:")
+        self.assertIn("- one? — yes (a.py:1)", settled)
+        self.assertIn("- two? (a tradeoff)", for_user)
+        self.assertIn("- three? (", for_user)
+        self.assertNotIn("NEXT: SendMessage", output)
+        self.assertIn("coder_gate.py finish", self.step_calls)
+        self.assertIn("TICKED:", output)
+
+    def test_a_later_coder_s_repeat_of_a_question_is_ruled_again(self):
+        self.coder_asks("one?")
+        invoke = self.ruler(return_value={"rulings": []})
+        self.review_results(DONE, DONE)
+        self.start()
+        self.code_phase("after-coder", AGENT_ID)
+        self.start()
+
+        output = self.code_phase("after-coder", "a2928fae2171e92fb")
+
+        self.assertEqual(2, invoke.call_count)
+        self.assertIn("- one?", output)
+
+    def test_a_question_with_too_little_time_left_is_ruled_by_the_next_call(self):
+        self.coder_asks("one?")
+        invoke = self.ruler(return_value={"rulings": []})
+        self.review_results(DONE)
+        self.start()
+
+        with mock.patch.object(code_wait, "WAIT_SECONDS", 30):
+            first = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("NEXT: run", first)
+        invoke.assert_not_called()
+
+        second = self.code_phase("after-coder", AGENT_ID)
+
+        invoke.assert_called_once()
+        self.assertIn("- one?", second)
+
     def test_a_failed_gate_set_stops_the_start(self):
         self.step_codes["coder_gate.py set"] = 1
 
@@ -148,6 +263,18 @@ class CodePhaseTest(unittest.TestCase):
         self.patch(code_wait, "new_finished_transcript", lambda agent_id, printed: transcript)
         self.patch(code_wait, "AGENT_REPORTS_DIR", self.root / "agent-reports")
         self.patch(code_wait, "SETTLE_SECONDS", 0)
+
+    def test_a_question_in_the_coder_s_transcript_reaches_the_user(self):
+        text = 'Done.\nOPEN QUESTIONS: ["one?"]\nPLAN-IMPACT: none'
+        content = [{"type": "text", "text": text}]
+        self.real_coder_report({"type": "assistant", "message": {"content": content}})
+        self.ruler(return_value={"rulings": []})
+        self.review_results(DONE)
+        self.start()
+
+        output = self.code_phase("after-coder", AGENT_ID)
+
+        self.assertIn("- one?", output.partition("CODER QUESTIONS FOR THE USER:")[2])
 
     def test_a_refused_plan_impact_names_after_coder_and_starts_no_review(self):
         content = [{"type": "text", "text": "Done.\nPLAN-IMPACT: yes"}]
@@ -322,6 +449,60 @@ class CodePhaseTest(unittest.TestCase):
         self.start()
 
         self.assertIn("TICKED:", self.code_phase("after-coder", AGENT_ID))
+
+
+class HarnessTimeoutTest(unittest.TestCase):
+    def test_the_harness_subprocess_gets_the_call_s_timeout(self):
+        finished = subprocess.CompletedProcess([], 0, stdout='{"result": "ok"}', stderr="")
+
+        with (
+            mock.patch.object(code_phase.harness_call.subprocess, "run", return_value=finished) as run,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            code_phase.harness_call.invoke_harness("claude", ".", "p", timeout=7)
+
+        self.assertEqual(7, run.call_args.kwargs["timeout"])
+
+
+class DomainSourcesTest(unittest.TestCase):
+    def test_the_tracked_glossaries_then_the_plan_and_the_files_beside_it(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        repo = pathlib.Path(folder.name).resolve()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        plan_folder = f"{plan_format.PLANS_DIR}feature/"
+        plan = f"{plan_folder}{plan_format.SPEC_FILE_NAME}"
+        criteria = f"{plan_folder}{plan_format.CRITERIA_FILE_NAME}"
+        decisions = f"{plan_folder}{plan_format.DECISION_LOG_NAME}"
+        for name in ("docs/Glossary.md", "untracked/glossary.md", plan, criteria, decisions):
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text("text\n")
+        subprocess.run(["git", "-C", str(repo), "add", "docs/Glossary.md"], check=True)
+
+        sources = review_loop_plan.domain_sources(str(repo), str(repo / plan))
+
+        self.assertEqual(["docs/Glossary.md", plan, criteria, decisions], sources)
+
+    def test_a_git_dir_plan_outside_the_work_tree_keeps_its_absolute_paths(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = pathlib.Path(folder.name).resolve()
+        repo = root / "worktree"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        plan_folder = root / "git-dir" / "claude-plans" / "feature"
+        plan_folder.mkdir(parents=True)
+        names = (
+            plan_format.SPEC_FILE_NAME,
+            plan_format.CRITERIA_FILE_NAME,
+            plan_format.TICKET_FILE_NAME,
+            plan_format.DECISION_LOG_NAME,
+        )
+        for name in names:
+            (plan_folder / name).write_text("text\n")
+
+        sources = review_loop_plan.domain_sources(str(repo), str(plan_folder / plan_format.SPEC_FILE_NAME))
+
+        self.assertEqual([str(plan_folder / name) for name in names], sources)
 
 
 if __name__ == "__main__":

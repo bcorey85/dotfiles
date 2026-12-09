@@ -17,6 +17,7 @@ from typing import NamedTuple
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
 import direct_edit_repo
+import full_check_receipt
 import git_calls
 import git_preflight
 import git_subcommand_options
@@ -75,7 +76,22 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
         return PushDecision(True, "suites-on-github-lane")
     if not base_ref and review_credit.pushes_default_branch(top, remote, branch):
         return PushDecision(True, "default-branch")
+    decision = _credit_decision(top, remote, base_ref)
+    if decision.allowed or not _first_push_for_ci(top, remote, branch):
+        return decision
+    return PushDecision(True, "first-push-for-ci")
 
+
+def _first_push_for_ci(top, remote, branch):
+    """True when the branch has no <remote>/<branch> yet and the newest full check of its tree deferred to CI:
+    this push starts the GitHub run that the review credit waits on."""
+    if git_calls.has_tracking_ref(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
+        return False
+    problem, finished = full_check_receipt.latest_receipt(top, accepts_skipped=True)
+    return problem is None and full_check_receipt.defers_to_ci(finished)
+
+
+def _credit_decision(top, remote, base_ref):
     credit = review_credit.check_credit(top, base_ref=base_ref)
     if credit.status == review_credit.CREDIT_CHANGED:
         changes_code = review_credit.changes_code(top, base_ref=base_ref)
@@ -91,14 +107,15 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
 
 
 def _integrate_remote_branch(top, remote, branch):
-    """Fetch through the preflight, then rebase onto the remote branch when it moved. Never stashes: a dirty
+    """Fetch through the preflight, then integrate the remote branch when it moved: merge it when the local branch
+    holds merge commits, so their resolved conflicts are not replayed, else rebase onto it. Never stashes: a dirty
     tracked tree with a moved remote stops."""
     problems = git_preflight.check_push_conflicts(str(top), remote=remote, remote_branch=branch)
     if problems:
         raise PushBranchError("; ".join(problems))
-    tracking = f"refs/remotes/{remote}/{branch}"
-    if not script_utils.git_output(top, "rev-parse", "--verify", "--quiet", tracking, timeout=GIT_TIMEOUT_SECONDS):
+    if not git_calls.has_tracking_ref(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
         return
+    tracking = git_calls.tracking_ref_name(remote, branch)
     if script_utils.is_ancestor(top, tracking, "HEAD", timeout=GIT_TIMEOUT_SECONDS):
         return
     dirty = script_utils.git_output(top, "status", "--porcelain", "--untracked-files=no", timeout=GIT_TIMEOUT_SECONDS)
@@ -107,11 +124,10 @@ def _integrate_remote_branch(top, remote, branch):
     if dirty:
         raise PushBranchError(f"the work tree has uncommitted changes and {remote}/{branch} moved: "
                               "commit your work, then rerun")
-    script_utils.run_or_raise(
-        ["git", "-C", str(top), "rebase", "--rebase-merges", "--no-autostash", tracking],
-        PushBranchError,
-        check=True,
-    )
+    local_merges = script_utils.git_output(top, "rev-list", "--merges", f"{tracking}..HEAD",
+                                           timeout=GIT_TIMEOUT_SECONDS)
+    integrate = ["merge", "--no-edit"] if local_merges else ["rebase", "--no-autostash"]
+    script_utils.run_or_raise(["git", "-C", str(top), *integrate, tracking], PushBranchError, check=True)
 
 
 def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False, dry_run=False,

@@ -27,6 +27,7 @@ import re
 import shlex
 import subprocess
 import sys
+from typing import NamedTuple
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / "lib")]
@@ -51,6 +52,11 @@ NO_REPORT = "The agent finished with no report."
 PLAN_IMPACT_REFUSED = "PLAN-IMPACT-REFUSED:"
 PLAN_IMPACT_STOP = "PLAN-IMPACT-STOP:"
 PLAN_IMPACT_ASKED_KEY = "plan_impact_asked"
+# What a coder's report did with its plan impact: records read, refused once (ask the coder), or stop.
+IMPACT_RECORDS = "records"
+IMPACT_REFUSED = "refused"
+IMPACT_STOP = "stop"
+IMPACT_NO_REPORT = "no-report"
 AGENT_ID = re.compile(r"a[0-9a-f]{16}")
 AGENT_ID_FORM = "the agentId an Agent call returned: `a` and 16 hex digits"
 PHASE_DIR_NAME = "code-phase"
@@ -113,8 +119,10 @@ def is_coder_transcript(transcript):
     return isinstance(agent_type, str) and bool(script_utils.CODERS.match(agent_type))
 
 
-def plan_impact_lines(agent_id, transcript, report, asked):
-    """(the lines to print after a coder's report, whether the coder has now been asked for its plan impact)."""
+def plan_impact_lines(agent_id, transcript, report, asked, wait_command=None):
+    """(the lines to print after a coder's report, whether the coder has now been asked for its plan impact, the
+    IMPACT_* outcome). `wait_command` is the command the refusal says to run after the SendMessage; default, this
+    script's agent wait."""
     try:
         records = plan_impact.read(report)
     except plan_impact.PlanImpactFormatError as error:
@@ -122,13 +130,14 @@ def plan_impact_lines(agent_id, transcript, report, asked):
             stop = (f"{PLAN_IMPACT_STOP} coder {agent_id} was asked once and its report still holds no plan impact "
                     f"in the fixed form ({error}). Report: {transcript}. No plan impact was recorded. STOP with "
                     f"this line and dispatch no coder on it.")
-            return [stop], True
+            return [stop], True, IMPACT_STOP
         refusal = f"{PLAN_IMPACT_REFUSED} {error}"
+        if wait_command is None:
+            wait_command = f"python3 {pathlib.Path(__file__).resolve()} agent {agent_id}"
         send = (f"SendMessage agent {agent_id} the lines above, from `{PLAN_IMPACT_REFUSED}` on, and ask for its "
-                f"plan impact in that form; then run `python3 {pathlib.Path(__file__).resolve()} agent "
-                f"{agent_id}` again.")
-        return [refusal, *plan_impact.FIXED_FORM.splitlines(), plan_impact.FIXED_FORM_RULE, send], True
-    return [plan_impact.records_line(records)], False
+                f"plan impact in that form; then run `{wait_command}` again.")
+        return [refusal, *plan_impact.FIXED_FORM.splitlines(), plan_impact.FIXED_FORM_RULE, send], True, IMPACT_REFUSED
+    return [plan_impact.records_line(records)], False, IMPACT_RECORDS
 
 
 def report_of(read):
@@ -292,17 +301,18 @@ def recorded_result_folder(starting_folder):
     return pathlib.Path(recorded.strip())
 
 
-def wait_review(repo, flags):
-    repo = str(pathlib.Path(repo).resolve())
-    record_result_folder(repo)
-    started = None
-    if flags is not None:
-        live_pid = live_driver_pid(repo)
-        if live_pid is None:
-            started = start_review(repo, flags)
-        else:
-            print(f"A review driver (pid {live_pid}) of {repo} already runs: these flags started nothing, and this "
-                  "call waits for that driver.")
+def start_or_join_review(repo, flags):
+    """The driver this call started, None when a driver of `repo` already runs."""
+    live_pid = live_driver_pid(repo)
+    if live_pid is None:
+        return start_review(repo, flags)
+    print(f"A review driver (pid {live_pid}) of {repo} already runs: these flags started nothing, and this "
+          "call waits for that driver.")
+    return None
+
+
+def wait_for_driver(repo, started, seconds):
+    """Whether the driver of `repo` ended within `seconds`. `started` is the driver this process started, or None."""
 
     def driver_ended():
         # An exited child of this process stays a zombie, which a pid check reads as alive.
@@ -310,12 +320,29 @@ def wait_review(repo, flags):
             return started.poll() is not None
         return live_driver_pid(repo) is None
 
-    if not script_utils.wait_for(driver_ended, WAIT_SECONDS, POLL_SECONDS):
+    return script_utils.wait_for(driver_ended, seconds, POLL_SECONDS)
+
+
+def wait_review(repo, flags):
+    repo = str(pathlib.Path(repo).resolve())
+    record_result_folder(repo)
+    started = None
+    if flags is not None:
+        started = start_or_join_review(repo, flags)
+
+    if not wait_for_driver(repo, started, WAIT_SECONDS):
         wait_command = shlex.join(["python3", str(pathlib.Path(__file__).resolve()),
                                    code_run_names.WAIT_REVIEW_VERB, repo])
         print(f"Still working. Run `{wait_command}` again.")
         return 0
     return print_review_end(repo, started_here=started is not None)
+
+
+def checked_driver_flags(flags):
+    own = [flag for flag in flags if flag.split("=", 1)[0] in OWN_DRIVER_FLAGS]
+    if own:
+        raise UsageError(f"{' and '.join(own)}: this script sets --repo and --state itself; leave them out")
+    return flags
 
 
 def review_arguments(words):
@@ -324,10 +351,7 @@ def review_arguments(words):
         return words[0], None
     flags = code_run_names.review_start_flags(words)
     if flags is not None:
-        own = [flag for flag in flags if flag.split("=", 1)[0] in OWN_DRIVER_FLAGS]
-        if own:
-            raise UsageError(f"{' and '.join(own)}: this script sets --repo and --state itself; leave them out")
-        return words[0], flags
+        return words[0], checked_driver_flags(flags)
     raise UsageError(f"expected `{code_run_names.WAIT_REVIEW_VERB} <repo>` or "
                      f"`{code_run_names.REVIEW_START_ARGS}`, got {words}")
 
@@ -355,25 +379,44 @@ def print_still_working(agent_id, printed):
           f"This wait prints only a newer report. When the agent was not resumed, read {transcript}.")
 
 
-def wait_agent(agent_id):
+class AgentReport(NamedTuple):
+    """A finished agent's new report: the lines to print, the plan-impact outcome (an IMPACT_* constant, None for
+    an agent that is not a coder; IMPACT_NO_REPORT for any agent that left no report), and the report's text."""
+    lines: list
+    impact: str | None
+    report: str = ""
+
+
+def agent_report(agent_id, seconds=WAIT_SECONDS, wait_command=None):
+    """The AgentReport of the agent's newest unprinted report, recorded as printed; None while the agent still works
+    after `seconds`. `wait_command` goes to plan_impact_lines."""
     printed = printed_report(agent_id)
-    transcript = script_utils.wait_for(lambda: new_finished_transcript(agent_id, printed), WAIT_SECONDS, POLL_SECONDS)
+    transcript = script_utils.wait_for(lambda: new_finished_transcript(agent_id, printed), seconds, POLL_SECONDS)
     if not transcript:
-        print_still_working(agent_id, printed)
-        return 0
+        return None
 
     read = settled_agent_read(transcript)
     report = report_of(read)
     if not report.strip():
-        print(f"{NO_REPORT} Transcript: {transcript}")
-        return 0
-    print(report)
+        return AgentReport([f"{NO_REPORT} Transcript: {transcript}"], IMPACT_NO_REPORT)
+    lines = [report]
+    impact = None
     asked = printed.get(PLAN_IMPACT_ASKED_KEY, False)
     if is_coder_transcript(transcript):
-        lines, asked = plan_impact_lines(agent_id, transcript, report, asked)
-        for line in lines:
-            print(line)
+        impact_lines, asked, impact = plan_impact_lines(agent_id, transcript, report, asked, wait_command)
+        lines += impact_lines
     record_printed_report(agent_id, report_line(read), asked)
+    return AgentReport(lines, impact, report)
+
+
+def wait_agent(agent_id):
+    printed = printed_report(agent_id)
+    outcome = agent_report(agent_id)
+    if outcome is None:
+        print_still_working(agent_id, printed)
+        return 0
+    for line in outcome.lines:
+        print(line)
     return 0
 
 

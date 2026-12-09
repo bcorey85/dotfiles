@@ -25,6 +25,12 @@ Plan impacts awaiting sign-off (criterion changes, not applied):
 Asks decided:
 - <question> — <accepted | rejected>: <reason>
 
+Coder questions settled:
+- <question> — <answer> (<source>)
+
+Questions for you:
+- <question>
+
 Read first (/stage queue, blast-radius order):
   ESCALATE:
   - <path> — <classifier reason>
@@ -46,7 +52,7 @@ Next:
 Revisions to Phase <N>: `/code resume <plan path> <your feedback>`.
 ```
 
-Omit either plan-impact list and the asks list when it is empty.
+Omit each plan-impact, asks and questions list when it is empty.
 
 **C — Last phase**: block B's walkthrough and verification lists, with the "Next" block replaced by:
 

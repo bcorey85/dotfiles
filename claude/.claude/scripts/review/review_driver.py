@@ -20,7 +20,6 @@ import ci_run
 import code_wait
 import coder_report
 import format_files
-import full_check_base
 import full_check_receipt
 import harness_call
 import merge_free_base
@@ -321,7 +320,7 @@ def ci_deferral_problem(repo):
     """"" unless the newest receipt defers the full check to CI; then "" when GitHub shows green runs on the tree,
     else why it does not."""
     _, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
-    if finished is None or finished.get("result") != full_check_base.NOT_RUN_CI:
+    if not full_check_receipt.defers_to_ci(finished):
         return ""
     return ci_run.head_tree_runs_reason(repo)
 

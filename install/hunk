@@ -11,6 +11,8 @@ print_success() { echo -e "${GREEN}✓${NC} $1"; }
 print_error() { echo -e "${RED}✗${NC} $1"; }
 print_info() { echo -e "${YELLOW}→${NC} $1"; }
 
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+
 # hunk (review-first terminal diff viewer; herdr prefix d, and the lazygit pager).
 # npm-global rather than apt/brew/pacman because it ships on npm only. Installed
 # through mise's node so it lands in mise's shim dir, which is what the herdr
@@ -35,7 +37,19 @@ else
   print_success "hunk installed"
 fi
 
-# The claude-review extension is stowed (hunk package) and loads from
-# ~/.config/hunk/extensions/. Warn rather than fail: stow may not have run yet.
-[ -e "$HOME/.config/hunk/extensions/claude-review.ts" ] ||
-  print_info "claude-review extension not linked yet — run install/stow"
+# Extensions load by realpath from config.toml, never through a stowed symlink.
+
+# shellcheck source=../scripts/.local/lib/hunk-extensions.bash
+source "$DOTFILES_DIR/scripts/.local/lib/hunk-extensions.bash"
+
+hunk_config_dir="$HOME/.config/hunk"
+hunk_remove_repo_link "$hunk_config_dir" "$DOTFILES_DIR"
+hunk_remove_repo_link "$hunk_config_dir/extensions" "$DOTFILES_DIR"
+
+extensions_status=0
+hunk_ensure_extensions_path "$hunk_config_dir/config.toml" "$DOTFILES_DIR$HUNK_EXTENSIONS_SUFFIX" || extensions_status=$?
+if [ "$extensions_status" -eq 0 ]; then
+  print_success "hunk extensions load from $DOTFILES_DIR$HUNK_EXTENSIONS_SUFFIX"
+else
+  print_error "hunk extensions not configured — add the path to [extensions] paths in $hunk_config_dir/config.toml by hand"
+fi

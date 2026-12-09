@@ -129,6 +129,7 @@ from script_state_io import (
     state_file_path,
     telemetry_switch_on,
     transcript_record,
+    write_json_atomically,
     write_session_state,
     xdg_cache_home,
     xdg_state_home,

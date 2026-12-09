@@ -60,12 +60,13 @@ item, and `claim` marks it in progress, so two sessions never take the same one.
 
 The kind of change sets the proof it needs:
 
-| Kind         | What it changes                               | Proof                                         |
-| ------------ | --------------------------------------------- | --------------------------------------------- |
-| `fix`        | A script or hook bug                          | A test that fails before and passes after     |
-| `user-rule`  | Text the user asked for                       | The ask and its date                          |
-| `structured` | Agent behavior with a checkable answer        | A bench finding with at least 8 runs per arm  |
-| `open`       | Agent behavior on planning or design judgment | A bench finding with at least 32 runs per arm |
+| Kind           | What it changes                               | Proof                                                                                           |
+| -------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `fix`          | A script or hook bug                          | A test that fails before and passes after                                                       |
+| `user-rule`    | Text the user asked for                       | The ask and its date                                                                            |
+| `structured`   | Agent behavior with a checkable answer        | A bench finding with at least 8 runs per arm                                                    |
+| `open`         | Agent behavior on planning or design judgment | A bench finding with at least 32 runs per arm                                                   |
+| `step-removal` | Agent steps a script now runs                 | A bench finding with at least 1 run per arm: steps removed per unit and a parity check; a watch |
 
 - **A script comes before a rule.** When a script can see the defect, build the check.
 - **A rule goes through the rule meter**, `user-rule` included: the same task with the rule on and off

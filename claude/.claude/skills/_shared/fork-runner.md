@@ -6,7 +6,7 @@
 
 ## Waiting on an Agent
 
-An `Agent` call returns at once with an `agentId`. Run `python3 ~/.claude/scripts/code/code_wait.py agent <agentId>`, again while it prints `Still working`; it prints the agent's report. When it says an earlier wait already printed the agent's last report and you sent that agent no `SendMessage` since, read the transcript it names instead of waiting again. Never end the run while a background command or agent you dispatched works.
+An `Agent` call returns at once with an `agentId`. For the `/code` phase coder whose id goes to `code_phase.py after-coder`, that call is the wait: run no `code_wait.py agent` for it. For every other agent, run `python3 ~/.claude/scripts/code/code_wait.py agent <agentId>`, again while it prints `Still working`; it prints the agent's report. When it says an earlier wait already printed the agent's last report and you sent that agent no `SendMessage` since, read the transcript it names instead of waiting again. Never end the run while a background command or agent you dispatched works.
 
 ## Ending the run hands back
 

@@ -86,7 +86,6 @@
 # inherit the pane cwd (prefix+d, prefix+g, prefix+space, ...) see it too.
 
 set -euo pipefail
-export PATH="$HOME/.local/bin:$PATH"
 bin_dir="$(cd "$(dirname "$0")" && pwd)"
 # $0 is a stow symlink, so the library is found from the script's real path.
 script_dir="$(dirname "$(readlink -f "$0")")"
@@ -98,6 +97,9 @@ script_dir="$(dirname "$(readlink -f "$0")")"
 . "$script_dir/../lib/branch-claim.bash"
 # shellcheck source-path=SCRIPTDIR/../lib source=base-gap.bash
 . "$script_dir/../lib/base-gap.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=mise-shims.bash
+. "$script_dir/../lib/mise-shims.bash"
+export PATH="$HOME/.local/bin:$mise_shims_dir:$PATH"
 
 fail() {
     echo "herdr-worktree: $*" >&2
@@ -312,7 +314,7 @@ if [ -n "$fork" ]; then
     [ -n "$claude_session" ] || { echo "herdr-worktree: --fork needs a claude pane" >&2; exit 1; }
 fi
 
-"$bin_dir/herdr-lane-sweep" >&2 || echo "herdr-worktree: lane sweep failed; the run goes on" >&2
+"$script_dir/herdr-lane-sweep" >&2 || echo "herdr-worktree: lane sweep failed; the run goes on" >&2
 
 # Claimed before anything is created, so a second session asking for this branch name fails here.
 # A caller with no session name makes no claim.

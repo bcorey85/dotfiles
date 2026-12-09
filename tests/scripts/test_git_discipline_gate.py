@@ -2,7 +2,6 @@
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,6 +9,7 @@ import unittest
 import unittest.mock
 
 import toolkit_paths
+from git_gate_case import SCRIPT, GateCaseBase
 from merge_fixtures import git, write_and_commit
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
@@ -20,72 +20,9 @@ import git_discipline_gate
 import review_credit
 import suites_on_github
 
-SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR")
-                      or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
-
 COMMIT_ON_MAIN = "[git-discipline-gate] git commit on main"
 DIRECT_EDIT = "This is a direct-edit repo.\n"
 AMEND_DENIED_PREFIX = "[git-discipline-gate] git commit --amend is blocked"
-
-
-class GateCaseBase(unittest.TestCase):
-    """The helpers that run the gate. It holds no test, so a subclass does not rerun another subclass's tests."""
-
-    def setUp(self):
-        self.tmp = pathlib.Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-
-    def repo_on(self, branch, claude_md=None):
-        repo = pathlib.Path(tempfile.mkdtemp(dir=str(self.tmp)))
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        subprocess.run(["git", "-C", str(repo), "symbolic-ref", "HEAD", "refs/heads/" + branch], check=True)
-        if claude_md is not None:
-            (repo / "CLAUDE.md").write_text(claude_md)
-        return repo
-
-    def run_raw(self, stdin, cwd, env_extra=None):
-        env = {"PATH": os.environ["PATH"], "HOME": str(self.tmp), "TMPDIR": str(self.tmp)}
-        if os.environ.get("HANDBACK_STORE_DIR"):
-            env["HANDBACK_STORE_DIR"] = os.environ["HANDBACK_STORE_DIR"]
-        env.update(toolkit_paths.SETTING_OFF_ENV)
-        env.update(env_extra or {})
-        return subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True,
-                              env=env, cwd=str(cwd))
-
-    def run_command(self, command, cwd=None, branch="feature", transcript_path=None, agent_type=None):
-        cwd = cwd or self.repo_on(branch)
-        payload = {"tool_input": {"command": command}}
-        if transcript_path is not None:
-            payload["transcript_path"] = transcript_path
-        if agent_type is not None:
-            payload["agent_type"] = agent_type
-        return self.run_raw(json.dumps(payload), cwd)
-
-    def write_transcript(self, *records):
-        transcript = self.tmp / "transcript.jsonl"
-        transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
-        return str(transcript)
-
-    def typed_prompt(self, text, **extra):
-        return {"type": "user", "origin": {"kind": "human"}, "promptSource": "typed",
-                "message": {"role": "user", "content": text}, **extra}
-
-    def reason_of(self, finished):
-        self.assertEqual(finished.returncode, 0)
-        self.assertEqual(finished.stderr, "")
-        decision = json.loads(finished.stdout)["hookSpecificOutput"]
-        self.assertEqual(decision["hookEventName"], "PreToolUse")
-        self.assertEqual(decision["permissionDecision"], "deny")
-        return decision["permissionDecisionReason"]
-
-    def assert_denied(self, command, expected_start, **options):
-        reason = self.reason_of(self.run_command(command, **options))
-        self.assertTrue(reason.startswith(expected_start), reason)
-        return reason
-
-    def assert_allowed(self, command, **options):
-        finished = self.run_command(command, **options)
-        self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
 
 
 class GitDisciplineGateTest(GateCaseBase):
@@ -743,9 +680,9 @@ class DestructiveGitCallsTest(GateCaseBase):
 
     def test_the_payload_cwd_places_a_call_not_the_hook_process_cwd(self):
         payload = {"tool_input": {"command": "git reset --hard"}, "cwd": str(self.linked)}
-        self.assertEqual(self.run_raw(json.dumps(payload), self.main).stdout, "")
+        self.assertEqual(self.run_payload(json.dumps(payload), self.main).stdout, "")
         payload["cwd"] = str(self.main)
-        reason = self.reason_of(self.run_raw(json.dumps(payload), self.linked))
+        reason = self.reason_of(self.run_payload(json.dumps(payload), self.linked))
         self.assertTrue(reason.startswith(DESTRUCTIVE_DENIED), reason)
 
     def test_a_work_tree_in_a_linked_worktree_does_not_move_the_repo_found_from_a_main_cwd(self):
@@ -1122,14 +1059,18 @@ class DirectoryEmptyingGateTest(GateCaseBase):
     def setUp(self):
         super().setUp()
         self.root = pathlib.Path(tempfile.mkdtemp(dir=str(self.tmp)))
-        # The gate never reports a folder under a temp root, and the fixture is under one. A sitecustomize on the
-        # gate's PYTHONPATH empties the temp roots in the gate process so the fixture reads as an ordinary folder.
-        hook_dir = self.tmp / "no_temp_roots"
-        hook_dir.mkdir()
-        (hook_dir / "sitecustomize.py").write_text(
-            f"import sys\nsys.path.insert(0, {str(toolkit_paths.LIB_DIR)!r})\n"
+        # The gate never reports a folder under a temp root, and the fixture is under one, so the test empties the
+        # temp roots and the fixture reads as an ordinary folder.
+        no_temp_roots = unittest.mock.patch.object(git_discipline_gate.hook_input, "temp_roots", return_value=[])
+        no_temp_roots.start()
+        self.addCleanup(no_temp_roots.stop)
+        # The patch does not reach a gate subprocess, so a sitecustomize on its PYTHONPATH does the same there.
+        self.hook_dir = self.tmp / "no_temp_roots"
+        self.hook_dir.mkdir()
+        gate_lib_dir = SCRIPT.resolve().parent.parent / "lib"
+        (self.hook_dir / "sitecustomize.py").write_text(
+            f"import sys\nsys.path.insert(0, {str(gate_lib_dir)!r})\n"
             "import hook_input\nhook_input.temp_roots = lambda: []\n")
-        self.hook_dir = hook_dir
         self.folder = self.root / "d"
         self.folder.mkdir()
         (self.folder / "a").write_text("x")
@@ -1157,7 +1098,7 @@ class DirectoryEmptyingGateTest(GateCaseBase):
         for command in ("cd d && rm a b", "rm d/a d/b"):
             with self.subTest(command=command):
                 payload = {"cwd": str(self.root), "tool_input": {"command": command}}
-                reason = self.reason_of(self.run_raw(json.dumps(payload), self.tmp))
+                reason = self.reason_of(self.run_payload(json.dumps(payload), self.tmp))
                 self.assertTrue(reason.startswith(self.DENIED), reason)
 
     def test_a_folder_with_a_space_is_shown_quoted_in_the_recursive_form(self):

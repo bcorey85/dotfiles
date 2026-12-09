@@ -192,6 +192,11 @@ class MergeGateTest(unittest.TestCase):
         argv = [sys.executable, str(gate or self.gate), str(lane or self.lane), *arguments]
         return subprocess.run(argv, capture_output=True, text=True, env=os.environ.copy())
 
+    def run_gate_ok(self, *arguments, lane=None):
+        finished = self.run_gate(*arguments, lane=lane)
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        return finished
+
     def lane_change(self, name, text, change_file=True):
         write(self.lane, name, text)
         git(self.lane, "add", name)
@@ -230,8 +235,7 @@ class MergeGateTest(unittest.TestCase):
 
     def test_every_check_green_lands_the_lane(self):
         self.ready_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         head = self.lane_head()
         for name in ("excluded", "verify-branch", "change-file", "kind-fields", "rule-meter",
                      "rule-anchors"):
@@ -243,21 +247,30 @@ class MergeGateTest(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertEqual((self.agent_evals / "cwd-log").read_text(), os.path.realpath(self.lane))
 
+    def test_a_lane_of_another_repo_lands_and_pulls_that_repo(self):
+        other_main = self.tmp / "other-main"
+        git(self.tmp, "clone", "-q", str(self.remote), str(other_main))
+        self.lane = self.tmp / "other-lane"
+        git(other_main, "worktree", "add", "-q", "-b", "lane", str(self.lane))
+        write(self.agent_evals, "expected-lane", os.path.realpath(self.lane))
+        self.ready_lane()
+        self.run_gate_ok()
+        self.assertEqual(self.origin_master(), self.lane_head())
+        self.assertTrue((other_main / "tests/scripts/new.txt").exists())
+
     def test_a_lane_that_deletes_a_file_lands(self):
         git(self.lane, "rm", "-q", "tests/scripts/other.txt")
         write(self.lane, NOTE_PATH, "A note.\n")
         git(self.lane, "add", NOTE_PATH)
         git(self.lane, "commit", "-qm", "delete other")
         self.credit_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
         self.assertEqual(self.origin_master(), self.lane_head())
         self.assertFalse((self.main / "tests/scripts/other.txt").exists())
 
     def test_a_lane_argument_inside_the_worktree_lands(self):
         self.ready_lane()
-        finished = self.run_gate(lane=self.lane / "tests" / "scripts")
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok(lane=self.lane / "tests" / "scripts")
         self.assertEqual(self.origin_master(), self.lane_head())
 
     def test_a_subfolder_lane_that_stops_names_the_lane_top_in_the_user_and_rerun_lines(self):
@@ -289,8 +302,7 @@ class MergeGateTest(unittest.TestCase):
         self.ready_lane()
         git(self.lane, "update-ref", reference, self.evil_merge_commit())
         self.credit_lane(merge_base=git(self.lane, "merge-base", "HEAD", "refs/remotes/origin/master"))
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
         self.assertEqual(self.origin_master(), self.lane_head())
         listed = git(self.remote, "ls-tree", "-r", "--name-only", "master")
         self.assertNotIn("tests/scripts/evil.txt", listed)
@@ -321,8 +333,7 @@ class MergeGateTest(unittest.TestCase):
         git(self.lane, "tag", "origin/master", "HEAD")
         self.credit_lane(merge_base=git(self.lane, "merge-base", "HEAD", "refs/remotes/origin/master"))
         subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e"), shell=True, check=True)
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
         self.assertEqual(self.origin_master(), self.lane_head())
         listed = git(self.remote, "ls-tree", "-r", "--name-only", "master")
         self.assertIn("tests/scripts/elsewhere.txt", listed)
@@ -339,8 +350,7 @@ class MergeGateTest(unittest.TestCase):
     def test_a_moved_base_is_merged_and_the_merge_commit_is_pushed(self):
         self.ready_lane()
         subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e"), shell=True, check=True)
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: merged, script-tests.yml green on", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
         self.assertTrue((self.main / "tests/scripts/elsewhere.txt").exists())
@@ -348,8 +358,7 @@ class MergeGateTest(unittest.TestCase):
     def test_the_lane_branch_is_on_origin_before_master_moves(self):
         self.ready_lane()
         head = self.lane_head()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
         self.assertEqual(git(self.remote, "rev-parse", "lane"), head)
         self.assertIn(f"--commit {head}", self.gh.calls()[0])
 
@@ -357,8 +366,7 @@ class MergeGateTest(unittest.TestCase):
         self.ready_lane()
         mover = self.mover("tests/scripts/elsewhere.txt", "e")
         self.gh.set_state(list=[listing(run_entry(1, GREEN)), listing(run_entry(2, GREEN))], hooks={"1": mover})
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
         commits = [call.split("--commit ")[1].split()[0] for call in self.gh.calls() if "run list" in call]
         self.assertEqual(len(commits), 2)
         self.assertNotEqual(commits[0], commits[1])
@@ -451,8 +459,7 @@ class MergeGateTest(unittest.TestCase):
         self.assertNotEqual(original, edited)
         self.lane_change(f"{SCRIPTS_RELATIVE}/CLAUDE.md", edited)
         self.credit_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
         self.assertEqual(self.origin_master(), self.lane_head())
 
     def test_no_settings_file_at_the_base_goes_to_the_user(self):
@@ -482,8 +489,7 @@ class MergeGateTest(unittest.TestCase):
         git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
         git(self.lane, "commit", "-qm", "lane skill with meter counts")
         self.credit_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: check rule-meter: pass", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
 
@@ -497,8 +503,7 @@ class MergeGateTest(unittest.TestCase):
         git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
         git(self.lane, "commit", "-qm", "lane skill wiring fix")
         self.credit_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: check rule-meter: pass", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
 
@@ -519,8 +524,7 @@ class MergeGateTest(unittest.TestCase):
         git(self.lane, "add", "claude/.claude/skills/x/SKILL.md", NOTE_PATH)
         git(self.lane, "commit", "-qm", "lane skill procedure proof run")
         self.credit_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: check rule-meter: pass", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
 
@@ -617,8 +621,7 @@ class MergeGateTest(unittest.TestCase):
         write(self.lane, "docs/rule-anchors.md", anchors + "\n")
         git(self.lane, "add", NOTE_PATH, "docs/changes/index.md", "docs/rule-anchors.md")
         git(self.lane, "commit", "-qm", "post-review change note and anchors")
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: check verify-branch: pass", finished.stdout)
         self.assertEqual(self.origin_master(), self.lane_head())
 
@@ -724,8 +727,7 @@ class MergeGateTest(unittest.TestCase):
         self.set_issues([])
         self.commit_lane_file("src/big.py", "x = 1\n" * 798 + "y = 2\n", "shrink big")
         self.credit_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
         self.assertEqual(self.queue_calls(), [])
 
     def test_a_hotfix_lane_growing_a_file_over_the_limit_lands_with_the_collapse_issue_opened(self):
@@ -733,8 +735,7 @@ class MergeGateTest(unittest.TestCase):
         self.set_issues([self.claimed_issue(["hotfix", "in-progress"])])
         self.commit_lane_file("src/big.py", "x = 1\n" * 805, "grow big")
         self.credit_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
         self.assertEqual(len([call for call in self.queue_calls() if "new" in call]), 1)
 
     def test_a_hotfix_label_on_the_second_issue_claimed_on_the_branch_lands(self):
@@ -743,8 +744,7 @@ class MergeGateTest(unittest.TestCase):
         self.set_issues([self.claimed_issue(["in-progress"]), second])
         self.commit_lane_file("src/big.py", "x = 1\n" * 805, "grow big")
         self.credit_lane()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
 
     def open_collapse_issue(self, body="", comments=()):
         return {"number": 11, "title": "Collapse src/big.py", "labels": [], "body": body,
@@ -826,15 +826,13 @@ class MergeGateTest(unittest.TestCase):
 
     def test_an_asked_ruling_dated_after_the_avoid_finding_lands(self):
         self.lane_with_component_note('asked: "2026-12-07: move it anyway"\n')
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: check settled: pass", finished.stdout)
 
     def test_a_cited_newer_finding_lands(self):
         write(self.agent_evals, "findings/2026-12-07-the-bench-reran.md", "# Finding\n")
         self.lane_with_component_note('proof: ["2026-12-07-the-bench-reran"]\n')
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.run_gate_ok()
 
     def assert_proof_records_no_newer_finding(self, proof):
         self.lane_with_component_note(f'proof: ["{proof}"]\n')
@@ -871,15 +869,13 @@ class MergeGateTest(unittest.TestCase):
         self.lane_with_component_note()
         newer_keep = AVOID_SETTLED.replace("An older keep. ([2026-11-01]", "A newer keep. ([2026-12-07]")
         write(self.agent_evals, "settled/skill-code", newer_keep)
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: check settled: pass", finished.stdout)
 
     def test_a_component_with_no_settled_page_lands(self):
         self.lane_with_component_note()
         (self.agent_evals / "settled" / "skill-code").unlink()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: check settled: pass", finished.stdout)
 
     def test_a_missing_build_findings_script_fails_settled_as_not_checked(self):
@@ -1048,8 +1044,7 @@ class MergeGateTest(unittest.TestCase):
         subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e"), shell=True, check=True)
         git(self.lane, "fetch", "-q", "origin")
         git(self.lane, "merge", "-q", "--no-edit", "origin/master")
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("merge_gate: check verify-branch: pass", finished.stdout)
 
     def test_a_review_measured_from_an_unreviewed_base_fails_verify_branch_and_lands_nothing(self):
@@ -1133,14 +1128,12 @@ class MergeGateTest(unittest.TestCase):
 
     def test_user_line_carries_the_arguments_of_the_run(self):
         gate = importlib.import_module("merge_gate")
-        default_main = pathlib.Path(gate.land_lane.DEFAULT_MAIN).expanduser()
         defaults = gate.read_gate_arguments(["lane"])
-        plain = gate.user_line("/tmp/lane", default_main, defaults, [gate.EXCLUDED])
+        plain = gate.user_line("/tmp/lane", defaults, [gate.EXCLUDED])
         self.assertTrue(plain.endswith(": python3 ~/.claude/scripts/tools/land_lane.py /tmp/lane"), plain)
         asked = gate.read_gate_arguments(["lane", "--base", "release", "--remote", "fork"])
-        line = gate.user_line("/tmp/my lane", pathlib.Path("/tmp/other main"), asked, [gate.EXCLUDED])
-        expected = ("python3 ~/.claude/scripts/tools/land_lane.py '/tmp/my lane' --main '/tmp/other main' "
-                    "--base release --remote fork")
+        line = gate.user_line("/tmp/my lane", asked, [gate.EXCLUDED])
+        expected = "python3 ~/.claude/scripts/tools/land_lane.py '/tmp/my lane' --base release --remote fork"
         self.assertTrue(line.endswith(f": {expected}"), line)
 
     def test_print_stop_names_the_real_main_path_for_a_git_step_failure(self):
@@ -1199,8 +1192,7 @@ class MergeGateTest(unittest.TestCase):
 
     def test_nothing_to_land_exits_zero_and_pushes_nothing(self):
         before = self.origin_master()
-        finished = self.run_gate()
-        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        finished = self.run_gate_ok()
         self.assertIn("nothing to land", finished.stdout)
         self.assertEqual(self.origin_master(), before)
         self.assertEqual(self.gh.calls(), [])

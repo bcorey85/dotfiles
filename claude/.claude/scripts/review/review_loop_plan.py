@@ -2,7 +2,6 @@
 reviewers, and the reviewer, fixer and ask-ruler prompt text."""
 import json
 import pathlib
-import sys
 from collections import Counter
 
 import change_removal
@@ -18,13 +17,8 @@ import source_paths
 import worktree_snapshot
 from coder_report import SKIPPED_MARKER
 
-sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / "skills" / "refactor" / "scripts"))
-import shape_clones
-
 LENS_SPLIT_MIN_LINES = 10
-NEW_FILE_STATUSES = ("??", "A")
-NEW_FUNCTIONS_RULE = ("Functions in the files this change adds. Rule on each one: it stays in its file, or it belongs "
-                      "in a shared module. File a finding for each one that belongs elsewhere, naming that module.")
+GLOSSARY_PATHSPEC = ":(icase,glob)**/glossary.md"
 LENS_A = ("Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open; "
           "stale async results arriving late; cache invalidation after writes. Trace each changed handler through "
           "every state it can be entered from.")
@@ -296,9 +290,27 @@ def path_list(paths, list_file, in_scope=()):
     return f"{', '.join(entries)} (every path is listed in {list_file})"
 
 
-def coder_prompt(repo, findings, files, list_dir, run_notes=""):
+def fix_plan_lines(repo, plan, phase):
+    """The fix coder's lines naming the plan, the phase's section and the criteria, which bound what a fix may
+    remove; [] with no plan."""
+    if not plan:
+        return []
+    lines = [f"Plan: `{plan}`"]
+    read_line = plan_read_line(repo, plan, phase)
+    if read_line:
+        lines.append(read_line)
+    folder = plan_format.plan_folder(plan)
+    if not folder:
+        return lines
+    criteria = f"{folder}{plan_format.CRITERIA_FILE_NAME}"
+    if (pathlib.Path(repo) / criteria).is_file():
+        lines.append(f"Acceptance criteria: `{criteria}`")
+    return lines
+
+
+def coder_prompt(repo, findings, files, list_dir, run_notes="", plan_lines_text=()):
     """The fix coder's brief."""
-    body = [f"Repo root: {repo}", "", FENCE, "", "## Issues", ""]
+    body = [f"Repo root: {repo}", *plan_lines_text, "", FENCE, "", "## Issues", ""]
     body += listed_texts(findings, list_dir / "issues.txt", "issue")
     body += [
         "",
@@ -434,19 +446,6 @@ def context_block(role, action, repo):
     return parts
 
 
-def new_functions_block(repo, action):
-    """The smell-reviewer's list of every function in a new non-test Python, TypeScript, Rust or SQL file, under the
-    rule-on-each line; "" when there is nothing to list."""
-    new_files = [path for path in action["new_files"] if not source_paths.is_test_path(path)]
-    read = shape_clones.read_path_functions(repo, new_files)
-    functions = sorted(read.shapes, key=shape_clones.function_key)
-    lines = [f"- {function.path}:{function.first_line} {function.name}" for function in functions]
-    lines += [f"Not read: {note}" for note in read.notes]
-    if not lines:
-        return ""
-    return "\n".join([NEW_FUNCTIONS_RULE, *lines])
-
-
 def role_review_prompt(role, action, repo, agents_dir=None):
     files = action["files"]
     base_commit = action["base_commit"]
@@ -455,9 +454,7 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     churn = churn_block(repo, files) if base_role(role) == "code-reviewer" else ""
     if churn:
         context.insert(0, churn)
-    if base_role(role) == "smell-reviewer":
-        context.append(new_functions_block(repo, action))
-    note_line = "".join(f"\n{part}\n" for part in context if part)
+    note_line = "".join(f"\n{part}\n" for part in context)
     lens = action.get("lenses", {}).get(role)
     lens_line = f"\n{lens}\n" if lens else ""
     agent = base_role(role)
@@ -481,10 +478,38 @@ def role_review_prompt(role, action, repo, agents_dir=None):
 def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
     """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
     out-of-scope rule), with the coder role text and the comment rule."""
-    brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "")
+    plan_lines_text = fix_plan_lines(repo, action.get("plan"), action.get("phase"))
+    brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "",
+                         plan_lines_text=plan_lines_text)
     instructions = strip_output_format(harness_call.role_body(agents_dir, "coder"))
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
     return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"
+
+
+def domain_sources(repo, plan):
+    """The files a ruler reads before it hands a coder's question to the user: every glossary the repo tracks, then the
+    plan and, when the plan has a folder of its own under the plans directory, the criteria, ticket and decision log
+    in it that exist. `plan` is absolute or repo-relative; a plan outside the repo is listed by absolute path, alone."""
+    listing = script_utils.git_output(repo, "ls-files", "-z", "--", GLOSSARY_PATHSPEC) or ""
+    sources = [path for path in listing.split("\0") if path]
+    if not plan:
+        return sources
+    repo_root = pathlib.Path(repo).resolve()
+    listed_plan = script_utils.repo_relative(repo_root, plan) or str(plan)
+    sources.append(listed_plan)
+    folder = plan_format.plan_folder(listed_plan)
+    if not folder:
+        return sources
+    try:
+        ticket = plan_format.ticket_beside(repo_root / listed_plan)
+    except plan_format.PlanFormatError:
+        ticket = None
+    names = (plan_format.CRITERIA_FILE_NAME, plan_format.DECISION_LOG_NAME)
+    beside = [f"{folder}{name}" for name in names]
+    if ticket is not None:
+        beside.insert(1, script_utils.repo_relative(repo_root, str(ticket)) or str(ticket))
+    sources += [candidate for candidate in beside if (repo_root / candidate).is_file()]
+    return sources
 
 
 def rule_asks_prompt(asks, notes=None):
@@ -496,4 +521,20 @@ def rule_asks_prompt(asks, notes=None):
         "Return ONLY JSON matching the schema with decision 'accept' (fix it), 'reject' (leave as is) or "
         "'user' (only the user can settle it: a product, scope or acceptance-criteria choice the code and plan "
         f"do not answer) and a short reason for each id:\n{bullets}\n"
+    )
+
+
+def coder_questions_prompt(questions, sources):
+    numbered = "\n".join(f"{number}. {question}" for number, question in enumerate(questions, 1))
+    source_line = f" and these files: {', '.join(sources)}" if sources else ""
+    return (
+        "A coder finished its work and left the questions below for the user. Nobody is at the keyboard.\n"
+        "You are read-only: do NOT edit files and do NOT spawn subagents.\n"
+        f"For each question, read the code it names{source_line}.\n"
+        "- One of them answers it: decision 'settled', the answer in one or two sentences, the file:line that "
+        "answers it as the source, and needs_edit true when the answer calls for a change the coder has not made.\n"
+        "- A tradeoff between defensible behaviors, a change to a contract or acceptance criterion, or a step only "
+        "the user can take (a sign-off, a live check, a credential), or none of them answers it: decision 'user', "
+        "with the files you read as the source.\n"
+        f"Return ONLY JSON matching the schema, one ruling per question number:\n{numbered}\n"
     )

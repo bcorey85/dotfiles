@@ -14,7 +14,7 @@ TELEMETRY_ENABLED_SCRIPT = pathlib.Path(
     os.environ.get("TELEMETRY_ENABLED_SCRIPT") or REAL_CLAUDE / "scripts" / "telemetry" / "telemetry_enabled.sh"
 )
 KV_SCRIPT = REAL_CLAUDE / "scripts" / "lib" / "_kv.sh"
-LEDGER_WRITE_SCRIPT = REAL_CLAUDE / "scripts" / "telemetry" / "ledger-write"
+APPEND_JSONL_ROW_SCRIPT = REAL_CLAUDE / "scripts" / "telemetry" / "append-jsonl-row"
 REPO_NAME_SCRIPT = REAL_CLAUDE / "scripts" / "tools" / "repo-name"
 
 GIT_ENV = {
@@ -42,7 +42,7 @@ class LogSpecRunRepoTest(unittest.TestCase):
         shutil.copy2(SCRIPT, self.script)
         shutil.copy2(TELEMETRY_ENABLED_SCRIPT, telemetry_dir / "telemetry_enabled.sh")
         shutil.copy2(KV_SCRIPT, self.scripts_dir / "lib" / "_kv.sh")
-        shutil.copy2(LEDGER_WRITE_SCRIPT, telemetry_dir / "ledger-write")
+        shutil.copy2(APPEND_JSONL_ROW_SCRIPT, telemetry_dir / "append-jsonl-row")
         (self.scripts_dir / "tools").mkdir()
         shutil.copy2(REPO_NAME_SCRIPT, self.scripts_dir / "tools" / "repo-name")
         self.row_env = row_files.install(self.root)

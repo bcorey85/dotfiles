@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# log-scan — write one scan_run row through `ledger-write` per deterministic-scan RUN.
+# log-scan — write one scan_run row through `append-jsonl-row` per deterministic-scan RUN.
 #
 # Why this exists: a scan that is never scored is unfalsifiable. The review_escape
 # rows record what a HUMAN caught downstream; the review rows record what the
@@ -46,7 +46,7 @@
 #       accepted for the caller's own record; never stored
 #     branch=<branch name>   stored raw
 #
-# Every value is sent as a JSON string; `ledger-write` types it, adds date, repo and session,
+# Every value is sent as a JSON string; `append-jsonl-row` types it, adds date, repo and session,
 # appends the row to ~/.claude/scan-runs.jsonl and prints one stderr line.
 set -euo pipefail
 
@@ -86,4 +86,4 @@ fi
 "$script_dir/telemetry_enabled.sh" 2>/dev/null || exit 0
 
 payload=$(jq -c 'del(.note)' <<< "$json")
-printf '%s\n' "$payload" | bash "$script_dir/ledger-write" scan_run
+printf '%s\n' "$payload" | bash "$script_dir/append-jsonl-row" scan_run

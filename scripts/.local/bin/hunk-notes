@@ -27,7 +27,9 @@ parse_location_args "$@"
 
 resolve_location_files
 
-PATH="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims:$PATH"
+# shellcheck source-path=SCRIPTDIR/../lib source=mise-shims.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/mise-shims.bash"
+PATH="$mise_shims_dir:$PATH"
 command -v hunk >/dev/null || { echo "hunk not installed" >&2; exit 2; }
 
 root=$(git -C "$(dirname "$file")" rev-parse --show-toplevel 2>/dev/null) || { echo "$file is not in a git repo" >&2; exit 1; }

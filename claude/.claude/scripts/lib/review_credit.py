@@ -205,6 +205,22 @@ def review_base(repo_dir, timeout=GIT_TIMEOUT_SECONDS):
     return compute_merge_base(top, default_ref, timeout=timeout)
 
 
+def last_reviewed_commit(repo_dir, timeout=GIT_TIMEOUT_SECONDS):
+    """The newest first-parent commit between the branch's merge base and HEAD whose tree a recorded credit matches;
+    None with no credit row, no merge base or no such commit."""
+    if not credit_rows(repo_dir):
+        return None
+    base = review_base(repo_dir, timeout=timeout)
+    if base is None:
+        return None
+    listed = script_utils.git_output(repo_dir, "rev-list", "--first-parent", f"{base}..HEAD", timeout=timeout)
+    for commit in (listed or "").split():
+        checked = check_credit(repo_dir, target=commit, timeout=timeout)
+        if checked.status == CREDIT_MATCHED:
+            return commit
+    return None
+
+
 def credit_rows(repo_dir):
     """The dict rows stored for the repo's top level, oldest first; empty with no repo or no rows."""
     top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)

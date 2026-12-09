@@ -14,6 +14,7 @@ allowed-tools: [Bash, Read, Write]
    - a `handoff:` block or a brief file in the session scratchpad: Write its text to `<run folder>/review-notes.txt`, then `--notes-file <run folder>/review-notes.txt`
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
    - `base=<ref>`: `--base <ref>`, and `--scope branch-exit` in place of `--scope standalone`
+   - With no `base=`, the driver reviews every change since the last reviewed commit on the branch, else the whole branch, uncommitted work included.
    - `plan=<path>`: `--plan <path>`
    - `+fast`: `--review-model haiku --fix-model haiku`
    - `--repo <absolute path>` when the work lives outside your cwd's repo

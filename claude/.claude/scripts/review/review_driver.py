@@ -6,7 +6,6 @@ This shell holds zero loop state of its own; review_core.py owns all state trans
 
 import argparse
 import concurrent.futures
-import contextlib
 import json
 import os
 import pathlib
@@ -471,39 +470,6 @@ def run_criteria_stage(harness, repo, base, inputs, opts, action):
     return entry
 
 
-def default_base(repo):
-    """(base, reason) for a launch with no --base in a clean work tree, or None when HEAD needs no review."""
-    state = review_credit.check_credit(repo)
-    if state.status == review_credit.CREDIT_MATCHED:
-        return None
-    if state.status == review_credit.CREDIT_CHANGED:
-        branch_base = review_credit.review_base(repo)
-        if branch_base:
-            return branch_base, "the merge base with the default branch: the whole branch"
-    parents = script_utils.commit_parents(repo, "HEAD")
-    if parents is None or len(parents) < 2:
-        return None
-    return parents[0], (
-        "the first parent of the HEAD merge commit; only the merge's own change is reviewed, "
-        "merged-in commits folded out"
-    )
-
-
-def clean_tree_base(repo, plan):
-    """The --base when the work tree has no change in scope against HEAD (plan-folder files do not count), else None."""
-    changed = sorted(review_loop_plan.base_scope(repo, "HEAD"))
-    if plan_format.outside_plan_folder(changed, plan):
-        return None
-    picked = default_base(repo)
-    if picked is None:
-        return None
-    base, reason = picked
-    print(
-        f"No --base was given and the work tree has no change in scope: reviewing every change since {base} ({reason})."
-    )
-    return base
-
-
 def resolved_base(repo, base):
     """BaseResolution(given, commit, used) with later merge commits folded out."""
     commit = script_utils.git_output(repo, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
@@ -542,15 +508,32 @@ def launch_plan(repo, given):
     return relative
 
 
-def start_base(repo, base, plan):
-    """The commit a new review diffs against: the given base, else the clean-tree default, else HEAD; then
-    resolved with merge commits folded out."""
-    if base is None:
-        with contextlib.redirect_stdout(sys.stderr):
-            base = clean_tree_base(pathlib.Path(repo), plan or "")
-    if base is None:
-        return "HEAD"
-    return resolved_base(repo, base).used
+def start_base(repo, base):
+    """The commit a new review diffs against, merge commits folded out: the given base, else the newest branch commit
+    whose tree a recorded credit matches, else the branch's merge base with the default branch, else HEAD."""
+    if base is not None:
+        return resolved_base(repo, base).used
+    branch_base = review_credit.review_base(repo)
+    reviewed = review_credit.last_reviewed_commit(repo)
+    if reviewed:
+        try:
+            used = resolved_base(repo, reviewed).used
+        except LaunchError as error:
+            conflict = error.__cause__
+            if not isinstance(conflict, merge_free_base.MergeConflictError) or not branch_base:
+                raise
+            print(f"review_driver: No --base was given: the newest reviewed commit {reviewed} cannot be folded "
+                  f"({str(conflict).rstrip('.')}); reviewing every change since {branch_base}, the branch's merge "
+                  "base with the default branch (the whole branch).", file=sys.stderr)
+            return resolved_base(repo, branch_base).used
+        print(f"review_driver: No --base was given: reviewing every change since {reviewed}, the newest commit "
+              "whose tree was reviewed.", file=sys.stderr)
+        return used
+    if branch_base:
+        print(f"review_driver: No --base was given: reviewing every change since {branch_base}, the branch's merge "
+              "base with the default branch (the whole branch).", file=sys.stderr)
+        return resolved_base(repo, branch_base).used
+    return "HEAD"
 
 
 def full_check_command(repo, state_path, base, plan, phase, ci_gate):
@@ -583,8 +566,9 @@ def main(argv=None):
     parser.add_argument(
         "--base",
         default=None,
-        help=("default: HEAD, or with no change in scope the branch's merge base with the default branch "
-              "(the whole branch), as live /review"),
+        help=("default: the newest branch commit whose tree a recorded review credit matches, else the branch's "
+              "merge base with the default branch (the whole branch), else HEAD; uncommitted work is always "
+              "reviewed"),
     )
     parser.add_argument("--state", required=True)
     check_group = parser.add_mutually_exclusive_group()
@@ -657,7 +641,7 @@ def main(argv=None):
         if args.resume and os.path.isfile(state_path):
             refuse_moved_done_state(repo, state_path)
         else:
-            base = start_base(repo, args.base, plan)
+            base = start_base(repo, args.base)
         criteria = None if args.criteria is None else criteria_inputs(repo, args.criteria)
     except LaunchError as error:
         print(f"review_driver: {error}", file=sys.stderr)

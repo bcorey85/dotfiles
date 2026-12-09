@@ -24,4 +24,5 @@ Per `fork-runner.md`, write `<run folder>/review-stop.md` and make it your final
 When the task text starts with `resume`, the rest is the user's reply to `<run folder>/review-stop.md`. Read `<run folder>/review-stop.md` and `<run folder>/review-result.json`.
 
 - For each ask, run `python3 ~/.claude/scripts/review/review_core.py rule --state <run folder>/review-core-state.json --id <id> --decision <accept|reject> --reason '<the user's reason>'`.
+- When `review-result.json` holds `action: "done"`, rewrite `<run folder>/fix-findings.json` from the user's reply in the `/fix` step 1 format, one finding per file or change the reply names; a reply that names none leaves the file as it is. The rerun's `--findings` makes the driver start a new run only when the file holds a finding the saved run lacks.
 - Rerun the `code_wait.py review` command with `--resume` and the same flags, then handle `<run folder>/review-result.json` as above.

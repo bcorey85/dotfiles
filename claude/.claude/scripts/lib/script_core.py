@@ -612,14 +612,6 @@ def is_ancestor(repo, older, newer, timeout=None):
     return git_output(repo, "merge-base", "--is-ancestor", older, newer, timeout=timeout) is not None
 
 
-def commit_parents(repo, rev, timeout=None):
-    """The parent commit ids of `rev` in `repo` (empty for a root commit), or None when git fails."""
-    line = git_output(repo, "rev-list", "--parents", "-n", "1", rev, timeout=timeout)
-    if line is None:
-        return None
-    return line.split()[1:]
-
-
 def head_commit(cwd, timeout=None):
     """The commit HEAD names in cwd, or None in a repo with no commit or when git fails."""
     return git_output(cwd, "rev-parse", "--verify", "-q", "HEAD", timeout=timeout)

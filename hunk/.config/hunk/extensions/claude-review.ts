@@ -680,6 +680,34 @@ export default function claudeReview(hunk: HunkApi): void {
       const state = withState(ctx);
       if (!state) return;
 
+      if (!reviewsWorkingTree && !file.isUntracked) {
+        let hasWorkingTreeChanges = false;
+        try {
+          execFileSync(
+            "git",
+            ["-C", state.repoRoot, "diff", "--quiet", "HEAD", "--", file.path],
+            { stdio: ["ignore", "ignore", "pipe"] },
+          );
+        } catch (error) {
+          const exitStatus = (error as { status?: number }).status;
+          if (exitStatus !== 1) {
+            ctx.notify(
+              `claude-review: checking ${file.path} failed — ${gitFailure(error)}`,
+              "error",
+            );
+            return;
+          }
+          hasWorkingTreeChanges = true;
+        }
+        if (!hasWorkingTreeChanges) {
+          ctx.notify(
+            `claude-review: no working-tree changes in ${file.path}`,
+            "warning",
+          );
+          return;
+        }
+      }
+
       const { additions, deletions } = file.stats;
       const ok = await ctx.dialogs.confirm({
         title: file.isUntracked

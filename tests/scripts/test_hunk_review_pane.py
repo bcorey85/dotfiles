@@ -357,7 +357,7 @@ CLAUDE_REVIEW = BIN_DIR.parents[2] / "hunk" / ".config" / "hunk" / "extensions" 
 # One hunk process: loads the extension, loads a changeset, and either marks its one file
 # viewed with `o` or prints whether the file still shows as viewed.
 VIEWER_SCRIPT = """
-const [title, patch, action] = process.argv.slice(1);
+const [title, patch, action] = process.argv.slice(2);
 const { default: claudeReview } = await import(process.env.CLAUDE_REVIEW_URL);
 let transform, view;
 const commands = {};
@@ -398,7 +398,7 @@ class BranchAndWorkingTreeMarksTest(unittest.TestCase):
 
         def viewer(title, patch, action):
             finished = subprocess.run(
-                ["node", "--input-type=module", "-e", VIEWER_SCRIPT, title, patch, action],
+                ["node", "--input-type=module", "-e", VIEWER_SCRIPT, "diff", title, patch, action],
                 cwd=repo, env=env, capture_output=True, text=True, timeout=60,
             )
             self.assertEqual(finished.returncode, 0, finished.stderr)

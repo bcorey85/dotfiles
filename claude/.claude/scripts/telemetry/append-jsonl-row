@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# ledger-write — append one telemetry row to its local jsonl file, the one place the metrics writers share.
+# append-jsonl-row — append one telemetry row to its local jsonl file, the one place the metrics writers share.
 #
-# usage: ledger-write [--strict] <type>   (the row is read from stdin)
-#        ledger-write --local-path <type>   (prints the file of <type>; exit 1 with no file)
+# usage: append-jsonl-row [--strict] <type>   (the row is read from stdin)
+#        append-jsonl-row --local-path <type>   (prints the file of <type>; exit 1 with no file)
 #
 # --strict: a row it drops (HOME unset, invalid JSON, failed append) exits 3 in place of 0; the
 # stderr line stays. Without --strict a dropped row still exits 0.
@@ -48,14 +48,14 @@ if [ "${1:-}" = "--local-path" ]; then
 fi
 
 if [ $# -lt 1 ]; then
-  echo "ledger-write: usage: ledger-write [--strict | --local-path] <type>" >&2
+  echo "append-jsonl-row: usage: append-jsonl-row [--strict | --local-path] <type>" >&2
   exit 2
 fi
 
 row_type="$1"
 if [ -z "${HOME:-}" ]; then
   [ -z "$path_only" ] || exit 1
-  echo "ledger-write: HOME is unset, row dropped" >&2
+  echo "append-jsonl-row: HOME is unset, row dropped" >&2
   exit "$drop_exit"
 fi
 
@@ -70,7 +70,7 @@ case "$row_type" in
   review_scope) log_file="${SKILL_USAGE_FILE:-$HOME/.claude/skill-usage.jsonl}"; schema_version=null; kind="" ;;
   *)
     [ -z "$path_only" ] || exit 1
-    echo "ledger-write: $row_type has no jsonl file, row dropped" >&2
+    echo "append-jsonl-row: $row_type has no jsonl file, row dropped" >&2
     exit 0 ;;
 esac
 
@@ -108,13 +108,13 @@ if ! jsonl_row=$(printf '%s\n' "$input_row" | jq -c --argjson sv "$schema_versio
     + (if $repo != "" then {repo: $repo} else {} end)
     + (if $kind != "" then {kind: $kind} else {} end)
     + .' 2>/dev/null); then
-  echo "ledger-write: $row_type row is not valid JSON, row dropped" >&2
+  echo "append-jsonl-row: $row_type row is not valid JSON, row dropped" >&2
   exit "$drop_exit"
 fi
 
 if ! { mkdir -p -- "$(dirname -- "$log_file")" && printf '%s\n' "$jsonl_row" >> "$log_file"; } 2>/dev/null; then
-  echo "ledger-write: could not append $row_type row to $log_file, row dropped" >&2
+  echo "append-jsonl-row: could not append $row_type row to $log_file, row dropped" >&2
   exit "$drop_exit"
 fi
 
-echo "ledger-write: row appended to $log_file" >&2
+echo "append-jsonl-row: row appended to $log_file" >&2

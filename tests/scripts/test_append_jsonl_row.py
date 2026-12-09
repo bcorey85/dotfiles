@@ -1,9 +1,10 @@
-"""Checks for ledger-write and the metrics writers that go through it.
+"""Checks for append-jsonl-row and the metrics writers that go through it.
 
 Each writer appends its row to the jsonl file of its type, with date, schema_version, repo and session
 added, and prints one stderr line. Every case runs in a temp git repo with HOME set to a temp dir.
 
-Script location: LEDGER_WRITE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/ledger-write.
+Script location: APPEND_JSONL_ROW_SCRIPT, defaulting to claude/.claude/scripts/telemetry/append-jsonl-row in this
+checkout (TOOLKIT_CLAUDE_DIR overrides the claude/.claude root).
 """
 
 import json
@@ -15,7 +16,8 @@ import unittest
 
 import toolkit_paths
 
-LEDGER_WRITE = pathlib.Path(os.environ.get("LEDGER_WRITE_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "ledger-write")
+DEFAULT_SCRIPT = toolkit_paths.TELEMETRY_DIR / "append-jsonl-row"
+APPEND_JSONL_ROW = pathlib.Path(os.environ.get("APPEND_JSONL_ROW_SCRIPT") or DEFAULT_SCRIPT)
 REVIEW_SKILL_DIR = toolkit_paths.CLAUDE_DIR / "skills" / "review"
 SESSION = "session-under-test"
 REPO_NAME = "planted-repo"
@@ -83,7 +85,7 @@ CASES = {
 SWITCHED_WRITERS = ("review_escape", "scan_run", "spec_run", "review_metrics")
 
 
-class LedgerWriteTest(unittest.TestCase):
+class AppendJsonlRowTest(unittest.TestCase):
     def setUp(self):
         temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(temp_dir.cleanup)
@@ -152,6 +154,20 @@ class LedgerWriteTest(unittest.TestCase):
                 log_path = self.home / ".claude" / file_name
                 self.assertIn(f"row appended to {log_path}", stderr_lines[0])
 
+    def test_a_ledger_on_path_still_gets_each_row_appended_to_its_jsonl_file(self):
+        bin_dir = self.temp_root / "bin"
+        bin_dir.mkdir()
+        fake_ledger = bin_dir / "ledger"
+        fake_ledger.write_text("#!/bin/sh\ncat >/dev/null\nexit 0\n")
+        fake_ledger.chmod(0o755)
+        ledger_path = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+        for row_type in ("review_escape", "scan_run", "spec_run"):
+            script, args, file_name, _expected_fields = CASES[row_type]
+            with self.subTest(row_type=row_type):
+                done = self.run_script(script, args, extra_env=ledger_path)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(len(self.logged_rows(file_name)), 1, done.stderr)
+
     def test_a_deferred_review_loop_fix_row_is_logged_only_for_an_open_class_member_or_the_scoped_reviewer(self):
         script, args, _file_name, _expected_fields = CASES["review_finding"]
         deferred_args = [arg for arg in args if not arg.startswith("actioned=")] + ["actioned=deferred"]
@@ -207,12 +223,12 @@ class LedgerWriteTest(unittest.TestCase):
         self.assertFalse((self.home / ".claude").exists(), "the row also reached $HOME/.claude")
 
     def test_an_unset_home_drops_the_row_with_one_stderr_line_and_exits_0(self):
-        done = self.run_script(LEDGER_WRITE, ["review_escape"], stdin='{"class":"bug"}', home_set=False)
+        done = self.run_script(APPEND_JSONL_ROW, ["review_escape"], stdin='{"class":"bug"}', home_set=False)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stderr.strip(), "ledger-write: HOME is unset, row dropped")
+        self.assertEqual(done.stderr.strip(), "append-jsonl-row: HOME is unset, row dropped")
 
     def test_strict_exits_3_for_a_dropped_row(self):
-        done = self.run_script(LEDGER_WRITE, ["--strict", "review_escape"], stdin='{"class":"bug"}', home_set=False)
+        done = self.run_script(APPEND_JSONL_ROW, ["--strict", "review_escape"], stdin='{"class":"bug"}', home_set=False)
         self.assertEqual(done.returncode, 3, done.stderr)
 
     def test_a_failed_append_prints_one_stderr_line_and_exits_0(self):
@@ -225,7 +241,7 @@ class LedgerWriteTest(unittest.TestCase):
         self.assertIn("row dropped", done.stderr)
 
     def test_local_path_prints_the_home_file_and_writes_nothing(self):
-        done = self.run_script(LEDGER_WRITE, ["--local-path", "escape_text"])
+        done = self.run_script(APPEND_JSONL_ROW, ["--local-path", "escape_text"])
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout, f"{self.home}/.claude/escape-text.jsonl\n")
         self.assertFalse((self.home / ".claude").exists(), "the verb wrote a file")
@@ -233,30 +249,30 @@ class LedgerWriteTest(unittest.TestCase):
     def test_local_path_prints_the_file_override_when_set(self):
         override_path = self.temp_root / "override.jsonl"
         done = self.run_script(
-            LEDGER_WRITE, ["--local-path", "escape_text"], extra_env={"ESCAPE_TEXT_FILE": str(override_path)}
+            APPEND_JSONL_ROW, ["--local-path", "escape_text"], extra_env={"ESCAPE_TEXT_FILE": str(override_path)}
         )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout, f"{override_path}\n")
 
     def test_local_path_exits_1_with_no_output_for_an_unknown_type_or_an_unset_home(self):
-        unknown_type = self.run_script(LEDGER_WRITE, ["--local-path", "bogus"])
+        unknown_type = self.run_script(APPEND_JSONL_ROW, ["--local-path", "bogus"])
         self.assertEqual((unknown_type.returncode, unknown_type.stdout), (1, ""))
-        no_home = self.run_script(LEDGER_WRITE, ["--local-path", "escape_text"], home_set=False)
+        no_home = self.run_script(APPEND_JSONL_ROW, ["--local-path", "escape_text"], home_set=False)
         self.assertEqual((no_home.returncode, no_home.stdout), (1, ""))
 
     def test_a_call_with_no_type_prints_a_usage_error_and_exits_2(self):
         for args in (["--local-path"], ["--strict"], []):
             with self.subTest(args=args):
-                done = self.run_script(LEDGER_WRITE, args)
+                done = self.run_script(APPEND_JSONL_ROW, args)
                 self.assertEqual(done.returncode, 2, done.stderr)
-                self.assertIn("usage: ledger-write", done.stderr)
+                self.assertIn("usage: append-jsonl-row", done.stderr)
                 self.assertNotIn("unbound", done.stderr)
 
     def test_ids_the_head_commit_and_the_snapshot_stay_strings_and_other_numbers_are_typed(self):
         row_fields = {
             "finding_id": "12e4567890123456", "run_id": "1234", "head": "1234567", "snapshot": "12e45", "iter": "3"
         }  # fmt: skip
-        done = self.run_script(LEDGER_WRITE, ["review_finding"], stdin=json.dumps(row_fields))
+        done = self.run_script(APPEND_JSONL_ROW, ["review_finding"], stdin=json.dumps(row_fields))
         self.assertEqual(done.returncode, 0, done.stderr)
         appended_row = self.logged_rows("review-findings.jsonl")[-1]
         self.assertEqual(appended_row["finding_id"], "12e4567890123456")
@@ -266,7 +282,7 @@ class LedgerWriteTest(unittest.TestCase):
 
     def test_a_ticket_with_a_leading_zero_stays_a_string(self):
         row_fields = {"ticket": "0123", "iter": "3"}
-        done = self.run_script(LEDGER_WRITE, ["review_escape"], stdin=json.dumps(row_fields))
+        done = self.run_script(APPEND_JSONL_ROW, ["review_escape"], stdin=json.dumps(row_fields))
         self.assertEqual(done.returncode, 0, done.stderr)
         appended_row = self.logged_rows("review-escapes.jsonl")[-1]
         self.assertEqual(appended_row["ticket"], "0123")
@@ -274,7 +290,7 @@ class LedgerWriteTest(unittest.TestCase):
 
     def test_file_commit_branch_and_desc_stay_strings_in_a_review_escape_row(self):
         row_fields = {"file": "123", "commit": "1234e56", "branch": "2026", "desc": "404", "iter": "3"}
-        done = self.run_script(LEDGER_WRITE, ["review_escape"], stdin=json.dumps(row_fields))
+        done = self.run_script(APPEND_JSONL_ROW, ["review_escape"], stdin=json.dumps(row_fields))
         self.assertEqual(done.returncode, 0, done.stderr)
         appended_row = self.logged_rows("review-escapes.jsonl")[-1]
         self.assertEqual(appended_row["file"], "123")
@@ -292,7 +308,7 @@ class LedgerWriteTest(unittest.TestCase):
             "ticket": "77",
             "branch": "2026",
         }
-        done = self.run_script(LEDGER_WRITE, ["escape_text"], stdin=json.dumps(row_fields))
+        done = self.run_script(APPEND_JSONL_ROW, ["escape_text"], stdin=json.dumps(row_fields))
         self.assertEqual(done.returncode, 0, done.stderr)
         appended_row = self.logged_rows("escape-text.jsonl")[-1]
         self.assertEqual(appended_row["line"], 12)
@@ -312,7 +328,7 @@ class LedgerWriteTest(unittest.TestCase):
                 "phase": "-",
             }
         )
-        done = self.run_script(LEDGER_WRITE, ["review_metrics"], stdin=row_text)
+        done = self.run_script(APPEND_JSONL_ROW, ["review_metrics"], stdin=row_text)
         self.assertEqual(done.returncode, 0, done.stderr)
         appended_row = self.logged_rows("review-metrics.jsonl")[-1]
         self.assertEqual(appended_row["specialists"], {"code_reviewer": 2, "name": "x"})
@@ -328,7 +344,7 @@ class LedgerWriteTest(unittest.TestCase):
             ("some_other_value", "some_other_value"),
         ):
             with self.subTest(sent=sent):
-                done = self.run_script(LEDGER_WRITE, ["review_metrics"], stdin=json.dumps({"result": sent}))
+                done = self.run_script(APPEND_JSONL_ROW, ["review_metrics"], stdin=json.dumps({"result": sent}))
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(self.logged_rows("review-metrics.jsonl")[-1]["result"], stored)
 
@@ -342,15 +358,15 @@ class LedgerWriteTest(unittest.TestCase):
         self.assertTrue(appended_row["ts"].endswith("Z"), appended_row["ts"])
         self.assertNotIn("date", appended_row)
         self.assertNotIn("schema_version", appended_row)
-        writer_lines = [line for line in done.stderr.splitlines() if line.startswith("ledger-write:")]
+        writer_lines = [line for line in done.stderr.splitlines() if line.startswith("append-jsonl-row:")]
         self.assertEqual(len(writer_lines), 1, done.stderr)
 
     def test_help_prints_usage_and_writes_nothing(self):
         for flag in ("--help", "-h"):
             with self.subTest(flag=flag):
-                done = self.run_script(LEDGER_WRITE, [flag], stdin='{"verdict":"finalized"}')
+                done = self.run_script(APPEND_JSONL_ROW, [flag], stdin='{"verdict":"finalized"}')
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
-                self.assertIn("usage: ledger-write [--strict]", done.stdout)
+                self.assertIn("usage: append-jsonl-row [--strict]", done.stdout)
                 self.assertFalse((self.home / ".claude").exists())
 
 

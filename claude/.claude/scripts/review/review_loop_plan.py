@@ -2,7 +2,6 @@
 reviewers, and the reviewer, fixer and ask-ruler prompt text."""
 import json
 import pathlib
-import sys
 from collections import Counter
 
 import change_removal
@@ -18,14 +17,8 @@ import source_paths
 import worktree_snapshot
 from coder_report import SKIPPED_MARKER
 
-sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / "skills" / "refactor" / "scripts"))
-import shape_clones
-
 LENS_SPLIT_MIN_LINES = 10
 GLOSSARY_PATHSPEC = ":(icase,glob)**/glossary.md"
-NEW_FILE_STATUSES = ("??", "A")
-NEW_FUNCTIONS_RULE = ("Functions in the files this change adds. Rule on each one: it stays in its file, or it belongs "
-                      "in a shared module. File a finding for each one that belongs elsewhere, naming that module.")
 LENS_A = ("Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open; "
           "stale async results arriving late; cache invalidation after writes. Trace each changed handler through "
           "every state it can be entered from.")
@@ -297,9 +290,27 @@ def path_list(paths, list_file, in_scope=()):
     return f"{', '.join(entries)} (every path is listed in {list_file})"
 
 
-def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes=""):
+def fix_plan_lines(repo, plan, phase):
+    """The fix coder's lines naming the plan, the phase's section and the criteria, which bound what a fix may
+    remove; [] with no plan."""
+    if not plan:
+        return []
+    lines = [f"Plan: `{plan}`"]
+    read_line = plan_read_line(repo, plan, phase)
+    if read_line:
+        lines.append(read_line)
+    folder = plan_format.plan_folder(plan)
+    if not folder:
+        return lines
+    criteria = f"{folder}{plan_format.CRITERIA_FILE_NAME}"
+    if (pathlib.Path(repo) / criteria).is_file():
+        lines.append(f"Acceptance criteria: `{criteria}`")
+    return lines
+
+
+def coder_prompt(repo, findings, files, list_dir, gate_env=(), run_notes="", plan_lines_text=()):
     """The fix coder's brief."""
-    body = [f"Repo root: {repo}", "", FENCE, "", "## Issues", ""]
+    body = [f"Repo root: {repo}", *plan_lines_text, "", FENCE, "", "## Issues", ""]
     body += listed_texts(findings, list_dir / "issues.txt", "issue")
     body += [
         "",
@@ -438,19 +449,6 @@ def context_block(role, action, repo):
     return parts
 
 
-def new_functions_block(repo, action):
-    """The smell-reviewer's list of every function in a new non-test Python, TypeScript, Rust or SQL file, under the
-    rule-on-each line; "" when there is nothing to list."""
-    new_files = [path for path in action["new_files"] if not source_paths.is_test_path(path)]
-    read = shape_clones.read_path_functions(repo, new_files)
-    functions = sorted(read.shapes, key=shape_clones.function_key)
-    lines = [f"- {function.path}:{function.first_line} {function.name}" for function in functions]
-    lines += [f"Not read: {note}" for note in read.notes]
-    if not lines:
-        return ""
-    return "\n".join([NEW_FUNCTIONS_RULE, *lines])
-
-
 def role_review_prompt(role, action, repo, agents_dir=None):
     files = action["files"]
     base_commit = action["base_commit"]
@@ -459,9 +457,7 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     churn = churn_block(repo, files) if base_role(role) == "code-reviewer" else ""
     if churn:
         context.insert(0, churn)
-    if base_role(role) == "smell-reviewer":
-        context.append(new_functions_block(repo, action))
-    note_line = "".join(f"\n{part}\n" for part in context if part)
+    note_line = "".join(f"\n{part}\n" for part in context)
     lens = action.get("lenses", {}).get(role)
     lens_line = f"\n{lens}\n" if lens else ""
     agent = base_role(role)
@@ -485,7 +481,9 @@ def role_review_prompt(role, action, repo, agents_dir=None):
 def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
     """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
     out-of-scope rule), with the coder role text and the comment rule."""
-    brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "")
+    plan_lines_text = fix_plan_lines(repo, action.get("plan"), action.get("phase"))
+    brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "",
+                         plan_lines_text=plan_lines_text)
     instructions = strip_output_format(harness_call.role_body(agents_dir, "coder"))
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
     return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"

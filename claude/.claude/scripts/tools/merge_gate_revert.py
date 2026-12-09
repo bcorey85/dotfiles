@@ -20,6 +20,7 @@ import merge_gate_state
 import script_utils
 
 PREFIX = "merge_gate_revert: "
+DEFAULT_MAIN = "~/dotfiles"
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -151,7 +152,7 @@ def read_revert_arguments(argv):
     sub = parser.add_subparsers(dest="command", required=True)
 
     rev = sub.add_parser("revert", add_help=False)
-    rev.add_argument("--main", default=land_lane.DEFAULT_MAIN)
+    rev.add_argument("--main", default=DEFAULT_MAIN)
     rev.add_argument("--base", default=land_lane.DEFAULT_BASE)
     rev.add_argument("--remote", default=land_lane.DEFAULT_REMOTE)
 

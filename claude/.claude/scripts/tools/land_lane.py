@@ -1,8 +1,8 @@
-"""Usage: land_lane.py <lane worktree> [--main <main checkout>] [--base master] [--remote origin] [--local-tests]
+"""Usage: land_lane.py <lane worktree> [--base master] [--remote origin] [--local-tests]
        land_lane.py --help
 
-Lands a lane branch on <remote>/<base> in one run. --main defaults to ~/dotfiles; for another repo, name its
-checkout: `land_lane.py <lane worktree of ~/agent-evals> --main ~/agent-evals`. The test workflow is read from the
+Lands a lane branch on <remote>/<base> in one run. <main> is the main checkout of the lane's repo, read from the
+lane's git common dir. The test workflow is read from the
 lane (script-tests.yml, else suite.yml). A push that starts no workflow run (agent-evals runs suite.yml only for
 bin/**, ruff.toml and the workflow file) gets a workflow_dispatch run after 120 seconds with none, and the land
 waits for that run: nothing lands untested.
@@ -56,7 +56,6 @@ MAX_ATTEMPTS = 3
 LAND_LOCK_FILE = "land-lane.lock"
 LAND_LOCK_TIMEOUT_SECONDS = github_run.RUN_TIMEOUT_SECONDS
 SUITE_COMMAND = "bash tests/run.sh"
-DEFAULT_MAIN = "~/dotfiles"
 DEFAULT_BASE = "master"
 DEFAULT_REMOTE = "origin"
 TRACKED_PLANS_DIR = "docs/plans"
@@ -390,10 +389,17 @@ def stop_message(stop, lane, main_checkout):
     return str(stop)
 
 
+def lane_main_checkout(lane):
+    """The main checkout of the repo that holds the lane, read from its git common dir."""
+    checkout = script_utils.main_checkout_dir(lane)
+    if checkout is None or checkout.is_bare:
+        raise LandError(f"{lane} is not a worktree of a repo with a main checkout")
+    return str(checkout.folder.resolve())
+
+
 def read_land_lane_arguments(argv):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("lane")
-    parser.add_argument("--main", default=DEFAULT_MAIN)
     parser.add_argument("--base", default=DEFAULT_BASE)
     parser.add_argument("--remote", default=DEFAULT_REMOTE)
     parser.add_argument(LOCAL_TESTS_FLAG, action="store_true")
@@ -415,14 +421,14 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     lane = str(pathlib.Path(args.lane).expanduser().resolve())
-    main_checkout = str(pathlib.Path(args.main).expanduser().resolve())
     script_path = str(pathlib.Path(__file__).resolve())
-    rerun_words = ["python3", script_path, lane, "--main", main_checkout, "--base", args.base,
-                   "--remote", args.remote]
+    rerun_words = ["python3", script_path, lane, "--base", args.base, "--remote", args.remote]
     if args.local_tests:
         rerun_words.append(LOCAL_TESTS_FLAG)
     rerun_command = shlex.join(rerun_words)
+    main_checkout = None
     try:
+        main_checkout = lane_main_checkout(lane)
         landed = land(lane, main_checkout, args.remote, args.base, test_source=test_source_for(args.local_tests))
     except LandError as stop:
         print(f"land_lane: {stop_message(stop, lane, main_checkout)}")

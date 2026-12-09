@@ -1,10 +1,16 @@
 """Questions about a running process and its process group, for any caller: a process's command line, program name,
-start time and resident memory, and a SIGTERM for its group. It reads no toolkit state."""
+start time and resident memory, a SIGTERM for its group, and a start outside the caller's process tree with its exit
+status kept. It reads no toolkit state."""
+import json
 import os
 import shlex
 import signal
 import subprocess
+import sys
 import time
+import traceback
+
+from script_core import write_text_atomically
 
 PS_TIMEOUT_SECONDS = 10
 # How long a caller waits for a stopped group to exit: long enough for a review loop to remove its worktrees.
@@ -13,6 +19,8 @@ STOP_WAIT_SECONDS = 5
 GROUP_GONE = "gone"
 GROUP_STOPPED = "stopped"
 GROUP_STILL_RUNNING = "still_running"
+# The key of the JSON object start_detached's watcher writes when its command ends.
+RETURNCODE_KEY = "returncode"
 
 
 class ProcessQueryError(OSError):
@@ -140,3 +148,70 @@ def stop_group(pid):
     if not wait_until_group_gone(group, STOP_WAIT_SECONDS):
         return GROUP_STILL_RUNNING
     return GROUP_STOPPED
+
+
+def start_detached(argv, cwd, stdout_fd, stderr_fd, exit_file):
+    """Start argv where no kill of the caller's process tree or group reaches it: a watcher, reparented to init by a
+    double fork, runs it in a session of its own and writes {"returncode": <code>} to exit_file when it ends, a
+    negative code naming the signal that killed it. Returns the watcher's pid."""
+    exit_file = os.fspath(exit_file)
+    if os.path.exists(exit_file):
+        os.unlink(exit_file)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    read_end, write_end = os.pipe()
+    middle = os.fork()
+    if middle == 0:
+        os.close(read_end)
+        _run_watcher(argv, cwd, stdout_fd, stderr_fd, exit_file, write_end)
+    os.close(write_end)
+    os.waitpid(middle, 0)
+    with os.fdopen(read_end) as reader:
+        watcher_pid = reader.read().strip()
+    if not watcher_pid.isdigit():
+        raise OSError(f"the watcher of {shlex.join(argv)} did not start; its traceback is on fd {stderr_fd}")
+    return int(watcher_pid)
+
+
+def _run_watcher(argv, cwd, stdout_fd, stderr_fd, exit_file, pid_fd):
+    """The forked child of start_detached. It never returns."""
+    try:
+        os.setsid()
+        if os.fork() > 0:
+            os._exit(0)
+        # The caller's stdout may be the pipe of a Bash call, which would stay open until the watcher ends.
+        devnull = os.open(os.devnull, os.O_RDONLY)
+        os.dup2(devnull, 0)
+        os.dup2(stderr_fd, 1)
+        os.dup2(stderr_fd, 2)
+        os.write(pid_fd, str(os.getpid()).encode())
+        os.close(pid_fd)
+        child = subprocess.Popen(argv, cwd=cwd, stdin=devnull, stdout=stdout_fd, stderr=stderr_fd,
+                                 start_new_session=True)
+        returncode = child.wait()
+        write_text_atomically(exit_file, json.dumps({RETURNCODE_KEY: returncode}) + "\n")
+        os._exit(0)
+    except BaseException:
+        os.write(stderr_fd, traceback.format_exc().encode(errors="replace"))
+        os._exit(1)
+
+
+def detached_returncode(exit_file):
+    """The return code start_detached's watcher wrote to exit_file, None when it wrote none."""
+    try:
+        with open(exit_file, encoding="utf-8") as record:
+            returncode = json.load(record)[RETURNCODE_KEY]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return returncode if isinstance(returncode, int) else None
+
+
+def returncode_text(returncode):
+    """`exited N`, or `was killed by SIGNAME` for a negative return code."""
+    if returncode >= 0:
+        return f"exited {returncode}"
+    try:
+        name = signal.Signals(-returncode).name
+    except ValueError:
+        name = f"signal {-returncode}"
+    return f"was killed by {name}"

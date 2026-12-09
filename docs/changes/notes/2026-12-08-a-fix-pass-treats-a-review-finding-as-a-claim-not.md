@@ -22,6 +22,8 @@ The review loop's fix and fix_checks actions carry the plan and phase, and the f
 
 Deleted: the test bar's review-finding exemption, and the hand step sessions ran to revert fix-pass tests and edits.
 
+To stay under `coder-core`'s word cap, repeated and explanatory wording in its other sections is tightened with no rule meant to change. The trim is unmeasured, and the rule meter runs predate it.
+
 ## Evidence
 
 rule meter

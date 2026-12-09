@@ -254,6 +254,8 @@ def start_review(repo, flags):
     exit_file = folder / REVIEW_EXIT_FILE
     try:
         watcher_pid = process_group.start_detached(driver_argv, repo, streams[0], streams[1], exit_file)
+    except process_group.DetachedStartError as error:
+        raise UsageError(f"{error}; its traceback is in {folder / REVIEW_LOG_FILE}") from error
     finally:
         for stream in streams:
             os.close(stream)
@@ -269,28 +271,30 @@ def review_result(folder):
     return result if isinstance(result, dict) else None
 
 
-def result_is_from_last_driver(folder):
-    """Whether the result file is at least as new as the pid file the last driver wrote."""
+def written_since_last_driver(folder, name, when_no_pid):
+    """Whether the named file is at least as new as the pid file the last driver wrote. False when the file is
+    missing, `when_no_pid` when the pid file is missing."""
     try:
-        result_written = (folder / REVIEW_RESULT_FILE).stat().st_mtime_ns
-        driver_recorded = (folder / PID_FILE).stat().st_mtime_ns
+        file_written = (folder / name).stat().st_mtime_ns
     except FileNotFoundError:
         return False
-    return result_written >= driver_recorded
+    try:
+        driver_recorded = (folder / PID_FILE).stat().st_mtime_ns
+    except FileNotFoundError:
+        return when_no_pid
+    return file_written >= driver_recorded
+
+
+def result_is_from_last_driver(folder):
+    """Whether the result file is at least as new as the pid file the last driver wrote."""
+    return written_since_last_driver(folder, REVIEW_RESULT_FILE, when_no_pid=False)
 
 
 def exit_record_is_from_last_driver(folder):
-    """Whether the exit record is at least as new as the pid file the last driver wrote. A driver this script did not
-    start leaves an older record in place."""
-    try:
-        record_written = (folder / REVIEW_EXIT_FILE).stat().st_mtime_ns
-    except FileNotFoundError:
-        return False
-    try:
-        driver_recorded = (folder / PID_FILE).stat().st_mtime_ns
-    except FileNotFoundError:
-        return True
-    return record_written >= driver_recorded
+    """Whether the exit record is at least as new as the pid file the last driver wrote. A driver killed before it
+    wrote its pid file still leaves a record that counts. A driver this script did not start leaves an older record
+    in place."""
+    return written_since_last_driver(folder, REVIEW_EXIT_FILE, when_no_pid=True)
 
 
 def driver_end_text(folder):

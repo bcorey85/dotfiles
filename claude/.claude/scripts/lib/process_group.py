@@ -27,6 +27,10 @@ class ProcessQueryError(OSError):
     """`ps` could not answer: it is missing, timed out, or failed for a reason other than an unknown pid."""
 
 
+class DetachedStartError(OSError):
+    """start_detached's watcher died before it reported its pid."""
+
+
 def pid_is_alive(owner_pid):
     """True when a process with this pid (an int or its digits) exists, even one this user may not signal."""
     try:
@@ -169,7 +173,7 @@ def start_detached(argv, cwd, stdout_fd, stderr_fd, exit_file):
     with os.fdopen(read_end) as reader:
         watcher_pid = reader.read().strip()
     if not watcher_pid.isdigit():
-        raise OSError(f"the watcher of {shlex.join(argv)} did not start; its traceback is on fd {stderr_fd}")
+        raise DetachedStartError(f"the watcher of {shlex.join(argv)} did not start")
     return int(watcher_pid)
 
 

@@ -3,7 +3,8 @@ rules every gate reads: `is_test_path` (the file belongs to the tests) and `is_r
 can take it alone as a target). It also owns `is_index_file` (a folder's re-export file) and `is_style_file` (a
 stylesheet), which simplify slicing leaves out of its counts. It also owns the check-part path kinds
 `is_package_path` (JS/TS/CSS/HTML/JSON), `is_shared_path` (HTML and JSON, which both kinds of code read) and
-`is_python_path` (.py and Python project config), which check discovery narrows the full check by."""
+`is_python_path` (.py and Python project config), which check discovery narrows the full check by, and
+`is_code_path` (code, not prose or data/config), which the concentration gate, fix churn and the collapse check read."""
 import pathlib
 
 import notes_paths
@@ -17,6 +18,7 @@ UI_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".html", ".htm", *STYLE_SUFFIX
 UI_FOLDERS = frozenset({"frontend", "web", "client", "ui", "components", "pages", "views"})
 SHARED_SUFFIXES = (".html", ".json")
 PACKAGE_SUFFIXES = (*SCRIPT_SUFFIXES, ".cjs", ".cts", *SHARED_SUFFIXES)
+DATA_CONFIG_SUFFIXES = (".json", ".jsonl", ".yml", ".yaml", ".toml")
 PYTHON_CONFIG_NAMES = {"pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini", "Pipfile"}
 
 
@@ -145,10 +147,17 @@ def is_counted_source(path):
     return not is_test_path(path) and not is_uncounted_path(path)
 
 
+def is_code_path(path):
+    """Whether a file is code: not a lockfile or generated file, not under any docs folder (plans, ADRs), and not
+    Markdown or a data/config file. Extensionless scripts are code. Test files can be code."""
+    if is_uncounted_path(path) or is_doc_path(path):
+        return False
+    return not path.lower().endswith(DATA_CONFIG_SUFFIXES)
+
+
 def is_gate_counted(path):
-    # Source the concentration gate and fix churn count: counted source outside any docs folder (plans, ADRs).
-    folders = pathlib.PurePosixPath(path).parts[:-1]
-    return is_counted_source(path) and "docs" not in folders
+    # Source the concentration gate and fix churn count: code that is not a test file.
+    return is_code_path(path) and not is_test_path(path)
 
 
 def counts_toward_size(path):

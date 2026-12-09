@@ -12,16 +12,7 @@
  * `X` discards the selected file's working-tree changes behind a confirm.
  * `C` quits into lazygit in the same herdr popup or review pane; `E` quits into nvim. Inline review notes (built-in
  * `c`) are mirrored to a JSONL the /cc skill reads and resolves.
- *
- * Collapsing is a registered file view, selected per file through
- * `ctx.fileViews`, so it lands on the keypress. Hiding and staging both change
- * what the changeset contains, which `transformChangeset` and the git index only
- * reflect at load time — so those two drive a reload through the session daemon
- * rather than telling the user to press `r`.
- *
- * Marks are file-level, not hunk-level: a transform may filter `files`, but a
- * file's hunks live in opaque `metadata` the renderer owns, so there is no
- * supported way to drop one hunk from a file.
+ * Design notes: .claude/rules/hunk.md.
  */
 
 import { execFile, execFileSync, spawn } from "node:child_process";
@@ -65,13 +56,7 @@ interface CommandCtx extends Ctx {
   readonly fileViews: {
     select(viewId: string | null): void;
     isActive(viewId: string): boolean;
-    /**
-     * Re-run `matches` and `layout` for every file presenting this view.
-     *
-     * Hunk reuses a prepared layout until the file, the width, or the
-     * registration changes, so a view whose matcher reads external state has no
-     * change to announce when that state moves under it.
-     */
+    /** Re-run `matches` and `layout` for every file presenting this view. */
     refresh(viewId: string, options?: { fileId?: string }): void;
   };
   readonly navigation: {
@@ -188,12 +173,7 @@ function repoRootFor(cwd: string): string | null {
   return repoRoots.get(cwd) ?? null;
 }
 
-/**
- * The repo the session is reviewing.
- *
- * A file view's `matches` receives only the file, so the repo cannot be derived
- * per call; it is captured from the first context that carries a cwd.
- */
+/** The repo under review, from the first context with a cwd: `matches` gets only the file. */
 let activeRepoRoot: string | null = null;
 function rememberRepo(ctx: Ctx): string | null {
   const root = repoRootFor(ctx.cwd);
@@ -211,12 +191,7 @@ function slugFor(repoRoot: string): string {
   return `${name.replace(/[^A-Za-z0-9._-]/g, "-")}-${sha(repoRoot, 12)}`;
 }
 
-/**
- * Which diff the marks are hashed against. The same file hashes differently
- * against the index and against a merge base, so each review keeps its own
- * state file: one review's load would otherwise prune the other's marks.
- * Set from the changeset title, before any state is read.
- */
+/** Set at load: a branch review hashes files differently, so it keeps its own state file. */
 let reviewsWorkingTree = true;
 const isWorkingTreeTitle = (title: string) => title.endsWith("working tree");
 
@@ -228,13 +203,7 @@ const statePath = (repoRoot: string) =>
 const commentsPath = (repoRoot: string) =>
   join(STATE_DIR, `${slugFor(repoRoot)}.comments.jsonl`);
 
-/**
- * In-memory mirror of each repo's state file.
- *
- * `matches` runs on every file for every layout pass, so it must not hit the
- * disk; the cache is written through on every mutation and refreshed when a
- * changeset loads.
- */
+/** Write-through cache of each state file: `matches` runs on every layout pass. */
 const stateCache = new Map<string, State>();
 
 function loadState(repoRoot: string): State {
@@ -267,12 +236,7 @@ function writeState(state: State): void {
   );
 }
 
-/**
- * How to re-invoke the hunk CLI from inside the running hunk process.
- *
- * `argv[1]` is hunk's own entry script when it was started through the wrapper;
- * falling back to the bare name covers a packaged binary on PATH.
- */
+/** How to re-invoke the hunk CLI from inside the running hunk process. */
 function hunkCli(): { command: string; args: string[] } {
   const entry = process.argv[1];
   if (entry && /hunk[^/]*\.(c?js|mjs)$/.test(entry)) {
@@ -281,26 +245,15 @@ function hunkCli(): { command: string; args: string[] } {
   return { command: "hunk", args: [] };
 }
 
-/**
- * The arguments this process's `hunk diff` was started with, or null when it
- * was not started as `hunk diff`.
- */
+/** This process's `hunk diff` args, or null when it was not started as `hunk diff`. */
 function ownDiffArgs(): string[] | null {
   const at = process.argv.indexOf("diff", 1);
   return at < 0 ? null : process.argv.slice(at + 1);
 }
 
 /**
- * Reload the live review without the user pressing `r`, so a changed filter or
- * index shows.
- *
- * Everything here is async on purpose: the reload is an RPC the daemon turns
- * around and delivers back to this same process, so blocking on it while
- * handling a keypress would deadlock the UI.
- *
- * The RPC takes a diff spec rather than "whatever this session already had",
- * so it replays this process's own diff args: base ref and `--watch` included,
- * since a reload replaces the session's options.
+ * Reload the live review with this process's own diff args. Async on purpose:
+ * the RPC comes back into this process, so blocking on it deadlocks the UI.
  */
 function reloadReview(
   repoRoot: string,
@@ -322,17 +275,13 @@ function reloadReview(
       } catch {
         sessions = [];
       }
-      // Prefer pid, since `--repo` is ambiguous the moment two panes review the
-      // same checkout. hunk's launcher re-execs a native binary, so the pid the
-      // daemon registered is not guaranteed to be ours; fall back to the repo
-      // when it identifies exactly one session.
+      // The launcher re-execs a native binary, so the pid can miss: fall back to the repo.
       const inRepo = sessions.filter(
         (session) => session?.repoRoot === repoRoot,
       );
       const own =
         sessions.find((session) => session?.pid === process.pid) ??
         (inRepo.length === 1 ? inRepo[0] : undefined);
-      // No id is the same dead end as no session: there is nothing to reload.
       if (!own?.sessionId) {
         onError(
           inRepo.length > 1
@@ -341,15 +290,14 @@ function reloadReview(
         );
         return;
       }
-      // A piped patch (the lazygit pager path) has no source to re-read at
-      // all, so it cannot refresh itself even on `r`.
-      const diffArgs = ownDiffArgs();
+      // A piped patch (the lazygit pager path) has no source to re-read.
       if (own.inputKind === "patch") {
         onError(
           "a piped patch review cannot refresh — reopen to see the result",
         );
         return;
       }
+      const diffArgs = ownDiffArgs();
       if (!diffArgs) {
         onError("this review cannot refresh here — press r to reload");
         return;
@@ -395,16 +343,8 @@ interface ReviewFile {
 }
 
 /**
- * The loaded changeset, per repo.
- *
- * `given` is every path the review was handed, before viewed files are dropped:
- * marks outlive a changeset — a file can be staged, discarded, or deleted
- * elsewhere and its mark stays behind — and `git add` is atomic over its
- * pathspec, so one such path makes the whole stage fail. Staging is restricted
- * to this set.
- *
- * `visible` is what the review ended up showing, in review order, and is what
- * `o` walks to find the next unviewed file.
+ * The loaded changeset, per repo: `given` is every path before viewed files are
+ * dropped (staging stays inside it), `visible` the shown files in review order.
  */
 interface LoadedReview {
   given: Set<string>;
@@ -468,14 +408,7 @@ function popLastMarked(
   return null;
 }
 
-/**
- * Jump only once a just-selected collapse has landed. `select` prepares its
- * layout asynchronously while `selectFile` scrolls to an offset read from the
- * layout on screen and stops correcting once that scroll settles, so jumping in
- * the same tick aims at the file's full height and the one-row layout then
- * shifts the stream up under a viewport nothing re-reveals. Fixed delay: the
- * host resolves no layout callback. `navigation` is live, not a snapshot.
- */
+/** Jump only once a just-selected collapse has laid out; the host gives no callback. */
 const COLLAPSE_SETTLE_MS = 50;
 /** Host command: give the selected file's view to every file it matches. */
 const APPLY_VIEW_TO_ALL = "hunk.view.applyFilePresentationToAllMatching";
@@ -488,20 +421,27 @@ function jumpAfterCollapse(ctx: Navigator, fileId: string): void {
   }, COLLAPSE_SETTLE_MS);
 }
 
-/**
- * Where to land once a requested reload lands. A reload rebuilds the review
- * from scratch and selection falls back to the first file, so record the way
- * back before asking for one — in order of preference, since the reason for
- * the reload is usually that some of these paths no longer exist.
- */
+/** Paths to land on after a reload, which resets selection, in order of preference. */
 let landingPaths: string[] = [];
-function landAfterReload(state: State, fromPath: string, keep: boolean): void {
+
+/** Reload the review, landing on `fromPath` (`keep`) or else the next survivor. */
+function reloadLanding(
+  ctx: Ctx,
+  state: State,
+  fromPath: string | undefined,
+  keep: boolean,
+): void {
   const files = loadedReviews.get(state.repoRoot)?.visible ?? [];
   const from = files.findIndex((file) => file.path === fromPath);
-  landingPaths = keep ? [fromPath] : [];
-  if (from >= 0) {
-    landingPaths.push(...files.slice(from + 1).map((file) => file.path));
+  if (fromPath !== undefined) {
+    landingPaths = keep ? [fromPath] : [];
+    if (from >= 0) {
+      landingPaths.push(...files.slice(from + 1).map((file) => file.path));
+    }
   }
+  reloadReview(state.repoRoot, (message) =>
+    ctx.notify(`claude-review: ${message}`, "warning"),
+  );
 }
 
 export default function claudeReview(hunk: HunkApi): void {
@@ -653,13 +593,7 @@ export default function claudeReview(hunk: HunkApi): void {
         ? `dropping ${count} viewed file(s) from the review`
         : "viewed files will stay in the review, collapsed",
     );
-    if (ctx.selection.file) {
-      landAfterReload(state, ctx.selection.file.path, true);
-    }
-    // The filter itself only runs at changeset load, so ask for one.
-    reloadReview(state.repoRoot, (message) =>
-      ctx.notify(`claude-review: ${message}`, "warning"),
-    );
+    reloadLanding(ctx, state, ctx.selection.file?.path, true);
   }
 
   hunk.registerCommand(
@@ -727,12 +661,7 @@ export default function claudeReview(hunk: HunkApi): void {
       // review that cannot reload would otherwise keep them collapsed unmarked.
       ctx.fileViews.refresh(VIEW_ID);
       ctx.notify(`staged ${paths.length} file(s)${tail}`);
-      if (ctx.selection.file) {
-        landAfterReload(state, ctx.selection.file.path, true);
-      }
-      reloadReview(state.repoRoot, (message) =>
-        ctx.notify(`claude-review: ${message}`, "warning"),
-      );
+      reloadLanding(ctx, state, ctx.selection.file?.path, true);
     },
   );
 
@@ -785,10 +714,7 @@ export default function claudeReview(hunk: HunkApi): void {
       ctx.notify(
         file.isUntracked ? `deleted ${file.path}` : `discarded ${file.path}`,
       );
-      landAfterReload(state, file.path, false);
-      reloadReview(state.repoRoot, (message) =>
-        ctx.notify(`claude-review: ${message}`, "warning"),
-      );
+      reloadLanding(ctx, state, file.path, false);
     },
   );
 
@@ -890,12 +816,7 @@ export default function claudeReview(hunk: HunkApi): void {
   );
 
   // ── Handoff out of the review popup and pane ──────────────────────────────
-  // herdr popups are session-modal, so review -> git costs a quit plus a prefix
-  // key. `hunk-review-popup` and `hunk-review-pane` run hunk and then whatever
-  // tool this writes into HUNK_REVIEW_HANDOFF, keeping both inside the one
-  // popup or pane. SIGTERM is the same shutdown path as `q` — hunk installs it
-  // alongside SIGINT — so the terminal is restored exactly as on a normal quit
-  // before the wrapper takes over.
+  // The wrapper runs the tool written to HUNK_REVIEW_HANDOFF; SIGTERM quits as `q` does.
   const registerHandoff = (
     command: { id: string; title: string; key: string },
     target: "lazygit" | "nvim",
@@ -961,10 +882,8 @@ export default function claudeReview(hunk: HunkApi): void {
       return files === changeset.files ? changeset : { ...changeset, files };
     };
 
-    // Drop marks whose file is present but no longer hashes the same — the file
-    // changed under the mark, so it needs reviewing again.
-    // Only a `hunk diff` review hashes against the diff the marks were made on:
-    // lazygit's pager and `hunk show` patches hash differently and must not prune.
+    // Drop marks on files that changed since. Only a `hunk diff` load prunes:
+    // lazygit's pager and `hunk show` patches hash differently.
     const ownsMarks = ownDiffArgs() !== null;
     let pruned = false;
     for (const file of ownsMarks ? changeset.files : []) {

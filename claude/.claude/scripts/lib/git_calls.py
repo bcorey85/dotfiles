@@ -25,6 +25,7 @@ import sys
 from typing import NamedTuple
 
 import bash_ast
+import script_core
 import shell_command
 import shell_directory
 import shell_statements
@@ -239,12 +240,8 @@ def tracking_ref_name(remote, branch):
 def has_tracking_ref(top, remote, branch, timeout=None):
     """True when `branch` has a `<remote>/<branch>` ref, so it has been pushed or fetched; False when git fails."""
     ref = f"{tracking_ref_name(remote, branch)}^{{commit}}"
-    try:
-        finished = subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=top, capture_output=True,
-                                  timeout=timeout, check=False)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return finished.returncode == 0
+    commit = script_core.git_output(top, "rev-parse", "--verify", "--quiet", ref, timeout=timeout)
+    return commit is not None
 
 
 def is_linked_git_folder(directory, git_dir=None):

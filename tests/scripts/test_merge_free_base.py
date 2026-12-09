@@ -111,6 +111,39 @@ class MergeFreeBaseTest(unittest.TestCase):
 
         self.assertEqual(git(self.repo, "diff", "--name-only", review_base).splitlines(), ["phase.py"])
 
+    def squash_merged_sibling_then_merge_main_into_branch(self):
+        commit_file(self.repo, "shared.py", "a\n")
+        fork = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "checkout", "-q", "-b", "sibling", fork)
+        commit_file(self.repo, "shared.py", "a\nsibling\n")
+        git(self.repo, "checkout", "-q", "-b", "feature", fork)
+        commit_file(self.repo, "own.py", "the branch's own change\n")
+        git(self.repo, "merge", "-q", "--no-ff", "-m", "merge sibling", "sibling")
+        git(self.repo, "checkout", "-q", "main")
+        commit_file(self.repo, "shared.py", "a\nsibling\nsquash extra\n")
+        squash = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "checkout", "-q", "feature")
+        git(self.repo, "merge", "-q", "--no-ff", "-X", "theirs", "-m", "merge main", "main")
+        return squash
+
+    def test_a_sibling_the_base_already_holds_through_a_later_base_merge_is_not_folded(self):
+        squash = self.squash_merged_sibling_then_merge_main_into_branch()
+
+        review_base = merge_free_base.merge_free_base(self.repo, squash)
+
+        self.assertEqual(git(self.repo, "diff", "--name-only", review_base, "HEAD").splitlines(), ["own.py"])
+
+    def test_a_sibling_merged_after_the_last_base_merge_is_still_folded_out(self):
+        squash = self.squash_merged_sibling_then_merge_main_into_branch()
+        git(self.repo, "checkout", "-q", "-b", "later-sibling", self.base)
+        commit_file(self.repo, "later.py", "a later sibling\n")
+        git(self.repo, "checkout", "-q", "feature")
+        git(self.repo, "merge", "-q", "--no-ff", "-m", "merge later sibling", "later-sibling")
+
+        review_base = merge_free_base.merge_free_base(self.repo, squash)
+
+        self.assertEqual(git(self.repo, "diff", "--name-only", review_base, "HEAD").splitlines(), ["own.py"])
+
     def test_a_base_git_cannot_list_a_range_for_raises_and_does_not_keep_the_base(self):
         with self.assertRaises(merge_free_base.MergeBaseGitError) as raised:
             merge_free_base.merge_free_base(self.repo, "no-such-ref")

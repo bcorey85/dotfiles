@@ -16,6 +16,12 @@ of the fold runs at the repo's top level, so the paths read as root-relative. A 
 MergeConflictError naming the conflicted paths; a conflict that git lists no path for raises it with git's stderr,
 or `git named no conflicted path` when stderr is empty.
 
+A merge that comes before the last first-parent merge whose merged-in parent is the base or holds it as an ancestor
+was reconciled with the base by that later merge. A parent of such a merge that conflicts with the base (typically a
+sibling branch the base took in by squash-merge, then edited) is left out of the fold and raises nothing; one that
+folds cleanly is still folded, so a sibling the base never took in stays out of the diff. Every merge after the last
+base merge folds or raises as above.
+
 `resolve_base(repo, base, name)` replaces a base that is no ancestor of HEAD with its merge base with HEAD, and
 returns a `BaseResolution` that says whether the base moved.
 """
@@ -216,19 +222,46 @@ def fold_parent(top, merge, current, parent):
     return commit_of_tree(top, tree, [current, parent], f"review base: {parent} folded in")
 
 
+def holds_base(top, base, parent):
+    """Whether `parent` is `base` or has `base` as an ancestor. Raises MergeBaseGitError when git fails."""
+    ancestor = _git(top, "merge-base", "--is-ancestor", base, parent)
+    if ancestor.returncode in (0, 1):
+        return ancestor.returncode == 0
+    raise MergeBaseGitError(f"git merge-base --is-ancestor {base} {parent} failed: {ancestor.stderr.strip()}")
+
+
+def reconciled_merge_count(top, base, merges):
+    """How many of `merges` (oldest first) come up to and including the last one that merged in the base or a
+    descendant of it. Each of those was reconciled with the base by that merge."""
+    count = 0
+    for position, merge in enumerate(merges, start=1):
+        for parent in merged_in_parents(top, merge):
+            if holds_base(top, base, parent):
+                count = position
+    return count
+
+
 def merge_free_base(repo, base):
     """`base`, or a commit object whose tree has every merged-in parent of base..HEAD folded into `base` (a notes
     page on which a merged-in parent conflicts with the base folded so far keeps only that parent's side; see the
     module docstring). Raises
     MergeConflictError, naming the merge, when a parent conflicts in a path that is no notes path or git names no
-    conflicted path, and MergeBaseGitError when git fails or `repo` is in no work tree."""
+    conflicted path, and MergeBaseGitError when git fails or `repo` is in no work tree. A merge up to the last one that
+    merged in the base is skipped, not raised, when its parent conflicts (see the module docstring)."""
     top = script_utils.repo_root(repo)
     if top is None:
         raise MergeBaseGitError(f"{repo} is in no git work tree, so no review base can be folded there.")
     current = base
-    for merge in merge_commits(top, base):
+    merges = merge_commits(top, base)
+    reconciled_count = reconciled_merge_count(top, base, merges)
+    for position, merge in enumerate(merges):
+        reconciled = position < reconciled_count
         for parent in merged_in_parents(top, merge):
-            current = fold_parent(top, merge, current, parent)
+            try:
+                current = fold_parent(top, merge, current, parent)
+            except MergeConflictError:
+                if not reconciled:
+                    raise
     if current == base:
         return base
     # One parent only, so `git merge-base HEAD <it>` stays `base`.

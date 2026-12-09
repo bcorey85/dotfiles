@@ -340,6 +340,7 @@ def command_start(args):
         "base_commit": base_commit,
         "last_fingerprint": reviewed_tree.work_tree_fingerprint(repo, base=base_commit),
         "accepted_tree": worktree_snapshot.work_tree_tree(repo),
+        "start_head": resolve_commit(repo, "HEAD"),
         "scope_files": list(summary["files"]),
         "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
         "change_at_start": change_at_start(repo) if summary["files"] else None,

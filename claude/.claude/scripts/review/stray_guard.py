@@ -25,6 +25,7 @@ import worktree_snapshot
 
 STRAY_FILES = "stray_files"
 GUARD_REMOVED = "fix_removed_guard"
+HEAD_MOVED = "head_moved"
 
 # Transaction control and SQL lock forms. A `transaction` that is not called is left out: it is a common model name.
 GUARD_PHRASE = re.compile(
@@ -222,14 +223,37 @@ def put_back_strays(state, state_path, strays, check_log, pass_tree):
     return check_result, None, touched, diff_path
 
 
+def foreign_head(repo, start_head):
+    """HEAD's commit when HEAD no longer descends from `start_head` or took in a merge since; None when it is
+    `start_head`, when only plain commits followed it, or when the state predates `start_head`."""
+    if not start_head:
+        return None
+    head = core_git(repo, "rev-parse", "HEAD").strip()
+    if head == start_head:
+        return None
+    fork_point = core_git(repo, "merge-base", start_head, head).strip()
+    merges = core_git(repo, "rev-list", "--merges", f"{start_head}..{head}").strip()
+    if fork_point == start_head and not merges:
+        return None
+    return head
+
+
 def guard_pass(state, state_path, allowed_files, check_log=None):
     """Guards a fix pass. A pass that changed existing lines of files outside `allowed_files` has those files put
     back; the rest is kept when the check passes without them, else the whole pass goes back. A pass that removed a
     transaction or a lock goes back whole. Returns (the verify output fields, the stop reason, the stop text); no
     stop gives (fields, None, None). `check` in the fields holds the check result a stray put-back ran; it is None when
-    no check ran and on a removed-guard stop."""
+    no check ran and on a removed-guard stop. A HEAD that took in a merge or moved off the run's start puts nothing
+    back and stops: the put-back would undo what the merge brought."""
     repo = state["repo"]
     out = {"reverted_outside_scope": [], "put_back_pass": [], "stray_put_back_diff": None, "check": None}
+    moved_to = foreign_head(repo, state.get("start_head"))
+    if moved_to is not None:
+        return out, HEAD_MOVED, (
+            f"HEAD moved from {state['start_head']} to {moved_to} during the run by a merge, reset or switch, so the "
+            "files that move changed differ from the tree the run started on; the loop put nothing back. Start a new "
+            "review from the new HEAD"
+        )
     changed = changed_paths(repo, "--diff-filter=MDT", state["base_commit"])
     strays = sorted(set(changed) - allowed_files)
     out["reverted_outside_scope"] = strays

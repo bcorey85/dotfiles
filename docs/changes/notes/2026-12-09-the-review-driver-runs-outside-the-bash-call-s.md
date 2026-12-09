@@ -15,7 +15,7 @@ queue: "350"
 
 ## Change
 
-`claude/.claude/scripts/lib/process_group.py` `start_detached` starts a command through a watcher that a double fork reparents to init. The watcher runs the command in its own session and writes `{"returncode": N}` to an exit file when it ends; `detached_returncode` and `returncode_text` read it. `claude/.claude/scripts/code/code_wait.py` `start_review` starts review_driver.py through it, with the exit file `review-driver-exit.json` in the run folder. `wait_for_driver` reads that file, or the watcher's death, as the end. `print_review_end` names how the driver ended (`exited N`, `was killed by SIGKILL`, or no exit record, after a two-second wait for the watcher's record) and says when the log is empty. `code_phase.py after-coder` and `/fix`'s `code_wait.py review` both start the driver this way.
+`claude/.claude/scripts/lib/process_group.py` `start_detached` starts a command through a watcher that a double fork reparents to init. The watcher runs the command in its own session and writes `{"returncode": N}` to an exit file when it ends; `detached_returncode` and `returncode_text` read it. `claude/.claude/scripts/code/code_wait.py` `start_review` starts review_driver.py through it, with the exit file `review-driver-exit.json` in the run folder. `wait_for_driver` reads that file, or the watcher's death, as the end. `print_review_end` names how the driver ended (`exited N`, `was killed by SIGKILL`, or no exit record, after a two-second wait for the watcher's record; a record older than the driver's pid file, left by an earlier driver, counts as no record) and says when the log is empty. `code_phase.py after-coder` and `/fix`'s `code_wait.py review` both start the driver this way.
 
 ## Evidence
 

@@ -279,11 +279,28 @@ def result_is_from_last_driver(folder):
     return result_written >= driver_recorded
 
 
+def exit_record_is_from_last_driver(folder):
+    """Whether the exit record is at least as new as the pid file the last driver wrote. A driver this script did not
+    start leaves an older record in place."""
+    try:
+        record_written = (folder / REVIEW_EXIT_FILE).stat().st_mtime_ns
+    except FileNotFoundError:
+        return False
+    try:
+        driver_recorded = (folder / PID_FILE).stat().st_mtime_ns
+    except FileNotFoundError:
+        return True
+    return record_written >= driver_recorded
+
+
 def driver_end_text(folder):
-    """How the last driver ended, from the exit record its watcher wrote. Each start removes the record first."""
+    """How the last driver ended, from the exit record its watcher wrote. A record older than the last driver's pid
+    file counts as no record."""
     exit_file = folder / REVIEW_EXIT_FILE
     script_utils.wait_for(exit_file.exists, EXIT_RECORD_WAIT_SECONDS, EXIT_RECORD_POLL_SECONDS)
-    returncode = process_group.detached_returncode(exit_file)
+    returncode = None
+    if exit_record_is_from_last_driver(folder):
+        returncode = process_group.detached_returncode(exit_file)
     if returncode is None:
         return f"ended with no exit record in {exit_file}"
     return process_group.returncode_text(returncode)

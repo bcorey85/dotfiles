@@ -9,12 +9,13 @@ kind: "fix"
 components: ["script/telemetry", "skill/review", "skill/audit", "skill/peer-review"]
 evidence: ["census"]
 watches: []
+proof: ["2026-12-08 tests/scripts/test_append_jsonl_row.py run: 21 tests OK, append-jsonl-row appended each row to its jsonl file"]
 test: "tests/scripts/test_append_jsonl_row.py::AppendJsonlRowTest.test_a_ledger_on_path_still_gets_each_row_appended_to_its_jsonl_file"
 ---
 
 ## Change
 
-`claude/.claude/scripts/telemetry/ledger-write` is now `append-jsonl-row`; its stderr lines start `append-jsonl-row:`. log-escape, log-scan, log-spec-run, log-review-finding, log-review-metrics, review-scope, peer-review, the audit review and skills lanes, `_kv.sh`, `docs/toolkit-script-rules.md` and the tests name the new path. The ledger branch was already gone from the writer: agent-evals #297 removed it. Before keeping it deleted, a repo-wide search outside `docs/changes` for `ledger query|write|init|log`, `command -v ledger` and `AGENT_LEDGER` found no reader or writer of the ledger in claude/, opencode/, omp/ or scripts/; the only hits are plan-format test fixture text. One new test runs log-escape, log-scan and log-spec-run with a `ledger` binary first on PATH and checks each appends its row to its jsonl file.
+`claude/.claude/scripts/telemetry/ledger-write` is now `append-jsonl-row`; its stderr lines start `append-jsonl-row:`. This is a procedure change: every caller names the new path. The edited rule files are `claude/.claude/skills/audit/review.md`, `claude/.claude/skills/audit/skills.md`, `claude/.claude/skills/peer-review/SKILL.md`, `claude/.claude/skills/review/log-review-finding`, `claude/.claude/skills/review/log-review-metrics` and `claude/.claude/skills/review/review-scope`. The scripts `claude/.claude/scripts/telemetry/log-escape`, `claude/.claude/scripts/telemetry/log-scan`, `claude/.claude/scripts/telemetry/log-spec-run` and `claude/.claude/scripts/lib/_kv.sh`, `docs/toolkit-script-rules.md` and the tests name it too. The ledger branch was already gone from the writer: agent-evals #297 removed it. Before keeping it deleted, a repo-wide search outside `docs/changes` for `ledger query|write|init|log`, `command -v ledger` and `AGENT_LEDGER` found no reader or writer of the ledger in claude/, opencode/, omp/ or scripts/; the only hits are plan-format test fixture text. One new test runs log-escape, log-scan and log-spec-run with a `ledger` binary first on PATH and checks each appends its row to its jsonl file.
 
 ## Evidence
 

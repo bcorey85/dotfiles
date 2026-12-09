@@ -134,19 +134,20 @@ def code_fingerprint(repo_dir,base_ref, *, target="HEAD", exclude_prefixes=DEFAU
     merge_base = compute_merge_base(top, base_ref, target=target, timeout=timeout)
     if merge_base is None:
         return None
-    notes_entries = notes_paths.reported_notes_list(top, "review-credit", timeout=timeout)
-    try:
-        tree_hash = reviewed_tree.tree_fingerprint(
-            top,
-            base=merge_base,
-            timeout=timeout,
-            notes_entries=notes_entries,
-            target=target,
-            exclude_prefixes=exclude_prefixes,
-        )
-    except reviewed_tree.TreeFingerprintError:
+    tree_hash = _code_tree_hash(top, merge_base, target, timeout, exclude_prefixes)
+    if tree_hash is None:
         return None
     return CreditFingerprint(str(top), base_ref, merge_base, tree_hash)
+
+
+def _code_tree_hash(top, base, target, timeout, exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES):
+    """The tree_fingerprint of the code paths `target` changes against `base`; None when it cannot be read."""
+    notes_entries = notes_paths.reported_notes_list(top, "review-credit", timeout=timeout)
+    try:
+        return reviewed_tree.tree_fingerprint(top, base=base, timeout=timeout, notes_entries=notes_entries,
+                                              target=target, exclude_prefixes=exclude_prefixes)
+    except reviewed_tree.TreeFingerprintError:
+        return None
 
 
 def changes_code(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
@@ -182,20 +183,18 @@ def adds_own_code(top, start, base_ref, *, target="HEAD", timeout=GIT_TIMEOUT_SE
         except ReviewCreditError:
             return None
         merged = finished.stdout.split("\n", 1)[0]
-    notes_entries = notes_paths.reported_notes_list(top, "review-credit", timeout=timeout)
-    try:
-        fingerprint = reviewed_tree.tree_fingerprint(top, base=merged, timeout=timeout, notes_entries=notes_entries,
-                                                     target=target, exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES)
-    except reviewed_tree.TreeFingerprintError:
+    fingerprint = _code_tree_hash(top, merged, target, timeout)
+    if fingerprint is None:
         return None
     return fingerprint != reviewed_tree.NO_CHANGE_FINGERPRINT
 
 
 def peeled_heads(top, base_ref, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
     """Yield, newest first, each commit `target` reaches along first parents by peeling a trailing commit, merge or
-    not, that adds no code of its own beyond `base_ref` (adds_own_code)."""
+    not, that adds no code of its own beyond `base_ref` (adds_own_code), stopping at the first commit `base_ref`
+    holds."""
     commit = script_utils.git_output(top, "rev-parse", "--verify", "--quiet", target, timeout=timeout)
-    while commit:
+    while commit and not script_utils.is_ancestor(top, commit, base_ref, timeout=timeout):
         first_parent = script_utils.git_output(top, "rev-parse", "--verify", "--quiet", f"{commit}^1", timeout=timeout)
         if not first_parent or adds_own_code(top, first_parent, base_ref, target=commit, timeout=timeout) is not False:
             return

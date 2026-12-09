@@ -26,7 +26,7 @@ user ruling: the rule-on-each list narrowed the smell-reviewer onto the function
 
 ## Result
 
-Removing the per-function rule-on-each list restores full diff-wide smell review on branch-end diffs.
+Removing the per-function rule-on-each list restores full diff-wide smell review on branch-end diffs: the round-one smell-reviewer prompt keeps its whole-diff scope line and no longer appends the new-file function list. No run measured the change in findings.
 
 ## Watch
 

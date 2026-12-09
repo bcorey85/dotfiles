@@ -383,26 +383,30 @@ def moved_credit_paths(repo, saved_tree, now_tree):
     return [path for path in changed if review_credit.counts_for_credit(path, notes_entries)]
 
 
-def refuse_moved_done_state(repo, state_path):
-    """A LaunchError when the saved run ended done on a credited reason and a path that counts for credit has
-    changed since."""
+def resume_refusal(repo, state_path, findings_given):
+    """None when --resume may continue the saved run, else why it cannot: a done run continues only when it ended on a
+    credited reason, no new findings were given, and no path that counts for credit changed since."""
     state = review_core.load_state(state_path)
+    if state["phase"] != "done":
+        return None
     reason = state.get("done_reason")
-    if state["phase"] != "done" or reason not in CREDITED_REASONS:
-        return
+    ended = f"ended {reason}"
+    if findings_given:
+        return f"{ended} and new findings were given"
+    if reason not in CREDITED_REASONS:
+        return ended
     creditable = {state.get("review_tree")}
     # The round cap ends after a verified fix pass that no later round reviews.
     if reason == review_core.MAX_ROUNDS_REACHED:
         creditable.add(state.get("accepted_tree"))
-    refusal = f"Start a review without --resume: {state_path}"
     try:
         now_tree = worktree_snapshot.work_tree_tree(repo)
         for saved_tree in filter(None, creditable):
             if not moved_credit_paths(repo, saved_tree, now_tree):
-                return
+                return None
     except (script_utils.GitCallError, worktree_snapshot.WorkTreeTreeError) as error:
-        raise LaunchError(f"the saved run's tree cannot be compared ({error}). {refusal}") from error
-    raise LaunchError(f"the saved run ended done on code that is not the work tree's. {refusal}")
+        return f"{ended} and its tree cannot be compared ({error})"
+    return f"{ended} and the work tree moved past the code it reviewed"
 
 
 def criteria_inputs(repo, target):
@@ -604,7 +608,12 @@ def main(argv=None):
         action="store_true",
         help="headless mode: a model rules each ask; an ask it hands to the user pauses the loop",
     )
-    parser.add_argument("--resume", action="store_true", help="resume an existing state file without restarting")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help=("continue the saved run when it is not done, or ended credited on an unmoved tree; any other saved run "
+              "is replaced by a new run (stderr says so)"),
+    )
     parser.add_argument(
         "--findings",
         default=None,
@@ -638,9 +647,12 @@ def main(argv=None):
     base = args.base
     try:
         plan = launch_plan(pathlib.Path(repo), args.plan) or None
-        if args.resume and os.path.isfile(state_path):
-            refuse_moved_done_state(repo, state_path)
-        else:
+        resume = args.resume and os.path.isfile(state_path)
+        refusal = resume_refusal(repo, state_path, args.findings is not None) if resume else None
+        if refusal:
+            print(f"review_driver: the saved run {refusal}; starting a new run: {state_path}", file=sys.stderr)
+            resume = False
+        if not resume:
             base = start_base(repo, args.base)
         criteria = None if args.criteria is None else criteria_inputs(repo, args.criteria)
     except LaunchError as error:
@@ -670,7 +682,7 @@ def main(argv=None):
         phase=args.phase,
         max_rounds=args.max_rounds,
         rule_asks=args.rule_asks,
-        resume=args.resume,
+        resume=resume,
         findings_path=args.findings,
         lane=args.lane,
         scope=args.scope,

@@ -23,6 +23,7 @@ import full_check_receipt
 import receipt_repo
 import review_credit
 import row_files
+import worktree_snapshot
 
 sys.path.insert(0, str(REVIEW_DIR))
 import round_cap_coverage
@@ -397,7 +398,7 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
         self.assertEqual(checked.status, review_credit.CREDIT_MATCHED)
         self.assertEqual(checked.record["by"], "driver-test")
 
-    def test_resume_of_a_done_state_refuses_once_the_tree_moved_past_what_it_reviewed(self):
+    def test_resume_after_the_tree_moved_past_a_credited_run_starts_a_new_review_of_the_moved_tree(self):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         env = self.scripted_env(root, FAKE_FINDINGS="[]")
@@ -412,9 +413,70 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         proc = self.run_driver(root, repo, env, "--resume")
 
-        self.assertEqual(proc.returncode, 2)
-        self.assertEqual(proc.stdout, "")
-        self.assertIn("without --resume", proc.stderr)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("starting a new run", proc.stderr)
+        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+        self.assertEqual(state["review_tree"], worktree_snapshot.work_tree_tree(repo))
+        self.assertNotEqual(json.loads(proc.stdout)["credit"], "recorded")
+
+    def test_resume_with_findings_over_a_credited_unmoved_done_run_starts_a_new_run_that_takes_them(self):
+        root, repo = self.make_repo()
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        receipt_repo.plant_receipt(repo)
+        self.assertEqual(json.loads(self.run_driver(root, repo, env).stdout)["credit"], "recorded")
+        seeded = graded({"file": "app.py", "line": 1, "severity": "fix", "title": "Seeded credited finding",
+                         "detail": "Carried in by the resume."})
+        findings_file = os.path.join(root, "resume-findings.json")
+        write_text(findings_file, json.dumps({"findings": [seeded]}))
+
+        proc = self.run_driver(root, repo, env, "--resume", "--findings", findings_file)
+
+        self.assertIn("new findings were given", proc.stderr)
+        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+        self.assertIn("Seeded credited finding", [item["title"] for item in state["findings"]])
+
+    def test_resume_over_a_done_run_with_no_credit_starts_a_new_run_that_takes_the_resume_findings(self):
+        root, repo = self.make_repo()
+        git = ["git", "-C", repo]
+        second = self.commit_file(repo, "second.py", "VALUE = 2\n", "second")
+        subprocess.run([*git, "update-ref", "refs/remotes/origin/master", second], check=True)
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        first = json.loads(self.run_driver(root, repo, env).stdout)
+        self.assertEqual(first["reason"], "empty_diff")
+        self.commit_file(repo, "third.py", "VALUE = 3\n", "third")
+        seeded = graded({"file": "app.py", "line": 1, "severity": "fix", "title": "Seeded resume finding",
+                         "detail": "Carried in by the resume."})
+        findings_file = os.path.join(root, "resume-findings.json")
+        write_text(findings_file, json.dumps({"findings": [seeded]}))
+
+        proc = self.run_driver(root, repo, env, "--resume", "--findings", findings_file)
+
+        self.assertIn("starting a new run", proc.stderr)
+        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+        self.assertEqual(state["base_commit"], second)
+        self.assertIn("third.py", state["diff"]["files"])
+        self.assertNotEqual(json.loads(proc.stdout)["reason"], "empty_diff")
+        self.assertIn("Seeded resume finding", [item["title"] for item in state["findings"]])
+
+    def test_resume_over_a_done_run_with_no_credit_and_no_findings_starts_a_new_run_of_the_new_commit(self):
+        root, repo = self.make_repo()
+        second = self.commit_file(repo, "second.py", "VALUE = 2\n", "second")
+        subprocess.run(["git", "-C", repo, "update-ref", "refs/remotes/origin/master", second], check=True)
+        env = self.scripted_env(root, FAKE_FINDINGS="[]")
+        first = json.loads(self.run_driver(root, repo, env).stdout)
+        self.assertEqual(first["reason"], "empty_diff")
+        self.commit_file(repo, "third.py", "VALUE = 3\n", "third")
+
+        proc = self.run_driver(root, repo, env, "--resume")
+
+        self.assertIn("starting a new run", proc.stderr)
+        with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+            state = json.load(handle)
+        self.assertIn("third.py", state["diff"]["files"])
 
     def test_a_review_measured_from_head_gives_the_merge_gate_no_branch_credit(self):
         root, repo = self.make_repo()
@@ -609,9 +671,8 @@ class ReviewDriverFailureClassesTest(unittest.TestCase):
 
         moved = self.run_driver(root, repo, env, "--resume")
 
-        self.assertEqual(moved.returncode, 2)
-        self.assertEqual(moved.stdout, "")
-        self.assertIn("without --resume", moved.stderr)
+        self.assertEqual(moved.returncode, 0, moved.stderr)
+        self.assertIn("starting a new run", moved.stderr)
 
     def test_round_cap_is_credited_on_a_ci_gate_check_and_refused_on_a_check_that_found_nothing_to_run(self):
         root, repo = self.round_capped_setting_skipped_repo()

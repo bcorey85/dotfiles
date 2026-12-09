@@ -180,6 +180,37 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         with open(untracked, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "keep me\n")
 
+    def test_base_merged_during_run_is_not_put_back(self):
+        root, repo = self.make_repo()
+
+        def git(*args):
+            subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True)
+
+        git("switch", "-q", "-c", "lane")
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
+        git("commit", "-qam", "lane")
+        git("switch", "-q", "-")
+        write_text(os.path.join(repo, "other.py"), "VALUE = 2\n")
+        git("commit", "-qam", "base")
+        git("switch", "-q", "lane")
+        state = os.path.join(root, "state.json")
+        untracked = os.path.join(repo, "notes.tmp")
+        write_text(untracked, "keep me\n")
+        run_core("start", "--repo", repo, "--base", "HEAD~1", "--state", state)
+        fpath = os.path.join(root, "f.json")
+        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
+        run_core("record", "--state", state, "--in", fpath)
+        git("merge", "-q", "--no-edit", "-")
+        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b\n")
+        os.remove(untracked)
+
+        _, ver, _ = run_core("verify", "--state", state)
+
+        self.assertEqual(ver["next"]["reason"], stray_guard.HEAD_MOVED)
+        self.assertEqual(ver["restored_untracked"], [])
+        status = subprocess.run(["git", "-C", repo, "status", "--short"], capture_output=True, text=True, check=True)
+        self.assertEqual(status.stdout, " M app.py\n")
+
     def test_protected_file_passed_by_shell_downgrades_fix_to_ask(self):
         root, repo = self.make_repo(extra_files={"CLAUDE.md": "# rules\n"})
         write_text(os.path.join(repo, "CLAUDE.md"), "# rules\nline 2\n")

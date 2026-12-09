@@ -6,11 +6,13 @@
     code_wait.py review <repo>
 
 Nested Agent calls in a fork return at once, and a fork that ends its turn hands back, so the fork waits here instead.
-`review` with flags starts review_driver.py in its own session, with `--repo <repo>` and `--state` in the run folder
-(`<git dir>/code-phase`), its stdout in `review-result.json` and its stderr in `review-driver.log` there, then waits.
-With no flags, or while a driver of this repo runs, it only waits. When the driver has ended it names the result
-file, or exits 1 with the end of the log when the driver left no JSON result. For a driver this call did not start,
-a result file older than the pid file counts as none.
+`review` with flags starts review_driver.py outside this call's process tree, so the harness's kill of a stopped Bash
+call does not reach it, with `--repo <repo>` and `--state` in the run folder (`<git dir>/code-phase`), its stdout in
+`review-result.json` and its stderr in `review-driver.log` there, and a watcher that writes its exit status to
+`review-driver-exit.json`, then waits. With no flags, or while a driver of this repo runs, it only waits. When the
+driver has ended it names the result file, or exits 1 with how the driver ended (its exit code, the signal that
+killed it, or no exit record) and the end of the log when the driver left no JSON result. For a driver this call did
+not start, a result file older than the pid file counts as none.
 `agent` waits for the subagent's transcript to finish and prints its hand-back report, only a report no earlier wait
 printed: a resumed agent's old report is not printed again.
 Each call waits at most WAIT_SECONDS, then says to run the same command again.
@@ -25,7 +27,6 @@ import os
 import pathlib
 import re
 import shlex
-import subprocess
 import sys
 from typing import NamedTuple
 
@@ -47,6 +48,9 @@ POLL_SECONDS = 5
 # How long a finished agent's empty report is re-read before it counts as no report.
 SETTLE_SECONDS = 3
 SETTLE_POLL_SECONDS = 0.25
+# How long a driver that looks ended is given for its watcher to write the exit record.
+EXIT_RECORD_WAIT_SECONDS = 2
+EXIT_RECORD_POLL_SECONDS = 0.05
 STILL_WORKING = "Still working. Run the same command again."
 NO_REPORT = "The agent finished with no report."
 PLAN_IMPACT_REFUSED = "PLAN-IMPACT-REFUSED:"
@@ -65,6 +69,7 @@ PHASE_DIR_NAME = "code-phase"
 AGENT_REPORTS_DIR = pathlib.Path.home() / ".claude" / "state" / "agent-reports"
 PID_FILE = "pid"
 REVIEW_LOG_FILE = "review-driver.log"
+REVIEW_EXIT_FILE = "review-driver-exit.json"
 REVIEW_DRIVER = SCRIPTS_DIR / "review" / code_run_names.REVIEW_DRIVER_SCRIPT
 # The driver flags this script sets itself: the run folder it reads follows from them.
 OWN_DRIVER_FLAGS = ("--repo", "--state")
@@ -225,8 +230,20 @@ def live_driver_pid(repo):
     return pid if code_run_names.REVIEW_DRIVER_SCRIPT in command else None
 
 
+class DetachedDriver(NamedTuple):
+    """A review driver this call started: the pid of its watcher and the file the watcher writes its exit status to."""
+    watcher_pid: int
+    exit_file: pathlib.Path
+
+    def has_ended(self):
+        if self.exit_file.exists():
+            return True
+        return not process_group.pid_is_alive(self.watcher_pid)
+
+
 def start_review(repo, flags):
-    """Start review_driver.py in its own session, so it outlives this Bash call. The driver writes its own pid."""
+    """Start review_driver.py where a kill of this Bash call's process tree does not reach it, so it outlives the
+    call. The driver writes its own pid."""
     folder = phase_dir(repo)
     folder.mkdir(parents=True, exist_ok=True)
     state_file = folder / REVIEW_STATE_FILE
@@ -234,13 +251,15 @@ def start_review(repo, flags):
     # The driver's output streams, not state writes: each file starts empty and fills while the driver runs.
     streams = [os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
                for name in (REVIEW_RESULT_FILE, REVIEW_LOG_FILE)]
+    exit_file = folder / REVIEW_EXIT_FILE
     try:
-        driver = subprocess.Popen(driver_argv, stdin=subprocess.DEVNULL, stdout=streams[0], stderr=streams[1],
-                                  cwd=repo, start_new_session=True)
+        watcher_pid = process_group.start_detached(driver_argv, repo, streams[0], streams[1], exit_file)
+    except process_group.DetachedStartError as error:
+        raise UsageError(f"{error}; its traceback is in {folder / REVIEW_LOG_FILE}") from error
     finally:
         for stream in streams:
             os.close(stream)
-    return driver
+    return DetachedDriver(watcher_pid, exit_file)
 
 
 def review_result(folder):
@@ -252,14 +271,43 @@ def review_result(folder):
     return result if isinstance(result, dict) else None
 
 
-def result_is_from_last_driver(folder):
-    """Whether the result file is at least as new as the pid file the last driver wrote."""
+def written_since_last_driver(folder, name, when_no_pid):
+    """Whether the named file is at least as new as the pid file the last driver wrote. False when the file is
+    missing, `when_no_pid` when the pid file is missing."""
     try:
-        result_written = (folder / REVIEW_RESULT_FILE).stat().st_mtime_ns
-        driver_recorded = (folder / PID_FILE).stat().st_mtime_ns
+        file_written = (folder / name).stat().st_mtime_ns
     except FileNotFoundError:
         return False
-    return result_written >= driver_recorded
+    try:
+        driver_recorded = (folder / PID_FILE).stat().st_mtime_ns
+    except FileNotFoundError:
+        return when_no_pid
+    return file_written >= driver_recorded
+
+
+def result_is_from_last_driver(folder):
+    """Whether the result file is at least as new as the pid file the last driver wrote."""
+    return written_since_last_driver(folder, REVIEW_RESULT_FILE, when_no_pid=False)
+
+
+def exit_record_is_from_last_driver(folder):
+    """Whether the exit record is at least as new as the pid file the last driver wrote. A driver killed before it
+    wrote its pid file still leaves a record that counts. A driver this script did not start leaves an older record
+    in place."""
+    return written_since_last_driver(folder, REVIEW_EXIT_FILE, when_no_pid=True)
+
+
+def driver_end_text(folder):
+    """How the last driver ended, from the exit record its watcher wrote. A record older than the last driver's pid
+    file counts as no record."""
+    exit_file = folder / REVIEW_EXIT_FILE
+    script_utils.wait_for(exit_file.exists, EXIT_RECORD_WAIT_SECONDS, EXIT_RECORD_POLL_SECONDS)
+    returncode = None
+    if exit_record_is_from_last_driver(folder):
+        returncode = process_group.detached_returncode(exit_file)
+    if returncode is None:
+        return f"ended with no exit record in {exit_file}"
+    return process_group.returncode_text(returncode)
 
 
 def print_review_end(repo, started_here):
@@ -276,7 +324,11 @@ def print_review_end(repo, started_here):
     except OSError as error:
         raise UsageError(f"no review of {repo} runs and {folder} holds no result or log ({error}); start one with "
                          f"`{code_run_names.REVIEW_START_ARGS}`") from error
-    print(f"The review driver ended with no result in {result_file}: a non-zero exit. Last lines of {log_file}:")
+    print(f"The review driver {driver_end_text(folder)}, and left no result in {result_file}.")
+    if not log_lines:
+        print(f"{log_file} is empty.")
+        return 1
+    print(f"Last lines of {log_file}:")
     for line in log_lines[-LOG_TAIL_LINES:]:
         print(line)
     return 1
@@ -315,9 +367,8 @@ def wait_for_driver(repo, started, seconds):
     """Whether the driver of `repo` ended within `seconds`. `started` is the driver this process started, or None."""
 
     def driver_ended():
-        # An exited child of this process stays a zombie, which a pid check reads as alive.
         if started is not None:
-            return started.poll() is not None
+            return started.has_ended()
         return live_driver_pid(repo) is None
 
     return script_utils.wait_for(driver_ended, seconds, POLL_SECONDS)

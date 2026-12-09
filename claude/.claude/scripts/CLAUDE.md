@@ -42,7 +42,7 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 - Ask outcome words (`accepted`, `rejected`): `lib/ask_outcome_words.py`, standard library only.
 - A lock held across processes: `lib/file_lock.py`. Never write a second flock helper.
 - Whether a process id is alive: `lib/process_group.py` `pid_is_alive`. Never call `os.kill(pid, 0)` elsewhere.
-- A command started outside the caller's process tree, with its exit status kept (`start_detached`, `DetachedStartError`, `detached_returncode`, `returncode_text`): `lib/process_group.py`.
+- A command started outside the caller's process tree, with its exit status kept (`start_detached`, which returns `DetachedProcess`, `DetachedStartError`, `detached_returncode`, `returncode_text`): `lib/process_group.py`.
 - Claude session folders, a session's transcripts, live session rows and checkout-holder refusal (sessions, projects, the config dir override): `lib/session_registry.py` (`sessions_dir`, `projects_dir`, `session_transcripts`, `live_session_rows`, `checkout_holder_refusal`).
 - A session's code-fork launches with their plan paths, and whether a code-fork still runs: `lib/code_fork_runs.py` (`code_forks`, `plan_path`, `fork_is_running`); when a session's process started: `lib/session_registry.py` `process_start_epoch`; the background forked Skill result: `lib/loop_transcript.py` `background_fork_id`.
 - Whether a transcript stops on an API error, and which record: `lib/script_utils.py` (`last_api_error`, `ends_on_api_error`, `TRANSCRIPT_UNREADABLE`); the error's kind and resume time: `lib/api_error_stop.py` (`error_reason`, `resume_epoch`, `LOGIN_WORDS`); an agent's transcript: `herdr_agents.herdr_agent_transcript`.

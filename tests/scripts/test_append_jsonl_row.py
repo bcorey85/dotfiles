@@ -3,7 +3,8 @@
 Each writer appends its row to the jsonl file of its type, with date, schema_version, repo and session
 added, and prints one stderr line. Every case runs in a temp git repo with HOME set to a temp dir.
 
-Script location: APPEND_JSONL_ROW_SCRIPT, defaulting to ~/.claude/scripts/telemetry/append-jsonl-row.
+Script location: APPEND_JSONL_ROW_SCRIPT, defaulting to claude/.claude/scripts/telemetry/append-jsonl-row in this
+checkout (TOOLKIT_CLAUDE_DIR overrides the claude/.claude root).
 """
 
 import json

@@ -315,16 +315,6 @@ def plan_folder(plan):
     return folder
 
 
-def outside_plan_folder(files, plan):
-    """`files` (a {path: entry} mapping or a list of paths) with the paths under the plan's folder left out, in the
-    same shape."""
-    folder = plan_folder(plan)
-    if not folder:
-        return files
-    in_folder = [path for path in files if script_utils.path_is_under(path, folder)]
-    return script_utils.without_paths(files, in_folder)
-
-
 def plan_folder_exclude(plan):
     """The git pathspec that leaves the plan's folder out of a repo-root `git diff`, or "" with no plan folder."""
     folder = plan_folder(plan)

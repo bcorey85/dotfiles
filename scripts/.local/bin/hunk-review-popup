@@ -16,6 +16,8 @@ set -u
 # $0 is a stow symlink, so the library is found from the script's real path.
 # shellcheck source-path=SCRIPTDIR/../lib source=handoff-command.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/handoff-command.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=branch-review-base.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/branch-review-base.bash"
 
 runtime_dir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 mkdir -p "$runtime_dir"
@@ -31,10 +33,7 @@ trap 'cleanup; trap - EXIT TERM; kill -TERM $$' TERM
 # (its PR's base, else what branch-base finds), uncommitted work included.
 if [ "${1:-}" = "--branch" ]; then
   shift
-  base_line=$("$HOME/.claude/scripts/tools/branch-base") || exit 1
-  base_ref=${base_line%% *}
-  merge_base=$(git merge-base HEAD "$base_ref") || { echo "hunk-review-popup: no merge base with $base_ref" >&2; exit 1; }
-  echo "hunk-review-popup: branch review against $base_line" >&2
+  merge_base=$(branch_review_merge_base) || exit 1
   set -- "$merge_base" "$@"
 fi
 

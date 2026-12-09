@@ -1202,15 +1202,6 @@ class ClosingPhaseHelpersTest(unittest.TestCase):
                 self.assertEqual("", plan_format.plan_folder_exclude(plan))
         self.assertEqual(":(exclude)docs/plans/p/", plan_format.plan_folder_exclude("docs/plans/p/spec.md"))
 
-    def test_paths_under_the_plan_folder_are_left_out_in_the_same_shape(self):
-        plan = "docs/plans/p/spec.md"
-        paths = ["docs/plans/p/research/a.md", "docs/plans/p/spec.md", "docs/plans/p2/spec.md", "src/a.py"]
-        self.assertEqual(["docs/plans/p2/spec.md", "src/a.py"], plan_format.outside_plan_folder(paths, plan))
-        entries = dict.fromkeys(paths, "entry")
-        self.assertEqual({"docs/plans/p2/spec.md": "entry", "src/a.py": "entry"},
-                         plan_format.outside_plan_folder(entries, plan))
-        self.assertEqual(paths, plan_format.outside_plan_folder(paths, "-"))
-
     def test_the_failure_rows_name_the_plan_line_kind_and_detail(self):
         plan = {"failures": [{"line": 4, "kind": "duplicate-id", "detail": "Phase 1 twice"}]}
         self.assertEqual(["spec.md:4: duplicate-id: Phase 1 twice"], plan_format.plan_failure_rows(plan, "spec.md"))

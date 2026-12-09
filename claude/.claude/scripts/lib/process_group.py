@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import traceback
+from typing import NamedTuple
 
 from script_core import write_text_atomically
 
@@ -154,10 +155,21 @@ def stop_group(pid):
     return GROUP_STOPPED
 
 
+class DetachedProcess(NamedTuple):
+    """A command start_detached started: the pid of its watcher and the file the watcher writes its exit status to."""
+    watcher_pid: int
+    exit_file: str
+
+    def has_ended(self):
+        if os.path.exists(self.exit_file):
+            return True
+        return not pid_is_alive(self.watcher_pid)
+
+
 def start_detached(argv, cwd, stdout_fd, stderr_fd, exit_file):
     """Start argv where no kill of the caller's process tree or group reaches it: a watcher, reparented to init by a
     double fork, runs it in a session of its own and writes {"returncode": <code>} to exit_file when it ends, a
-    negative code naming the signal that killed it. Returns the watcher's pid."""
+    negative code naming the signal that killed it. Returns its DetachedProcess."""
     exit_file = os.fspath(exit_file)
     if os.path.exists(exit_file):
         os.unlink(exit_file)
@@ -174,7 +186,7 @@ def start_detached(argv, cwd, stdout_fd, stderr_fd, exit_file):
         watcher_pid = reader.read().strip()
     if not watcher_pid.isdigit():
         raise DetachedStartError(f"the watcher of {shlex.join(argv)} did not start")
-    return int(watcher_pid)
+    return DetachedProcess(int(watcher_pid), exit_file)
 
 
 def _run_watcher(argv, cwd, stdout_fd, stderr_fd, exit_file, pid_fd):

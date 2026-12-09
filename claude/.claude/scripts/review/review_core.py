@@ -13,7 +13,6 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
   rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT] [--decided-by user|session]
   verify  --state FILE [--skipped SKIPS_JSON]
   check-final --state FILE
-  status  --state FILE
   schema
 
 fix_loop_end.py runs /fix's escape and reply commands over this state.
@@ -63,7 +62,6 @@ ASK = "ask"
 REJECTED = "rejected"
 ADVISORY = "advisory"
 EMPTY_DIFF = "empty_diff"
-CLEAN = "clean"
 FIX_REMOVED_CHANGE = "fix_removed_change"
 NO_CODE_CHANGE = "no_code_change"
 MAX_SNAPSHOT_BYTES = 256 * 1024
@@ -265,7 +263,7 @@ def next_action(state):
     pending_asks = [f for f in state["findings"] if f["status"] == ASK]
     if pending_asks:
         return {"action": "ask", "round": state["round"], "asks": pending_asks, "notes": state.get("notes")}
-    reason = state.get("done_reason", CLEAN)
+    reason = state["done_reason"]
     return {
         "action": "done",
         "round": state["round"],
@@ -531,6 +529,7 @@ def command_rule(args):
     elif not loop_stopped:
         stop(state, ALL_ASKS_REJECTED, None)
         state["final_check_due"] = final_check_needed(state)
+        state["rejected_pending_resume"] = True
     save_and_log(args.state, state)
     print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
     return 0
@@ -561,9 +560,11 @@ def command_check_final(args):
     """Runs the final check `rule` marked due, then clears the mark. The driver calls it on --resume: a ruling call
     is a short foreground command and must not run a suite."""
     state = load_state(args.state)
-    if state.get("final_check_due"):
-        check_final_tree(state)
+    if state.get("final_check_due") or state.get("rejected_pending_resume"):
+        if state.get("final_check_due"):
+            check_final_tree(state)
         state["final_check_due"] = False
+        state["rejected_pending_resume"] = False
         save_and_log(args.state, state)
     print(json.dumps({"next": next_action(state)}, indent=2))
     return 0
@@ -772,12 +773,6 @@ def command_verify(args):
     return 0
 
 
-def command_status(args):
-    state = load_state(args.state)
-    print(json.dumps({"round": state["round"], "phase": state["phase"], "next": next_action(state)}, indent=2))
-    return 0
-
-
 def command_schema(args):
     print(json.dumps(FINDINGS_SCHEMA, indent=2))
     return 0
@@ -840,10 +835,6 @@ def main(argv=None):
     p_final = sub.add_parser("check-final", help="run the final check a rule marked due, then clear the mark")
     p_final.add_argument("--state", required=True)
     p_final.set_defaults(func=command_check_final)
-
-    p_status = sub.add_parser("status", help="print current state and next action")
-    p_status.add_argument("--state", required=True)
-    p_status.set_defaults(func=command_status)
 
     p_schema = sub.add_parser("schema", help="print strict findings JSON Schema")
     p_schema.set_defaults(func=command_schema)

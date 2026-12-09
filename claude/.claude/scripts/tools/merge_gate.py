@@ -471,27 +471,28 @@ def trusted_files(main):
     return sorted(relative_names)
 
 
-def trusted_main():
-    """The main checkout, after the checks that it is the one tree whose gate files are the committed ones."""
-    main = script_repo_top()
-    checkout = script_utils.main_checkout_dir(main)
+def trusted_gate_checkout():
+    """The checkout this script runs from, after the checks that it is a main checkout whose gate files are the
+    committed ones."""
+    gate_top = script_repo_top()
+    checkout = script_utils.main_checkout_dir(gate_top)
     if checkout is None:
-        raise land_lane.GitStepError(f"git rev-parse --git-common-dir failed in {main}")
-    if checkout.folder.resolve() != main.resolve():
-        raise land_lane.LandError(f"{main} is a linked worktree; the gate runs only from the main checkout "
+        raise land_lane.GitStepError(f"git rev-parse --git-common-dir failed in {gate_top}")
+    if checkout.folder.resolve() != gate_top.resolve():
+        raise land_lane.LandError(f"{gate_top} is a linked worktree; the gate runs only from the main checkout "
                                   f"(the lane's own copy is not trusted)")
-    listed = land_lane.land_git(main, "ls-tree", "-r", "--name-only", "-z", "HEAD").stdout
+    listed = land_lane.land_git(gate_top, "ls-tree", "-r", "--name-only", "-z", "HEAD").stdout
     tracked = set(listed.split("\0"))
-    dirty = land_lane.dirty_files(main)
-    untrusted = [name for name in trusted_files(main) if name not in tracked or name in dirty]
+    dirty = land_lane.dirty_files(gate_top)
+    untrusted = [name for name in trusted_files(gate_top) if name not in tracked or name in dirty]
     if untrusted:
         raise land_lane.LandError("files the gate trusts are untracked at HEAD or changed in "
-                                  f"{main}: {', '.join(untrusted)}; commit or restore them there")
-    return main
+                                  f"{gate_top}: {', '.join(untrusted)}; commit or restore them there")
+    return gate_top
 
 
-def lane_top_outside_main(lane):
-    """The lane's top level and the main checkout of its repo."""
+def lane_top_and_main(lane):
+    """The lane's top level and the main checkout of its repo; stops when the lane is that main checkout."""
     top = script_utils.repo_root(lane)
     if top is None:
         raise land_lane.LandError(f"{lane} is not inside a git repository")
@@ -635,8 +636,8 @@ def land_with_checks(lane, args):
     main = None
     try:
         stop_if_paused()
-        gate_checkout = trusted_main()
-        lane, main = lane_top_outside_main(lane)
+        gate_checkout = trusted_gate_checkout()
+        lane, main = lane_top_and_main(lane)
         land_lane.stop_on_dirty_lane(lane)
         pull_lane(lane)
         credited_head = land_lane.land_git_text(lane, "rev-parse", "HEAD")

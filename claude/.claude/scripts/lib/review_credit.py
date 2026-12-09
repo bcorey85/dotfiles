@@ -82,6 +82,15 @@ def _ref_exists(top, ref, timeout=GIT_TIMEOUT_SECONDS):
     return bool(verified)
 
 
+def tracking_ref_name(remote, branch):
+    return f"refs/remotes/{remote}/{branch}"
+
+
+def has_tracking_ref(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
+    """True when `branch` has a `<remote>/<branch>` ref, so it has been pushed or fetched."""
+    return _ref_exists(top, tracking_ref_name(remote, branch), timeout=timeout)
+
+
 def default_base_ref(top, timeout=GIT_TIMEOUT_SECONDS):
     """Resolve the branch's default base ref (e.g. `origin/master`), never returning the checked-out local branch."""
     try:
@@ -182,17 +191,16 @@ def adds_own_code(top, start, base_ref, *, target="HEAD", timeout=GIT_TIMEOUT_SE
     return fingerprint != reviewed_tree.NO_CHANGE_FINGERPRINT
 
 
-def own_head(top, base_ref, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
-    """The commit `target` reaches by peeling each trailing first-parent merge that adds no code of its own beyond
-    `base_ref` (adds_own_code); None when there is none to peel."""
+def peeled_heads(top, base_ref, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
+    """Yield, newest first, each commit `target` reaches along first parents by peeling a trailing commit, merge or
+    not, that adds no code of its own beyond `base_ref` (adds_own_code)."""
     commit = script_utils.git_output(top, "rev-parse", "--verify", "--quiet", target, timeout=timeout)
-    peeled = None
-    while commit and script_utils.git_output(top, "rev-parse", "--verify", "--quiet", f"{commit}^2", timeout=timeout):
-        first_parent = script_utils.git_output(top, "rev-parse", f"{commit}^1", timeout=timeout)
+    while commit:
+        first_parent = script_utils.git_output(top, "rev-parse", "--verify", "--quiet", f"{commit}^1", timeout=timeout)
         if not first_parent or adds_own_code(top, first_parent, base_ref, target=commit, timeout=timeout) is not False:
-            break
-        commit = peeled = first_parent
-    return peeled
+            return
+        commit = first_parent
+        yield commit
 
 
 def pushes_default_branch(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
@@ -219,9 +227,9 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
     listed_branches = local_check.local_unreviewed_push_branches(top)
     if over_upstream and branch and branch in listed_branches:
         return UnreviewedPush(None, True, LISTED_UNREVIEWED_BRANCH)
-    tracking_ref = f"refs/remotes/{remote}/{branch}"
-    has_upstream = over_upstream and bool(branch) and _ref_exists(top, tracking_ref, timeout=timeout)
+    has_upstream = over_upstream and bool(branch) and has_tracking_ref(top, remote, branch, timeout=timeout)
     if has_upstream:
+        tracking_ref = tracking_ref_name(remote, branch)
         landed_ref = base_ref or default_base_ref(top, timeout=timeout)
         adds_code = adds_own_code(top, tracking_ref, landed_ref, target=target, timeout=timeout)
     else:
@@ -346,6 +354,18 @@ def _matching_record(top, rows, *, base_ref=None, target="HEAD", timeout=GIT_TIM
     return None
 
 
+def _matching_peeled_record(top, rows, *, base_ref, target, timeout):
+    """Newest record that matches the newest of `target`'s peeled_heads with a match, else None."""
+    landed_ref = base_ref or default_base_ref(top, timeout=timeout)
+    if not landed_ref:
+        return None
+    for commit in peeled_heads(top, landed_ref, target, timeout):
+        matched = _matching_record(top, rows, base_ref=base_ref, target=commit, timeout=timeout)
+        if matched is not None:
+            return matched
+    return None
+
+
 def check_credit(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
     """Check whether `repo_dir` has a matching merge-base code-path review credit."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
@@ -358,10 +378,7 @@ def check_credit(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_
 
     matched = _matching_record(top, rows, base_ref=base_ref, target=target, timeout=timeout)
     if matched is None and target:
-        landed_ref = base_ref or default_base_ref(top, timeout=timeout)
-        peeled = own_head(top, landed_ref, target, timeout) if landed_ref else None
-        if peeled:
-            matched = _matching_record(top, rows, base_ref=base_ref, target=peeled, timeout=timeout)
+        matched = _matching_peeled_record(top, rows, base_ref=base_ref, target=target, timeout=timeout)
     if matched is None:
         return CreditCheck(CREDIT_CHANGED, None, "code paths changed since the last recorded review")
     return CreditCheck(CREDIT_MATCHED, matched, None)

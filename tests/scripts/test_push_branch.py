@@ -198,6 +198,16 @@ class PushBranchCli(PushBranchBase):
         self.assertEqual(res["reason"], "no-code-change")
 
     def test_an_unreviewed_branch_that_merges_master_does_not_count_masters_code(self):
+        self.push_bench_base_then_advance_master()
+        self.run_git(self.repo, "merge", "-q", "--no-edit", "origin/master")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["pushed"])
+
+    def push_bench_base_then_advance_master(self):
+        """Push an unreviewed `bench-base` branch, then land a code commit on master and fetch it."""
         self.run_git(self.repo, "checkout", "-q", "-b", "bench-base")
         self.write_file("app.py", "already on the remote\n")
         self.run_git(self.repo, "commit", "-q", "-a", "-m", "code pushed earlier")
@@ -208,12 +218,22 @@ class PushBranchCli(PushBranchBase):
         self.run_git(other, "commit", "-q", "-a", "-m", "master code")
         self.run_git(other, "push", "-q", "origin", "master")
         self.run_git(self.repo, "fetch", "-q", "origin")
-        self.run_git(self.repo, "merge", "-q", "--no-edit", "origin/master")
+
+    def assert_push_refused_and_remote_unmoved(self, branch):
+        head_before = self.run_git(self.remote, "rev-parse", branch).stdout
 
         code, res = self.run_push(str(self.repo))
 
-        self.assertEqual(code, 0, res)
-        self.assertTrue(res["pushed"])
+        self.assertEqual(code, 1, res)
+        self.assertEqual(self.run_git(self.remote, "rev-parse", branch).stdout, head_before)
+
+    def test_new_code_after_a_merge_of_master_is_refused_on_a_pushed_branch(self):
+        self.push_bench_base_then_advance_master()
+        self.run_git(self.repo, "merge", "-q", "--no-edit", "origin/master")
+        self.write_file("app.py", "new and unreviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+
+        self.assert_push_refused_and_remote_unmoved("bench-base")
 
     def test_a_branch_that_changes_no_code_is_pushed_in_a_repo_with_a_credit_row(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/reviewed")

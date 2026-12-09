@@ -187,6 +187,17 @@ def rerun_failed_jobs(lane, repo, workflow, run):
                              f"failed jobs could not be rerun: {rerun.stderr.strip()}")
 
 
+def raise_if_run_overdue(workflow, sha, runs, replaced, waited, run_timeout):
+    """Raise when the newest run, or the rerun of it, has not finished within `run_timeout` seconds."""
+    if not runs or waited < run_timeout:
+        return
+    if replaced:
+        raise GithubRunError(f"no new attempt of the {workflow} run {runs[0].url} appeared {int(run_timeout)} "
+                             "seconds after its failed jobs were rerun")
+    raise GithubRunError(f"the {workflow} run on {sha[:7]} was still {runs[0].status} after "
+                         f"{int(run_timeout)} seconds: {runs[0].url}")
+
+
 def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
     """Push the commit, wait for its script-tests run and return the summary phrase of a green one."""
     if not branch:
@@ -219,9 +230,7 @@ def require_green_run(lane, remote, branch, sha, base, clock=SYSTEM_CLOCK):
             raise GithubRunError(f"the {workflow} run ended {runs[0].conclusion or 'with no conclusion'}: "
                                  f"{runs[0].url}")
         first_read = False
-        if runs and waited >= timeouts.run:
-            raise GithubRunError(f"the {workflow} run on {sha[:7]} was still {runs[0].status} after "
-                                 f"{int(timeouts.run)} seconds: {runs[0].url}")
+        raise_if_run_overdue(workflow, sha, runs, replaced, waited, timeouts.run)
         if not runs and waited >= timeouts.appear and dispatched:
             raise GithubRunError(f"no {workflow} run appeared for {sha[:7]} after the dispatch started it")
         if not runs and waited >= timeouts.appear:

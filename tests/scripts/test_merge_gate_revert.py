@@ -131,6 +131,33 @@ class MergeGateRevertTest(unittest.TestCase):
         self.assertEqual(reverted.returncode, 0, reverted.stdout + reverted.stderr)
         self.assertFalse((self.main / "tests/scripts/added.txt").exists())
 
+    def append_legacy_merge_row(self):
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        history_file = self.state_dir / merge_gate_state.HISTORY_FILE_NAME
+        row = {"at": "2026-01-01T00:00:00.000Z", "base": "master", "commit": self.origin_master(), "event": "merge"}
+        history_file.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    def test_revert_of_a_legacy_row_without_main_asks_for_main_and_pushes_nothing(self):
+        self.append_legacy_merge_row()
+        before = self.origin_master()
+        refused = self.run_revert()
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+        self.assertIn("rerun with --main", refused.stdout)
+        self.assertEqual(self.origin_master(), before)
+
+    def test_revert_of_a_legacy_row_with_main_given_succeeds(self):
+        self.ready_lane("tests/scripts/added.txt")
+        landed = self.run_gate()
+        self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
+        history_file = self.state_dir / merge_gate_state.HISTORY_FILE_NAME
+        rows = [json.loads(line) for line in history_file.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            row.pop("main", None)
+        history_file.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+        reverted = self.run_revert("--main", str(self.main))
+        self.assertEqual(reverted.returncode, 0, reverted.stdout + reverted.stderr)
+        self.assertFalse((self.main / "tests/scripts/added.txt").exists())
+
     def test_paused_gate_refuses_and_names_pause_file(self):
         paused = self.run_revert("pause", "--reason", "broken deploy")
         self.assertEqual(paused.returncode, 0, paused.stdout + paused.stderr)

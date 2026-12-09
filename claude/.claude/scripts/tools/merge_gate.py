@@ -36,9 +36,8 @@ Steps, in order:
                       finding passes, a failed build or read fails)
      When any check fails the test result is not asked for and nothing is pushed to <base>.
   6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit (a
-     failed run the first read finds already finished gets its failed jobs rerun once, and the new attempt must
-     end green);
-     with --local-tests (fast-track hotfix lanes only) the local suite stands in for that run, as in land_lane.py.
+     failed run the first read finds already finished gets its failed jobs rerun once; the new attempt must end
+     green); with --local-tests (hotfix lanes only) the local suite stands in for that run, as in land_lane.py.
   7. `git pull --no-rebase --ff-only` runs on `<main>` after the push.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
 (`excluded` failed: the output names the land_lane.py command the session runs; or the GitHub run cannot be started:

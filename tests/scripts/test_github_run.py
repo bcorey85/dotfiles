@@ -131,6 +131,22 @@ class GithubRunTest(unittest.TestCase):
         self.assert_stops("ended failure", "https://example.invalid/runs/5")
         self.assertEqual(len(self.rerun_calls()), 1)
 
+    def test_a_run_seen_pending_then_failed_stops_with_no_rerun(self):
+        self.gh.set_state(list=[listing(run_entry(5, PENDING)), listing(run_entry(5, FAILED))],
+                          after_rerun=[listing(run_entry(5, GREEN, attempt=2))])
+        self.assert_stops("ended failure", "https://example.invalid/runs/5")
+        self.assertEqual(self.rerun_calls(), [])
+
+    def test_a_refused_rerun_stops_with_the_conclusion_and_the_url(self):
+        self.gh.set_state(list=[listing(run_entry(5, FAILED))])
+        self.assert_stops("ended failure", "https://example.invalid/runs/5", "failed jobs could not be rerun")
+        self.assertEqual(len(self.rerun_calls()), 1)
+
+    def test_a_rerun_that_never_shows_a_new_attempt_says_so(self):
+        os.environ[github_run.TIMEOUT_VARIABLE] = "60"
+        self.gh.set_state(list=[listing(run_entry(5, FAILED))], after_rerun=[listing(run_entry(5, FAILED))])
+        self.assert_stops("no new attempt", "https://example.invalid/runs/5", "60 seconds")
+
     def test_a_pending_run_is_polled_every_thirty_seconds_until_it_is_green(self):
         self.gh.set_state(list=[listing(run_entry(5, PENDING)), listing(run_entry(5, PENDING)),
                                 listing(run_entry(5, GREEN))])

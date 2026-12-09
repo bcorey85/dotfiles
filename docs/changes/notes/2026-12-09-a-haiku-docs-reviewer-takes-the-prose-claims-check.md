@@ -23,10 +23,11 @@ proof: ["user ruling 2026-12-09: switch now, no shadow run"]
 - `opencode/.config/opencode/agents/docs-reviewer.md` (new): the opencode port, with opencode frontmatter and the same body, so opencode's `/peer-review` finds the agent.
 - `claude/.claude/skills/review/log-review-finding` lists `docs-reviewer` as a gate name and refuses a deferred source-less docs-reviewer fix row at phase or standalone scope, as it does for code-reviewer.
 - `claude/.claude/README.md` names `docs-reviewer` in the close-branch loop.
+- `claude/.claude/skills/_shared/severity-packs/code.md`: the Scope drops prose claims from the code reviewer's lenses and says docs-reviewer's prose findings also grade under this pack.
 
 ## Evidence
 
-Blind-graded bench (agent-evals finding 2026-12-09-haiku-prose-pass-matches-the-opus-code-reviewer-on): the Haiku prose pass caught 17 to 18 of 18 misleading false lines against Opus's 18 of 18, at about 1/40 the cost. Finding 2026-11-11-cutting-the-docs-and-structure-duties-from-the showed no bug-catch loss in the code reviewer without the duty. The user ruled the switch on 2026-12-09, so no rule-meter run was made.
+Blind-graded bench (agent-evals finding 2026-12-09-haiku-prose-pass-matches-the-opus-code-reviewer-on): the Haiku prose pass caught 17 to 18 of 18 misleading false lines against Opus's 18 of 18. The 2026-11-11 round (finding 2026-11-11-cutting-the-docs-and-structure-duties-from-the), which removed both the prose and structure duties, caught 12 of 28 real bugs against 11, inside single-run noise, so the bug-side effect of the prose-only removal is unmeasured (agent-evals finding 2026-12-09-haiku-prose-pass-matches-the-opus-code-reviewer-on, Limits). The saving is the prose duty's share of an Opus review, not 40x. The user ruled the switch on 2026-12-09, so no rule-meter run was made.
 
 ## Result
 

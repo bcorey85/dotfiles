@@ -17,7 +17,9 @@ from toolkit_paths import CODE_DIR, LIB_DIR, REVIEW_DIR
 sys.path.insert(0, str(CODE_DIR))
 sys.path.insert(0, str(LIB_DIR))
 sys.path.insert(0, str(REVIEW_DIR))
+import review_core
 import review_loop_plan
+import review_row_vocab
 import stray_guard
 
 SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(REVIEW_DIR / "review_core.py"))
@@ -915,6 +917,16 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         state = os.path.join(root, "state.json")
         _, out, _ = run_core("start", "--repo", repo, "--base", "HEAD", "--state", state)
         return out["next"]["reviewers"]
+
+    def test_phase_scope_runs_the_test_reviewer_alone(self):
+        summary = {"files": ["app.py", "tests/test_app.py"], "added_lines": 1, "new_files": []}
+        reviewers = review_core.select_reviewers(summary, round_num=1, scope=review_row_vocab.SCOPE_PHASE)
+        self.assertEqual(reviewers, ["test-reviewer"])
+
+    def test_later_round_keeps_the_docs_reviewer(self):
+        summary = {"files": ["app.py"], "added_lines": 1, "new_files": []}
+        reviewers = review_core.select_reviewers(summary, round_num=2)
+        self.assertEqual(reviewers, ["code-reviewer", "docs-reviewer"])
 
     def test_small_change_goes_to_the_code_reviewer_alone(self):
         root, repo = self.make_repo()

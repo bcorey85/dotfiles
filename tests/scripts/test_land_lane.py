@@ -305,7 +305,8 @@ class LandLaneTest(LandLaneFixture):
 
     def test_git_failure_stops_with_inspect_hint_and_no_traceback(self):
         self.lane_commit("lane.txt", "lane\n")
-        finished = self.land(extra_arguments=("--remote", "nosuchremote"))
+        self.git(self.lane, "remote", "add", "gone", str(self.tmp / "no-such-repo"))
+        finished = self.land(extra_arguments=("--remote", "gone"))
         self.assertEqual(finished.returncode, 1)
         self.assertIn("inspect with", finished.stdout)
         self.assertIn("rerun: ", finished.stdout)

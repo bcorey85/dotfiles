@@ -15,7 +15,7 @@ queue: "375"
 
 ## Change
 
-`claude/.claude/scripts/lib/verifier_rows.py` recognizes a ticket prefix only for IDs both the criteria file and the ticket fallback actually assigned. A genuinely missing ID produces one missing row even when both sources list it.
+`claude/.claude/scripts/lib/verifier_rows.py` recognizes a ticket prefix only for IDs both the criteria file and the ticket fallback actually assigned. It uses `claude/.claude/scripts/lib/markdown_spans.py` to unwrap the leading span before checking the ID. A genuinely missing ID produces one missing row even when both sources list it.
 
 ## Evidence
 

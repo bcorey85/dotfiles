@@ -24,6 +24,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
 import close_pass_boxes
 import gate_env
 import iso_time
+import markdown_spans
 import numstat
 import plan_format
 import review_row_logger
@@ -359,7 +360,8 @@ def line_number_and_text(value):
 
 def canonical_fallback_item(item, fallback_ids):
     """Accept a ticket-prefixed AC only when the dispatch uses that criteria-file ID as the ticket label."""
-    label = re.sub(rf"^{LEADING_MARKS}", "", item, count=1)
+    unwrapped = markdown_spans.unwrap_leading_span(item)
+    label = re.sub(rf"^{LEADING_MARKS}", "", unwrapped, count=1)
     match = plan_format.AC_REFERENCE.match(label)
     if match is None or not match["ticket"] or f"AC{match['number']}" not in fallback_ids:
         return item

@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/merge-gate"]
 evidence: ["tests", "user rule"]
 watches: []
-test: "tests/scripts/test_merge_gate.py::MergeGateTest::test_each_excluded_file_goes_to_the_user"
+test: "tests/scripts/test_merge_gate_checks.py::MergeGateChecksTest::test_each_excluded_file_goes_to_the_user"
 asked: ""
 proof: []
 unmeasured: ""
@@ -24,7 +24,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Evidence
 
-`test_merge_gate.py` covers a landing script, a registered hook, a git hook and a scripts `CLAUDE.md` prose edit going to the user, a missing settings file at the base going to the user, a procedure proof run passing the rule-meter check, and a skill edit landing once its note carries counts.
+`test_merge_gate_checks.py` covers a landing script, a registered hook, a git hook and a scripts `CLAUDE.md` prose edit going to the user, a missing settings file at the base going to the user, a procedure proof run passing the rule-meter check, and a skill edit landing once its note carries counts.
 
 ## Result
 

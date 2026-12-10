@@ -24,8 +24,7 @@ import { handoff, ownDiffArgs, recordPid, reloadReview } from "./lib/review-host
 import { mirrorNote, readState, sha, writeState } from "./lib/review-state.ts";
 import type { ReviewNote, State } from "./lib/review-state.ts";
 
-// Declared locally rather than imported from `hunkdiff/extension`: this file is
-// a single-file extension with no node_modules to resolve that package from.
+// The extension has no node_modules to resolve `hunkdiff/extension` from.
 type NotifyType = "info" | "warning" | "error";
 
 interface DiffHunk {

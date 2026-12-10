@@ -23,7 +23,7 @@ session
 
 ## Result
 
-With the captured Skill event’s args replaced by `resume go on`, the gate denies the call from the live fork’s checkout and passes it from the other checkout.
+With the captured Skill event’s args replaced by `resume go on`, the gate denies the call from the live fork’s checkout and passes it from the other checkout. The linked-worktree replay also denies when the live fork uses a plan under the worktree's Git directory.
 
 ## Watch
 

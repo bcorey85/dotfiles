@@ -131,6 +131,22 @@ class LandLaneTest(LandLaneFixture):
         self.assertEqual(self.origin_master(), before)
         self.assertFalse(self.marker.exists())
 
+    def test_standalone_landing_does_not_merge_the_base_during_review(self):
+        head = self.git(self.lane, "rev-parse", "HEAD")
+        self.push_from_elsewhere("elsewhere.txt", "e\n")
+        before = self.origin_master()
+        git_dir = pathlib.Path(self.git(self.lane, "rev-parse", "--absolute-git-dir"))
+        review_dir = git_dir / "code-phase"
+        review_dir.mkdir()
+        self.write(review_dir, "pid", f"{os.getpid()}\n")
+
+        finished = self.land()
+
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertEqual(self.git(self.lane, "rev-parse", "HEAD"), head)
+        self.assertEqual(self.origin_master(), before)
+        self.assertFalse(self.marker.exists())
+
     def test_origin_ahead_lands_in_one_run(self):
         self.lane_commit("lane.txt", "lane\n")
         self.push_from_elsewhere("elsewhere.txt", "e\n")

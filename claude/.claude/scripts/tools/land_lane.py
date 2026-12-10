@@ -15,8 +15,9 @@ Steps, in order:
   3. Preflight: a file that <main> has changed (staged, unstaged, deleted, renamed, or untracked) and that the pull
      into <main> brings in, read against <main>'s own HEAD (the lane HEAD and <remote>/<base>, so commits <main> has
      not pulled count), stops the run, exit 1, before the merge, the lane push, the test result or the push.
-  4. When <remote>/<base> is not an ancestor of the lane HEAD, merge it in the lane. A conflict is aborted and listed;
-     a merge that fails for another reason is reported as that. Merged or not, the lane branch is then pushed to
+  4. Stop if a review is running in the lane. When <remote>/<base> is not an ancestor of the lane HEAD, merge it
+     in the lane. A conflict is aborted and listed; a merge that fails for another reason is reported as that.
+     Merged or not, the lane branch is then pushed to
      <remote> and the run waits for a green run of the lane repo's test workflow on GitHub for that exact commit
      (github_run.py); a failed, cancelled, missing or pending run stops the run before the push to <base>. A failed
      run that is already finished when the wait starts gets its failed jobs rerun once, and the new attempt must end
@@ -45,7 +46,8 @@ import tempfile
 from typing import NamedTuple
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
-sys.path[:0] = [str(TOOLS_DIR.parent / "lib")]
+sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "code")]
+import code_wait
 import file_lock
 import github_run
 import lane_pr
@@ -248,6 +250,13 @@ def stop_on_dirty_lane(lane):
         raise LandError(f"{lane} has uncommitted changes; commit or set them aside in {lane}")
 
 
+def stop_on_active_review(lane):
+    """A review recorded for this worktree must finish before landing changes the worktree."""
+    pid = code_wait.running_review_pid(lane)
+    if pid is not None:
+        raise LandError(f"a review is running in {lane} (PID {pid}); wait for it to finish, then rerun")
+
+
 def stop_unless_main_has_base(main, base):
     """The pull into <main> only brings in <base> when <main> has <base> checked out."""
     branch = checked_out_branch(main)
@@ -315,6 +324,7 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     land_git(lane, "fetch", remote)
     pre_merge_head = land_git_text(lane, "rev-parse", "HEAD")
     preflight(main, pre_merge_head, base_ref)
+    stop_on_active_review(lane)
     merge_phrase = merge_if_behind(lane, base_ref, remote_base)
     vouched = read_lane_state(lane)
     try:

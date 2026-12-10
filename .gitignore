@@ -65,6 +65,17 @@ opencode/.config/opencode/bun.lock
 # Child-run transcripts, handoffs, and worktree manifests. Runtime only.
 .pi-subagents/
 
+# === pi (pi/.pi/agent/) ===
+# Packages pi installs, its login token, and its session logs. Runtime only.
+pi/.pi/agent/npm/
+pi/.pi/agent/auth.json
+pi/.pi/agent/sessions/
+pi/.pi/agent/bin/
+pi/.pi/agent/install/
+pi/.pi/agent/models-store.json
+pi/.pi/agent/pi-subagents/
+pi/.pi/agent/extensions/pi-permission-system/logs/
+
 .DS_store
 
 # Built pages of docs/changes: untracked local output, written by python3 ~/agent-evals/bin/build_changes.py

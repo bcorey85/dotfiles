@@ -183,7 +183,8 @@ def _differs_only_in_notes(repo, sha):
 
 def _notes_only_run_reason(repo, workflow, head):
     """"" when the newest counted `workflow` run on the branch whose commit differs from the work tree only in notes
-    paths is green, else why not. A push that changes none of the workflow's paths starts no run, so HEAD has none."""
+    paths is green, else why not. For a workflow with a push path filter, a push with no matching changes can leave
+    HEAD without a run."""
     events = "/".join(github_run.COUNTED_EVENTS)
     no_run = (f"no {events} {workflow} run on HEAD {head} or on a commit of the branch that differs from the work "
               "tree only in notes paths")

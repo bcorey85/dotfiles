@@ -16,7 +16,6 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder
 import coder_gate
 import plan_format
 import script_utils
-from plan_checkout import repo_root_for_plan
 from source_paths import SCRIPT_SUFFIXES, is_runnable_test_file
 
 USAGE = 'usage: coder_packet.py <plan> <phase number> [--gate-evidence "<text>"]'

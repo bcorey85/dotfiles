@@ -7,7 +7,7 @@ Replaces hand-assembled `pull && git push` shell chains so both Claude Code and 
 run one deterministic push path with zero bash-string parsing.
 
 Usage:
-  push_branch.py <repo> [--remote origin] [--base REF] [--no-pull] [--dry-run]
+  push_branch.py <repo> [--expected-branch NAME] [--remote origin] [--base REF] [--no-pull] [--dry-run]
 """
 import argparse
 import json
@@ -125,7 +125,7 @@ def _integrate_remote_branch(top, remote, branch):
 
 
 def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False, dry_run=False,
-                suites_source=suites_on_github.DEFAULT_SOURCE):
+                suites_source=suites_on_github.DEFAULT_SOURCE, expected_branch=None):
     """Run the protected-branch check, optional integrate, eligibility judgment, and push. Returns a
     JSON-serializable dict."""
     top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
@@ -134,6 +134,8 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
     branch = script_utils.current_branch(top, timeout=GIT_TIMEOUT_SECONDS)
     if not branch:
         raise PushBranchError(f"detached HEAD in {top}; checkout a branch first")
+    if expected_branch is not None and branch != expected_branch:
+        raise PushBranchError(f"expected branch '{expected_branch}' in {top}, found '{branch}'")
 
     protected = _protected_branch_reason(top, remote, branch)
     if protected:
@@ -158,7 +160,7 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
         return payload
 
     script_utils.run_or_raise(
-        ["git", "-C", str(top), "push", "-u", remote, f"HEAD:{branch}"],
+        ["git", "-C", str(top), "push", "-u", remote, f"refs/heads/{branch}:refs/heads/{branch}"],
         PushBranchError,
         check=True,
     )
@@ -172,6 +174,7 @@ def _push_branch_parser():
     parser.add_argument("--remote", default=DEFAULT_REMOTE, help="Remote name (default: origin).")
     parser.add_argument("--base", default=None, help="Base ref for merge-base review credit.")
     parser.add_argument("--no-pull", action="store_true", help="Skip the pull before push.")
+    parser.add_argument("--expected-branch", help="Refuse to push unless this branch is checked out.")
     parser.add_argument("--dry-run", action="store_true", help="Check eligibility without pulling or pushing.")
     return parser
 
@@ -180,7 +183,7 @@ def main(argv=None):
     args = _push_branch_parser().parse_args(argv)
     try:
         result = push_branch(args.repo, remote=args.remote, base_ref=args.base,
-                             no_pull=args.no_pull, dry_run=args.dry_run)
+                             no_pull=args.no_pull, dry_run=args.dry_run, expected_branch=args.expected_branch)
     except PushBranchError as error:
         print(json.dumps({"allowed": False, "pushed": False, "reason": str(error)}, sort_keys=True))
         return 1

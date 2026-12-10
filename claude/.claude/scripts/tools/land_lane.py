@@ -46,6 +46,7 @@ TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib")]
 import file_lock
 import github_run
+import lane_pr
 import memory_cap_scope
 import script_utils
 import suite_receipt
@@ -274,6 +275,7 @@ class LandedPass(NamedTuple):
     """What a finished pass pushed: the summary phrase for the merge and the test result, and the commit."""
     outcome: str
     commit: str
+    pr: str = ""
 
 
 def stop_on_tracked_plan_files(lane, base_ref):
@@ -310,6 +312,7 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     merge_phrase = merge_if_behind(lane, base_ref, remote_base)
     vouched = read_lane_state(lane)
     try:
+        pr = read_issue_pr(lane, vouched.branch)
         stop_on_tracked_plan_files(lane, base_ref)
         if check_pass is not None:
             check_pass(lane, remote_base, vouched)
@@ -326,8 +329,34 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
         stop_unless_main_has_base(main, base)
         preflight(main, vouched.head)
         stop_if_lane_moved(lane, vouched)
+        if pr:
+            return land_issue_pr(lane, remote, base, vouched, pr, outcome, test_source)
         push_lane(lane, remote, base, vouched.head)
     return LandedPass(outcome=outcome, commit=vouched.head)
+
+
+def read_issue_pr(lane, branch):
+    try:
+        return lane_pr.recorded_pr(lane, branch)
+    except lane_pr.LanePRError as error:
+        raise LandError(str(error)) from error
+
+
+def land_issue_pr(lane, remote, base, vouched, pr, outcome, test_source):
+    try:
+        repo = github_run.remote_repo(lane, remote)
+        if test_source == LOCAL_SUITE:
+            github_run.push_lane_branch(lane, remote, vouched.branch, vouched.head)
+        commit = lane_pr.merge_pr(lane, remote, repo, pr, vouched.branch, vouched.head, base)
+    except (lane_pr.LanePRError, github_run.GithubRunError) as error:
+        raise LandError(f"{pr}: {error}") from error
+    return LandedPass(outcome, commit, pr)
+
+
+def landing_summary(landed, remote, base):
+    if landed.pr:
+        return f"{landed.outcome}; merged {landed.pr} ({landed.commit[:7]})"
+    return f"{landed.outcome}; pushed {landed.commit[:7]} to {remote}/{base}"
 
 
 def land_lock_path(main):
@@ -432,7 +461,7 @@ def main(argv):
         print(f"land_lane: {stop_message(stop, lane, main_checkout)}")
         print(f"rerun: {rerun_command}")
         return 1
-    print(f"land_lane: {landed.outcome}; pushed {landed.commit[:7]} to {args.remote}/{args.base}")
+    print(f"land_lane: {landing_summary(landed, args.remote, args.base)}")
     return pull_main(main_checkout)
 
 

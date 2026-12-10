@@ -603,11 +603,11 @@ def finish_landing(landed, main, args):
     try:
         with merge_gate_state.hold_lock():
             merge_gate_state.record_merge(landed.commit, args.base, main)
-            say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
+            say(land_lane.landing_summary(landed, args.remote, args.base))
             pull_code = land_lane.pull_main(str(main))
     except file_lock.LockTimeoutError as error:
         merge_gate_state.record_merge(landed.commit, args.base, main)
-        say(f"{landed.outcome}; pushed {short} to {args.remote}/{args.base}")
+        say(land_lane.landing_summary(landed, args.remote, args.base))
         say(str(error))
         pull_code = 1
     if pull_code == 0:

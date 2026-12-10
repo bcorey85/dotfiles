@@ -1,5 +1,6 @@
 """Tests for plan_check.py: the argument handling of the check verb. The acceptance-criteria rows of
 check are tested in test_spec_ac_check.py."""
+import errno
 import json
 import os
 import pathlib
@@ -127,6 +128,20 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertNotIn("Traceback", on_folder.stderr)
         self.assertEqual((on_folder.returncode, on_folder.stdout), (on_file.returncode, on_file.stdout))
         self.assertIn(str(plan_file), on_file.stdout)
+    def test_check_missing_spec_reports_path_without_traceback(self):
+        self.plan.unlink()
+        (self.folder / "00-ticket.md").write_text("Ticket only\n")
+        missing = self.plan
+        result = self.run_plan_check("check", str(missing))
+
+        self.assertEqual(result.returncode, 1)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 1)
+        prefix = f"{missing}:"
+        self.assertTrue(lines[0].startswith(prefix), lines[0])
+        self.assertIn(os.strerror(errno.ENOENT), lines[0].removeprefix(prefix))
+        self.assertNotIn("Traceback", result.stderr)
+
 
     def test_check_given_a_folder_with_no_plan_file_names_the_expected_plan_files_and_fails(self):
         plan_folder = self.folder / "empty"

@@ -105,12 +105,15 @@ def main(args):
         sys.exit(USAGE)
     try:
         plan_file = plan_format.plan_file_of(path_args[0])
+        plan_lines = plan_file.read_text().splitlines()
+    except OSError as error:
+        print(f"{error.filename or path_args[0]}: {error.strerror}")
+        sys.exit(1)
     except plan_format.PlanFormatError as error:
         print(error)
         sys.exit(1)
     plan_path = str(plan_file)
 
-    plan_lines = plan_file.read_text().splitlines()
     plan = plan_format.parse_plan_with_closing_phases(plan_lines)
 
     sys.exit(1 if check_plan(plan_lines, plan, plan_path, final) else 0)

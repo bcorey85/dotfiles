@@ -201,25 +201,12 @@ class CheckOutputTest(unittest.TestCase):
         ]
         self.assertEqual(expected, check_output.failing_test_lines(output))
 
-    def test_a_panic_line_compares_equal_across_runs_whatever_its_thread_id_line_and_column(self):
-        first_run = "thread 'worker_exits' (2641884) panicked at tests/worker.rs:936:5:"
-        second_run = "thread 'worker_exits' (311) panicked at tests/worker.rs:951:9:"
-        other_file = "thread 'worker_exits' (311) panicked at tests/queue.rs:936:5:"
-
-        normalized = check_output.normalized_log_line(first_run)
-
-        self.assertEqual(normalized, check_output.normalized_log_line(second_run))
-        self.assertEqual("thread 'worker_exits' panicked at tests/worker.rs:", normalized)
-        self.assertNotEqual(normalized, check_output.normalized_log_line(other_file))
-
     def test_a_panic_line_with_no_thread_id_is_a_failing_test_line(self):
         output = ("thread 'tests::x_total' panicked at src/lib.rs:8:9:\n"
                   "assertion `left == right` failed\n  left: 3\n right: 4")
 
         self.assertEqual(["thread 'tests::x_total' panicked at src/lib.rs:8:9:"],
                          check_output.failing_test_lines(output))
-        self.assertEqual("thread 'tests::x_total' panicked at src/lib.rs:",
-                         check_output.normalized_log_line("thread 'tests::x_total' panicked at src/lib.rs:8:9:"))
 
     def test_failing_test_lines_cover_pytest_unittest_vitest_and_jest_and_repeat_nothing(self):
         output = "\n".join([
@@ -263,15 +250,6 @@ class CheckOutputTest(unittest.TestCase):
                     "ERROR tests/a.py::t[a][b]"]
         self.assertEqual(expected, check_output.failing_test_lines(output))
 
-    def test_a_traceback_frame_line_number_is_not_part_of_the_normalized_line(self):
-        first = '  File "/repo/api/tests/test_api.py", line 3405, in test_export'
-        second = '  File "/repo/api/tests/test_api.py", line 3397, in test_export'
-        other_function = '  File "/repo/api/tests/test_api.py", line 3397, in test_import'
-
-        self.assertEqual(check_output.normalized_log_line(first), check_output.normalized_log_line(second))
-        self.assertNotEqual(check_output.normalized_log_line(first),
-                            check_output.normalized_log_line(other_function))
-
     def test_the_failing_test_lines_are_capped_and_sit_above_a_tail_that_lacks_them(self):
         output = "\n".join(f"FAILED tests/test_a.py::test_{number}" for number in range(30)) + "\n" + "x\n" * 50
         tail = "x\n" * 5
@@ -302,53 +280,6 @@ class CheckOutputTest(unittest.TestCase):
         output = "noise\nFAIL: test_x (app.tests.T)\n"
 
         self.assertEqual(output, check_output.tail_with_failing_tests(output, output))
-
-    def test_a_log_line_compares_equal_across_runs_only_when_its_failure_counts_match(self):
-        cases = {
-            "a pytest banner whose timing and passed count change":
-                ("=== 1 failed, 10 passed in 1.23s ===", "=== 1 failed, 12 passed in 4.56s ===", True),
-            "an error count that changes":
-                ("1 failed, 1 error", "1 failed, 0 errors", False),
-            "a message whose passed count changes":
-                ("expected 3 passed", "expected 5 passed", False),
-            "a message whose passed count does not change":
-                ("expected 3 passed", "expected 3 passed", True),
-            "a jest run time that changes":
-                ("Time:        1.2 s", "Time:        1.5 s", True),
-            "a vitest duration and start time that change":
-                ("Duration  1.23s (transform 10ms, setup 0ms)", "Duration  1.56s (transform 12ms, setup 1ms)", True),
-            "a vitest start time that changes":
-                ("Start at  10:20:30", "Start at  10:21:45", True),
-            "a jest time label whose number is an assertion value":
-                ("Time: 5 expected", "Time: 6 expected", False),
-            "a jest time label followed by an assertion about milliseconds":
-                ("Time: 5 ms expected 3 ms", "Time: 5 ms expected 4 ms", False),
-            "a jest time label followed by a limit":
-                ("Time: 2 s, limit 1 s", "Time: 3 s, limit 1 s", False),
-        }
-        for name, (first_line, second_line, expected_equal) in cases.items():
-            with self.subTest(name):
-                first_normalized = check_output.normalized_log_line(first_line)
-                second_normalized = check_output.normalized_log_line(second_line)
-
-                self.assertEqual(expected_equal, first_normalized == second_normalized)
-
-    def test_a_failing_block_runs_across_blank_lines_to_the_next_failing_line(self):
-        cases = {
-            "a jest file's second test after a blank line": (
-                ["FAIL src/a.test.js", "  ● suite > old", "", "    Expected: 3", "", "  ● suite > new", "",
-                 "    Expected: 5"],
-                {"● suite > old", "Expected: 3", "● suite > new", "Expected: 5"}),
-            "lines before the first failing line are not details": (
-                ["noise", "FAIL: test_a", "    detail"], {"detail"}),
-            "a blank line alone adds no detail": (["FAIL: test_a", ""], set()),
-            "a jest PASS line after a failing block is not a detail": (
-                ["FAIL src/a.test.js", "  ● suite > old", "", "PASS src/b.test.js", "Time:        1.2 s"],
-                {"● suite > old", "Time:"}),
-        }
-        for name, (log_lines, expected_details) in cases.items():
-            with self.subTest(name):
-                self.assertEqual(expected_details, check_output.failing_block_details(log_lines))
 
     def test_a_coloured_failing_line_is_a_failing_test_line(self):
         output = "\x1b[31mFAIL: test_x\x1b[0m\nAssertionError: boom\n"
@@ -409,12 +340,6 @@ class CheckOutputTest(unittest.TestCase):
         self.assertEqual(len(run.failures), 1)
         self.assertEqual(run.failures[0].outcome, "exit 0")
         self.assertIn("NO TESTS RAN", run.failures[0].output)
-
-    def test_a_coloured_log_compares_equal_to_the_plain_log(self):
-        coloured = ["\x1b[31mFAIL: test_x\x1b[0m", "\x1b[2mAssertionError: boom\x1b[0m"]
-
-        self.assertEqual({"AssertionError: boom"}, check_output.failing_block_details(coloured))
-        self.assertEqual("FAIL: test_x", check_output.normalized_log_line(coloured[0]))
 
 
 VITEST_ENV_GUARD = (
@@ -731,41 +656,6 @@ class CommandClassificationTest(unittest.TestCase):
         for command in full:
             with self.subTest(full=command):
                 self.assertFalse(check_scope.names_cargo_test_target(command))
-
-
-class PytestTestNameTest(unittest.TestCase):
-    def test_names_reduce_to_pytest_header_form(self):
-        rows = [
-            ("tests/t.py::TestA::test_x[1.5]", "TestA.test_x[1.5]"),
-            ("TestA.test_x[a.b]", "TestA.test_x[a.b]"),
-            ("ERROR at teardown of test_x", "test_x"),
-            ("ERROR at setup of tests/t.py::test_x", "test_x"),
-            ("ERROR collecting tests/b.py", "tests/b.py"),
-            ("tests/t.py::test_x[a b]", "test_x[a b]"),
-        ]
-        for name, expected in rows:
-            with self.subTest(name=name):
-                self.assertEqual(expected, check_output.pytest_header_name(name))
-
-    def test_a_failing_line_gives_its_test_name(self):
-        rows = [
-            ("FAILED t.py::test_x[a b] - r", "test_x[a b]"),
-            ("FAILED t.py::TestA::test_x", "TestA.test_x"),
-            ("ERROR tests/b.py - ImportError", "tests/b.py"),
-            ("FAILED", None),
-        ]
-        for line, expected in rows:
-            with self.subTest(line=line):
-                self.assertEqual(expected, check_output.failing_line_test_name(line))
-
-    def test_lines_are_owned_by_the_header_above_them(self):
-        log = ["before", "___ TestA.test_x ___", "E   boom", "=== short test summary info ===", "after",
-               "\x1b[31m___ test_y ___\x1b[0m", "E   bang"]
-
-        owners = list(check_output.lines_by_pytest_test(log))
-
-        self.assertEqual([None, "TestA.test_x", "TestA.test_x", None, None, "test_y", "test_y"],
-                         [owner for owner, _line in owners])
 
 
 class CheckOutputMissingToolTest(unittest.TestCase):

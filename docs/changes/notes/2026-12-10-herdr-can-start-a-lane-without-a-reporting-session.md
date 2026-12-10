@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-`herdr-worktree --standalone --prompt-file <brief> <branch>` opens a headless lane without a report-to session or an orchestrator ID. Ordinary lanes still report to their launcher, and both modes keep the existing branch claim.
+`herdr-worktree --standalone --prompt-file <brief> <branch>` opens a headless lane without a report-to session or an orchestrator ID. When the launcher has a session name, ordinary lanes report to it and both modes claim the branch in its name.
 
 ## Evidence
 

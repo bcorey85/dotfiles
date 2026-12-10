@@ -22,11 +22,14 @@ Note the base it prints as `<base>`. Then run, in one response:
 
 ```bash
 python3 ~/.claude/scripts/code/concentration.py <base>
+python3 ~/.claude/scripts/code/phase_change_file.py --branch <base>
 ```
 
 plus two branch hygiene checks on `<base>...HEAD`: (a) grep branch-touched doc files for stale merge-blocking placeholders (`pending.*(gate|phase|run)|TBD|TODO|FIXME`), and (b) list any newly added ticket-named one-off scripts under `scripts/` or `bin/` (`*<ticket-id>*`).
 
 `concentration.py` counts commits only, so commit the last feature phase first. Keep both concentration counts and the `Diff split:` line for the recap; when it prints `TRIGGERED` or a `Collapse pass:` line, the recap's `Next:` line starts with that `/refactor simplify` run. Each `OVERSIZED:` and `TEST-FANOUT:` line, and each hygiene hit, is a finding for Step 3.
+
+If the branch change-note check exits nonzero, stop and report its output before dispatching reviewers.
 
 The ticket's ACs are always in scope, plan or no plan. Never check them yourself in place of plan-verifier.
 

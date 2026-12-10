@@ -15,7 +15,7 @@ queue: "382"
 
 ## Change
 
-A top-level Skill call to `code` with pathless `resume` arguments is denied when a same-session fork is still running on a named plan in the current checkout. Explicit plan launches retain their existing exact-plan check.
+A top-level Skill call to `code` with pathless `resume` arguments is denied when a same-session fork is still running on a named plan in the current checkout. The shared plan resolver also recognizes legacy plans stored in a linked worktree's Git directory. Explicit plan launches retain their existing exact-plan check.
 
 ## Evidence
 

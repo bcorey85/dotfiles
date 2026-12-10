@@ -10,6 +10,7 @@ Fail-open: any error exits 0 with no decision and names the gate on stderr, beca
 import functools
 import json
 import os
+import pathlib
 import sys
 
 _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
@@ -17,8 +18,8 @@ sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import script_utils
 from code_fork_runs import code_forks, fork_is_running, is_code_skill, parse_launch_args
+from plan_format import repo_root_for_plan
 from session_registry import checkout_holder_refusal, process_start_epoch
-from work_tree_paths import enclosing_work_tree
 
 DENY_TEXT = ("code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with "
              "SendMessage to that agent id; do not launch a second run. To replace it, SendMessage it `stop` and "
@@ -33,15 +34,19 @@ def running_forks(event, plan, checkout):
     if process_start is None:
         return []
     session_transcript = event["transcript_path"]
+
+    @functools.cache
+    def checkout_for_plan(path):
+        plan_file = pathlib.Path(path)
+        folder = pathlib.Path(script_utils.nearest_existing_folder(plan_file.parent))
+        return repo_root_for_plan(folder / plan_file.name)
+
     running = []
-    checkout_for_directory = functools.cache(enclosing_work_tree)
     for agent_id, fork_plan in code_forks(session_transcript):
         if plan is not None and fork_plan != plan:
             continue
-        if plan is None:
-            directory = os.path.dirname(fork_plan)
-            if checkout_for_directory(directory) != checkout:
-                continue
+        if plan is None and checkout_for_plan(fork_plan) != checkout:
+            continue
         fork_transcript = script_utils.subagent_transcript_path(session_transcript, agent_id)
         if fork_is_running(fork_transcript, process_start):
             running.append(agent_id)
@@ -69,7 +74,7 @@ def second_launch_reason(event):
     if plan is None:
         if not launch.resume or launch.explicit_checkout or repo is None:
             return None
-        checkout = str(repo.resolve())
+        checkout = repo.resolve()
     ids = running_forks(event, plan, checkout)
     if not ids:
         return None

@@ -304,6 +304,26 @@ def phase_line_range(plan_lines, number):
     return section["start"] + 1, section["end"]
 
 
+def repo_root_for_plan(plan):
+    """Worktree owning a plan, including plans under its retired git-dir plan root."""
+    folder = pathlib.Path(plan).parent.resolve()
+    top = script_utils.repo_root(folder)
+    if top is not None:
+        return top.resolve()
+    if folder.parent.name != "claude-plans":
+        return None
+    git_dir = folder.parent.parent
+    gitdir_file = git_dir / "gitdir"
+    if gitdir_file.is_file():
+        git_file = git_dir / gitdir_file.read_text().strip()
+        candidate = git_file.resolve().parent
+    else:
+        candidate = git_dir.parent
+    if script_utils.git_output(candidate, "rev-parse", "--absolute-git-dir") == str(git_dir):
+        return script_utils.repo_root(candidate)
+    return None
+
+
 def plan_folder(plan):
     """The repo-relative folder that holds the plan and its supporting files, ending in `/`. "" when there is no plan
     or the plan does not sit in a folder of its own under PLANS_DIR: no folder is the plan's own then."""

@@ -18,7 +18,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Change
 
-New agent `domain-language-reviewer` (Haiku, read-only, marked provisional). It reads every tracked `glossary.md` as written, the plan's word rulings when a plan is named, and the diff's added lines, and flags retired words, aliases, miscased named terms, internal words in text a person reads, and one concept named two ways. `review_core.select_reviewers` adds it beside the code and docs reviewers in non-phase rounds when `review_loop_plan.domain_sources` finds a glossary; `review-loop.md` Step 2 says the same.
+New agent `domain-language-reviewer` (Haiku, read-only, marked provisional). It reads every tracked `glossary.md` as written, the plan's word rulings when a plan is named, and the diff's added lines, reads every added line of every file, writes no file, and flags retired words, aliases, miscased named terms (`firm admin` for `Firm Admin`), internal words in text a person reads, and one concept named two ways. `review_core.select_reviewers` adds it beside the code and docs reviewers in non-phase rounds when `review_loop_plan.domain_sources` finds a glossary; `review-loop.md` Step 2 says the same.
 
 ## Evidence
 

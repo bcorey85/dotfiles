@@ -5,8 +5,9 @@
 # docs/eng-specs/ is the pre-rename root; both are searched so repos that have
 # not migrated keep resolving. Drop the legacy root once none remain.
 #
-# A new plan folder always goes in docs/plans/<slug> at the repo top level, committed on the branch;
-# /close-branch removes it before the branch ends. Lookups also search the retired git-dir root,
+# A new plan folder always goes in docs/plans/<slug> at the repo top level, committed on the branch.
+# /close-branch's /adr step deletes it through `adr_flow.py finish`, unless that step keeps it with
+# --keep-task-dir. Lookups also search the retired git-dir root,
 # <git dir>/claude-plans/ (`git rev-parse --path-format=absolute --git-dir` of the current folder),
 # so plan folders made there before still resolve. Lookups print docs/plans paths relative and
 # git-dir paths absolute; --home always prints absolute.

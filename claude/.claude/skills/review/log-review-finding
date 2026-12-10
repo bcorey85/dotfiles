@@ -167,19 +167,7 @@ json=$(jq -cn \
    + (if $b != "" then {branch: $b} else {} end)
    + (if $h != "" then {head: $h, dirty: $d} else {} end)')
 
-# Prints the tree of the working tree, untracked files included, built in a temp index seeded
-# from the real one. The user's index is not touched.
-working_tree_tree() {
-  local real_index temp_index tree
-  real_index=$(git rev-parse --git-path index) || return 1
-  temp_index=$(mktemp) || return 1
-  if [ -f "$real_index" ]; then cp -- "$real_index" "$temp_index"; else rm -f -- "$temp_index"; fi
-
-  tree=$(GIT_INDEX_FILE=$temp_index git add -A && GIT_INDEX_FILE=$temp_index git write-tree) || tree=""
-  rm -f -- "$temp_index"
-  [ -n "$tree" ] || return 1
-  printf '%s\n' "$tree"
-}
+work_tree_tree=(python3 "$script_dir/../../scripts/lib/worktree_snapshot.py")
 
 # Prints insertions + deletions from the merge-base of $1 and HEAD to the working tree.
 measure_diff_loc() {
@@ -194,7 +182,7 @@ measure_diff_loc() {
     echo "refusing to log: cannot measure diff_loc from diff_base=$1 (no merge-base with HEAD)." >&2
     return 1
   }
-  tree=$(working_tree_tree) || {
+  tree=$("${work_tree_tree[@]}") || {
     echo "refusing to log: cannot measure diff_loc: the working tree could not be read." >&2
     return 1
   }
@@ -390,7 +378,7 @@ append_jsonl_row="$script_dir/../../scripts/telemetry/append-jsonl-row"
 # Prints a commit on HEAD of the working tree.
 save_snapshot() {
   local tree
-  tree=$(working_tree_tree) || return 1
+  tree=$("${work_tree_tree[@]}") || return 1
 
   git commit-tree "$tree" -p "$head" -m "review snapshot $id"
 }

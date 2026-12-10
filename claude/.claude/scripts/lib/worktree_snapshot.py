@@ -180,3 +180,10 @@ def restore_deleted(before):
         # Literal pathspecs: a name holding `*` or `[` would otherwise also match, and reset, other files.
         run_or_raise(["git", "--literal-pathspecs", "checkout", "--", *deleted], GitCallError, cwd=root, check=True)
     return deleted
+
+
+if __name__ == "__main__":
+    try:
+        print(work_tree_tree(pathlib.Path.cwd()))
+    except (WorkTreeTreeError, OSError) as error:
+        raise SystemExit(str(error)) from error

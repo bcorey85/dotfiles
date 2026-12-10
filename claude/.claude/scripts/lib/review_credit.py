@@ -3,7 +3,7 @@
 
 One contract shared by push checks, merge_gate.py, Claude Code, and Antigravity (`agy`).
 A review records the SHA-256 fingerprint (`reviewed_tree.tree_fingerprint`) of code paths against
-`merge-base(base_ref, HEAD)`, excluding `.claude/notes-paths`, `docs/**/*.md`, and `docs/changes/`.
+`merge-base(base_ref, HEAD)`, excluding notes paths defined by `notes_paths.py` and `docs/changes/`.
 
 Because the diff is taken against `merge-base(base_ref, HEAD)`:
   - A clean merge of `base_ref` advances the merge-base and leaves the code-path diff identical -> credit holds.
@@ -58,9 +58,10 @@ class CreditFingerprint(NamedTuple):
 
 
 class UnreviewedPush(NamedTuple):
-    """Whether a push from a repo with no credit row may go: `problem` is None when it may, else the refusal
-    reason; `readable` is False when no base ref resolves or the tree cannot be fingerprinted; `allowed_by` names
-    the setting that let it go without a code check, such as LISTED_UNREVIEWED_BRANCH."""
+    """Whether a push from a repo with no credit row may go: `problem` is None when no code check flags the push,
+    else the reason it is flagged for review; `readable` is False when no base ref resolves or the tree cannot be
+    fingerprinted; `allowed_by` names the setting that let it go without a code check, such as
+    LISTED_UNREVIEWED_BRANCH."""
     problem: str | None
     readable: bool
     allowed_by: str | None = None
@@ -230,7 +231,7 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
                               "resolves, or the tree cannot be fingerprinted; rerun with --base <ref>", False)
     if adds_code:
         return UnreviewedPush("no review is recorded for this branch and it changes code against its base: run "
-                              "/review on the branch, then push", True)
+                              "/review on the branch before merge", True)
     return UnreviewedPush(None, True)
 
 

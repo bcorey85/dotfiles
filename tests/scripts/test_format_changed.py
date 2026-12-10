@@ -46,6 +46,7 @@ class Repo:
                 self.environment[key] = os.environ[key]
         self.git("init", "-q", "-b", "main")
         self.put("seed.txt", "seed\n")
+        self.put(".prettierrc", "{}")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "seed")
 
@@ -83,7 +84,7 @@ class Repo:
         if not self.log.exists():
             return []
         calls = []
-        for block in self.log.read_text().split("--\n"):
+        for block in self.log.read_text().split("\n--\n"):
             lines = [line for line in block.split("\n") if line]
             if lines:
                 calls.append((lines[0][len("tool="):], [line[len("arg="):] for line in lines[2:]]))
@@ -125,6 +126,18 @@ class FormatChangedTest(unittest.TestCase):
             target.write_text("0" * 40 + "\n")
         return self.repo.hook("Stop")
 
+    def test_biome_repo_uses_its_own_formatter_on_changed_files(self):
+        self.repo.put("biome.json", "{}")
+        self.repo.tool("biome", local=True)
+        self.turn({"a.tsx": "1"})
+        self.assertEqual(self.repo.calls(), [("biome", ["format", "--write", "--", "a.tsx"])])
+
+    def test_no_formatter_config_leaves_web_files_alone(self):
+        (self.repo.repo / ".prettierrc").unlink()
+        self.repo.tool("prettier", local=True)
+        self.turn({"a.tsx": "1"})
+        self.assertEqual(self.repo.calls(), [])
+
     def test_new_files_are_formatted_with_prettier_when_no_oxfmt(self):
         finished = self.turn({"a.ts": "1", "b.json": "1", "c.txt": "1"})
         self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, b"", b""))
@@ -160,7 +173,9 @@ class FormatChangedTest(unittest.TestCase):
             self.repo.calls()[0][1][3:], sorted(name for name in names if name not in ("j.txt", "k.py", "l.TS", "m"))
         )
 
-    def test_oxlint_then_oxfmt_when_on_path(self):
+    def test_configured_oxlint_then_oxfmt_when_on_path(self):
+        self.repo.put(".oxlintrc.json", "{}")
+        self.repo.put(".oxfmtrc.json", "{}")
         self.repo.tool("oxlint")
         self.repo.tool("oxfmt")
         self.turn({"a.ts": "1", "b.json": "1"})
@@ -184,6 +199,7 @@ class FormatChangedTest(unittest.TestCase):
             ("npx", ["--yes", "prettier", "--write", "a.vue", "b.md"])])
 
     def test_local_oxlint_wins_over_eslint(self):
+        self.repo.put(".oxfmtrc.json", "{}")
         self.repo.tool("eslint", local=True)
         self.repo.tool("oxlint", local=True)
         self.repo.tool("oxfmt", local=True)

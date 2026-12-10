@@ -130,7 +130,7 @@ def format_changed_files(git_dir, snapshot):
         return
     if snapshot_lines and snapshot_lines[-1] == "":
         snapshot_lines.pop()
-    format_files.run_formatters(".", snapshot_difference(snapshot_lines))
+    format_files.run_formatters(".", snapshot_difference(snapshot_lines), configured_only=True)
 
 
 def main():

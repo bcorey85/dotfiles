@@ -65,9 +65,10 @@ ESLINT_FLAT_CONFIG_FILES = ("eslint.config.js", "eslint.config.mjs", "eslint.con
 OXLINT_ALLOW_NO_FILES_FLAG = "--no-error-on-unmatched-pattern"
 OXLINT_FLAG_PROBES = {}
 LINT_TOOLS = ("oxlint", "eslint")
-FORMAT_TOOLS = ("oxfmt", "prettier")
+FORMAT_TOOLS = ("biome", "oxfmt", "prettier")
 # What marks a folder as configuring a web tool: a config file in it, or this key in its package.json.
 WEB_TOOL_CONFIG_FILES = {
+    "biome": ("biome.json", "biome.jsonc"),
     "oxlint": (".oxlintrc.json", "oxlint.config.ts"),
     "eslint": (*ESLINT_FLAT_CONFIG_FILES, ".eslintrc", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json",
                ".eslintrc.yaml", ".eslintrc.yml"),
@@ -122,7 +123,7 @@ def tool_configured(repo, name):
         manifest = json.loads(package.read_text(errors="replace"))
     except json.JSONDecodeError:
         return False
-    return isinstance(manifest, dict) and WEB_TOOL_PACKAGE_KEYS[name] in manifest
+    return isinstance(manifest, dict) and WEB_TOOL_PACKAGE_KEYS.get(name) in manifest
 
 
 def web_tool_enabled(repo, name):
@@ -244,9 +245,12 @@ def run_web_lint_fix(repo, lint_files, configured_only, top):
 
 
 def run_web_format(repo, paths_to_format, configured_only, top):
+    if tool_configured(repo, "biome"):
+        run_quiet([*web_tool_launcher(repo, "biome", top), "format", "--write", "--", *paths_to_format], repo)
+        return
     if configured_only:
-        use_oxfmt = web_tool_enabled(repo, "oxfmt")
-        use_prettier = web_tool_enabled(repo, "prettier")
+        use_oxfmt = tool_configured(repo, "oxfmt")
+        use_prettier = tool_configured(repo, "prettier")
     else:
         use_oxfmt = tool_available(repo, "oxfmt", top)
         use_prettier = True
@@ -762,7 +766,7 @@ def run_formatters(repo, paths, include_python=False, configured_only=False, che
     Python files get `ruff format` and `ruff check --fix` only with `include_python`, when ruff is on PATH and the repo
     configures ruff (only the files `ruff_targets` returns).
     With `configured_only`, a web linter runs only when the repo configures it and it can run,
-    a web formatter only when the repo configures it or holds it in node_modules/.bin, and
+    a web formatter only when the repo configures it, and
     `ruff format` runs only when the repo shows it formats with ruff (`check_command` is the repo's check command).
     Rust files get `rustfmt` with their crate's edition when rustfmt is on PATH and the repo shows it formats with
     rustfmt (`repo_formats_with_rustfmt`).
@@ -775,7 +779,8 @@ def run_formatters(repo, paths, include_python=False, configured_only=False, che
 
     for folder, lint_files in web_groups(repo, files.lint, LINT_TOOLS).items():
         run_web_lint_fix(folder, lint_files, configured_only, top=repo)
-    for folder, web_files in web_groups(repo, files.web, FORMAT_TOOLS).items():
+    formatter_root = tool_configured if configured_only else web_tool_enabled
+    for folder, web_files in web_groups(repo, files.web, FORMAT_TOOLS, folder_has_tool=formatter_root).items():
         run_web_format(folder, web_files, configured_only, top=repo)
     run_python_formatters(repo, files.python, pre_commit, configured_only, check_command)
     run_rust_formatters(repo, files.rust, check_command)

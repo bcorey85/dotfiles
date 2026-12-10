@@ -53,13 +53,16 @@ class PreCommitExcludeTest(unittest.TestCase):
         self.assertEqual((self.repo / "app/migrations/0001_initial.py").read_text(), "x = 1\n")
         self.assertEqual(len(problems), 1, problems)
         self.assertNotIn("migrations", self.calls.read_text())
-        sorted_files = format_files.sort_files(str(self.repo), names, include_python=True,
-                                                  pre_commit=format_files.read_pre_commit_config(str(self.repo)))
+        sorted_files = format_files.sort_files(
+            str(self.repo), names, include_python=True, pre_commit=format_files.read_pre_commit_config(str(self.repo))
+        )
         self.assertEqual((sorted_files.web, sorted_files.python), ([], ["app/models.py"]))
 
     def test_a_file_a_ruff_hooks_own_exclude_matches_is_left_out_of_that_hooks_command(self):
-        config = (HOOKS_PREFIX + "      - id: ruff\n        exclude: ^gen/\n      - id: ruff-format\n"
-                  "      - id: mypy\n        exclude: ^app/\n")
+        config = (
+            HOOKS_PREFIX + "      - id: ruff\n        exclude: ^gen/\n      - id: ruff-format\n"
+            "      - id: mypy\n        exclude: ^app/\n"
+        )
         for with_config_file in (False, True):
             with self.subTest(with_config_file=with_config_file):
                 self.calls.unlink(missing_ok=True)
@@ -70,8 +73,10 @@ class PreCommitExcludeTest(unittest.TestCase):
 
                 format_files.run_formatters(str(self.repo), ["gen/x.py", "app/y.py"], include_python=True)
 
-                self.assertEqual(self.calls.read_text().splitlines(),
-                                 ["format --force-exclude gen/x.py app/y.py", "check --fix --force-exclude app/y.py"])
+                self.assertEqual(
+                    self.calls.read_text().splitlines(),
+                    ["format --force-exclude gen/x.py app/y.py", "check --fix --force-exclude app/y.py"],
+                )
 
     def test_a_file_only_one_of_two_hooks_of_a_kind_excludes_still_goes_to_the_command(self):
         config = HOOKS_PREFIX + "      - id: ruff\n        exclude: ^gen/\n      - id: ruff-check\n"
@@ -83,36 +88,38 @@ class PreCommitExcludeTest(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
 
     def test_each_exclude_shape_reads_as_its_regex(self):
-        shapes = {"exclude: ^gen/": "^gen/",
-                  "exclude: '^gen/'  # generated": "^gen/",
-                  "exclude: |\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$":
-                      "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$\n",
-                  "exclude: >\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$\n"
-                  "          $":
-                      "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$ $\n",
-                  "exclude: >-  # folded\n          ^gen/": "^gen/",
-                  "exclude: >\n          ^gen/\n          |^vendor/": "^gen/ |^vendor/\n",
-                  "exclude: >\n          ^gen/\n\n          |^vendor/\n\n\n          |^dist/":
-                      "^gen/\n|^vendor/\n\n|^dist/\n",
-                  "exclude: >\n          ^gen/\n            |^vendor/\n          |^dist/":
-                      "^gen/\n  |^vendor/\n|^dist/\n",
-                  "exclude: >\n          ^gen/\n        files: ^x/": "^gen/\n"}
+        shapes = {
+            "exclude: ^gen/": "^gen/",
+            "exclude: '^gen/'  # generated": "^gen/",
+            "exclude: |\n          (?x)^(\n            gen/.* |\n\n"
+            "            vendor/.*\n          )$": "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$\n",
+            "exclude: >\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$\n"
+            "          $": "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$ $\n",
+            "exclude: >-  # folded\n          ^gen/": "^gen/",
+            "exclude: >\n          ^gen/\n          |^vendor/": "^gen/ |^vendor/\n",
+            "exclude: >\n          ^gen/\n\n          |^vendor/\n\n\n"
+            "          |^dist/": "^gen/\n|^vendor/\n\n|^dist/\n",
+            "exclude: >\n          ^gen/\n            |^vendor/\n          |^dist/": "^gen/\n  |^vendor/\n|^dist/\n",
+            "exclude: >\n          ^gen/\n        files: ^x/": "^gen/\n",
+        }
         for value, regex in shapes.items():
             with self.subTest(value=value):
                 config = HOOKS_PREFIX + f"      - id: ruff\n        {value}\n      - id: ruff-format\n"
 
                 hooks = format_files.parse_ruff_hooks(config)
 
-                self.assertEqual([(hook.hook_id, hook.exclude) for hook in hooks],
-                                 [("ruff", regex), ("ruff-format", None)])
+                self.assertEqual(
+                    [(hook.hook_id, hook.exclude) for hook in hooks], [("ruff", regex), ("ruff-format", None)]
+                )
 
     def test_an_exclude_the_parser_cannot_read_excludes_no_file(self):
         for value in ("", "|", ">-", "&anchor ^a/", "[^a/]", "'^a/", "^a(", "|\n          ^a("):
             with self.subTest(value=value):
                 config = f"exclude: {value}\n" + HOOKS_PREFIX + f"      - id: ruff\n        exclude: {value}\n"
 
-                parsed = format_files.PreCommitConfig(config, format_files.parse_ruff_hooks(config),
-                                                      format_files.top_level_exclude(config))
+                parsed = format_files.PreCommitConfig(
+                    config, format_files.parse_ruff_hooks(config), format_files.top_level_exclude(config)
+                )
 
                 self.assertEqual((parsed.exclude, parsed.ruff_hooks[0].exclude), (None, None))
                 self.assertFalse(parsed.excludes("a/x.py"))
@@ -126,10 +133,17 @@ class PreCommitExcludeTest(unittest.TestCase):
             hooks = format_files.parse_ruff_hooks(config)
 
         self.assertEqual((top_level, hooks[0].exclude), (None, "^gen/"))
-        self.assertEqual(stderr.getvalue(), "format_files: .pre-commit-config.yaml:1: exclude value not read "
-                                            "(expected a one-line regex or a | or > block)\n")
+        self.assertEqual(
+            stderr.getvalue(),
+            "format_files: .pre-commit-config.yaml:1: exclude value not read "
+            "(expected a one-line regex or a | or > block)\n",
+        )
 
     def test_a_hooks_exclude_is_not_the_top_level_exclude(self):
         config = HOOKS_PREFIX + "      - id: ruff\n        exclude: ^gen/\n"
 
         self.assertIsNone(format_files.top_level_exclude(config))
+
+
+if __name__ == "__main__":
+    unittest.main()

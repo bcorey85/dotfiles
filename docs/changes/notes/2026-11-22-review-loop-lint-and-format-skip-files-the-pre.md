@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/format-files", "script/format-changed", "script/review-loop"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_format_files.py::PreCommitExcludeTest::test_a_file_the_top_level_exclude_matches_is_neither_formatted_nor_linted"
+test: "tests/scripts/test_format_pre_commit.py::PreCommitExcludeTest::test_a_file_the_top_level_exclude_matches_is_neither_formatted_nor_linted"
 asked: ""
 proof: []
 unmeasured: "The oxlint file filter reads only the .eslintignore and .oxlintrc.json at the repo root, needs git and a git work tree, and does not read an oxlint.config.ts or a nested config."

@@ -2,6 +2,7 @@
 or Biome when configured at turn end, for web and document files; and (when asked) ruff for Python files.
 Also `lint_problems`, a check-mode lint that fixes nothing:
 ruff, oxlint or eslint, returning (command, output) per failing linter. Any repo, any file list."""
+
 import contextlib
 import json
 import os
@@ -40,8 +41,14 @@ RUSTFMT_COMMANDS = ("cargo fmt", "rustfmt")
 RUSTFMT_CONFIG_FILES = ("rustfmt.toml", ".rustfmt.toml")
 # rustfmt's own default is 2015, which cannot parse later syntax; cargo new has written 2021 or later since Rust 1.56.
 DEFAULT_RUST_EDITION = "2021"
-ESLINT_FLAT_CONFIG_FILES = ("eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts",
-                            "eslint.config.mts", "eslint.config.cts")
+ESLINT_FLAT_CONFIG_FILES = (
+    "eslint.config.js",
+    "eslint.config.mjs",
+    "eslint.config.cjs",
+    "eslint.config.ts",
+    "eslint.config.mts",
+    "eslint.config.cts",
+)
 # With this flag oxlint exits 0 when its ignore config leaves out every named file. Older releases reject it.
 OXLINT_ALLOW_NO_FILES_FLAG = "--no-error-on-unmatched-pattern"
 OXLINT_FLAG_PROBES = {}
@@ -56,22 +63,47 @@ WEB_FORMAT_COMMANDS = {
 WEB_TOOL_CONFIG_FILES = {
     "biome": ("biome.json", "biome.jsonc"),
     "oxlint": (".oxlintrc.json", "oxlint.config.ts"),
-    "eslint": (*ESLINT_FLAT_CONFIG_FILES, ".eslintrc", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json",
-               ".eslintrc.yaml", ".eslintrc.yml"),
+    "eslint": (
+        *ESLINT_FLAT_CONFIG_FILES,
+        ".eslintrc",
+        ".eslintrc.js",
+        ".eslintrc.cjs",
+        ".eslintrc.json",
+        ".eslintrc.yaml",
+        ".eslintrc.yml",
+    ),
     "oxfmt": (".oxfmtrc.json", ".oxfmtrc.jsonc", "oxfmt.config.ts"),
-    "prettier": (".prettierrc", ".prettierrc.json", ".prettierrc.yaml", ".prettierrc.yml", ".prettierrc.json5",
-                 ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs", ".prettierrc.toml", "prettier.config.js",
-                 "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts"),
+    "prettier": (
+        ".prettierrc",
+        ".prettierrc.json",
+        ".prettierrc.yaml",
+        ".prettierrc.yml",
+        ".prettierrc.json5",
+        ".prettierrc.js",
+        ".prettierrc.cjs",
+        ".prettierrc.mjs",
+        ".prettierrc.toml",
+        "prettier.config.js",
+        "prettier.config.cjs",
+        "prettier.config.mjs",
+        "prettier.config.ts",
+    ),
 }
-TURN_END_PRETTIER_CONFIGS = ("prettier.config.mts", "prettier.config.cts", ".prettierrc.ts", ".prettierrc.mts",
-                            ".prettierrc.cts")
+TURN_END_PRETTIER_CONFIGS = (
+    "prettier.config.mts",
+    "prettier.config.cts",
+    ".prettierrc.ts",
+    ".prettierrc.mts",
+    ".prettierrc.cts",
+)
 WEB_TOOL_PACKAGE_KEYS = {"oxlint": "oxlint", "eslint": "eslintConfig", "oxfmt": "oxfmt", "prettier": "prettier"}
 
 
 def run_quiet(command, repo):
     with contextlib.suppress(OSError):
-        subprocess.run(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL)
+        subprocess.run(
+            command, cwd=repo, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
 
 
 def tool_available(repo, name, top=None):
@@ -123,7 +155,7 @@ def web_tool_enabled(repo, name):
 
 
 def first_lint_tool(use_oxlint, use_eslint):
-    """"oxlint" when it is wanted, else "eslint" when that is, else None."""
+    """ "oxlint" when it is wanted, else "eslint" when that is, else None."""
     if use_oxlint:
         return "oxlint"
     if use_eslint:
@@ -132,7 +164,7 @@ def first_lint_tool(use_oxlint, use_eslint):
 
 
 def web_fix_tool(repo, configured_only=False, top=None):
-    """"oxlint", "eslint" or None: the web linter whose `--fix` pass runs on the repo's script files. With
+    """ "oxlint", "eslint" or None: the web linter whose `--fix` pass runs on the repo's script files. With
     `configured_only`, one the repo configures or has in node_modules/.bin, that can run: a configured linter that is
     not installed does not displace an installed one. A binary may be hoisted to any folder up to `top`."""
     if configured_only:
@@ -144,7 +176,7 @@ def web_fix_tool(repo, configured_only=False, top=None):
 
 
 def web_check_tool(repo, top=None):
-    """"oxlint", "eslint" or None: the first web linter that the folder `repo` configures and that can run, for the
+    """ "oxlint", "eslint" or None: the first web linter that the folder `repo` configures and that can run, for the
     check-mode lint of `lint_problems`. A binary may be hoisted to any folder up to `top`."""
     use_oxlint = tool_configured(repo, "oxlint") and tool_available(repo, "oxlint", top)
     use_eslint = tool_configured(repo, "eslint") and tool_available(repo, "eslint", top)
@@ -241,19 +273,29 @@ def run_web_lint_fix(repo, lint_files, configured_only, top):
         run_quiet(command, repo)
 
 
+def run_web_format_group(repo, tool, binary, paths):
+    fallback, flags = WEB_FORMAT_COMMANDS[tool]
+    launcher = [binary] if binary else fallback
+    cwd = pathlib.Path(repo)
+    if tool == "prettier" and binary:
+        package = pathlib.Path(binary).parents[2]
+        if package.is_relative_to(cwd) and (package / ".prettierignore").is_file():
+            paths = [os.path.relpath(cwd / path, package) for path in paths]
+            cwd = package
+    run_quiet([*launcher, *flags, *paths], cwd)
+
+
 def run_web_format(repo, paths_to_format, enabled, top, *, require_web_config):
     if require_web_config:
         for tool in ("biome", *FORMAT_TOOLS):
             if not enabled(repo, tool):
                 continue
-            fallback, flags = WEB_FORMAT_COMMANDS[tool]
             groups = {}
             for path in paths_to_format:
                 binary = local_binary((pathlib.Path(repo) / path).parent, tool, top)
                 groups.setdefault(binary, []).append(path)
             for binary, paths in groups.items():
-                launcher = [binary] if binary else fallback
-                run_quiet([*launcher, *flags, *paths], repo)
+                run_web_format_group(repo, tool, binary, paths)
             break
         return
     if enabled:
@@ -319,11 +361,15 @@ def ruff_targets(repo, python_files, pre_commit):
     `files_seen_by_hooks`). `pre_commit` is the repo's PreCommitConfig."""
     hooks = pre_commit.ruff_hooks
     if repo_has_ruff_config_file(repo):
-        return RuffTargets(files_not_excluded_by_every_hook(hooks, (RUFF_FORMAT_HOOK_ID,), python_files),
-                           files_not_excluded_by_every_hook(hooks, RUFF_CHECK_HOOK_IDS, python_files))
+        return RuffTargets(
+            files_not_excluded_by_every_hook(hooks, (RUFF_FORMAT_HOOK_ID,), python_files),
+            files_not_excluded_by_every_hook(hooks, RUFF_CHECK_HOOK_IDS, python_files),
+        )
 
-    return RuffTargets(files_seen_by_hooks(hooks, (RUFF_FORMAT_HOOK_ID,), python_files),
-                       files_seen_by_hooks(hooks, RUFF_CHECK_HOOK_IDS, python_files))
+    return RuffTargets(
+        files_seen_by_hooks(hooks, (RUFF_FORMAT_HOOK_ID,), python_files),
+        files_seen_by_hooks(hooks, RUFF_CHECK_HOOK_IDS, python_files),
+    )
 
 
 def repo_formats_with_ruff(repo, pre_commit, check_command=""):
@@ -564,11 +610,13 @@ def turn_end_tool_configured(repo, name, *, on_read_error=False):
 def web_config_boundary(repo, name):
     # Do not fall through to an ancestor's formatter across a manifest that could configure Prettier.
     return turn_end_tool_configured(repo, name, on_read_error=True) or (
-        name == "prettier" and (pathlib.Path(repo) / "package.yaml").is_file())
+        name == "prettier" and (pathlib.Path(repo) / "package.yaml").is_file()
+    )
 
 
-def run_formatters(repo, paths, include_python=False, configured_only=False, check_command="", *,
-                   require_web_config=False):
+def run_formatters(
+    repo, paths, include_python=False, configured_only=False, check_command="", *, require_web_config=False
+):
     """Run the autofix formatters on the existing files among `paths` (relative to `repo`), skipping docs/plans/ and
     prompt markdown (`is_prompt_markdown`) and files the top-level pre-commit `exclude:` matches: a model reads the
     first two literally, so a reflow changes what it does.
@@ -577,7 +625,8 @@ def run_formatters(repo, paths, include_python=False, configured_only=False, che
     With `configured_only`, a web linter runs only when the repo configures it and it can run,
     a web formatter only when the repo configures it or holds it in node_modules/.bin, and
     `ruff format` runs only when the repo shows it formats with ruff (`check_command` is the repo's check command).
-    `require_web_config` is the turn-end policy: select a web formatter only by config, without changing linting.
+    At turn end (`require_web_config`), require a web formatter config. Linter selection is unchanged; skip a file's
+    lint pass if its lint root cannot be read.
     Rust files get `rustfmt` with their crate's edition when rustfmt is on PATH and the repo shows it formats with
     rustfmt (`repo_formats_with_rustfmt`).
     A missing tool is skipped silently. Returns the paths whose bytes changed."""

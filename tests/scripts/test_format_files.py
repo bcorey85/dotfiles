@@ -177,6 +177,13 @@ class RunFormattersTest(unittest.TestCase):
         format_files.run_formatters(str(self.repo), ["a.ts"])
         self.assertIn("prettier --write a.ts", calls.read_text())
 
+    def test_review_skips_turn_end_only_prettier_config(self):
+        calls = self.install_recording_web_formatters()
+        (self.repo / "prettier.config.mts").write_text("export default {}")
+        (self.repo / "a.css").write_text("a {}")
+        format_files.run_formatters(str(self.repo), ["a.css"], configured_only=True)
+        self.assertFalse(calls.exists())
+
     def test_the_loop_path_runs_a_web_formatter_the_repo_configures(self):
         configured = {"prettier key in package.json": ("package.json", '{"prettier": {}}', "prettier --write a.ts"),
                       "eslintConfig key in package.json": ("package.json", '{"eslintConfig": {}}', "eslint --fix"),

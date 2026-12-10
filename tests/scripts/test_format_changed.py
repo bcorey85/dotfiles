@@ -132,11 +132,59 @@ class FormatChangedTest(unittest.TestCase):
         self.turn({"a.tsx": "1"})
         self.assertEqual(self.repo.calls(), [("biome", ["format", "--write", "--", "a.tsx"])])
 
+    def test_missing_biome_does_not_fall_back_to_prettier(self):
+        self.repo.put("biome.json", "{}")
+        for name in ("git", "basename"):
+            (self.repo.bin / name).symlink_to(shutil.which(name))
+        self.repo.environment["PATH"] = str(self.repo.bin)
+        finished = self.turn({"a.css": "a {}"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.repo.calls(), [])
+
+    def test_nested_prettier_mts_config_takes_precedence_over_root_biome(self):
+        self.repo.put("biome.json", "{}")
+        self.repo.tool("biome", local=True)
+        self.repo.put("app/prettier.config.mts", "export default {}")
+        self.turn({"app/a.css": "a {}"})
+        self.assertEqual(self.repo.calls(), [("npx", ["--yes", "prettier", "--write", "a.css"])])
+        self.assertIn(f"cwd={self.repo.repo.resolve()}/app\n", self.repo.log.read_text())
+
     def test_no_formatter_config_leaves_web_files_alone(self):
         (self.repo.repo / ".prettierrc").unlink()
         self.repo.tool("prettier", local=True)
-        self.turn({"a.tsx": "1"})
+        finished = self.turn({"a.tsx": "1"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(self.repo.calls(), [])
+
+    def test_package_yaml_blocks_ancestor_formatter(self):
+        self.repo.put("app/package.yaml", "name: app\n")
+        self.turn({"app/a.ts": "1", "root.ts": "1"})
+        self.assertEqual(self.repo.calls(), [("npx", ["--yes", "prettier", "--write", "root.ts"])])
+
+    def test_unreadable_nested_manifest_blocks_ancestor_formatter(self):
+        self.repo.put("biome.json", "{}")
+        self.repo.tool("biome", local=True)
+        self.repo.put(".gitignore", "package.json\n")
+        self.repo.put("app/package.json", '{"prettier": {}}')
+        manifest = self.repo.repo / "app/package.json"
+        manifest.chmod(0)
+        if os.access(manifest, os.R_OK):
+            self.skipTest("requires an unreadable manifest")
+        finished = self.turn({"app/a.css": "a {}"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.repo.calls(), [])
+
+    def test_unreadable_manifest_does_not_hide_prettier_config(self):
+        self.repo.put(".gitignore", "package.json\n")
+        self.repo.put("package.json", "{}")
+        manifest = self.repo.repo / "package.json"
+        manifest.chmod(0)
+        if os.access(manifest, os.R_OK):
+            self.skipTest("requires an unreadable manifest")
+        finished = self.turn({"a.css": "a {}"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertIn(os.fsencode(manifest), finished.stderr)
+        self.assertEqual(self.repo.calls(), [("npx", ["--yes", "prettier", "--write", "a.css"])])
 
     def test_new_files_are_formatted_with_prettier_when_no_oxfmt(self):
         finished = self.turn({"a.ts": "1", "b.json": "1", "c.txt": "1"})
@@ -173,8 +221,7 @@ class FormatChangedTest(unittest.TestCase):
             self.repo.calls()[0][1][3:], sorted(name for name in names if name not in ("j.txt", "k.py", "l.TS", "m"))
         )
 
-    def test_configured_oxlint_then_oxfmt_when_on_path(self):
-        self.repo.put(".oxlintrc.json", "{}")
+    def test_path_only_oxlint_runs_before_configured_oxfmt(self):
         self.repo.put(".oxfmtrc.json", "{}")
         self.repo.tool("oxlint")
         self.repo.tool("oxfmt")

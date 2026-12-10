@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/format-changed"]
 evidence: ["test run"]
 watches: []
-test: "tests/scripts/test_format_changed.py::test_biome_repo_uses_its_own_formatter_on_changed_files"
+test: "tests/scripts/test_format_changed.py::FormatChangedTest::test_biome_repo_uses_its_own_formatter_on_changed_files"
 ---
 
 ## Change
@@ -27,6 +27,8 @@ test run
 ## Result
 
 The Stop hook dispatches a changed TSX file to the local Biome and skips a locally installed Prettier in a repo with no formatter config. The format hook and shared formatter suites passed (112 tests).
+
+The 112-test run predates the nested-config regressions. With those cases included, both suites passed (118 tests, no skips).
 
 ## Watch
 

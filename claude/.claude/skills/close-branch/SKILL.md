@@ -12,7 +12,7 @@ One pass over the finished branch: two reviewers read the same tree at once, one
 
 When the task dir has a `00-ticket.md`, first refetch the ticket per `~/.claude/skills/_shared/jira-ticket.md` and rewrite that file's `## Comments` section from it. When the task dir holds `prior-work.md`, run `/escape prod`.
 
-Run from the repo root:
+Run from the repo root. If the caller supplied `base=<ref>`, append `--base <ref>` to this command:
 
 ```bash
 python3 ~/.claude/skills/refactor/scripts/refactor_flow.py branch-prep

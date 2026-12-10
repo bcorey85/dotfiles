@@ -14,7 +14,7 @@ asked: "2026-12-10: Merge the same regular PR automatically when the issue work 
 
 ## Change
 
-`land_lane` and `merge_gate` validate the regular PR and its active issue claim before checking and publishing the current head. A protected GitHub repository must require PRs and strict status checks with no ruleset bypass; the command then calls GitHub's merge API with the tested head. The one approved indirect path is the private agent-evals repository, where it publishes only the tested commit with a non-force update. Ordinary PRs require exact-head GitHub CI; the existing local-test path is accepted only with a verified hotfix claim.
+`land_lane` and `merge_gate` validate the regular PR and its active issue claim before checking and publishing the current head. At introduction, the gate required protected GitHub repositories to enforce PRs and strict status checks with no ruleset bypass. See [Automatic landing honors the repository CI rules](2026-12-10-automatic-landing-honors-the-repository-ci-rules.md) for the current requirements. The command calls GitHub's merge API with the tested head. The one approved indirect path is the private agent-evals repository, where it publishes only the tested commit with a non-force update. Ordinary PRs require exact-head GitHub CI; the existing local-test path is accepted only with a verified hotfix claim.
 
 The command reports a publication it cannot yet confirm and leaves the PR branch intact. It attempts cleanup only after the same PR is confirmed merged and conditionally deletes only the merged head. A concurrent PR head update in the indirect path cannot publish untested code; it can leave the PR open.
 

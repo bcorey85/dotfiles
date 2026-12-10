@@ -9,12 +9,14 @@ an earlier reviewer or coder.
 
 The caller gives you:
 
-- `<repo>`: the repo's absolute root.
+- `<repo>`: the repo's absolute root. `<run folder>` is the path `git -C <repo> rev-parse --path-format=absolute
+  --git-path code-phase` prints; make it with `mkdir -p`.
 - `<base>`: the commit the review diffs against.
 - `<scope>`: `phase` (a /code phase), `standalone` (/review) or `branch-exit` (/close-branch).
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
 - Notes: run notes or caller notes, when any.
 - A CI gate: a CI run the user ruled is the test gate, when the caller names one.
+- A lane, for the rows below, when the caller names one.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
 - `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
 
@@ -33,12 +35,13 @@ is new when it is untracked or added. An empty diff ends the loop: reason `empty
 
 - `phase` scope: `test-reviewer` when any test file changed, else no reviewer at all (go to Step 5's check).
 - Other scopes, round 1: `code-reviewer` and `docs-reviewer`; plus `test-reviewer` when any test file changed; plus,
-  in `standalone` scope only, `smell-reviewer` when added lines are 40 or more or any file is new. When the round has more than one file and 10 or
-  more added lines, send two `code-reviewer`s in place of one, the state lens and the inputs lens (below).
+  in `standalone` scope only, `smell-reviewer` when added lines are 40 or more or any file is new. When the round has
+  more than one file and 10 or more added lines, send two `code-reviewer`s in place of one, the state lens and the
+  inputs lens (below).
 - Other scopes, round 2: choose again on the round-2 diff: `code-reviewer` (one, no lens), `docs-reviewer`, and
   `test-reviewer` when a test file changed. No smell-reviewer in round 2.
 
-Send every reviewer of a round in ONE message, each with `subagent_type` set to its name and no `model`.
+Send every reviewer of a round in ONE message, each with `subagent_type` set to its name and no `model` unless the caller names one.
 
 ## Step 3: the reviewer prompt
 
@@ -198,6 +201,22 @@ run rules:
 
 Its verdict rows give `criteria`: PASS when every criterion has a covered row, NEEDS CHANGES when any row is a gap,
 NA when it could not check. List the gaps, the deferred rows and the human-only checklist.
+
+## Rows
+
+When the caller names a lane (`code` or `eng-spec` for /code, `verify` for /close-branch), write the rows from
+`<state>` at the loop's end, one plain Bash call per row, each path and free-text value single-quoted:
+
+- Each reviewer of each round: `~/.claude/skills/review/log-review-finding kind=run 'root=<repo>' lane=<lane>
+  scope=<scope> iter=<round> gate=<reviewer> source=round diff_base=<base> n_findings=<n> result=<PASS|PASS WITH
+  WARNINGS|NEEDS CHANGES>`.
+- Each finding: `~/.claude/skills/review/log-review-finding kind=finding 'root=<repo>' lane=<lane> scope=<scope>
+  iter=<round> gate=<reviewer> disposition=<fix|ask|nit> class=<class> 'file=<path>' line=<n>
+  actioned=<fixed|skipped_fp|ask|none> level=<level> rule_id=<rule_id> 'desc=<title>'`, plus `source=round` on a fix.
+- Each ruled ask: the same call again with `finding_id=<the id its ask row printed> actioned=ask
+  ask_outcome=<accepted|rejected> ask_decided_by=<session|user>`.
+
+A row the writer refuses: fix that row and rerun only it. No lane: write no row.
 
 ## The result
 

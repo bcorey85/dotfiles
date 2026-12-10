@@ -22,6 +22,7 @@ Applies kit B (`~/dev/evals/noscripts/kits/B.diff`, pin 6803d2d1) to /code, /rev
 - `review-loop.md` Step 2: the round-1 smell-reviewer runs in `standalone` scope only, so the close pass (`branch-exit`) sends none; /close-branch Step 2 keeps its own smell-reviewer.
 - `review-loop.md` Step 5.4 runs the check through `review/full_check.py` (its receipt and its result words), with `--ci-gate` when the caller names one; /code names the CI gate the user ruled.
 - `review-loop.md` records review credit with `lib/review_credit.py record` on the endings the driver credited, and the result block carries `credit`; /review and /close-branch report it again. The push check keeps refusing an unreviewed tree.
+- `review-loop.md` writes the run, finding and ask-outcome rows through `log-review-finding` when the caller names a lane (`code`/`eng-spec` from /code, `verify` from /close-branch), so the two-week watch reads the same rows the driver wrote.
 - /code step 3 records the phase base with `code/phase_start.py` (checkout-holder refusal, start record; never `--resume`, whose record the stop.md gate reads only with a review_driver run) in place of `git rev-parse HEAD`, and step 4 runs `code/phase_change_file.py` before the tick, as `code_phase.py` did.
 - Stale script names in `agents/plan-verifier.md`, `_shared/plan-format.md`, `_shared/closing-phases.md` and `scripts/CLAUDE.md` now name the prose loop.
 

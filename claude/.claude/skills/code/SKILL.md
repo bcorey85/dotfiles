@@ -131,7 +131,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    c. **Hand-back gate.** Run `python3 ~/.claude/scripts/code/coder_gate.py finish`. On exit 1, SendMessage the coder its output, wait for its report, and run `finish` again.
 
-   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. When the user ruled that a CI run is the test gate, name that run as its CI gate. Make no edit in the repo until it ends.
+   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. Its lane is `eng-spec` for an eng-spec plan, else `code`. When the user ruled that a CI run is the test gate, name that run as its CI gate. Make no edit in the repo until it ends.
 
    e. **Route its result.**
       - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.

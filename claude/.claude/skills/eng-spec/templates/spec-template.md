@@ -44,8 +44,8 @@ One paragraph on what this accomplishes.
 
 <!-- Skip when the repo tracks no glossary. One row per concept the ticket touches, from the glossary and ticket; no concept touched: `None: <reason>`. -->
 
-| Word | Retired words | Word in output | Contract-bound keys |
-| ---- | ------------- | -------------- | ------------------- |
+| Concept | Use | Retired | Output word | Contract-bound keys |
+| ------- | --- | ------- | ----------- | ------------------- |
 
 ## Constraints
 

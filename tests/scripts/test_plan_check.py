@@ -387,8 +387,8 @@ class DomainLanguageCheckTest(unittest.TestCase):
         empty_section = (
             CLEAN_SPEC
             + "\n## Domain Language\n\n"
-            + "| Word | Retired words | Word in output | Contract-bound keys |\n"
-            + "| --- | --- | --- | --- |\n"
+            + "| Concept | Use | Retired | Output word | Contract-bound keys |\n"
+            + "| --- | --- | --- | --- | --- |\n"
         )
         specs = {"no heading": CLEAN_SPEC, "empty section": empty_section}
 

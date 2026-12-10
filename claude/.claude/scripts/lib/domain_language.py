@@ -11,6 +11,7 @@ import re
 import plan_format
 import script_utils
 import standing_rulings
+from markdown_tables import TABLE_SEPARATOR, table_blocks
 
 GLOSSARY_PATHSPEC = ":(icase,glob)**/glossary.md"
 CONTRACT_HEADING = "Domain Language"
@@ -21,9 +22,7 @@ WORD_RULING_LINE = re.compile(
     r"^\s*(?:[-*]\s+)?Word ruling by \S.*? at \d{4}-\d\d-\d\d: "
     r'use `[^`"“”]+`, not `[^`"“”]+`(?:, `[^`"“”]+`)*'
     r"(?: in output)?\s*\.?\s*$")
-TABLE_SEPARATOR = re.compile(r"^\|[\s:|-]+\|?\s*$")
 NONE_LINE = re.compile(r"^\s*(?:[-*]\s+)?None:\s*\S")
-CONTRACT_HEADING_LINE = re.compile(rf"^#{{1,6}}\s+{CONTRACT_HEADING}\s*$")
 
 
 def tracked_glossaries(repo):
@@ -58,22 +57,6 @@ def word_ruling_failures(plan_path):
     return rows
 
 
-def table_blocks(lines):
-    """The tables of `lines`, each a list of its rows (header first), a row being one line that starts with `|`."""
-    blocks = []
-    current = []
-    for line in lines:
-        if line.lstrip().startswith("|"):
-            current.append(line.strip())
-            continue
-        if current:
-            blocks.append(current)
-            current = []
-    if current:
-        blocks.append(current)
-    return blocks
-
-
 def contract_section_has_content(lines, indexes):
     """True when the section lines at `indexes` hold a table with a data row, or a `None: <reason>` line."""
     section = [lines[index] for index in indexes if not lines[index].lstrip().startswith("<!--")]
@@ -88,8 +71,12 @@ def contract_section_has_content(lines, indexes):
 
 def contract_heading_number(plan_lines):
     """The 1-based line of the `## Domain Language` heading, or 1 when the plan has none."""
+    fenced = script_utils.fenced_line_indexes(plan_lines)
     for index, line in enumerate(plan_lines):
-        if CONTRACT_HEADING_LINE.match(line):
+        if index in fenced:
+            continue
+        heading = script_utils.MARKDOWN_HEADING.match(line)
+        if heading and heading.group(2).strip() == CONTRACT_HEADING:
             return index + 1
     return 1
 
@@ -107,4 +94,4 @@ def contract_section_failure(plan_lines, plan_path):
         return None
     number = contract_heading_number(plan_lines)
     return (f"{plan_path}:{number}: the spec needs a `## {CONTRACT_HEADING}` section with a table row per domain "
-            "concept (word, retired words, word in output, contract-bound keys) or a `None: <reason>` line")
+            "concept (Concept, Use, Retired, Output word, Contract-bound keys) or a `None: <reason>` line")

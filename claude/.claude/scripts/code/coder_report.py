@@ -12,9 +12,9 @@ OPEN_QUESTIONS_LINE = re.compile(r"^[ \t>*`_-]*OPEN QUESTIONS[*`_]*:[*`_]*[ \t]*
 ALREADY_APPLIED_MARKER = "ALREADY APPLIED"
 SKIPPED_MARKER = "SKIPPED"
 UNREADABLE_QUOTE_LIMIT = 120
-COVERING_ISSUE = re.compile(
-    r"\b(?:(?:fixed|done|covered|applied|handled|addressed)\s+(?:with|by|in|under)\s+(?:issue\s+|#)"
-    r"|(?:same as|duplicate of)\s+(?:issue\s+|#)?)(\d+)\b", re.IGNORECASE)
+COVERING_FINDING = re.compile(
+    r"\b(?:(?:fixed|done|covered|applied|handled|addressed)\s+(?:with|by|in|under)\s+(?:(?:issue|finding)\s+|#)"
+    r"|(?:same as|duplicate of)\s+(?:(?:issue|finding)\s+|#)?)(\d+)\b", re.IGNORECASE)
 
 
 def open_questions(report):
@@ -57,17 +57,17 @@ def why_by_file(report):
     return grouped
 
 
-def covered_issue(reason, number, issue_count):
+def covered_finding(reason, number, finding_count):
     """The other listed finding a skip reason names as the one that covers it (`fixed with issue <m>`, `same as #<m>`,
     `duplicate of <m>`), or None. A bare mention of a finding is no cover."""
-    for match in COVERING_ISSUE.finditer(reason):
+    for match in COVERING_FINDING.finditer(reason):
         covering = int(match.group(1))
-        if covering != number and 1 <= covering <= issue_count:
+        if covering != number and 1 <= covering <= finding_count:
             return covering
     return None
 
 
-def issue_marker_lines(report, word, issue_count):
+def finding_marker_lines(report, word, finding_count):
     """Finding number -> the first `<word> <n>: ...` line of the report that names it, for numbers that name a listed
     finding. `word` is the marker's words (`SKIPPED`, `ALREADY APPLIED`); a `SKIPPED small <n>` line is no match."""
     pattern = re.compile(rf"\s*[-*]?\s*(?:\*\*|`)?{re.escape(word)} (\d+)(?:\*\*|`)?:")
@@ -77,24 +77,24 @@ def issue_marker_lines(report, word, issue_count):
         if not match:
             continue
         number = int(match.group(1))
-        if 1 <= number <= issue_count:
+        if 1 <= number <= finding_count:
             lines.setdefault(number, line.strip())
     return lines
 
 
-def already_applied_issues(report, issue_count):
+def already_applied_findings(report, finding_count):
     """Finding number -> the coder's `ALREADY APPLIED <n>: <where>` line, for the findings the coder reported as already
     in the tree, for numbers that name a listed finding."""
-    return issue_marker_lines(report, ALREADY_APPLIED_MARKER, issue_count)
+    return finding_marker_lines(report, ALREADY_APPLIED_MARKER, finding_count)
 
 
-def skipped_issues(report, issue_count):
+def skipped_findings(report, finding_count):
     """Finding number -> the coder's `SKIPPED <n>: <reason>` line, for numbers that name a listed finding. A `SKIPPED
     small <n>` line is a small item's, never a finding's. A finding whose reason names another listed finding as the one
     that covers it is fixed, so it is no skip, when its chain of covering findings ends at a finding the coder did not
     skip (see cover_chain_ends_fixed)."""
-    skips = issue_marker_lines(report, SKIPPED_MARKER, issue_count)
-    coverings = {number: covered_issue(line.split(":", 1)[1], number, issue_count)
+    skips = finding_marker_lines(report, SKIPPED_MARKER, finding_count)
+    coverings = {number: covered_finding(line.split(":", 1)[1], number, finding_count)
                  for number, line in skips.items()}
     fixed = [number for number, covering in coverings.items()
              if covering is not None and cover_chain_ends_fixed(covering, skips, coverings)]

@@ -863,7 +863,7 @@ class LaneStatusTest(unittest.TestCase):
         self.assertRegex(finished.stdout, r"^odd: branch-odd, git failed \(.+\), reports_to -\n$")
         self.assertNotIn("no origin/HEAD", finished.stdout)
 
-    def test_git_failure_of_an_orchestrator_lane_ends_with_orchestrator_gone(self):
+    def test_git_failure_of_an_orchestrating_session_lane_ends_with_orchestrating_session_gone(self):
         self.git_fixture()
         self.git_lane("odd", "boss", orchestrator="sid-a")
         self.register_session("alpha", "sid-a", pid=10**30)
@@ -988,7 +988,7 @@ class LaneStatusTest(unittest.TestCase):
 
         self.assertEqual("one: branch-one, merged, 0 dirty, owner alpha (live)", self.git_line_of("one"))
 
-    def test_a_gone_owner_is_printed_as_orchestrator_gone(self):
+    def test_a_gone_owner_is_printed_as_orchestrating_session_gone(self):
         self.git_fixture()
         self.git_lane("one", "alpha", orchestrator="sid-a")
         self.register_session("alpha", "sid-a", pid=10**30)

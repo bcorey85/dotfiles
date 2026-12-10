@@ -74,7 +74,7 @@ REVIEW_WAIT_SECONDS = 3 * 3600
 PACKET_BEGIN = "-----BEGIN PACKET-----"
 PACKET_END = "-----END PACKET-----"
 LISTED_FINDINGS = ("fixed", "skipped", "advisory", "rejected")
-QUESTIONS_FILE = "coder-asks.json"
+ASKS_FILE = "coder-asks.json"
 QUESTION_SETTLED = "settled"
 QUESTION_FOR_USER = "user"
 RULER_TOOLS = "Read,Glob,Grep"
@@ -395,7 +395,7 @@ def rule_questions(repo, plan, questions, model=None, timeout=RULER_TIMEOUT_SECO
 
 
 def saved_question_rulings(folder):
-    saved = read_json(pathlib.Path(folder) / QUESTIONS_FILE)
+    saved = read_json(pathlib.Path(folder) / ASKS_FILE)
     return saved if isinstance(saved, list) else []
 
 
@@ -409,7 +409,7 @@ def unruled_questions(folder, agent_id, questions):
 def save_question_rulings(folder, agent_id, rulings):
     saved = saved_question_rulings(folder)
     saved += [{"agent_id": agent_id, **ruling} for ruling in rulings]
-    script_utils.write_json_atomically(pathlib.Path(folder) / QUESTIONS_FILE, saved)
+    script_utils.write_json_atomically(pathlib.Path(folder) / ASKS_FILE, saved)
 
 
 def question_ruling_lines(rulings):
@@ -418,7 +418,7 @@ def question_ruling_lines(rulings):
     for_user = [r for r in rulings if r["ruling"] == QUESTION_FOR_USER]
     lines = []
     if settled:
-        lines.append(f"CODER ASKS SETTLED ({QUESTIONS_FILE}):")
+        lines.append(f"CODER ASKS SETTLED ({ASKS_FILE}):")
         lines += [f"- {r['question']} — {r['answer']} ({r['source']})" for r in settled]
     if for_user:
         lines.append("CODER ASKS FOR THE USER:")

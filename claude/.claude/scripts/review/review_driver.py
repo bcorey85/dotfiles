@@ -78,7 +78,7 @@ def run_core(*args):
 
 def skipped_fixes(report, fixes):
     """Finding id -> the coder's reason, for each finding its report marks SKIPPED and is not covered by another."""
-    skips = coder_report.skipped_issues(report, len(fixes))
+    skips = coder_report.skipped_findings(report, len(fixes))
     return {fixes[number - 1]["id"]: line for number, line in skips.items()}
 
 

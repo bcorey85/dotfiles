@@ -1,10 +1,13 @@
 """Static checks of the merge gate, including what stops before a suite or push."""
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
 import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from gh_stub import GREEN, listing, run_entry
 from merge_gate_test_support import (

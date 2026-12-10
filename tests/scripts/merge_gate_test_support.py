@@ -76,8 +76,8 @@ def write(folder, name, text):
 
 
 def build_seed(seed):
-    """The repo every test starts from: the scripts folder under test, the change-file hook, the settings file, a CI
-    workflow, a sidecar with one anchored file, a note folder and a suite that touches a marker."""
+    """The seed repository cloned by MergeGateFixture: the scripts folder under test, the change-file hook, the settings
+    file, a CI workflow, a sidecar with one anchored file, a note folder and a suite that touches a marker."""
     seed.mkdir()
     git(seed, "init", "-q", "-b", "master")
     shutil.copytree(SCRIPTS_SOURCE, seed / SCRIPTS_RELATIVE, ignore=shutil.ignore_patterns("__pycache__"))

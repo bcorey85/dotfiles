@@ -10,6 +10,8 @@ import sys
 import unittest
 import unittest.mock
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
 from gh_stub import CANCELLED, FAILED, GREEN, PENDING, listing, run_entry
 from merge_gate_test_support import (
     GATE_RELATIVE,

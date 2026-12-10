@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-worktree", "script/herdr-lane-resume", "script/lane-status", "script/lanes"]
 evidence: ["test"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrWorktreeTest::test_a_lane_started_by_a_and_reowned_to_b_lists_b_as_its_live_owner"
+test: "tests/scripts/test_herdr_worktree_lane_start.py::HerdrWorktreeLaneStartTest::test_a_lane_started_by_a_and_reowned_to_b_lists_b_as_its_live_owner"
 asked: ""
 proof: []
 unmeasured: ""

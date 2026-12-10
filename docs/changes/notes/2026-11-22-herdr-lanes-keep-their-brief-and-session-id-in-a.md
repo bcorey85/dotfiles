@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-worktree", "script/herdr-worktree-watch", "script/herdr-phase-change", "script/session-pane"]
 evidence: ["tests", "review rounds", "probe lane"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrWorktreeTest::test_a_fork_writes_a_lane_entry_with_the_brief_worktree_branch_and_sender_before_the_session_id_is_known"
+test: "tests/scripts/test_herdr_worktree_lane_start.py::HerdrWorktreeLaneStartTest::test_a_fork_writes_a_lane_entry_with_the_brief_worktree_branch_and_sender_before_the_session_id_is_known"
 asked: ""
 proof: []
 unmeasured: "No intake number counts lanes recovered from the file yet: a later phase reads the entry on resume."

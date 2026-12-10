@@ -25,6 +25,7 @@ sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib", "review"
 import domain_language
 import expected_red
 import full_check
+import full_check_base
 import plan_format
 import reuse_searches
 import script_utils
@@ -93,9 +94,8 @@ def check_plan(plan_lines, plan, plan_path, final):
         print(row)
     criteria_failure = None
     if final:
-        if not quality_check:
-            print(f"{plan_path}: warning: no full check resolves in {repo_dir}. Before starting /code, record a "
-                  "verification route the review gate accepts; scoped checks alone do not earn full-check credit.")
+        if not quality_check and not full_check.full_suite_runs_in_ci(repo_dir):
+            print(f"{plan_path}: warning: no full check resolves in {repo_dir}. {full_check_base.NO_CHECK_REMEDY}")
         criteria_failure = print_failure(plan_format.missing_criteria_failure(pathlib.Path(plan_path)))
     return bool(plan["failures"] or manual_failure or verification_failure or red_failure or ac_failures
                 or search_failures or domain_rows or criteria_failure)

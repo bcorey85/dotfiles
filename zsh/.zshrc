@@ -447,3 +447,6 @@ function theme-mode() {
 
 # Added by Antigravity CLI installer
 export PATH="/home/brandon/.local/bin:$PATH"
+
+# Pi
+export PATH="$HOME/.local/bin:$PATH"

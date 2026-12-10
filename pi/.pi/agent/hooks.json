@@ -1,0 +1,70 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/scripts/bash-safety-gate.sh"
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/scripts/gates/git_discipline_gate.py"
+          }
+        ]
+      },
+      {
+        "matcher": "read|grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/scripts/block-credential-read.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "write|edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/scripts/write-edit-safety-gate.sh"
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/scripts/gates/spec_budget_gate.py"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/scripts/gates/calibration_guard.py"
+          }
+        ]
+      },
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/scripts/gates/calibration_guard.py"
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/scripts/gates/calibration_guard.py"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -112,10 +112,12 @@ def resolve_commit(repo, ref):
     return stray_guard.core_git(repo, "rev-parse", ref).strip()
 
 
-def diff_summary(scope):
-    """The files of a `base_scope` result, the untracked ones, the new ones (untracked or added) and the lines added."""
+def diff_summary(scope, repo):
+    """The files of a `base_scope` result, the untracked ones, the new ones (untracked or added), the lines added, and
+    whether `repo` tracks a glossary."""
     return {
         "files": sorted(scope),
+        "glossary": bool(review_loop_plan.domain_sources(repo, None)),
         "new_files": sorted(path for path, entry in scope.items() if entry[1] in ("??", "A")),
         "untracked": sorted(path for path, entry in scope.items() if entry[1] == "??"),
         "added_lines": sum(entry[0] for entry in scope.values()),
@@ -153,6 +155,8 @@ def select_reviewers(summary, round_num=1, scope=None):
     reviewers = [*code_reviewers(summary, round_num), "docs-reviewer"]
     if has_test:
         reviewers.append("test-reviewer")
+    if summary.get("glossary"):
+        reviewers.append("domain-language-reviewer")
     if round_num == 1 and (summary["added_lines"] >= SMELL_MIN_ADDED_LINES or summary["new_files"]):
         reviewers.append("smell-reviewer")
     return reviewers
@@ -332,7 +336,7 @@ def command_start(args):
     repo = os.path.abspath(args.repo)
     base_commit = resolve_commit(repo, args.base)
     scope = review_loop_plan.base_scope(repo, base_commit)
-    summary = diff_summary(scope)
+    summary = diff_summary(scope, repo)
     state = {
         "repo": repo,
         "base_commit": base_commit,
@@ -757,7 +761,7 @@ def command_verify(args):
     new_fp = reviewed_tree.work_tree_fingerprint(repo, base=base_commit)
     changed_since_review = new_fp != state["last_fingerprint"]
     out["changed_since_review"] = changed_since_review
-    summary = diff_summary(review_loop_plan.base_scope(repo, base_commit))
+    summary = diff_summary(review_loop_plan.base_scope(repo, base_commit), repo)
 
     if blocker is None:
         blocker = gutted_blocker(state)

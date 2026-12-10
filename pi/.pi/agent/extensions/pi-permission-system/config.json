@@ -10,8 +10,6 @@
       "sudo *": "deny",
       "*/sudo *": "deny",
       "chmod 777 *": "deny",
-      "gh pr create*": "deny",
-      "gh pr merge*": "deny",
       "git push --force*": "deny",
       "git push * --force*": "deny",
       "git push -f*": "deny",

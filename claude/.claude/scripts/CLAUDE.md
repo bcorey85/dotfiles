@@ -78,6 +78,7 @@ Before you add a parser, rule, status, store or classifier, run `rg` for the fac
 - Whether the live `settings.json` lacks a deny rule that git tracks in dotfiles (`denied_rules`, `missing_rules_report`): `gates/deny_rule_check.py`, run at session start by `gates/calibration_guard.py`.
 - A Stop hook's block output, with the blocked reply in `systemMessage`: `lib/stop_block.py` `block_line`.
 - Exit 2 when a fail-closed gate's import crashes: `lib/import_guard.py` `guard`, which imports nothing of the toolkit.
+- A plan's domain-language format (the `## Domain Language` section check, the word-ruling line form and check, the glossaries a repo tracks): `lib/domain_language.py`; Markdown table blocks: `lib/markdown_tables.py`.
 
 ## Data between steps
 

@@ -5,6 +5,7 @@ import pathlib
 from collections import Counter
 
 import change_removal
+import domain_language
 import fix_churn
 import harness_call
 import numstat
@@ -18,7 +19,6 @@ import worktree_snapshot
 from coder_report import SKIPPED_MARKER
 
 LENS_SPLIT_MIN_LINES = 10
-GLOSSARY_PATHSPEC = ":(icase,glob)**/glossary.md"
 LENS_A = ("Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open; "
           "stale async results arriving late; cache invalidation after writes. Trace each changed handler through "
           "every state it can be entered from.")
@@ -493,8 +493,7 @@ def domain_sources(repo, plan):
     """The files a ruler reads before it hands a coder's question to the user: every glossary the repo tracks, then the
     plan and, when the plan has a folder of its own under the plans directory, the criteria, ticket and decision log
     in it that exist. `plan` is absolute or repo-relative; a plan outside the repo is listed by absolute path, alone."""
-    listing = script_utils.git_output(repo, "ls-files", "-z", "--", GLOSSARY_PATHSPEC) or ""
-    sources = [path for path in listing.split("\0") if path]
+    sources = domain_language.tracked_glossaries(repo)
     if not plan:
         return sources
     repo_root = pathlib.Path(repo).resolve()

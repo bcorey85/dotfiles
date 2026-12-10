@@ -170,7 +170,7 @@ Then verify, in this order:
    put every file of the pass back from `<pre-pass tree>` and end the loop: reason `fix_removed_guard`. When the passes together removed half or more
    of the lines the change added, end the loop: reason `fix_gutted_change`.
 4. **Targeted check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log'
-   --targeted --base <base>`, plus `--plan '<plan>' --phase <N>` when both exist. A `setup fault` ends the loop:
+   --targeted --base <base>`, plus `--plan '<plan>' --phase <N>` when both exist. Exit 2 ends the loop:
    reason `check_setup_fault`. On any other nonzero exit, dispatch the coder with `The check command fails. Fix
    the cause. Its whole output is in <log>.` and the result lines, then verify again. After two failing targeted
    checks in a row, end the loop: reason `check_still_failing`.

@@ -29,7 +29,6 @@ from typing import NamedTuple
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS_DIR / "lib"), str(SCRIPTS_DIR / "code")]
-import check_scope
 import gate_env
 import memory_cap_scope
 import plan_format
@@ -236,7 +235,7 @@ def dry_run(plan_path, repo_dir, skipped, timeout, *, scoped_only=False):
             print(f"CHECK {label} SKIPPED {command}")
             continue
 
-        if scoped_only and check_scope.runs_whole_check(command, str(repo_dir)):
+        if scoped_only and memory_cap_scope.whole_verification_command(command, str(repo_dir)):
             print(f"CHECK {label} DEFERRED_FULL {command}")
             continue
 

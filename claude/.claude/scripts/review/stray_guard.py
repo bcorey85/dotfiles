@@ -218,7 +218,8 @@ def put_back_strays(state, state_path, strays, check_log, pass_tree):
         put_back_paths(repo, accepted, strays)
         check_result = run_check_cmd(repo, state["check_cmd"], state["round"], check_log)
         tested = full_check_receipt.run_tested_tree(repo, run_id_before)
-    if check_result is not None and check_result["exit_code"] == 0 and tested is not False:
+    test_evidence = tested if state.get("review_scope") else tested is not False
+    if check_result is not None and check_result["exit_code"] == 0 and test_evidence:
         return check_result, stray_diff, [], None
     touched, diff_path = put_back_pass(state, state_path, pass_tree)
     return check_result, None, touched, diff_path

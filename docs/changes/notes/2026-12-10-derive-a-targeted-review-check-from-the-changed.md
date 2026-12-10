@@ -18,7 +18,7 @@ Coding and review rounds use `full_check.py --targeted --base <commit>` to run c
 
 ## Evidence
 
-A local CLI run on the diff containing the three split git-discipline test files ran only those files: 142 tests passed with no full-check receipt. The publication regression exercises the same receipt boundary. A plan-verifier CLI replay reported `DEFERRED_FULL` for a whole `vitest run` and ran the following scoped check.
+The publication regression runs a test selected from a committed diff and verifies that no full-check receipt appears. A plan-verifier CLI replay reported `DEFERRED_FULL` for the repo's `bash tests/run.sh` command and ran the following scoped check. The targeted CLI returns nonzero when a check times out.
 
 ## Result
 

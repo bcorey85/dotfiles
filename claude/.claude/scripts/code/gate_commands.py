@@ -11,6 +11,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / "lib"), str(SCRIPTS_DIR / "code")]
 import check_scope
 import gate_env
+import memory_cap_scope
 import plan_format
 import pytest_config
 import script_utils
@@ -535,7 +536,7 @@ def derive_gate_commands(repo_dir, phase_section, env=None):
     return derive_gate_commands_for(repo_dir, paths, listed, env)
 
 
-def derive_gate_commands_for(repo_dir, paths, listed, env=None):
+def derive_gate_commands_for(repo_dir, paths, listed, env=None, *, include_changed_tests=False):
     # The gate commands for the named `paths` and the phase's `listed` commands, by the rules of derive_gate_commands.
     by_package = {}
     for path in paths:
@@ -545,9 +546,9 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None):
 
     listed_tests = [command for command in listed if takes_listed_test_command(command, repo_dir)]
     listed_families = set().union(*(test_command_families(command) for command in listed_tests))
-    derives_js_tests = not listed_families & {"js", UNKNOWN_FAMILY}
-    derives_python_tests = not listed_families & {"python", UNKNOWN_FAMILY}
-    derives_cargo_tests = not listed_families & {"cargo", UNKNOWN_FAMILY}
+    derives_js_tests = include_changed_tests or not listed_families & {"js", UNKNOWN_FAMILY}
+    derives_python_tests = include_changed_tests or not listed_families & {"python", UNKNOWN_FAMILY}
+    derives_cargo_tests = include_changed_tests or not listed_families & {"cargo", UNKNOWN_FAMILY}
 
     commands = []
     for package_dir, package_paths in by_package.items():
@@ -555,7 +556,9 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None):
     listed_cargo = [command for command in listed if runs_cargo(command)
                     and not check_scope.runs_whole_check(command, str(repo_dir))]
     lists_clippy = any(check_scope.runs_cargo_clippy(command) for command in listed_cargo)
-    if not listed_cargo:
+    if include_changed_tests:
+        commands += list(dict.fromkeys([*cargo_commands(repo_dir, paths, True), *listed_cargo]))
+    elif not listed_cargo:
         commands += cargo_commands(repo_dir, paths, derives_cargo_tests)
     elif lists_clippy:
         commands += listed_cargo
@@ -585,7 +588,9 @@ def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
         return derive_gate_commands(repo_dir, phase_section, env), has_section
     tests = [path for path in plan_format.named_paths(phase_section, repo_dir) if is_runnable_test_file(path)]
     covered_paths = list(dict.fromkeys([*paths, *tests]))
-    return derive_gate_commands_for(repo_dir, covered_paths, listed_commands(repo_dir, phase_section), env), has_section
+    commands = derive_gate_commands_for(repo_dir, covered_paths, listed_commands(repo_dir, phase_section), env,
+                                        include_changed_tests=True)
+    return commands, has_section
 
 
 def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
@@ -595,7 +600,7 @@ def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
     paths = script_utils.changed_files(repo_dir, base)
     commands, _ = plan_gate_commands(repo_dir, plan, phase, env, paths=paths)
     commands = filter(None, (fill_files(command, str(repo_dir), base=base) for command in commands))
-    return [command for command in commands if not check_scope.runs_whole_check(command, str(repo_dir))]
+    return [command for command in commands if not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
 
 
 

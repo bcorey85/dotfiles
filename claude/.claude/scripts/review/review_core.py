@@ -608,7 +608,8 @@ def check_final_tree(state):
     if check_result is not None:
         state["checks"].append(check_result)
         if state.get("review_scope") and check_result["exit_code"] != 0:
-            stop(state, CHECK_STILL_FAILING, check_result["tail"])
+            reason = CHECK_SETUP_FAULT if check_result["exit_code"] == 2 else CHECK_STILL_FAILING
+            stop(state, reason, check_result["tail"])
 
 
 def unrunnable_check_result(repo, run_id_before):
@@ -698,6 +699,8 @@ def settle_fixes(state, skips):
 def failed_check_step(state, check_result, unrunnable):
     """The next action after a failing check: a stop naming the result when the check could not run, else a fix pass
     for it."""
+    if state.get("review_scope") and check_result["exit_code"] == 2:
+        unrunnable = check_result["tail"] or "targeted check setup failed"
     if not unrunnable:
         return record_check_failure(state, check_result)
     stop(state, CHECK_SETUP_FAULT, f"the check could not run, so no fix pass can make it pass: {unrunnable}")

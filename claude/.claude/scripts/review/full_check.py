@@ -606,8 +606,8 @@ def run_targeted(args, parser):
     try:
         env = gate_env.repo_check_env(repo, args.plan)
         commands = gate_commands.changed_gate_commands(repo, base, args.plan or gate_commands.NO_PLAN, args.phase, env)
-    except OSError as error:
         commands, left_out = targeted_phase_steps(repo, commands, args.plan, args.phase)
+    except OSError as error:
         parser.error(str(error))
     if not commands:
         print("targeted check: not run (no changed-path test or lint command resolved)")
@@ -617,7 +617,10 @@ def run_targeted(args, parser):
     command = " && ".join(f"( {step} )" for step in commands)
     result, tail, details = run(repo, command, args.log, args.timeout, env=env, base=base, targeted=True)
     print_result(result, details, left_out, command=command, label="targeted check")
-    if is_failure(result) or is_unverified(result) or is_setup_fault_result(result):
+    if is_setup_fault_result(result) or is_environment_gap_result(result):
+        print(tail)
+        return 2
+    if is_failure(result) or is_unverified(result) or result == NOT_RUN_TIMEOUT:
         print(tail)
         return 1
     return 0

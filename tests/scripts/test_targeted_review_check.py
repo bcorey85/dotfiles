@@ -23,13 +23,16 @@ class TargetedReviewCheckTest(unittest.TestCase):
         tests = repo / "tests"
         (tests / "scripts").mkdir(parents=True)
         (tests / "scripts/test_changed.py").touch()
+        subprocess.run(["git", "-C", str(repo), "add", "tests/scripts/test_changed.py"], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                        "-m", "changed test"], check=True)
         (tests / "parallel_tests.py").write_text(
             "import sys\nassert sys.argv[1:] == ['test_changed.py']\nprint('1 tests in 1 files, 0 failed')\n"
         )
         (repo / "CLAUDE.md").write_text("Quality check: `exit 91`\n")
         completed = subprocess.run(
             [sys.executable, str(SCRIPT), str(repo), "--targeted",
-             "--base", "HEAD", "--log", str(repo / ".git/targeted.log")],
+             "--base", "HEAD^", "--log", str(repo / ".git/targeted.log")],
             capture_output=True, text=True, check=False, timeout=30,
         )
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)

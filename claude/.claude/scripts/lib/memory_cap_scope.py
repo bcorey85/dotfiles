@@ -441,6 +441,13 @@ def foreground_full_suite(command):
 
 
 # Wrappers that run the next program in the folder the shell is in.
+def whole_verification_command(command, start_dir):
+    """Recognize repo verification wrappers as well as ordinary whole-check commands."""
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    return check_scope.runs_whole_check(command, start_dir) or foreground_full_suite(command)
+
+
 STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",
                               "setsid", "detach", "ionice", "unbuffer", "taskset", "nocorrect", "noglob", "-"})
 # The systemd-run flags (options with no value) a scope may carry and still run the program in the shell's folder.

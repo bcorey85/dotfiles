@@ -51,7 +51,7 @@ VERDICT_SCHEMA = {
                     "item": {"type": "string"},
                     "verdict": {"enum": list(VERDICTS)},
                     "file": {"type": "string"},
-                    "line": {"type": ["integer", "string"]},
+                    "line": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
                     "evidence": {"type": "string"},
                     "signoff": {"type": "string"},
                     LEVEL_KEY: {"enum": list(LEVELS)},

@@ -572,8 +572,8 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None):
 
 def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
     # Returns (commands, has_section): the gate commands of one plan phase, or of the whole plan when it has no entry
-    # for the phase, and whether the plan has that entry. With no plan (`-`) there are no files to read, so there are
-    # no commands.
+    # for the phase, and whether the plan has that entry. Explicit paths replace the plan's named paths; with
+    # no plan (`-`), only those paths are used.
     if plan == NO_PLAN:
         return derive_gate_commands_for(repo_dir, paths or (), [], env), False
 
@@ -583,7 +583,9 @@ def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
     phase_section = section if has_section else "\n".join(plan_lines)
     if paths is None:
         return derive_gate_commands(repo_dir, phase_section, env), has_section
-    return derive_gate_commands_for(repo_dir, paths, listed_commands(repo_dir, phase_section), env), has_section
+    tests = [path for path in plan_format.named_paths(phase_section, repo_dir) if is_runnable_test_file(path)]
+    covered_paths = list(dict.fromkeys([*paths, *tests]))
+    return derive_gate_commands_for(repo_dir, covered_paths, listed_commands(repo_dir, phase_section), env), has_section
 
 
 def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):

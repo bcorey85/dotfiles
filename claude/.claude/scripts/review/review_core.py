@@ -571,9 +571,11 @@ def restore_deleted_untracked(repo, snapshot, fix_targets):
 
 
 def final_check_needed(state):
-    """True when the ending has a check command and no receipt valid for the tree."""
+    """True when a scoped check is due or the unscoped ending still needs a full receipt."""
     if not state.get("check_cmd"):
         return False
+    if state.get("review_scope"):
+        return True
     return full_check_receipt.receipt_problem(state["repo"], accepts_skipped=True) is not None
 
 
@@ -581,25 +583,32 @@ def command_check_final(args):
     """Runs the final check `rule` marked due, then clears the mark. The driver calls it on --resume: a ruling call
     is a short foreground command and must not run a suite."""
     state = load_state(args.state)
+    replace_check = args.check is not None and state.get("review_scope") and args.check != state.get("check_cmd")
+    if replace_check:
+        state["check_cmd"] = args.check
     if state.get("final_check_due") or state.get("rejected_pending_resume"):
         if state.get("final_check_due"):
             check_final_tree(state)
         state["final_check_due"] = False
         state["rejected_pending_resume"] = False
         save_and_log(args.state, state)
+    elif replace_check:
+        save_state(args.state, state)
     print(json.dumps({"next": next_action(state)}, indent=2))
     return 0
 
 
 def check_final_tree(state):
     """Runs the check command once at an ending no verify pass checked (zero findings, every ask rejected), so a
-    full_check.py check leaves the receipt the credit needs. A receipt already valid for the tree, or no check
-    command, runs nothing. The result never changes the ending: credit is refused when no valid receipt results."""
+    scoped check verifies that tree, or an unscoped run leaves the full receipt its credit needs. A failing scoped
+    check blocks the ending; an unscoped run's credit is refused when it leaves no valid full receipt."""
     if not final_check_needed(state):
         return
     check_result = stray_guard.run_check_cmd(state["repo"], state.get("check_cmd"), state["round"])
     if check_result is not None:
         state["checks"].append(check_result)
+        if state.get("review_scope") and check_result["exit_code"] != 0:
+            stop(state, CHECK_STILL_FAILING, check_result["tail"])
 
 
 def unrunnable_check_result(repo, run_id_before):
@@ -854,6 +863,7 @@ def main(argv=None):
     p_verify.set_defaults(func=command_verify)
 
     p_final = sub.add_parser("check-final", help="run the final check a rule marked due, then clear the mark")
+    p_final.add_argument("--check", help="replace the check command of a scoped run on resume")
     p_final.add_argument("--state", required=True)
     p_final.set_defaults(func=command_check_final)
 

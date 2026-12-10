@@ -55,7 +55,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    - If the phase's Phase Status line carries `— gate:` and the task text holds no release (who sent it, when, and what it released), STOP: name the gate condition and the release it needs (who, when, what it releases). If the task text holds the release, put the line `Gate evidence: <who>, <when>: <what was released, in your own words>` and `The caller released this phase's gate with the evidence above. Proceed with the phase; do not ask for the release again.` at the top of the coder's prompt.
    - Dispatch the coder for that one phase only, with the phase's Automated Verification gate in its instructions. Re-read the phase's Phase Status line first: its `(risk: …)` tag fills block B's Risk line.
-   - Before the phase ends, check that the phase's `#### Automated Verification` commands passed: the review loop's full check is the full suite, and the coder gate runs the phase's other listed commands; its `#### Manual Verification` items go on the deferred list for `/close-branch`. A phase with no Success Criteria is a plan defect; say so before advancing. A prohibition criterion (`git grep <pattern>` returns zero hits) is yours to run with Bash after the review loop ends done and log; on a real hit, dispatch a coder to set the phase's Phase Status line back to `- [ ]`, then STOP naming the hit:
+   - Before the phase ends, check that its scoped `#### Automated Verification` commands passed. Leave whole-suite and `#### Manual Verification` items to `/close-branch`. A phase with no Success Criteria is a plan defect; say so before advancing. A prohibition criterion (`git grep <pattern>` returns zero hits) is yours to run with Bash after the review loop ends done and log; on a real hit, dispatch a coder to set the phase's Phase Status line back to `- [ ]`, then STOP naming the hit:
 
      ```bash
      bash ~/.claude/scripts/telemetry/log-scan repo=<basename> scan=prohibition \
@@ -131,7 +131,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    c. **Hand-back gate.** Run `python3 ~/.claude/scripts/code/coder_gate.py finish`. On exit 1, SendMessage the coder its output, wait for its report, and run `finish` again.
 
-   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. Its lane is `eng-spec` for an eng-spec plan, else `code`. When the user ruled that a CI run is the test gate, name that run as its CI gate. Make no edit in the repo until it ends.
+   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. Its lane is `eng-spec` for an eng-spec plan, else `code`. Make no edit in the repo until it ends.
 
    e. **Route its result.**
       - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.

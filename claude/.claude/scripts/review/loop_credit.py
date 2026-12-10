@@ -28,6 +28,7 @@ CREDITED_REASONS = (
     review_core.MAX_ROUNDS_REACHED,
 )
 CREDIT_RECORDED = "recorded"
+CLOSE_CHECK_REQUIRED = "reserved for /close-branch"
 NO_WRITE_TEXT = "no credit was recorded: no default base ref, or the tree could not be fingerprinted"
 
 

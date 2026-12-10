@@ -29,6 +29,7 @@ from typing import NamedTuple
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS_DIR / "lib"), str(SCRIPTS_DIR / "code")]
+import check_scope
 import gate_env
 import memory_cap_scope
 import plan_format
@@ -210,7 +211,7 @@ def report_result(label, line, command, code_lines, code, output):
     return verdict != "RED" or bool(flags)
 
 
-def dry_run(plan_path, repo_dir, skipped, timeout):
+def dry_run(plan_path, repo_dir, skipped, timeout, *, scoped_only=False):
     """Run the plan's criteria and print the report. Returns the exit code."""
     lines = plan_path.read_text().splitlines()
     needs_answer = False
@@ -235,6 +236,10 @@ def dry_run(plan_path, repo_dir, skipped, timeout):
             print(f"CHECK {label} SKIPPED {command}")
             continue
 
+        if scoped_only and check_scope.runs_whole_check(command, str(repo_dir)):
+            print(f"CHECK {label} DEFERRED_FULL {command}")
+            continue
+
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             print(f"CHECK {label} BROKEN {command}")
@@ -254,10 +259,12 @@ def main(argv):
     parser.add_argument("plan", type=pathlib.Path)
     parser.add_argument("--repo", type=pathlib.Path, default=pathlib.Path.cwd())
     parser.add_argument("--skip", type=int, action="append", default=[])
+    parser.add_argument("--scoped-only", action="store_true",
+                        help="leave whole checks to the close check, without rerunning them")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS,
                         help="total check budget in seconds")
     args = parser.parse_args(argv)
-    return dry_run(args.plan, args.repo, set(args.skip), args.timeout)
+    return dry_run(args.plan, args.repo, set(args.skip), args.timeout, scoped_only=args.scoped_only)
 
 
 if __name__ == "__main__":

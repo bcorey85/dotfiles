@@ -14,20 +14,20 @@ asked: "2026-12-08: Run targeted checks during coding and review; reserve the fu
 
 ## Change
 
-`full_check.py --targeted --base <commit>` uses the existing phase command derivation for changed paths, expands the gate's file placeholders against the same base, and excludes whole-check commands. It does not write a full-check receipt or take a CI substitution.
+Coding and review rounds use `full_check.py --targeted --base <commit>` to run changed-path lint and tests, plus scoped tests named by the phase. It expands the gate's file placeholders against the same base and does not write a full-check receipt. `/close-branch` alone runs the full check after findings and asks settle. The plan verifier reuses that evidence instead of executing a whole suite a second time.
 
 ## Evidence
 
-A local CLI run on the diff containing the three split git-discipline test files ran only those files. All 142 tests passed and the full-check receipt file was still absent after the run.
+A local CLI run on the diff containing the three split git-discipline test files ran only those files: 142 tests passed with no full-check receipt. The publication regression exercises the same receipt boundary. A plan-verifier CLI replay reported `DEFERRED_FULL` for a whole `vitest run` and ran the following scoped check.
 
 ## Result
 
-A review round can check a changed tree without giving that check branch-exit credit. The existing full-check path is unchanged. This mode is not wired to the review skills yet.
+A review round can verify a changed tree without giving that check branch-exit credit. The close check still goes through the existing final-tree and CI receipt checks before credit is awarded.
 
 ## Watch
 
-None until the review loop calls this mode.
+Watch full-check receipts during a coding phase, a review fix round, and branch close. Only the final close check should write one.
 
 ## Back-out
 
-Remove the targeted mode and the changed-path command derivation together.
+Revert the targeted runner, its review routing, and the verifier's scoped mode together.

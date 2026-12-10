@@ -261,7 +261,10 @@ def start_action(
     exit_if_checkout_held(repo)
     if resume and os.path.isfile(state_path):
         format_review_files(repo, state_path)
-        _, step = run_core("check-final", "--state", state_path)
+        resume_args = ["check-final", "--state", state_path]
+        if scope and check_cmd:
+            resume_args += ["--check", check_cmd]
+        _, step = run_core(*resume_args)
         return step["next"]
     start_args = ["start", "--repo", repo, "--base", base_ref, "--state", state_path, "--max-rounds", str(max_rounds)]
     optional = (("--check", check_cmd), ("--notes", notes), ("--plan", plan), ("--phase", phase))
@@ -545,11 +548,13 @@ def start_base(repo, base):
     return "HEAD"
 
 
-def full_check_command(repo, state_path, base, plan, phase, ci_gate):
+def full_check_command(repo, state_path, base, plan, phase, ci_gate, *, targeted=False):
     """The shell command that runs full_check.py for this review. `base` is the folded base, or None when the caller
     gave no --base."""
     log_file = os.path.join(os.path.dirname(state_path), FULL_CHECK_LOG_NAME)
     argv = [sys.executable, FULL_CHECK, repo, "--log", log_file]
+    if targeted:
+        argv.append("--targeted")
     if base:
         argv += ["--base", base]
     if plan and phase:
@@ -585,7 +590,7 @@ def parse_args(argv):
     check_group.add_argument(
         "--full-check",
         action="store_true",
-        help="run full_check.py as the check command, with this run's base, plan and phase",
+        help="run full_check.py (targeted when --scope is set), with this run's base, plan and phase",
     )
     parser.add_argument("--ci-gate", default=None, help="with --full-check: a CI run the user ruled is the test gate")
     notes_group = parser.add_mutually_exclusive_group()
@@ -671,8 +676,14 @@ def main(argv=None):
     except LaunchError as error:
         print(f"review_driver: {error}", file=sys.stderr)
         return 2
+    saved = review_core.load_state(state_path) if resume else {}
+    scope = saved.get("review_scope") if resume else args.scope
     check_cmd = args.check
-    if args.full_check:
+    if args.full_check and scope:
+        check_cmd = full_check_command(repo, state_path, saved.get("base_commit", base),
+                                       saved.get("plan", plan), saved.get("phase_name", args.phase), None,
+                                       targeted=True)
+    elif args.full_check:
         folded_base = base if args.base else None
         check_cmd = full_check_command(repo, state_path, folded_base, plan, args.phase, args.ci_gate)
     opts = {
@@ -698,14 +709,19 @@ def main(argv=None):
         resume=resume,
         findings_path=args.findings,
         lane=args.lane,
-        scope=args.scope,
+        scope=scope,
     )
     reviewed_base = state_base_commit(state_path)
     payload = dict(result)
-    if criteria is not None:
+    if criteria is not None and not scope:
         payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, opts, result)
     review = state_review(state_path)
-    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None, review)
+    if scope:
+        payload["credit"] = loop_credit.CLOSE_CHECK_REQUIRED
+    else:
+        payload["credit"] = record_review_credit(
+            result, repo, reviewed_base, args.harness, criteria is not None, review,
+        )
     print(json.dumps(payload, indent=2))
     return 0
 

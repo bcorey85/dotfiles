@@ -15,7 +15,7 @@ The caller gives you:
 - `<scope>`: `phase` (a /code phase), `standalone` (/review) or `branch-exit` (/close-branch).
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
 - Notes: run notes or caller notes, when any.
-- A CI gate: a CI run the user ruled is the test gate, when the caller names one.
+- Close check: only `/close-branch` enables it. Its optional CI gate is a run the user ruled is the test gate.
 - A lane, for the rows below, when the caller names one.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
 - `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
@@ -146,7 +146,7 @@ If a listed issue turns out to be a false positive on inspection, skip it and re
 
 For each issue you skip, write one line in your report in the form `SKIPPED <n>: <reason>`, where n is the issue's number. When you stop on a PLAN-IMPACT, write that line for each issue you left unapplied.
 
-Run only the tests for the files you changed. Do not run lint suites, the full test suite or other repo-wide checks: the loop runs the full check after your pass.
+Run only tests for the files you changed. The loop runs targeted checks after your pass.
 
 Files in scope: <the round's files plus the files the issues name>
 
@@ -169,18 +169,17 @@ Then verify, in this order:
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
    put every file of the pass back from `<pre-pass tree>` and end the loop: reason `fix_removed_guard`. When the passes together removed half or more
    of the lines the change added, end the loop: reason `fix_gutted_change`.
-4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
-   <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
-   with Bash `run_in_background: true`, and read its output at the exit notice. Its first line is `full check: <result>`. A `failed` result: dispatch the coder again with the
-   one issue `The check command fails. Fix the cause. Its whole output, with the failing files, is in <log>.` plus the
-   lines after the result line, then verify again. After two failing check passes in a row, end the loop:
-   reason `check_still_failing`. A `setup fault` result ends the loop: reason `check_setup_fault`.
+4. **Targeted check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log'
+   --targeted --base <base>`, plus `--plan '<plan>' --phase <N>` when both exist. A `setup fault` ends the loop:
+   reason `check_setup_fault`. On any other nonzero exit, dispatch the coder with `The check command fails. Fix
+   the cause. Its whole output is in <log>.` and the result lines, then verify again. After two failing targeted
+   checks in a row, end the loop: reason `check_still_failing`.
 5. **Round.** Mark each fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When the pass changed
    nothing, end the loop: `all_fixes_skipped` when it skipped every fix, else `no_code_change`. When this was round 2,
    end the loop: reason `max_rounds_reached` (the round-2 fix is checked, never reviewed again). Else start round 2 at
    Step 1.
 
-When no `fix` is open after a review: run the full check (Step 5.4) once on the tree, then go to Step 6. With no ask
+When no `fix` is open after a review: run Step 5.4 on the tree, then go to Step 6. With no ask
 open either, end the loop: reason `no_actionable_findings`.
 
 ## Step 6: asks
@@ -192,9 +191,18 @@ Write each ruling with its reason to `<state>`. Accepted asks become fixes: run 
 even past round 2, then end. Any ask left for the user ends the loop with `action: ask` and the asks listed.
 All asks rejected ends the loop: reason `all_asks_rejected`.
 
-## Step 7 (branch-exit with criteria): plan-verifier
+## Step 7 (close check only): full suite
 
-Only when the loop ended with no blocker. Dispatch ONE `plan-verifier` with this prompt:
+Only after the loop ends done with no blocker and no open finding, run `python3
+~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/close-check.log'`, plus `--ci-gate <run>` when
+the caller names one. Record the result in `<state>`. Run this once, after all fixes and asks settle. On a nonzero
+exit or an unverified result, stop with `failed_check`; do not send it back to a fix round. A resume uses the check
+recorded on the unchanged tree rather than running another suite. Continue to Step 8 or credit after a pass or a
+declared CI deferral; the credit command verifies any required CI.
+
+## Step 8 (close check with criteria): plan-verifier
+
+After the close check, dispatch ONE `plan-verifier` with this prompt:
 
 ```
 scope: branch
@@ -203,9 +211,10 @@ head: <HEAD sha>
 ticket: <criteria label>
 plan: <plan or none>
 diff scope: base <base>; `git diff <base>` covers committed and uncommitted changes
+close check: <result, command and path to close-check.log>
 criteria file ids: <each id of acceptance-criteria.md beside the plan>; one row each, its `item` starting with the id
 run rules:
-- Run each Automated Verification command the plan lists, as written. Beyond those, run only the file of a covering test that the plan's commands do not run. Run no other test and no suite sweep of your own.
+- Beyond the plan's scoped verification, run only the file of a covering test the plan's commands do not run.
 - Outside the plan's own commands, never run a test or command that snapshots, edits, creates or deletes files outside this checkout (the home config folders, sibling repos). A tool reading its own config (git, npm) is fine. A covering test file this forbids is not run: its criterion can still be covered by reading the test; note that it was not run. A Manual Verification item whose command does this is human-only: do not run it.
 - Run every command in the foreground and read its output from the call. Start no background run, and leave no process running when you report. A Manual Verification item that needs a process left running (a server, a watcher) is human-only: do not start it.
 - Delete, move or kill nothing. Create no file yourself: your only write is a Manual Verification checkbox line, and command output you redirect to a file, which goes only under <run folder>. Test runs keep the default TMPDIR: never set TMPDIR.
@@ -232,10 +241,11 @@ A row the writer refuses: fix that row and rerun only it. No lane: write no row.
 
 ## The result
 
-When the loop ends `action: done` with no blocker and no open finding, run `python3
+After a successful close check, if the loop ends `action: done` with no blocker and no open finding, run `python3
 ~/.claude/scripts/review/loop_credit.py record '<repo>' --base <base> --reason <reason>`, plus `--criteria-run` in
 `branch-exit` scope with criteria. It checks the full-check receipt and CI for the final tree and records the credit.
-`credit` is the value of the `credit` key it prints. Any other ending: `credit` is why the loop stopped.
+`credit` is the value of the `credit` key it prints. On a clean ending outside close, report `credit: reserved for
+/close-branch`; on a blocked ending, give the reason the loop stopped.
 
 End with one block the caller routes on:
 
@@ -252,5 +262,5 @@ blocker: <the guard or setup text, or none>
 failed_check: <the last failing check line, or none>
 credit: <recorded, or why not>
 asks: <action ask only: id, file:line, title, detail>
-criteria: <branch-exit with criteria only: result, gaps, deferred, checklist>
+criteria: <close check with criteria only: result, gaps, deferred, checklist>
 ```

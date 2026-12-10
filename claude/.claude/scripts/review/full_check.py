@@ -381,8 +381,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     if exit_code == 0:
         # An exit 0 satisfies the receipt unless the runner's summary reports failures (a swallowed red suite). No
         # summary at all leaves the verdict to the exit code.
-        lint_only = targeted and not check_scope.runs_tests(check_command)
-        result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), in_ci or lint_only)
+        allows_check_only = not check_scope.runs_tests(check_command) if targeted else in_ci
+        result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), allows_check_only)
         return finish(result, result_tail, 0, satisfied=result != FAILED_EXIT_ZERO)
 
     result, failure_lines = failed_run_result(repo, base or DEFAULT_DIFF_BASE, exit_code, output, tail)
@@ -582,6 +582,19 @@ def print_result(result, details, left_out, tree=None, command=None, *, label="f
         print("created by the check: " + ", ".join(details["created"]))
 
 
+def targeted_phase_steps(repo, commands, plan, phase):
+    if not plan:
+        return commands, []
+    lines = (repo / plan).read_text().splitlines()
+    kept, left_out = [], []
+    for command in commands:
+        step, excluded = expected_red.check_for_phase(command, lines, phase)
+        if step:
+            kept.append(step)
+        left_out.extend(entry for entry in excluded if entry not in left_out)
+    return kept, left_out
+
+
 def run_targeted(args, parser):
     """Run only commands derived for changed paths and never write a full-check receipt."""
     import gate_commands
@@ -594,13 +607,16 @@ def run_targeted(args, parser):
         env = gate_env.repo_check_env(repo, args.plan)
         commands = gate_commands.changed_gate_commands(repo, base, args.plan or gate_commands.NO_PLAN, args.phase, env)
     except OSError as error:
+        commands, left_out = targeted_phase_steps(repo, commands, args.plan, args.phase)
         parser.error(str(error))
     if not commands:
         print("targeted check: not run (no changed-path test or lint command resolved)")
+        for entry in left_out:
+            print("expected red: " + expected_red.entry_text(entry))
         return 0
     command = " && ".join(f"( {step} )" for step in commands)
     result, tail, details = run(repo, command, args.log, args.timeout, env=env, base=base, targeted=True)
-    print_result(result, details, (), command=command, label="targeted check")
+    print_result(result, details, left_out, command=command, label="targeted check")
     if is_failure(result) or is_unverified(result) or is_setup_fault_result(result):
         print(tail)
         return 1

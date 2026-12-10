@@ -298,7 +298,7 @@ def set_gate(commands, gate_assignments=()):
     if refused_lines:
         sys.exit("coder-gate: refused. These commands run a whole test suite, lint a whole package or run a build:\n"
                  + "\n".join(refused_lines) + "\nName the test files, test names or lint paths that the phase "
-                 "changes, or use {files} or {tests}. The review loop runs the full check command once, at its end.")
+                 "changes, or use {files} or {tests}. The full check runs at /close-branch.")
 
     try:
         environment = script_utils.environment_from_assignments(gate_assignments)

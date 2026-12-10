@@ -825,7 +825,8 @@ def run_hook():
 
 def run_bash_hook():
     event = json.load(sys.stdin)
-    if event.get("agent_type") != "coder":
+    agent_type = event.get("agent_type")
+    if agent_type not in ("coder", FORK_AGENT_TYPE):
         return
 
     command = str((event.get("tool_input") or {}).get("command", ""))
@@ -834,7 +835,12 @@ def run_bash_hook():
     written_paths = repo_file_writes(command, cwd)
     if written_paths:
         log_bash_deny(cwd, "shell-write-deny")
-        hook_input.emit_decision("deny", SHELL_WRITE_REASON.format(paths=", ".join(written_paths)))
+        paths = ", ".join(written_paths)
+        reason = (f"The code-fork cannot write {paths}. Dispatch a coder and run review before ticking the phase."
+                  if agent_type == FORK_AGENT_TYPE else SHELL_WRITE_REASON.format(paths=paths))
+        hook_input.emit_decision("deny", reason)
+        return
+    if agent_type == FORK_AGENT_TYPE:
         return
 
     reason = whole_package_reason(command, cwd)

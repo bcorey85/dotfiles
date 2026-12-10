@@ -1475,6 +1475,18 @@ class CommandCheckScopeTests(unittest.TestCase):
         self.assertEqual(0, done.returncode)
         self.assertEqual("", done.stderr)
 
+    def test_a_code_fork_cannot_write_a_repo_file_through_bash(self):
+        subprocess.run(["git", "init", "-q", str(self.project)], check=True)
+        environment = {**os.environ, "CLAUDE_TOOLKIT_TELEMETRY": "0"}
+        event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "agent_type": "code-fork",
+                 "cwd": str(self.project), "tool_input": {"command": "printf 'app = 1\\n' > src/app.py"}}
+
+        done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
+                              env=environment, capture_output=True, text=True)
+
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual("deny", json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"])
+
     def test_the_bash_hook_refuses_a_coders_shell_write_into_a_repo_file_and_not_the_main_sessions(self):
         subprocess.run(["git", "init", "-q", str(self.project)], check=True)
         environment = {**os.environ, "CLAUDE_TOOLKIT_TELEMETRY": "0"}

@@ -44,7 +44,7 @@ class ScriptTestsWorkflowTest(unittest.TestCase):
                 tested_scripts.add("scripts/.local/bin/" + name)
         self.assertTrue(tested_scripts, "no test builds a scripts/.local/bin path")
 
-        for event in ("push", "pull_request"):
+        for event in ("push",):
             globs = workflow_path_globs(event)
             self.assertTrue(globs, event + " has no paths list")
             for script in sorted(tested_scripts):

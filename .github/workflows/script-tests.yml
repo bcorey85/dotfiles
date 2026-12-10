@@ -22,24 +22,6 @@ on:
       - "pyrightconfig.json"
       - ".prettierignore"
       - ".github/workflows/script-tests.yml"
-  pull_request:
-    paths:
-      - "claude/.claude/**"
-      - "docs/**"
-      - ".githooks/**"
-      - "install/check-script-links"
-      - "opencode/.config/opencode/agents/**"
-      - "scripts/.local/bin/**"
-      - "scripts/.local/lib/**"
-      - "zsh/.zshrc"
-      - "zsh/.zshenv"
-      - "ripgrep/.config/ripgrep/config"
-      - "systemd/.config/systemd/user/**"
-      - "tests/**"
-      - "ruff.toml"
-      - "pyrightconfig.json"
-      - ".prettierignore"
-      - ".github/workflows/script-tests.yml"
 
 permissions:
   contents: read

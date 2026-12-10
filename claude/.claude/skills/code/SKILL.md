@@ -1,6 +1,6 @@
 ---
 name: code
-description: Dispatch a coder subagent for implementation, then auto-run `/review`. Use for "implement/build/add X" when the task is well-defined or a plan file exists; features needing design decisions go to /eng-spec first. When it hands back, run `python3 ~/.claude/scripts/code/code_relay.py` from the repo root and do what it prints: say the fork's stop word for word and make no other tool call, or run the `To go on:` line it gives. When the user replies, run the stop's `To go on:` line with their reply as its feedback. To cancel a running /code fork, SendMessage it `stop` and wait for its stop; TaskStop the fork only after that stop names every agent it dispatched as stopped. If still up, run `python3 ~/.claude/scripts/code/fork_children.py <code-fork id>` and TaskStop each agent id named (a launch with no id: rerun once it names one), then the code-fork. /code's loop only.
+description: Dispatch a coder subagent for implementation, then auto-run `/review`. Use for "implement/build/add X" when the task is well-defined or a plan file exists; features needing design decisions go to /eng-spec first. When it hands back, read the stop file `<run folder>/stop.md` (`git rev-parse --path-format=absolute --git-path code-phase` names the folder) and say it word for word, making no other tool call. When the user replies, run the stop's `To go on:` line with their reply as its feedback. To cancel a running /code fork, SendMessage it `stop` and wait for its stop; TaskStop the fork only after that stop names every agent it dispatched as stopped. /code's loop only.
 context: fork
 agent: code-fork
 model: sonnet
@@ -23,11 +23,11 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 **Files & stops.** A coder makes every code edit and structural plan edit; use `python3 ~/.claude/scripts/code/plan_edit.py` for a one-line `## Plan Deviations` entry or a `## Phase Status` tick. You write only `<run folder>/stop.md` and `<run folder>/run-notes.txt`. Every STOP writes `<run folder>/stop.md` and ends with `To go on: /code resume <plan path> <your feedback>` (absolute plan path, or `To go on: /code resume <your feedback>` with no plan file). Each decision a stop puts to the user carries its context: what the code does now, what the finding wants changed and why, what changes for behavior or the plan, and your recommendation with its reason. Read the packet's finding text and the diff to write it. A choice listed without that context is not a decision; rule it yourself by the plan, or name what you need to know.
 
-**Run notes.** Text after the plan file or ticket id in the task text (other than `resume` and its feedback) is the run notes. A number right after the plan path picks that phase in place of the first unchecked one. It isn't a run note. Run notes are the text after it. Put the run notes, word for word, under the line `Run notes from the user. They bind this run; the plan stays the spec:` in the prompt of every coder you dispatch for the phase. When there are run notes, after `code_phase.py start ... --new-run` write them, word for word, to `<run folder>/run-notes.txt`.
+**Run notes.** Text after the plan file or ticket id in the task text (other than `resume` and its feedback) is the run notes. A number right after the plan path picks that phase in place of the first unchecked one. It isn't a run note. Run notes are the text after it. Put the run notes, word for word, under the line `Run notes from the user. They bind this run; the plan stays the spec:` in the prompt of every coder you dispatch for the phase. When there are run notes, at the start of a fresh run write them, word for word, to `<run folder>/run-notes.txt`.
 
-**Resume.** When the task text starts with `resume`, an absolute path right after it names the plan, and that plan's git repo is the repo root for the run. The rest is the user's feedback on the last stop; none means go on. Append any feedback, word for word, to `<run folder>/run-notes.txt`: it binds the rest of the run as run notes do. When the feedback rejects a change a finding asked for, a coder also adds it to the plan's constraints as one line naming what is out of scope, the ruling, who and the date: run notes end with the phase, and the plan carries the ruling into later phases. With no path and no `<run folder>/stop.md`, go to step 0. Rebuild where the run stopped from `<run folder>/stop.md`, the plan's `## Phase Status`, `git status --short`, and `<run folder>/review-result.json`. If the last review stopped on `action: "ask"`, apply each ruling with `python3 ~/.claude/scripts/review/review_core.py rule --state <run folder>/review-core-state.json --id <id> --decision <accept|reject> --reason '<reason>'`, then run `python3 ~/.claude/scripts/code/code_phase.py after-coder - -- --resume` and route on what it prints. Otherwise apply the feedback to the stop and go on from the step that stopped. A resume whose feedback changes files runs step 3's `start` with `--resume` before its coder, and step 4's `after-coder` before any stop, unless the diff is empty.
+**Resume.** When the task text starts with `resume`, an absolute path right after it names the plan, and that plan's git repo is the repo root for the run. The rest is the user's feedback on the last stop; none means go on. Append any feedback, word for word, to `<run folder>/run-notes.txt`: it binds the rest of the run as run notes do. When the feedback rejects a change a finding asked for, a coder also adds it to the plan's constraints as one line naming what is out of scope, the ruling, who and the date: run notes end with the phase, and the plan carries the ruling into later phases. With no path and no `<run folder>/stop.md`, go to step 0. Rebuild where the run stopped from `<run folder>/stop.md`, the plan's `## Phase Status`, `git status --short`, `<run folder>/phase-base` and `<run folder>/review-loop.md`. If the last review stopped on `action: ask`, apply each ruling to its ask in `<run folder>/review-loop.md` (accept: it becomes a fix; reject: it stays as is), then go on at `~/.claude/skills/_shared/review-loop.md` Step 6 with the rulings made. Otherwise apply the feedback to the stop and go on from the step that stopped. A resume whose feedback changes files dispatches its coder, then runs step 4's review before any stop, unless the diff is empty.
 
-**Plan impacts never stop the run, except a `PLAN-IMPACT-STOP:` line from `code_phase.py`, which stops it.** Each plan-impact record `code_phase.py` prints for a coder goes on the phase-end list. At the phase end, before the phase-end block:
+**Plan impacts never stop the run, except a coder that still gives no plan impact in the fixed form after one ask (step 4), which stops it.** Each plan-impact record a coder reports goes on the phase-end list. At the phase end, before the phase-end block:
 
 - A record whose `cause` is `toolkit` is never adopted: the phase ends on a STOP quoting its `found` and `changes` for the main session to fix the toolkit, and no deviation is written.
 - A record whose `acceptance_criteria` is `none` is adopted with no question: run `python3 ~/.claude/scripts/code/plan_edit.py deviation <plan> "<line>"` to add it under `## Plan Deviations` (creating the section if absent), and dispatch a coder only if the plan body itself also changes. When a deviation appends a recovery sub-phase (e.g. `Phase 5b`, `6b`) or supersedes an earlier phase, the recovery phase's coder must delete every symbol, helper, and test made unreachable by the superseded phase, and the recovery phase never skips step 4's review.
@@ -53,9 +53,9 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
        stage=code-phase exit=0 candidates=1 confirmed=1 note="<what was missing>"
      ```
 
-   - If the phase's Phase Status line carries `— gate:` and the task text holds no release (who sent it, when, and what it released), STOP: name the gate condition and the release it needs (who, when, what it releases). If the task text holds the release, pass `--gate-evidence` to step 3's `start`.
+   - If the phase's Phase Status line carries `— gate:` and the task text holds no release (who sent it, when, and what it released), STOP: name the gate condition and the release it needs (who, when, what it releases). If the task text holds the release, put the line `Gate evidence: <who>, <when>: <what was released, in your own words>` and `The caller released this phase's gate with the evidence above. Proceed with the phase; do not ask for the release again.` at the top of the coder's prompt.
    - Dispatch the coder for that one phase only, with the phase's Automated Verification gate in its instructions. Re-read the phase's Phase Status line first: its `(risk: …)` tag fills block B's Risk line.
-   - Before the phase ends, check that the phase's `#### Automated Verification` commands passed: the review loop's execution gate is the full suite, and the coder gate runs the phase's other listed commands; its `#### Manual Verification` items go on the deferred list for `/close-branch`. A phase with no Success Criteria is a plan defect; say so before advancing. A prohibition criterion (`git grep <pattern>` returns zero hits) is yours to run with Bash after `TICKED:` and log; on a real hit, dispatch a coder to set the phase's Phase Status line back to `- [ ]`, then STOP naming the hit:
+   - Before the phase ends, check that the phase's `#### Automated Verification` commands passed: the review loop's full check is the full suite, and the coder gate runs the phase's other listed commands; its `#### Manual Verification` items go on the deferred list for `/close-branch`. A phase with no Success Criteria is a plan defect; say so before advancing. A prohibition criterion (`git grep <pattern>` returns zero hits) is yours to run with Bash after the review loop ends done and log; on a real hit, dispatch a coder to set the phase's Phase Status line back to `- [ ]`, then STOP naming the hit:
 
      ```bash
      bash ~/.claude/scripts/telemetry/log-scan repo=<basename> scan=prohibition \
@@ -67,40 +67,80 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    **The run never commits and never starts the next phase by itself.** Every phase end stops for the user's read. Blocks B and C name the commit subject for the user's commit after reading and staging: `Commit subject: <subject>`. The subject is the phase's `Commit` line in the plan when it has one, else `<ticket id>: Phase <N>: <phase title>`, with no prefix when there is no ticket id.
 
-3. **Dispatch the coder**: one `coder` subagent for the whole phase, whatever layers it touches. Two coders in parallel only for two deliverables that share no contract, type, or file, split by deliverable. Name the phase ("implement Phase N of `<plan-path>`") and tell the coder to read it phase-scoped. The coder writes the phase's tests. If the task turns out architectural, have the coder report back and recommend `/eng-spec`.
+3. **Dispatch the coder**: one `coder` subagent for the whole phase, whatever layers it touches. Two coders in parallel only for two deliverables that share no contract, type, or file, split by deliverable. The coder writes the phase's tests. If the task turns out architectural, have the coder report back and recommend `/eng-spec`.
 
-   Before the dispatch, run from the repo root:
+   Before the dispatch, from the repo root:
 
-   ```bash
-   python3 ~/.claude/scripts/code/code_phase.py start <plan> <N> [--new-run | --resume] [--gate-evidence "<who>, <when>: <what was released, in your own words>"]
+   - Make `<run folder>` with `mkdir -p`. On a fresh run (not a resume), run `python3 ~/.claude/scripts/code/coder_gate.py clear`.
+   - Record the phase base: run `python3 ~/.claude/scripts/code/phase_start.py` with `--new-run` for the first phase of a fresh run, `--resume` for a resume that goes on with the phase that stopped, and no flag for every other phase start. Write the sha it prints to `<run folder>/phase-base`. On a non-zero exit, STOP with its output.
+   - Set the hand-back gate: run `python3 ~/.claude/scripts/code/gate_commands.py <plan> <N>` (skip with no plan file). When it prints commands, run `python3 ~/.claude/scripts/code/coder_gate.py set <each command, quoted>`. On a non-zero exit from either, STOP with its output.
+   - Find the phase's line range: `rg -n '^## ' <plan>`.
+
+   The coder's prompt, in this order:
+
+   ```
+   Implement Phase <N> of <plan>. Read it phase-scoped.
+   Paths are relative to <repo root>.
+
+   Plan text to read:
+   - <plan> lines <a>-<b> (Phase <N>)
+   - <plan> lines <a>-<b> (<each section before the first phase that the phase text names>, cited by the phase)
+   - <plan> lines <a>-<b> (<each other phase the phase text cites>, cited by Phase <N>)
+   - <plan> lines <a>-<b> (Testing Strategy)          (when the plan has one)
+   - <plan folder>/acceptance-criteria.md (the requirements list)     (when it exists)
+   The plan's other shared sections are lines 1-<first phase line>. Open one only when the phase depends on it.
+
+   Existing files the phase names:
+   - <each path the phase text names that exists, or "none">
+
+   New files the phase names (you create them):
+   - <each path it names that does not exist, or "none">
+
+   Pattern files: an existing sibling of each new file, and the shared files those siblings import. Copy their shape: how they are laid out, and how the tests build the app and the data.
+   - <for each new file, an existing file of the same kind in a sibling folder, and the test helpers it imports, or "none">
+
+   Rules for this phase:
+   1. In your first response, Read every plan range and every file above, in parallel, in that one response.
+   2. Do not re-read them. Do not explore with cat, rg, grep, ls or find. Open a file outside this list only for a question it does not answer, such as where a field is set or whether a helper already exists.
+   3. Plan all edits first. Then make them with as many Edit and Write calls per response as you can, in parallel.
+   4. <gate set:> Do not run typecheck, lint, tests or any other check. When you call SubagentHandback, a hook runs the checks first and returns any failures to you. Fix them, then call SubagentHandback again.
+      <no gate:> Run the phase's checks once, after all edits, as your directives say.
    ```
 
-   `--new-run` for the first phase of a fresh run that is not a resume, `--resume` for a resume that goes on with the phase that stopped (its Phase Status line still unchecked), neither for every other phase start, a resume that starts the next phase after a phase-complete stop included. `--gate-evidence` only for a gated phase whose release the task text holds; the coder then does not ask for the release again. With no plan file (a plain task or a pasted plan), pass `-` as `<plan>` and `1` as `<N>`, and put the task text in the coder's prompt in place of the phase line. On `STOP:`, STOP with its lines. On `NEXT:`, dispatch the coder as it says, with the packet between its markers whole in the prompt, below the phase line.
+   Read the plan's section list and the phase text to fill it; read no source file to fill it beyond a `ls` of a new file's folder and its sibling folders to name the pattern file. With no plan file (a plain task or a pasted plan), put the task text in the coder's prompt in place of the phase line and the plan lists.
 
    The coder's prompt holds no stage or commit step; a commit the task asks for becomes the phase-end commit subject.
 
-4. **After the coder's dispatch**: run this review for every phase, a pure move or rename too, from the repo root:
+4. **After the coder's dispatch**: dispatch the coder in the foreground, so the Agent call returns its report. Then, for every phase, a pure move or rename too:
 
-   ```bash
-   python3 ~/.claude/scripts/code/code_phase.py after-coder <coder agentId> [-- <flags>]
-   ```
+   a. **Plan impact.** The coder's report must hold the fixed form below, or the line `PLAN-IMPACT: none`:
 
-   With two parallel coders, first wait on one with `code_wait.py agent <agentId>` (`_shared/fork-runner.md`): keep its report, put its `PLAN-IMPACT-RECORDS:` on the phase-end list, do what its `PLAN-IMPACT-REFUSED:` lines say, and STOP on its `PLAN-IMPACT-STOP:`. Only then run `after-coder` with the other coder's id.
+      ```
+      PLAN-IMPACT:
+        assumed: <what the plan or design says>
+        found: <what the code does, with file:line>
+        changes: <what in the plan this invalidates, and the options>
+        acceptance_criteria: <none, or the criteria this changes>
+        cause: <plan or toolkit>
+        kind: <reword, cut or narrow; leave the line out when none fits>
+      ```
 
-   It waits on the coder, runs its hand-back gate, runs the review, routes the result and ticks the phase. Flags, only on the first call:
-   - When the run dispatches coders on a model (`+fast`, or run notes that name one): `--fix-model <model>` (`haiku` for `+fast`).
-   - When the user ruled that a CI run is the test gate: `--ci-gate <run>`; the check step then reads `not run (CI gate: <run>)`, or reads as a run with no `--ci-gate` when the suites-on-GitHub setting is on and the run is green but behind the tree.
+      The header alone on its line; each key on one line, indented two spaces; one block per impact. Each block goes on the phase-end list. A report with neither: SendMessage the coder the form above once and ask for its plan impact in that form. Still none: STOP, saying the coder's plan impact is not in the fixed form after one ask, and dispatch no coder on it.
 
-   Make no edit in the repo until it prints `TICKED:` or `STOP:`. Route on its last line:
-   - `Still working` → run the command it names.
-   - Moved to the background (the review wait blocks until the review ends) → wait for its exit notice, then route on its output.
-   - `NEXT:` → do the step it names, then run the command it names.
-   - `PLAN-IMPACT-REFUSED:` lines → do what their last line says. `PLAN-IMPACT-RECORDS: <json>` → put each record on the phase-end list.
-   - `CODER QUESTIONS SETTLED` → list each under the phase-end block's `Coder questions settled`; never put one to the user. `CODER QUESTIONS FOR THE USER` → list each under `Questions for you` in the stop or the phase-end block.
-   - `STOP:` → STOP. For review asks, put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself. For other stops, report the digest it printed; the phase is not done.
-   - `TICKED:` → report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, and go to the phase end.
+   b. **Coder questions.** An `OPEN QUESTIONS: <JSON list>` line: settle each question yourself, read-only, from the code it names, the plan, `acceptance-criteria.md`, `00-ticket.md` and `03-decisions.md`. One of them answers it: list it under the phase-end block's `Coder questions settled` with the answer and the `file:line` that answers it; when the answer calls for an edit the coder has not made, SendMessage the coder the answer and ask it to make the edit and report again. A tradeoff between defensible behaviors, a change to a contract or acceptance criterion, a step only the user can take, or a question nothing answers: list it under `Questions for you`; never put a settled one to the user.
 
-   Summarize the coder's report: what was implemented, issues flagged, follow-up items, and the coder's `WHY:` lines grouped by file as `path:start-end — <note>` (omit when every coder reported `WHY: none`). When `<repo>` is not your starting directory's repo, `review-result.json`, `review-driver.log` and `review-core-state.json` are in the folder `git -C '<repo>' rev-parse --path-format=absolute --git-path code-phase` prints, not in `<run folder>`.
+   c. **Hand-back gate.** Run `python3 ~/.claude/scripts/code/coder_gate.py finish`. On exit 1, SendMessage the coder its output, wait for its report, and run `finish` again.
+
+   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. When the user ruled that a CI run is the test gate, name that run as its CI gate. Make no edit in the repo until it ends.
+
+   e. **Route its result.**
+      - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.
+      - A blocker, a failing check, or an open finding → STOP: the phase does not end; name each reason and the open findings.
+      - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>` and go to the phase end.
+
+   With two parallel coders, run a-c for each before d.
+
+   Summarize the coder's report: what was implemented, issues flagged, follow-up items, and the coder's `WHY:` lines grouped by file as `path:start-end — <note>` (omit when every coder reported `WHY: none`).
 
 ## Gotchas
 

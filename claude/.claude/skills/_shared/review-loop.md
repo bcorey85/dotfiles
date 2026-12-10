@@ -1,0 +1,227 @@
+# The review loop (prose)
+
+You run the review loop yourself: you dispatch the reviewers and the fix coder with the Agent tool, read their reports,
+run the checks, and decide each step. You never edit code or tests yourself. Dispatch every agent in the foreground
+(omit `run_in_background`), so its Agent call returns its report. Dispatch a fresh agent for every step; never continue
+an earlier reviewer or coder.
+
+## Inputs
+
+The caller gives you:
+
+- `<repo>`: the repo's absolute root.
+- `<base>`: the commit the review diffs against.
+- `<scope>`: `phase` (a /code phase), `standalone` (/review) or `branch-exit` (/close-branch).
+- `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
+- Notes: run notes or caller notes, when any.
+- A CI gate: a CI run the user ruled is the test gate, when the caller names one.
+- `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
+- `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
+
+Keep `<state>`: write the round number, the reviewers sent, every finding
+with its status (`fix`, `ask`, `advisory`, `fixed`, `skipped: <reason>`, `rejected: <reason>`) and every check result
+to it with the Write tool after each step, so a stop or a resume can rebuild where the loop stands.
+
+## Step 1: the diff of this round
+
+Run `git -C <repo> diff --stat <base>`, `git -C <repo> diff --numstat <base>` and `git -C <repo> status --short`.
+The round's files are every changed tracked file plus every untracked file. Added lines are the sum of the numstat
+first column over every file. A file is a test file when its basename holds `test` or it sits under `tests/`. A file
+is new when it is untracked or added. An empty diff ends the loop: reason `empty_diff`.
+
+## Step 2: choose the reviewers
+
+- `phase` scope: `test-reviewer` when any test file changed, else no reviewer at all (go to Step 5's check).
+- Other scopes, round 1: `code-reviewer` and `docs-reviewer`; plus `test-reviewer` when any test file changed; plus,
+  in `standalone` scope only, `smell-reviewer` when added lines are 40 or more or any file is new. When the round has more than one file and 10 or
+  more added lines, send two `code-reviewer`s in place of one, the state lens and the inputs lens (below).
+- Other scopes, round 2: choose again on the round-2 diff: `code-reviewer` (one, no lens), `docs-reviewer`, and
+  `test-reviewer` when a test file changed. No smell-reviewer in round 2.
+
+Send every reviewer of a round in ONE message, each with `subagent_type` set to its name and no `model`.
+
+## Step 3: the reviewer prompt
+
+Each reviewer's prompt, in this order:
+
+```
+Repo root: <repo>
+Inspect git diff <base> and read any untracked new files in: <the round's files, comma-joined>.
+```
+
+Then, for the code-reviewer only: the churn of the round's files (`git -C <repo> log --since=30.days --oneline --
+<files>`, the lines whose subject says fix), as `Churn:` lines.
+
+Then, in round 2: `Review scope (this round):`, `owned files:` with each file of the round, and `prior issues:` with
+each round-1 fix and its status (`fixed` or `skipped` with the coder's reason), and the line `Round-one fix diff (what
+the coder changed since the first review; read it, and review only the owned files under Review scope (this round)):`
+followed by the fix diff, which you save to `<run folder>/round1-fix.diff` from `git diff` before and after the fix.
+
+Then, with a plan: `plan: <plan>`, `phase: <N>` (phase scope), the line `Phase <N> is the <heading> section of the
+plan, lines <a>-<b>. Read only that section of it.`, then `The files under <plan folder> are plan documents, not the
+change: do not review them, and open none of them but the plan section named here, acceptance-criteria.md, 00-ticket.md
+and 03-decisions.md.` and, when `03-decisions.md` exists, `A question that a ruling recorded in 03-decisions.md or in
+the plan answers is not an ask: do not file it.` With no plan: `Caller notes: <notes>` when there are notes.
+
+Then, for the test-reviewer with a plan: `The plan's test strategy binds every phase. File a fix for each changed
+source the diff leaves without the tests it asks for:` followed by the plan's Testing Strategy section.
+
+Then, for each lens code-reviewer, its lens. Backend files:
+
+- state lens: `Own callers, state and failure paths: state transitions across retries, partial writes, or
+  cancellation; stale async or cached results; error handling and resource cleanup. Trace each changed handler or
+  function through every caller and failure path it can be entered from.`
+- inputs lens: `Own inputs, data and contracts: edge inputs (empty, zero, huge, malformed, duplicate); data-shape,
+  schema and boundary assumptions; contracts with unchanged code the change reuses or sits next to. Read the whole
+  enclosing function and every unchanged helper the change calls.`
+
+UI files (markup, components, stylesheets, scripts under a UI folder):
+
+- state lens: `Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open;
+  stale async results arriving late; cache invalidation after writes. Trace each changed handler through every state it
+  can be entered from.`
+- inputs lens: `Own inputs and surfaces: edge inputs (empty, zero, huge, malformed, duplicate); layout, CSS and
+  accessibility of every changed element; contracts with unchanged code the change reuses or sits next to. Read the
+  whole enclosing function and every unchanged helper the change calls.`
+
+A round with both kinds: each lens names the files of the smaller kind with that kind's text, and every other file
+with the other kind's text.
+
+End every reviewer prompt with:
+
+```
+You are read-only: do NOT edit any files and do NOT spawn subagents.
+Every finding carries file:line, its level and rule_id, graded by ~/.claude/skills/_shared/severity-core.md and your pack (form core:M3, code:S1).
+```
+
+## Step 4: sort the findings
+
+From each report, take every finding under `### Fix`, `### Ask` and `### Nit` (or the reviewer's own headings for the
+same three), with its reviewer, `file:line`, level and rule id.
+
+- A finding on a file that does not exist in the repo is dropped.
+- The same file and nearly the same title as a finding already in `<state>` is one finding: keep the first, unless the
+  earlier one was `fixed` and comes back (the fix did not hold): then it is a new `fix`.
+- `fix` → status `fix`, except a fix on `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `settings.json`, which becomes
+  an `ask`.
+- `ask` → status `ask`. Nit → `advisory`: never sent to a coder.
+- A finding with a `PLAN-IMPACT:` block goes to the caller's plan-impact rules with the block whole.
+
+## Step 5: fix, then verify
+
+When any `fix` is open, dispatch ONE `coder` for all of them. Its prompt:
+
+```
+Repo root: <repo>
+Plan: <plan>                                    (with a plan, then:)
+Phase <N> is the <heading> section of the plan, lines <a>-<b>. Read only that section of it.
+Acceptance criteria: <plan folder>/acceptance-criteria.md      (when it exists)
+
+Fix only the issues listed below. Do not refactor surrounding code. Do not "improve" things you notice along the way. Do not rename, restructure, or add abstractions that aren't required by the fix itself. A focused 5-line fix is the right output, not a 50-line cleanup PR.
+
+After fixing each issue, check all callers and consumers of the changed code. If a fix changes a method signature, return type, or behavioral contract, update every caller in the same pass. Do not leave callers out of sync.
+
+If a listed issue turns out to be a false positive on inspection, skip it and report why. Do not "fix" issues that aren't actually broken just because the reviewer flagged them.
+
+## Issues
+
+1. <file>:<line> <title>: <detail>[ Ruling: <reason>]
+...
+
+For each issue you skip, write one line in your report in the form `SKIPPED <n>: <reason>`, where n is the issue's number. When you stop on a PLAN-IMPACT, write that line for each issue you left unapplied.
+
+Run only the tests for the files you changed. Do not run lint suites, the full test suite or other repo-wide checks: the loop runs the full check after your pass.
+
+Files in scope: <the round's files plus the files the issues name>
+
+A change to an existing file that is outside the review's files and that no issue names may be put back after your pass.
+
+[Run notes from the user. They bind this run; the plan stays the spec:
+<notes>]
+
+When an issue says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. Never change code behavior to make a comment true. When an issue says the code is wrong and the comment is right, it is a code issue: fix the code.
+```
+
+Then verify, in this order:
+
+1. **Format.** Run the repo's formatter on the changed files when it has one (`npx prettier --write <files>` when
+   prettier is in its `node_modules/.bin` or config; `eslint --fix` when configured; `ruff format` when configured).
+   Skip `docs/plans/` and prompt markdown.
+2. **Strays.** A file the pass changed that sits outside the round's files and that no issue names: put it back with
+   `git -C <repo> restore --source=<the tree before the pass> -- <file>` after you save its diff to
+   `<run folder>/round<r>-stray-put-back.diff`.
+3. **Guards.** When the pass removed a non-test line that opens or ends a transaction or takes a lock (`transaction(`,
+   `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
+   put the whole pass back and end the loop: reason `fix_removed_guard`. When the passes together removed half or more
+   of the lines the change added, end the loop: reason `fix_gutted_change`.
+4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py <repo> --log <run folder>/check.log --base
+   <base>`, plus `--plan <plan> --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
+   with Bash `run_in_background: true`, and read its output at the exit notice. Its first line is `full check: <result>`. A `failed` result: dispatch the coder again with the
+   one issue `The check command fails. Fix the cause. Its whole output, with the failing files, is in <log>.` plus the
+   lines after the result line, then verify again. After two failing check passes in a row, end the loop:
+   reason `check_still_failing`. A `setup fault` result ends the loop: reason `check_setup_fault`.
+5. **Round.** Mark each fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When the pass changed
+   nothing, end the loop: `all_fixes_skipped` when it skipped every fix, else `no_code_change`. When this was round 2,
+   end the loop: reason `max_rounds_reached` (the round-2 fix is checked, never reviewed again). Else start round 2 at
+   Step 1.
+
+When no `fix` is open after a review: run the full check (Step 5.4) once on the tree, then go to Step 6. With no ask
+open either, end the loop: reason `no_actionable_findings`.
+
+## Step 6: asks
+
+Rule each open ask yourself, read-only, on its own merits from the code, the diff and the plan: `accept` (fix it),
+`reject` (leave it), or `user` only for a product, scope or acceptance-criteria choice the code and the plan do not
+answer. An ask on a protected file (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `settings.json`) is always `user`.
+Write each ruling with its reason to `<state>`. Accepted asks become fixes: run one more fix pass and verify (Step 5)
+even past round 2, then end. Any ask left for the user ends the loop with `action: ask` and the asks listed.
+All asks rejected ends the loop: reason `all_asks_rejected`.
+
+## Step 7 (branch-exit with criteria): plan-verifier
+
+Only when the loop ended with no blocker. Dispatch ONE `plan-verifier` with this prompt:
+
+```
+scope: branch
+repo: <repo>
+head: <HEAD sha>
+ticket: <criteria label>
+plan: <plan or none>
+diff scope: base <base>; `git diff <base>` covers committed and uncommitted changes
+criteria file ids: <each id of acceptance-criteria.md beside the plan>; one row each, its `item` starting with the id
+run rules:
+- Run each Automated Verification command the plan lists, as written. Beyond those, run only the file of a covering test that the plan's commands do not run. Run no other test and no suite sweep of your own.
+- Outside the plan's own commands, never run a test or command that snapshots, edits, creates or deletes files outside this checkout (the home config folders, sibling repos). A tool reading its own config (git, npm) is fine. A covering test file this forbids is not run: its criterion can still be covered by reading the test; note that it was not run. A Manual Verification item whose command does this is human-only: do not run it.
+- Run every command in the foreground and read its output from the call. Start no background run, and leave no process running when you report. A Manual Verification item that needs a process left running (a server, a watcher) is human-only: do not start it.
+- Delete, move or kill nothing. Create no file yourself: your only write is a Manual Verification checkbox line, and command output you redirect to a file, which goes only under <run folder>. Test runs keep the default TMPDIR: never set TMPDIR.
+```
+
+Its verdict rows give `criteria`: PASS when every criterion has a covered row, NEEDS CHANGES when any row is a gap,
+NA when it could not check. List the gaps, the deferred rows and the human-only checklist.
+
+## The result
+
+Record review credit when the loop ends `action: done` with no blocker and no open finding, its reason is
+`no_actionable_findings`, `all_asks_rejected`, `all_fixes_skipped` or `max_rounds_reached`, and the last full check ran on
+the final tree with a result that starts `passed` or reads `not run (CI)` or `not run (skipped by the suites-on-GitHub
+setting)`: run `python3 ~/.claude/scripts/lib/review_credit.py record <repo> --base <base> --by
+"${CLAUDE_CODE_SESSION_ID:-review-loop}"`. `credit` is `recorded` when it prints `"recorded": true`, else the reason
+no credit was recorded.
+
+End with one block the caller routes on:
+
+```
+action: done | ask
+reason: <reason>
+round: <1|2>
+fixed: <one line each: file:line title>
+skipped: <one line each, with the reason>
+advisory: <one line each>
+rejected: <one line each, with the reason>
+open: <any fix still open>
+blocker: <the guard or setup text, or none>
+failed_check: <the last failing check line, or none>
+credit: <recorded, or why not>
+asks: <action ask only: id, file:line, title, detail>
+criteria: <branch-exit with criteria only: result, gaps, deferred, checklist>
+```

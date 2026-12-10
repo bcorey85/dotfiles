@@ -7,7 +7,7 @@ Steps, in order:
   1. The script's repo must not be a linked worktree, and no file the gate runs (this file, every module it imports
      from the scripts folder, repo-name, rule-anchors.sh, .githooks/change-file-check) may be untracked at HEAD or have
      local changes in the gate checkout; else the run stops.
-  2. The lane must be inside a git work tree other than <main>, and clean.
+  2. The lane must be inside a git work tree other than <main>, clean, and have no running review.
   3. `git pull --rebase=merges --no-autostash` runs on `<lane>`, so commits pushed to the lane's upstream are read
      by the checks below.
   4. The saved merge-base review credit of the lane (lib/review_credit.py) is read once, before any merge.
@@ -507,6 +507,7 @@ def lane_top_and_main(lane):
 
 
 def pull_lane(lane):
+    land_lane.stop_on_active_review(lane)
     pulled_code = land_lane.pull_checkout(lane)
     if pulled_code != 0:
         raise land_lane.LandError(f"the pull of {lane} failed (exit {pulled_code}); its output above names the "

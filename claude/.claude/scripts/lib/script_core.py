@@ -392,10 +392,9 @@ def run_process(command, cwd, stdin=None, timeout=None, env=None, on_start=None)
         except subprocess.TimeoutExpired as drain:
             stdout = (drain.stdout or b"").decode(process.stdout.encoding, errors="replace")
             stderr = (drain.stderr or b"").decode(process.stderr.encoding, errors="replace")
-            process.stdout.close()
-            process.stderr.close()
-            if process.stdin is not None:
-                process.stdin.close()
+            for stream in (process.stdout, process.stderr, process.stdin):
+                if stream is not None:
+                    stream.close()
             process.wait()
         return ProcessResult(None, stdout, stderr)
     return ProcessResult(process.returncode, stdout, stderr)

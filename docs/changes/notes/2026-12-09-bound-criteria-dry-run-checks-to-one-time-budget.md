@@ -7,6 +7,7 @@ generated: {"by": "process:pi", "at": "2026-12-09T23:59:05-06:00"}
 seq: 9
 kind: "fix"
 components: ["agent/plan-verifier"]
+asked: "2026-12-10: The user directed landing the criteria dry-run fix after being told about the plan-verifier HOLD. This ruling applies only to issue 379."
 evidence: ["focused regression"]
 watches: []
 test: "tests/scripts/test_criteria_dry_run.py::DryRunBudgetTest.test_a_slow_check_leaves_explicit_verdicts_for_the_rest_of_the_report"

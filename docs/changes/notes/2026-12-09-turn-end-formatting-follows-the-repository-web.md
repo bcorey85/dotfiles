@@ -8,6 +8,7 @@ seq: 7
 kind: "fix"
 components: ["script/format-changed"]
 evidence: ["test run"]
+asked: "2026-12-09: Keep formatting automatic at turn end and select the web formatter from the repository's configuration."
 watches: []
 test: "tests/scripts/test_format_changed.py::FormatChangedTest::test_biome_repo_uses_its_own_formatter_on_changed_files"
 ---

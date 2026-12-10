@@ -6,6 +6,7 @@ that directory to sys.path."""
 import os
 import pathlib
 import subprocess
+import sys
 from collections import namedtuple
 
 from script_core import (
@@ -257,6 +258,19 @@ def run_or_raise(argv, error_type, cwd=None, check=False, stdin=None, ok_codes=(
         detail = finished.stderr.strip() or stdout_text.strip()
         raise error_type(f"`{' '.join(argv)}` failed: {detail}")
     return finished
+
+
+def run_agent_evals(script, arguments, error_type, cwd, timeout=None):
+    """Run an agent-evals bin script, raising FileNotFoundError if the script is absent."""
+    path = agent_evals_dir() / "bin" / script
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} is missing")
+    return run_or_raise([sys.executable, str(path), *arguments], error_type, cwd=cwd, timeout=timeout)
+
+
+def failed_run_message(step, finished):
+    detail = one_line((finished.stderr or finished.stdout).strip())
+    return f"{step} exited {finished.returncode}: {detail}"
 
 
 def remote_default_branch(folder, error_type):

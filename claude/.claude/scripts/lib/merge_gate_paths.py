@@ -33,7 +33,7 @@ MODIFIED = "M"
 
 
 class MergeGatePathsError(Exception):
-    """A committed file the protected set is read from cannot be read; the message names `<revision>:<file>`."""
+    """The protected paths could not be determined from the committed revision."""
 
 
 def revision_text(repo, revision, path):
@@ -45,14 +45,14 @@ def revision_text(repo, revision, path):
     return text
 
 
-def registered_hook_scripts(settings_text, name=SETTINGS_FILE):
+def registered_hook_scripts(settings_text):
     """The repo-relative scripts that the PreToolUse commands of settings.json run."""
     try:
         settings = json.loads(settings_text)
         groups = settings["hooks"]["PreToolUse"]
         commands = [hook["command"] for group in groups for hook in group["hooks"]]
     except (ValueError, KeyError, TypeError) as error:
-        raise MergeGatePathsError(f"{name}: no readable hooks.PreToolUse command list ({error!r})") from error
+        raise MergeGatePathsError(f"{SETTINGS_FILE}: no readable hooks.PreToolUse command list ({error!r})") from error
     scripts = set()
     for command in commands:
         for relative in HOOK_SCRIPT_PATTERN.findall(command):

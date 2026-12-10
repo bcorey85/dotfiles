@@ -424,7 +424,23 @@ def validate_one_finding(idx, raw):
 def validate_finding_payload(payload):
     if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
         raise ValueError("input must be a JSON object with a 'findings' list")
-    return [validate_one_finding(idx, raw) for idx, raw in enumerate(payload["findings"])]
+    findings = [validate_one_finding(idx, raw) for idx, raw in enumerate(payload["findings"])]
+    fixes_by = {finding["reviewer"] for finding in findings if finding["severity"] == FIX}
+    nit_counts = {}
+    for finding in findings:
+        severity = finding["severity"]
+        if severity == ASK:
+            continue
+        is_nit = finding["level"] == review_row_vocab.NIT
+        if is_nit != (severity == ADVISORY):
+            raise ValueError(f"{finding['reviewer']}: route nits as advisory, and must-fix and should-fix as fix")
+        if not is_nit:
+            continue
+        reviewer = finding["reviewer"]
+        nit_counts[reviewer] = nit_counts.get(reviewer, 0) + 1
+        if reviewer in fixes_by or nit_counts[reviewer] > 2:
+            raise ValueError(f"{reviewer}: return at most two nits, and none alongside a fix")
+    return findings
 
 
 def resolve_finding_status(item, ruling, protected_files):

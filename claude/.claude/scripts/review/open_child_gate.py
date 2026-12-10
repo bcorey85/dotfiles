@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""open_child_gate.py — PreToolUse on SubagentHandback: a goal-blind-researcher or a /code code-fork hands back only after
+"""open_child_gate.py — PreToolUse on SubagentHandback: a goal-blind-researcher or a code-fork hands back only after
 the background agents it dispatched have reported or ended.
 
 goal-blind-researcher: blocks a hand-back while the researcher's own transcript holds a background dispatch with no

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Headless review loop over review_core.py for Claude Code, Antigravity and Pi; harness_call.py makes each call.
 
-This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
+This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round budgets.
 """
 
 import argparse
@@ -331,10 +331,10 @@ def drive_review(
 
 def credit_refusal(action, repo, criteria_run=False):
     """None when the loop's last action earns the review credit, else why it does not. Every credited ending
-    needs a valid full-check receipt for the final tree: at the round cap a passed one or a CI gate, or a green
-    local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate accepts.
-    A receipt that defers to CI counts at the round cap only when every unskipped GitHub run on the tree is green;
-    on a `--criteria` run (`criteria_run`) it counts elsewhere only on the same condition."""
+    needs a valid full-check receipt for the final tree: at the end of the round budget a passed one or a CI gate,
+    or a green local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate
+    accepts. A receipt that defers to CI counts at the end of the round budget only when every unskipped GitHub run
+    on the tree is green; on a `--criteria` run (`criteria_run`) it counts elsewhere only on the same condition."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:
@@ -402,7 +402,7 @@ def resume_refusal(repo, state_path, incoming):
     if reason not in CREDITED_REASONS:
         return ended
     creditable = {state.get("review_tree")}
-    # The round cap ends after a verified fix pass that no later round reviews.
+    # The round budget ends after a verified fix pass that no later round reviews.
     if reason == review_core.MAX_ROUNDS_REACHED:
         creditable.add(state.get("accepted_tree"))
     try:

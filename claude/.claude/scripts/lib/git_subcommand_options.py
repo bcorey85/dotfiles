@@ -14,7 +14,7 @@ PROTECTED_BRANCHES = {"main", "master"}
 # Every value git reads as false for a boolean setting; the config values are already lowercased.
 GIT_FALSE_VALUES = {"false", "no", "off", "0", ""}
 # git accepts `--c` as `--conflict` on checkout; on switch `--c` is ambiguous and git refuses it, so the wider match
-# only denies calls git would reject.
+# only blocks calls git would reject.
 CONFLICT_SHORTEST = "--c"
 # `restore -s<tree>` and `-U<n>` take a value, so the letters after them are not flags.
 RESTORE_VALUE_LETTERS = "sU"

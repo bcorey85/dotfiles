@@ -53,7 +53,7 @@ class AcDriftTest(unittest.TestCase):
         failures = plan_format.ac_drift_failures(ticket_text, criteria_text, fixture("spec_plain.md"))
 
         self.assertEqual(len(failures), 1)
-        self.assertIn("ticket criterion 2", failures[0])
+        self.assertIn("ticket AC 2", failures[0])
         self.assertIn("Second thing", failures[0])
 
     def test_a_missing_criterion_quotes_the_first_hundred_characters_of_its_text(self):
@@ -64,7 +64,7 @@ class AcDriftTest(unittest.TestCase):
         failures = plan_format.ac_drift_failures(ticket_text, criteria_text, fixture("spec_plain.md"))
 
         self.assertEqual(len(failures), 1)
-        self.assertIn(f"ticket criterion 2 reads {second[:100]!r}:", failures[0])
+        self.assertIn(f"ticket AC 2 reads {second[:100]!r}:", failures[0])
         self.assertNotIn(second[:101], failures[0])
 
     def test_stray_prose_after_a_second_section_stops_naming_the_ticket_line(self):

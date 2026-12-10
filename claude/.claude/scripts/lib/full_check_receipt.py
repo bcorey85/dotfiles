@@ -6,7 +6,7 @@ Every row carries the `run_id` of one run and a `kind`:
 
   started   before the check starts: ts, configured (the resolved check command), source (where it came from: local,
             repo or discovered; null when none; overridden when the review loop ran its `--test` commands in place
-            of a default check that hit a setup fault or an environment gap, or was itself overridden), command (the
+            of a default check that hit a setup-fault or an environment gap, or was itself overridden), command (the
             command run), left_out (the Expected red steps it left out: [{"command", "until"}]).
   step      one per && step of the command run, written from the parsed command before it starts: index, step (its
             text), runs_tests, scope (its lib/check_scope.py scope; a test step with scope "targeted"
@@ -46,7 +46,7 @@ import script_utils
 
 RECEIPTS_GIT_PATH = "full-check/receipts.jsonl"
 STARTED, STEP, FINISHED = "started", "step", "finished"
-# The started row's source for a run whose command the review loop took from `--test` arguments after a setup fault in
+# The started row's source for a run whose command the review loop took from `--test` arguments after a setup-fault in
 # the default check, or an environment gap in it, or an earlier overridden run: its test steps are targeted by design,
 # so they do not void the receipt.
 SOURCE_OVERRIDDEN = "overridden"

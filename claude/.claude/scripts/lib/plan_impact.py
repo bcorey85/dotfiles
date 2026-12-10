@@ -93,7 +93,7 @@ def _check_text_value(key, value):
 def _check_criteria(value):
     spelled_none = value.strip().rstrip(".").lower() == NO_CRITERIA
     if spelled_none and value != NO_CRITERIA:
-        raise PlanImpactFormatError(f"acceptance_criteria: write exactly `{NO_CRITERIA}` when no criterion changes")
+        raise PlanImpactFormatError(f"acceptance_criteria: write exactly `{NO_CRITERIA}` when no AC changes")
 
 
 def record_from_fields(fields):

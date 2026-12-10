@@ -46,7 +46,7 @@ ENG_SPEC_MARKER_LINE = re.compile(r"^[ \t>*`_-]*RECOMMEND[*`_]*:[ \t]*/?eng-spec
 
 
 def recommends_eng_spec(report):
-    # Only the marker line the coder brief names escalates; a mention of /eng-spec in free text does not.
+    # Only the marker line the coder packet names escalates; a mention of /eng-spec in free text does not.
     return bool(ENG_SPEC_MARKER_LINE.search(report))
 
 

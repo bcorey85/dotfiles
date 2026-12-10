@@ -415,7 +415,7 @@ def reviewer_brief(header, handoff, repo):
         )
         if has_decisions:
             lines.append(
-                f"A question that a ruling recorded in `{plan_format.DECISION_LOG_NAME}` or in the plan "
+                f"A point that a ruling recorded in `{plan_format.DECISION_LOG_NAME}` or in the plan "
                 "answers is not an ask: do not file it."
             )
     lines += ["Handoff:", handoff]
@@ -466,7 +466,7 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     return (
         f"{prefix}Inspect {diff_source} and read any untracked new files in: {file_list}."
         f"{note_line}{lens_line}"
-        "\nYou are read-only: do NOT edit any files and do NOT spawn subagents."
+        "\nYou are read-only: do NOT edit any files and do NOT dispatch subagents."
         "\nReturn ONLY JSON matching the supplied schema (ignore any prose report format). "
         "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
         "or multiple corrections are defensible, 'advisory' for minor nits. "
@@ -490,9 +490,10 @@ def fix_prompt(repo, findings, action, list_dir, agents_dir=None):
 
 
 def domain_sources(repo, plan):
-    """The files a ruler reads before it hands a coder's question to the user: every glossary the repo tracks, then the
-    plan and, when the plan has a folder of its own under the plans directory, the criteria, ticket and decision log
-    in it that exist. `plan` is absolute or repo-relative; a plan outside the repo is listed by absolute path, alone."""
+    """The files a ruler reads before it hands a coder's open question to the user: every glossary the repo tracks,
+    then the plan and, when the plan has a folder of its own under the plans directory, the criteria, ticket and
+    decision log in it that exist. `plan` is absolute or repo-relative; a plan outside the repo is listed by
+    absolute path, alone."""
     sources = domain_language.tracked_glossaries(repo)
     if not plan:
         return sources
@@ -519,7 +520,7 @@ def rule_asks_prompt(asks, notes=None):
     note_line = f"\nCaller notes: {notes}\n" if notes else ""
     return (
         "Nobody is at the keyboard: decide each review ask on its own merits from the codebase and diff."
-        f"{note_line}\nYou are read-only: do NOT edit files and do NOT spawn subagents.\n"
+        f"{note_line}\nYou are read-only: do NOT edit files and do NOT dispatch subagents.\n"
         "Return ONLY JSON matching the schema with ruling 'accept' (fix it), 'reject' (leave as is) or "
         "'user' (only the user can settle it: a product, scope or acceptance-criteria choice the code and plan "
         f"do not answer) and a short reason for each id:\n{bullets}\n"
@@ -530,12 +531,12 @@ def coder_questions_prompt(questions, sources):
     numbered = "\n".join(f"{number}. {question}" for number, question in enumerate(questions, 1))
     source_line = f" and these files: {', '.join(sources)}" if sources else ""
     return (
-        "A coder finished its work and left the questions below for the user. Nobody is at the keyboard.\n"
-        "You are read-only: do NOT edit files and do NOT spawn subagents.\n"
-        f"For each question, read the code it names{source_line}.\n"
+        "A coder finished its work and left the open questions below for the user. Nobody is at the keyboard.\n"
+        "You are read-only: do NOT edit files and do NOT dispatch subagents.\n"
+        f"For each open question, read the code it names{source_line}.\n"
         "- One of them answers it: ruling 'settled', the answer in one or two sentences, the file:line that "
         "answers it as the source, and needs_edit true when the answer calls for a change the coder has not made.\n"
-        "- A tradeoff between defensible behaviors, a change to a contract or acceptance criterion, or a step only "
+        "- A tradeoff between defensible behaviors, a change to a contract or an AC, or a step only "
         "the user can take (a sign-off, a live check, a credential), or none of them answers it: ruling 'user', "
         "with the files you read as the source.\n"
         f"Return ONLY JSON matching the schema, one ruling per question number:\n{numbered}\n"

@@ -95,7 +95,7 @@ with the other kind's text.
 End every reviewer prompt with:
 
 ```
-You are read-only: do NOT edit any files and do NOT spawn subagents.
+You are read-only: do NOT edit any files and do NOT dispatch subagents.
 Every finding carries file:line, its level and rule_id, graded by ~/.claude/skills/_shared/severity-core.md and your pack (form core:M3, code:S1).
 ```
 
@@ -213,7 +213,7 @@ run rules:
 - Delete, move or kill nothing. Create no file yourself: your only write is a Manual Verification checkbox line, and command output you redirect to a file, which goes only under <run folder>. Test runs keep the default TMPDIR: never set TMPDIR.
 ```
 
-Its verdict rows give `criteria`: PASS when every criterion has a covered row, NEEDS CHANGES when any row is a gap,
+Its verdict rows give `criteria`: PASS when every AC has a covered row, NEEDS CHANGES when any row is a gap,
 NA when it could not check. List the gaps, the deferred rows and the human-only checklist.
 
 ## Rows

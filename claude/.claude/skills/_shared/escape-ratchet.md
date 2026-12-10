@@ -21,7 +21,7 @@ Per escape: _cheapest structural guard that would have caught it?_ First applica
 
 `none` is legal for one-offs — but a decision, not a default: reach it only after rejecting 1–4.
 
-Propose the guard; on approval apply it (or ticket it for another repo). Pass the rung as `guard=` — the script rejects lines without one.
+Propose the guard; once accepted, apply it (or ticket it for another repo). Pass the rung as `guard=` — the script rejects lines without one.
 
 ## Miss reason
 

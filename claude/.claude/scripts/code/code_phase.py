@@ -433,8 +433,9 @@ def question_for_user_line(ruling):
 
 
 def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadline):
-    """Whether the coder's questions are settled and the gate may run. Rules each question no earlier report of this
-    coder asked, saves the rulings and prints them; sends the coder back when a settled answer calls for an edit."""
+    """Whether the coder's open questions are settled and the gate may run. Rules each question no earlier report
+    of this coder asked, saves the rulings and prints them; sends the coder back when a settled answer calls for
+    an edit."""
     questions = unruled_questions(folder, agent_id, progress.get("questions", []))
     if not questions:
         progress.pop("questions", None)
@@ -442,8 +443,8 @@ def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadl
         return True
     seconds_left = deadline - time.monotonic()
     if seconds_left < GATE_MIN_SECONDS:
-        print(f"NEXT: run `{after_coder_command(agent_id)}` again: it settles the coder's questions, then runs the "
-              "coder gate and the review.")
+        print(f"NEXT: run `{after_coder_command(agent_id)}` again: it settles the coder's open questions, then runs "
+              "the coder gate and the review.")
         return False
     plan = None if phase_record["plan"] == NO_PLAN else phase_record["plan"]
     model = model_for_role("coder", {"agents_dir": AGENTS_DIR})

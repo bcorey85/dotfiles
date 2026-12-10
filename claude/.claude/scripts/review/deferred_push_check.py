@@ -5,7 +5,7 @@ findings.
 A finding counts when review deferred it (actioned "deferred"), its class is bug or correctness, it was logged on this
 repo and branch, the code around its line has not changed since the finding, and no fixed row at the same session,
 file and line came from a later round (a later date, and a different iter when both rows have one). A row with no
-session never matches. The hook adds the list to the model's context. It never denies, and it runs in the main session
+session never matches. The hook adds the list to the model's context. It never blocks, and it runs in the main session
 and in subagents.
 
 The code is unchanged when `git log -L` over the lines line-5..line+5 shows no commit after the base. The base is the

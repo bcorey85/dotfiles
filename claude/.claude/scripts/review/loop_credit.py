@@ -5,9 +5,10 @@
 
 Run only for a loop that ended done with no blocker and no open finding. Prints {"credit": "recorded"} and exits 0,
 or {"credit": "<why no credit>"} and exits 1. Every credited ending needs a valid full-check receipt for the final
-tree: at the round cap a passed one or a CI gate, or a green local suite or GitHub test run on a tree the setting
-skipped; else any receipt the loop accepts. A receipt that defers to CI counts at the round cap only when every
-unskipped GitHub run on the tree is green; on a criteria run it counts elsewhere only on the same condition."""
+tree: at the end of the round budget a passed one or a CI gate, or a green local suite or GitHub test run on a
+tree the setting skipped; else any receipt the loop accepts. A receipt that defers to CI counts at the end of the
+round budget only when every unskipped GitHub run on the tree is green; on a criteria run it counts elsewhere
+only on the same condition."""
 import argparse
 import json
 import os

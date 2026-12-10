@@ -1,6 +1,6 @@
 """loop_transcript.py: one read of a transcript for its open background work (dispatches, resumes, shell calls and
 forked Skill runs that have not reported back), its SubagentHandback calls and its last text; the subagent meta files
-beside a transcript; the text of a record, the tool calls a hook refused, the background fork a Skill result
+beside a transcript; the text of a record, the tool calls a hook blocked, the background fork a Skill result
 started, and whether a subagent was interrupted. Not a hook itself."""
 import json
 import pathlib
@@ -80,9 +80,9 @@ class LoopTranscript:
         self.skill_forks = {}  # Skill tool_use_id -> agent id of the background forked run it started
         self.handback_ids = set()  # tool_use_ids of the SubagentHandback calls
         self.handback_results = set()  # tool_use_ids of the SubagentHandback calls whose result is in the transcript
-        self.handback_lines = []  # the transcript lines of the SubagentHandback calls a hook did not deny
+        self.handback_lines = []  # the transcript lines of the SubagentHandback calls a hook did not block
         self.handback_messages = {}  # SubagentHandback tool_use_id -> the message of the call
-        self.handback_message = None  # the message of the last SubagentHandback call a hook did not deny
+        self.handback_message = None  # the message of the last SubagentHandback call a hook did not block
         non_empty = 0
         valid_records = 0
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -300,7 +300,7 @@ def finished_by_meta(transcript_path):
 
 def agent_finished(transcript_path):
     """Whether the subagent whose transcript this is has ended: its meta file says finished, or its transcript holds
-    a SubagentHandback whose result is not an error (a denied hand-back returns an error result and the agent goes
+    a SubagentHandback whose result is not an error (a blocked hand-back returns an error result and the agent goes
     on working). False for a transcript that is not written yet. The transcript is parsed only when the meta file
     does not say finished."""
     transcript_path = pathlib.Path(transcript_path)

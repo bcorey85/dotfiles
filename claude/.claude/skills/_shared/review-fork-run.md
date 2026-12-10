@@ -1,4 +1,4 @@
-# The /fix fork run
+# The /fix code-fork run
 
 Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 

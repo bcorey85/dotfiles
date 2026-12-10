@@ -17,7 +17,7 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
   - stops before it and names the condition;
   - unless the task text already holds the release (who sent it, when, and their words verbatim): then the phase starts in one step and the coder packet carries that evidence.
 - A phase moved to another ticket is marked `- [-] Phase N: <title> — moved to <KEY>`. A `## Plan Deviations` line names `Phase N` and `<KEY>` with the user's sign-off (who and when). `/code` never runs it, and `/close-branch` does not check it.
-- Each ticket acceptance criterion that a unit test can practically check gets at least one test in the plan. A criterion that only an integration or end-to-end test can check gets that test. One that no test can check is listed under `## Manual only` in `acceptance-criteria.md` with the reason, and its phase's Manual Verification holds the scenario. Non-ticket criteria in `acceptance-criteria.md` (such as damage-path additions) follow the likely-and-costly bar below. A phase with no behavior keeps its checks in Automated Verification.
+- Each ticket AC that a unit test can practically check gets at least one test in the plan. An AC that only an integration or end-to-end test can check gets that test. One that no test can check is listed under `## Manual only` in `acceptance-criteria.md` with the reason, and its phase's Manual Verification holds the scenario. Non-ticket criteria in `acceptance-criteria.md` (such as damage-path additions) follow the likely-and-costly bar below. A phase with no behavior keeps its checks in Automated Verification.
 - A plan names any other test only for a failure that a person reaches through normal use or a normal state, that is likely, and that costs something real: data loss, a security exposure, a crash, a wrong result or a blocked flow.
 - Every other behavior of a phase is stated in Changes Required and gets no test. A test checks one behavior: a second input on the same path is not a test, and a case table never holds one that the bar leaves out. The exact value where a rule flips, such as an upload of exactly the size limit, is a behavior of its own: it gets a test when a wrong result there meets the bar.
 - A rule is tested at one layer. Each other entry point that applies it gets at most one wiring test.
@@ -113,7 +113,7 @@ The criteria live in `acceptance-criteria.md` beside the plan as prose with stab
 
 - **Criteria file**: `acceptance-criteria.md` beside the plan
 
-A test covers a criterion by its behavior, never by a marker: it asserts at the public boundary a user or caller reaches, never an internal function. **No mocks inside such a test.**
+A test covers an AC by its behavior, never by a marker: it asserts at the public boundary a user or caller reaches, never an internal function. **No mocks inside such a test.**
 
 ## Implementation Approach
 
@@ -136,8 +136,8 @@ List the test files the phase adds or changes too, if any — the coder writes t
 
 ### Success Criteria
 
-A phase that delivers an acceptance criterion states the behavior in its own
-words here — never the criterion's id. The closing Verify phase is what maps
+A phase that delivers an AC states the behavior in its own
+words here — never the AC's id. The closing Verify phase is what maps
 criteria to tests.
 
 #### Automated Verification:

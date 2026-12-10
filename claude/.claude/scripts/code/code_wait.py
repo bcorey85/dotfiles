@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wait, inside the /code fork, for a background subagent or for the review driver.
+"""Wait, inside the code-fork, for a background subagent or for the review driver.
 
     python3 ~/.claude/scripts/code/code_wait.py agent <agent id>
     code_wait.py review <repo> -- <review_driver.py flags, without --repo and --state>
@@ -146,7 +146,7 @@ def plan_impact_lines(agent_id, transcript, report, asked, wait_command=None):
 
 
 def report_of(read):
-    """The message of the last hand-back call a hook did not deny, else the last text, else ''."""
+    """The message of the last hand-back call a hook did not block, else the last text, else ''."""
     return read.handback_message or read.last_text or ""
 
 

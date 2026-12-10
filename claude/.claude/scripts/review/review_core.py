@@ -232,7 +232,7 @@ def accepted_targets(state):
 
 
 def round_scope(state, targets):
-    """The files a fix round may change: the review scope and `targets`, the files the accepted findings name."""
+    """The files a fix pass may change: the review scope and `targets`, the files the accepted findings name."""
     return set(state.get("scope_files", [])) | targets
 
 
@@ -466,7 +466,7 @@ def standing_reword_ruling(state):
 
 
 def apply_standing_ruling(entry, ruling):
-    """Settles an ask whose plan_impact record only rewords a criterion as a fix when a standing ruling covers
+    """Settles an ask whose plan_impact record only rewords an AC as a fix when a standing ruling covers
     rewords. An ask with no plan_impact record stays an ask."""
     if entry["status"] != ASK or ruling is None or not entry.get("plan_impact"):
         return
@@ -607,7 +607,7 @@ def check_final_tree(state):
 
 
 def unrunnable_check_result(repo, run_id_before):
-    """The result line of a full_check.py run this verify started when it hit a setup fault, else None. A failure the
+    """The result line of a full_check.py run this verify started when it hit a setup-fault, else None. A failure the
     fixer can act on, a check that is not full_check.py and a receipt left by an earlier run give None."""
     import full_check
 

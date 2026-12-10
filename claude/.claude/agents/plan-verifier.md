@@ -1,6 +1,6 @@
 ---
 name: plan-verifier
-description: "Checks each plan criterion against the branch diff: done, partial or missing, with evidence. Dispatched by /close-branch at branch end."
+description: "Checks each plan AC against the branch diff: done, partial or missing, with evidence. Dispatched by /close-branch at branch end."
 model: sonnet
 tools: Bash, Read, Edit, Glob, Grep, LSP
 color: cyan
@@ -43,7 +43,7 @@ Verdict every ticket AC from the ticket's own words, never from the plan's or `a
 Verdict **every** item in scope:
 
 - **`done`** — `file:line` evidence of the behavior, not of an attempt at it.
-- **`partial`** — the change exists but does not cover what the criterion states. Say what is
+- **`partial`** — the change exists but does not cover what the AC states. Say what is
   missing.
 - **`missing`** — no diff evidence. Say where you looked.
 
@@ -56,16 +56,16 @@ Verdict **every** item in scope:
 Read that file. For **every** id in it, verdict:
 
 - **covered** — name the test that asserts it, `file:line`, and say in one clause why that test
-  fails if the criterion is violated.
+  fails if the AC is violated.
 - **manual** — listed under `## Manual only`; satisfied by appearing on the smoke-test
   checklist, never by a test.
-- **bar-exempt** — a non-ticket criterion (such as under `## Damage-path additions`) whose failure is not likely and costly in normal use; verified by diff evidence (`file:line`), not a required test.
-- **MISSING** — no test asserts a ticket acceptance criterion (or a non-ticket criterion whose failure is reached in normal use, likely, and costly). Quote the criterion verbatim. This is a `missing` item on
+- **bar-exempt** — a non-ticket AC (such as under `## Damage-path additions`) whose failure is not likely and costly in normal use; verified by diff evidence (`file:line`), not a required test.
+- **MISSING** — no test asserts a ticket AC (or a non-ticket AC whose failure is reached in normal use, likely, and costly). Quote the AC verbatim. This is a `missing` item on
   the report, never a note.
 
-Judge by **behavior, not markers**: tests carry no ids to grep — read criterion, read candidate, decide whether it would actually fail if the behavior broke. Where the criterion's sentence and the test's assertion differ, quote both.
+Judge by **behavior, not markers**: tests carry no ids to grep — read the AC, read candidate, decide whether it would actually fail if the behavior broke. Where the AC's sentence and the test's assertion differ, quote both.
 
-A criterion the work claims to have implemented must be covered by a test the suite actually
+An AC the work claims to have implemented must be covered by a test the suite actually
 **collects and runs** — a skipped, pending, or never-imported test is MISSING.
 
 **Any `partial` or `missing` → report Job 1, run the Automated Verification commands anyway,
@@ -103,7 +103,7 @@ Execute what a terminal can drive and record by editing the item's line **in the
 
 ## Write scope — a hard fence
 
-**Your ONLY permitted edit is a `Manual Verification` checkbox line** — no code changes, never `Success Criteria` / `acceptance-criteria.md` / `## Phase Status`, never commit/stage/stash. Do not "fix" a criterion's wording.
+**Your ONLY permitted edit is a `Manual Verification` checkbox line** — no code changes, never `Success Criteria` / `acceptance-criteria.md` / `## Phase Status`, never commit/stage/stash. Do not "fix" an AC's wording.
 
 ## Output Format
 

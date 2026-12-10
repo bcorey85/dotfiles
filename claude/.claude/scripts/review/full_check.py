@@ -64,7 +64,7 @@ failing part beside a gap part reads as a failure.
 Right after the result line, `tree: <fingerprint>` names the repo's tree as the check left it (the log left out),
 as lib/reviewed_tree.py computes it; the line is absent when the repo cannot be fingerprinted. Then
 `command: <the command run>` (`command: none` when nothing runs).
-Exit 0, or 1 when the check failed or hit a setup fault; 2 for a usage error, such as a --log path that still holds
+Exit 0, or 1 when the check failed or hit a setup-fault; 2 for a usage error, such as a --log path that still holds
 a template placeholder."""
 
 import argparse
@@ -291,7 +291,7 @@ def pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, s
 
 def standing_gate(repo, ci_run, log, setting_on):
     """(ci_run, lib/ci_run.py's verdict) when the caller's CI gate decides this run, else None. With the
-    suites-on-GitHub setting on, a green run the tree moved past (a fix round) drops the gate: the run goes on as one
+    suites-on-GitHub setting on, a green run the tree moved past (a fix pass) drops the gate: the run goes on as one
     with no --ci-gate. Fails closed: any other unverified run keeps the gate and leaves the receipt unsatisfied."""
     if not ci_run:
         return None
@@ -456,7 +456,7 @@ def failed_run_result(repo, base, exit_code, output, tail):
     log_lines = output.splitlines()
     failed_parts = check_parts.failed_part_names(log_lines)
     # A collision that outlasted the retry is the environment's fault, never a failure. A multi-part check is left
-    # out: a setup fault would hide a real failure in another part.
+    # out: a setup-fault would hide a real failure in another part.
     if check_output.is_test_db_collision(output) and len(failed_parts) < 2:
         return f"{SETUP_FAULT} ({check_output.TEST_DB_COLLISION_FAULT})", tail_with_failing_tests(output, tail)
 

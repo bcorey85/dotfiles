@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""open_child_gate.py — PreToolUse on SubagentHandback: a goal-blind-researcher or a /code fork hands back only after
-the background agents it launched have reported or ended.
+"""open_child_gate.py — PreToolUse on SubagentHandback: a goal-blind-researcher or a /code code-fork hands back only after
+the background agents it dispatched have reported or ended.
 
-goal-blind-researcher: denies a hand-back while the researcher's own transcript holds a background launch with no
+goal-blind-researcher: blocks a hand-back while the researcher's own transcript holds a background dispatch with no
 task notification whose agent has not ended on an API error (the count `loop_transcript.LoopTranscript.open_dispatches`
 keeps), and tells it to wait for the notice, Glob for the file the child writes, then hand back, and to hand back a
-failure when the child failed. The deny is once per agent.
+failure when the child failed. The block is once per agent.
 
-code-fork: denies a hand-back while a background launch has not reported back and its agent's own transcript does
+code-fork: blocks a hand-back while a background dispatch has not reported back and its agent's own transcript does
 not show it finished or dead (`loop_transcript.agent_finished`: its meta file says finished or it delivered a
 hand-back, the finish test code_wait.py also applies), and tells the fork to stay active and wait with code_wait.py.
 A Skill call whose result says `status: "forked"` and `background: true` starts such a child too, named by the
-`agentId` of that result. The deny is once per child agent.
+`agentId` of that result. The block is once per child agent.
 
-Each deny is kept in the handback store, so a child that never reports cannot trap its caller: a later hand-back
+Each block is kept in the handback store, so a child that never reports cannot trap its caller: a later hand-back
 passes. Every other agent type passes, and so does a hand-back with no open child.
 
 Hook JSON on stdin; a deny decision JSON on stdout; exit 0. Any parse failure passes (fail open) and says why on
-stderr: this gate adds a check, it must never stop an agent on its own error. A child launched in the foreground has
-no launch notice, so it is never counted.
+stderr: this gate adds a check, it must never stop an agent on its own error. A child dispatched in the foreground has
+no dispatch notice, so it is never counted.
 """
 import json
 import os
@@ -36,7 +36,7 @@ RESEARCHER = "goal-blind-researcher"
 DENIED_KIND = "open_child_denied"
 
 RESEARCHER_DENY_REASON = (
-    "A background agent you launched has not reported back ({count} open). Do not hand back yet: wait for its "
+    "A background agent you dispatched has not reported back ({count} open). Do not hand back yet: wait for its "
     "completion notice, then Glob for the file it writes and hand back the path. If the child failed, hand back a "
     "failure that says so; never hand back a caveat on a path that may be partial."
 )
@@ -46,7 +46,8 @@ CODE_FORK_DENY_REASON = (
     "every other child, run `python3 ~/.claude/scripts/code/code_wait.py agent <agentId>`. Set the Bash timeout to "
     "600000, run it again while it prints `Still working`, then go on with the step that waits on its report. After "
     "the wait, write "
-    "your stop file again before you hand back: a waited-on /review or /fix run writes a newer stop file of its own."
+    "your stop file again before you hand back: a waited-on /review run or /fix loop writes a newer stop file of its "
+    "own."
 )
 
 
@@ -66,8 +67,8 @@ def researcher_deny_reason(hook, transcript):
 
 
 def live_children(transcript):
-    """The ids of the background launches, and of the background forked runs a Skill call started, that have not
-    reported back and whose agent's own transcript does not show it finished or dead: the agent id, or the launch's
+    """The ids of the background dispatches, and of the background forked runs a Skill call started, that have not
+    reported back and whose agent's own transcript does not show it finished or dead: the agent id, or the dispatch's
     tool_use_id when its result names none."""
     children = []
     for launch_id in transcript.open_launches():
@@ -109,7 +110,7 @@ GATED_AGENTS = {RESEARCHER: researcher_deny_reason, FORK_AGENT_TYPE: code_fork_d
 
 
 def deny_reason_for(hook):
-    """The deny reason when the hook is a gated agent's hand-back with a child still open, else None."""
+    """The block reason when the hook is a gated agent's hand-back with a child still open, else None."""
     deny_reason = GATED_AGENTS.get(hook.get("agent_type"))
     if deny_reason is None:
         return None

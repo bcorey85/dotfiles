@@ -1,4 +1,4 @@
-"""fork_review.py: whether a /code fork that dispatched a coder for a phase also ran its review of that phase.
+"""fork_review.py: whether a code-fork that dispatched a coder for a phase also ran its review of that phase.
 
 The fork's own transcript decides. The reader never reads the run folder: a review packet or a stop.md left there by an
 earlier run says nothing about this run. The transcript is split into phase segments at each phase_start.py or
@@ -47,7 +47,7 @@ from shell_expansion import redirect_target_words
 from shell_statements import shell_code
 from stop_file_names import STOP_FILE
 
-# The first record of a /code fork is the skill text, which opens with the skill's base directory.
+# The first record of a code-fork is the skill text, which opens with the skill's base directory.
 SKILL_BASE = re.compile(rf"\A{re.escape(script_utils.SKILL_BASE_MARKER)} \S*/skills/code\s*\n")
 
 CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
@@ -327,7 +327,7 @@ def read_hook_fork(hook):
 
 
 def missing_review_reason(hook):
-    """REASON when the hook's agent is a /code fork that dispatched a coder for a phase and ran no review of it and
+    """REASON when the hook's agent is a code-fork that dispatched a coder for a phase and ran no review of it and
     wrote no stop, else None. It does not check the event name."""
     try:
         fork = read_hook_fork(hook)

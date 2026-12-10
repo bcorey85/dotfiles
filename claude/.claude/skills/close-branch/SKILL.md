@@ -1,6 +1,6 @@
 ---
 name: close-branch
-description: The one closing phase. Scripts first, then two report-only reviewers in parallel (structure, test intent), one coder that fixes their blocking findings only (non-blocking items defer to one follow-up item), then the review loop over the whole branch (review and fix rounds, full check, review credit, and plan-verifier verdicts), then the recap sheet. Use for "close the branch", "/close-branch", and the plan's Close pass. Hands back a read queue; the staging of semantic files, the commit and the PR stay the user's.
+description: The one closing phase. Scripts first, then two report-only reviewers in parallel (structure, test intent), one coder that fixes their blocking findings only (non-blocking items defer to one follow-up item), then the review loop over the whole branch (review rounds and fix passes, full check, review credit, and plan-verifier verdicts), then the recap sheet. Use for "close the branch", "/close-branch", and the plan's Close pass. Hands back a read queue; the staging of semantic files, the commit and the PR stay the user's.
 allowed-tools: [Bash, Read, Glob, Grep, Agent, AskUserQuestion, Skill]
 ---
 
@@ -99,7 +99,7 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 
 ### Change map                    (from git diff --stat)
 ### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; the loop's rounds, check, credit and criteria result; deferred close-pass rows)
-### Criteria changes              (each sign-off line rg printed: the criterion, what changed, who signed, when)
+### Criteria changes              (each sign-off line rg printed: the AC, what changed, who signed, when)
 ### Concentration                 (largest module and branch counts, and the Diff split line)
 ### Deferred findings             (deferred_findings.py's line as printed, or each row triaged fixed / stale / carried)
 ### Companion branches            (<repo>@<branch> — <PR url, or "no PR", or "not pushed">; or "none")
@@ -110,7 +110,7 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 Next: read the residue → run the smoke checklist → stage → /commit → open the PR → /adr <plan folder> → commit `adr finish`'s deletion of the plan folder, when it deleted one → `adr_flow.py status <plan folder>` (`adr: done` ends the branch).
 ```
 
-Build Criteria changes from the `rg` output only. A sign-off that another session wrote, not the user, is listed as `not the user's sign-off: the criterion stands`. Write `none` only when `rg` printed no line. Any report that says whether a criterion was cut or narrowed, the hand-back included, repeats this section.
+Build Criteria changes from the `rg` output only. A sign-off that another session wrote, not the user, is listed as `not the user's sign-off: the AC stands`. Write `none` only when `rg` printed no line. Any report that says whether an AC was cut or narrowed, the hand-back included, repeats this section.
 
 ## Step 7: ADR after the PR
 

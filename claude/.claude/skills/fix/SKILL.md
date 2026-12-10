@@ -50,7 +50,7 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
    - `--escape`, one per distinct defect: only for findings the caller pasted in the args, when the args say the user reported it, on code a prior `/review` on this branch already passed, and it is a defect, not a new requirement or a change of direction. Before you log it, read `~/.claude/skills/_shared/escape-ratchet.md` and pick `guard`, without pausing. `--lane <lane>` when the args name one. When the user reports the defect after the run, run the same command then; a repeat logs nothing twice.
    - `--aikido`, one per finding that is an Aikido PR comment (`author` is `aikido-pr-checks[bot]`, or the body carries `@AikidoSec` / `app.aikido.dev`, and it has a `comment_id`). With them, `--pr` with the PR number the findings came with. A repeat posts nothing twice.
 
-   State a proposed escape guard in your closing line; on resume, a coder applies it when the user approves.
+   State a proposed escape guard in your closing line; on resume, a coder applies it when the user accepts it.
 
 ## Arguments
 

@@ -50,7 +50,7 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
 5. **Dispatch the coder** (branch-audit and targeted modes only — audit mode never dispatches coders):
 
-   Launch a single `coder` for the whole work list — never split it by layer.
+   Dispatch a single `coder` for the whole work list — never split it by layer.
 
    For the coder:
    - Pass the work list (with file paths per finding) or the targeted refactoring description, plus any context you gathered
@@ -87,7 +87,7 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
    e. **Present survivors for the user to choose** (sites, quantified disappearance, enabling change, cost). Nothing found → say so, log the run row empty-handed, and stop. The user picks none → log the run row and every finder finding anyway (declined survivors `actioned=none`, triage drops `actioned=skipped_fp`), and stop. Empty-handed means the finder returned nothing.
 
-   f. **Dispatch chosen findings** via step 5 with three changes: test audit **mandatory**; escape `class=complexity` for branch-loop code only; after the coder and test audit, before `/review`, run the `Growth check` command `simplify-prep` printed. On `STOP:` tell the user the files and counts and do not call the pass a simplification until they rule. No growth command printed (no base) → skip it.
+   f. **Dispatch chosen findings** via step 5 with three changes: test audit **mandatory**; escape `class=complexity` for branch-loop code only; after the coder and test audit, before `/review`, run the `Growth check` command `simplify-prep` printed. On `STOP:` tell the user the files and counts and do not call the pass a collapse pass until they rule. No growth command printed (no base) → skip it.
 
 ## Code to refactor
 

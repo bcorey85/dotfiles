@@ -1,9 +1,9 @@
 """Which directories the plain `rm` calls of one shell command would empty.
 
-A gate denies `rm -r <dir>`. Deleting the same directory's files one call at a time, or in one call that names every
+A gate blocks `rm -r <dir>`. Deleting the same directory's files one call at a time, or in one call that names every
 file, gives the same result and passes that check. A hook keeps no state between calls, so this module reads the file
 system: a directory is emptied when the targets of the command's plain `rm` calls cover every entry it holds now.
-A recursive `rm` is left to the gate that denies it.
+A recursive `rm` is left to the gate that blocks it.
 
 Owner of which plain `rm` targets empty a directory: import it, never add a second copy.
 

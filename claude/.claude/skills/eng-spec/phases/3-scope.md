@@ -26,7 +26,7 @@
 
    Go-lean handling: confirm the depth with the user, draft the plan from existing
    patterns, then enter Phase 6 at step 16 for persistence, checks, and review.
-   Use STANDARD's check depth and review-round cap. `## Decisions` reads
+   Use STANDARD's check depth and round budget. `## Decisions` reads
    `None — pure configuration; see Constraints.` and
    `## Approaches Considered and Not Taken` reads `N/A — go-lean path (no architect ran)`.
 

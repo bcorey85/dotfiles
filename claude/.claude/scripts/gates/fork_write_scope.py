@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """PreToolUse hook on Write: the code-fork agent writes only files inside a run folder.
 
-code-fork runs the /code and /fix steps. A coder makes every repo edit; the fork writes only its own
+code-fork runs the /code and /fix steps. A coder makes every repo edit; the code-fork writes only its own
 handoff, findings, run notes and stop files in the run folder, `git rev-parse --git-path code-phase`: a
 `code-phase` directory whose parent is a git directory (it holds a HEAD file). A shell heredoc cannot carry that
 text, because the safety gate reads a heredoc's body as command text. Any other agent, and the main session, passes
 this check immediately.
 
-Its stop.md Write is denied when the run is a /code resume whose source changed with no review loop started
-(code/resume_review_gate.py). A changed tree is denied once; an unreadable resume record or an unfingerprintable tree
-is denied on every try until the review loop starts.
+Its stop.md Write is blocked when the run is a /code resume whose source changed with no review loop started
+(code/resume_review_gate.py). A changed tree is blocked once; an unreadable resume record or an unfingerprintable tree
+is blocked on every try until the review loop starts.
 
 Fail-closed: a crash in the gate's own imports exits 2 and names the gate, for every Write. Any crash while judging a
 code-fork call exits 2 too. hook_input loads only for a code-fork call: its imports triple the hook's time, and every
@@ -35,7 +35,7 @@ DENY_TEXT = (f"[{GATE_NAME}] code-fork writes only files in its run folder, the 
 UNREADABLE_RESUME_TEXT = (f"[{GATE_NAME}] the resume record {{resume_file}} cannot be checked ({{error}}), so stop.md "
                           "cannot be written. Run step 5 (review_driver.py ... --base <phase base>, the sha "
                           "phase_start.py printed) on the resume diff; stop.md can be written once that review "
-                          "loop has started - denied.")
+                          "loop has started - blocked.")
 
 
 def git_dir_folder(file_path, folder_name):
@@ -56,7 +56,7 @@ def in_run_folder(file_path):
 
 
 def resume_review_reason(file_path):
-    """The deny text when file_path is stop.md of the run folder and a /code resume changed source with no review loop
+    """The block text when file_path is stop.md of the run folder and a /code resume changed source with no review loop
     started, else None. Fail-open with no resume record (the run is not a resume). An unreadable record or a tree that
     cannot be fingerprinted is fail-closed here: the text names the review to run. Any other crash propagates to main,
     which fails closed and names the gate."""
@@ -70,13 +70,13 @@ def resume_review_reason(file_path):
     try:
         return resume_review_gate.resume_deny_reason(resolved)
     except (resume_review_gate.ResumeRecordError, script_utils.GitCallError) as error:
-        # Fail-closed: the Write is denied, and the text names the review that keeps the check.
+        # Fail-closed: the Write is blocked, and the text names the review that keeps the check.
         resume_file = resolved.parent / resume_review_gate.RESUME_FILE
         return UNREADABLE_RESUME_TEXT.format(resume_file=resume_file, error=error)
 
 
 def write_deny_reason(payload, hook_input):
-    """The deny text for a code-fork Write outside a run folder, or for stop.md of a /code resume
+    """The block text for a code-fork Write outside a run folder, or for stop.md of a /code resume
     whose source changed with no review loop started, else None."""
     tool_input = hook_input.tool_input_of(payload) or {}
     file_path = hook_input.edited_file_path(tool_input)

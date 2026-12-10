@@ -38,7 +38,7 @@
 #       remediation is upstream, not "the human reads harder".
 #     gate_missed=review|drift-gate|test-intent|stage|coder|eng-spec|q-verify
 #       eng-spec = the defect was IN THE PLAN, not in code written against it:
-#       an unrunnable success criterion, a criterion that contradicts the
+#       an unrunnable Success Criteria item, an AC that contradicts the
 #       domain, a mandated primitive whose semantics were never stated. No
 #       implementation gate can catch these — a reviewer checks the diff
 #       against the spec, so a wrong spec and a faithful diff agree with each

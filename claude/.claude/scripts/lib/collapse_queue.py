@@ -1,7 +1,7 @@
 """The agent-evals queue as the merge gate's collapse check uses it: the open issues, the issues a branch is claimed
 under, and the collapse issue of a file, opened or updated through `gh_queue.py`.
 
-Every failure to reach the queue is a QueueError that names the step, so the gate refuses and never lets a file grow
+Every failure to reach the queue is a QueueError that names the step, so the gate blocks and never lets a file grow
 unrecorded."""
 import os
 

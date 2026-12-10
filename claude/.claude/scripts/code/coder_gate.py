@@ -109,6 +109,7 @@ from check_output import (
     tail_with_failing_tests,
 )
 from check_scope import names_django_test_run, scanned_command
+from coder_gate_commands import retry_stale_vitest, vitest_run_without_module_cache
 from repo_file_writes import repo_file_writes
 from script_utils import changed_files
 from source_paths import is_runnable_test_file
@@ -490,10 +491,9 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
     # (exit code, output, the timeout the last run used) of the command. A run that collided on a shared test
     # database waits and runs once more, in what the budget has left; when no time is left, or the retry collides
     # too, the collided output stands and sort_failures reads it as a setup fault.
-    # Inside the shared capped slice where the machine has one; run_process takes a list as an argv, a string as shell.
-    popen_command, _ = memory_cap_scope.shell_popen_args(command)
-    code, stdout, stderr = script_utils.run_process(popen_command, repo_root, env=environment, timeout=command_timeout)
-    output = stdout + stderr
+    if vitest_run_without_module_cache(command) is not None:
+        command += " 2>&1"
+    code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, command_timeout)
     seconds_left = float("inf")
     if budget_seconds is not None:
         seconds_left = budget_seconds - (time.monotonic() - started)
@@ -503,10 +503,8 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
 
     collision_retry.wait_out_collision()
     retry_timeout = min(COMMAND_TIMEOUT_SECONDS, retry_seconds)
-    # A fresh argv: each capped run names a scope unit of its own, and the first run's unit stays loaded when it failed.
-    retry_command, _ = memory_cap_scope.shell_popen_args(command)
-    code, stdout, stderr = script_utils.run_process(retry_command, repo_root, env=environment, timeout=retry_timeout)
-    return code, stdout + stderr, retry_timeout
+    code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, retry_timeout)
+    return code, output, retry_timeout
 
 
 def run_commands(gate, budget_seconds=None):
@@ -529,6 +527,8 @@ def run_commands(gate, budget_seconds=None):
 
         code, output, used_timeout = _run_retrying_collision(filled_command, gate["repoRoot"], environment,
                                                              command_timeout, budget_seconds, started)
+        code, output = retry_stale_vitest(filled_command, gate["repoRoot"], environment,
+                                          _timeout_within_budget(budget_seconds, started), code, output)
         verdict = check_output.check_verdict(command, code, output)
         if verdict == check_output.NOT_RUN:
             run.timed_out.append((command, output, used_timeout))

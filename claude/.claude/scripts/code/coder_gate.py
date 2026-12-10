@@ -27,8 +27,8 @@
                                   after it (fork_review.py), or a close pass its coders ticked with no /close-branch
                                   call in the run or with a counted criteria box open (fork_close_pass.py), and reads
                                   no gate file.
-  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses a coder's whole-package check, and a coder's
-                                  redirect, heredoc or tee that writes a file inside the work tree
+  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses detected Bash writes into the work tree by a
+                                  coder or code fork. Only a coder is subject to the whole-package check.
 
 A command may hold {files}, or {files:.ts,.tsx} to keep only those suffixes, and {tests} or {tests:.ts,.tsx} to keep
 only test-named files; {jest-tests} also keeps the script files under __tests__/, which jest runs. At every hand-back
@@ -37,8 +37,8 @@ directory of a leading `cd <dir> &&` or of a package manager's folder flag (`pnp
 `yarn --cwd`), else the repo root. A command whose list is empty is skipped, never passed or
 failed.
 
-set and bash-hook refuse a command that runs a whole test suite, lints a whole package or runs a build, also when
-a make target or a docker exec or run call runs it (make is read from the Makefile text; a NAME=value argument, a
+set and a coder's bash-hook refuse whole test suites, whole-package lint or builds, including through a make target
+or a docker exec or run call (make is read from the Makefile text; a NAME=value argument, a
 missing Makefile or a missing target lets the call through, and make -n, -q, -t or -h runs no recipe line except one
 marked `+` or one that names `$(MAKE)`, which is not judged). The gate runs at every hand-back and a coder runs its
 checks after every edit, and the review loop runs the full check command once, at its end.
@@ -109,6 +109,7 @@ from check_output import (
     tail_with_failing_tests,
 )
 from check_scope import names_django_test_run, scanned_command
+from coder_gate_commands import retry_stale_vitest, vitest_run_without_module_cache
 from repo_file_writes import repo_file_writes
 from script_utils import changed_files
 from source_paths import is_runnable_test_file
@@ -490,10 +491,9 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
     # (exit code, output, the timeout the last run used) of the command. A run that collided on a shared test
     # database waits and runs once more, in what the budget has left; when no time is left, or the retry collides
     # too, the collided output stands and sort_failures reads it as a setup fault.
-    # Inside the shared capped slice where the machine has one; run_process takes a list as an argv, a string as shell.
-    popen_command, _ = memory_cap_scope.shell_popen_args(command)
-    code, stdout, stderr = script_utils.run_process(popen_command, repo_root, env=environment, timeout=command_timeout)
-    output = stdout + stderr
+    if vitest_run_without_module_cache(command) is not None:
+        command += " 2>&1"
+    code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, command_timeout)
     seconds_left = float("inf")
     if budget_seconds is not None:
         seconds_left = budget_seconds - (time.monotonic() - started)
@@ -503,10 +503,8 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
 
     collision_retry.wait_out_collision()
     retry_timeout = min(COMMAND_TIMEOUT_SECONDS, retry_seconds)
-    # A fresh argv: each capped run names a scope unit of its own, and the first run's unit stays loaded when it failed.
-    retry_command, _ = memory_cap_scope.shell_popen_args(command)
-    code, stdout, stderr = script_utils.run_process(retry_command, repo_root, env=environment, timeout=retry_timeout)
-    return code, stdout + stderr, retry_timeout
+    code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, retry_timeout)
+    return code, output, retry_timeout
 
 
 def run_commands(gate, budget_seconds=None):
@@ -529,6 +527,8 @@ def run_commands(gate, budget_seconds=None):
 
         code, output, used_timeout = _run_retrying_collision(filled_command, gate["repoRoot"], environment,
                                                              command_timeout, budget_seconds, started)
+        code, output = retry_stale_vitest(filled_command, gate["repoRoot"], environment,
+                                          _timeout_within_budget(budget_seconds, started), code, output)
         verdict = check_output.check_verdict(command, code, output)
         if verdict == check_output.NOT_RUN:
             run.timed_out.append((command, output, used_timeout))
@@ -825,7 +825,8 @@ def run_hook():
 
 def run_bash_hook():
     event = json.load(sys.stdin)
-    if event.get("agent_type") != "coder":
+    agent_type = event.get("agent_type")
+    if agent_type not in ("coder", FORK_AGENT_TYPE):
         return
 
     command = str((event.get("tool_input") or {}).get("command", ""))
@@ -834,7 +835,12 @@ def run_bash_hook():
     written_paths = repo_file_writes(command, cwd)
     if written_paths:
         log_bash_deny(cwd, "shell-write-deny")
-        hook_input.emit_decision("deny", SHELL_WRITE_REASON.format(paths=", ".join(written_paths)))
+        paths = ", ".join(written_paths)
+        reason = (f"The code-fork cannot write {paths}. Dispatch a coder and run review before ticking the phase."
+                  if agent_type == FORK_AGENT_TYPE else SHELL_WRITE_REASON.format(paths=paths))
+        hook_input.emit_decision("deny", reason)
+        return
+    if agent_type == FORK_AGENT_TYPE:
         return
 
     reason = whole_package_reason(command, cwd)

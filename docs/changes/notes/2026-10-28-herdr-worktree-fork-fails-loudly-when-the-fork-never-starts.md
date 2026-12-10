@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-worktree", "script/herdr-dev"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrWorktreeTest::test_a_fork_whose_pane_never_shows_claude_exits_non_zero_naming_the_pane_and_its_command"
+test: "tests/scripts/test_herdr_worktree_lane_start.py::HerdrWorktreeLaneStartTest::test_a_fork_whose_pane_never_shows_claude_exits_non_zero_naming_the_pane_and_its_command"
 asked: ""
 proof: []
 unmeasured: "A start check with unit tests; no intake number counts forks that never started."

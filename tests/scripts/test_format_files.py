@@ -3,50 +3,17 @@
 Formatters are fake executables on PATH; the hook's own tests cover the web tool choice."""
 import os
 import pathlib
-import shutil
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
 import toolkit_paths
+from format_files_fixture import FAKE_RUFF, TLDR_PRE_COMMIT_CONFIG, TOP_LEVEL_EXCLUDE_CONFIG
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import format_files
-import script_utils
-from format_test_fixtures import FAKE_RUFF, TOP_LEVEL_EXCLUDE_CONFIG
 
-# A real repo that runs ruff only through astral-sh/ruff-pre-commit: no ruff config file.
-TLDR_PRE_COMMIT_CONFIG = """repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.14.11
-    hooks:
-      - id: ruff
-        files: ^backend/
-      - id: ruff-format
-        files: ^backend/
-  - repo: local
-    hooks:
-      - id: mypy
-        name: mypy
-        entry: uv run --directory backend mypy .
-        language: system
-        types: [python]
-        files: ^backend/
-        pass_filenames: false
-      - id: eslint
-        name: eslint
-        entry: pnpm --dir frontend lint
-        language: system
-        files: ^frontend/
-        pass_filenames: false
-      - id: prettier
-        name: prettier
-        entry: pnpm --dir frontend format:check
-        language: system
-        files: ^frontend/
-        pass_filenames: false
-"""
 
 class RunFormattersTest(unittest.TestCase):
     def setUp(self):
@@ -570,117 +537,6 @@ for f in "$@"; do case "$f" in *.rs) echo '// formatted' >> "$f";; esac; done
 
         format_files.run_formatters(str(self.repo), [*prompt_files, "claude/.claude/settings.json", "docs/readme.md"])
         self.assertIn("prettier --write claude/.claude/settings.json docs/readme.md\n", calls.read_text())
-
-
-@unittest.skipUnless(shutil.which("ruff"), "ruff is not on PATH")
-class LintProblemsTest(unittest.TestCase):
-    def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.repo = pathlib.Path(scratch.name)
-        (self.repo / "tests").mkdir()
-
-    def write_test_file(self, text):
-        (self.repo / "tests" / "test_x.py").write_text(text)
-
-    def configure_ruff(self):
-        (self.repo / "ruff.toml").write_text('[lint]\nselect = ["N802"]\n')
-
-    def test_an_unfixable_violation_in_a_test_file_comes_back_with_the_linter_output(self):
-        self.configure_ruff()
-        self.write_test_file("def testCamel():\n    pass\n")
-
-        problems = format_files.lint_problems(str(self.repo), ["tests/test_x.py"])
-
-        self.assertEqual(len(problems), 1, problems)
-        command, output = problems[0]
-        self.assertTrue(command.startswith("ruff check"), command)
-        self.assertIn("tests/test_x.py", output)
-
-    def test_a_repo_with_no_ruff_config_has_no_problems(self):
-        self.write_test_file("def testCamel():\n    pass\n")
-
-        problems = format_files.lint_problems(str(self.repo), ["tests/test_x.py"])
-
-        self.assertEqual(problems, [])
-
-    def test_a_clean_file_has_no_problems(self):
-        self.configure_ruff()
-        self.write_test_file("def test_snake():\n    pass\n")
-
-        problems = format_files.lint_problems(str(self.repo), ["tests/test_x.py"])
-
-        self.assertEqual(problems, [])
-
-    def test_a_file_the_ruff_config_excludes_is_not_linted_when_named(self):
-        (self.repo / "ruff.toml").write_text('extend-exclude = ["gen"]\n[lint]\nselect = ["N802"]\n')
-        (self.repo / "gen").mkdir()
-        (self.repo / "gen" / "x.py").write_text("def testCamel():\n    pass\n")
-
-        problems = format_files.lint_problems(str(self.repo), ["gen/x.py"])
-
-        self.assertEqual(problems, [])
-
-
-class PreCommitOnlyLintProblemsTest(unittest.TestCase):
-    def test_a_failing_ruff_check_is_reported_in_a_repo_whose_only_ruff_setup_is_pre_commit_hooks(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            repo = pathlib.Path(scratch) / "repo"
-            fake_bin = pathlib.Path(scratch) / "bin"
-            repo.mkdir()
-            fake_bin.mkdir()
-            ruff = fake_bin / "ruff"
-            ruff.write_text("#!/bin/sh\necho 'app.py:1:1: N802 bad name'\nexit 1\n")
-            ruff.chmod(0o755)
-            (repo / ".pre-commit-config.yaml").write_text(TLDR_PRE_COMMIT_CONFIG)
-            (repo / "backend").mkdir()
-            (repo / "backend" / "app.py").write_text("x = 1\n")
-
-            with mock.patch.dict(os.environ, {"PATH": str(fake_bin)}):
-                problems = format_files.lint_problems(str(repo), ["backend/app.py"])
-
-        self.assertEqual(len(problems), 1, problems)
-        command, output = problems[0]
-        self.assertTrue(command.startswith("ruff check"), command)
-        self.assertIn("N802", output)
-
-    def test_a_file_outside_the_hooks_files_regex_is_not_linted(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            repo = pathlib.Path(scratch) / "repo"
-            fake_bin = pathlib.Path(scratch) / "bin"
-            calls = pathlib.Path(scratch) / "calls.txt"
-            repo.mkdir()
-            fake_bin.mkdir()
-            ruff = fake_bin / "ruff"
-            ruff.write_text(f"#!/bin/sh\necho \"$@\" >> {calls}\necho 'bad'\nexit 1\n")
-            ruff.chmod(0o755)
-            (repo / ".pre-commit-config.yaml").write_text(TLDR_PRE_COMMIT_CONFIG)
-            (repo / "scripts").mkdir()
-            (repo / "scripts" / "y.py").write_text("x = 1\n")
-
-            with mock.patch.dict(os.environ, {"PATH": str(fake_bin)}):
-                problems = format_files.lint_problems(str(repo), ["scripts/y.py"])
-
-            self.assertEqual(problems, [])
-            self.assertFalse(calls.exists())
-
-
-class RuffMissingFromPathTest(unittest.TestCase):
-    def test_a_configured_ruff_that_is_not_on_path_is_never_run(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            repo = pathlib.Path(scratch) / "repo"
-            empty_bin = pathlib.Path(scratch) / "bin"
-            repo.mkdir()
-            empty_bin.mkdir()
-            (repo / "ruff.toml").write_text('[lint]\nselect = ["N802"]\n')
-            (repo / "x.py").write_text("def testCamel():\n    pass\n")
-
-            with mock.patch.dict(os.environ, {"PATH": str(empty_bin)}), \
-                    mock.patch.object(script_utils, "run_command") as run_command:
-                problems = format_files.lint_problems(str(repo), ["x.py"])
-
-        self.assertEqual(problems, [])
-        run_command.assert_not_called()
 
 
 if __name__ == "__main__":

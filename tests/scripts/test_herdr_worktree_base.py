@@ -1,4 +1,4 @@
-"""Test branch bases for new worktrees."""
+"""Test how herdr-worktree selects a branch base."""
 import os
 import re
 import shutil

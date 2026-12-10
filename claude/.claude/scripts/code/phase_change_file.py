@@ -4,7 +4,10 @@ Run from the repo root. The check reads the `git diff --name-status -z` stream (
 the work tree's changes against HEAD, and each untracked file as an added one. Its refusal text passes through. A
 repo without the check passes. A file that phase_start.py recorded as dirty before the run, and whose bytes are
 unchanged since, is left out of the stream. Exit 1 when the check refuses, with a last line that names the next step.
-Exit 2 when git fails, the start record does not parse, the check cannot be started or the check crashes."""
+Exit 2 when git fails, the start record does not parse, the check cannot be started or the check crashes.
+
+With --branch BASE, run the merge gate's rule-meter change-note check on the committed branch diff only."""
+import argparse
 import pathlib
 import subprocess
 import sys
@@ -47,11 +50,33 @@ def work_tree_changes(repo, start_record=None):
     return "".join(records)
 
 
-def main():
+def check_branch(repo, base):
+    """Run the merge gate's rule-meter check without landing anything."""
+    sys.path.insert(0, str(SCRIPTS_DIR / "tools"))
+    import land_lane
+    import merge_gate
+
+    try:
+        merge_base = land_lane.land_git_text(repo, "merge-base", "--", base, "HEAD")
+        entries = merge_gate.read_diff(repo, merge_base, "HEAD")
+        result = merge_gate.check_rule_meter(repo, entries, merge_gate.diff_entry_paths(entries))
+    except land_lane.LandError as error:
+        print(f"phase_change_file.py: {error}", file=sys.stderr)
+        return 2
+    merge_gate.print_check(result)
+    return 0 if result.passed else 1
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Check a phase or branch change note before hand-back.")
+    parser.add_argument("--branch", metavar="BASE", help="check committed rule evidence since the branch base")
+    args = parser.parse_args(argv)
     repo = script_utils.git_output(pathlib.Path.cwd(), "rev-parse", "--show-toplevel")
     if repo is None:
         print("phase_change_file.py: not inside a git work tree", file=sys.stderr)
         return 2
+    if args.branch is not None:
+        return check_branch(repo, args.branch)
 
     check = pathlib.Path(repo) / CHECK_RELATIVE_PATH
     if not check.is_file():

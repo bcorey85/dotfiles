@@ -22,7 +22,7 @@ The publication regression runs a test selected from a committed diff and verifi
 
 ## Result
 
-A review round can verify a changed tree without giving that check branch-exit credit. The close check still goes through the existing final-tree and CI receipt checks before credit is awarded.
+Each targeted command must pass on its own. A targeted test pass leaves separate tree-bound evidence for stray-file recovery, not branch-exit credit. A lint-only run leaves no test evidence. The close check still goes through the existing final-tree and CI receipt checks before credit is awarded.
 
 ## Watch
 

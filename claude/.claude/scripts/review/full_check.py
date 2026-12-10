@@ -72,9 +72,11 @@ import os
 import pathlib
 import posixpath
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
@@ -92,6 +94,7 @@ import github_run
 import memory_cap_scope
 import reviewed_tree
 import script_utils
+import shell_command
 import suites_on_github
 from ansi_text import strip_ansi
 from check_output import (
@@ -141,6 +144,8 @@ from full_check_base import (
 from test_run_output import MAX_RUNNER_SUMMARIES, runner_summaries
 from toml_file import read_toml
 from worktree_snapshot import CHANGE_KINDS, changes_since, take
+
+CHECK_COMMAND_ERROR_PREFIX = "not run (check-command error: "
 
 
 def pipfile_names(repo_path):
@@ -472,7 +477,7 @@ def failed_run_result(repo, base, exit_code, output, tail):
     if missing and len(failed_parts) < 2:
         missing_path_line, path = missing
         if not existed_at_base(repo, base, path):
-            return f"not run (check-command error: {missing_path_line})", tail
+            return f"{CHECK_COMMAND_ERROR_PREFIX}{missing_path_line})", tail
 
     tail = tail_with_failing_tests(output, tail)
     # An undeclared missing module is a code failure here: the change may use a dependency it did not declare.
@@ -595,6 +600,42 @@ def targeted_phase_steps(repo, commands, plan, phase):
     return kept, left_out
 
 
+def targeted_exit(result):
+    if result in (PASSED, CHECK_ONLY_PASSED):
+        return 0
+    if (is_setup_fault_result(result) or is_environment_gap_result(result)
+            or result.startswith(CHECK_COMMAND_ERROR_PREFIX)):
+        return 2
+    return 1
+
+
+def run_targeted_steps(repo, commands, args, base, env, left_out):
+    """Judge each command separately under one deadline and keep a single combined log."""
+    deadline = time.monotonic() + args.timeout
+    log = pathlib.Path(args.log).resolve()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    tested = False
+    with tempfile.NamedTemporaryFile(dir=log.parent) as scratch, log.open("wb") as output:
+        for command in commands:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                print_result(NOT_RUN_TIMEOUT, empty_details(), left_out, command=command, label="targeted check")
+                return 1
+            result, tail, details = run(repo, command, scratch.name, remaining, env=env, base=base, targeted=True)
+            output.write(f"$ {command}\n".encode())
+            with open(scratch.name, "rb") as step_log:
+                shutil.copyfileobj(step_log, output)
+            output.write(b"\n")
+            print_result(result, details, left_out, command=command, label="targeted check")
+            status = targeted_exit(result)
+            if status:
+                print(tail)
+                return status
+            tested |= result == PASSED and check_scope.runs_tests(command)
+    if tested:
+        full_check_receipt.write_targeted_evidence(repo, log)
+    return 0
+
 def run_targeted(args, parser):
     """Run only commands derived for changed paths and never write a full-check receipt."""
     import gate_commands
@@ -614,16 +655,10 @@ def run_targeted(args, parser):
         for entry in left_out:
             print("expected red: " + expected_red.entry_text(entry))
         return 0
-    command = " && ".join(f"( {step} )" for step in commands)
-    result, tail, details = run(repo, command, args.log, args.timeout, env=env, base=base, targeted=True)
-    print_result(result, details, left_out, command=command, label="targeted check")
-    if is_setup_fault_result(result) or is_environment_gap_result(result):
-        print(tail)
-        return 2
-    if is_failure(result) or is_unverified(result) or result == NOT_RUN_TIMEOUT:
-        print(tail)
-        return 1
-    return 0
+    for command in commands:
+        if sum(check_scope.step_runs_tests(words) for words in shell_command.resolved_command_words(command)) > 1:
+            parser.error(f"list each targeted test command separately: {command}")
+    return run_targeted_steps(repo, commands, args, base, env, left_out)
 
 
 def main(argv, source=suites_on_github.DEFAULT_SOURCE):

@@ -445,7 +445,16 @@ def whole_verification_command(command, start_dir):
     """Recognize repo verification wrappers as well as ordinary whole-check commands."""
     import check_scope  # pylint: disable=import-outside-toplevel
 
-    return check_scope.runs_whole_check(command, start_dir) or foreground_full_suite(command)
+    if check_scope.runs_whole_check(command, start_dir) or foreground_full_suite(command):
+        return True
+    for words in shell_command.resolved_command_words(command):
+        program = os.path.basename(words[0])
+        if (program in {"cargo", "go"} and check_scope.step_runs_tests(words)
+                and not check_scope.runner_names_part_of_suite(words)):
+            return True
+        if program == "cargo" and "--all-targets" in words and check_scope.runs_cargo_clippy(command):
+            return True
+    return False
 
 
 STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",

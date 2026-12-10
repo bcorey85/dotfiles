@@ -74,6 +74,10 @@ Verification items.**
 
 ### Automated Verification — run every command
 
+When the dispatch supplies a `close check:`, add `--scoped-only` to the command below. For a `DEFERRED_FULL` line,
+cite the close check only when it covers that command's verification; otherwise report the missing evidence. Apply
+the same rule to whole-suite Agent-run or Manual Verification commands rather than running them again.
+
 Run them all in one call: `python3 ~/.claude/scripts/tools/criteria_dry_run.py <plan> --repo <repo>`, where `<plan>`
 is the dispatch's plan file path (run it in the background past 2 minutes and wait for it). A `CHECK` line for a command
 that ran carries the real `rc=`. `GREEN` is a pass; `RED`, `BROKEN`, `ENV`, `UNPARSED`, `SKIPPED` or a `FLAG` line under

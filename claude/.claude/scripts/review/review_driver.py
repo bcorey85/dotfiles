@@ -592,7 +592,8 @@ def parse_args(argv):
         action="store_true",
         help="run full_check.py (targeted when --scope is set), with this run's base, plan and phase",
     )
-    parser.add_argument("--ci-gate", default=None, help="with --full-check: a CI run the user ruled is the test gate")
+    parser.add_argument("--ci-gate", default=None,
+                        help="with unscoped --full-check: a CI run the user ruled is the test gate")
     notes_group = parser.add_mutually_exclusive_group()
     notes_group.add_argument("--notes", default=None)
     notes_group.add_argument("--notes-file", default=None, help="a file whose text is the caller notes")
@@ -632,7 +633,7 @@ def parse_args(argv):
     parser.add_argument(
         "--criteria",
         default=None,
-        help="a ticket, task dir or plan: after a clean loop, plan-verifier checks its criteria and logs its verdicts",
+        help="a ticket, task dir or plan: verify criteria after a clean unscoped loop; scoped runs defer to close",
     )
     parser.add_argument(
         "--lane",

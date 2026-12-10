@@ -45,6 +45,7 @@ import reviewed_tree
 import script_utils
 
 RECEIPTS_GIT_PATH = "full-check/receipts.jsonl"
+TARGETED_EVIDENCE_GIT_PATH = "full-check/targeted-evidence.jsonl"
 STARTED, STEP, FINISHED = "started", "step", "finished"
 # The started row's source for a run whose command the review loop took from `--test` arguments after a setup fault in
 # the default check, or an environment gap in it, or an earlier overridden run: its test steps are targeted by design,
@@ -195,6 +196,25 @@ def run_tested_tree(repo, run_id_before):
         return False
     return any(row.get("kind") == STEP and row.get("runs_tests") for row in rows)
 
+
+def latest_targeted_evidence(repo):
+    path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
+    rows = script_utils.read_jsonl(path) if path else []
+    return rows[-1] if rows else {}
+
+
+def write_targeted_evidence(repo, log):
+    """Record a passing targeted test separately from full-check receipts."""
+    log = str(pathlib.Path(log).resolve())
+    tree = current_tree(repo, log)
+    path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
+    if path and tree:
+        script_utils.append_jsonl(path, {"run_id": uuid.uuid4().hex, "tree": tree, "log": log})
+
+
+def targeted_tested_tree(repo, run_id_before):
+    row = latest_targeted_evidence(repo)
+    return bool(row.get("tree") and row["run_id"] != run_id_before and row["tree"] == current_tree(repo, row["log"]))
 
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the

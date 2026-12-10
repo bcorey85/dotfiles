@@ -31,9 +31,8 @@ from plan_verification import verification_format_failure
 USAGE = "usage: plan_check.py check [--final] <plan>\n       plan_check.py owner <plan>"
 
 
-def expected_red_failure(plan_lines, plan_name, repo_dir):
+def expected_red_failure(plan_lines, plan_name, quality_check):
     # The message for Expected red lines that do not hold against the repo's Quality check, or None when all hold.
-    quality_check = full_check.configured_check_command(repo_dir)
     rows = expected_red.failure_rows(plan_lines, quality_check, plan_name)
     if not rows:
         return None
@@ -65,7 +64,8 @@ def check_plan(plan_lines, plan, plan_path, final):
     # From a repo subdirectory the checks resolve against the repo root; outside a repo against the current directory.
     repo_dir = script_utils.repo_root(os.getcwd()) or pathlib.Path.cwd()
     verification_failure = print_failure(verification_format_failure(plan_lines, plan_path, repo_dir, plan["entries"]))
-    red_failure = print_failure(expected_red_failure(plan_lines, plan_path, repo_dir))
+    quality_check = full_check.configured_check_command(repo_dir)
+    red_failure = print_failure(expected_red_failure(plan_lines, plan_path, quality_check))
     for row in plan_format.plain_verification_item_warnings(plan_lines, plan_path):
         print(row)
     ac_failures = spec_ac_rows(pathlib.Path(plan_path))
@@ -76,6 +76,9 @@ def check_plan(plan_lines, plan, plan_path, final):
         print(row)
     criteria_failure = None
     if final:
+        if not quality_check:
+            print(f"{plan_path}: warning: no full check resolves in {repo_dir}. Before starting /code, record a "
+                  "verification route the review gate accepts; scoped checks alone do not earn full-check credit.")
         criteria_failure = print_failure(plan_format.missing_criteria_failure(pathlib.Path(plan_path)))
     return bool(plan["failures"] or manual_failure or verification_failure or red_failure or ac_failures
                 or search_failures or criteria_failure)

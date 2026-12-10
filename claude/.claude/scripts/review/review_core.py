@@ -371,8 +371,8 @@ def command_start(args):
 
 
 def graded_fields(idx, raw):
-    """The finding's level, rule_id and class. A bad level or class raises; a malformed rule_id is kept as None with
-    one stderr line, so the finding still reaches the fixer."""
+    """Return level, rule_id and class; raise ValueError for invalid fields or a level that disagrees with the
+    rule ID."""
     for key in (review_row_vocab.LEVEL_KEY, review_row_vocab.CLASS_KEY):
         problem = review_row_vocab.field_problem(key, raw[key])
         if problem:
@@ -421,18 +421,19 @@ def validate_one_finding(idx, raw):
     return finding
 
 
-def validate_finding_payload(payload):
+def validate_finding_payload(payload, reviewer=None):
     if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
         raise ValueError("input must be a JSON object with a 'findings' list")
     findings = [validate_one_finding(idx, raw) for idx, raw in enumerate(payload["findings"])]
+    if reviewer is not None:
+        for finding in findings:
+            finding["reviewer"] = reviewer
     fixes_by = {finding["reviewer"] for finding in findings if finding["severity"] == FIX}
     nit_counts = {}
     for finding in findings:
         severity = finding["severity"]
-        if severity == ASK:
-            continue
         is_nit = finding["level"] == review_row_vocab.NIT
-        if is_nit != (severity == ADVISORY):
+        if severity != ASK and is_nit != (severity == ADVISORY):
             raise ValueError(f"{finding['reviewer']}: route nits as advisory, and must-fix and should-fix as fix")
         if not is_nit:
             continue

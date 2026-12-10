@@ -146,7 +146,6 @@ def model_for_role(role, opts):
 
 def reviewer_findings(harness, repo, role, action, schema_json, opts):
     """The reviewer's findings list. An invalid reply gets one correction before the step fails closed."""
-    problem = "no findings list"
     prompt = review_loop_plan.role_review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
     agent = review_loop_plan.base_role(role)
     for _attempt in range(2):
@@ -162,15 +161,11 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
             read_only=True,
             system_append=harness_call.preloaded_skills(opts.get("agents_dir"), agent),
         )
-        if isinstance(reply, dict) and isinstance(reply.get("findings"), list):
-            try:
-                review_core.validate_finding_payload(reply)
-            except ValueError as error:
-                problem = str(error)
-                prompt += f"\n\nCorrect the previous findings response: {problem}. Return the complete findings list."
-            else:
-                return reply["findings"]
-    raise RuntimeError(f"{role} returned {problem} twice; round {action['round']} not recorded")
+        try:
+            return review_core.validate_finding_payload(reply, reviewer=role)
+        except ValueError as error:
+            prompt += f"\n\nCorrect the previous findings response: {error}. Return the complete findings list."
+    raise RuntimeError(f"{role} returned two invalid replies; round {action['round']} not recorded")
 
 
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
@@ -185,10 +180,8 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
         futures = [pool.submit(reviewer_findings, harness, repo, role, action, schema_json, opts) for role in roles]
         results = [future.result() for future in futures]
     combined = []
-    for role, findings in zip(roles, results, strict=True):
-        for item in findings:
-            item["reviewer"] = role
-            combined.append(item)
+    for findings in results:
+        combined.extend(findings)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
     script_utils.write_text_atomically(findings_file, json.dumps({"findings": combined}))
     format_review_files(repo, state_path)

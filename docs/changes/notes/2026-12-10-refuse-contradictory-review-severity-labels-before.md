@@ -15,7 +15,7 @@ queue: "363"
 
 ## Change
 
-Reject malformed rule IDs, require M, S, and N rules to carry the matching level, and apply the per-reviewer nit limit. Give a reviewer one chance to correct an invalid reply before refusing to record the round.
+Reject malformed or undefined rule IDs, require M, S, and N rules to carry the matching level, and apply the per-reviewer nit limit. Give a reviewer one chance to correct an invalid reply before refusing to record the round.
 
 ## Evidence
 
@@ -23,7 +23,7 @@ A review recorded should-fix findings labelled core:M3 and kept malformed rule I
 
 ## Result
 
-An invalid grade cannot enter a fix pass or be treated as a clean review. This change does not infer class-to-pack rules.
+A reply that fails the rule ID, level, routing or nit-limit checks cannot enter a fix pass or be treated as a clean review. This change does not infer class-to-pack rules.
 
 ## Watch
 

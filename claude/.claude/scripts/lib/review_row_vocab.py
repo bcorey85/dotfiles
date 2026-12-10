@@ -24,8 +24,17 @@ FINDING_CLASSES = (
 PACKS_DIR = pathlib.Path(__file__).resolve().parents[2] / "skills" / "_shared" / "severity-packs"
 CORE_SOURCE = "core"
 RULE_SOURCES = (CORE_SOURCE, *sorted(pack.stem for pack in PACKS_DIR.glob("*.md")))
-RULE_ID_PATTERN = "^(" + "|".join(RULE_SOURCES) + r"):(M[1-9][0-9]*|S[1-9][0-9]*|N)$"
-RULE_ID_FORM = "<source>:M<n>, <source>:S<n> or <source>:N"
+
+
+def defined_rules(source):
+    path = PACKS_DIR.parent / "severity-core.md" if source == CORE_SOURCE else PACKS_DIR / f"{source}.md"
+    pattern = rf"^- ({re.escape(source)}:(?:[MS][1-9][0-9]*|N)) "
+    return re.findall(pattern, path.read_text(encoding="utf-8"), re.MULTILINE)
+
+
+RULE_IDS = set().union(*(defined_rules(source) for source in RULE_SOURCES))
+RULE_ID_PATTERN = "^(" + "|".join(sorted(RULE_IDS)) + ")$"
+
 
 LANES = ("eng-spec", "code", "verify", "stage", "test-audit", "none")
 
@@ -51,10 +60,9 @@ def field_problem(key, value):
             return None
         return f"{key} {value!r} is not one of {', '.join(allowed)}"
     if key == RULE_ID_KEY:
-        if isinstance(value, str) and re.fullmatch(RULE_ID_PATTERN, value):
+        if isinstance(value, str) and value in RULE_IDS:
             return None
-        sources = ", ".join(RULE_SOURCES)
-        return f"{key} {value!r} is not of the form {RULE_ID_FORM}, with <source> one of {sources}"
+        return f"{key} {value!r} is not a defined rule ID"
     return f"{key} is not a field with a checked vocabulary ({LEVEL_KEY}, {RULE_ID_KEY}, {CLASS_KEY})"
 
 

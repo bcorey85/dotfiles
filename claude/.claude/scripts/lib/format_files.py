@@ -1,6 +1,8 @@
-"""The repo's autofix formatters, run on a list of files: oxlint or eslint --fix and oxfmt or prettier for web and
-document files, and (when asked) ruff for Python files. Also `lint_problems`, a check-mode lint that fixes nothing:
+"""The repo's autofix formatters, run on a list of files: oxlint or eslint --fix for web scripts; oxfmt or Prettier,
+or Biome when configured at turn end, for web and document files; and (when asked) ruff for Python files.
+Also `lint_problems`, a check-mode lint that fixes nothing:
 ruff, oxlint or eslint, returning (command, output) per failing linter. Any repo, any file list."""
+
 import contextlib
 import json
 import os
@@ -11,11 +13,13 @@ import subprocess
 import sys
 from collections import namedtuple
 
-import hook_input
 import oxlint_ignore
 import script_utils
-import yaml_block_scalar
 from plan_format import PLANS_DIR
+from pre_commit_format import RUFF_CHECK_HOOK_IDS, RUFF_FORMAT_HOOK_ID, read_pre_commit_config
+from pre_commit_format import PreCommitConfig as PreCommitConfig
+from pre_commit_format import parse_ruff_hooks as parse_ruff_hooks
+from pre_commit_format import top_level_exclude as top_level_exclude
 from toml_file import read_toml
 from worktree_snapshot import UNREADABLE, file_hash
 
@@ -30,59 +34,76 @@ LIST_ITEM_START = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
 FENCE_LINE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 BACKTICK_RUN = re.compile(r"`+")
 RUFF_FORMAT_COMMAND = "ruff format"
-RUFF_HOOK_ID = "ruff"
-RUFF_CHECK_HOOK_ID = "ruff-check"
-RUFF_FORMAT_HOOK_ID = "ruff-format"
-RUFF_CHECK_HOOK_IDS = (RUFF_HOOK_ID, RUFF_CHECK_HOOK_ID)
-RUFF_HOOK_IDS = (*RUFF_CHECK_HOOK_IDS, RUFF_FORMAT_HOOK_ID)
-PRE_COMMIT_CONFIG = ".pre-commit-config.yaml"
-_RUFF_HOOK_ID_ALTERNATION = "|".join(re.escape(hook_id) for hook_id in RUFF_HOOK_IDS)
-PRE_COMMIT_RUFF_HOOK = re.compile(
-    rf"""^[ \t]*-?[ \t]*id:[ \t]*['"]?({_RUFF_HOOK_ID_ALTERNATION})['"]?(?:[ \t]+#.*)?[ \t\r]*$""")
-# A line that ends the entry of the ruff hook above it: a list item that starts with a key (`- name:`, `- repo:`),
-# any `id:` line, or a key at column 0.
-PRE_COMMIT_ENTRY_START = re.compile(r"^(?:[ \t]*-[ \t]+[\w-]+:|[ \t]*id:|[^\s#])")
-PRE_COMMIT_FILES_LINE = re.compile(r"^[ \t]*(?:-[ \t]+)?files:[ \t]*(.*?)[ \t\r]*$")
-# An `exclude:` line: `indent` ends at the column of the key, which the lines of a block scalar value stand right of.
-PRE_COMMIT_EXCLUDE_LINE = re.compile(r"^(?P<indent>[ \t]*(?:-[ \t]+)?)exclude:[ \t]*(?P<value>.*?)[ \t\r]*$")
-PRE_COMMIT_ARGS_LINE = re.compile(r"^(?P<indent>[ \t]*(?:-[ \t]+)?)args:[ \t]*(?P<value>.*?)[ \t\r]*$")
-PRE_COMMIT_ARGS_ITEM = re.compile(r"^(?P<indent>[ \t]+)-[ \t]+(?P<value>.*?)[ \t\r]*$")
 RUFF_FORMAT_SKIP_ARGS = {"--check", "--diff", "--force-exclude"}
 RUFF_CHECK_SKIP_ARGS = {"--fix", "--force-exclude"}
-PRE_COMMIT_TRAILING_COMMENT = re.compile(r"[ \t]+#.*$")
-QUOTE_CHARACTERS = ('"', "'")
-# A `files:` value that starts with one of these (after one quote pair is stripped) is a block scalar, anchor, tag,
-# flow collection or alias, or an unmatched quote, which no line match reads.
-PRE_COMMIT_NON_PLAIN_FILES_STARTS = ('"', "'", "|", ">", "&", "!", "[", "{", "*", "#")
 RUST_SUFFIX = ".rs"
 RUSTFMT_COMMANDS = ("cargo fmt", "rustfmt")
 RUSTFMT_CONFIG_FILES = ("rustfmt.toml", ".rustfmt.toml")
 # rustfmt's own default is 2015, which cannot parse later syntax; cargo new has written 2021 or later since Rust 1.56.
 DEFAULT_RUST_EDITION = "2021"
-ESLINT_FLAT_CONFIG_FILES = ("eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts",
-                            "eslint.config.mts", "eslint.config.cts")
+ESLINT_FLAT_CONFIG_FILES = (
+    "eslint.config.js",
+    "eslint.config.mjs",
+    "eslint.config.cjs",
+    "eslint.config.ts",
+    "eslint.config.mts",
+    "eslint.config.cts",
+)
 # With this flag oxlint exits 0 when its ignore config leaves out every named file. Older releases reject it.
 OXLINT_ALLOW_NO_FILES_FLAG = "--no-error-on-unmatched-pattern"
 OXLINT_FLAG_PROBES = {}
 LINT_TOOLS = ("oxlint", "eslint")
 FORMAT_TOOLS = ("oxfmt", "prettier")
+WEB_FORMAT_COMMANDS = {
+    "biome": (["biome"], ["format", "--write", "--"]),
+    "oxfmt": (["npx", "oxfmt"], []),
+    "prettier": (["npx", "--yes", "prettier"], ["--write"]),
+}
 # What marks a folder as configuring a web tool: a config file in it, or this key in its package.json.
 WEB_TOOL_CONFIG_FILES = {
+    "biome": ("biome.json", "biome.jsonc"),
     "oxlint": (".oxlintrc.json", "oxlint.config.ts"),
-    "eslint": (*ESLINT_FLAT_CONFIG_FILES, ".eslintrc", ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json",
-               ".eslintrc.yaml", ".eslintrc.yml"),
+    "eslint": (
+        *ESLINT_FLAT_CONFIG_FILES,
+        ".eslintrc",
+        ".eslintrc.js",
+        ".eslintrc.cjs",
+        ".eslintrc.json",
+        ".eslintrc.yaml",
+        ".eslintrc.yml",
+    ),
     "oxfmt": (".oxfmtrc.json", ".oxfmtrc.jsonc", "oxfmt.config.ts"),
-    "prettier": (".prettierrc", ".prettierrc.json", ".prettierrc.yaml", ".prettierrc.yml", ".prettierrc.json5",
-                 ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs", ".prettierrc.toml", "prettier.config.js",
-                 "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts"),
+    "prettier": (
+        ".prettierrc",
+        ".prettierrc.json",
+        ".prettierrc.yaml",
+        ".prettierrc.yml",
+        ".prettierrc.json5",
+        ".prettierrc.js",
+        ".prettierrc.cjs",
+        ".prettierrc.mjs",
+        ".prettierrc.toml",
+        "prettier.config.js",
+        "prettier.config.cjs",
+        "prettier.config.mjs",
+        "prettier.config.ts",
+    ),
 }
+TURN_END_PRETTIER_CONFIGS = (
+    "prettier.config.mts",
+    "prettier.config.cts",
+    ".prettierrc.ts",
+    ".prettierrc.mts",
+    ".prettierrc.cts",
+)
 WEB_TOOL_PACKAGE_KEYS = {"oxlint": "oxlint", "eslint": "eslintConfig", "oxfmt": "oxfmt", "prettier": "prettier"}
 
 
 def run_quiet(command, repo):
     with contextlib.suppress(OSError):
-        subprocess.run(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL)
+        subprocess.run(
+            command, cwd=repo, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
 
 
 def tool_available(repo, name, top=None):
@@ -113,6 +134,9 @@ def tool_configured(repo, name):
     repo_path = pathlib.Path(repo)
     if any((repo_path / config).is_file() for config in WEB_TOOL_CONFIG_FILES[name]):
         return True
+    package_key = WEB_TOOL_PACKAGE_KEYS.get(name)
+    if package_key is None:
+        return False
 
     package = repo_path / "package.json"
     if not package.is_file():
@@ -122,7 +146,7 @@ def tool_configured(repo, name):
         manifest = json.loads(package.read_text(errors="replace"))
     except json.JSONDecodeError:
         return False
-    return isinstance(manifest, dict) and WEB_TOOL_PACKAGE_KEYS[name] in manifest
+    return isinstance(manifest, dict) and package_key in manifest
 
 
 def web_tool_enabled(repo, name):
@@ -131,7 +155,7 @@ def web_tool_enabled(repo, name):
 
 
 def first_lint_tool(use_oxlint, use_eslint):
-    """"oxlint" when it is wanted, else "eslint" when that is, else None."""
+    """ "oxlint" when it is wanted, else "eslint" when that is, else None."""
     if use_oxlint:
         return "oxlint"
     if use_eslint:
@@ -140,7 +164,7 @@ def first_lint_tool(use_oxlint, use_eslint):
 
 
 def web_fix_tool(repo, configured_only=False, top=None):
-    """"oxlint", "eslint" or None: the web linter whose `--fix` pass runs on the repo's script files. With
+    """ "oxlint", "eslint" or None: the web linter whose `--fix` pass runs on the repo's script files. With
     `configured_only`, one the repo configures or has in node_modules/.bin, that can run: a configured linter that is
     not installed does not displace an installed one. A binary may be hoisted to any folder up to `top`."""
     if configured_only:
@@ -152,7 +176,7 @@ def web_fix_tool(repo, configured_only=False, top=None):
 
 
 def web_check_tool(repo, top=None):
-    """"oxlint", "eslint" or None: the first web linter that the folder `repo` configures and that can run, for the
+    """ "oxlint", "eslint" or None: the first web linter that the folder `repo` configures and that can run, for the
     check-mode lint of `lint_problems`. A binary may be hoisted to any folder up to `top`."""
     use_oxlint = tool_configured(repo, "oxlint") and tool_available(repo, "oxlint", top)
     use_eslint = tool_configured(repo, "eslint") and tool_available(repo, "eslint", top)
@@ -225,11 +249,17 @@ def web_root(repo, path, tools, folder_has_tool=web_tool_enabled):
     return root
 
 
-def web_groups(repo, paths, tools, folder_has_tool=web_tool_enabled):
+def web_groups(repo, paths, tools, folder_has_tool=web_tool_enabled, *, skip_unreadable=False):
     """{web root for `tools` (`web_root`): its files among `paths`, relative to it}."""
     groups = {}
     for path in paths:
-        folder = web_root(repo, path, tools, folder_has_tool)
+        try:
+            folder = web_root(repo, path, tools, folder_has_tool)
+        except OSError as error:
+            if not skip_unreadable:
+                raise
+            print(f"format_changed: skipping lint lookup for {path}: {error}", file=sys.stderr)
+            continue
         relative = os.path.relpath(pathlib.Path(repo).resolve() / path, folder)
         groups.setdefault(str(folder), []).append(relative)
     return groups
@@ -243,10 +273,34 @@ def run_web_lint_fix(repo, lint_files, configured_only, top):
         run_quiet(command, repo)
 
 
-def run_web_format(repo, paths_to_format, configured_only, top):
-    if configured_only:
-        use_oxfmt = web_tool_enabled(repo, "oxfmt")
-        use_prettier = web_tool_enabled(repo, "prettier")
+def run_web_format_group(repo, tool, binary, paths):
+    fallback, flags = WEB_FORMAT_COMMANDS[tool]
+    launcher = [binary] if binary else fallback
+    cwd = pathlib.Path(repo)
+    if tool == "prettier" and binary:
+        package = pathlib.Path(binary).parents[2]
+        if package.is_relative_to(cwd) and (package / ".prettierignore").is_file():
+            paths = [os.path.relpath(cwd / path, package) for path in paths]
+            cwd = package
+    run_quiet([*launcher, *flags, *paths], cwd)
+
+
+def run_web_format(repo, paths_to_format, enabled, top, *, require_web_config):
+    if require_web_config:
+        for tool in ("biome", *FORMAT_TOOLS):
+            if not enabled(repo, tool):
+                continue
+            groups = {}
+            for path in paths_to_format:
+                binary = local_binary((pathlib.Path(repo) / path).parent, tool, top)
+                groups.setdefault(binary, []).append(path)
+            for binary, paths in groups.items():
+                run_web_format_group(repo, tool, binary, paths)
+            break
+        return
+    if enabled:
+        use_oxfmt = enabled(repo, "oxfmt")
+        use_prettier = enabled(repo, "prettier")
     else:
         use_oxfmt = tool_available(repo, "oxfmt", top)
         use_prettier = True
@@ -254,222 +308,6 @@ def run_web_format(repo, paths_to_format, configured_only, top):
         run_quiet(["npx", "oxfmt", *paths_to_format], repo)
     elif use_prettier:
         run_quiet(["npx", "--yes", "prettier", "--write", *paths_to_format], repo)
-
-
-class RuffHook:
-    """A ruff hook entry of a .pre-commit-config.yaml: its id, its `files:` regex (None: every file) and its
-    `exclude:` regex (None: no file)."""
-
-    def __init__(self, hook_id):
-        self.hook_id = hook_id
-        self.files = None
-        self.exclude = None
-        self.args = []
-
-    def excludes(self, path):
-        """True when this hook's `exclude:` regex matches `path`."""
-        return regex_matches(self.exclude, path)
-
-    def takes(self, path):
-        """True when pre-commit hands the hook this file: `files:` matches it and `exclude:` does not."""
-        if self.files is not None and not re.search(self.files, path):
-            return False
-        return not self.excludes(path)
-
-
-class PreCommitConfig:
-    """What the repo's .pre-commit-config.yaml says about ruff and about files no hook reads: its full text, its
-    ruff hooks, and its top-level `exclude:` regex (None: no file)."""
-
-    def __init__(self, text, ruff_hooks, exclude):
-        self.text = text
-        self.ruff_hooks = ruff_hooks
-        self.exclude = exclude
-
-    def hook_ids(self):
-        return {hook.hook_id for hook in self.ruff_hooks}
-
-    def excludes(self, path):
-        """True when the config's top-level `exclude:` regex matches `path`."""
-        return regex_matches(self.exclude, path)
-
-
-def regex_matches(regex, path):
-    """True when `regex` (None: matches no file) finds a match in `path`."""
-    return regex is not None and bool(re.search(regex, path))
-
-
-def files_value(line):
-    """The regex of a `files:` line (see `plain_regex`); None when the line is no `files:` line or its value is one
-    the line match cannot read, which means every file."""
-    match = PRE_COMMIT_FILES_LINE.match(line)
-    if not match:
-        return None
-    return plain_regex(match.group(1))
-
-
-def plain_regex(raw_value):
-    """The regex of a one-line `files:` or `exclude:` value, with its trailing comment and one matching pair of
-    quotes stripped; None when the value is one the line match cannot read (empty, block-scalar, anchored, tagged or
-    flow) or a regex that does not compile."""
-    value = PRE_COMMIT_TRAILING_COMMENT.sub("", raw_value)
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in QUOTE_CHARACTERS:
-        quote = value[0]
-        value = value[1:-1]
-        # A double-quoted YAML value decodes escapes, which this line match does not do.
-        if quote == '"' and "\\" in value:
-            return None
-        if quote == "'":
-            value = value.replace("''", "'")
-    if not value or value.startswith(PRE_COMMIT_NON_PLAIN_FILES_STARTS):
-        return None
-
-    return compiled_or_none(value)
-
-
-def compiled_or_none(regex):
-    """The regex when it compiles, else None."""
-    try:
-        re.compile(regex)
-    except re.error:
-        return None
-    return regex
-
-
-def exclude_value(lines, index):
-    """(column of the key, regex) for the `exclude:` line at `lines[index]`: a one-line value (see `plain_regex`) or
-    a block scalar (`|` or `>`), whose text is the lines after it that stand right of the key. None when the line is
-    no `exclude:` line; a regex of None when the value cannot be read, which excludes no file."""
-    match = PRE_COMMIT_EXCLUDE_LINE.match(lines[index])
-    if not match:
-        return None
-
-    key_column = len(match.group("indent"))
-    header_text = PRE_COMMIT_TRAILING_COMMENT.sub("", match.group("value"))
-    header = yaml_block_scalar.BLOCK_HEADER.match(header_text)
-    if not header:
-        return key_column, plain_regex(match.group("value"))
-
-    text = yaml_block_scalar.block_scalar_text(lines, index, key_column, header)
-    if not text:
-        return key_column, None
-
-    # YAML keeps the last line break unless the header ends in `-`, and pre-commit matches with it in the regex.
-    return key_column, compiled_or_none(text)
-
-
-def note_unread_exclude(index):
-    """Says on stderr that the `exclude:` value on line `index` (from 0) of the pre-commit config was not read, so
-    it excludes no file."""
-    print(f"format_files: {PRE_COMMIT_CONFIG}:{index + 1}: exclude value not read "
-          "(expected a one-line regex or a | or > block)", file=sys.stderr)
-
-
-def top_level_exclude(config_text):
-    """The regex of the config's top-level `exclude:` key, which no hook reads a matching file past; None when the
-    config has none or it cannot be read (`note_unread_exclude` then says so)."""
-    lines = config_text.splitlines()
-    for index in range(len(lines)):
-        found = exclude_value(lines, index)
-        if found is None or found[0] != 0:
-            continue
-        if found[1] is None:
-            note_unread_exclude(index)
-        return found[1]
-    return None
-
-
-def strip_yaml_scalar(raw_value):
-    """Strip trailing comments and one matching quote pair from a single YAML arg scalar."""
-    value = PRE_COMMIT_TRAILING_COMMENT.sub("", raw_value).strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in QUOTE_CHARACTERS:
-        quote = value[0]
-        value = value[1:-1]
-        if quote == "'":
-            value = value.replace("''", "'")
-    return value
-
-
-def args_values(lines, index):
-    """(args list, next_index) for a pre-commit `args:` line at `lines[index]` (flow `[a, b]`, multi-line flow,
-    or block `- a`), or None."""
-    match = PRE_COMMIT_ARGS_LINE.match(lines[index])
-    if not match:
-        return None
-    raw_value = PRE_COMMIT_TRAILING_COMMENT.sub("", match.group("value")).strip()
-    if raw_value.startswith("["):
-        buf = raw_value
-        next_index = index + 1
-        while not buf.endswith("]") and next_index < len(lines):
-            buf += " " + PRE_COMMIT_TRAILING_COMMENT.sub("", lines[next_index]).strip()
-            next_index += 1
-        inner = buf[1:-1].strip() if buf.endswith("]") else ""
-        items = [strip_yaml_scalar(part) for part in inner.split(",")] if inner else []
-        return [item for item in items if item], next_index
-    if raw_value:
-        return [], index + 1
-    key_column = len(match.group("indent"))
-    items = []
-    next_index = index + 1
-    while next_index < len(lines):
-        item_match = PRE_COMMIT_ARGS_ITEM.match(lines[next_index])
-        if not item_match or len(item_match.group("indent")) < key_column:
-            break
-        item = strip_yaml_scalar(item_match.group("value"))
-        if item:
-            items.append(item)
-        next_index += 1
-    return items, next_index
-
-
-def parse_ruff_hooks(config_text):
-    """The ruff hooks of a .pre-commit-config.yaml text. The toolkit has no YAML parser, so each line is matched on
-    its own: a hook entry runs from its `id:` line to the next list item that starts with a key, the next `id:`
-    line or the next key at column 0 (`PRE_COMMIT_ENTRY_START`), a `files:` line after the `id:` line is the hook's
-    regex, an `exclude:` value after it (`exclude_value`) is the regex of the files the hook skips, and `args:`
-    collects forwarded CLI flags."""
-    hooks = []
-    current = None
-    lines = config_text.splitlines()
-    index = 0
-    while index < len(lines):
-        line = lines[index]
-        if PRE_COMMIT_ENTRY_START.match(line):
-            current = None
-        id_match = PRE_COMMIT_RUFF_HOOK.match(line)
-        if id_match:
-            current = RuffHook(id_match.group(1))
-            hooks.append(current)
-            index += 1
-            continue
-
-        if current is None:
-            index += 1
-            continue
-
-        parsed_args = args_values(lines, index)
-        if parsed_args is not None:
-            current.args.extend(parsed_args[0])
-            index = parsed_args[1]
-            continue
-
-        files = files_value(line)
-        if files is not None:
-            current.files = files
-        exclude = exclude_value(lines, index)
-        if exclude is not None:
-            if exclude[1] is None:
-                note_unread_exclude(index)
-            else:
-                current.exclude = exclude[1]
-        index += 1
-    return hooks
-
-
-def read_pre_commit_config(repo):
-    """The repo's pre-commit config as a PreCommitConfig; empty when the file is missing."""
-    text = hook_input.read_file_text(pathlib.Path(repo) / PRE_COMMIT_CONFIG, "replace") or ""
-    return PreCommitConfig(text, parse_ruff_hooks(text), top_level_exclude(text))
 
 
 def repo_has_ruff_config_file(repo):
@@ -523,11 +361,15 @@ def ruff_targets(repo, python_files, pre_commit):
     `files_seen_by_hooks`). `pre_commit` is the repo's PreCommitConfig."""
     hooks = pre_commit.ruff_hooks
     if repo_has_ruff_config_file(repo):
-        return RuffTargets(files_not_excluded_by_every_hook(hooks, (RUFF_FORMAT_HOOK_ID,), python_files),
-                           files_not_excluded_by_every_hook(hooks, RUFF_CHECK_HOOK_IDS, python_files))
+        return RuffTargets(
+            files_not_excluded_by_every_hook(hooks, (RUFF_FORMAT_HOOK_ID,), python_files),
+            files_not_excluded_by_every_hook(hooks, RUFF_CHECK_HOOK_IDS, python_files),
+        )
 
-    return RuffTargets(files_seen_by_hooks(hooks, (RUFF_FORMAT_HOOK_ID,), python_files),
-                       files_seen_by_hooks(hooks, RUFF_CHECK_HOOK_IDS, python_files))
+    return RuffTargets(
+        files_seen_by_hooks(hooks, (RUFF_FORMAT_HOOK_ID,), python_files),
+        files_seen_by_hooks(hooks, RUFF_CHECK_HOOK_IDS, python_files),
+    )
 
 
 def repo_formats_with_ruff(repo, pre_commit, check_command=""):
@@ -755,7 +597,26 @@ def lint_problems(repo, paths):
     return problems
 
 
-def run_formatters(repo, paths, include_python=False, configured_only=False, check_command=""):
+def turn_end_tool_configured(repo, name, *, on_read_error=False):
+    if name == "prettier" and any((pathlib.Path(repo) / config).is_file() for config in TURN_END_PRETTIER_CONFIGS):
+        return True
+    try:
+        return tool_configured(repo, name)
+    except OSError as error:
+        print(f"format_changed: cannot check {name} configuration in {repo}: {error}", file=sys.stderr)
+        return on_read_error
+
+
+def web_config_boundary(repo, name):
+    # Do not fall through to an ancestor's formatter across a manifest that could configure Prettier.
+    return turn_end_tool_configured(repo, name, on_read_error=True) or (
+        name == "prettier" and (pathlib.Path(repo) / "package.yaml").is_file()
+    )
+
+
+def run_formatters(
+    repo, paths, include_python=False, configured_only=False, check_command="", *, require_web_config=False
+):
     """Run the autofix formatters on the existing files among `paths` (relative to `repo`), skipping docs/plans/ and
     prompt markdown (`is_prompt_markdown`) and files the top-level pre-commit `exclude:` matches: a model reads the
     first two literally, so a reflow changes what it does.
@@ -764,6 +625,8 @@ def run_formatters(repo, paths, include_python=False, configured_only=False, che
     With `configured_only`, a web linter runs only when the repo configures it and it can run,
     a web formatter only when the repo configures it or holds it in node_modules/.bin, and
     `ruff format` runs only when the repo shows it formats with ruff (`check_command` is the repo's check command).
+    At turn end (`require_web_config`), require a web formatter config. Linter selection is unchanged; skip a file's
+    lint pass if its lint root cannot be read.
     Rust files get `rustfmt` with their crate's edition when rustfmt is on PATH and the repo shows it formats with
     rustfmt (`repo_formats_with_rustfmt`).
     A missing tool is skipped silently. Returns the paths whose bytes changed."""
@@ -773,10 +636,15 @@ def run_formatters(repo, paths, include_python=False, configured_only=False, che
     root = pathlib.Path(repo)
     before = {path: file_hash(root, path) for path in candidates}
 
-    for folder, lint_files in web_groups(repo, files.lint, LINT_TOOLS).items():
+    for folder, lint_files in web_groups(repo, files.lint, LINT_TOOLS, skip_unreadable=require_web_config).items():
         run_web_lint_fix(folder, lint_files, configured_only, top=repo)
-    for folder, web_files in web_groups(repo, files.web, FORMAT_TOOLS).items():
-        run_web_format(folder, web_files, configured_only, top=repo)
+    tools = ("biome", *FORMAT_TOOLS) if require_web_config else FORMAT_TOOLS
+    formatter_root = web_config_boundary if require_web_config else web_tool_enabled
+    enabled = web_tool_enabled if configured_only else None
+    if require_web_config:
+        enabled = turn_end_tool_configured
+    for folder, web_files in web_groups(repo, files.web, tools, folder_has_tool=formatter_root).items():
+        run_web_format(folder, web_files, enabled, top=repo, require_web_config=require_web_config)
     run_python_formatters(repo, files.python, pre_commit, configured_only, check_command)
     run_rust_formatters(repo, files.rust, check_command)
 

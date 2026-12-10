@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-`claude/.claude/skills/refactor/scripts/sweep_markers.py` uses `source_text.line_texts` rather than separately collecting code and comment lines. It masks string literals only in the code portion and searches prose unchanged. Files without a known comment style remain raw text. For symlink targets, the sweep still scans one line at a time: an unmatched quote in a path does not start a multiline string.
+`claude/.claude/skills/refactor/scripts/sweep_markers.py` uses `source_text.line_texts` rather than separately collecting code and comment lines. It masks recognized string literals in code and searches text classified as prose unchanged. Files without a known comment style remain raw text. For symlink targets, the sweep still scans one line at a time: an unmatched quote in a path does not start a multiline string.
 
 ## Evidence
 

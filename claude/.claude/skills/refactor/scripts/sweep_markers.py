@@ -1,8 +1,8 @@
 """The mechanical sweep of /refactor branch-prep: added lines that hold a leftover marker or commented-out code.
 
-For known comment styles, the sweep ignores markers in string data but searches comments and triple-quoted text
-classified as docstring prose. Files with unknown suffixes are searched as raw text. In a .py or .pyi file with a
-command-line entry point, `print(` is the report and is no hit either; a TODO-class marker still is.
+For known styles, the sweep searches text classified as prose unchanged and masks recognized string literals in code.
+Files with unknown suffixes are searched as raw text. In a .py or .pyi file with a command-line entry point,
+`print(` is the report and is no hit either; a TODO-class marker still is.
 """
 
 import re

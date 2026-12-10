@@ -438,8 +438,14 @@ claude_pane=$(sed -n 1p <<<"$layout")
 claude_cmd=$(sed -n 2p <<<"$layout")
 
 if git -C "$worktree" remote get-url origin &>/dev/null; then
-    git -C "$worktree" push -u origin "$branch" \
-        || echo "herdr-worktree: push failed; run git push -u origin $(printf '%q' "$branch")" >&2
+    # The new pane may already be editing: never integrate a remote update here.
+    if push_reply=$(python3 "$push_branch_cli" "$worktree" --no-pull); then
+        reminder=$(jq -r '.reminder // empty' <<<"$push_reply")
+        [ -z "$reminder" ] || echo "herdr-worktree: $reminder" >&2
+    else
+        reason=$(jq -er '.reason' <<<"$push_reply" 2>/dev/null) || reason="push helper failed"
+        printf 'herdr-worktree: push failed (%s); run python3 %q %q\n' "$reason" "$push_branch_cli" "$worktree" >&2
+    fi
 fi
 
 [ -n "$lane" ] || exit 0

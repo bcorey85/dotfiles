@@ -818,23 +818,22 @@ class MergeGateTest(unittest.TestCase):
         git(self.lane, "commit", "-qm", "lane moves onto a component")
         self.credit_lane()
 
-    def test_a_component_settled_avoid_refuses_without_a_recorded_ruling(self):
-        self.lane_with_component_note('asked: "2026-12-05: move it"\n')
+    def assert_blocked_by_settled(self):
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
         self.assert_failed_check(finished, "settled")
-        self.assertIn("skill/code: settled avoid on 2026-12-06", finished.stdout)
+        return finished.stdout
+
+    def test_a_component_settled_avoid_refuses_without_a_recorded_ruling(self):
+        self.lane_with_component_note('asked: "2026-12-05: move it"\n')
+        self.assertIn("skill/code: settled avoid on 2026-12-06", self.assert_blocked_by_settled())
 
     def test_a_component_on_hold_refuses_without_a_newer_ruling(self):
         self.lane_with_component_note('asked: "2026-12-05: move it"\n')
         write(self.agent_evals, "settled/skill-code",
               "Settled for skill/code:\n\n# Settled\n\nNothing settled yet.\n\nLatest finding: 2026-12-06 HOLD\n")
-        before = self.origin_master()
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 1, before)
-        self.assert_failed_check(finished, "settled")
-        self.assertIn("skill/code: HOLD on 2026-12-06", finished.stdout)
+        self.assertIn("skill/code: HOLD on 2026-12-06", self.assert_blocked_by_settled())
 
     def test_an_asked_ruling_dated_after_the_avoid_finding_lands(self):
         self.lane_with_component_note('asked: "2026-12-07: move it anyway"\n')
@@ -846,24 +845,15 @@ class MergeGateTest(unittest.TestCase):
         self.lane_with_component_note('proof: ["2026-12-07-the-bench-reran"]\n')
         self.run_gate_ok()
 
-    def assert_proof_records_no_newer_finding(self, proof):
-        self.lane_with_component_note(f'proof: ["{proof}"]\n')
-        before = self.origin_master()
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 1, before)
-        self.assert_failed_check(finished, "settled")
-
     def test_a_proof_stem_with_no_finding_file_does_not_record_a_newer_finding(self):
-        self.assert_proof_records_no_newer_finding("2099-01-01-x")
+        self.lane_with_component_note('proof: ["2099-01-01-x"]\n')
+        self.assert_blocked_by_settled()
 
     def test_component_pages_are_built_before_the_settled_read(self):
         self.lane_with_component_note()
         (self.agent_evals / "settled" / "skill-code").unlink()
         write(self.agent_evals, "unbuilt/skill-code", AVOID_SETTLED)
-        before = self.origin_master()
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 1, before)
-        self.assert_failed_check(finished, "settled")
+        self.assert_blocked_by_settled()
 
     def test_a_failing_settled_read_fails_settled_as_not_checked(self):
         self.lane_with_component_note()
@@ -871,11 +861,7 @@ class MergeGateTest(unittest.TestCase):
                         "if len(sys.argv) > 1:\n"
                         "    sys.exit('components/skill/code.md: no Settled section')\n")
         write(self.agent_evals, "bin/build_findings.py", failing_read)
-        before = self.origin_master()
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 1, before)
-        self.assert_failed_check(finished, "settled")
-        self.assertIn("not checked:", finished.stdout)
+        self.assertIn("not checked:", self.assert_blocked_by_settled())
 
     def test_a_keep_newer_than_the_avoid_lands_with_no_ruling(self):
         self.lane_with_component_note()
@@ -893,11 +879,7 @@ class MergeGateTest(unittest.TestCase):
     def test_a_missing_build_findings_script_fails_settled_as_not_checked(self):
         self.lane_with_component_note()
         (self.agent_evals / "bin" / "build_findings.py").unlink()
-        before = self.origin_master()
-        finished = self.run_gate()
-        self.assert_nothing_landed(finished, 1, before)
-        self.assert_failed_check(finished, "settled")
-        self.assertIn("not checked:", finished.stdout)
+        self.assertIn("not checked:", self.assert_blocked_by_settled())
 
     def test_rule_anchors_fails_when_the_lane_edits_an_anchored_file(self):
         self.lane_change(ANCHORED_FILE, "# Title\nbody changed\n")

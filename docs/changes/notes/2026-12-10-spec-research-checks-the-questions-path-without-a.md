@@ -24,7 +24,7 @@ In the Astra step-7 replay, the existing excluded-path questions file gave exit 
 
 ## Result
 
-Only a missing questions file triggers cancellation; the search exclusion no longer enters that decision.
+Research proceeds only if the explicit questions path resolves to a regular file; the search exclusion does not affect this check.
 
 ## Watch
 

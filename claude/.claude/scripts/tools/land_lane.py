@@ -4,7 +4,7 @@
 Lands a checked lane and confirms its PR, or resumes cleanup after a confirmed merge. <main> is read from the
 lane's git common dir. The test workflow is read from the lane (script-tests.yml, else suite.yml). A push that starts
 no workflow run (agent-evals runs suite.yml only for bin/**, ruff.toml and the workflow file) gets a workflow_dispatch
-run after 120 seconds with none, and the land waits for that run: nothing lands untested.
+run after 120 seconds with none. Landing waits for that run to pass on the exact lane head.
 Steps, in order:
   0. A lane with uncommitted changes, tracked or untracked (ignored files excepted), stops the run.
   1. <main> must have <base> checked out (a detached HEAD or another branch stops the run).
@@ -29,9 +29,10 @@ Steps, in order:
   5. The main-on-<base> check and the preflight run again, since <main> may have changed during the wait for the test
      result. The lane must still be clean, on the same branch and at the same commit as after the merge in step 4;
      else the run stops, since the test result is not for what would be pushed.
-  6. Merge the checked PR head through GitHub where no-bypass strict rules are in force. Only the approved
+  6. Recheck the base and merge the checked PR head through GitHub under the repository's rules. Only the approved
      private bcorey85/agent-evals clone uses a non-force update; local file remotes retain the direct path.
-     Restart checks on competing base changes, up to three attempts total. If GitHub cannot confirm a PR merge,
+     Restart checks on detected base changes, up to three attempts total. Non-strict CI can still let GitHub merge
+     the tested head into a base updated after the final check. If GitHub cannot confirm a PR merge,
      return 1 without cleanup or pulling the main checkout even if publication succeeded.
   7. `git -C <main> pull --no-rebase --ff-only` runs and its exit code is the exit code of this run.
 Every stop in steps 0 to 6 prints the state, then `rerun: <command>` on its own line. A failure in step 7 prints

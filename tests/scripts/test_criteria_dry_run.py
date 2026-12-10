@@ -94,6 +94,26 @@ class CriteriaDryRunTest(unittest.TestCase):
         self.assertEqual(self.run_result.returncode, 1)
 
 
+class DryRunBudgetTest(unittest.TestCase):
+    def test_a_slow_check_leaves_explicit_verdicts_for_the_rest_of_the_report(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        repo = pathlib.Path(temp.name)
+        plan = repo / "plan.md"
+        (repo / "slow.sh").write_text("sleep 10\n")
+        plan.write_text("# Plan\n\n## Phase 1: Verify\n\n#### Automated Verification:\n\n"
+                        "- [ ] `test -e plan.md` exits 0\n"
+                        "- [ ] `sh ./slow.sh` exits 0\n"
+                        "- [ ] `touch should-not-run` exits 0\n")
+        finished = subprocess.run([sys.executable, str(SCRIPT), str(plan), "--repo", temp.name, "--timeout", "1"],
+                                  capture_output=True, text=True, timeout=10)
+        self.assertIn("CHECK 1.1 GREEN rc=0", finished.stdout)
+        self.assertIn("CHECK 1.2 BROKEN rc=", finished.stdout)
+        self.assertIn("CHECK 1.3 BROKEN touch should-not-run", finished.stdout)
+        self.assertFalse((repo / "should-not-run").exists())
+        self.assertEqual(finished.returncode, 1)
+
+
 SEARCH_PLAN = """# Plan
 
 ## Phase 1: Search

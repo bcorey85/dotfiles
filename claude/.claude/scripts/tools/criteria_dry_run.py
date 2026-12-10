@@ -2,6 +2,9 @@
 
 Usage: criteria_dry_run.py <spec.md> [--repo DIR] [--skip N ...] [--timeout SECONDS]
 
+The commands share one wall-time budget (`--timeout`, 540 seconds by default). After it expires each remaining
+command gets a `BROKEN` line without an `rc=` and a flag explaining that it did not run.
+
 Prints one `CHECK <phase>.<n> <verdict> rc=<code> <command>` line per command, in plan order, plus a `  FLAG` line
 under it for each problem the exit code cannot show:
 - a filtered test run that exits 0 while reporting no passed test is RED (the test is not written yet);
@@ -21,6 +24,7 @@ import pathlib
 import re
 import shlex
 import sys
+import time
 from typing import NamedTuple
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parents[1]
@@ -32,7 +36,8 @@ import plan_verification
 import script_utils
 from criteria_verdict import item_verdict
 
-DEFAULT_TIMEOUT_SECONDS = 600
+# Leave headroom to report results before the harness's 600-second Bash limit.
+DEFAULT_TIMEOUT_SECONDS = 540
 FENCE_LINE = re.compile(r"^\s*(?:`{3,}|~{3,})")
 PGREP_WORD = re.compile(r"\bpgrep\b([^|;&]*)")
 BRACKET_CLASS = re.compile(r"\[[^\]]+\]")
@@ -184,6 +189,27 @@ def criteria_in_plan(lines, repo_dir, plan_name="plan"):
     return criteria
 
 
+def report_result(label, line, command, code_lines, code, output):
+    """Print the result of a command that ran. Return whether it needs an answer."""
+    judged = item_verdict(command, line, code, output)
+    verdict = judged.outcome
+    print(f"CHECK {label} {verdict} rc={code} {command}")
+    flags = [judged.flag] if judged.flag else []
+
+    pgrep_pattern = self_matching_pgrep(command)
+    if pgrep_pattern:
+        flags.append(f"pgrep -f matches the shell running the check: pattern {pgrep_pattern!r} is in that shell's "
+                     "own command line. Bracket one letter ('[x]yz') or match by name with `pgrep -x`")
+    mismatch = count_mismatch(command, plan_format.automated_item_text(line), code_lines)
+    if mismatch:
+        flags.append(f"count criterion says {mismatch[0]} but the plan's own code blocks give {mismatch[1]}")
+    if verdict == "BROKEN":
+        flags.append(f"cannot run: {output[-200:]}")
+    for flag_text in flags:
+        print(f"  FLAG {flag_text}")
+    return verdict != "RED" or bool(flags)
+
+
 def dry_run(plan_path, repo_dir, skipped, timeout):
     """Run the plan's criteria and print the report. Returns the exit code."""
     lines = plan_path.read_text().splitlines()
@@ -195,6 +221,7 @@ def dry_run(plan_path, repo_dir, skipped, timeout):
     except plan_format.PlanFormatError as error:
         print(error)
         return 1
+    deadline = time.monotonic() + timeout
     for label, line, command, code_lines, closing_skill in criteria:
         item_text = plan_format.automated_item_text(line)
         if closing_skill:
@@ -208,26 +235,17 @@ def dry_run(plan_path, repo_dir, skipped, timeout):
             print(f"CHECK {label} SKIPPED {command}")
             continue
 
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            print(f"CHECK {label} BROKEN {command}")
+            print("  FLAG dry-run time budget exhausted; command did not run")
+            needs_answer = True
+            continue
+
         # Inside the shared capped slice where the machine has one; run_command takes a list as argv, a string as shell.
         popen_command, _ = memory_cap_scope.shell_popen_args(command)
-        code, output = script_utils.run_command(popen_command, repo_dir, timeout=timeout, env=check_environment)
-        judged = item_verdict(command, line, code, output)
-        verdict = judged.outcome
-        print(f"CHECK {label} {verdict} rc={code} {command}")
-        flags = [judged.flag] if judged.flag else []
-
-        pgrep_pattern = self_matching_pgrep(command)
-        if pgrep_pattern:
-            flags.append(f"pgrep -f matches the shell running the check: pattern {pgrep_pattern!r} is in that shell's "
-                         "own command line. Bracket one letter ('[x]yz') or match by name with `pgrep -x`")
-        mismatch = count_mismatch(command, item_text, code_lines)
-        if mismatch:
-            flags.append(f"count criterion says {mismatch[0]} but the plan's own code blocks give {mismatch[1]}")
-        if verdict == "BROKEN":
-            flags.append(f"cannot run: {output[-200:]}")
-        for flag_text in flags:
-            print(f"  FLAG {flag_text}")
-        needs_answer = needs_answer or verdict != "RED" or bool(flags)
+        code, output = script_utils.run_command(popen_command, repo_dir, timeout=remaining, env=check_environment)
+        needs_answer = report_result(label, line, command, code_lines, code, output) or needs_answer
     return 1 if needs_answer else 0
 
 
@@ -236,10 +254,12 @@ def main(argv):
     parser.add_argument("plan", type=pathlib.Path)
     parser.add_argument("--repo", type=pathlib.Path, default=pathlib.Path.cwd())
     parser.add_argument("--skip", type=int, action="append", default=[])
-    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS)
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS,
+                        help="total check budget in seconds")
     args = parser.parse_args(argv)
     return dry_run(args.plan, args.repo, set(args.skip), args.timeout)
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)
     sys.exit(main(sys.argv[1:]))

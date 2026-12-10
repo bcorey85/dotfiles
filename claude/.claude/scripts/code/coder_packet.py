@@ -16,6 +16,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder
 import coder_gate
 import plan_format
 import script_utils
+from plan_checkout import repo_root_for_plan
 from source_paths import SCRIPT_SUFFIXES, is_runnable_test_file
 
 USAGE = 'usage: coder_packet.py <plan> <phase number> [--gate-evidence "<text>"]'
@@ -23,32 +24,6 @@ MAX_IMPORTED_FILES = 15
 SCRIPT_IMPORT = re.compile(r"""(?:from|import)\s*\(?\s*['"]([^'"]+)['"]""")
 PYTHON_IMPORT = re.compile(r"^from\s+(\.+)([\w.]*)\s+import", re.MULTILINE)
 TEST_HELPER_DIRECTORY = re.compile(r"test|fixture|factor", re.IGNORECASE)
-CLAUDE_PLANS_DIR = "claude-plans"
-
-
-def repo_root_for_plan(plan):
-    """The work-tree root for `plan`, whether `plan` sits inside the work tree or under `<git dir>/claude-plans/` of
-    a plain repo or a linked worktree. None when no git work tree owns it."""
-    top = script_utils.repo_root(plan.parent)
-    if top is not None:
-        return top.resolve()
-    for ancestor in plan.parents:
-        if ancestor.name != CLAUDE_PLANS_DIR:
-            continue
-        git_dir = ancestor.parent
-        gitdir_file = git_dir / "gitdir"
-        if gitdir_file.is_file():
-            linked_git_file = pathlib.Path(gitdir_file.read_text().strip())
-            if not linked_git_file.is_absolute():
-                linked_git_file = (git_dir / linked_git_file).resolve()
-            worktree_top = script_utils.repo_root(linked_git_file.parent)
-            if worktree_top is not None:
-                return worktree_top.resolve()
-        if git_dir.name == ".git":
-            plain_top = script_utils.repo_root(git_dir.parent)
-            if plain_top is not None:
-                return plain_top.resolve()
-    return None
 
 
 def display_path(file_path, repo_root):

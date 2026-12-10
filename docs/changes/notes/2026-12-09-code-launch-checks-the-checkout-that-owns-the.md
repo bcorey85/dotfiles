@@ -22,7 +22,7 @@ Session report and hook replay.
 
 ## Result
 
-Another writer in the launcher's checkout no longer blocks a launch targeting a different checkout, but a writer in the target still blocks it.
+Another writer in the launcher's checkout no longer blocks a launch targeting a different checkout, but another writer holding the target checkout now blocks it.
 
 ## Watch
 

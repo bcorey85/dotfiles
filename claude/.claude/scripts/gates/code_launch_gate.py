@@ -2,13 +2,14 @@
 """PreToolUse hook on Skill: deny a `code` launch on a plan whose code fork from this session still runs.
 
 A second run on one plan works beside the first on the same files. The deny names the running fork's agent id and
-says how to message or replace it. It denies every time while the fork runs. A subagent's call is exempt, and so is
-a launch whose args do not start (after `resume` and `+` words) with a `.md` path.
+says how to message or replace it. Subagent calls are exempt. A launch without a plan path skips only the
+running-fork check; the checkout-holder check still applies to the launch checkout.
 
 Fail-open: any error exits 0 with no decision and names the gate on stderr, because a false deny blocks a launch.
 """
 import json
 import os
+import pathlib
 import sys
 
 _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
@@ -16,6 +17,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import script_utils
 from code_fork_runs import code_forks, fork_is_running, is_code_skill, plan_path
+from plan_checkout import repo_root_for_plan
 from session_registry import checkout_holder_refusal, process_start_epoch
 
 DENY_TEXT = ("code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with "
@@ -42,7 +44,7 @@ def running_forks(event, plan):
 
 
 def second_launch_reason(event):
-    """The deny text for a `code` launch on a plan a fork runs, else None."""
+    """Return the checkout-holder refusal, the same-session running-fork refusal, or None."""
     if os.environ.get("CLAUDE_SKIP_HOOKS"):
         return None
     if event.get("tool_name") != "Skill" or event.get("agent_id"):
@@ -52,7 +54,7 @@ def second_launch_reason(event):
         return None
     cwd = event.get("cwd")
     plan = plan_path(tool_input.get("args"), cwd)
-    repo = script_utils.repo_root(os.path.dirname(plan)) if plan else None
+    repo = repo_root_for_plan(pathlib.Path(plan)) if plan and os.path.isfile(plan) else None
     if repo is None and cwd:
         repo = script_utils.repo_root(cwd)
     if repo is not None:

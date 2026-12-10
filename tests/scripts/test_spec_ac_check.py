@@ -94,10 +94,13 @@ class PlanCheckAcTest(unittest.TestCase):
 
 class FinalPlanCheckTest(unittest.TestCase):
     SPEC_WITH_CRITERIA_SECTION = "# Spec\n\n## Acceptance Criteria\n\nSee the criteria file.\n"
+    # A declared full check keeps the finalization's missing-check warning out of these criteria cases.
+    CLAUDE_MD_WITH_CHECK = "Quality check: `true`\n"
 
     def final_check(self, criteria_text, final=True):
         with tempfile.TemporaryDirectory() as task_dir:
             task_path = pathlib.Path(task_dir)
+            (task_path / "CLAUDE.md").write_text(self.CLAUDE_MD_WITH_CHECK)
             spec_path = task_path / "spec.md"
             spec_path.write_text(self.SPEC_WITH_CRITERIA_SECTION)
             if criteria_text is not None:
@@ -124,6 +127,7 @@ class FinalPlanCheckTest(unittest.TestCase):
 
     def test_final_check_with_no_criteria_section_and_no_file_does_not_report_a_missing_file(self):
         with tempfile.TemporaryDirectory() as task_dir:
+            (pathlib.Path(task_dir) / "CLAUDE.md").write_text(self.CLAUDE_MD_WITH_CHECK)
             spec_path = pathlib.Path(task_dir) / "spec.md"
             spec_path.write_text("# Spec\n\n## Approach\n\nx\n")
             done = subprocess.run([sys.executable, str(PLAN_CHECK), "check", "--final", str(spec_path)],

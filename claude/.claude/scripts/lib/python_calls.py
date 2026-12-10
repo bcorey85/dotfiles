@@ -4,11 +4,7 @@ import ast
 
 def called_name(call):
     """The name a call goes through: `f(x)` and `obj.f(x)` both give `f`; None for any other callee."""
-    if isinstance(call.func, ast.Name):
-        return call.func.id
-    if isinstance(call.func, ast.Attribute):
-        return call.func.attr
-    return None
+    return expression_name(call.func) or None
 
 
 def expression_name(node):

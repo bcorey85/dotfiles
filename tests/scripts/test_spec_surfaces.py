@@ -112,6 +112,41 @@ class SpecSurfacesTest(unittest.TestCase):
             self.assertIn(f"`{name}`", census.stdout)
         self.assertNotIn("NotesImageList", census.stdout)
 
+    def test_census_reads_the_checkout_that_owns_the_task(self):
+        root = pathlib.Path(self.tmp.name)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "--no-gpg-sign",
+                "-qm",
+                "Initial source",
+            ],
+            cwd=root,
+            check=True,
+        )
+        with tempfile.TemporaryDirectory() as parent:
+            linked = pathlib.Path(parent) / "linked"
+            subprocess.run(["git", "worktree", "add", "-q", "--detach", str(linked)], cwd=root, check=True)
+            endpoint = linked / "app" / "linked.py"
+            endpoint.write_text(
+                "class LinkedInfoView(APIView):\n"
+                "    def get(self, request):\n"
+                "        return request.query_params.get('model_type')\n"
+            )
+            subprocess.run(["git", "add", "app/linked.py"], cwd=linked, check=True)
+            git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=linked, text=True)
+            task = pathlib.Path(git_dir.strip()) / "claude-plans" / "claude-plans" / "subtask"
+            task.mkdir(parents=True)
+            (task / "spec.md").write_text(SPEC.format(exclusions=""))
+
+            census = run("census", task, "--access")
+            self.assertIn("`LinkedInfoView`", census.stdout, census.stderr)
+
     def test_parity_flags_a_read_only_change_and_a_serializer_without_context(self):
         self.write_spec()
         parity = run("parity", self.task)

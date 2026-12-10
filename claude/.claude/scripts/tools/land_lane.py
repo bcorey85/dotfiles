@@ -8,7 +8,7 @@ run after 120 seconds with none, and the land waits for that run: nothing lands 
 Steps, in order:
   0. A lane with uncommitted changes, tracked or untracked (ignored files excepted), stops the run.
   1. <main> must have <base> checked out (a detached HEAD or another branch stops the run).
-     Publication requires an active claim on a regular, open PR to the GitHub default branch. A confirmed merge
+     GitHub publication requires an active claim on a regular, open PR to the default branch. A confirmed merge
      at the checked-out head skips the publish checks and attempts cleanup. An unverified network destination
      stops the run.
   2. `git fetch <remote>` in the lane.
@@ -30,7 +30,7 @@ Steps, in order:
      result. The lane must still be clean, on the same branch and at the same commit as after the merge in step 4;
      else the run stops, since the test result is not for what would be pushed.
   6. Merge the checked PR head through GitHub where no-bypass strict rules are in force. Only the approved
-     private queue uses indirect PR merges via a non-force update; local files retain the existing direct path.
+     private bcorey85/agent-evals clone uses a non-force update; local file remotes retain the direct path.
      Restart checks on competing base changes, up to three attempts total. If GitHub cannot confirm a PR merge,
      return 1 without cleanup or pulling the main checkout even if publication succeeded.
   7. `git -C <main> pull --no-rebase --ff-only` runs and its exit code is the exit code of this run.
@@ -378,7 +378,7 @@ def check_pr_target(lane, repo, base, pr):
         raise LandError("GitHub landing requires its regular issue PR; no base update attempted")
     if pr["state"] == "MERGED":
         return
-    if lane_pr.default_branch(lane, repo) != base:
+    if lane_pr.github_default_branch(lane, repo) != base:
         raise LandError(f"{pr['url']} must target the GitHub default branch")
     pr["claim"] = lane_pr.active_pr_claim(lane, pr)
     if not pr["claim"]:
@@ -442,7 +442,7 @@ def publish_checked_pr(lane, remote, base, checked_base, state, pr):
         push_lane(lane, remote, base, state.head)
         return state.head
     try:
-        return lane_pr.merge_tested_pr(lane, repo, pr["url"], state.head)
+        return lane_pr.merge_tested_pr(lane, repo, pr["url"], state.head, base)
     except (lane_pr.LanePRError, github_run.GithubRunError) as error:
         stop_on_remote_base_change(lane, remote, base, checked_base)
         raise LandError(f"{pr['url']} could not merge through GitHub: {error}") from error

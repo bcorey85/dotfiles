@@ -42,12 +42,19 @@ if arguments[:2] == ["pr", "list"]:
     save()
     sys.exit(0)
 if arguments[:2] == ["repo", "view"] and "default_branch" in state:
-    print(state["default_branch"])
+    print(state.get("visibility", "PUBLIC") if "visibility" in arguments else state["default_branch"])
     sys.exit(0)
 if arguments[:2] == ["api", "--hostname"]:
     endpoint = next((argument for argument in arguments if argument.startswith("repos/")), "")
     if endpoint in state.get("api", {{}}):
-        print(json.dumps(state["api"][endpoint]))
+        response = state["api"][endpoint]
+        if isinstance(response, dict) and "stub_error" in response:
+            sys.stderr.write(response["stub_error"])
+            sys.exit(1)
+        body = json.dumps(response)
+        if "@HEAD" in body:
+            body = body.replace("@HEAD", subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
+        print(body)
         sys.exit(0)
 if arguments[:2] == ["run", "list"]:
     commit = arguments[arguments.index("--commit") + 1]

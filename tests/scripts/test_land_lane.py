@@ -133,9 +133,10 @@ class LandLaneTest(LandLaneFixture):
         pr = {"url": url, "state": "OPEN", "isDraft": False, "isCrossRepository": False,
               "baseRefName": "master", "body": "Tracks example/queue#1.", "headRefOid": tested}
         issue = {"state": "OPEN", "labels": [{"name": "in-progress"}, {"name": "hotfix"}],
-                 "comments": [{"body": f"**Claimed (today)**.\nPull request: {url}"}]}
+                 "comments": [{"id": "claim-1", "body": f"**Claimed (today)**.\nPull request: {url}"}]}
         answers = [[pr], [pr], [{**pr, "state": "MERGED"}]]
-        stub.set_state(default_branch="master", viewed_issue=issue, pull_requests=answers, api=api)
+        stub.set_state(default_branch="master", visibility="PRIVATE", viewed_issue=issue,
+                       pull_requests=answers, api=api)
         return tested, url, stub
 
     def test_publishes_the_tested_pr_head_and_cleans_up_after_github_confirms_merge(self):
@@ -148,23 +149,39 @@ class LandLaneTest(LandLaneFixture):
         self.assertEqual(self.origin_master(), tested)
         self.assertEqual(self.git(self.remote, "branch", "--list", "lane"), "")
 
-    def test_protected_github_lane_merges_through_pr_api_without_a_base_push(self):
-        repo = "example/project"
-        base_before = self.origin_master()
+    def strict_pr_api(self, repo):
         rules = [
             {"type": "pull_request", "ruleset_id": 4, "parameters": {"allowed_merge_methods": ["merge"]}},
+            {"type": "non_fast_forward", "ruleset_id": 4},
             {"type": "required_status_checks", "ruleset_id": 4, "parameters": {
                 "strict_required_status_checks_policy": True, "required_status_checks": [{"context": "suite"}],
             }},
         ]
-        api = {f"repos/{repo}/rules/branches/master": rules, f"repos/{repo}/rulesets/4": {"bypass_actors": []},
-               f"repos/{repo}/pulls/1/merge": {"merged": True, "sha": "a" * 40}}
+        return {f"repos/{repo}/rules/branches/master": rules, f"repos/{repo}/rulesets/4": {"bypass_actors": []},
+                f"repos/{repo}/pulls/1/merge": {"merged": True, "sha": "a" * 40}}
+
+    def test_protected_github_lane_merges_through_pr_api_without_a_base_push(self):
+        repo = "example/project"
+        base_before = self.origin_master()
+        api = self.strict_pr_api(repo)
         tested, _, stub = self.prepare_linked_pr(repo, **api)
         finished = self.land(extra_env={**stub.environment(), "GIT_ALLOW_PROTOCOL": "file"})
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         request = f"--method PUT repos/{repo}/pulls/1/merge -f sha={tested}"
         self.assertTrue(any(request in call for call in stub.calls()))
         self.assertEqual(self.origin_master(), base_before)
+
+    def test_native_landing_recovers_when_github_merges_but_the_response_is_lost(self):
+        repo = "example/project"
+        api = self.strict_pr_api(repo)
+        api[f"repos/{repo}/pulls/1/merge"] = {"stub_error": "connection lost"}
+        api[f"repos/{repo}/pulls/1"] = {"merged": True, "html_url": f"https://github.com/{repo}/pull/1",
+                                     "head": {"sha": "@HEAD"}, "base": {"ref": "master"},
+                                     "merge_commit_sha": "b" * 40}
+        _, _, stub = self.prepare_linked_pr(repo, **api)
+        finished = self.land(extra_env={**stub.environment(), "GIT_ALLOW_PROTOCOL": "file"})
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn("bbbbbbb", finished.stdout)
 
     def test_unprotected_github_lane_cannot_use_the_private_queue_exception(self):
         repo = "example/project"

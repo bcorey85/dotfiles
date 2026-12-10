@@ -19,6 +19,12 @@ print_info "Creating symlinks with stow..."
 DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 cd "$DOTFILES_DIR"
 
+# pi writes a per-machine deviceId into its stowed settings.json; .gitattributes
+# runs this filter so git never stores it.
+git config filter.pi-settings.clean "jq 'del(.deviceId)'"
+git config filter.pi-settings.smudge cat
+print_success "git filter pi-settings set"
+
 # Backup existing configs
 if [ -d ~/.config/nvim ] && [ ! -L ~/.config/nvim ]; then
     print_info "Backing up existing nvim config..."

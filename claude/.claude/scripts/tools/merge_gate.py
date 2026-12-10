@@ -30,7 +30,8 @@ Steps, in order:
        collapse       no file the branch grows by net lines is over its line limit or has 5 fix commits in 90 days
                       (concentration.py, fix_churn.py), unless a queue issue of the lane is a hotfix; a collapse issue
                       for each such file is opened or updated first, and a queue that cannot be reached fails
-       settled        no component a change note lists has a newest settled finding of kind avoid, unless a note
+       settled        no component a change note lists has a newest finding of disposition HOLD or a newest settled
+                      finding of kind avoid, unless a note
                       for it records a user ruling dated after that finding in `asked` or cites a newer finding
                       in `proof` (settled_ruling.py; the component pages are rebuilt first; a component with no
                       finding passes, a failed build or read fails)
@@ -395,17 +396,18 @@ def check_settled(lane, entries):
         return CheckResult(SETTLED, [])
     try:
         settled_ruling.build_component_pages(lane)
-        avoid_dates = {name: settled_ruling.read_newest_avoid_date(lane, name) for name in components}
+        blocking = {name: settled_ruling.read_blocking_finding(lane, name) for name in components}
     except settled_ruling.SettledError as error:
         return CheckResult(SETTLED, [f"not checked: {error}"])
     details = []
-    for component, avoid_date in avoid_dates.items():
-        if avoid_date is None:
+    for component, finding in blocking.items():
+        if finding is None:
             continue
+        reason, finding_day = finding
         ruled = [meta for meta in notes if component in note_components(meta)
-                 and settled_ruling.records_ruling_after(meta, avoid_date)]
+                 and settled_ruling.records_ruling_after(meta, finding_day)]
         if not ruled:
-            details.append(f"{component}: settled avoid on {avoid_date}; {SETTLED_RULING_DETAIL}")
+            details.append(f"{component}: {reason} on {finding_day}; {SETTLED_RULING_DETAIL}")
     return CheckResult(SETTLED, details)
 
 

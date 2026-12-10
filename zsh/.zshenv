@@ -4,3 +4,5 @@ export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"
 if [[ -r $HOME/.local/lib/agent-script-cap.zsh ]]; then
     source "$HOME/.local/lib/agent-script-cap.zsh"
 fi
+
+export PI_CLIPBOARD_OSC52=1

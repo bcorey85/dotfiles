@@ -109,7 +109,7 @@ from check_output import (
     tail_with_failing_tests,
 )
 from check_scope import names_django_test_run, scanned_command
-from coder_gate_commands import retry_stale_vitest
+from coder_gate_commands import retry_stale_vitest, vitest_run_without_module_cache
 from repo_file_writes import repo_file_writes
 from script_utils import changed_files
 from source_paths import is_runnable_test_file
@@ -491,6 +491,8 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
     # (exit code, output, the timeout the last run used) of the command. A run that collided on a shared test
     # database waits and runs once more, in what the budget has left; when no time is left, or the retry collides
     # too, the collided output stands and sort_failures reads it as a setup fault.
+    if vitest_run_without_module_cache(command) is not None:
+        command += " 2>&1"
     code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, command_timeout)
     seconds_left = float("inf")
     if budget_seconds is not None:

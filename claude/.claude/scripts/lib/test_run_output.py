@@ -19,7 +19,6 @@ INFO_MARK = "\N{INFORMATION SOURCE}"
 SUMMARY_LINES = (
     re.compile(r"^=+ .*\b\d+ (?:passed|failed|errors?)\b.* in [\d.:]+s.*=+$", re.MULTILINE),
     re.compile(r"^\d+ (?:passed|failed|errors?)\b.* in [\d.:]+s\b.*$", re.MULTILINE),
-    re.compile(r"^[ \t]*Tests {2,}[1-9]\d* (?:passed|failed).*$", re.MULTILINE),
     re.compile(r"^Tests:\s.*\btotal\b.*$", re.MULTILINE),
     re.compile(r"^[ \t]*[1-9]\d* passing\b.*$", re.MULTILINE),
     re.compile(r"^test result: (?:FAILED\. |\w+\. (?=[1-9]))\d+ passed.*$", re.MULTILINE),
@@ -45,8 +44,12 @@ GO_NO_TESTS = "[no tests to run]"
 
 def vitest_test_counts(output):
     """The last Vitest Tests summary, without the total, or empty if none was printed."""
-    counts = VITEST_COUNTS.findall(strip_ansi(output))
-    return counts[-1] if counts else ""
+    summaries = list(vitest_summaries(strip_ansi(output)))
+    return summaries[-1].group(1) if summaries else ""
+
+
+def vitest_summaries(plain):
+    return VITEST_COUNTS.finditer(plain)
 
 
 def passed_test_count(output):
@@ -72,6 +75,9 @@ def runner_summaries(output, limit=MAX_RUNNER_SUMMARIES):
     for pattern in SUMMARY_LINES:
         found += [(match.start(), match.group(0).strip(" =\t")) for match in pattern.finditer(plain)]
 
+    for match in vitest_summaries(plain):
+        if re.search(r"\b[1-9]\d* (?:passed|failed)\b", match.group(1)):
+            found.append((match.start(), match.group(0).strip()))
     for match in UNITTEST_SUMMARY.finditer(plain):
         found.append((match.start(), f"{match.group(1)}: {match.group(3)}"))
 

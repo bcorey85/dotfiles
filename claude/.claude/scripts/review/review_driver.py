@@ -145,8 +145,8 @@ def model_for_role(role, opts):
 
 
 def reviewer_findings(harness, repo, role, action, schema_json, opts):
-    """The reviewer's findings list. A reply with no findings list is retried once, then fails the step: a prose
-    reply never counts as a clean review."""
+    """The reviewer's findings list. An invalid reply gets one correction before the step fails closed."""
+    problem = "no findings list"
     prompt = review_loop_plan.role_review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
     agent = review_loop_plan.base_role(role)
     for _attempt in range(2):
@@ -162,10 +162,15 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
             read_only=True,
             system_append=harness_call.preloaded_skills(opts.get("agents_dir"), agent),
         )
-        findings = reply.get("findings") if isinstance(reply, dict) else None
-        if isinstance(findings, list):
-            return findings
-    raise RuntimeError(f"{role} returned no findings list twice; round {action['round']} not recorded")
+        if isinstance(reply, dict) and isinstance(reply.get("findings"), list):
+            try:
+                review_core.validate_finding_payload(reply)
+            except ValueError as error:
+                problem = str(error)
+                prompt += f"\n\nCorrect the previous findings response: {problem}. Return the complete findings list."
+            else:
+                return reply["findings"]
+    raise RuntimeError(f"{role} returned {problem} twice; round {action['round']} not recorded")
 
 
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):

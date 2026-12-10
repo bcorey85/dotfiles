@@ -1,0 +1,34 @@
+---
+type: "Change"
+change_type: "fixed"
+title: "Refuse contradictory review severity labels before recording a round"
+description: "The scripted review loop no longer records invalid rule IDs or contradictory levels."
+generated: {"by": "pi/gpt-6.2-astra", "at": "2026-12-10T00:21:24-06:00"}
+seq: 2
+kind: "fix"
+components: ["agent/review-loop"]
+evidence: ["reproduction"]
+watches: []
+test: ""
+queue: "363"
+---
+
+## Change
+
+Reject malformed rule IDs and require each M, S, or N rule to carry the matching level. Give a reviewer one chance to correct an invalid reply before refusing to record the round.
+
+## Evidence
+
+A review recorded should-fix findings labelled core:M3 and kept malformed rule IDs as null. Those rows contradict the severity ladder.
+
+## Result
+
+An invalid grade cannot enter a fix pass or be treated as a clean review. This change does not infer class-to-pack rules or change nit limits.
+
+## Watch
+
+-
+
+## Back-out
+
+Revert the scripted review validation change.

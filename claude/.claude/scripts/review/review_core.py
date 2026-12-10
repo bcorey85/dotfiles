@@ -380,8 +380,13 @@ def graded_fields(idx, raw):
     rule_id = raw[review_row_vocab.RULE_ID_KEY]
     rule_problem = review_row_vocab.field_problem(review_row_vocab.RULE_ID_KEY, rule_id)
     if rule_problem:
-        print(f"findings[{idx}] {str(raw['title']).strip()!r}: {rule_problem}; kept with rule_id null", file=sys.stderr)
-        rule_id = None
+        raise ValueError(f"findings[{idx}].{rule_problem}")
+    rule_level = {"M": review_row_vocab.MUST_FIX, "S": review_row_vocab.SHOULD_FIX, "N": review_row_vocab.NIT}[
+        rule_id.split(":", 1)[1][0]
+    ]
+    if raw[review_row_vocab.LEVEL_KEY] != rule_level:
+        raise ValueError(f"findings[{idx}].level must be {rule_level!r} for rule_id {rule_id!r}")
+
     return {
         "level": raw[review_row_vocab.LEVEL_KEY],
         "rule_id": rule_id,

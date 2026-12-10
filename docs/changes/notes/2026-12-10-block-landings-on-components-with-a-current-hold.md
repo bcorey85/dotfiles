@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/merge-gate"]
 evidence: ["tests"]
 watches: []
-test: "tests/scripts/test_merge_gate.py::MergeGateTest.test_a_component_on_hold_refuses_without_a_newer_ruling"
+test: "tests/scripts/test_merge_gate_checks.py::MergeGateChecksTest::test_a_component_on_hold_refuses_without_a_newer_ruling"
 queue: "282"
 ---
 

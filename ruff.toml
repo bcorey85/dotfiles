@@ -42,6 +42,8 @@ max-complexity = 10
 "tests/scripts/test_change_size_bar.py" = ["E402"]
 # The scripts folders go on sys.path first, so the merge_gate_paths and script_utils imports that follow
 # cannot sit at the top.
+# Import toolkit modules only after the fixture selects the script under test.
+"tests/scripts/merge_gate_test_support.py" = ["E402"]
 "tests/scripts/test_merge_gate.py" = ["E402"]
 "tests/scripts/test_merge_gate_revert.py" = ["E402"]
 "tests/scripts/test_shell_command.py" = ["E402"]

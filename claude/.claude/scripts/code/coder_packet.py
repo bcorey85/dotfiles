@@ -194,7 +194,7 @@ if script_utils.help_requested(sys.argv[1:]):
 
 plan = pathlib.Path(sys.argv[1]).resolve()
 phase_argument = sys.argv[2]
-repository_root = repo_root_for_plan(plan)
+repository_root = plan_format.repo_root_for_plan(plan)
 if repository_root is None:
     sys.exit(f"coder-packet: {plan} is not inside a git repository")
 plan_file_lines = plan.read_text().splitlines()

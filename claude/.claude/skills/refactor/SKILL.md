@@ -1,6 +1,6 @@
 ---
 name: refactor
-description: Smart refactorer — specialist finds, coders fix, `/review` gates. Four modes, by args: branch audit (default, sweeps the branch diff), targeted ("refactor X"), `audit <dir|module>` (pre-existing DRY violations and pattern drift, report-only), `simplify <dir|module>` (what a module could DELETE if reshaped, via complexity-reviewer). Use for "refactor X", "clean up X", "second pass", end-of-branch cleanup, "DRY audit of <module>", "simplify X / this is too complex".
+description: 'Smart refactorer — specialist finds, coders fix, `/review` gates. Four modes, by args: branch audit (default, sweeps the branch diff), targeted ("refactor X"), `audit <dir|module>` (pre-existing DRY violations and pattern drift, report-only), `simplify <dir|module>` (what a module could DELETE if reshaped, via complexity-reviewer). Use for "refactor X", "clean up X", "second pass", end-of-branch cleanup, "DRY audit of <module>", "simplify X / this is too complex".'
 allowed-tools: [Agent, Bash, Read, Glob, Grep, Skill]
 ---
 

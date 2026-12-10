@@ -7,6 +7,7 @@ The list takes one entry per line: a `/` ending is a folder prefix, else an exac
 skipped. The list is read from a commit, so an edit that is only staged or in the working tree grants nothing.
 An entry must be a normalized repo-root-relative literal.
 """
+
 import sys
 
 import path_list
@@ -84,5 +85,6 @@ def exclude_pathspecs(declared_paths):
         if entry.endswith("/"):
             specs.extend(f":(exclude,glob){entry}**/*{suffix}" for suffix in DECLARED_NOTES_SUFFIXES)
         elif entry.endswith(DECLARED_NOTES_SUFFIXES):
-            specs.append(f":(exclude,literal){entry}")
+            # A one-character class forces a full filename match rather than a recursive literal.
+            specs.append(f":(exclude,glob){entry[:-1]}[{entry[-1]}]")
     return specs

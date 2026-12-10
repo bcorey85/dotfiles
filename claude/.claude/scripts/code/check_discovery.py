@@ -8,7 +8,8 @@ dependency, Django's `manage.py test` or pytest. The steps of one part join with
 part whose path kind a changed path has runs (the package part owns JS/TS/CSS paths and package.json, the Python part
 .py and Python config paths; an HTML or JSON file counts as both), and a kind with no part runs none; a notes path
 (as defined by `notes_paths.py`) is skipped; any other changed path of neither
-kind (other Markdown, a non-Markdown file under docs/), no changed paths, or notes paths only runs every part.
+kind (other Markdown, an ordinary `.txt` file under docs/, such as `docs/results.txt`), no changed paths, or notes
+paths only runs every part.
 Any other changed path under a folder that holds its own package.json (a `frontend/` package: its locale JSON, lock
 file, tsconfig or HTML) belongs to the package part alone, unless it is a Python path. A repo whose root has no
 package.json steps gets that package part from each such changed folder, in sorted order: its lint script (else
@@ -213,8 +214,8 @@ def nested_package_folders(repo_dir, changed_paths):
 def parts_to_run(parts, changed_paths, declared_notes=(), package_folders=()):
     """The CheckParts a change touches. A path under one of `package_folders` that is not a notes or Python path
     counts as the package part alone. A shared path (a template or a JSON file, read by both kinds of code) counts as
-    both kinds. A notes path (Markdown under docs/ or at a path in `declared_notes`) is skipped. A path of neither
-    kind (root config, lock file, CI, any other Markdown path, a non-Markdown file under docs/), no changed path, or a
+    both kinds. A notes path (as defined by `notes_paths.is_notes_path`) is skipped. A path of neither kind
+    (root config, lock file, CI, or a text file under docs/ that is not a notes path), no changed path, or a
     change of notes paths only runs every part. A change of source kinds that match no existing part runs none of
     them."""
     if not changed_paths:

@@ -884,6 +884,8 @@ class NamesProtectedBranchTest(unittest.TestCase):
 
 
 PUSH_UNREVIEWED_REMINDER = git_discipline_gate.PUSH_UNREVIEWED_REMINDER
+PUSH_STALE_REMINDER = git_discipline_gate.PUSH_STALE_REMINDER
+NOT_JUDGED_PUSH_REMINDER = git_discipline_gate.NOT_JUDGED_PUSH_REMINDER
 REMINDER_START = "[git-discipline-gate] reminder, the call still runs: "
 
 
@@ -947,10 +949,10 @@ class PushReviewedTreeTest(GateCaseBase):
         self.review_then_commit()
         self.write("app.py", "print('unreviewed')\n")
         self.commit("late edit")
-        reminder = self.assert_reminded("git push -u origin HEAD", PUSH_UNREVIEWED_REMINDER, cwd=self.repo)
-        self.assertEqual(reminder, PUSH_UNREVIEWED_REMINDER)
-        self.assert_reminded(f"git -C {self.repo} push", PUSH_UNREVIEWED_REMINDER, cwd=self.tmp)
-        self.assert_reminded("gh pr create --fill", PUSH_UNREVIEWED_REMINDER, cwd=self.repo)
+        reminder = self.assert_reminded("git push -u origin HEAD", PUSH_STALE_REMINDER, cwd=self.repo)
+        self.assertEqual(reminder, PUSH_STALE_REMINDER)
+        self.assert_reminded(f"git -C {self.repo} push", PUSH_STALE_REMINDER, cwd=self.tmp)
+        self.assert_reminded("gh pr create --fill", PUSH_STALE_REMINDER, cwd=self.repo)
 
     def reviewed_then_merged_with_advanced_base(self):
         """Review a change against origin/master, commit it, then merge an origin/master that moved on."""
@@ -1035,8 +1037,8 @@ class PushReviewedTreeTest(GateCaseBase):
             with self.subTest(command=command):
                 self.assert_reminded(command, REMINDER_START + "no review is recorded", cwd=cwd)
 
-    def test_chained_ref_mover_before_push_is_not_judged_with_no_review_record(self):
-        self.assert_allowed("git merge origin/main && git push origin HEAD", cwd=self.repo)
+    def test_chained_ref_mover_before_push_is_reminded_with_no_review_record(self):
+        self.assert_reminded("git merge origin/main && git push origin HEAD", NOT_JUDGED_PUSH_REMINDER, cwd=self.repo)
 
 
 class DirectoryEmptyingGateTest(GateCaseBase):
@@ -1599,10 +1601,10 @@ class PushChainedAndExpansionTest(GateCaseBase):
         self.assertTrue(review_credit.write_credit(self.repo, by="rev-1", target=None))
         self.assert_allowed("git commit -m fix -- app.py && git push origin HEAD", cwd=self.repo)
         (self.repo / "app.py").write_text("v = 3\n")
-        self.assert_reminded("git commit -m fix -- app.py && git push origin HEAD", PUSH_UNREVIEWED_REMINDER,
+        self.assert_reminded("git commit -m fix -- app.py && git push origin HEAD", PUSH_STALE_REMINDER,
                              cwd=self.repo)
 
-    def test_chained_ref_mover_before_push_is_not_judged_in_reviewed_repo(self):
+    def test_chained_ref_mover_before_push_is_reminded_in_reviewed_repo(self):
         (self.repo / "app.py").write_text("v = 2\n")
         self.assertTrue(review_credit.write_credit(self.repo, by="rev-1", target=None))
         git(self.repo, "commit", "-qm", "reviewed", "--", "app.py")
@@ -1614,7 +1616,7 @@ class PushChainedAndExpansionTest(GateCaseBase):
             "git pull && git push origin HEAD",
         ):
             with self.subTest(command=command):
-                self.assert_allowed(command, cwd=self.repo)
+                self.assert_reminded(command, NOT_JUDGED_PUSH_REMINDER, cwd=self.repo)
 
     def test_quoted_and_process_substitutions_running_land_lane_or_merge_gate_are_denied(self):
         for script in ("~/.claude/scripts/tools/land_lane.py", "~/.claude/scripts/tools/merge_gate.py"):

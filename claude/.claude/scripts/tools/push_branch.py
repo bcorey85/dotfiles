@@ -93,7 +93,10 @@ def _credit_decision(top, remote, base_ref):
         return PushDecision(True, "reviewed")
     unreviewed = review_credit.unreviewed_push(top, remote=remote, base_ref=base_ref)
     if unreviewed.problem:
-        return PushDecision(True, "unreviewed", f"{unreviewed.problem}; run /review before merge")
+        reminder = unreviewed.problem
+        if "run /review" not in reminder:
+            reminder = f"{reminder}; run /review before merge"
+        return PushDecision(True, "unreviewed", reminder)
     return PushDecision(True, unreviewed.allowed_by or "no-code-change")
 
 
@@ -151,7 +154,7 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
     }
     if decision.reminder:
         payload["reminder"] = decision.reminder
-    if not decision.allowed or dry_run:
+    if dry_run:
         return payload
 
     script_utils.run_or_raise(

@@ -22,7 +22,7 @@ allowed-tools: [Agent, Bash, Read, Write]
    Run the review loop in `~/.claude/skills/_shared/review-loop.md` with those inputs. Make no edit in the repo until it ends.
 
 2. **Read the loop's result block** when it ends.
-   - `action: done`: report `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit`. When `credit` is not `recorded`, say that the push check will remind about this tree (it never blocks the push) and why, and that merge needs the credit.
+   - `action: done`: report `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit`. When `credit` is not `recorded`, say that the push check will remind about this tree when it changes code (it never blocks the push) and why, and that merge needs the credit.
    - `action: ask`: put each ask to the user (id, file:line, title, detail) and stop. Never rule an ask yourself. Once the user rules, go on at step 3: `/review resume <ruling>`.
 
 3. **Resume** (`$ARGUMENTS` starts with `resume`; the rest is the user's ruling): apply each ruling to its ask in `<run folder>/review-loop.md` (accept: it becomes a fix; reject: it stays as is), then go on at the review loop's Step 6 with the rulings made, and go on at step 2.

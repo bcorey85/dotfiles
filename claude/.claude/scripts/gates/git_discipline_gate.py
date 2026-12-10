@@ -32,7 +32,8 @@
      flags it: never denied; the call runs and the gate adds a reminder as additionalContext (an unreadable base gives
      none, and neither does a push that does not send the checked-out branch; a pull request is judged against the
      base, not the tracking ref). Order: a push after an earlier merge, rebase, pull or cherry-pick in the same
-     folder is not judged; a `commit` earlier there judges the work tree; else HEAD.
+     folder gets a reminder that the gate did not read the tree it pushes; a `commit` earlier there judges the work
+     tree; else HEAD.
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -175,6 +176,11 @@ MASKED_COMMIT_DENIED = ("[git-discipline-gate] git commit after a pipeline into 
 REVIEW_REMINDER_PREFIX = "[git-discipline-gate] reminder, the call still runs:"
 PUSH_UNREVIEWED_REMINDER = (f"{REVIEW_REMINDER_PREFIX} no review is recorded for this branch's code changes; "
                             "run /review before merge")
+PUSH_STALE_REMINDER = (f"{REVIEW_REMINDER_PREFIX} code paths changed since the last recorded review; "
+                       "run /review before merge")
+NOT_JUDGED_PUSH_REMINDER = (f"{REVIEW_REMINDER_PREFIX} a git merge, rebase, cherry-pick or pull runs before this "
+                            "push in the same command, so the gate did not read the tree it pushes: run /review "
+                            "before merge")
 
 
 class DenyError(Exception):
@@ -456,7 +462,16 @@ def run(raw):
     check_docker_run_names(command, payload_cwd)
     check_masked_commit(command)
     judged_pushes = judged_push_folders(command, calls, payload_cwd)
-    return review_reminder(calls, judged_pushes)
+    return review_reminder_or_skip(calls, judged_pushes)
+
+
+def review_reminder_or_skip(calls, judged_pushes):
+    """Rule 8 never blocks, so an internal error in it logs to stderr and emits nothing: the call still runs."""
+    try:
+        return review_reminder(calls, judged_pushes)
+    except Exception as error:
+        print(f"[git-discipline-gate] review reminder skipped: {type(error).__name__}: {error}", file=sys.stderr)
+        return None
 
 
 def check_land_lane(payload, command):
@@ -602,15 +617,15 @@ def review_reminder(calls, judged_pushes):
     last credited review, or, in a repo with no credit row, code that review_credit.unreviewed_push flags on a push
     that sends the checked-out branch; None when nothing is flagged. It never denies. `gh pr create` is judged at
     the hook's cwd, with no call, against the base rather than the tracking ref. A push chained after
-    `merge`/`rebase`/`cherry-pick`/`pull` is not judged (the gate reads HEAD before the mover runs); a push chained
-    after `commit` is judged on the working tree it will commit."""
+    `merge`/`rebase`/`cherry-pick`/`pull` gets NOT_JUDGED_PUSH_REMINDER (the gate reads HEAD before the mover runs);
+    a push chained after `commit` is judged on the working tree it will commit."""
     for directory, call in judged_pushes:
         folder = directory
         if call is not None:
             folder = repo_folder_of_call(call, directory)
         target = judged_target(calls, call, folder)
         if target is NOT_JUDGED:
-            continue
+            return NOT_JUDGED_PUSH_REMINDER
         credit = review_credit.check_credit(folder)
         if credit.status == review_credit.CREDIT_NO_RECORD:
             reminder = unrecorded_push_reminder(folder, call, target)
@@ -652,10 +667,10 @@ def recorded_push_reminder(folder, target, credit):
     if target is None:
         work_tree_credit = review_credit.check_credit(folder, target=None)
         if work_tree_credit.status != review_credit.CREDIT_MATCHED:
-            return PUSH_UNREVIEWED_REMINDER
+            return PUSH_STALE_REMINDER
         return None
     if credit.status == review_credit.CREDIT_CHANGED:
-        return PUSH_UNREVIEWED_REMINDER
+        return PUSH_STALE_REMINDER
     return None
 
 

@@ -20,7 +20,7 @@ test: "tests/scripts/test_merge_gate_checks.py::MergeGateChecksTest::test_standa
 
 ## Evidence
 
-Unit tests in `tests/scripts/test_merge_gate_checks.py` verify standalone branch-review landing without `/close-branch` or `CLAUDE_CODE_SESSION_ID`, credit preservation across post-review change-note/`docs/changes/index.md`/`docs/rule-anchors.md` commits, and rejection of unreviewed bases and post-review code commits.
+Unit tests in `tests/scripts/test_merge_gate_checks.py` verify recording standalone review credit without `CLAUDE_CODE_SESSION_ID` and landing without `/close-branch`, credit preservation across post-review change-note/`docs/changes/index.md`/`docs/rule-anchors.md` commits, and rejection of unreviewed bases and post-review code commits.
 
 ## Result
 

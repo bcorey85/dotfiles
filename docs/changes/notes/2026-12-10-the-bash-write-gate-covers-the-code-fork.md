@@ -15,7 +15,7 @@ queue: "415"
 
 ## Change
 
-`claude/.claude/scripts/code/coder_gate.py` applies its existing Bash write detector to the code fork, in addition to the coder. A denial tells the fork to dispatch a coder and run review before ticking. The check adds no hook process and does not apply the coder's whole-package test restriction to the fork.
+`claude/.claude/scripts/code/coder_gate.py` applies its existing Bash write detector to the code fork, in addition to the coder. A denial tells the fork to dispatch a coder and run review before ticking. The check adds no hook process. Its help now distinguishes the write denial, which applies to both roles, from the whole-package test restriction, which still applies only to coders.
 
 ## Evidence
 

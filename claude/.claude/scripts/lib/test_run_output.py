@@ -9,9 +9,8 @@ from shell_command import parse_piped_commands
 # `N passed` (pytest, vitest, jest, playwright, cargo), `N passing` (mocha), `N pass` (bun).
 PASSED_TESTS = re.compile(r"([1-9]\d*) pass(?:ed|ing)?\b")
 GO_PACKAGE_OK = re.compile(r"^ok[ \t]+\S+\t(?:[\d.]+s|\(cached\)).*$", re.MULTILINE)
-VITEST_COUNTS = re.compile(r"^[ \t]*Tests[ \t]+(?P<counts>\d+ \w+(?: \| \d+ \w+)*)(?: \(\d+\))?[ \t]*$",
-                           re.MULTILINE)
-
+VITEST_COUNTS = re.compile(r"^[ \t]*Tests[ \t]+(no tests|\d+ \w+(?: \| \d+ \w+)*)(?: \(\d+\))?[ \t]*$",
+                          re.MULTILINE)
 MAX_RUNNER_SUMMARIES = 5
 # The mark node --test's spec reporter prints in front of a summary line.
 INFO_MARK = "\N{INFORMATION SOURCE}"
@@ -44,9 +43,10 @@ SUBSTITUTION = re.compile(r"\$\([^)]*\)|`[^`]*`")
 GO_NO_TESTS = "[no tests to run]"
 
 
-def vitest_tests_passed(output):
-    return any(re.search(r"\b[1-9]\d* passed\b", summary["counts"])
-               for summary in VITEST_COUNTS.finditer(strip_ansi(output)))
+def vitest_test_counts(output):
+    """The last Vitest Tests summary, without the total, or empty if none was printed."""
+    counts = VITEST_COUNTS.findall(strip_ansi(output))
+    return counts[-1] if counts else ""
 
 
 def passed_test_count(output):

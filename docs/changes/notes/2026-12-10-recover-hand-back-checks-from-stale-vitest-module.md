@@ -14,7 +14,7 @@ test: "tests/scripts/test_coder_gate_commands.py::VitestHandbackTest.test_finish
 
 ## Change
 
-The coder gate retries a direct `vitest run` once with filesystem module caching disabled if a missing import stopped the run before any tests. It keeps the original failure unless the retry passes and Vitest’s `Tests` summary reports a passed test. It leaves project scripts (including `yarn run vitest`), compound commands and runs with an explicit filesystem module cache option unchanged.
+With time left, the coder gate retries a direct `vitest run` with literal arguments once with filesystem module caching disabled if a missing import stopped all tests. It keeps the original failure unless the retry passes and Vitest’s final `Tests` summary reports a passed test. It leaves project scripts (including `yarn run vitest`), compound commands and runs with an explicit filesystem module cache option unchanged.
 
 ## Evidence
 

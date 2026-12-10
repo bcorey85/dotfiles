@@ -57,6 +57,6 @@ exit 1
 
     def test_finish_keeps_the_original_failure_if_no_tests_passed(self):
         finished = self.finish_with_missing_module("vitest", "vitest run module.test.ts",
-                                                   " Test Files  1 passed (1)\n      Tests  1 skipped (1)")
+                                                   "      Tests  1 passed (1)\n      Tests  1 skipped (1)")
         self.assertEqual(1, finished.returncode, finished.stdout + finished.stderr)
         self.assertIn("Cannot find module '/entry.ts'", finished.stdout)

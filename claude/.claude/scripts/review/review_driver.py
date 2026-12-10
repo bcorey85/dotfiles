@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin dual-harness shell over review_core.py for Claude Code and Antigravity (agy); harness_call.py makes each call.
+"""Headless review loop over review_core.py for Claude Code, Antigravity and Pi; harness_call.py makes each call.
 
 This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
 """
@@ -16,12 +16,11 @@ import tempfile
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder)
                 for folder in (".", "../lib", "../code", "../tools")]
-import ci_run
 import code_wait
 import coder_report
 import format_files
-import full_check_receipt
 import harness_call
+import loop_credit
 import merge_free_base
 import notes_paths
 import plan_format
@@ -29,7 +28,6 @@ import review_core
 import review_credit
 import review_loop_plan
 import review_row_vocab
-import round_cap_coverage
 import script_utils
 import session_registry
 import stray_guard
@@ -46,13 +44,8 @@ CORE = os.path.join(HERE, "review_core.py")
 FULL_CHECK = os.path.join(HERE, "full_check.py")
 FULL_CHECK_LOG_NAME = "review-full-check.log"
 DEFAULT_AGENTS_DIR = str(pathlib.Path(__file__).resolve().parents[2] / "agents")
-CREDITED_REASONS = (
-    review_core.NO_ACTIONABLE_FINDINGS,
-    review_core.ALL_ASKS_REJECTED,
-    review_core.ALL_FIXES_SKIPPED,
-    review_core.MAX_ROUNDS_REACHED,
-)
-CREDIT_RECORDED = "recorded"
+CREDITED_REASONS = loop_credit.CREDITED_REASONS
+CREDIT_RECORDED = loop_credit.CREDIT_RECORDED
 
 RULINGS_SCHEMA = {
     "type": "object",
@@ -177,6 +170,12 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
 
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
     roles = action["reviewers"]
+    if harness == "pi":
+        patch = pathlib.Path(tmpdir) / f"round-{action['round']}.diff"
+        with patch.open("wb") as output:
+            subprocess.run(["git", "diff", "--no-ext-diff", "--no-textconv", action["base_commit"], "--"],
+                           cwd=repo, check=True, stdout=output)
+        action = {**action, "tracked_diff": str(patch.resolve())}
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(len(roles), 1)) as pool:
         futures = [pool.submit(reviewer_findings, harness, repo, role, action, schema_json, opts) for role in roles]
         results = [future.result() for future in futures]
@@ -190,6 +189,22 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
     format_review_files(repo, state_path)
     _, rec = run_core("record", "--state", state_path, "--in", findings_file)
     return rec["next"]
+
+
+def valid_rulings(reply):
+    if not isinstance(reply, dict) or reply.keys() != RULINGS_SCHEMA["properties"].keys():
+        return False
+    if not isinstance(reply["rulings"], list):
+        return False
+    fields = RULINGS_SCHEMA["properties"]["rulings"]["items"]["properties"]
+    for ruling in reply["rulings"]:
+        if not isinstance(ruling, dict) or ruling.keys() != fields.keys():
+            return False
+        if not all(isinstance(value, str) and value for value in ruling.values()):
+            return False
+        if ruling["decision"] not in fields["decision"]["enum"]:
+            return False
+    return True
 
 
 def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
@@ -214,13 +229,10 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
         skip_permissions=opts["skip_permissions"],
         read_only=True,
     )
-    if not isinstance(reply, dict):
+    if not valid_rulings(reply):
         user_asks.update(ask["id"] for ask in asks)
         return action
-    rulings = reply.get("rulings", [])
-    if not isinstance(rulings, list):
-        rulings = []
-    by_id = {r["id"]: r for r in rulings if isinstance(r, dict) and "id" in r}
+    by_id = {r["id"]: r for r in reply["rulings"]}
     last_next = action
     for ask in asks:
         ruling = by_id.get(ask["id"])
@@ -228,7 +240,7 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
             user_asks.add(ask["id"])
             continue
         decision = ruling["decision"]
-        reason = ruling.get("reason") or "no reason given"
+        reason = ruling["reason"]
         _, res = run_core(
             "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason,
             "--decided-by", review_core.DECIDED_BY_SESSION,
@@ -316,15 +328,6 @@ def drive_review(
     return action
 
 
-def ci_deferral_problem(repo):
-    """"" unless the newest receipt defers the full check to CI; then "" when GitHub shows green runs on the tree,
-    else why it does not."""
-    _, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
-    if not full_check_receipt.defers_to_ci(finished):
-        return ""
-    return ci_run.head_tree_runs_reason(repo)
-
-
 def credit_refusal(action, repo, criteria_run=False):
     """None when the loop's last action earns the review credit, else why it does not. Every credited ending
     needs a valid full-check receipt for the final tree: at the round cap a passed one or a CI gate, or a green
@@ -337,18 +340,7 @@ def credit_refusal(action, repo, criteria_run=False):
         return "the loop stopped on a blocker"
     if action["open"]:
         return "findings are still open"
-    reason = action["reason"]
-    if reason not in CREDITED_REASONS:
-        return f"the loop ended {reason}"
-    if reason == review_core.MAX_ROUNDS_REACHED:
-        return round_cap_coverage.round_cap_coverage_problem(repo)
-    problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
-    if problem:
-        return f"no valid full check covers the final tree: {problem}"
-    ci_problem = ci_deferral_problem(repo) if criteria_run else ""
-    if ci_problem:
-        return f"the full check defers to CI and {ci_problem}"
-    return None
+    return loop_credit.reason_refusal(repo, action["reason"], criteria_run)
 
 
 def state_base_commit(state_path):
@@ -371,7 +363,7 @@ def record_review_credit(action, repo, base_ref, harness, criteria_run=False, re
     credit_args = {"base_ref": base_ref, "target": None, "review": review}
     credit_args["by"] = os.environ.get("CLAUDE_CODE_SESSION_ID") or f"review-driver/{harness}"
     if review_credit.write_credit(repo, **credit_args) is None:
-        return "no credit was recorded: no default base ref, or the tree could not be fingerprinted"
+        return loop_credit.NO_WRITE_TEXT
     return CREDIT_RECORDED
 
 
@@ -433,14 +425,13 @@ def criteria_inputs(repo, target):
 
 def verifier_harness_reply(harness, repo, prompt, opts):
     """The plan-verifier's reply object: a harness run of its role file with the verdict schema, not read-only."""
-    role_text = harness_call.read_role_file(opts.get("agents_dir"), "plan-verifier")
     instructions = harness_call.role_body(opts.get("agents_dir"), "plan-verifier")
     return invoke_harness(
         harness,
         repo,
         prompt,
         schema_json=json.dumps(verifier_rows.VERDICT_SCHEMA),
-        model=opts.get("review_model") or script_utils.frontmatter_value(role_text, "model"),
+        model=model_for_role("plan-verifier", opts),
         effort=opts.get("effort"),
         tools=harness_call.load_role_tools(opts.get("agents_dir"), "plan-verifier"),
         skip_permissions=opts.get("skip_permissions", False),
@@ -577,7 +568,7 @@ def record_driver_pid(repo):
     script_utils.write_text_atomically(folder / code_wait.PID_FILE, f"{os.getpid()}\n")
 
 
-def main(argv=None):
+def parse_args(argv):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--harness", required=True, choices=sorted(harness_call.HARNESS_PROTECTED_FILES))
     parser.add_argument("--repo", default=".")
@@ -646,12 +637,19 @@ def main(argv=None):
     )
     parser.add_argument("--scope", default=None, choices=review_row_vocab.SCOPES, help="the scope of the rows")
     args = parser.parse_args(argv)
+    if args.harness == "pi" and not args.model:
+        parser.error("--harness pi requires --model (for example openai-codex/gpt-6.2-astra)")
     if (args.lane is None) != (args.scope is None):
         parser.error("--lane and --scope go together: give both or neither")
     if args.max_rounds < review_core.MIN_ROUNDS:
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
     if args.ci_gate and not args.full_check:
         parser.error("--ci-gate needs --full-check")
+    return args
+
+
+def main(argv=None):
+    args = parse_args(argv)
     repo = os.path.abspath(args.repo)
     state_path = os.path.abspath(args.state)
     record_driver_pid(repo)

@@ -23,7 +23,7 @@ from review_driver_test_support import (
     write_executable,
     write_text,
 )
-from toolkit_paths import CLAUDE_DIR, LIB_DIR, REVIEW_DIR
+from toolkit_paths import LIB_DIR, REVIEW_DIR
 
 sys.path.insert(0, str(LIB_DIR))
 import fake_gh
@@ -718,17 +718,6 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
             rows = review_credit.credit_rows(repo)
         self.assertEqual([row["merge_base"] for row in rows], [first])
-
-    def test_review_skill_runs_the_driver_with_its_flags_and_maps_base(self):
-        skill = (CLAUDE_DIR / "skills" / "review" / "SKILL.md").read_text(encoding="utf-8")
-        run_lines = [line for line in skill.splitlines() if "review/review_driver.py" in line]
-        self.assertEqual(len(run_lines), 1)
-        words = run_lines[0].split()
-        self.assertIn("--harness", words)
-        self.assertEqual(words[words.index("--harness") + 1], "claude")
-        self.assertEqual(words[words.index("--max-rounds") + 1], "2")
-        self.assertIn("--rule-asks", words)
-        self.assertIn("`base=<ref>`: `--base <ref>`", skill)
 
     def test_plan_outside_the_repo_exits_2(self):
         root, repo = self.make_repo()

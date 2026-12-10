@@ -2,11 +2,11 @@
   "skills": [
     "~/.claude/skills"
   ],
-  "lastChangelogVersion": "0.82.0",
+  "lastChangelogVersion": "1.9.0",
   "theme": "dark",
-  "defaultProvider": "openrouter",
-  "defaultModel": "deepseek/deepseek-v4.1-flash",
-  "defaultThinkingLevel": "max",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.2-astra",
+  "defaultThinkingLevel": "medium",
   "hideThinkingBlock": true,
   "packages": [
     "npm:pi-spark",
@@ -17,101 +17,20 @@
     "npm:pi-powerline-footer",
     "npm:@piex-dev/hashline",
     "npm:@piex-dev/lsp",
-    "npm:@hsingjui/pi-hooks"
+    "npm:pi-compact-tools",
+    "npm:@cheetahbyte/pi-hooks@0.3.0"
   ],
   "subagents": {
     "disableBuiltins": true
   },
-  "workingVibe": "star trek",
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/scripts/bash-safety-gate.sh"
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/git_discipline_gate.py"
-          }
-        ]
-      },
-      {
-        "matcher": "read|grep",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/scripts/block-credential-read.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "write|edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/scripts/write-edit-safety-gate.sh"
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/spec_budget_gate.py"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "write|edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/claudemd_linecount.py"
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "matcher": "startup",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/warn_skip_hooks.py"
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/calibration_guard.py"
-          }
-        ]
-      },
-      {
-        "matcher": "resume",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/warn_skip_hooks.py"
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/calibration_guard.py"
-          }
-        ]
-      },
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/warn_skip_hooks.py"
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/scripts/gates/calibration_guard.py"
-          }
-        ]
-      }
-    ]
-  }
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:@gotgenes/pi-permission-system\",\"scope\":\"user\"}": "47.0.0",
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
+    "{\"source\":\"npm:pi-questionnaire\",\"scope\":\"user\"}": "2.1.8",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.6.0",
+    "{\"source\":\"npm:pi-powerline-footer\",\"scope\":\"user\"}": "0.22.0",
+    "{\"source\":\"npm:pi-spark\",\"scope\":\"user\"}": "1.1.0",
+    "{\"source\":\"npm:pi-compact-tools\",\"scope\":\"user\"}": "0.18.0"
+  },
+  "workingVibe": "on"
 }

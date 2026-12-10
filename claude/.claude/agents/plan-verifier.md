@@ -16,7 +16,7 @@ You run at branch end, after `/review` converged every phase — correctness is 
 
 ## Your scope
 
-`scope: branch`, run by `review_driver.py --criteria` for `/close-branch`. It is the only scope you have.
+`scope: branch`, run by the review loop's Step 7 for `/close-branch`. It is the only scope you have.
 
 | Oracle                 | **the ticket's ACs, always** + every phase's criteria               |
 | ---------------------- | ------------------------------------------------------------------- |

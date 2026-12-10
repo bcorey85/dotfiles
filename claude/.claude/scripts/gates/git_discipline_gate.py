@@ -29,11 +29,10 @@
      plain spellings (`git push --force`, `git reset --hard`, ...) everywhere, linked worktrees included
   8. git push, and gh pr create in the hook's cwd, when review_credit.check_credit reports the repo's code changed
      since the last credited review, or, in a repo with no credit row, when review_credit.unreviewed_push
-     refuses it (push_branch's decision; an unreadable base passes, and so does a push that does not send the
-     checked-out branch; a pull request is judged against the base, not the tracking ref). Order: an earlier merge,
-     rebase, pull or cherry-pick in the same folder denies; a `commit` earlier there judges the work tree; else
-     HEAD. Suites-on-GitHub lane pushes go through `tools/push_branch.py` instead of raw `git push`. A denied push
-     the gate could not place says which folder it judged.
+     flags it: never denied; the call runs and the gate adds a reminder as additionalContext (an unreadable base gives
+     none, and neither does a push that does not send the checked-out branch; a pull request is judged against the
+     base, not the tracking ref). Order: a push after an earlier merge, rebase, pull or cherry-pick in the same
+     folder is not judged; a `commit` earlier there judges the work tree; else HEAD.
   9. plain `rm` calls (no -r) whose targets cover every entry of an existing directory, read from the file system
      now (directory_emptying_deletes.py): the recursive delete bash-safety-gate denies, split into files; a temp
      directory and a build or cache folder pass
@@ -166,20 +165,16 @@ CODER_INDEX_DENIED = ("[git-discipline-gate] a coder may not write the index: th
 CODER_DISCARD_DENIED = ("[git-discipline-gate] a coder may not discard uncommitted work: {cause}. An earlier call may "
                         "have written it. " + CODER_WAY_OUT)
 LS_FILES_TIMEOUT_SECONDS = 5
-PUSH_UNREVIEWED_DENIED = ("[git-discipline-gate] code changed since the last review: run /review on this branch, "
-                          "then push")
-PUSH_BRANCH_HINT = ("With the suites-on-GitHub setting on, a lane branch pushes through "
-                    "`{command}`")
-UNPLACED_PUSH_NOTE = ("The gate could not read the folder this push runs in, or the command around it (a code runner, "
-                      "an assignment, a `--config-env`) can change the repo, so it judged {directory} instead of a "
-                      "folder it is sure of. To have it judge the repo you push from, run "
-                      "`git -C <literal path> push <remote> <refspec>`, with an unquoted literal path, no variable "
-                      "and no other step.")
 MASKED_COMMIT_DENIED = ("[git-discipline-gate] git commit after a pipeline into tail or head is blocked: the pipeline "
                         "takes tail's or head's exit code, so the commit runs even when the command before the pipe "
                         "failed. Run `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` instead. "
                         "`set -o pipefail` before the pipeline passes too, but under it a command cut short by head "
                         "can exit 141 and stop a good commit.")
+
+
+REVIEW_REMINDER_PREFIX = "[git-discipline-gate] reminder, the call still runs:"
+PUSH_UNREVIEWED_REMINDER = (f"{REVIEW_REMINDER_PREFIX} no review is recorded for this branch's code changes; "
+                            "run /review before merge")
 
 
 class DenyError(Exception):
@@ -457,11 +452,11 @@ def run(raw):
 
     check_push_expansion(command, calls)
     check_land_lane(payload, command)
-    judged_pushes = judged_push_folders(command, calls, payload_cwd)
-    check_push_reviewed(calls, judged_pushes)
     check_directory_emptying(command, payload_cwd)
     check_docker_run_names(command, payload_cwd)
     check_masked_commit(command)
+    judged_pushes = judged_push_folders(command, calls, payload_cwd)
+    return review_reminder(calls, judged_pushes)
 
 
 def check_land_lane(payload, command):
@@ -527,18 +522,6 @@ def check_directory_emptying(command, payload_cwd):
                     f"can run `rm -r {shlex.quote(folder)}` themselves.")
 
 
-def push_denial(directory, call, problem=None):
-    """The rule 8 denial text for the folder judged, with review_credit's `problem` when it gave one. A push the gate
-    could not place also says why, which folder it judged, and the form the gate can place."""
-    text = PUSH_UNREVIEWED_DENIED if problem is None else f"[git-discipline-gate] {problem}"
-    if suites_on_github.read_setting().on:
-        command = suites_on_github.push_branch_command(directory)
-        text = f"{text}. {PUSH_BRANCH_HINT.format(command=command)}"
-    if call is None or call.placed:
-        return text
-    return f"{text}. {UNPLACED_PUSH_NOTE.format(directory=os.path.abspath(directory))}"
-
-
 def opens_pull_request(command):
     """True when a step of the command runs `gh pr create`."""
     code = shell_statements.shell_code(command)
@@ -549,7 +532,7 @@ def opens_pull_request(command):
 
 
 def judged_push_folders(command, calls, payload_cwd):
-    """The (folder, call) pairs the review half of rule 8 judges, computed once per command: each `git push` call with
+    """The (folder, call) pairs the review reminder judges, computed once per command: each `git push` call with
     its folder, and a `gh pr create` at the hook's cwd with no call."""
     judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
     if opens_pull_request(command):
@@ -614,56 +597,66 @@ def earlier_ref_mover_in_repo(call, calls, folder):
     return "commit" if saw_commit else None
 
 
-def check_push_reviewed(calls, judged_pushes):
-    """Rule 8: a `git push` or `gh pr create` whose repo's HEAD holds code changed since the last credited review,
-    or, in a repo with no credit row, code that review_credit.unreviewed_push refuses on a push that sends the
-    checked-out branch. `gh pr create` is judged at the hook's cwd, with no call, against the base rather than the
-    tracking ref. A push chained after `merge`/`rebase`/`cherry-pick`/`pull` is refused so the push runs as its
-    own command; a push chained after `commit` is judged on the working tree it will commit."""
+def review_reminder(calls, judged_pushes):
+    """Rule 8: the reminder text for a `git push` or `gh pr create` whose repo's HEAD holds code changed since the
+    last credited review, or, in a repo with no credit row, code that review_credit.unreviewed_push flags on a push
+    that sends the checked-out branch; None when nothing is flagged. It never denies. `gh pr create` is judged at
+    the hook's cwd, with no call, against the base rather than the tracking ref. A push chained after
+    `merge`/`rebase`/`cherry-pick`/`pull` is not judged (the gate reads HEAD before the mover runs); a push chained
+    after `commit` is judged on the working tree it will commit."""
     for directory, call in judged_pushes:
         folder = directory
         if call is not None:
             folder = repo_folder_of_call(call, directory)
-        credit = review_credit.check_credit(folder)
         target = judged_target(calls, call, folder)
+        if target is NOT_JUDGED:
+            continue
+        credit = review_credit.check_credit(folder)
         if credit.status == review_credit.CREDIT_NO_RECORD:
-            check_unrecorded_push(folder, call, target)
+            reminder = unrecorded_push_reminder(folder, call, target)
         else:
-            check_recorded_push(folder, call, target, credit)
+            reminder = recorded_push_reminder(folder, target, credit)
+        if reminder:
+            return reminder
+    return None
+
+
+NOT_JUDGED = object()
 
 
 def judged_target(calls, call, folder):
-    """The tree rule 8 judges: "HEAD", or None (the work tree) when a `commit` runs earlier in the same folder."""
+    """The tree rule 8 judges: "HEAD", None (the work tree) when a `commit` runs earlier in the same folder, or
+    NOT_JUDGED when a ref-moving command runs earlier there."""
     if call is None:
         return "HEAD"
     mover = earlier_ref_mover_in_repo(call, calls, folder)
     if mover in REF_MOVING_COMMANDS:
-        raise DenyError(f"[git-discipline-gate] git push chained after git {mover} in the same command is "
-                        f"blocked: the gate reads HEAD before {mover} runs, so it cannot verify the updated "
-                        f"tree. Run `git push` as its own command after git {mover} finishes.")
+        return NOT_JUDGED
     if mover == "commit":
         return None
     return "HEAD"
 
 
-def check_unrecorded_push(folder, call, target):
+def unrecorded_push_reminder(folder, call, target):
     if call is not None and not push_sends_checked_out_branch(call, folder):
-        return
+        return None
     is_push = call is not None
     unreviewed = review_credit.unreviewed_push(folder, target=target, over_upstream=is_push)
-    # Fail-open on an unreadable base: a repo with no base ref still pushes raw; push_branch refuses it.
+    # An unreadable base gives no reminder: a repo with no base ref cannot be judged.
     if unreviewed.problem and unreviewed.readable:
-        raise DenyError(push_denial(folder, call, unreviewed.problem))
+        return f"{REVIEW_REMINDER_PREFIX} {unreviewed.problem}"
+    return None
 
 
-def check_recorded_push(folder, call, target, credit):
+def recorded_push_reminder(folder, target, credit):
     if target is None:
         work_tree_credit = review_credit.check_credit(folder, target=None)
         if work_tree_credit.status != review_credit.CREDIT_MATCHED:
-            raise DenyError(push_denial(folder, call))
-        return
+            return PUSH_UNREVIEWED_REMINDER
+        return None
     if credit.status == review_credit.CREDIT_CHANGED:
-        raise DenyError(push_denial(folder, call))
+        return PUSH_UNREVIEWED_REMINDER
+    return None
 
 
 def moved_head_before(call, calls, folder):
@@ -763,7 +756,9 @@ def main():
         return 0
     internal = False
     try:
-        run(sys.stdin.buffer.read().decode("utf-8", "replace"))
+        reminder = run(sys.stdin.buffer.read().decode("utf-8", "replace"))
+        if reminder:
+            hook_input.emit_added_context("PreToolUse", reminder)
     except DenyError as denied:
         hook_input.emit_decision("deny", str(denied))
     except Exception as error:

@@ -14,7 +14,7 @@ Make no edit in the repo until `code_wait.py review` names the result.
 
 - `code_wait.py review` exits 1: write the log lines it printed to `<run folder>/review-stop.md` and STOP.
 - `action: "ask"`: write each ask (`id`, `file:line`, `title`, `detail`) to `<run folder>/review-stop.md` and STOP. Never rule a user-handed ask yourself.
-- `action: "done"`: run the `/fix` skill's step 2 `escape` and `reply` commands that apply, then write their notes, replies and failures, `reason`, each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit` to `<run folder>/review-stop.md`. When `credit` is not `recorded`, say that the push check will refuse this tree and why.
+- `action: "done"`: run the `/fix` skill's step 2 `escape` and `reply` commands that apply, then write their notes, replies and failures, `reason`, each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit` to `<run folder>/review-stop.md`. When `credit` is not `recorded`, say that the push check will remind about this tree (it never blocks the push) and why, and that merge needs the credit.
 
 ## Ending the run hands back
 

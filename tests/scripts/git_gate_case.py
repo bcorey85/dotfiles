@@ -92,3 +92,13 @@ class GateCaseBase(unittest.TestCase):
     def assert_allowed(self, command, **options):
         finished = self.run_command(command, **options)
         self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
+
+    def assert_reminded(self, command, expected_start, **options):
+        """The call is not denied: the gate adds `expected_start...` as additionalContext."""
+        finished = self.run_command(command, **options)
+        self.assertEqual((finished.returncode, finished.stderr), (0, ""))
+        output = json.loads(finished.stdout)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "PreToolUse")
+        self.assertNotIn("permissionDecision", output)
+        self.assertTrue(output["additionalContext"].startswith(expected_start), output["additionalContext"])
+        return output["additionalContext"]

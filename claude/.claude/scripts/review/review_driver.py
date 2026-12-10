@@ -145,8 +145,7 @@ def model_for_role(role, opts):
 
 
 def reviewer_findings(harness, repo, role, action, schema_json, opts):
-    """The reviewer's findings list. A reply with no findings list is retried once, then fails the step: a prose
-    reply never counts as a clean review."""
+    """Retry once if finding-payload validation raises ValueError."""
     prompt = review_loop_plan.role_review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
     agent = review_loop_plan.base_role(role)
     for _attempt in range(2):
@@ -162,10 +161,14 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
             read_only=True,
             system_append=harness_call.preloaded_skills(opts.get("agents_dir"), agent),
         )
-        findings = reply.get("findings") if isinstance(reply, dict) else None
-        if isinstance(findings, list):
-            return findings
-    raise RuntimeError(f"{role} returned no findings list twice; round {action['round']} not recorded")
+        try:
+            return review_core.validate_finding_payload(reply, reviewer=role)
+        except ValueError as error:
+            if isinstance(reply, dict) and isinstance(reply.get("findings"), list):
+                prompt += (f"\n\nRejected findings: {json.dumps(reply['findings'])}\n"
+                           f"Correct the previous findings response: {error}. "
+                           "Keep valid findings and return the complete findings list.")
+    raise RuntimeError(f"{role} returned two invalid replies; round {action['round']} not recorded")
 
 
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
@@ -180,10 +183,8 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
         futures = [pool.submit(reviewer_findings, harness, repo, role, action, schema_json, opts) for role in roles]
         results = [future.result() for future in futures]
     combined = []
-    for role, findings in zip(roles, results, strict=True):
-        for item in findings:
-            item["reviewer"] = role
-            combined.append(item)
+    for findings in results:
+        combined.extend(findings)
     findings_file = os.path.join(tmpdir, f"round-{action['round']}.json")
     script_utils.write_text_atomically(findings_file, json.dumps({"findings": combined}))
     format_review_files(repo, state_path)
@@ -374,21 +375,20 @@ def moved_credit_paths(repo, saved_tree, now_tree):
     return [path for path in changed if review_credit.counts_for_credit(path, notes_entries)]
 
 
-def findings_file_is_new(state, findings_path):
-    """True when the findings file holds a finding the saved run does not already have. An unreadable file counts as
-    new, so the new run reports its error."""
-    if findings_path is None:
-        return False
+def read_seed(findings_path):
     try:
         with open(findings_path, encoding="utf-8") as handle:
-            incoming = review_core.validate_finding_payload(json.load(handle))
-    except (OSError, ValueError):
-        return True
+            return review_core.validate_finding_payload(json.load(handle))
+    except (OSError, ValueError) as error:
+        raise LaunchError(f"--findings {findings_path}: {error}") from error
+
+
+def has_new_findings(state, incoming):
     known_ids = {fid for item in state["findings"] for fid in (item["id"], *item.get("merged_ids", []))}
     return any(review_core.finding_id(item) not in known_ids for item in incoming)
 
 
-def resume_refusal(repo, state_path, findings_path):
+def resume_refusal(repo, state_path, incoming):
     """None when --resume may continue the saved run, else why it cannot: a done run continues only when it ended on a
     credited reason, the findings file holds nothing the saved run lacks (except a run a `rule` call just ended on
     all_asks_rejected, which this resume finishes), and no path that counts for credit changed since."""
@@ -397,7 +397,7 @@ def resume_refusal(repo, state_path, findings_path):
         return None
     reason = state.get("done_reason")
     ended = f"ended {reason}"
-    if findings_file_is_new(state, findings_path) and not state.get("rejected_pending_resume"):
+    if has_new_findings(state, incoming) and not state.get("rejected_pending_resume"):
         return f"{ended} and new findings were given"
     if reason not in CREDITED_REASONS:
         return ended
@@ -660,7 +660,8 @@ def main(argv=None):
     try:
         plan = launch_plan(pathlib.Path(repo), args.plan) or None
         resume = args.resume and os.path.isfile(state_path)
-        refusal = resume_refusal(repo, state_path, args.findings) if resume else None
+        incoming = read_seed(args.findings) if args.findings is not None else []
+        refusal = resume_refusal(repo, state_path, incoming) if resume else None
         if refusal:
             print(f"review_driver: the saved run {refusal}; starting a new run: {state_path}", file=sys.stderr)
             resume = False

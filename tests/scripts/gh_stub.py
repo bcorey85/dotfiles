@@ -1,6 +1,6 @@
 """A stub `gh` for the merge gate and land_lane tests. It answers `gh issue list` (the `issues` state),
 `gh run list`, `gh run rerun` and the workflow dispatch call from a state file the test writes, and logs every call.
-Imported by test_merge_gate.py, test_land_lane.py and test_github_run.py."""
+Shared by merge-gate, lane-landing, and GitHub-run tests."""
 import json
 import os
 import pathlib
@@ -34,6 +34,9 @@ def answer(response, commit):
 
 
 arguments = sys.argv[1:]
+if arguments[:2] == ["pr", "list"]:
+    sys.stdout.write(json.dumps(state.get("pull_requests", [])))
+    sys.exit(0)
 if arguments[:2] == ["run", "list"]:
     commit = arguments[arguments.index("--commit") + 1]
     counters["list"] += 1

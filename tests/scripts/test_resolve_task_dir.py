@@ -180,6 +180,36 @@ class ResolveTaskDirTest(unittest.TestCase):
         self.assertEqual(done.returncode, 4, done.stderr)
         self.assertIn("no ticket", done.stderr)
 
+    def test_branch_home_on_a_ticketless_branch_names_the_slashed_branch_with_dashes(self):
+        self.git(self.repo, "checkout", "-q", "-b", "feature/x-y")
+
+        done = self.resolve("--branch-home")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), str(self.repo / "docs/plans/feature-x-y"))
+
+    def test_branch_home_on_a_ticket_branch_names_the_bare_key(self):
+        done = self.resolve("--branch-home")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), str(self.repo / "docs/plans/LED-9"))
+
+    def test_branch_home_on_a_detached_head_exits_4(self):
+        self.git(self.repo, "checkout", "-q", "--detach")
+
+        done = self.resolve("--branch-home")
+
+        self.assertEqual(done.returncode, 4)
+
+    def test_a_ticketless_branch_with_no_argument_finds_its_slug_folder(self):
+        self.git(self.repo, "checkout", "-q", "-b", "feature/x-y")
+        (self.repo / "docs/plans/feature-x-y").mkdir(parents=True)
+
+        done = self.resolve()
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), "docs/plans/feature-x-y")
+
     def test_a_docs_plans_ticket_dir_resolves_as_before(self):
         (self.repo / "docs/plans/LED-9-a").mkdir(parents=True)
 

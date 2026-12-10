@@ -32,7 +32,7 @@
 #       standalone  direct invocation, no enclosing loop
 #     phase=<index|name>          (omit it when scope is not `phase`; a "-" or empty value is dropped)
 #     iter=<N>                    review-loop iteration this dispatch belongs to; a non-numeric value is refused
-#     gate=code-reviewer|smell-reviewer|smell-reviewer-deep
+#     gate=code-reviewer|docs-reviewer|smell-reviewer|smell-reviewer-deep
 #         |security-reviewer|security-reviewer-deep|perf-reviewer
 #         |perf-reviewer-deep|complexity-reviewer|complexity-reviewer-deep
 #         |test-intent-reviewer|test-reviewer|plan-verifier|drift-gate|stage
@@ -108,8 +108,8 @@
 #       round cap, the execution gate, or the one reviewer scoped to the files a
 #       coder changed after the cap. Only class and scoped may defer. The review
 #       loop sends round, last-pass and fix-diff only, and none of those may defer;
-#       class, gate and scoped come from no current script. A code-reviewer `fix` row with
-#       actioned=deferred at scope phase or standalone is refused without one.
+#       class, gate and scoped come from no current script. A code-reviewer or docs-reviewer
+#       `fix` row with actioned=deferred at scope phase or standalone is refused without one.
 #     ask_decided_by=user|session  (optional, ask outcome rows) who ruled on the ask:
 #       the user, or the session itself when the repo hands ask decisions to it.
 #     docs_kind=stale|new          (optional, class=docs rows only) set by the review loop
@@ -314,7 +314,7 @@ if [ "$kind" = finding ]; then
 
   # The review loop sends round, last-pass and fix-diff only, and none of those may
   # defer. A `fix` row that names a source may defer only with class or scoped.
-  # One with no source may not defer when it is a code-reviewer row at scope phase
+  # One with no source may not defer when it is a code-reviewer or docs-reviewer row at scope phase
   # or standalone. A deferred row goes to a branch-exit queue that most branches
   # never read, so a wrong deferral drops the finding.
   source=$(jq -r '.source // ""' <<< "$json")
@@ -323,10 +323,11 @@ if [ "$kind" = finding ]; then
   scope=$(jq -r '.scope // ""' <<< "$json")
   if [ "$disposition" = fix ] && [ "$actioned" = deferred ]; then
     loop_row=no
-    [ "$gate" = code-reviewer ] && { [ "$scope" = phase ] || [ "$scope" = standalone ]; } && loop_row=yes
+    { [ "$gate" = code-reviewer ] || [ "$gate" = docs-reviewer ]; } \
+      && { [ "$scope" = phase ] || [ "$scope" = standalone ]; } && loop_row=yes
     if [ -n "$source" ] && [ "$source" != class ] && [ "$source" != scoped ] \
       || { [ -z "$source" ] && [ "$loop_row" = yes ]; }; then
-      echo "refusing to log: a fix row that names a source, or a code-reviewer fix row at scope" >&2
+      echo "refusing to log: a fix row that names a source, or a code-reviewer or docs-reviewer fix row at scope" >&2
       echo "phase or standalone, defers only as an open class member (source=class) or with source=scoped." >&2
       echo "A full review's and the execution gate's fix findings get a" >&2
       echo "coder at any iter. Dispatch one, then log the row with actioned=fixed." >&2

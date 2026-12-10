@@ -250,6 +250,23 @@ class TestAuditRowTest(LoggerRepoCase):
         self.assertEqual((finding_row["line"], finding_row["iter"]), (12, 2))
         self.assertEqual((run_row["n_findings"], run_row["diff_loc"]), (None, 40))
 
+    def test_a_deferred_standalone_fix_row_with_no_source_is_refused_for_either_code_gate(self):
+        for gate in ("code-reviewer", "docs-reviewer"):
+            with self.subTest(gate=gate):
+                args = [
+                    "kind=finding",
+                    f"gate={gate}",
+                    "disposition=fix",
+                    "class=bug",
+                    "lane=none",
+                    "scope=standalone",
+                    "actioned=deferred",
+                ]
+                done = self.log(args, expected_exit=1)
+
+                self.assertIn("refusing to log", done.stderr)
+        self.assertEqual(row_files.local_rows(self.row_env, "review_finding"), [])
+
     def test_a_result_outside_the_verdicts_is_refused_and_no_row_is_sent(self):
         done = self.log([*RUN_ARGS, "result=plan-impact"], expected_exit=1)
 

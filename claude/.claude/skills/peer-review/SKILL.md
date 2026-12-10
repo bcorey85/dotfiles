@@ -80,7 +80,7 @@ Then proceed directly to the full review (step 4) — no gate, no prompt.
 
 ### 4. Dispatch the review
 
-Dispatch `code-reviewer` (no `model` with `+deep`; otherwise `model: "sonnet"`) with:
+Dispatch `code-reviewer` (no `model` with `+deep`; otherwise `model: "sonnet"`) and, in the same message, `docs-reviewer` (no `model`), each with:
 
 - The worktree path as code root + exact changed-file list (never rediscover scope). >5 files → split on the largest natural boundary, parallel dispatch.
 - PR description + ticket summary/AC when found, as intent context. (AC _reconciliation_ stays in 4b.)

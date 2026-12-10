@@ -1,7 +1,7 @@
 # Pack: code
 ## Scope
-How non-test source behaves after the diff: correctness, security, query and I/O cost, prose claims, and whether
-defensive handling is correct, and files nobody asked for. Hand-offs: the shape of the change, and a guard that cannot fire (smell:S3), go to `smell`. Missing tests, weak assertions
+How non-test source behaves after the diff: correctness, security, query and I/O cost, and whether
+defensive handling is correct, and files nobody asked for. docs-reviewer's prose findings also grade under this pack. Hand-offs: the shape of the change, and a guard that cannot fire (smell:S3), go to `smell`. Missing tests, weak assertions
 and test hygiene go to `test`.
 ## max_level
 must-fix. Wrong behavior in shipped code is the harm the core's must-fix rules describe.

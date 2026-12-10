@@ -3,7 +3,7 @@ type: "Change"
 change_type: "changed"
 title: "Review rows reuse the shared working-tree snapshot"
 description: "The review row logger no longer builds its own scratch Git index."
-generated: {"by": "pi/gpt-5.3-codex", "at": "2026-12-10T00:15:50-06:00"}
+generated: {"by": "pi/gpt-6.2-sol", "at": "2026-12-10T00:15:50-06:00"}
 seq: 2
 kind: "fix"
 components: ["script/log-review-finding"]

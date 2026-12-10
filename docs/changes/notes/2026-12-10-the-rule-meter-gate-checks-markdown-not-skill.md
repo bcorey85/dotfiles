@@ -3,7 +3,7 @@ type: "Change"
 change_type: "fixed"
 title: "The rule-meter gate checks Markdown, not skill scripts"
 description: "Changing a script under a skill no longer triggers the merge gate's prompt evidence check."
-generated: {"by": "pi/gpt-5.3-codex", "at": "2026-12-10T00:21:56-06:00"}
+generated: {"by": "pi/gpt-6.2-sol", "at": "2026-12-10T00:21:56-06:00"}
 seq: 2
 kind: "fix"
 components: ["script/merge-gate"]

@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/merge-gate"]
 evidence: ["tests", "user rule"]
 watches: []
-test: "tests/scripts/test_merge_gate.py::MergeGateTest::test_a_component_settled_avoid_refuses_without_a_recorded_ruling"
+test: "tests/scripts/test_merge_gate_checks.py::MergeGateChecksTest::test_a_component_settled_avoid_refuses_without_a_recorded_ruling"
 asked: ""
 proof: []
 unmeasured: ""
@@ -24,7 +24,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Evidence
 
-`test_merge_gate.py` covers a settled-avoid component refusing, an `asked` ruling dated after the finding landing, and a cited newer finding landing.
+`test_merge_gate_checks.py` covers a settled-avoid component refusing, an `asked` ruling dated after the finding landing, and a cited newer finding landing.
 
 ## Result
 

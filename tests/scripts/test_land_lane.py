@@ -115,21 +115,64 @@ class LandLaneTest(LandLaneFixture):
     def land(self, suite=None, extra_env=None, extra_arguments=()):
         return super().land(suite, extra_env, (*extra_arguments, "--local-tests"))
 
-    def test_open_github_pr_stays_open_without_an_exact_target_merge(self):
-        before = self.origin_master()
+    def prepare_linked_pr(self, repo, **api):
         self.lane_commit("lane.txt", "lane\n")
-        self.git(self.lane, "remote", "set-url", "origin", "https://github.com/example/project.git")
+        tested = self.git(self.lane, "rev-parse", "HEAD")
         stub = GhStub(self.tmp / "github")
-        url = "https://github.com/example/project/pull/1"
-        stub.set_state(pull_requests=[{"url": url, "state": "OPEN", "isDraft": False,
-                                      "isCrossRepository": False, "baseRefName": "master"}])
+        real_git = shutil.which("git")
+        git_shim = stub.bin / "git"
+        git_shim.write_text(
+            f"#!{sys.executable}\nimport os, sys\n"
+            "if sys.argv[1:3] == ['remote', 'get-url']:\n"
+            f"    print('https://github.com/{repo}.git')\n"
+            "else:\n"
+            f"    os.execv({real_git!r}, [{real_git!r}, *sys.argv[1:]])\n"
+        )
+        git_shim.chmod(0o755)
+        url = f"https://github.com/{repo}/pull/1"
+        pr = {"url": url, "state": "OPEN", "isDraft": False, "isCrossRepository": False,
+              "baseRefName": "master", "body": "Tracks example/queue#1.", "headRefOid": tested}
+        issue = {"state": "OPEN", "labels": [{"name": "in-progress"}, {"name": "hotfix"}],
+                 "comments": [{"body": f"**Claimed (today)**.\nPull request: {url}"}]}
+        answers = [[pr], [pr], [{**pr, "state": "MERGED"}]]
+        stub.set_state(default_branch="master", viewed_issue=issue, pull_requests=answers, api=api)
+        return tested, url, stub
 
+    def test_publishes_the_tested_pr_head_and_cleans_up_after_github_confirms_merge(self):
+        tested, url, stub = self.prepare_linked_pr("bcorey85/agent-evals")
         finished = self.land(extra_env={**stub.environment(), "GIT_ALLOW_PROTOCOL": "file"})
 
-        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertTrue(self.marker.exists())
         self.assertIn(url, finished.stdout)
-        self.assertEqual(self.origin_master(), before)
-        self.assertFalse(self.marker.exists())
+        self.assertEqual(self.origin_master(), tested)
+        self.assertEqual(self.git(self.remote, "branch", "--list", "lane"), "")
+
+    def test_protected_github_lane_merges_through_pr_api_without_a_base_push(self):
+        repo = "example/project"
+        base_before = self.origin_master()
+        rules = [
+            {"type": "pull_request", "ruleset_id": 4, "parameters": {"allowed_merge_methods": ["merge"]}},
+            {"type": "required_status_checks", "ruleset_id": 4, "parameters": {
+                "strict_required_status_checks_policy": True, "required_status_checks": [{"context": "suite"}],
+            }},
+        ]
+        api = {f"repos/{repo}/rules/branches/master": rules, f"repos/{repo}/rulesets/4": {"bypass_actors": []},
+               f"repos/{repo}/pulls/1/merge": {"merged": True, "sha": "a" * 40}}
+        tested, _, stub = self.prepare_linked_pr(repo, **api)
+        finished = self.land(extra_env={**stub.environment(), "GIT_ALLOW_PROTOCOL": "file"})
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        request = f"--method PUT repos/{repo}/pulls/1/merge -f sha={tested}"
+        self.assertTrue(any(request in call for call in stub.calls()))
+        self.assertEqual(self.origin_master(), base_before)
+
+    def test_unprotected_github_lane_cannot_use_the_private_queue_exception(self):
+        repo = "example/project"
+        base_before = self.origin_master()
+        _, _, stub = self.prepare_linked_pr(repo, **{f"repos/{repo}/rules/branches/master": []})
+        finished = self.land(extra_env={**stub.environment(), "GIT_ALLOW_PROTOCOL": "file"})
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertEqual(self.origin_master(), base_before)
 
     def test_standalone_landing_does_not_merge_the_base_during_review(self):
         head = self.git(self.lane, "rev-parse", "HEAD")

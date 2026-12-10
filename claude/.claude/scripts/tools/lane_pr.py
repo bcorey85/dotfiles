@@ -6,10 +6,12 @@ import json
 import pathlib
 import re
 import sys
+from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 import github_run
 import script_utils
+from collapse_queue import DEFAULT_QUEUE_REPO
 
 PR_FIELDS = "url,state,body,isDraft,isCrossRepository,headRefName,baseRefName,headRefOid,mergeCommit"
 
@@ -17,6 +19,10 @@ PR_FIELDS = "url,state,body,isDraft,isCrossRepository,headRefName,baseRefName,he
 class LanePRError(RuntimeError):
     """The issue PR could not be opened or landed safely."""
 
+
+
+class RemoteLookupError(LanePRError):
+    """Git could not resolve the lane's configured remote."""
 
 def lane_git(lane, *args, check=True):
     return script_utils.run_or_raise(["git", *args], LanePRError, cwd=lane, check=check)
@@ -109,7 +115,9 @@ def landing_pr(lane, remote, base, branch, head):
 
 
 def verified_remote_url(lane, remote):
-    url = str(github_run.remote_repo(lane, remote))
+    result = script_utils.run_or_raise(["git", "remote", "get-url", remote], RemoteLookupError,
+                                       cwd=lane, check=True)
+    url = str(result.stdout).strip()
     targets = lane_git(lane, "remote", "get-url", "--push", "--all", remote).stdout.splitlines()
     repo = github_repo(url)
     if len(targets) != 1 or (targets[0] != url and (not repo or github_repo(targets[0]) != repo)):
@@ -138,6 +146,74 @@ def delete_remote_branch(lane, remote, branch, head):
         raise LanePRError(result.stderr.strip())
 
 
+def default_branch(lane, repo):
+    return github_run.gh_call(lane, "repo", "view", repo, "--json", "defaultBranchRef",
+                              "--jq", ".defaultBranchRef.name").stdout.strip()
+
+
+def active_pr_claim(lane, pr):
+    for line in pr["body"].splitlines():
+        match = re.fullmatch(r"Tracks ([\w.-]+/[\w.-]+)#(\d+)\.", line)
+        if not match:
+            continue
+        repo, number = match.groups()
+        issue = parse_pr_json(github(lane, f"github.com/{repo}", "issue", "view", number,
+                                    "--json", "state,labels,comments"))
+        labels = {label["name"] for label in issue["labels"]}
+        if issue["state"] == "OPEN" and "in-progress" in labels and latest_claim_matches(issue, pr["url"]):
+            return f"{repo}#{number}", "hotfix" in labels
+    return None
+
+
+def latest_claim_matches(issue, url):
+    for comment in reversed(issue["comments"]):
+        body = comment["body"]
+        if body.startswith("Unclaimed on `"):
+            return False
+        if body.startswith("**Claimed ("):
+            return f"Pull request: {url}" in body.splitlines()
+    return False
+
+
+def github_api(lane, *args):
+    return parse_pr_json(github_run.gh_call(lane, "api", "--hostname", "github.com", *args).stdout)
+
+
+def native_landing_rules(lane, repo, base):
+    slug = repo.removeprefix("github.com/")
+    rules = github_api(lane, f"repos/{slug}/rules/branches/{quote(base, safe='')}")
+    kinds = {}
+    for rule in rules:
+        params = rule.get("parameters") or {}
+        if rule["type"] == "pull_request" and "merge" in params.get("allowed_merge_methods", []):
+            kinds["pull_request"] = rule["ruleset_id"]
+        if (rule["type"] == "required_status_checks" and params.get("strict_required_status_checks_policy")
+                and params.get("required_status_checks")):
+            kinds["strict_ci"] = rule["ruleset_id"]
+    return len(kinds) == 2 and all(
+        github_api(lane, f"repos/{slug}/rulesets/{rule_id}").get("bypass_actors") == []
+        for rule_id in set(kinds.values())
+    )
+
+
+def landing_policy(lane, repo, base):
+    if repo.casefold() == f"github.com/{DEFAULT_QUEUE_REPO.casefold()}":
+        return "indirect"
+    if not native_landing_rules(lane, repo, base):
+        raise LanePRError(f"{repo}:{base} needs a no-bypass ruleset requiring PRs and strict CI")
+    return "native"
+
+
+def merge_tested_pr(lane, repo, url, head):
+    slug = repo.removeprefix("github.com/")
+    number = url.rsplit("/", 1)[-1]
+    result = github_api(lane, "--method", "PUT", f"repos/{slug}/pulls/{number}/merge",
+                        "-f", f"sha={head}", "-f", "merge_method=merge")
+    if not result.get("merged") or not result.get("sha"):
+        raise LanePRError(f"GitHub did not confirm {url} merged: {result.get('message', 'no merge SHA')}")
+    return result["sha"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lane")
@@ -154,8 +230,7 @@ def main():
         repo = github_repo(verified_remote_url(args.lane, args.remote))
         if not repo:
             raise LanePRError(f"{args.remote} is not a supported GitHub remote")
-        base = args.base or github_run.gh_call(args.lane, "repo", "view", repo, "--json", "defaultBranchRef",
-                                               "--jq", ".defaultBranchRef.name").stdout.strip()
+        base = args.base or default_branch(args.lane, repo)
         check_claim_branch(args.lane, base, args.branch)
         identity = json.dumps([repo, base, args.branch])
         if args.identify:

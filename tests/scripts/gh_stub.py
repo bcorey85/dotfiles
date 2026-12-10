@@ -35,8 +35,20 @@ def answer(response, commit):
 
 arguments = sys.argv[1:]
 if arguments[:2] == ["pr", "list"]:
-    sys.stdout.write(json.dumps(state.get("pull_requests", [])))
+    index = counters.get("pr_list", 0)
+    counters["pr_list"] = index + 1
+    answers = state.get("pull_requests", [[]])
+    sys.stdout.write(json.dumps(answers[min(index, len(answers) - 1)]))
+    save()
     sys.exit(0)
+if arguments[:2] == ["repo", "view"] and "default_branch" in state:
+    print(state["default_branch"])
+    sys.exit(0)
+if arguments[:2] == ["api", "--hostname"]:
+    endpoint = next((argument for argument in arguments if argument.startswith("repos/")), "")
+    if endpoint in state.get("api", {{}}):
+        print(json.dumps(state["api"][endpoint]))
+        sys.exit(0)
 if arguments[:2] == ["run", "list"]:
     commit = arguments[arguments.index("--commit") + 1]
     counters["list"] += 1
@@ -49,6 +61,9 @@ if arguments[:2] == ["run", "list"]:
         sequence, position = state["after_rerun"], counters["list"] - counters["rerun_from"]
     index = min(position, len(sequence)) - 1
     answer(sequence[index], commit)
+if arguments[:2] == ["issue", "view"] and "viewed_issue" in state:
+    print(json.dumps(state["viewed_issue"]))
+    sys.exit(0)
 if arguments[:2] == ["issue", "list"]:
     fields = arguments[arguments.index("--json") + 1].split(",")
     issues = [{{name: issue[name] for name in fields if name in issue}} for issue in state.get("issues", [])]

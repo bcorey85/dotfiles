@@ -1,5 +1,6 @@
 """Checks for tests/lint.sh, the one lint entry point: a file named on its command line gets the same complexity gate
 that the full suite applies."""
+import os
 import pathlib
 import shutil
 import subprocess
@@ -27,16 +28,16 @@ class LintScriptTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.tree = pathlib.Path(tmp.name)
-        (self.tree / "tests").mkdir()
+        self.tree = pathlib.Path(tmp.name) / "checkout"
+        (self.tree / "tests").mkdir(parents=True)
         shutil.copy(LINT_SH, self.tree / "tests" / "lint.sh")
         shutil.copy(RUFF_TOML, self.tree / "ruff.toml")
 
-    def lint(self, *given_files, cwd=None, merged_output=False):
+    def lint(self, *given_files, cwd=None, merged_output=False, env=None):
         stderr_target = subprocess.STDOUT if merged_output else subprocess.PIPE
         return subprocess.run(["bash", str(self.tree / "tests" / "lint.sh"), *given_files],
                               cwd=cwd or self.tree, stdout=subprocess.PIPE, stderr=stderr_target, text=True,
-                              timeout=60)
+                              timeout=60, env=env)
 
     def write_complex_function(self, relative_path):
         script = self.tree / relative_path
@@ -76,7 +77,15 @@ class LintScriptTest(unittest.TestCase):
     def test_an_absolute_argument_is_gated(self):
         self.write_complex_function(GATED_PATH)
 
-        finished = self.lint(str(self.tree / GATED_PATH))
+        stowed = self.tree.parent / ".claude"
+        stowed.symlink_to(self.tree / "claude" / ".claude")
+        shim = self.tree.parent / "realpath"
+        shim.write_text('#!/bin/sh\n[ "$#" = 1 ] || exit 1\ncase "$1" in -*) exit 1;; esac\n'
+                        'exec python3 -c "import os, sys; print(os.path.realpath(sys.argv[1]))" "$1"\n')
+        shim.chmod(0o755)
+        env = {**os.environ, "PATH": f"{shim.parent}:{os.environ['PATH']}"}
+
+        finished = self.lint(str(stowed / "scripts/code/plan_check.py"), env=env)
 
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         self.assertIn("C901", finished.stdout)

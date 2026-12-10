@@ -96,11 +96,8 @@ givenFiles=()
 givenGatedFiles=()
 physicalRoot="$(pwd -P)"
 for givenFile in "$@"; do
-    case "$givenFile" in
-        /*) givenPath="$givenFile" ;;
-        *) givenPath="$callerDir/$givenFile" ;;
-    esac
-    givenAbsolute="$(realpath "$givenPath" 2>/dev/null)" || givenAbsolute="$givenPath"
+    givenAbsolute="$(python3 -c 'import os, sys; print(os.path.realpath(os.path.join(*sys.argv[1:])))' \
+        "$callerDir" "$givenFile")"
     case "$givenAbsolute" in
         *.py) ;;
         *) continue ;;

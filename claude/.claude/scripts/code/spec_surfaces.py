@@ -28,6 +28,7 @@ from typing import NamedTuple
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib")]
+import plan_format
 import plan_sections
 import python_surfaces
 import script_utils
@@ -81,7 +82,6 @@ class Spec:
     """A saved spec's phase sections, the code lines each phase cites, and its exclusion items."""
 
     def __init__(self, spec_path, index):
-        self.path = spec_path
         self.lines = spec_path.read_text(encoding="utf-8").splitlines()
         spans, failures = plan_sections.phase_spans(self.lines)
         if failures:
@@ -346,7 +346,7 @@ def read_task(task_dir):
     spec_path = task / SPEC_FILE_NAME
     if not spec_path.is_file():
         raise InputError(f"{spec_path}: no such file")
-    root = script_utils.repo_root(task)
+    root = plan_format.repo_root_for_plan(spec_path)
     if root is None:
         raise InputError(f"{task}: not inside a git work tree")
     try:

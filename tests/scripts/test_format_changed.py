@@ -2,6 +2,7 @@
 
 Formatters are fake executables on PATH that record their arguments, run inside temp git repos.
 Set HOOK_SCRIPTS_DIR to run against another directory of scripts."""
+
 import json
 import os
 import pathlib
@@ -37,15 +38,25 @@ class Repo:
         for directory in (self.home, self.bin, self.repo):
             directory.mkdir()
         self.log = root / "tools.log"
-        self.environment = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home), "TMPDIR": str(root),
-                            "FAKE_LOG": str(self.log), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
-                            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": "/dev/null",
-                            "GIT_CONFIG_SYSTEM": "/dev/null", "PWD": str(self.repo)}
+        self.environment = {
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "HOME": str(self.home),
+            "TMPDIR": str(root),
+            "FAKE_LOG": str(self.log),
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_SYSTEM": "/dev/null",
+            "PWD": str(self.repo),
+        }
         for key in ("LANG", "LC_ALL"):
             if key in os.environ:
                 self.environment[key] = os.environ[key]
         self.git("init", "-q", "-b", "main")
         self.put("seed.txt", "seed\n")
+        self.put(".prettierrc", "{}")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "seed")
 
@@ -83,10 +94,10 @@ class Repo:
         if not self.log.exists():
             return []
         calls = []
-        for block in self.log.read_text().split("--\n"):
+        for block in self.log.read_text().split("\n--\n"):
             lines = [line for line in block.split("\n") if line]
             if lines:
-                calls.append((lines[0][len("tool="):], [line[len("arg="):] for line in lines[2:]]))
+                calls.append((lines[0][len("tool=") :], [line[len("arg=") :] for line in lines[2:]]))
         return calls
 
     def state_files(self):
@@ -125,6 +136,87 @@ class FormatChangedTest(unittest.TestCase):
             target.write_text("0" * 40 + "\n")
         return self.repo.hook("Stop")
 
+    def test_biome_repo_uses_its_own_formatter_on_changed_files(self):
+        self.repo.put("biome.json", "{}")
+        self.repo.tool("biome", local=True)
+        self.turn({"a.tsx": "1"})
+        self.assertEqual(self.repo.calls(), [("biome", ["format", "--write", "--", "a.tsx"])])
+
+    def test_missing_biome_does_not_fall_back_to_prettier(self):
+        self.repo.put("biome.json", "{}")
+        for name in ("git", "basename"):
+            (self.repo.bin / name).symlink_to(shutil.which(name))
+        self.repo.environment["PATH"] = str(self.repo.bin)
+        finished = self.turn({"a.css": "a {}"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.repo.calls(), [])
+
+    def test_nested_prettier_mts_config_takes_precedence_over_root_biome(self):
+        self.repo.put("biome.json", "{}")
+        self.repo.tool("biome", local=True)
+        self.repo.put("app/prettier.config.mts", "export default {}")
+        self.turn({"app/a.css": "a {}"})
+        self.assertEqual(self.repo.calls(), [("npx", ["--yes", "prettier", "--write", "a.css"])])
+        self.assertIn(f"cwd={self.repo.repo.resolve()}/app\n", self.repo.log.read_text())
+
+    def test_shared_config_uses_package_prettier(self):
+        self.repo.put("app/node_modules/.bin/prettier", FAKE_TOOL)
+        (self.repo.repo / "app/node_modules/.bin/prettier").chmod(0o755)
+        self.turn({"app/a.ts": "1", "root.ts": "1"})
+        self.assertCountEqual(
+            self.repo.calls(),
+            [("prettier", ["--write", "app/a.ts"]), ("npx", ["--yes", "prettier", "--write", "root.ts"])],
+        )
+
+    def test_shared_config_respects_package_prettierignore(self):
+        binary = "app/node_modules/.bin/prettier"
+        self.repo.put(
+            binary,
+            '#!/bin/sh\nshift\nfor file do\n  grep -Fxq -- "$file" .prettierignore || echo formatted > "$file"\ndone\n',
+        )
+        (self.repo.repo / binary).chmod(0o755)
+        self.repo.put("app/.prettierignore", "generated.css\n")
+        self.turn({"app/generated.css": "a{}", "app/source.css": "b{}"})
+        self.assertEqual((self.repo.repo / "app/source.css").read_bytes(), b"formatted\n")
+        self.assertEqual((self.repo.repo / "app/generated.css").read_bytes(), b"a{}")
+
+    def test_no_formatter_config_leaves_web_files_alone(self):
+        (self.repo.repo / ".prettierrc").unlink()
+        self.repo.tool("prettier", local=True)
+        finished = self.turn({"a.tsx": "1"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.repo.calls(), [])
+
+    def test_package_yaml_blocks_ancestor_formatter(self):
+        self.repo.put("app/package.yaml", "name: app\n")
+        self.turn({"app/a.ts": "1", "root.ts": "1"})
+        self.assertEqual(self.repo.calls(), [("npx", ["--yes", "prettier", "--write", "root.ts"])])
+
+    def test_unreadable_nested_manifest_blocks_ancestor_formatter(self):
+        self.repo.put("biome.json", "{}")
+        self.repo.tool("biome", local=True)
+        self.repo.put(".gitignore", "package.json\n")
+        self.repo.put("app/package.json", '{"prettier": {}}')
+        manifest = self.repo.repo / "app/package.json"
+        manifest.chmod(0)
+        if os.access(manifest, os.R_OK):
+            self.skipTest("requires an unreadable manifest")
+        finished = self.turn({"app/a.tsx": "1", "other/b.tsx": "1"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.repo.calls(), [("biome", ["format", "--write", "--", "other/b.tsx"])])
+
+    def test_unreadable_manifest_does_not_hide_prettier_config(self):
+        self.repo.put(".gitignore", "package.json\n")
+        self.repo.put("package.json", "{}")
+        manifest = self.repo.repo / "package.json"
+        manifest.chmod(0)
+        if os.access(manifest, os.R_OK):
+            self.skipTest("requires an unreadable manifest")
+        finished = self.turn({"a.css": "a {}"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertIn(os.fsencode(manifest), finished.stderr)
+        self.assertEqual(self.repo.calls(), [("npx", ["--yes", "prettier", "--write", "a.css"])])
+
     def test_new_files_are_formatted_with_prettier_when_no_oxfmt(self):
         finished = self.turn({"a.ts": "1", "b.json": "1", "c.txt": "1"})
         self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, b"", b""))
@@ -160,35 +252,40 @@ class FormatChangedTest(unittest.TestCase):
             self.repo.calls()[0][1][3:], sorted(name for name in names if name not in ("j.txt", "k.py", "l.TS", "m"))
         )
 
-    def test_oxlint_then_oxfmt_when_on_path(self):
+    def test_path_only_oxlint_runs_before_configured_oxfmt(self):
+        self.repo.put(".oxfmtrc.json", "{}")
         self.repo.tool("oxlint")
         self.repo.tool("oxfmt")
         self.turn({"a.ts": "1", "b.json": "1"})
-        self.assertEqual(
-            self.repo.calls(), [("oxlint", ["--fix", "a.ts"]), ("npx", ["oxfmt", "a.ts", "b.json"])]
-        )
+        self.assertEqual(self.repo.calls(), [("oxlint", ["--fix", "a.ts"]), ("npx", ["oxfmt", "a.ts", "b.json"])])
 
     def test_local_eslint_without_flat_config_omits_flat_only_flags(self):
         self.repo.tool("eslint", local=True)
         self.turn({"a.vue": "1", "b.md": "1"})
-        self.assertEqual(self.repo.calls(), [
-            ("eslint", ["--fix", "a.vue"]),
-            ("npx", ["--yes", "prettier", "--write", "a.vue", "b.md"])])
+        self.assertEqual(
+            self.repo.calls(),
+            [("eslint", ["--fix", "a.vue"]), ("npx", ["--yes", "prettier", "--write", "a.vue", "b.md"])],
+        )
 
     def test_local_eslint_is_used_without_oxlint(self):
         self.repo.tool("eslint", local=True)
         self.repo.put("eslint.config.js", "export default []")
         self.turn({"a.vue": "1", "b.md": "1"})
-        self.assertEqual(self.repo.calls(), [
-            ("eslint", ["--fix", "--no-warn-ignored", "--max-warnings=0", "a.vue"]),
-            ("npx", ["--yes", "prettier", "--write", "a.vue", "b.md"])])
+        self.assertEqual(
+            self.repo.calls(),
+            [
+                ("eslint", ["--fix", "--no-warn-ignored", "--max-warnings=0", "a.vue"]),
+                ("npx", ["--yes", "prettier", "--write", "a.vue", "b.md"]),
+            ],
+        )
 
     def test_local_oxlint_wins_over_eslint(self):
+        self.repo.put(".oxfmtrc.json", "{}")
         self.repo.tool("eslint", local=True)
         self.repo.tool("oxlint", local=True)
         self.repo.tool("oxfmt", local=True)
         self.turn({"a.js": "1"})
-        self.assertEqual(self.repo.calls(), [("oxlint", ["--fix", "a.js"]), ("npx", ["oxfmt", "a.js"])])
+        self.assertEqual(self.repo.calls(), [("oxlint", ["--fix", "a.js"]), ("oxfmt", ["a.js"])])
 
     def test_format_only_files_skip_the_linter(self):
         self.repo.tool("oxlint")
@@ -285,8 +382,11 @@ class FormatChangedTest(unittest.TestCase):
         self.assertEqual((finished.returncode, finished.stdout, self.repo.calls()), (0, b"", []))
 
     def test_missing_session_id_does_nothing(self):
-        for raw in ('{"hook_event_name":"UserPromptSubmit","cwd":"/"}', '{"hook_event_name":"Stop","session_id":null}',
-                    '{"hook_event_name":"Stop","session_id":""}'):
+        for raw in (
+            '{"hook_event_name":"UserPromptSubmit","cwd":"/"}',
+            '{"hook_event_name":"Stop","session_id":null}',
+            '{"hook_event_name":"Stop","session_id":""}',
+        ):
             finished = self.repo.hook("x", raw=raw)
             self.assertEqual(finished.returncode, 0)
         self.assertEqual(self.repo.state_files(), [])
@@ -349,8 +449,13 @@ class FormatChangedTest(unittest.TestCase):
         self.assertEqual(self.repo.calls(), [])
 
     def test_unfinished_operation_markers_block_formatting(self):
-        markers = (("MERGE_HEAD", False), ("CHERRY_PICK_HEAD", False), ("REVERT_HEAD", False),
-                   ("rebase-merge", True), ("rebase-apply", True))
+        markers = (
+            ("MERGE_HEAD", False),
+            ("CHERRY_PICK_HEAD", False),
+            ("REVERT_HEAD", False),
+            ("rebase-merge", True),
+            ("rebase-apply", True),
+        )
         for marker, as_directory in markers:
             with self.subTest(marker=marker):
                 self.setUp()
@@ -415,12 +520,7 @@ class FormatChangedTest(unittest.TestCase):
         self.assertEqual(self.repo.calls(), [])
 
     def test_markdown_with_multiline_code_span_in_list_is_left_alone(self):
-        before = (
-            "# Guide\n\n"
-            "Intro paragraph.\n\n"
-            "- Run `python3 bin/check.py\n"
-            "  --flag value` to verify.\n"
-        )
+        before = "# Guide\n\nIntro paragraph.\n\n- Run `python3 bin/check.py\n  --flag value` to verify.\n"
         self.repo.put("GUIDE.md", before)
         self.repo.git("add", "-A")
         self.repo.git("commit", "-q", "-m", "add guide")

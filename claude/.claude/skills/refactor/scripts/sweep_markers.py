@@ -1,9 +1,10 @@
 """The mechanical sweep of /refactor branch-prep: added lines that hold a leftover marker or commented-out code.
 
-A marker inside a single-line string literal, or inside a multi-line string held as data, is no hit; comments and
-docstrings are still swept. In a .py or .pyi file with a command-line entry point, `print(` is the report
-and is no hit either; a TODO-class marker still is.
+For known comment styles, the sweep ignores markers in string data but searches comments and triple-quoted text
+classified as docstring prose. Files with unknown suffixes are searched as raw text. In a .py or .pyi file with a
+command-line entry point, `print(` is the report and is no hit either; a TODO-class marker still is.
 """
+
 import re
 import sys
 from pathlib import Path
@@ -21,7 +22,8 @@ SWEEP_COMMENTED_CODE = re.compile(rf"^\s*{COMMENTED_CODE}")
 SWEEP_COMMENTED_CODE_ANYWHERE = re.compile(COMMENTED_CODE)
 CLI_ENTRY_POINT = re.compile(
     r"""^if\s+__name__\s*==\s*["']__main__["']|^(?:async\s+)?def main\(|^(?:import argparse|from argparse import)\b""",
-    re.MULTILINE)
+    re.MULTILINE,
+)
 PYTHON_SUFFIXES = (".py", ".pyi")
 
 
@@ -40,9 +42,7 @@ def has_cli_entry_point(path, code_text):
 def has_sweep_candidate(added_lines):
     """Whether any raw added (line, text) pair could be a hit, so the file's post-image is worth reading. The
     commented-out-code search is unanchored: a line that closes a data string is judged on its tail alone."""
-    return any(
-        SWEEP_MARKERS.search(text) or SWEEP_COMMENTED_CODE_ANYWHERE.search(text) for _line, text in added_lines
-    )
+    return any(SWEEP_MARKERS.search(text) or SWEEP_COMMENTED_CODE_ANYWHERE.search(text) for _line, text in added_lines)
 
 
 def check_post_image(path, added_lines, post_image_lines):
@@ -60,7 +60,14 @@ def sweep_line_texts(added_lines, post_image_lines, style):
         lines = added_lines if post_image_lines is None else enumerate(post_image_lines, 1)
         return {number: source_text.LineTexts("", line, "", False, False) for number, line in lines}
     if post_image_lines is None:
-        return {number: source_text.line_texts([line], style)[0] for number, line in added_lines}
+        rows = {}
+        for number, line in added_lines:
+            if source_text.comment_line_numbers([line], style):
+                rows[number] = source_text.LineTexts(line, "", "", True, False)
+            else:
+                code, comment = source_text.split_trailing_comment(line, style)
+                rows[number] = source_text.LineTexts(comment, code, "", False, False)
+        return rows
     return dict(enumerate(source_text.line_texts(post_image_lines, style), 1))
 
 

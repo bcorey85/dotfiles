@@ -20,7 +20,8 @@ import script_utils
 HARNESS_PROTECTED_FILES = {
     "claude": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json"),
     "agy": ("AGENTS.md", "GEMINI.md"),
-    "pi": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json"),
+    "pi": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json", "AGENTS.override.md", "AGENTS.MD",
+           "CLAUDE.MD", ".pi/SYSTEM.md", ".pi/APPEND_SYSTEM.md"),
 }
 
 HARNESS_REVIEW_FLAGS = {
@@ -68,7 +69,9 @@ def invoke_pi(repo, prompt, schema_json, model, effort, read_only, system_append
     """Run Pi in print mode. A structured reply must parse before the loop can use it."""
     cmd = ["pi", "-p", "--mode", "text", "--no-session", "--model", model]
     allowed = ["read", "grep", "find", "ls"]
-    if not read_only:
+    if read_only:
+        cmd += ["--no-approve", "--no-extensions", "--no-mcp"]
+    else:
         names = set(tools.split(",")) if tools else {"Bash", "Edit", "Write"}
         allowed.extend(name.lower() for name in ("Bash", "Edit", "Write") if name in names)
     cmd += ["--tools", ",".join(allowed)]
@@ -81,7 +84,7 @@ def invoke_pi(repo, prompt, schema_json, model, effort, read_only, system_append
     proc = subprocess.run(cmd, input=prompt, cwd=repo, capture_output=True, text=True, timeout=timeout)
     if proc.returncode:
         raise RuntimeError(f"pi failed (rc={proc.returncode}): {proc.stderr.strip()}")
-    return json.loads(proc.stdout) if schema_json else proc.stdout.strip()
+    return harness_reply({"result": proc.stdout.strip()}, schema_json)
 
 
 def invoke_harness(

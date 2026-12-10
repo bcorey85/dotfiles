@@ -155,11 +155,6 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
     """The reviewer's findings list. A reply with no findings list is retried once, then fails the step: a prose
     reply never counts as a clean review."""
     prompt = review_loop_plan.role_review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
-    if harness == "pi":
-        # Read-only Pi reviewers cannot shell out to git. Supply the base-to-worktree diff.
-        diff = subprocess.run(["git", "diff", "--no-ext-diff", "--no-textconv", action["base_commit"], "--"],
-                              cwd=repo, check=True, capture_output=True, text=True, errors="replace")
-        prompt += f"\nTracked diff:\n{diff.stdout}"
     agent = review_loop_plan.base_role(role)
     for _attempt in range(2):
         reply = invoke_harness(
@@ -182,6 +177,12 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
 
 def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path):
     roles = action["reviewers"]
+    if harness == "pi":
+        patch = pathlib.Path(tmpdir) / f"round-{action['round']}.diff"
+        with patch.open("wb") as output:
+            subprocess.run(["git", "diff", "--no-ext-diff", "--no-textconv", action["base_commit"], "--"],
+                           cwd=repo, check=True, stdout=output)
+        action = {**action, "tracked_diff": str(patch.resolve())}
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(len(roles), 1)) as pool:
         futures = [pool.submit(reviewer_findings, harness, repo, role, action, schema_json, opts) for role in roles]
         results = [future.result() for future in futures]
@@ -195,6 +196,22 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
     format_review_files(repo, state_path)
     _, rec = run_core("record", "--state", state_path, "--in", findings_file)
     return rec["next"]
+
+
+def valid_rulings(reply):
+    if not isinstance(reply, dict) or reply.keys() != RULINGS_SCHEMA["properties"].keys():
+        return False
+    if not isinstance(reply["rulings"], list):
+        return False
+    fields = RULINGS_SCHEMA["properties"]["rulings"]["items"]["properties"]
+    for ruling in reply["rulings"]:
+        if not isinstance(ruling, dict) or ruling.keys() != fields.keys():
+            return False
+        if not all(isinstance(value, str) and value for value in ruling.values()):
+            return False
+        if ruling["decision"] not in fields["decision"]["enum"]:
+            return False
+    return True
 
 
 def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
@@ -219,13 +236,10 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
         skip_permissions=opts["skip_permissions"],
         read_only=True,
     )
-    if not isinstance(reply, dict):
+    if not valid_rulings(reply):
         user_asks.update(ask["id"] for ask in asks)
         return action
-    rulings = reply.get("rulings", [])
-    if not isinstance(rulings, list):
-        rulings = []
-    by_id = {r["id"]: r for r in rulings if isinstance(r, dict) and "id" in r}
+    by_id = {r["id"]: r for r in reply["rulings"]}
     last_next = action
     for ask in asks:
         ruling = by_id.get(ask["id"])
@@ -233,7 +247,7 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
             user_asks.add(ask["id"])
             continue
         decision = ruling["decision"]
-        reason = ruling.get("reason") or "no reason given"
+        reason = ruling["reason"]
         _, res = run_core(
             "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason,
             "--decided-by", review_core.DECIDED_BY_SESSION,
@@ -438,14 +452,13 @@ def criteria_inputs(repo, target):
 
 def verifier_harness_reply(harness, repo, prompt, opts):
     """The plan-verifier's reply object: a harness run of its role file with the verdict schema, not read-only."""
-    role_text = harness_call.read_role_file(opts.get("agents_dir"), "plan-verifier")
     instructions = harness_call.role_body(opts.get("agents_dir"), "plan-verifier")
     return invoke_harness(
         harness,
         repo,
         prompt,
         schema_json=json.dumps(verifier_rows.VERDICT_SCHEMA),
-        model=opts.get("model") or opts.get("review_model") or script_utils.frontmatter_value(role_text, "model"),
+        model=model_for_role("plan-verifier", opts),
         effort=opts.get("effort"),
         tools=harness_call.load_role_tools(opts.get("agents_dir"), "plan-verifier"),
         skip_permissions=opts.get("skip_permissions", False),

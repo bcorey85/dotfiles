@@ -6,6 +6,7 @@ description: "Pi reviewers can use Astra inside the standard review loop rather 
 generated: {"by": "pi/codex", "at": "2026-12-09T18:39:39-06:00"}
 seq: 6
 kind: "fix"
+asked: "2026-12-09: Support Astra in the review that earns branch push credit."
 components: ["agent/review-loop"]
 evidence: ["reproduction"]
 watches: []
@@ -14,7 +15,7 @@ test: ""
 
 ## Change
 
-Select Pi with `--harness pi --model openai-codex/gpt-6.2-astra`. Read-only reviewers receive the tracked diff and can inspect files without shell access. Pi receives the requested output schema; the driver parses the reply before using it.
+Select Pi with `--harness pi --model openai-codex/gpt-6.2-astra`. Read-only reviewers share a temporary tracked diff for the round and can page through it without shell access. Pi receives the requested output schema; the driver parses the reply before using it.
 
 ## Evidence
 

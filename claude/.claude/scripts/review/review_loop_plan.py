@@ -449,6 +449,9 @@ def context_block(role, action, repo):
 def role_review_prompt(role, action, repo, agents_dir=None):
     files = action["files"]
     base_commit = action["base_commit"]
+    diff_source = f"git diff {base_commit}"
+    if action.get("tracked_diff"):
+        diff_source = f"the tracked diff in {action['tracked_diff']} (read it in pages as needed)"
     file_list = ", ".join(files)
     context = context_block(role, action, repo)
     churn = churn_block(repo, files) if base_role(role) == "code-reviewer" else ""
@@ -461,10 +464,10 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     instructions = harness_call.role_body(agents_dir, agent)
     prefix = f"{instructions}\n\n---\n\n" if instructions else f"You are {agent}. "
     return (
-        f"{prefix}Inspect git diff {base_commit} and read any untracked new files in: {file_list}."
+        f"{prefix}Inspect {diff_source} and read any untracked new files in: {file_list}."
         f"{note_line}{lens_line}"
         "\nYou are read-only: do NOT edit any files and do NOT spawn subagents."
-        "\nReturn ONLY JSON matching the enforced schema (ignore any prose report format). "
+        "\nReturn ONLY JSON matching the supplied schema (ignore any prose report format). "
         "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
         "or multiple corrections are defensible, 'advisory' for minor nits. "
         "Every finding carries 'level' and 'rule_id', graded by ~/.claude/skills/_shared/severity-core.md and your "

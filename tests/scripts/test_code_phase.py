@@ -107,7 +107,7 @@ class CodePhaseTest(unittest.TestCase):
         question = "Should the screen read the total from the response?"
         report_text = f'Done.\nOPEN QUESTIONS: ["{question}"]'
         self.agent_report.return_value = code_wait.AgentReport([report_text], code_wait.IMPACT_RECORDS, report_text)
-        ruling = {"question": question, "decision": "settled", "answer": "Yes: the response carries it.",
+        ruling = {"question": question, "ruling": "settled", "answer": "Yes: the response carries it.",
                   "source": "api/report.py:4", "needs_edit": True}
         rule = self.patch(code_phase, "rule_questions", mock.Mock(return_value=[ruling]))
         self.review_results(DONE)
@@ -115,7 +115,7 @@ class CodePhaseTest(unittest.TestCase):
 
         first = self.code_phase("after-coder", AGENT_ID)
 
-        self.assertIn("CODER QUESTIONS SETTLED", first)
+        self.assertIn("CODER ASKS SETTLED", first)
         self.assertIn("NEXT: SendMessage", first)
         self.assertEqual([], self.driver_starts())
         self.assertEqual(1, self.agent_report.call_count)
@@ -169,12 +169,12 @@ class CodePhaseTest(unittest.TestCase):
                 first = self.code_phase("after-coder", AGENT_ID)
 
                 self.assertTrue(first.rstrip().splitlines()[-1].startswith("NEXT: run"))
-                self.assertNotIn("CODER QUESTIONS FOR THE USER:", first)
+                self.assertNotIn("CODER ASKS FOR THE USER:", first)
                 self.assertNotIn("TICKED:", first)
                 second = self.code_phase("after-coder", AGENT_ID)
 
                 self.assertEqual(2, invoke.call_count)
-                for_user = second.partition("CODER QUESTIONS FOR THE USER:")[2]
+                for_user = second.partition("CODER ASKS FOR THE USER:")[2]
                 self.assertIn(f"- first {label}? (", for_user)
                 self.assertIn(f"- second {label}? (", for_user)
                 self.assertIn(reason, for_user)
@@ -185,8 +185,8 @@ class CodePhaseTest(unittest.TestCase):
     def test_each_ruling_stays_with_its_question_and_an_unruled_one_goes_to_the_user(self):
         self.coder_asks("one?", "two?", "three?")
         rulings = [
-            {"number": 2, "decision": "user", "answer": "a tradeoff", "source": "b.py:2", "needs_edit": True},
-            {"number": 1, "decision": "settled", "answer": "yes", "source": "a.py:1", "needs_edit": False},
+            {"number": 2, "ruling": "user", "answer": "a tradeoff", "source": "b.py:2", "needs_edit": True},
+            {"number": 1, "ruling": "settled", "answer": "yes", "source": "a.py:1", "needs_edit": False},
         ]
         self.ruler(return_value={"rulings": rulings})
         self.review_results(DONE)
@@ -194,7 +194,7 @@ class CodePhaseTest(unittest.TestCase):
 
         output = self.code_phase("after-coder", AGENT_ID)
 
-        settled, _, for_user = output.partition("CODER QUESTIONS FOR THE USER:")
+        settled, _, for_user = output.partition("CODER ASKS FOR THE USER:")
         self.assertIn("- one? — yes (a.py:1)", settled)
         self.assertIn("- two? (a tradeoff)", for_user)
         self.assertIn("- three? (", for_user)
@@ -290,7 +290,7 @@ class CodePhaseTest(unittest.TestCase):
 
         output = self.code_phase("after-coder", AGENT_ID)
 
-        self.assertIn("- one?", output.partition("CODER QUESTIONS FOR THE USER:")[2])
+        self.assertIn("- one?", output.partition("CODER ASKS FOR THE USER:")[2])
 
     def test_a_refused_plan_impact_names_after_coder_and_starts_no_review(self):
         content = [{"type": "text", "text": "Done.\nPLAN-IMPACT: yes"}]

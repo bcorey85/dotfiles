@@ -57,7 +57,7 @@ Inspect git diff <base> and read any untracked new files in: <the round's files,
 Then, for the code-reviewer only: the churn of the round's files (`git -C <repo> log --since=30.days --oneline --
 <files>`, the lines whose subject says fix), as `Churn:` lines.
 
-Then, in round 2: `Review scope (this round):`, `owned files:` with each file of the round, and `prior issues:` with
+Then, in round 2: `Review scope (this round):`, `owned files:` with each file of the round, and `prior findings:` with
 each round-1 fix and its status (`fixed` or `skipped` with the coder's reason), and the line `Round-one fix diff (what
 the coder changed since the first review; read it, and review only the owned files under Review scope (this round)):`
 followed by the fix diff, which you save to `<run folder>/round1-fix.diff` from `git diff` before and after the fix.
@@ -135,29 +135,29 @@ Plan: <plan>                                    (with a plan, then:)
 Phase <N> is the <heading> section of the plan, lines <a>-<b>. Read only that section of it.
 Acceptance criteria: <plan folder>/acceptance-criteria.md      (when it exists)
 
-Fix only the issues listed below. Do not refactor surrounding code. Do not "improve" things you notice along the way. Do not rename, restructure, or add abstractions that aren't required by the fix itself. A focused 5-line fix is the right output, not a 50-line cleanup PR.
+Fix only the findings listed below. Do not refactor surrounding code. Do not "improve" things you notice along the way. Do not rename, restructure, or add abstractions that aren't required by the fix itself. A focused 5-line fix is the right output, not a 50-line cleanup PR.
 
-After fixing each issue, check all callers and consumers of the changed code. If a fix changes a method signature, return type, or behavioral contract, update every caller in the same pass. Do not leave callers out of sync.
+After fixing each finding, check all callers and consumers of the changed code. If a fix changes a method signature, return type, or behavioral contract, update every caller in the same pass. Do not leave callers out of sync.
 
-If a listed issue turns out to be a false positive on inspection, skip it and report why. Do not "fix" issues that aren't actually broken just because the reviewer flagged them.
+If a listed finding turns out to be a false positive on inspection, skip it and report why. Do not "fix" findings that aren't actually broken just because the reviewer flagged them.
 
-## Issues
+## Findings
 
 1. <file>:<line> <title>: <detail>[ Ruling: <reason>]
 ...
 
-For each issue you skip, write one line in your report in the form `SKIPPED <n>: <reason>`, where n is the issue's number. When you stop on a PLAN-IMPACT, write that line for each issue you left unapplied.
+For each finding you skip, write one line in your report in the form `SKIPPED <n>: <reason>`, where n is the finding's number. When you stop on a PLAN-IMPACT, write that line for each finding you left unapplied.
 
 Run only the tests for the files you changed. Do not run lint suites, the full test suite or other repo-wide checks: the loop runs the full check after your pass.
 
-Files in scope: <the round's files plus the files the issues name>
+Files in scope: <the round's files plus the files the findings name>
 
-A change to an existing file that is outside the review's files and that no issue names may be put back after your pass.
+A change to an existing file that is outside the review's files and that no finding names may be put back after your pass.
 
 [Run notes from the user. They bind this run; the plan stays the spec:
 <notes>]
 
-When an issue says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. Never change code behavior to make a comment true. When an issue says the code is wrong and the comment is right, it is a code issue: fix the code.
+When a finding says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. Never change code behavior to make a comment true. When a finding says the code is wrong and the comment is right, the finding is about the code: fix the code.
 ```
 
 Then verify, in this order:
@@ -165,7 +165,7 @@ Then verify, in this order:
 1. **Format.** Run the repo's formatter on the changed files when it has one (`npx prettier --write <files>` when
    prettier is in its `node_modules/.bin` or config; `eslint --fix` when configured; `ruff format` when configured).
    Skip `docs/plans/` and prompt markdown.
-2. **Strays.** A file the pass changed that sits outside the round's files and that no issue names: put it back from
+2. **Strays.** A file the pass changed that sits outside the round's files and that no finding names: put it back from
    `<pre-pass tree>` after you save its diff to `<run folder>/round<r>-stray-put-back.diff`.
 3. **Guards.** When the pass removed a non-test line that opens or ends a transaction or takes a lock (`transaction(`,
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
@@ -174,7 +174,7 @@ Then verify, in this order:
 4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
    <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
    with Bash `run_in_background: true`, and read its output at the exit notice. Its first line is `full check: <result>`. A `failed` result: dispatch the coder again with the
-   one issue `The check command fails. Fix the cause. Its whole output, with the failing files, is in <log>.` plus the
+   one finding `The check command fails. Fix the cause. Its whole output, with the failing files, is in <log>.` plus the
    lines after the result line, then verify again. After two failing check passes in a row, end the loop:
    reason `check_still_failing`. A `setup fault` result ends the loop: reason `check_setup_fault`.
 5. **Round.** Mark each fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When the pass changed

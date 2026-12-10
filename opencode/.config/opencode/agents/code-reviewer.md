@@ -61,17 +61,17 @@ Flag these:
 
 ### Step 1: Determine Scope
 
-If the dispatch passed a handoff block (file list + per-file change descriptions + tests-run + flagged + prior-issues), use that scope directly. Do not re-discover via `git diff`.
+If the dispatch passed a handoff block (file list + per-file change descriptions + tests-run + flagged + prior-findings), use that scope directly. Do not re-discover via `git diff`.
 
 If no handoff was passed, run `git diff --name-only HEAD`, `git diff --cached --name-only`, and `git ls-files --others --exclude-standard` and union the results.
 
-If `prior-issues` is in the handoff, your **primary job** is to verify each prior issue:
+If `prior-findings` is in the handoff, your **primary job** is to verify each prior issue:
 
 - "fixed" — confirm the fix is correct and complete; flag if still broken
 - "skipped" — confirm the rationale is sound; do not re-flag. Say so explicitly if the rationale does NOT hold.
 - "partial" — flag what's still missing
 
-Only after verifying prior-issues do you scan the same files for new issues.
+Only after verifying prior-findings do you scan the same files for new issues.
 
 ### Step 2: Read the Changes
 
@@ -104,8 +104,8 @@ An unreachable path is not a finding at all.
 **Files Reviewed**: [list]
 **Overall Assessment**: [PASS / PASS WITH WARNINGS / NEEDS CHANGES]
 
-### Prior Issues Verified
-[only present if handoff included prior-issues; one line per issue: "✓ fixed correctly" / "✗ still broken: [why]" / "⚠ partial: [what's left]"]
+### Prior Findings Verified
+[only present if handoff included prior-findings; one line per issue: "✓ fixed correctly" / "✗ still broken: [why]" / "⚠ partial: [what's left]"]
 
 ### Fix
 [[blocker] file:line — issue — fix]

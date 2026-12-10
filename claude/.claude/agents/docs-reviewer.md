@@ -16,7 +16,7 @@ Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` with `
 
 ## Scope
 
-If the dispatch passed a handoff block or a file list, use it. Otherwise union `git diff --name-only HEAD`, `git diff --cached --name-only` and `git ls-files --others --exclude-standard`. If the handoff has `prior-issues`, confirm each one first: fixed, still broken, or partial.
+If the dispatch passed a handoff block or a file list, use it. Otherwise union `git diff --name-only HEAD`, `git diff --cached --name-only` and `git ls-files --others --exclude-standard`. If the handoff has `prior-findings`, confirm each one first: fixed, still broken, or partial.
 
 ## Check
 
@@ -32,8 +32,8 @@ Leave everything else to the other reviewers: bugs, security, cost, structure, c
 **Files Reviewed**: [list]
 **Overall Assessment**: [PASS / NEEDS CHANGES]
 
-### Prior Issues Verified
-[only when the handoff had prior-issues: "✓ fixed correctly" / "✗ still broken: [why]" / "⚠ partial: [what's left]"]
+### Prior Findings Verified
+[only when the handoff had prior-findings: "✓ fixed correctly" / "✗ still broken: [why]" / "⚠ partial: [what's left]"]
 
 ### Fix
 [file:line — the false claim — the code or doc it contradicts, with file:line — the corrected wording]

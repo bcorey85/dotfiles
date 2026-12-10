@@ -64,7 +64,7 @@ import json, os, re, sys
 prompt = sys.stdin.read()
 if '"rulings"' in prompt:
     ask_id = re.search(r"^- \[([^\]]+)\]", prompt, re.M)[1]
-    print(json.dumps({"rulings": [{"id": ask_id, "decision": "reject"}]}))
+    print(json.dumps({"rulings": [{"id": ask_id, "ruling": "reject"}]}))
 else:
     print(json.dumps({"findings": json.loads(os.environ["FAKE_FINDINGS"])}))
 """,

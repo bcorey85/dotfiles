@@ -72,7 +72,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    Before the dispatch, from the repo root:
 
    - Make `<run folder>` with `mkdir -p`. On a fresh run (not a resume), run `python3 ~/.claude/scripts/code/coder_gate.py clear`.
-   - Record the phase base: run `python3 ~/.claude/scripts/code/phase_start.py` with `--new-run` for the first phase of a fresh run, `--resume` for a resume that goes on with the phase that stopped, and no flag for every other phase start. Write the sha it prints to `<run folder>/phase-base`. On a non-zero exit, STOP with its output.
+   - Record the phase base: run `python3 ~/.claude/scripts/code/phase_start.py`, with `--new-run` for the first phase of a fresh run and no flag for every other start. On a non-zero exit, STOP with its output. Write the sha it prints to `<run folder>/phase-base`, except on a resume that goes on with the phase that stopped, which keeps the phase base already there.
    - Set the hand-back gate: run `python3 ~/.claude/scripts/code/gate_commands.py <plan> <N>` (skip with no plan file). When it prints commands, run `python3 ~/.claude/scripts/code/coder_gate.py set <each command, quoted>`. On a non-zero exit from either, STOP with its output.
    - Find the phase's line range: `rg -n '^## ' <plan>`.
 

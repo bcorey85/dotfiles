@@ -22,10 +22,10 @@ Applies kit B (`~/dev/evals/noscripts/kits/B.diff`, pin 6803d2d1) to /code, /rev
 - `review-loop.md` Step 2: the round-1 smell-reviewer runs in `standalone` scope only, so the close pass (`branch-exit`) sends none; /close-branch Step 2 keeps its own smell-reviewer.
 - `review-loop.md` Step 5.4 runs the check through `review/full_check.py` (its receipt and its result words), with `--ci-gate` when the caller names one; /code names the CI gate the user ruled.
 - `review-loop.md` records review credit with `lib/review_credit.py record` on the endings the driver credited, and the result block carries `credit`; /review and /close-branch report it again. The push check keeps refusing an unreviewed tree.
-- /code step 3 records the phase base with `code/phase_start.py` (checkout-holder refusal, start record, resume record) in place of `git rev-parse HEAD`, and step 4 runs `code/phase_change_file.py` before the tick, as `code_phase.py` did.
+- /code step 3 records the phase base with `code/phase_start.py` (checkout-holder refusal, start record; never `--resume`, whose record the stop.md gate reads only with a review_driver run) in place of `git rev-parse HEAD`, and step 4 runs `code/phase_change_file.py` before the tick, as `code_phase.py` did.
 - Stale script names in `agents/plan-verifier.md`, `_shared/plan-format.md`, `_shared/closing-phases.md` and `scripts/CLAUDE.md` now name the prose loop.
 
-Deletes `tests/scripts/test_review_driver.py::test_review_skill_runs_the_driver_with_its_flags_and_maps_base`: its only subject was the /review line that called `review_driver.py`, which this change removes (ruled by agent-evals-5c, 2026-12-09).
+Drops `test_review_driver.py` from `tests/changed_scope.py` `PROMPT_READING_TESTS`, since it no longer reads a prompt file. Deletes `tests/scripts/test_review_driver.py::test_review_skill_runs_the_driver_with_its_flags_and_maps_base`: its only subject was the /review line that called `review_driver.py`, which this change removes (ruled by agent-evals-5c, 2026-12-09).
 
 /fix still runs `review_driver.py` through `code_wait.py review`; it is outside this change.
 

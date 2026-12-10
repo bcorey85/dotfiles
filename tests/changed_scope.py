@@ -30,7 +30,6 @@ PROMPT_READING_TESTS = (
     "test_log_review_finding.py",
     "test_mutation_lock.py",
     "test_refactor_flow.py",
-    "test_review_driver.py",
     "test_rule_anchors.py",
     "test_spec_agent_tools.py",
     "test_telemetry_switch.py",

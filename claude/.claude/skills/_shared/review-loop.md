@@ -154,8 +154,8 @@ Then verify, in this order:
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
    put the whole pass back and end the loop: reason `fix_removed_guard`. When the passes together removed half or more
    of the lines the change added, end the loop: reason `fix_gutted_change`.
-4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py <repo> --log <run folder>/check.log --base
-   <base>`, plus `--plan <plan> --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
+4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
+   <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
    with Bash `run_in_background: true`, and read its output at the exit notice. Its first line is `full check: <result>`. A `failed` result: dispatch the coder again with the
    one issue `The check command fails. Fix the cause. Its whole output, with the failing files, is in <log>.` plus the
    lines after the result line, then verify again. After two failing check passes in a row, end the loop:

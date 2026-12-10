@@ -34,12 +34,14 @@ is new when it is untracked or added. An empty diff ends the loop: reason `empty
 ## Step 2: choose the reviewers
 
 - `phase` scope: `test-reviewer` when any test file changed, else no reviewer at all (go to Step 5's check).
-- Other scopes, round 1: `code-reviewer` and `docs-reviewer`; plus `test-reviewer` when any test file changed; plus,
+- Other scopes, round 1: `code-reviewer` and `docs-reviewer`; plus `test-reviewer` when any test file changed; plus
+  `domain-language-reviewer` when the repo tracks a glossary (`git ls-files ':(icase,glob)**/glossary.md'`); plus,
   in `standalone` scope only, `smell-reviewer` when added lines are 40 or more or any file is new. When the round has
   more than one file and 10 or more added lines, send two `code-reviewer`s in place of one, the state lens and the
   inputs lens (below).
 - Other scopes, round 2: choose again on the round-2 diff: `code-reviewer` (one, no lens), `docs-reviewer`, and
-  `test-reviewer` when a test file changed. No smell-reviewer in round 2.
+  `test-reviewer` when a test file changed, and `domain-language-reviewer` when the repo tracks a glossary. No
+  smell-reviewer in round 2.
 
 Send every reviewer of a round in ONE message, each with `subagent_type` set to its name and no `model` unless the caller names one.
 

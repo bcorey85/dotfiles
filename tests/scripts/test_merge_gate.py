@@ -355,6 +355,20 @@ class MergeGateTest(unittest.TestCase):
         self.assertEqual(self.origin_master(), self.lane_head())
         self.assertTrue((self.main / "tests/scripts/elsewhere.txt").exists())
 
+    def test_an_active_review_keeps_the_lane_at_its_reviewed_head(self):
+        self.ready_lane()
+        head = self.lane_head()
+        subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e"), shell=True, check=True)
+        before = self.origin_master()
+        git_dir = pathlib.Path(git(self.lane, "rev-parse", "--absolute-git-dir"))
+        write(git_dir, "code-phase/pid", f"{os.getpid()}\n")
+
+        finished = self.run_gate()
+
+        self.assert_nothing_landed(finished, 1, before)
+        self.assertEqual(self.lane_head(), head)
+        self.assertFalse(self.gh.calls())
+
     def test_the_lane_branch_is_on_origin_before_master_moves(self):
         self.ready_lane()
         head = self.lane_head()

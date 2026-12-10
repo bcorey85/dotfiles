@@ -3,7 +3,7 @@
 
 One contract shared by push checks, merge_gate.py, Claude Code, and Antigravity (`agy`).
 A review records the SHA-256 fingerprint (`reviewed_tree.tree_fingerprint`) of code paths against
-`merge-base(base_ref, HEAD)`, excluding `.claude/notes-paths`, `docs/**/*.md`, and `docs/changes/`.
+`merge-base(base_ref, HEAD)`, excluding notes paths defined by `notes_paths.py` and `docs/changes/`.
 
 Because the diff is taken against `merge-base(base_ref, HEAD)`:
   - A clean merge of `base_ref` advances the merge-base and leaves the code-path diff identical -> credit holds.

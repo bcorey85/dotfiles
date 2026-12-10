@@ -94,19 +94,20 @@ fi
 # Relative arguments are the caller's: resolve them against the caller's folder, since the lint runs from the root.
 givenFiles=()
 givenGatedFiles=()
+physicalRoot="$(pwd -P)"
 for givenFile in "$@"; do
     case "$givenFile" in
-        /*) givenAbsolute="$(realpath -m "$givenFile")" ;;
-        *) givenAbsolute="$(realpath -m "$callerDir/$givenFile")" ;;
+        /*) givenPath="$givenFile" ;;
+        *) givenPath="$callerDir/$givenFile" ;;
     esac
-    givenRelative="$(realpath -m --relative-to="$repoRoot" "$givenAbsolute")"
-    case "$givenRelative" in
+    givenAbsolute="$(realpath "$givenPath" 2>/dev/null)" || givenAbsolute="$givenPath"
+    case "$givenAbsolute" in
         *.py) ;;
         *) continue ;;
     esac
     givenFiles+=("$givenAbsolute")
-    case "$givenRelative" in
-        claude/.claude/scripts/* | claude/.claude/skills/*/scripts/*)
+    case "$givenAbsolute" in
+        "$physicalRoot"/claude/.claude/scripts/* | "$physicalRoot"/claude/.claude/skills/*/scripts/*)
             givenGatedFiles+=("$givenAbsolute")
             ;;
     esac

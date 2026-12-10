@@ -28,7 +28,7 @@ REASON_GATE = "registered PreToolUse hook"
 REASON_HOOK_REGISTRY = "hook registry"
 REASON_CI = "git hook or CI file"
 REASON_SCRIPTS_MD = "scripts CLAUDE.md edit beyond owner lines"
-RULE_PROSE_PATTERN = r"^claude/\.claude/(agents|skills|rules)/|^claude/\.claude/[^/]+\.md$"
+RULE_PROSE_PATTERN = r"(?s)^claude/\.claude/(?:(?:agents|skills|rules)/.+|[^/]+)\.md\Z"
 MODIFIED = "M"
 
 

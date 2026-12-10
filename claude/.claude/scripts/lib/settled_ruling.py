@@ -4,11 +4,9 @@ ruling or newer finding that lets a branch move past an avoid or HOLD.
 Every failure to read a component's Settled section is a SettledError that names the step, so the gate refuses and
 never lets a landing pass unchecked."""
 import re
-import sys
 
 import script_utils
 
-BUILD_FINDINGS_RELATIVE = ("bin", "build_findings.py")
 FINDINGS_FOLDER = "findings"
 BUILD_TIMEOUT_SECONDS = 120
 READ_TIMEOUT_SECONDS = 60
@@ -48,16 +46,14 @@ def newest_avoid_date(settled_text):
 
 def run_build_findings(lane, arguments, timeout):
     """The finished `build_findings.py` run, whatever its exit code."""
-    build_findings = script_utils.agent_evals_dir().joinpath(*BUILD_FINDINGS_RELATIVE)
-    if not build_findings.is_file():
-        raise SettledError(f"{build_findings} is missing, so the settled findings cannot be read")
-    argv = [sys.executable, str(build_findings), *arguments]
-    return script_utils.run_or_raise(argv, SettledError, cwd=lane, timeout=timeout)
+    try:
+        return script_utils.run_agent_evals("build_findings.py", arguments, SettledError, lane, timeout)
+    except FileNotFoundError as error:
+        raise SettledError(str(error)) from error
 
 
 def failed_run_error(step, finished):
-    detail = script_utils.one_line((finished.stderr or finished.stdout).strip())
-    return SettledError(f"{step} exited {finished.returncode}: {detail}")
+    return SettledError(script_utils.failed_run_message(step, finished))
 
 
 def build_component_pages(lane):

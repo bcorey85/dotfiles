@@ -18,6 +18,7 @@ HERDR_DEV = BIN_DIR / "herdr-dev"
 DETACH = BIN_DIR / "detach"
 LANES_CLI = pathlib.Path(os.environ.get("HERDR_LANES_CLI", toolkit_paths.TOOLS_DIR / "lanes.py"))
 SESSION_PANE = pathlib.Path(os.environ.get("HERDR_SESSION_PANE", toolkit_paths.TOOLS_DIR / "session_pane.py"))
+PUSH_BRANCH_CLI = toolkit_paths.TOOLS_DIR / "push_branch.py"
 CREATED_WORKSPACE = '{"result":{"workspace":{"workspace_id":"w1"}}}'
 CLAUDE_PANE = '{"result":{"pane":{"agent":"claude","agent_session":{"value":"s1"}}}}'
 SHELL_PANE = '{"result":{"pane":{"agent":null}}}'
@@ -85,6 +86,7 @@ echo '{CREATED_WORKSPACE}'""")
             "TUIOS_SOCKET", "HERDR_WORKTREE_WATCH_SECONDS", "CLAUDE_CODE_SESSION_ID", "MISE_DATA_DIR", "XDG_DATA_HOME")}
         env["HERDR_LANES_CLI"] = str(lanes_cli or LANES_CLI)
         env["HERDR_SESSION_PANE"] = str(SESSION_PANE)
+        env["HERDR_PUSH_BRANCH_CLI"] = str(PUSH_BRANCH_CLI)
         env["XDG_STATE_HOME"] = str(self.state_home)
         env["CLAUDE_CONFIG_DIR"] = str(self.config_dir)
         if watch_seconds is not None:

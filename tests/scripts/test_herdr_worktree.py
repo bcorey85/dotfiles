@@ -6,6 +6,7 @@ import time
 import unittest
 
 from herdr_worktree_fixture import (
+    PUSH_BRANCH_CLI,
     SHELL_PANE,
     HerdrWorktreeFixture,
     git,
@@ -299,7 +300,8 @@ class HerdrWorktreeTest(HerdrWorktreeFixture):
         finished = self.run_herdr_worktree(self.main_checkout, "fix/new-thing")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertIn("push failed; run git push -u origin fix/new-thing", finished.stderr)
+        self.assertIn(f"run python3 {PUSH_BRANCH_CLI} {self.root / 'repo-new-thing'} --no-pull "
+                      "--expected-branch fix/new-thing", finished.stderr)
 
 
     def test_a_branch_with_a_shell_character_is_quoted_in_the_push_and_install_hints(self):
@@ -310,7 +312,7 @@ class HerdrWorktreeTest(HerdrWorktreeFixture):
         finished = self.run_herdr_worktree(self.main_checkout, "fix/new$thing")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertIn("push failed; run git push -u origin fix/new\\$thing", finished.stderr)
+        self.assertIn(f"run python3 {PUSH_BRANCH_CLI} {self.root}/repo-new\\$thing", finished.stderr)
         self.assertIn("run: cd " + str(self.root / "repo-new$thing").replace("$", "\\$") + " && npm ci",
                       finished.stderr)
 

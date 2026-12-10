@@ -1,4 +1,4 @@
-"""The Ruff pre-commit-only repository configuration shared by formatter tests."""
+"""Shared pre-commit configurations and fake Ruff executable for formatter and lint tests."""
 
 # A real repo that runs ruff only through astral-sh/ruff-pre-commit: no ruff config file.
 TLDR_PRE_COMMIT_CONFIG = """repos:
@@ -33,6 +33,8 @@ TLDR_PRE_COMMIT_CONFIG = """repos:
 """
 
 
+# The top of a real repo's config: a top-level block-scalar exclude, a ruff config file beside it, and ruff hooks
+# with no `files:` of their own.
 TOP_LEVEL_EXCLUDE_CONFIG = """# See https://pre-commit.com for more information
 exclude: |
     (?x)^(
@@ -75,6 +77,3 @@ echo "$@" >> {calls}
 shift
 for f in "$@"; do echo '# formatted' >> "$f"; done
 """
-
-# The top of a real repo's config: a top-level block-scalar exclude, a ruff config file beside it, and ruff hooks
-# with no `files:` of their own.

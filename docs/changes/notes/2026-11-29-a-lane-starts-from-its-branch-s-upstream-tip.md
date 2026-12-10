@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-worktree"]
 evidence: ["test"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrWorktreeTest::test_a_lane_from_a_branch_behind_its_upstream_starts_from_the_upstream_tip"
+test: "tests/scripts/test_herdr_worktree_base.py::HerdrWorktreeBaseTest::test_a_lane_from_a_branch_behind_its_upstream_starts_from_the_upstream_tip"
 asked: ""
 proof: []
 unmeasured: ""

@@ -106,7 +106,10 @@ def main(args):
     try:
         plan_file = plan_format.plan_file_of(path_args[0])
         plan_lines = plan_file.read_text().splitlines()
-    except (plan_format.PlanFormatError, OSError) as error:
+    except OSError as error:
+        print(f"{error.filename or path_args[0]}: {error.strerror}")
+        sys.exit(1)
+    except plan_format.PlanFormatError as error:
         print(error)
         sys.exit(1)
     plan_path = str(plan_file)

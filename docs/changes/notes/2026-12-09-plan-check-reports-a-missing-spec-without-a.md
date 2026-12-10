@@ -2,19 +2,19 @@
 type: "Change"
 change_type: "fixed"
 title: "Plan check reports a missing spec without a traceback"
-description: "An explicit spec path that cannot be read now gives a one-line check failure."
+description: "Checking an explicit path to a missing spec now prints a one-line error naming the path."
 generated: {"by": "process:pi", "at": "2026-12-09T20:04:31-06:00"}
 seq: 8
 kind: "fix"
 components: ["script/plan-check"]
 evidence: ["session"]
 watches: []
-test: "tests/scripts/test_plan_check.py::test_check_missing_spec_reports_path_without_traceback"
+test: "tests/scripts/test_plan_check.py::PlanCheckCliTest::test_check_missing_spec_reports_path_without_traceback"
 ---
 
 ## Change
 
-Report the read error through the same failure path as an empty plan folder.
+Like an empty plan folder, a missing spec prints a diagnostic to stdout and exits 1.
 
 ## Evidence
 

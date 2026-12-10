@@ -1,5 +1,6 @@
 """Tests for plan_check.py: the argument handling of the check verb. The acceptance-criteria rows of
 check are tested in test_spec_ac_check.py."""
+import errno
 import json
 import os
 import pathlib
@@ -134,7 +135,11 @@ class PlanCheckCliTest(unittest.TestCase):
         result = self.run_plan_check("check", str(missing))
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn(str(missing), result.stdout)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 1)
+        prefix = f"{missing}:"
+        self.assertTrue(lines[0].startswith(prefix), lines[0])
+        self.assertIn(os.strerror(errno.ENOENT), lines[0].removeprefix(prefix))
         self.assertNotIn("Traceback", result.stderr)
 
 

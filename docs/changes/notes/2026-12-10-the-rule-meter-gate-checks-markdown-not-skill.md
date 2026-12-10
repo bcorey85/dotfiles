@@ -22,7 +22,7 @@ census
 
 ## Result
 
-The matcher counts `review/SKILL.md`, but not `review/log-review-finding` or `refactor/scripts/shape_clones.py`.
+Under `claude/.claude/skills/`, the matcher counts `review/SKILL.md`, but not `review/log-review-finding` or `refactor/scripts/shape_clones.py`.
 
 ## Watch
 

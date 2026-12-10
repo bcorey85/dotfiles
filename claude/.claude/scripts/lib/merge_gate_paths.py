@@ -2,6 +2,7 @@
 landing scripts including merge_gate.py and push_branch.py, settings.json itself, the PreToolUse hooks that
 settings.json registers, every file under the git hook and CI workflow folders, new ones included, and the files
 they name, read from a committed revision) and of the rule-prose pattern. Every other path lands."""
+
 import json
 import re
 
@@ -27,7 +28,7 @@ REASON_GATE = "registered PreToolUse hook"
 REASON_HOOK_REGISTRY = "hook registry"
 REASON_CI = "git hook or CI file"
 REASON_SCRIPTS_MD = "scripts CLAUDE.md edit beyond owner lines"
-RULE_PROSE_PATTERN = r"^claude/\.claude/(?:(?:agents|skills|rules)/.+|[^/]+)\.md$"
+RULE_PROSE_PATTERN = r"(?s)^claude/\.claude/(?:(?:agents|skills|rules)/.+|[^/]+)\.md\Z"
 MODIFIED = "M"
 
 

@@ -58,6 +58,8 @@ Return every plan in this envelope (omit only genuinely-empty sections, saying s
 
 - Opens with `## Overview` (2–3 sentences: build plus approach).
 - Then scope-specific body (agent file order) plus `## Implementation Steps` (file-scoped, ordered) plus `## Edge Cases`.
+- Before writing an `Expected red:` line, read the opening docstring of `~/.claude/scripts/lib/expected_red.py` for
+  its form and allowed command. Omit the line if no later phase turns that check green.
 - Closes with the trio below:
 
 ```markdown

@@ -6,8 +6,8 @@ commit object with `git commit-tree` (no ref, so nothing in the repo points at i
 the branch's own change and not the merged-in branch's, except as the notes-path rule below says. Only first-parent
 merges are listed: a merged-in tip already holds what the merges inside its own branch brought.
 
-A fold that conflicts only in notes paths (`notes_paths.is_notes_path`, with the list committed at HEAD: Markdown under
-docs/ or at a listed path, plans included) takes the merged-in parent's side of each, or deletes the path when that
+If every conflicted path satisfies `notes_paths.is_notes_path` using the list committed at HEAD, the fold
+takes the merged-in parent's side of each conflict, or deletes the path when that
 parent has no entry; the conflict entries come from `git merge-tree --write-tree -z` and the resolved tree is written
 through a temporary index. On a notes page on which a merged-in parent conflicts with the base folded so far, the
 base holds only that parent's side of the page, so the diff can also show page changes the base already held: the

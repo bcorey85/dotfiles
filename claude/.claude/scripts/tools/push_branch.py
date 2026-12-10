@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Harness-agnostic branch push primitive: protected-branch check, then fetch and integrate the remote branch with
-no stash, then the review-credit check, then push.
+no stash, then the review-credit check (a missing or stale credit adds a "reminder" to the output and never stops the
+push), then push.
 
 Replaces hand-assembled `pull && git push` shell chains so both Claude Code and Antigravity (`agy`)
 run one deterministic push path with zero bash-string parsing.
@@ -17,7 +18,6 @@ from typing import NamedTuple
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
 import direct_edit_repo
-import full_check_receipt
 import git_calls
 import git_preflight
 import git_subcommand_options
@@ -28,6 +28,7 @@ import suites_on_github
 
 GIT_TIMEOUT_SECONDS = review_credit.GIT_TIMEOUT_SECONDS
 DEFAULT_REMOTE = "origin"
+STALE_CREDIT_REMINDER = "code paths changed since the last recorded review; run /review before merge"
 
 
 class PushBranchError(Exception):
@@ -38,6 +39,7 @@ class PushDecision(NamedTuple):
     """Eligibility result for pushing a branch."""
     allowed: bool
     reason: str
+    reminder: str = ""
 
 
 def _protected_branch_reason(top, remote, branch):
@@ -76,33 +78,25 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
         return PushDecision(True, "suites-on-github-lane")
     if not base_ref and review_credit.pushes_default_branch(top, remote, branch):
         return PushDecision(True, "default-branch")
-    decision = _credit_decision(top, remote, base_ref)
-    if decision.allowed or not _first_push_for_ci(top, remote, branch):
-        return decision
-    return PushDecision(True, "first-push-for-ci")
-
-
-def _first_push_for_ci(top, remote, branch):
-    """True when the branch has no <remote>/<branch> yet and the newest full check of its tree deferred to CI:
-    this push starts the GitHub run that the review credit waits on."""
-    if git_calls.has_tracking_ref(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
-        return False
-    problem, finished = full_check_receipt.latest_receipt(top, accepts_skipped=True)
-    return problem is None and full_check_receipt.defers_to_ci(finished)
+    return _credit_decision(top, remote, base_ref)
 
 
 def _credit_decision(top, remote, base_ref):
+    """The push is always allowed; a missing or stale review credit only adds a reminder."""
     credit = review_credit.check_credit(top, base_ref=base_ref)
     if credit.status == review_credit.CREDIT_CHANGED:
         changes_code = review_credit.changes_code(top, base_ref=base_ref)
         if changes_code is False:
             return PushDecision(True, "no-code-change")
-        return PushDecision(False, "code paths changed since the last recorded review; re-run review before pushing")
+        return PushDecision(True, "unreviewed", STALE_CREDIT_REMINDER)
     if credit.status == review_credit.CREDIT_MATCHED:
         return PushDecision(True, "reviewed")
     unreviewed = review_credit.unreviewed_push(top, remote=remote, base_ref=base_ref)
     if unreviewed.problem:
-        return PushDecision(False, unreviewed.problem)
+        reminder = unreviewed.problem
+        if "run /review" not in reminder:
+            reminder = f"{reminder}; run /review before merge"
+        return PushDecision(True, "unreviewed", reminder)
     return PushDecision(True, unreviewed.allowed_by or "no-code-change")
 
 
@@ -158,7 +152,9 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
         "reason": decision.reason,
         "remote": remote,
     }
-    if not decision.allowed or dry_run:
+    if decision.reminder:
+        payload["reminder"] = decision.reminder
+    if dry_run:
         return payload
 
     script_utils.run_or_raise(
@@ -171,7 +167,7 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
 
 
 def _push_branch_parser():
-    parser = argparse.ArgumentParser(description="Pull, check review credit, and push a branch.")
+    parser = argparse.ArgumentParser(description="Pull, remind when review credit is missing, and push a branch.")
     parser.add_argument("repo", help="Path inside the git repository or worktree.")
     parser.add_argument("--remote", default=DEFAULT_REMOTE, help="Remote name (default: origin).")
     parser.add_argument("--base", default=None, help="Base ref for merge-base review credit.")

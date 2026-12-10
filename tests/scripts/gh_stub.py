@@ -34,6 +34,9 @@ def answer(response, commit):
 
 
 arguments = sys.argv[1:]
+if arguments[:2] == ["pr", "list"]:
+    sys.stdout.write(json.dumps(state.get("pull_requests", [])))
+    sys.exit(0)
 if arguments[:2] == ["run", "list"]:
     commit = arguments[arguments.index("--commit") + 1]
     counters["list"] += 1

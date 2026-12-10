@@ -30,6 +30,9 @@ class VitestHandbackTest(unittest.TestCase):
 printf '%s\\n' "$@" END >> "$HOME/arguments"
 for word do
     if [ "$word" = --experimental.fsModuleCache=false ]; then
+        if [ -n "$EARLY_OUTPUT" ]; then
+            printf '%s\\n' "$EARLY_OUTPUT" >&2
+        fi
         printf '%s\\n' "$RETRY_OUTPUT"
         exit 0
     fi
@@ -56,7 +59,8 @@ exit 1
                          arguments)
 
     def test_finish_keeps_the_original_failure_if_no_tests_passed(self):
+        self.env["EARLY_OUTPUT"] = "      Tests  1 passed (1)"
         finished = self.finish_with_missing_module("vitest", "vitest run module.test.ts",
-                                                   "      Tests  1 passed (1)\n      Tests  1 skipped (1)")
+                                                   "      Tests  1 skipped (1)")
         self.assertEqual(1, finished.returncode, finished.stdout + finished.stderr)
         self.assertIn("Cannot find module '/entry.ts'", finished.stdout)

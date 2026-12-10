@@ -25,7 +25,7 @@ def vitest_run_without_module_cache(command):
     if ((program == "yarn" and bare[1:2] not in (["exec"], ["dlx"]))
             or (program == "npm" and bare[1:3] != ["exec", "--"])):
         return None
-    runner = check_scope.launched_runner(bare)
+    runner = check_scope.launched_runner([program, *bare[1:]])
     if runner[1:2] != ["run"] or os.path.basename(runner[0]) != "vitest":
         return None
     options = shell_command.options_before_separator(runner[2:])
@@ -43,7 +43,8 @@ def retry_stale_vitest(command, repo_root, environment, timeout, code, output):
     retry = vitest_run_without_module_cache(command)
     if retry is None:
         return code, output
-    retry_code, retry_output = memory_cap_scope.run_capped_command(retry, repo_root, environment, timeout)
+    # Merge streams before execution so a diagnostic cannot move after the runner's final summary.
+    retry_code, retry_output = memory_cap_scope.run_capped_command(retry + " 2>&1", repo_root, environment, timeout)
     if (re.search(r"\b[1-9]\d* passed\b", vitest_test_counts(retry_output))
             and check_output.check_verdict(command, retry_code, retry_output) == check_output.PASSED):
         return retry_code, retry_output

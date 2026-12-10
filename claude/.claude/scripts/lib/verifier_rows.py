@@ -357,6 +357,14 @@ def line_number_and_text(value):
     return int(match.group(1)), ""
 
 
+def canonical_fallback_item(item, fallback_ids):
+    """Accept a ticket-prefixed AC only when the dispatch uses that criteria-file ID as the ticket label."""
+    match = re.match(f"(?P<leading>{LEADING_MARKS})" + r"(?i:ticket)(?:\s+|/)(?P<id>\w+)", item)
+    if match is None or match["id"] not in fallback_ids:
+        return item
+    return match["leading"] + item[match.start("id"):]
+
+
 def ids_without_verdict_row(rows, inputs):
     """The criteria-file ids no verdict row names, in file order."""
     covered = set()
@@ -457,9 +465,13 @@ def checked_rows(reply, inputs, plan_lines):
     if not rows:
         raise CriteriaError("the plan-verifier sent no rows and did not say no criteria are in scope")
     rows = normalized(rows, inputs.plan_rel)
+    fallback_ids = set(inputs.ids).intersection(inputs.labels)
+    for row in rows:
+        row["item"] = canonical_fallback_item(row["item"], fallback_ids)
     deferred = open_close_pass_rows(rows, plan_lines, inputs.plan_rel)
     covered = [*rows]
-    for absent in [*ids_without_verdict_row(covered, inputs), *ticket_labels_without_verdict_row(covered, inputs)]:
+    missing = [*ids_without_verdict_row(covered, inputs), *ticket_labels_without_verdict_row(covered, inputs)]
+    for absent in dict.fromkeys(missing):
         rows.append({"item": absent, "verdict": "missing", "file": inputs.plan_rel, "line": 0,
                      "evidence": NOT_VERDICTED})
     kept = [row for row in rows if not any(row is skipped for skipped in deferred)]

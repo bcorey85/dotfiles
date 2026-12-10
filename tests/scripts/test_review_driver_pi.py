@@ -7,10 +7,30 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from review_driver_test_support import ReviewDriverHelpers, graded, write_executable
+from review_driver_test_support import ReviewDriverHelpers, graded, write_executable, write_text
 
 
 class PiReviewTest(ReviewDriverHelpers, unittest.TestCase):
+    def test_ticket_prefix_covers_the_criteria_file_id_used_as_ticket_fallback(self):
+        root, repo, env = self.subtract_repo()
+        task = os.path.join(repo, "docs", "plans", "T-1-thing")
+        write_text(os.path.join(task, "00-ticket.md"), "# T-1: Thing\n\n## Work\n\nDo the thing.\n")
+        write_text(os.path.join(task, "acceptance-criteria.md"), "# Acceptance Criteria\n\n- **AC1** — Do the thing.\n")
+        write_executable(
+            os.path.join(root, "bin", "pi"),
+            '''#!/usr/bin/env python3
+import json, sys
+prompt = sys.stdin.read()
+rows = [{"item": "Ticket AC1: Do the thing", "verdict": "done", "file": "app.py", "evidence": "app.py:2"}]
+print(json.dumps({"rows": rows} if '"not_applicable"' in prompt else {"findings": []}))
+''',
+        )
+        proc = self.run_driver(root, repo, env, "--harness", "pi", "--model", "test", "--criteria", task)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        criteria = json.loads(proc.stdout)["criteria"]
+        self.assertEqual(criteria["gaps"], [], criteria)
+        self.assertIsNone(criteria["error"])
+
     def test_prose_reply_can_recover_on_retry(self):
         root, repo, env = self.subtract_repo()
         write_executable(

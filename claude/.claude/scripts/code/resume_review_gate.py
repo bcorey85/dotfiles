@@ -33,9 +33,9 @@ RESUME_KEYS = ("repo", "head", "tree", "at", "denied")
 SHOWN_PATHS = 5
 REVIEW_STATE_FILES = ("review-core-state.json", "review-loop.md")
 DENY_TEXT = ("[fork-write-scope] this /code resume changed source since phase_start.py --resume ({count} path(s): "
-             "{shown}), and no review loop ran on it. Run step 4's review loop (_shared/review-loop.md, base "
-             "<run folder>/phase-base) before the stop; write the stop again only when the run ends before "
-             "review.")
+             "{shown}), and no review loop ran on it. Run step 4's review loop (_shared/review-loop.md, "
+             "--base <phase base>, the sha phase_start.py printed) before the stop; write the stop again only "
+             "when the run ends before review.")
 
 
 def write_resume(run_folder, record):

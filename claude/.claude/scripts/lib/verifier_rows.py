@@ -359,12 +359,11 @@ def line_number_and_text(value):
 
 def canonical_fallback_item(item, fallback_ids):
     """Accept a ticket-prefixed AC only when the dispatch uses that criteria-file ID as the ticket label."""
-    leading = re.match(LEADING_MARKS, item)
-    start = leading.end() if leading else 0
-    match = plan_format.AC_REFERENCE.match(item, start)
+    label = re.sub(rf"^{LEADING_MARKS}", "", item, count=1)
+    match = plan_format.AC_REFERENCE.match(label)
     if match is None or not match["ticket"] or f"AC{match['number']}" not in fallback_ids:
         return item
-    return item[:start] + item[match.end("ticket"):]
+    return label[match.end("ticket"):]
 
 
 def ids_without_verdict_row(rows, inputs):

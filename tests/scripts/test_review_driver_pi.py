@@ -24,7 +24,7 @@ class PiReviewTest(ReviewDriverHelpers, unittest.TestCase):
             """#!/usr/bin/env python3
 import json, sys
 prompt = sys.stdin.read()
-rows = [{"item": "Ticket AC1: Do the thing", "verdict": "done", "file": "app.py", "evidence": "app.py:2"}]
+rows = [{"item": "_Ticket AC1: Do the thing_", "verdict": "done", "file": "app.py", "evidence": "app.py:2"}]
 print(json.dumps({"rows": rows} if '"not_applicable"' in prompt else {"findings": []}))
 """,
         )

@@ -23,7 +23,7 @@ incident
 
 ## Result
 
-A scripted Pi CLI reply with `Ticket AC1` yielded a done row followed by two missing `AC1` rows on the old tree. The command now reports only the one genuine gap for the omitted `AC2`. A numbered ticket criterion remains a separate label, and a plan-only run does not accept the ticket prefix.
+A scripted Pi CLI reply with `Ticket AC1` yielded a done row followed by two missing `AC1` rows on the old tree. The command now reports only the one genuine gap for the omitted `AC2`, including when the verdict item starts with emphasis markup. A numbered ticket criterion remains a separate label, and a plan-only run does not accept the ticket prefix.
 
 ## Watch
 

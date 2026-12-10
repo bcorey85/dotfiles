@@ -16,6 +16,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("lib", "code")]
 
 import phase_start
+import review_credit
 import script_utils
 
 CHECK_RELATIVE_PATH = pathlib.Path(".githooks") / "change-file-check"
@@ -50,14 +51,17 @@ def work_tree_changes(repo, start_record=None):
     return "".join(records)
 
 
-def check_branch(repo, base):
+def check_committed_rule_evidence(repo, base):
     """Run the merge gate's rule-meter check without landing anything."""
     sys.path.insert(0, str(SCRIPTS_DIR / "tools"))
     import land_lane
     import merge_gate
 
+    merge_base = review_credit.compute_merge_base(repo, base)
+    if merge_base is None:
+        print(f"phase_change_file.py: could not resolve a merge base for {base!r} and HEAD", file=sys.stderr)
+        return 2
     try:
-        merge_base = land_lane.land_git_text(repo, "merge-base", "--", base, "HEAD")
         entries = merge_gate.read_diff(repo, merge_base, "HEAD")
         result = merge_gate.check_rule_meter(repo, entries, merge_gate.diff_entry_paths(entries))
     except land_lane.LandError as error:
@@ -76,7 +80,7 @@ def main(argv=None):
         print("phase_change_file.py: not inside a git work tree", file=sys.stderr)
         return 2
     if args.branch is not None:
-        return check_branch(repo, args.branch)
+        return check_committed_rule_evidence(repo, args.branch)
 
     check = pathlib.Path(repo) / CHECK_RELATIVE_PATH
     if not check.is_file():

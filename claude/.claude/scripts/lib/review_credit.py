@@ -104,7 +104,7 @@ def default_base_ref(top, timeout=GIT_TIMEOUT_SECONDS):
 def compute_merge_base(top, base_ref, target="HEAD", timeout=GIT_TIMEOUT_SECONDS):
     """Merge-base commit of `base_ref` and `target` (or HEAD when target is None), else None."""
     tip = "HEAD" if target is None else target
-    base_commit = script_utils.git_output(top, "merge-base", base_ref, tip, timeout=timeout)
+    base_commit = script_utils.git_output(top, "merge-base", "--", base_ref, tip, timeout=timeout)
     return base_commit or None
 
 

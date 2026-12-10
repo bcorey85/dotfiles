@@ -115,6 +115,22 @@ class LandLaneTest(LandLaneFixture):
     def land(self, suite=None, extra_env=None, extra_arguments=()):
         return super().land(suite, extra_env, (*extra_arguments, "--local-tests"))
 
+    def test_open_github_pr_stays_open_without_an_exact_target_merge(self):
+        before = self.origin_master()
+        self.lane_commit("lane.txt", "lane\n")
+        self.git(self.lane, "remote", "set-url", "origin", "https://github.com/example/project.git")
+        stub = GhStub(self.tmp / "github")
+        url = "https://github.com/example/project/pull/1"
+        stub.set_state(pull_requests=[{"url": url, "state": "OPEN", "isDraft": False,
+                                      "isCrossRepository": False, "baseRefName": "master"}])
+
+        finished = self.land(extra_env={**stub.environment(), "GIT_ALLOW_PROTOCOL": "file"})
+
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn(url, finished.stdout)
+        self.assertEqual(self.origin_master(), before)
+        self.assertFalse(self.marker.exists())
+
     def test_origin_ahead_lands_in_one_run(self):
         self.lane_commit("lane.txt", "lane\n")
         self.push_from_elsewhere("elsewhere.txt", "e\n")

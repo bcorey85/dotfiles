@@ -307,11 +307,11 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     base_ref = remote_base_ref(remote_base)
     stop_on_dirty_lane(lane)
     stop_unless_main_has_base(main, base)
-    land_git(lane, "fetch", remote)
     state = read_lane_state(lane)
     resumed = resume_pr_landing(lane, remote, base, state)
     if resumed is not None:
         return resumed
+    land_git(lane, "fetch", remote)
     pre_merge_head = land_git_text(lane, "rev-parse", "HEAD")
     preflight(main, pre_merge_head, base_ref)
     merge_phrase = merge_if_behind(lane, base_ref, remote_base)

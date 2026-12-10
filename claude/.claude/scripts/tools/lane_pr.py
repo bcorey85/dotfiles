@@ -90,9 +90,9 @@ def landing_pr(lane, remote, base, branch, head):
     remote_url = verified_remote_url(lane, remote)
     repo = github_repo(remote_url)
     if not repo:
-        if "github.com" in remote_url.lower():
-            raise LanePRError(f"{remote} is a GitHub remote with an unsupported URL format")
-        return None, None
+        if remote_url.startswith(("/", "./", "../", "file://")):
+            return None, None
+        raise LanePRError(f"cannot verify the PR host for {remote}; use a canonical GitHub URL or a local file remote")
     if not branch or branch == base:
         raise LanePRError(f"check out the PR branch, not {base} or detached HEAD")
     prs = prs_for_branch(lane, repo, branch)

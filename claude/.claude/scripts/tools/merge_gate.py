@@ -3,6 +3,7 @@
 
 Lands a lane without a PR when every check passes. An open PR stops the run; after GitHub confirms a merge, rerun
 the command to attempt remote branch cleanup and update the main checkout.
+The PR check precedes the lane pull, credit checks, and direct-landing steps below.
 The gate checkout is the top of the
 repo that holds this script; <main> is the main checkout of the lane's repo, read from the lane's git common dir.
 Steps, in order:

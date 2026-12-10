@@ -9,7 +9,8 @@ Steps, in order:
   0. A lane with uncommitted changes, tracked or untracked (ignored files excepted), stops the run.
   1. <main> must have <base> checked out (a detached HEAD or another branch stops the run).
      An open PR stops here. A confirmed merge at the checked-out head skips the direct-push checks and attempts
-     branch cleanup before updating the main checkout.
+     branch cleanup before updating the main checkout. Only canonical GitHub URLs and local file remotes
+     are supported; an unverified network destination never takes the direct-push path.
   2. `git fetch <remote>` in the lane.
   3. Preflight: a file that <main> has changed (staged, unstaged, deleted, renamed, or untracked) and that the pull
      into <main> brings in, read against <main>'s own HEAD (the lane HEAD and <remote>/<base>, so commits <main> has

@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "changed"
 title: "Issue lanes land through their linked pull request"
-description: "Issue lanes open a regular PR at claim, refuse a direct base push, and clean up the remote branch after a confirmed GitHub merge."
+description: "Issue lanes open a regular PR at claim, refuse a direct base push, and attempt remote branch cleanup after a confirmed GitHub merge."
 generated: {"by": "pi/assistant", "at": "2026-12-09T20:24:52-06:00"}
 seq: 8
 kind: "user-rule"

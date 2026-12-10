@@ -383,11 +383,21 @@ class DomainLanguageCheckTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn("03-decisions.md:1:", done.stdout)
 
-    def test_a_spec_with_no_domain_language_section_fails_in_a_glossary_repo(self):
-        done = self.check(CLEAN_SPEC)
+    def test_a_spec_with_a_missing_or_empty_domain_language_section_fails_in_a_glossary_repo(self):
+        empty_section = (
+            CLEAN_SPEC
+            + "\n## Domain Language\n\n"
+            + "| Word | Retired words | Word in output | Contract-bound keys |\n"
+            + "| --- | --- | --- | --- |\n"
+        )
+        specs = {"no heading": CLEAN_SPEC, "empty section": empty_section}
 
-        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn("Domain Language", done.stdout)
+        for label, spec in specs.items():
+            with self.subTest(label):
+                done = self.check(spec)
+
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn("Domain Language", done.stdout)
 
 
 CRITERIA_SPEC = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n"

@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "fixed"
 title: "Block a pathless code resume while its checkout is busy"
-description: "A pathless code resume refuses to run alongside a live code fork from the same session when its plan belongs to the current checkout."
+description: "A pathless resume via the code Skill is denied when a same-session fork still runs on a named plan in the current checkout."
 generated: {"by": "process:pi", "at": "2026-12-10T00:04:49-06:00"}
 seq: 1
 kind: "fix"
@@ -15,7 +15,7 @@ queue: "382"
 
 ## Change
 
-`claude/.claude/scripts/gates/code_launch_gate.py` checks the current checkout for a live fork on a named plan before allowing `/code resume` without a plan argument. Explicit plan launches retain their existing exact-plan check.
+A top-level Skill call to `code` with pathless `resume` arguments is denied when a same-session fork is still running on a named plan in the current checkout. Explicit plan launches retain their existing exact-plan check.
 
 ## Evidence
 
@@ -23,7 +23,7 @@ session
 
 ## Result
 
-The captured Skill event with a pathless resume returned no decision before the fix. Replayed against a live fork on a plan in the same Git checkout, it now returns a denial naming that fork. All 30 launch-gate tests pass without a model call.
+With the captured Skill event’s args replaced by `resume go on`, the gate denies the call from the live fork’s checkout and passes it from the other checkout.
 
 ## Watch
 

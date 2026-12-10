@@ -226,7 +226,13 @@ class CodeLaunchGateTest(unittest.TestCase):
 
     def test_a_pathless_resume_cannot_overlap_a_running_fork_in_its_checkout(self):
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.plan.parent.rename(self.root / "renamed-plans")
         self.assert_denies(self.run_hook("resume go on", cwd=str(self.root)), FORK_ID)
+        other = self.root / "other"
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        self.assert_passes(self.run_hook("resume go on", cwd=str(other)))
+        self.write_fork(FORK_ID, [fork_tool_use(), fork_end_turn()])
+        self.assert_passes(self.run_hook("resume go on", cwd=str(self.root)))
 
     def test_another_skill_or_a_subagents_call_passes(self):
         with self.subTest("review"):

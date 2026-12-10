@@ -7,6 +7,7 @@ call is exempt.
 
 Fail-open: any error exits 0 with no decision and names the gate on stderr, because a false deny blocks a launch.
 """
+import functools
 import json
 import os
 import sys
@@ -15,8 +16,9 @@ _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import script_utils
-from code_fork_runs import RESUME_WORD, code_forks, fork_is_running, is_code_skill, plan_path
+from code_fork_runs import code_forks, fork_is_running, is_code_skill, parse_launch_args
 from session_registry import checkout_holder_refusal, process_start_epoch
+from work_tree_paths import enclosing_work_tree
 
 DENY_TEXT = ("code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with "
              "SendMessage to that agent id; do not launch a second run. To replace it, SendMessage it `stop` and "
@@ -32,11 +34,14 @@ def running_forks(event, plan, checkout):
         return []
     session_transcript = event["transcript_path"]
     running = []
+    checkout_for_directory = functools.cache(enclosing_work_tree)
     for agent_id, fork_plan in code_forks(session_transcript):
         if plan is not None and fork_plan != plan:
             continue
-        if plan is None and script_utils.work_tree_top(fork_plan) != checkout:
-            continue
+        if plan is None:
+            directory = os.path.dirname(fork_plan)
+            if checkout_for_directory(directory) != checkout:
+                continue
         fork_transcript = script_utils.subagent_transcript_path(session_transcript, agent_id)
         if fork_is_running(fork_transcript, process_start):
             running.append(agent_id)
@@ -44,7 +49,7 @@ def running_forks(event, plan, checkout):
 
 
 def second_launch_reason(event):
-    """The deny text for a `code` launch on a plan a fork runs, else None."""
+    """Return the checkout-holder or overlapping-fork refusal for this Skill call, or None if neither applies."""
     if os.environ.get("CLAUDE_SKIP_HOOKS"):
         return None
     if event.get("tool_name") != "Skill" or event.get("agent_id"):
@@ -58,13 +63,11 @@ def second_launch_reason(event):
         holder_reason = checkout_holder_refusal(repo, event.get("session_id"), "code_launch_gate")
         if holder_reason:
             return holder_reason
-    args = tool_input.get("args")
-    plan = plan_path(args, cwd)
+    launch = parse_launch_args(tool_input.get("args"), cwd)
+    plan = launch.plan
     checkout = None
     if plan is None:
-        words = args.split() if isinstance(args, str) else []
-        first_word = next((word for word in words if not word.startswith("+")), None)
-        if first_word != RESUME_WORD or repo is None:
+        if not launch.resume or launch.explicit_checkout or repo is None:
             return None
         checkout = str(repo.resolve())
     ids = running_forks(event, plan, checkout)
